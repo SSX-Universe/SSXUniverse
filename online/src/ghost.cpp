@@ -10,7 +10,7 @@ namespace ssx::online {
 namespace {
 
 constexpr std::string_view kMagic = "SSXGHOST";
-constexpr u16 kVersion = 1;
+constexpr u16 kVersion = 2;  // 1 had no player
 constexpr float kStick = 32767.0f;
 constexpr size_t kMostOpponents = 127, kMostLayouts = 1000, kLongestText = 4000;
 constexpr u32 kButtons = (1u << static_cast<u32>(PadButton::Count)) - 1;
@@ -128,6 +128,7 @@ std::vector<u8> WriteGhost(const Ghost& ghost) {
   w.U64(std::bit_cast<u64>(ghost.time));
   w.U32(ghost.points);
   w.U64(static_cast<u64>(ghost.when));
+  w.Text(ghost.player);
   w.U16(static_cast<u16>(ghost.layouts.size()));
   for (const auto& [from, layout] : ghost.layouts) w.U32(from), w.Text(layout);
 
@@ -164,7 +165,8 @@ bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
   const std::span<const u8> body = file.first(file.size() - kSum);
   if (const Sha1::Digest sum = Sum(body); !std::equal(sum.begin(), sum.end(), file.end() - kSum)) return Fail(error, "the file is damaged");
   net::Reader r(body.subspan(kMagic.size()));
-  if (r.U16() != kVersion) return Fail(error, "it is from another version of SSX Universe");
+  const u16 version = r.U16();
+  if (version < 1 || version > kVersion) return Fail(error, "it is from another version of SSX Universe");
   Ghost g;
   for (std::string* text : {&g.gameId, &g.courseId, &g.characterId, &g.outfit}) {
     *text = r.Text();
@@ -182,6 +184,8 @@ bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
   g.time = std::bit_cast<double>(r.U64());
   g.points = r.U32();
   g.when = static_cast<i64>(r.U64());
+  if (version >= 2) g.player = r.Text();
+  if (g.player.size() > kLongestText) return Fail(error, "it makes no sense");
   const size_t layouts = r.U16();
   if (g.stepsPerSecond == 0 || !std::isfinite(g.time) || g.time < 0.0 || layouts > kMostLayouts) return Fail(error, "it makes no sense");
   for (size_t i = 0; i < layouts && r.Ok(); ++i) {

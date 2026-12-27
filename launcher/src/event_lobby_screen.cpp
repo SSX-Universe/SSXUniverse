@@ -746,7 +746,7 @@ std::string EventLobbyScreen::GhostFile() const {
   const auto all = Ghosts();
   if (!raceGhost_ || all.empty()) return {};
   const std::string picked = PickedGhost();
-  return picked.empty() ? all[0]->file : picked;
+  return !picked.empty() ? picked : all[0]->shared ? std::string() : all[0]->file;
 }
 
 void EventLobbyScreen::DrawGhost(Frame& f, int row, std::string& about) {
@@ -764,8 +764,8 @@ void EventLobbyScreen::DrawGhost(Frame& f, int row, std::string& about) {
   }
   if (f.ui.FocusedId() != GhostId()) return;
   about = index == 0      ? "Race without a ghost of an earlier run."
-          : index > 1     ? "Race against this run of yours, whatever you do in the event."
-          : !all.empty()  ? "Race against your best run here: " + all[0]->name + "."
+          : index > 1     ? std::string("Race against this run") + (all[static_cast<size_t>(index) - 2]->shared ? "." : " of yours.") + " It stays the ghost, whatever you do in the event."
+          : !all.empty() && !all[0]->shared ? "Race against your best run here: " + all[0]->name + "."
                           : "There is no run of yours here yet. The first one you finish is the ghost of the next race.";
 }
 

@@ -92,12 +92,14 @@ struct GameEventLists {
 // without one they are dropped.
 LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std::vector<GameEventLists>& lists);
 
-// An earlier run that can be raced against, best first among those of the same map, game and kind of event.
+// An earlier run that can be raced against, best first among those of the same map, game and kind of event, the player's own
+// before others'.
 struct LobbyGhost {
   std::string courseId, gameId;
   EventType type = EventType::Race;
   std::string name;  // what it came to, and who rode it
   std::string file;
+  bool shared = false;  // somebody else's
 };
 
 // Event settings every SSX game shares; the others are each game's LobbyOptions.
@@ -215,6 +217,7 @@ public:
   void SetGhosts(std::vector<LobbyGhost> ghosts) { ghosts_ = std::move(ghosts); }
   void SetRaceGhost(bool on) { raceGhost_ = on; }
   bool RaceGhost() const { return raceGhost_; }
+  void PickGhost(std::string file) { pickedGhost_ = std::move(file); }
   std::string PickedGhost() const;  // its file; empty for the best
   std::string GhostFile() const;    // of the one to race against; empty for none
 

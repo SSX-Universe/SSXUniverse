@@ -12,6 +12,7 @@ set(ssx_app_sources
   src/pad_tracker.cpp
   src/party_link.cpp
   src/screenshot.cpp
+  src/shared_ghosts.cpp
   src/touch_controls.cpp
 )
 if(ANDROID)

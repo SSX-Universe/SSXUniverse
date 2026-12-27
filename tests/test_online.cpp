@@ -1092,7 +1092,7 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   run.gameId = "ssx3", run.courseId = "ssx3/course/TEST", run.characterId = "ssx3/rider/mac", run.outfit = "head=3";
   run.opponents = {"ssx3/rider/kaori"};
   run.rules = {.kind = online::EventKind::Slopestyle, .choices = {{"difficulty", "2"}}, .mirrored = true, .seed = 77};
-  run.time = 7.123456789, run.points = 4200, run.when = 1798300000;
+  run.time = 7.123456789, run.points = 4200, run.when = 1798300000, run.player = "Zo\xC3\xAB";
   run.layouts = {{0, ""}, {200, "pro"}};
   constexpr int kSteps = 400;
   const auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
@@ -1107,7 +1107,7 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   CHECK(online::ReadGhost(file, read, &why));
   CHECK(read.courseId == run.courseId && read.outfit == run.outfit && read.opponents == run.opponents && read.layouts == run.layouts);
   CHECK(read.rules.kind == run.rules.kind && read.rules.choices == run.rules.choices && read.rules.mirrored && read.rules.seed == 77u);
-  CHECK(read.time == run.time && read.points == run.points && read.when == run.when && read.inputs.size() == static_cast<size_t>(kSteps));
+  CHECK(read.player == run.player && read.time == run.time && read.points == run.points && read.when == run.when && read.inputs.size() == static_cast<size_t>(kSteps));
   CHECK(read.LayoutAt(199).empty() && read.LayoutAt(200) == "pro");
 
   const auto again = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});

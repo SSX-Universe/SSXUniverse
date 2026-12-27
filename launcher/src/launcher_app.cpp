@@ -514,10 +514,36 @@ void LauncherApp::SetLeaderboards(std::vector<LeaderboardRun> runs) {
   std::vector<LobbyGhost> ghosts;
   for (const LeaderboardRun& r : runs) {
     const bool points = r.type == EventType::Slopestyle || r.type == EventType::MirrorSlopestyle;
-    if (!r.ghost.empty()) ghosts.push_back({r.courseId, r.gameId, r.type, std::format("{}  \xC2\xB7  {}", points ? PointsText(r.points) : RunTimeText(r.time), r.character), r.ghost});
+    if (!r.ghost.empty()) ghosts.push_back({r.courseId, r.gameId, r.type, std::format("{}  \xC2\xB7  {}", points ? PointsText(r.points) : RunTimeText(r.time), r.player.empty() ? r.character : r.player), r.ghost, r.shared});
   }
+  std::stable_partition(ghosts.begin(), ghosts.end(), [](const LobbyGhost& g) { return !g.shared; });
   lobby_.SetGhosts(std::move(ghosts));
   leaderboards_.SetRuns(std::move(runs));
+}
+
+void LauncherApp::OnGhostExported(const std::string& path) {
+  if (path.empty()) OpenMessage("The ghost can't be saved", {"The file couldn't be written."}, dialogReturnFocus_);
+  else OpenMessage("Ghost saved", {"Send this file to whoever wants to race it:", path}, dialogReturnFocus_);
+}
+
+void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& error) {
+  if (!run) return OpenMessage("Can't add this ghost", {"This file is of no use: " + error + "."});
+  const LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);
+  std::string map, game;
+  for (const LobbyGame& g : content.games) {
+    if (g.id == run->gameId) game = g.name;
+    for (const LobbyMap& m : g.maps) {
+      if (m.contentId == run->courseId) map = m.name;
+    }
+  }
+  const bool points = run->type == EventType::Slopestyle || run->type == EventType::MirrorSlopestyle;
+  const std::string what = std::format("{} by {}", points ? PointsText(run->points) + " points" : RunTimeText(run->time), run->player.empty() ? run->character : run->player);
+  if (map.empty() || game.empty()) return OpenMessage("Ghost added", {what, "Its game isn't installed here, so it can't be raced yet."});
+  if (screen_ == Screen::Leaderboards) {
+    leaderboards_.ShowShared(true);
+    leaderboards_.OpenAt(run->courseId, run->type, run->gameId);
+  }
+  OpenMessage("Ghost added", {what, std::format("{}, {}, played as {}", map, EventTypeName(run->type), game), "It is on the leaderboards, under Others' runs."});
 }
 
 void LauncherApp::FillLobby() {
@@ -746,6 +772,36 @@ void LauncherApp::OpenLeaderboards() {
   screen_ = Screen::Leaderboards;
 }
 
+void LauncherApp::OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& result) {
+  using Ask = LeaderboardScreen::Ask;
+  const LeaderboardRun& run = asked.run;
+  if (asked.what == Ask::Race) {  // the lobby, with all of it set for that but the rider, whom the player chooses
+    const bool open = boardsOverLobby_;
+    CloseLeaderboards();
+    if (!open) OpenSingleEvent();
+    lobby_.PickGame(run.gameId);
+    lobby_.SetEventType(run.type);
+    lobby_.PickMap(run.courseId);
+    lobby_.PickGhost(run.ghost);
+    settings_.online.ghost = true;
+    SaveIfChanged();
+    focusOnEnter_ = false;
+    focusStart_ = true;
+    return;
+  }
+  result.action = asked.what == Ask::Export ? AppAction::ExportGhost : AppAction::RemoveGhost;
+  result.ghost = run.ghost;
+  if (asked.what != Ask::Export) return;
+  std::string map = run.courseId;
+  for (const LobbyGame& g : leaderboards_.Content().games) {
+    for (const LobbyMap& m : g.maps) {
+      if (m.contentId == run.courseId) map = m.name;
+    }
+  }
+  result.name = std::format("{} {} {}", map, run.character, run.type == EventType::Slopestyle || run.type == EventType::MirrorSlopestyle ? std::to_string(run.points) : RunTimeText(run.time));
+  if (!settings_.online.username.empty()) result.name += " " + settings_.online.username;
+}
+
 void LauncherApp::CloseLeaderboards() {
   const Screen under = boardsOverLobby_ ? Screen::Lobby : Screen::Online;
   if (screen_ == Screen::Leaderboards) screen_ = under;
@@ -951,7 +1007,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       const LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);  // games can be installed or uninstalled meanwhile
       const auto same = [](const LobbyGame& a, const LobbyGame& b) { return a.id == b.id; };
       if (!std::equal(content.games.begin(), content.games.end(), leaderboards_.Content().games.begin(), leaderboards_.Content().games.end(), same)) leaderboards_.SetContent(content);
-      if (!leaderboards_.Update(ui, canvas)) {
+      leaderboards_.SetCanRace(!boardsOverLobby_ || lobby_.Kind() == LobbyKind::SingleEvent);
+      const bool stays = leaderboards_.Update(ui, canvas);
+      const LeaderboardScreen::Asked asked = leaderboards_.TakeAsked();
+      if (asked.what != LeaderboardScreen::Ask::None) OnRunAsked(asked, result);
+      if (!stays) {
         const bool lobbyUnder = boardsOverLobby_;
         CloseLeaderboards();
         ui.SetFocus(lobbyUnder ? EventLobbyScreen::ItemId(EventLobbyScreen::Item::Leaderboard) : OnlineScreen::ModeId(OnlineMode::Leaderboards));

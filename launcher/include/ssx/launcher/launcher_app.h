@@ -26,7 +26,7 @@ namespace ssx::launcher {
 // HostParty, JoinParty (at the settings' joinAddress), LeaveParty: an online party, which the app tells of through SetParty.
 // StartParty: the host's, for everybody in it.
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
-enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord, OpenLink };
+enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord, OpenLink, ExportGhost, RemoveGhost };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -59,7 +59,8 @@ struct AppResult {
   int opponents = 0;             // StartEvent: computer riders
   EventType eventType = EventType::Race;  // StartEvent
   std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
-  std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none
+  std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none. ExportGhost, RemoveGhost: which
+  std::string name = {};     // ExportGhost: what to call the file
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   std::string link = {};  // OpenLink: a page for the system's browser
 };
@@ -177,6 +178,9 @@ public:
   // This machine's best runs, for the leaderboards.
   // Those with a ghost can be raced against from the lobby.
   void SetLeaderboards(std::vector<LeaderboardRun> runs);
+  // What became of a ghost that the leaderboards asked to export, and of a file that was dropped on the window. Empty: it failed.
+  void OnGhostExported(const std::string& path);
+  void OnGhostAdded(const LeaderboardRun* run, const std::string& error);  // null: it isn't one
   // The leaderboards, from SSX Online's menu, or over the lobby, there on its map and event.
   void OpenLeaderboards();
   bool InLeaderboards() const { return screen_ == Screen::Leaderboards; }
@@ -238,6 +242,7 @@ private:
   // SSX Online has nothing to show without a game: back to the main screen, saying so.
   void LeaveOnlineWithoutGames();
   void LeaveSettings(ui::Context& ui);
+  void OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& result);
   void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
   void OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
                    const std::string& sourceName);
