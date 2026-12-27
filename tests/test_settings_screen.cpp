@@ -873,6 +873,49 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   CHECK(h.app->GetSettings().gameOptions.empty());  // the games' own are left alone
 }
 
+// Each game's controls there are its own, whatever that game has in its own settings.
+SSX_TEST(SsxOnlinesControlsCanBeChanged) {
+  AppHarness h;
+  const GameOption jump{"key_online_jump", "Jump", false, {}, "Space", "", true, true, "", platform::PadInput::South};
+  const GameOption boost{"key_online_boost", "Boost", false, {}, "E", "", true, true, "", platform::PadInput::West};
+  const GameOptionList list{"ssx3", {jump, boost}};
+  h.app->SetOnlineControls({list});
+  h.app->OpenSettings(SettingsPage::Controls);
+  h.app->SettingsUi().SelectGame("online");
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // side bar -> its tab
+  h.Frame();
+  const auto change = [&](ui::WidgetId row, const ui::InputFrame& to) {
+    h.ctx.SetFocus(row);
+    h.Frame();
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    CHECK(h.app->SettingsUi().WindowOpen());
+    h.Press(false, false, false, false, true);  // the first of them
+    CHECK(h.app->SettingsUi().CapturingKey());
+    h.Frame(to);
+    h.Frame();
+    h.Press(false, false, false, false, false, true);
+    h.Frame();
+    CHECK(!h.app->SettingsUi().WindowOpen());
+  };
+  const GameOptionValues& values = h.app->GetSettings().gameOptions;
+  ui::InputFrame to;
+  to.padPressed = platform::PadInput::Start;  // the menu's
+  change(SettingsScreen::OnlinePadWindowId("ssx3"), to);
+  CHECK(values.empty());
+  to.padPressed = platform::PadInput::West;
+  change(SettingsScreen::OnlinePadWindowId("ssx3"), to);
+  CHECK(GamePadInput(values, list, jump) == platform::PadInput::West && GamePadInput(values, list, boost) == platform::PadInput::South);
+  to = {};
+  to.keyPressed = platform::Key::E;
+  change(SettingsScreen::OnlineKeyWindowId("ssx3"), to);
+  CHECK(GameOptionKey(values, "ssx3", jump) == platform::Key::E && GameOptionKey(values, "ssx3", boost) == platform::Key::Space);
+  CHECK(!values.contains("ssx3.key_jump") && !values.contains("ssx3.pad_jump"));
+  CHECK(ParseSettings(SerializeSettings(h.app->GetSettings())) == h.app->GetSettings());
+}
+
 // The race and the showoff down the same peak are two entries for one content id.
 SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   using launcher::EventType;

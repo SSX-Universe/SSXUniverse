@@ -1,5 +1,7 @@
 #pragma once
 
+#include "pad_tracker.h"
+
 #include "ssx/core/math.h"
 #include "ssx/online/records.h"
 #include "ssx/online/content.h"
@@ -97,8 +99,12 @@ public:
   const char* GameId() const { return style_ ? style_->GameId() : ""; }  // whose style is played
   // The player's choice of button pictures, for the game's race display. They have to outlive the view.
   void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }
-  // The keys that stand for each button of a controller here.
-  static render::KeyLabels KeyLabels();
+  // The keyboard and mouse as the player has them for the played game (Style::Controls), and where they moved the controller's
+  // buttons, as PadTracker takes them. Every frame.
+  void SetControls(std::vector<std::pair<platform::Key, std::string>> keys, std::vector<std::pair<platform::PadInput, platform::PadInput>> played) {
+    controls_.SetKeys(std::move(keys));
+    controls_.SetPadBindings(0, std::move(played));
+  }
   // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).
   void RecordSound(const std::string& path) { recordTo_ = path; }
   // The words over the picture, into the canvas.
@@ -116,6 +122,7 @@ private:
     bool down[16] = {};
   };
   Pad& FindPad(u32 id);
+  PadTracker controls_;  // what is held, for riding
   online::FreeCameraInput ReadInput() const;
   online::RideInput ReadRiding() const;
   void Ride(float dt);

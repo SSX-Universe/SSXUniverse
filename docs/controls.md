@@ -20,7 +20,9 @@ The buttons that do something are shown at the bottom of each screen, for the co
 
 **Settings > Controls**, on the game's tab, has a **Control layout** for each of the two players: Original and Pro are the game's own, and Custom is yours. In SSX 3 and SSX Tricky, Original steers with the stick and spins with the d-pad, and Pro does both with either; in SSX (2000) it is the other way round. **Controller buttons** opens a window that shows what the chosen layout does, also while the game runs. Change a button of Original or Pro and it becomes Custom, starting from that one (if you had a Custom layout already, it asks first). Custom is kept while you play with another, and **Custom starts from** picks the layout under it.
 
-To change a button, choose it, then press the button for it, or push a stick or trigger. If something else had that button, the two swap. Esc keeps the one it has, and so does waiting six seconds. **Reset** (pressed twice) puts all of Custom's back. The layout holds for the keyboard as well, which keeps keys of its own. The launcher's menus, the touch screen's controller and SSX Online keep their own buttons.
+To change a button, choose it, then press the button for it, or push a stick or trigger. If something else had that button, the two swap. Esc keeps the one it has, and so does waiting six seconds. **Reset** (pressed twice) puts all of Custom's back. The layout holds for the keyboard as well, which keeps keys of its own. The launcher's menus and the touch screen's controller keep their own buttons.
+
+SSX Online has buttons and keys of its own, apart from the games': **Settings > Controls**, on its tab, has both windows for each game you can play there. Start and Escape are always the menu. At the results, the arrows, the d-pad, Enter and Backspace work whatever you have changed, and so do the button and the key you jump with.
 
 ## Touch screen
 
@@ -32,7 +34,7 @@ On a phone or tablet without a controller, games show one on the screen. **Setti
 
 # Keyboard and mouse controls
 
-In the games the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Controls**, on the game's tab, under **Keys and mouse buttons**, also while the game runs. A mouse's buttons and its wheel can be used as well: choose the control, then click or turn the wheel; each notch is one short press, so the wheel suits a grab or a menu better than something to hold. Esc keeps the key as it was. SSX Online's can't be changed yet.
+In the games the keyboard plays as player 1, with or without a controller plugged in. Its keys can be changed in **Settings > Controls**, on the game's tab, under **Keys and mouse buttons**, also while the game runs. A mouse's buttons and its wheel can be used as well: choose the control, then click or turn the wheel; each notch is one short press, so the wheel suits a grab or a menu better than something to hold. Esc keeps the key as it was.
 
 ## SSX 3
 
@@ -64,6 +66,8 @@ The keys are SSX 3's, changed in **Settings > Controls > SSX Tricky**, but for t
 
 ## SSX Online
 
+As they are at first, when SSX 3 is played; the windows in the settings list each game's.
+
 | Key | What it does |
 |---|---|
 | A / D | Steer, and balance on a rail |
@@ -76,7 +80,7 @@ The keys are SSX 3's, changed in **Settings > Controls > SSX Tricky**, but for t
 | Q | Handplant |
 | R | Put me back on the track |
 | Enter | Race again, at the finish |
-| C | Fly the camera around, and back |
+| F or C | The next camera, while you watch somebody |
 | Escape | Menu |
 
 ## Everywhere
@@ -86,5 +90,6 @@ The keys are SSX 3's, changed in **Settings > Controls > SSX Tricky**, but for t
 | F1 or Escape | The launcher's own menu over the game: resume, settings, cheats, quit. Options in the game's own menus opens it too |
 | F3 | Show the frame rate |
 | F11 | Full screen or a window (saved as Display > Window mode) |
+| F12 | Save what is on the screen as a picture, in `Pictures` in the user data folder (**Settings > Launcher > Pictures** opens it) |
 
 In the launcher: the arrows move, Enter chooses, Escape goes back.

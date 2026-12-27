@@ -192,6 +192,34 @@ bool PadTracker::State(int player, SsxPadState& out) const {
   return pad || player == 0;
 }
 
+SsxPadState PadTracker::Together() const {
+  SsxPadState all{};
+  for (const Pad& p : pads_) {
+    const SsxPadState one = p.id == TouchControls::kGamepadId ? p.state : Bound(p.state, played_[0]);
+    all.buttons |= one.buttons;
+    for (float SsxPadState::*axis : {&SsxPadState::left_x, &SsxPadState::left_y, &SsxPadState::right_x, &SsxPadState::right_y, &SsxPadState::left_trigger, &SsxPadState::right_trigger}) {
+      if (std::abs(one.*axis) > std::abs(all.*axis)) all.*axis = one.*axis;
+    }
+  }
+  AddKeyboard(all);
+  return all;
+}
+
+bool PadTracker::Plays(const platform::Event& e, PadInput input) const {
+  if (e.type == platform::EventType::GamepadButtonDown) {
+    const PadInput by = platform::PadInputOf(e.gamepadButton);
+    if (e.gamepadId != TouchControls::kGamepadId) {
+      for (const auto& [from, what] : played_[0]) {
+        if (from == by) return what == input;
+      }
+      if (std::any_of(played_[0].begin(), played_[0].end(), [&](const auto& p) { return p.second == input; })) return false;
+    }
+    return by == input;
+  }
+  const platform::Key key = e.type == platform::EventType::KeyDown ? e.key : e.type == platform::EventType::MouseButtonDown && !e.fromTouch ? platform::MouseKey(e.mouseButton) : platform::Key::Unknown;
+  return key != platform::Key::Unknown && std::any_of(bindings_.begin(), bindings_.end(), [&](const auto& b) { return b.first == key && platform::PadInputFromId(b.second) == input; });
+}
+
 void PadTracker::AddKeyboard(SsxPadState& state) const {
   SsxPadState keyboard{};
   for (const auto& [key, input] : bindings_) {

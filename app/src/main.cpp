@@ -140,6 +140,7 @@ struct Options {
   int gameLeaveFrame = -1;     // scripted leave (testing)
   int playAgain = 0;           // how often --play starts its game again after leaving it (testing)
   std::vector<int> gameMenuFrames;  // scripted in-game menu toggles (testing)
+  std::vector<int> pictureFrames;  // when F12 is pressed: picture@frame of --game-keys
   std::vector<std::pair<int, std::string>> gameMenuKeys;  // scripted menu navigation: (frame, --keys name) (testing)
   bool background = false;     // the window is never shown and never takes the focus (testing)
   bool mute = false;           // a running game plays no sound (testing)
@@ -374,6 +375,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
         const size_t at = item.find('@');
         if (at == 5 && item.compare(0, 5, "leave") == 0) {
           opt.gameLeaveFrame = std::atoi(item.c_str() + 6);
+          continue;
+        }
+        if (at == 7 && item.compare(0, 7, "picture") == 0) {
+          opt.pictureFrames.push_back(std::atoi(item.c_str() + 8));
           continue;
         }
         if (at == 4 && item.compare(0, 4, "menu") == 0) {
@@ -740,6 +745,9 @@ int Run(Options opt) {
   env.displayModes = window->GetDisplayModes();
   window->GetDesktopSize(env.desktopWidth, env.desktopHeight);
   env.touchScreen = platform::HasTouchScreen();
+  // F12's pictures and those of photo mode; with the saves in a test run.
+  const std::string picturesFolder = platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Pictures");
+  if (platform::CanOpenFolders()) env.picturesFolder = picturesFolder;
 
   log::Debug("Startup: the game library");
   // Game library and installs. Each hosted game contributes its importer.
@@ -758,6 +766,7 @@ int Run(Options opt) {
   std::map<std::string, std::vector<std::pair<std::string, std::string>>> keyInputs;  // by game: options that are keys, and the input each stands for
   std::vector<launcher::GameOptionList> gameOptionLists;  // what each game module offers on Settings > Games
   std::vector<launcher::GameOptionList> onlineLooks;      // and what each lets players choose about its look in SSX Online
+  std::vector<launcher::GameOptionList> onlineControls;  // and what there is to do there, with the button and the key for it
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
   std::map<std::string, std::string> characterNames;              // by content id
   // This player's best runs in SSX Online, with the saves (--saves keeps a test run's apart).
@@ -851,6 +860,12 @@ int Run(Options opt) {
     for (const OnlineGame& game : kOnlineGames) {
       if (!game.style) continue;
       launcher::GameOptionList& list = onlineLooks.emplace_back(launcher::GameOptionList{game.id, {}});
+      launcher::GameOptionList& does = onlineControls.emplace_back(launcher::GameOptionList{game.id, {}});
+      for (online::Control& c : game.style({})->Controls()) {
+        launcher::GameOption& option = does.options.emplace_back();
+        option.key = "key_online_" + c.key, option.label = std::move(c.name), option.defaultChoice = platform::KeyId(c.standard), option.plays = c.plays;
+        option.isKey = option.controls = true;
+      }
       for (online::LookOption& o : game.style({})->LookOptions()) {
         launcher::GameOption& option = list.options.emplace_back();
         option.key = std::move(o.key), option.label = std::move(o.name), option.about = std::move(o.about), option.defaultValue = o.standard;
@@ -859,6 +874,7 @@ int Run(Options opt) {
       }
     }
     app.SetOnlineLooks(onlineLooks);
+    app.SetOnlineControls(onlineControls);
   }
   if (!opt.installPath.empty()) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
@@ -893,6 +909,23 @@ int Run(Options opt) {
     forceFps = false;
     app.SetShowFps(show);
     fps.shown = show;
+  };
+  // F12: what is on the screen as a picture.
+  app::PictureSaver pictures;
+  bool pictureAsked = false;
+  const auto picturePressed = [](const platform::Event& e) { return e.type == platform::EventType::KeyDown && e.key == platform::Key::F12 && !e.repeat; };
+  const auto pictureScripted = [&](int scriptFrame) { return std::find(opt.pictureFrames.begin(), opt.pictureFrames.end(), scriptFrame) != opt.pictureFrames.end(); };
+  // After the frame that was captured for one: the part of it that is the picture, and what it is of.
+  const auto keepPictureOf = [&](const std::string& what, const Rect& area) {
+    rhi::ImageData image;
+    if (device->TakeCapturedFrame(image)) pictures.Save(picturesFolder, what, std::move(image), area);
+    else app.Note("The picture couldn't be saved", what, platform::NowSeconds());
+    pictureAsked = false;
+  };
+  const auto notePictures = [&] {
+    while (const std::optional<std::string> name = pictures.TakeDone()) {
+      app.Note(name->empty() ? "The picture couldn't be saved" : "Picture saved", name->empty() ? picturesFolder : *name, platform::NowSeconds());
+    }
   };
   const auto unlimited = [&] { return app.GetSettings().graphics.frameLimit == launcher::kUnlimitedFrameRate; };
   // VSync would hold an unlimited game to the display's rate.
@@ -1205,6 +1238,11 @@ int Run(Options opt) {
 
   // Settings the player changed (in the launcher, or in the in-game menu's settings) put into effect.
   const auto applySettings = [&] {
+    if (app.SettingsUi().TakePicturesRequest()) {
+      platform::CreateDirectories(picturesFolder);
+      if (opt.background) log::Info("Would open {}", picturesFolder);  // a test run
+      else if (!platform::OpenFolder(picturesFolder)) app.Note("The folder couldn't be opened", picturesFolder, platform::NowSeconds());
+    }
     const launcher::Settings& current = app.GetSettings();
     if (current == applied) return;
     fps.shown = forceFps || current.graphics.showFps;
@@ -1349,11 +1387,28 @@ int Run(Options opt) {
       app.SettingsUi().SetPadPictures(&padButtons, padSet);
       if (lastUsed == LastUsed::Touch) app.SettingsUi().SetTouchScreen();
       outfitButtons.Set(set, keys, controls.swapConfirmBack);  // a game's own screen, so its own with Original
-      raceButtons.Set(set, app::OnlineView::KeyLabels());
+      if (onlineView) {
+        // The keys and buttons of the game that is played there, as the player has them now.
+        std::vector<std::pair<platform::Key, std::string>> does;
+        std::vector<std::pair<platform::PadInput, platform::PadInput>> played;
+        for (const launcher::GameOptionList& list : onlineControls) {
+          if (list.gameId != onlineView->GameId()) continue;
+          for (const launcher::GameOption& o : list.options) {
+            does.emplace_back(launcher::GameOptionKey(app.GetSettings().gameOptions, list.gameId, o), platform::PadInputId(o.plays));
+            played.emplace_back(launcher::GamePadInput(app.GetSettings().gameOptions, list, o, 1), o.plays);
+          }
+        }
+        render::KeyLabels labels = app::LabelKeys(does);
+        labels[static_cast<size_t>(render::PromptButton::Start)] = platform::KeyLabel(platform::Key::Escape);
+        raceButtons.Set(set, labels);
+        raceButtons.SetMoved(app::PicturesOf(played));
+        onlineView->SetControls(std::move(does), std::move(played));
+      }
     }
     const double frameStart = platform::NowSeconds();
     const float dt = static_cast<float>(std::min(frameStart - last, 0.1));
     last = frameStart;
+    notePictures();
 
     if ((game || onlineView) && !menuOpen) input.Release();
     if (game) {
@@ -1373,12 +1428,17 @@ int Run(Options opt) {
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) {
           app.SaveIfChanged();
+          pictures.Finish();
           platform::TerminateProcessNow(0);
         }
         if (e.type == platform::EventType::Returned && !menuOpen) toggleMenu = true;  // not straight back into a race
         const bool keyDown = e.type == platform::EventType::KeyDown && !e.repeat;
         if (keyDown && e.key == platform::Key::F3) toggleFps();
         if (keyDown && e.key == platform::Key::F11) app.ToggleFullScreen();
+        if (picturePressed(e)) {
+          pictureAsked = true;
+          continue;
+        }
         // Escape opens the menu as well; in it, it is the menu's own Back.
         if ((keyDown && (e.key == platform::Key::F1 || (e.key == platform::Key::Escape && !menuOpen))) ||
             (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) {
@@ -1446,7 +1506,8 @@ int Run(Options opt) {
       device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
       const bool capture = !opt.screenshotPath.empty() && scriptFrame >= opt.screenshotFrame;
       const bool keepPicture = !menuOpen && game->PicturePending();  // from the game's photo mode
-      if (capture || keepPicture) device->CaptureNextFrame();
+      pictureAsked = pictureAsked || pictureScripted(scriptFrame);
+      if (capture || keepPicture || pictureAsked) device->CaptureNextFrame();
       rhi::CommandList* cl = device->BeginFrame();
       if (!cl) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
@@ -1512,7 +1573,7 @@ int Run(Options opt) {
         // Built and uploaded before the pass, drawn over the picture in it.
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
-        app.DrawNotices(canvas, Vec2(picture.w, picture.h), platform::NowSeconds());
+        if (!pictureAsked) app.DrawNotices(canvas, Vec2(picture.w, picture.h), platform::NowSeconds());
         if (opt.label) {
           const auto& entries = app.Main().Entries();
           const auto entry = std::find_if(entries.begin(), entries.end(), [&](const launcher::GameEntry& e) { return e.id == runningGameId; });
@@ -1538,17 +1599,13 @@ int Run(Options opt) {
         if (saved) log::Info("Saved screenshot {} ({}x{})", opt.screenshotPath, image.width, image.height);
         else log::Error("Screenshot failed");
         app.SaveIfChanged();
+        pictures.Finish();
         platform::TerminateProcessNow(saved ? 0 : 1);
       }
-      if (keepPicture) {
+      if (keepPicture || pictureAsked) {
         const auto entry = std::find_if(app.Main().Entries().begin(), app.Main().Entries().end(),
                                         [&](const launcher::GameEntry& e) { return e.id == runningGameId; });
-        const std::string root = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-        rhi::ImageData image;
-        const std::string name = device->TakeCapturedFrame(image)
-            ? app::SavePicture(platform::JoinPath(root, "Pictures"), entry == app.Main().Entries().end() ? runningGameId : entry->name, image, picture)
-            : std::string();
-        app.Note(name.empty() ? "The picture couldn't be saved" : "Picture saved", name.empty() ? "Photo mode" : name, platform::NowSeconds());
+        keepPictureOf(entry == app.Main().Entries().end() ? runningGameId : entry->name, picture);
       }
       applySettings();
       if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
@@ -1622,6 +1679,7 @@ int Run(Options opt) {
         if (e.type == platform::EventType::Quit) running = false;
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F11 && !e.repeat) app.ToggleFullScreen();
+        else if (picturePressed(e)) pictureAsked = true;
         else if ((e.type == platform::EventType::KeyDown && e.key == platform::Key::F1 && !e.repeat) ||
                  (e.type == platform::EventType::GamepadButtonDown &&
                   (e.gamepadButton == platform::GamepadButton::Guide ||
@@ -1631,6 +1689,13 @@ int Run(Options opt) {
           if (menuOpen && !ignoresMouse(e)) input.OnEvent(e);
           onlineView->OnEvent(e);
         }
+      }
+      for (const ScriptedKey& k : opt.gameKeyboard) {
+        if (frame != k.from && frame != k.to + 1) continue;
+        platform::Event e;
+        e.type = frame == k.from ? platform::EventType::KeyDown : platform::EventType::KeyUp;
+        e.key = k.key;
+        onlineView->OnEvent(e);
       }
       const launcher::OnlineSettings& look = app.GetSettings().online;
       app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, {}};
@@ -1664,7 +1729,8 @@ int Run(Options opt) {
       device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
       const bool showing = state == app::OnlineView::State::Showing;
       const bool capture = !opt.screenshotPath.empty() && (showing ? frame == opt.screenshotFrame : opt.screenshotFrame < 2);  // 1: while it loads
-      if (capture) device->CaptureNextFrame();
+      pictureAsked = pictureAsked || (showing && pictureScripted(frame));
+      if (capture || pictureAsked) device->CaptureNextFrame();
       onlineTimes.Spent(app::FrameTimes::Rest);
       rhi::CommandList* cl = device->BeginFrame();
       onlineTimes.Spent(app::FrameTimes::Waiting);
@@ -1690,7 +1756,7 @@ int Run(Options opt) {
       const launcher::GameMenuAction menuAction = menuOpen ? showMenu(view, dt, frame, cue) : launcher::GameMenuAction::None;
       fps.CountFrame(frameStart);
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
-      app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
+      if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
       if (opt.label || fps.shown || (!showing && app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       updateSound(cue);
@@ -1715,6 +1781,8 @@ int Run(Options opt) {
         else log::Error("Screenshot failed");
         exitCode = saved ? 0 : 1;
         running = false;
+      } else if (pictureAsked) {
+        keepPictureOf("SSX Online", view);
       }
       if (showing) ++frame, onlineTimes.EndFrame();
       else onlineTimes.Pause();
@@ -1764,6 +1832,7 @@ int Run(Options opt) {
       if (e.type == platform::EventType::Quit) running = false;
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F11 && !e.repeat) app.ToggleFullScreen();
+      else if (picturePressed(e)) pictureAsked = true;
       else if ((e.type == platform::EventType::KeyDown && e.key == platform::Key::F1 && !e.repeat) ||
                (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) app.ToggleSettings(uiContext);
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::U && !e.repeat && app.ToggleUnstartedGames()) {}
@@ -1816,6 +1885,7 @@ int Run(Options opt) {
     // Scripted input starts after a few frames so the first layout exists to navigate.
     if (frame >= 3 && static_cast<size_t>(frame - 3) < opt.keys.size()) {
       if (opt.keys[static_cast<size_t>(frame - 3)] == "settings") app.ToggleSettings(uiContext);  // F1
+      else if (opt.keys[static_cast<size_t>(frame - 3)] == "picture") pictureAsked = true;  // F12
       else if (opt.keys[static_cast<size_t>(frame - 3)] == "pad-added") app.NoteController("Test Controller", true, platform::NowSeconds());
       else if (!InjectKey(input, opt.keys[static_cast<size_t>(frame - 3)])) {
         log::Warn("Unknown scripted key '{}'", opt.keys[static_cast<size_t>(frame - 3)]);
@@ -1827,7 +1897,7 @@ int Run(Options opt) {
 
     // Ask before BeginFrame: a backend may need to render the captured frame differently.
     const bool capture = !opt.screenshotPath.empty() && frame == opt.screenshotFrame;
-    if (capture) device->CaptureNextFrame();
+    if (capture || pictureAsked) device->CaptureNextFrame();
 
     rhi::CommandList* cl = device->BeginFrame();
     if (!cl) {
@@ -1858,7 +1928,7 @@ int Run(Options opt) {
     uiContext.EndFrame();
     fps.CountFrame(frameStart);
     fps.Draw(canvas, theme.fontSemiBold, scale);
-    app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
+    if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
     if (opt.label || app.GetSettings().showVersion) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     window->SetTextInput(uiContext.TextInputActive());
@@ -1884,6 +1954,8 @@ int Run(Options opt) {
         log::Info("Saved screenshot {} ({}x{})", opt.screenshotPath, image.width, image.height);
       }
       running = false;
+    } else if (pictureAsked) {
+      keepPictureOf("SSX Universe", view);
     }
 
     if (outfitRoom) {

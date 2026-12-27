@@ -32,6 +32,7 @@ what they have on.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Settings | Any song in any event | open | Asked for by the owner. As SSX 3's setting of that name (no music restrictions): every song can play in any kind of event and on any course, where the game keeps some to certain ones; how it picks them is still to be looked up. |
 | Settings | Rider shadows on objects | open | As SSX 3's; the original has them on the snow only. |
 | Cheats | More cheats and test tools | open | As SSX 3's: rider sizes, freezing riders, quick recovery, no reset, saved places, another course's sky, hiding the HUD, the sky or the trails. |
 | Improvements | Photo mode | open | As SSX 3's, from the in-game menu. |

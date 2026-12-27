@@ -5,7 +5,9 @@
 #include "ssx/platform/filesystem.h"
 
 #include <algorithm>
+#include <chrono>
 #include <ctime>
+#include <utility>
 
 #if defined(_MSC_VER)
 #pragma warning(push, 0)
@@ -60,6 +62,24 @@ std::string SavePicture(const std::string& folder, const std::string& game, cons
   }
   log::Info("Saved the picture {} ({}x{})", platform::JoinPath(folder, name), part.width, part.height);
   return name;
+}
+
+void PictureSaver::Save(std::string folder, std::string game, rhi::ImageData image, const Rect& area) {
+  saving_.push_back(std::async(std::launch::async, [this, folder = std::move(folder), game = std::move(game), image = std::move(image), area] {
+    const std::lock_guard lock(one_);
+    return SavePicture(folder, game, image, area);
+  }));
+}
+
+std::optional<std::string> PictureSaver::TakeDone() {
+  if (saving_.empty() || saving_.front().wait_for(std::chrono::seconds(0)) != std::future_status::ready) return std::nullopt;
+  std::string name = saving_.front().get();
+  saving_.pop_front();
+  return name;
+}
+
+void PictureSaver::Finish() {
+  for (const std::future<std::string>& one : saving_) one.wait();
 }
 
 }  // namespace ssx::app

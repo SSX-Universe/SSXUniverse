@@ -155,6 +155,28 @@ bool OpenLink(const std::string& link) {
   return false;
 }
 
+bool OpenFolder(const std::string& path) {
+#if defined(_WIN32)
+  return OpenLink(path);  // the shell takes a path as it is
+#else
+  std::string link = "file://";
+  for (const char c : path) {
+    const auto b = static_cast<unsigned char>(c);
+    const bool plain = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '/' || b == '-' || b == '_' || b == '.' || b == '~';
+    link += plain ? std::string(1, c) : std::format("%{:02X}", b);
+  }
+  return OpenLink(link);
+#endif
+}
+
+bool CanOpenFolders() {
+#if defined(__ANDROID__)
+  return false;
+#else
+  return true;
+#endif
+}
+
 void ShowErrorBox(const std::string& title, const std::string& text) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), text.c_str(), nullptr); }
 
 }  // namespace ssx::platform

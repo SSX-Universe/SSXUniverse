@@ -20,6 +20,7 @@ void ButtonImages::Set(ButtonSet set, const KeyLabels& keys, bool swapped) {
 
 bool ButtonImages::Draw(Canvas& canvas, PromptButton button, const Rect& at, Color tint) {
   if (set_ == ButtonSet::Original || button >= PromptButton::Count || at.w <= 0.0f || at.h <= 0.0f) return false;
+  if (moved_ && set_ != ButtonSet::Keyboard) button = (*moved_)[static_cast<size_t>(button)];
   std::optional<CanvasImage>& image = images_[static_cast<size_t>(button)];
   if (!image) {
     // Wide ones are the shoulder buttons. More pixels than a prompt has on the screen; the canvas picks a smaller level.

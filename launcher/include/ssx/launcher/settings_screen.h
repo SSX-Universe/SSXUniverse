@@ -24,6 +24,7 @@ struct SettingsEnvironment {
   int desktopWidth = 0;
   int desktopHeight = 0;
   bool touchScreen = false;  // there is one: otherwise its settings are left out
+  std::string picturesFolder;  // where F12's pictures go, if the system can show a folder; otherwise the row for it is left out
 };
 
 // In the order of the list. Mods get a page once there is something on it (ROADMAP Phase 13).
@@ -122,6 +123,9 @@ public:
   // What each game lets players choose about its look in SSX Online, on or off: listed on SSX Online's tab under the game's
   // name, and stored apart from what the game itself is set to (OnlineLookKey).
   void SetOnlineLooks(std::vector<GameOptionList> lists) { onlineLooks_ = std::move(lists); }
+  // The controls of each game that can be played there, all of them keys (GameOption::isKey): on SSX Online's tab of Controls.
+  // Their own keys say that they are SSX Online's ("key_online_jump"), so they never touch the game's.
+  void SetOnlineControls(std::vector<GameOptionList> lists) { onlineControls_ = std::move(lists); }
   static std::string OnlineLookKey(std::string_view key) { return "online_" + std::string(key); }
   static ui::WidgetId GameOptionId(std::string_view gameId, std::string_view key) {
     return ui::HashId(std::string("game_option:") + std::string(gameId) + "." + std::string(key));
@@ -130,6 +134,8 @@ public:
   // Game id whose Uninstall row was activated since the last call, else empty. The app asks
   // for confirmation; the screen deletes nothing itself.
   std::string TakeUninstallRequest() { return std::exchange(uninstallRequest_, std::string()); }
+  // Whether the player asked to see the folder with the pictures since the last call.
+  bool TakePicturesRequest() { return std::exchange(picturesRequest_, false); }
   // Focus id of a game's tab on the Games and Controls pages; kLauncherTab is the launcher's own on Controls.
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
   static constexpr std::string_view kLauncherTab = "launcher";
@@ -140,6 +146,9 @@ public:
   // The rows of a game's tab on Controls that open a window, and the buttons in one. What resets asks to be pressed twice.
   static ui::WidgetId PadWindowId(int player = 1) { return ui::HashId("controls_pad", player); }
   static ui::WidgetId KeyWindowId() { return ui::HashId("controls_keys"); }
+  // The same on SSX Online's, for one of its games.
+  static ui::WidgetId OnlinePadWindowId(std::string_view gameId) { return ui::HashId("online_pad:" + std::string(gameId)); }
+  static ui::WidgetId OnlineKeyWindowId(std::string_view gameId) { return ui::HashId("online_keys:" + std::string(gameId)); }
   static ui::WidgetId WindowResetId() { return ui::HashId("window_reset"); }
   static ui::WidgetId WindowDoneId() { return ui::HashId("window_done"); }
   static ui::WidgetId ResetId() { return ui::HashId("settings_reset"); }  // the row at the end of a page
@@ -169,6 +178,7 @@ private:
   static void AddGameOption(PageRows& page, const std::string& gameId, const GameOption& option, const std::string& key, GameOptionValues& values);
   void AddLayout(PageRows& page, const GameOptionList& list, const GameOption& option, GameOptionValues& values);
   void AddPadWindow(PageRows& page, const GameEntry& game, const GameOptionList& list, const GameOptionValues& values, int player);
+  void AddOnlineControls(PageRows& page, const GameOptionList& list, const std::string& name, const GameOptionValues& values);
   void AddOptions(PageRows& page, const GameEntry& game, GameOptionValues& values, bool controls);
 
   // The windows of the Controls page. Every control is there at once, in two columns.
@@ -201,6 +211,8 @@ private:
   ui::WidgetId asked_ = ui::kNoWidget;    // what is reset if it is pressed once more
   Window window_ = Window::None;
   int windowPlayer_ = 1;
+  std::string windowOnline_;  // the game whose controls in SSX Online it has; empty for those of the tab's game
+  const GameOptionList* WindowList() const;
   ui::WidgetId windowFrom_ = ui::kNoWidget;  // the row that opened it
   Vec2 windowHints_;
   render::ButtonImages* padPictures_ = nullptr;
@@ -211,12 +223,13 @@ private:
   std::vector<GameEntry> games_;    // those of them the page shown has tabs for
   std::string gameId_;  // game shown on the Games page
   std::string controlsTab_{kLauncherTab};  // and on the Controls page
-  std::vector<GameOptionList> gameOptions_, onlineLooks_;
+  std::vector<GameOptionList> gameOptions_, onlineLooks_, onlineControls_;
   std::string& ShownTab() { return page_ == SettingsPage::Controls ? controlsTab_ : gameId_; }
   std::string scrolledTab_;                // the page and tab the list was last drawn for
   int gamesScroll_ = 0;                    // how far that list is scrolled, in virtual units
   ui::WidgetId gamesFocus_ = ui::kNoWidget;  // the focus the list last scrolled to
   std::string uninstallRequest_;
+  bool picturesRequest_ = false;
 };
 
 }  // namespace ssx::launcher

@@ -32,6 +32,11 @@ public:
 
   // Player `player`'s controls; false when nobody is there.
   bool State(int player, SsxPadState& out) const;
+  // All controllers at once and the keyboard, for somebody who plays with whichever is at hand: with player 1's buttons and
+  // keys. Of a stick pushed on two of them, the one that is further out counts.
+  SsxPadState Together() const;
+  // Whether a button, a key or a button of the mouse that was pressed plays this input for player 1.
+  bool Plays(const platform::Event& pressed, platform::PadInput input) const;
   bool LeaveRequested() const { return leave_; }
 
 private:

@@ -225,6 +225,9 @@ public:
   // What players can choose about its look on their own machine, whoever they play with: what is chosen is told
   // to its display (Hud::SetLook). Asked before the game's files are known, as Options is.
   virtual std::vector<LookOption> LookOptions() const { return {}; }
+  // What there is to do, and the inputs that do it, but for the menu, which is always Start's and Escape's. What isn't in here
+  // can't be done with a keyboard. Asked before the game's files are known, as Options is.
+  virtual std::vector<Control> Controls() const { return {}; }
   // The pictures of what its riders throw up (RiderSpray).
   virtual std::vector<Image> LoadPictures() const { return {}; }
   // What a race sounds like, with the character's own voice: content ids, which may be another game's, and the course's

@@ -179,6 +179,7 @@ public:
   bool InLeaderboards() const { return screen_ == Screen::Leaderboards; }
   LeaderboardScreen& LeaderboardsUi() { return leaderboards_; }
   // Each game's own options for the Settings > Games page, from the game modules.
+  void SetOnlineControls(std::vector<GameOptionList> lists) { settingsScreen_.SetOnlineControls(std::move(lists)); }
   void SetOnlineLooks(std::vector<GameOptionList> lists) { settingsScreen_.SetOnlineLooks(std::move(lists)); }
   void SetGameOptions(std::vector<GameOptionList> lists) { settingsScreen_.SetGameOptions(std::move(lists)); }
   LauncherScreen& Main() { return main_; }

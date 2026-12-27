@@ -37,12 +37,6 @@ std::string TimeText(double seconds) {
 using online::PadButton;
 using platform::Key;
 
-// The keyboard as a controller while riding, but for its sticks and triggers.
-constexpr std::pair<Key, PadButton> kKeys[] = {
-    {Key::Space, PadButton::South}, {Key::Q, PadButton::East}, {Key::E, PadButton::West}, {Key::F, PadButton::North},
-    {Key::I, PadButton::LeftShoulder}, {Key::O, PadButton::RightShoulder}, {Key::R, PadButton::Back},
-    {Key::Up, PadButton::Up}, {Key::Down, PadButton::Down}, {Key::Left, PadButton::Left}, {Key::Right, PadButton::Right}};
-
 }  // namespace
 
 OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
@@ -168,7 +162,12 @@ void OnlineView::OnEvent(const platform::Event& e) {
   using platform::EventType;
   using platform::GamepadButton;
   if (e.type == EventType::KeyDown && e.repeat) return;
-  if (paused_ && (e.type == EventType::KeyDown || e.type == EventType::GamepadButtonDown || e.type == EventType::MouseButtonDown)) return;  // the menu's
+  if (paused_ && (e.type == EventType::KeyDown || e.type == EventType::GamepadButtonDown || e.type == EventType::MouseButtonDown || e.type == EventType::MouseWheel)) return;  // the menu's
+  controls_.OnEvent(e);
+  // At the finish: the buttons that jump, and that are where Back is in the games, or whatever the player has there. The arrows,
+  // the d-pad and the usual ones choose there too, whatever they do in a race, so that nobody gets stuck.
+  using platform::PadInput;
+  const bool accepts = controls_.Plays(e, PadInput::South), goesBack = controls_.Plays(e, PadInput::East), looksOn = controls_.Plays(e, PadInput::North);
   const auto menu = [&] { (state_ == State::Showing && !waiting_ ? menu_ : leave_) = true; };
   switch (e.type) {
     case EventType::KeyDown:
@@ -181,9 +180,9 @@ void OnlineView::OnEvent(const platform::Event& e) {
         else if (e.key == Key::Down || e.key == Key::S) Press(online::HudKey::Down);
         else if (e.key == Key::Left) Press(online::HudKey::Left);
         else if (e.key == Key::Right) Press(online::HudKey::Right);
-        else if (e.key == Key::Enter || e.key == Key::Space) Press(online::HudKey::Accept);
-        else if (e.key == Key::Backspace) Press(online::HudKey::Back);
-        else if (e.key == Key::C && watched_) riders_->NextCamera();
+        else if (e.key == Key::Enter || accepts || (e.key == Key::Space && !goesBack)) Press(online::HudKey::Accept);
+        else if (e.key == Key::Backspace || goesBack) Press(online::HudKey::Back);
+        else if ((e.key == Key::C || looksOn) && watched_) riders_->NextCamera();
       }
       break;
     case EventType::GamepadDisconnected:
@@ -215,19 +214,18 @@ void OnlineView::OnEvent(const platform::Event& e) {
       if (down) usedPad_ = e.gamepadId;
       if (const size_t button = static_cast<size_t>(e.gamepadButton); button < std::size(FindPad(e.gamepadId).down)) FindPad(e.gamepadId).down[button] = down;
       if (down && e.gamepadButton == GamepadButton::Start) menu();
-      if (down && e.gamepadButton == GamepadButton::South) again_ = true;
+      if (down && accepts) again_ = true;
       if (down) {
         switch (e.gamepadButton) {
           case GamepadButton::DPadUp: Press(online::HudKey::Up); break;
           case GamepadButton::DPadDown: Press(online::HudKey::Down); break;
           case GamepadButton::DPadLeft: Press(online::HudKey::Left); break;
           case GamepadButton::DPadRight: Press(online::HudKey::Right); break;
-          case GamepadButton::South: Press(online::HudKey::Accept); break;
-          case GamepadButton::East: Press(online::HudKey::Back); break;
-          case GamepadButton::North:
-            if (watched_) riders_->NextCamera();
+          default:
+            if (accepts || (e.gamepadButton == GamepadButton::South && !goesBack)) Press(online::HudKey::Accept);
+            else if (goesBack || e.gamepadButton == GamepadButton::East) Press(online::HudKey::Back);
+            else if (looksOn && watched_) riders_->NextCamera();
             break;
-          default: break;
         }
       }
       break;
@@ -236,6 +234,8 @@ void OnlineView::OnEvent(const platform::Event& e) {
     case EventType::MouseButtonUp:
       if (e.mouseButton == platform::MouseButton::Left) looking_ = e.type == EventType::MouseButtonDown;
       mouse_ = Vec2(e.x, e.y);
+      if (accepts) Press(online::HudKey::Accept);
+      else if (goesBack) Press(online::HudKey::Back);
       break;
     case EventType::MouseMove:
       if (looking_) mouseMoved_ = mouseMoved_ + (Vec2(e.x, e.y) - mouse_);
@@ -286,7 +286,6 @@ online::FreeCameraInput OnlineView::ReadInput() const {
 
 // What is held, on all controllers together and the keyboard, which stands in for one. The style knows what it means.
 online::RideInput OnlineView::ReadRiding() const {
-  using platform::GamepadButton;
   online::RideInput in;
   if (paused_) return in;
   if (!script_.empty()) {
@@ -307,31 +306,18 @@ online::RideInput OnlineView::ReadRiding() const {
     }
     return in;
   }
-  const auto held = [&](Key key) { return keys_[static_cast<size_t>(key)]; };
-  const auto way = [&](Key less, Key more) { return (held(more) ? 1.0f : 0.0f) - (held(less) ? 1.0f : 0.0f); };
-  in.left = {way(Key::A, Key::D), way(Key::S, Key::W)};
-  in.right = {way(Key::G, Key::J), way(Key::H, Key::Y)};
-  in.leftTrigger = held(Key::K) ? 1.0f : 0.0f;
-  in.rightTrigger = held(Key::L) ? 1.0f : 0.0f;
-  for (const auto& [key, button] : kKeys) {
-    if (held(key)) in.Press(button);
+  const SsxPadState pad = controls_.Together();
+  in.left = {Stick(pad.left_x), -Stick(pad.left_y)};
+  in.right = {Stick(pad.right_x), -Stick(pad.right_y)};
+  in.leftTrigger = pad.left_trigger, in.rightTrigger = pad.right_trigger;
+  constexpr std::pair<u32, PadButton> kButtons[] = {
+      {SSX_PAD_SOUTH, PadButton::South}, {SSX_PAD_EAST, PadButton::East}, {SSX_PAD_WEST, PadButton::West}, {SSX_PAD_NORTH, PadButton::North},
+      {SSX_PAD_LEFT_SHOULDER, PadButton::LeftShoulder}, {SSX_PAD_RIGHT_SHOULDER, PadButton::RightShoulder},
+      {SSX_PAD_UP, PadButton::Up}, {SSX_PAD_DOWN, PadButton::Down}, {SSX_PAD_LEFT, PadButton::Left}, {SSX_PAD_RIGHT, PadButton::Right},
+      {SSX_PAD_BACK, PadButton::Back}, {SSX_PAD_LEFT_STICK, PadButton::LeftStick}, {SSX_PAD_RIGHT_STICK, PadButton::RightStick}};
+  for (const auto& [bit, button] : kButtons) {
+    if (pad.buttons & bit) in.Press(button);
   }
-  constexpr std::pair<GamepadButton, PadButton> kButtons[] = {
-      {GamepadButton::South, PadButton::South}, {GamepadButton::East, PadButton::East}, {GamepadButton::West, PadButton::West},
-      {GamepadButton::North, PadButton::North}, {GamepadButton::LeftShoulder, PadButton::LeftShoulder},
-      {GamepadButton::RightShoulder, PadButton::RightShoulder}, {GamepadButton::DPadUp, PadButton::Up}, {GamepadButton::DPadDown, PadButton::Down},
-      {GamepadButton::DPadLeft, PadButton::Left}, {GamepadButton::DPadRight, PadButton::Right}, {GamepadButton::Back, PadButton::Back},
-      {GamepadButton::LeftStick, PadButton::LeftStick}, {GamepadButton::RightStick, PadButton::RightStick}};
-  for (const Pad& p : pads_) {
-    in.left = in.left + Vec2(Stick(p.axes[0]), -Stick(p.axes[1]));
-    in.right = in.right + Vec2(Stick(p.axes[2]), -Stick(p.axes[3]));
-    in.leftTrigger = std::max(in.leftTrigger, p.axes[4]);
-    in.rightTrigger = std::max(in.rightTrigger, p.axes[5]);
-    for (const auto& [from, to] : kButtons) {
-      if (p.down[static_cast<size_t>(from)]) in.Press(to);
-    }
-  }
-  for (float* axis : {&in.left.x, &in.left.y, &in.right.x, &in.right.y}) *axis = std::clamp(*axis, -1.0f, 1.0f);
   return in;
 }
 
@@ -346,28 +332,6 @@ void OnlineView::SetVolumes(float music, float effects, float voice) {
   heard_ = true;
   output_ = platform::OpenAudioOutput(
       kSoundRate, 2, [](i16* frames, int count, void* user) { static_cast<audio::Stage*>(user)->Render(frames, count); }, &stage_);
-}
-
-render::KeyLabels OnlineView::KeyLabels() {
-  using render::PromptButton;
-  constexpr std::pair<PadButton, PromptButton> kButtons[] = {
-      {PadButton::South, PromptButton::South}, {PadButton::East, PromptButton::East}, {PadButton::West, PromptButton::West}, {PadButton::North, PromptButton::North},
-      {PadButton::LeftShoulder, PromptButton::LeftShoulder}, {PadButton::RightShoulder, PromptButton::RightShoulder}, {PadButton::Back, PromptButton::Back},
-      {PadButton::Up, PromptButton::Up}, {PadButton::Down, PromptButton::Down}, {PadButton::Left, PromptButton::Left}, {PadButton::Right, PromptButton::Right}};
-  render::KeyLabels labels;
-  const auto put = [&](PromptButton button, std::initializer_list<Key> keys) {
-    std::string& label = labels[static_cast<size_t>(button)];
-    for (const Key key : keys) label += (label.empty() ? "" : "\t") + std::string(platform::KeyLabel(key));
-  };
-  for (const auto& [key, button] : kKeys) {
-    for (const auto& [from, to] : kButtons) {
-      if (from == button) put(to, {key});
-    }
-  }
-  put(PromptButton::LeftTrigger, {Key::K}), put(PromptButton::RightTrigger, {Key::L}), put(PromptButton::Start, {Key::Escape});
-  put(PromptButton::LeftStick, {Key::W, Key::A, Key::S, Key::D}), put(PromptButton::RightStick, {Key::Y, Key::G, Key::H, Key::J});
-  put(PromptButton::DPad, {Key::Up, Key::Left, Key::Down, Key::Right});
-  return labels;
 }
 
 void OnlineView::SetLook(const Look& look) {
@@ -741,6 +705,7 @@ void OnlineView::ShowRiders() {
 }
 
 OnlineView::State OnlineView::Update(float dt) {
+  controls_.Update(dt);
   dt_ = !StepByStep() && !party_ ? static_cast<float>(pace_.Step(dt)) : dt;
   if (state_ == State::Loading && loaded_) {
     if (loader_.joinable()) loader_.join();

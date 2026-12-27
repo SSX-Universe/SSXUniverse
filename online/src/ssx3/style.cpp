@@ -362,6 +362,33 @@ public:
     return MakeSounds(filesDir_, courseId, characterId, details, error);
   }
 
+  // On the buttons as the game has them at first (what each does is in the game's own configuration, which it reads).
+  std::vector<online::Control> Controls() const override {
+    using In = platform::PadInput;
+    using platform::Key;
+    return {
+        {"left", "Steer left", In::LeftStickLeft, Key::A},
+        {"right", "Steer right", In::LeftStickRight, Key::D},
+        {"crouch", "Crouch for speed", In::LeftStickUp, Key::W},
+        {"brake", "Brake", In::LeftStickDown, Key::S},
+        {"jump", "Jump", In::South, Key::Space},
+        {"boost", "Boost, or tweak a grab", In::West, Key::E},
+        {"handplant", "Handplant", In::East, Key::Q},
+        {"camera", "Next camera, when watching", In::North, Key::F},
+        {"spin_left", "Spin left", In::Left, Key::Left},
+        {"spin_right", "Spin right", In::Right, Key::Right},
+        {"flip_forward", "Flip forward", In::Up, Key::Up},
+        {"flip_back", "Flip back", In::Down, Key::Down},
+        {"grab_1", "Grab 1, or punch left", In::LeftShoulder, Key::I},
+        {"grab_2", "Grab 2, or punch left", In::LeftTrigger, Key::K},
+        {"grab_3", "Grab 3, or punch right", In::RightShoulder, Key::O},
+        {"grab_4", "Grab 4, or punch right", In::RightTrigger, Key::L},
+        {"nose", "Nose press", In::RightStickUp, Key::Y},
+        {"tail", "Tail press", In::RightStickDown, Key::H},
+        {"pivot_left", "Turn a press left", In::RightStickLeft, Key::G},
+        {"pivot_right", "Turn a press right", In::RightStickRight, Key::J},
+        {"reset", "Back on the track", In::Back, Key::R}};
+  }
   std::vector<LookOption> LookOptions() const override { return {ea::FontsOption()}; }
   std::unique_ptr<online::Hud> LoadHud(std::string* error) const override {
     std::array<std::vector<u8>, 5> files;

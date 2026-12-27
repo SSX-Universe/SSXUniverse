@@ -161,6 +161,33 @@ public:
 
   // cGame draws a plain rectangle over everything, the race display too: 1.0 is the console's 128, half as bright as white.
   Fade FadesTo() const override { return {{128.0f / 255.0f, 128.0f / 255.0f, 128.0f / 255.0f}, true}; }
+  // On the buttons as the game has them at first (what each does is in the game's own configuration, which it reads).
+  std::vector<Control> Controls() const override {
+    using In = platform::PadInput;
+    using platform::Key;
+    return {
+        {"left", "Steer left", In::LeftStickLeft, Key::A},
+        {"right", "Steer right", In::LeftStickRight, Key::D},
+        {"crouch", "Crouch for speed", In::LeftStickUp, Key::W},
+        {"brake", "Brake", In::LeftStickDown, Key::S},
+        {"jump", "Jump", In::South, Key::Space},
+        {"boost", "Boost, or tweak a grab", In::West, Key::E},
+        {"circle", "Circle button (results: back)", In::East, Key::Q},
+        {"camera", "Next camera, when watching", In::North, Key::F},
+        {"spin_left", "Spin left", In::Left, Key::Left},
+        {"spin_right", "Spin right", In::Right, Key::Right},
+        {"flip_forward", "Flip forward", In::Up, Key::Up},
+        {"flip_back", "Flip back", In::Down, Key::Down},
+        {"grab_1", "Grab 1", In::LeftShoulder, Key::I},
+        {"grab_2", "Grab 2", In::LeftTrigger, Key::K},
+        {"grab_3", "Grab 3", In::RightShoulder, Key::O},
+        {"grab_4", "Grab 4", In::RightTrigger, Key::L},
+        {"shove_forward", "Shove forward", In::RightStickUp, Key::Y},
+        {"shove_back", "Shove back", In::RightStickDown, Key::H},
+        {"shove_left", "Shove left", In::RightStickLeft, Key::G},
+        {"shove_right", "Shove right", In::RightStickRight, Key::J},
+        {"reset", "Back on the track", In::Back, Key::R}};
+  }
   std::vector<LookOption> LookOptions() const override { return {ea::FontsOption()}; }
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
   std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {

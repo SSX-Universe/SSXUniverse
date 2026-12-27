@@ -124,6 +124,24 @@ SSX_TEST(MouseButtonsAndWheelPlayAGame) {
   CHECK_EQ(Buttons(pads), static_cast<u32>(SSX_PAD_DOWN));
 }
 
+// As SSX Online reads them.
+SSX_TEST(AllControllersPlayTogether) {
+  using platform::PadInput;
+  app::PadTracker pads;
+  pads.SetKeys({{Key::X, "south"}, {Key::MouseLeft, "west"}});
+  pads.SetPadBindings(0, {{PadInput::West, PadInput::South}, {PadInput::South, PadInput::West}, {PadInput::East, PadInput::East}});
+  Event one = Pad(EventType::GamepadButtonDown, GamepadButton::West), other = Pad(EventType::GamepadButtonDown, GamepadButton::DPadUp);
+  one.gamepadId = 5, other.gamepadId = 9;
+  CHECK(pads.Plays(one, PadInput::South) && !pads.Plays(one, PadInput::West) && pads.Plays(other, PadInput::Up));
+  pads.OnEvent(one);
+  pads.OnEvent(other);
+  CHECK_EQ(pads.Together().buttons, static_cast<u32>(SSX_PAD_SOUTH | SSX_PAD_UP));
+  const Event click = Mouse(EventType::MouseButtonDown, MouseButton::Left);
+  CHECK(pads.Plays(click, PadInput::West) && !pads.Plays(click, PadInput::South));
+  pads.OnEvent(click);
+  CHECK_EQ(pads.Together().buttons, static_cast<u32>(SSX_PAD_SOUTH | SSX_PAD_UP | SSX_PAD_WEST));
+}
+
 SSX_TEST(AControllersButtonsCanBeMoved) {
   using platform::GamepadAxis;
   using platform::PadInput;

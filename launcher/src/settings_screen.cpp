@@ -78,6 +78,12 @@ void ForgetButtons(GameOptionValues& values, const GameOptionList& list, int pla
   }
 }
 
+void ForgetKeys(GameOptionValues& values, const GameOptionList& list) {
+  for (const GameOption& o : list.options) {
+    if (o.isKey) values.erase(std::format("{}.{}", list.gameId, o.key));
+  }
+}
+
 }  // namespace
 
 struct SettingsScreen::Frame : detail::ScreenFrame {
@@ -461,6 +467,10 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
               "Music behind the launcher's own screens, for styles that have some. Games keep theirs.", [&settings](bool on) { settings.audio.muteLauncherMusic = !on; });
   page.Toggle(ui::HashId("launcher_version"), "Show version", settings.showVersion, first.showVersion,
               "The version of SSX Universe, in the bottom right corner. Useful when you report a fault.", [&settings](bool on) { settings.showVersion = on; });
+  if (!env_.picturesFolder.empty()) {
+    page.Button(ui::HashId("launcher_pictures"), "Pictures", "Open folder", std::format("F12 saves what is on the screen, here, in a game or in SSX Online. They go in {}", env_.picturesFolder),
+                [this] { picturesRequest_ = true; });
+  }
   page.Reset("Reset launcher settings", "Puts everything on this page back to how it was at first.", [&settings, first] {
     settings.launcherStyle = first.launcherStyle;
     settings.graphics.uiScale = first.graphics.uiScale;
@@ -474,9 +484,22 @@ void SettingsScreen::DrawControls(Frame& f, Settings& settings) {
   // The launcher's own, and a tab for each game that has controls to set.
   const GameEntry tab = DrawGameTabs(f);
   if (tab.kind == EntryKind::Online) {
-    PageRows page{*this, f, "Controls in SSX Online's races. Its buttons and keys can't be changed yet."};
+    PageRows page{*this, f, "Controls in SSX Online's races, for each game you play there. They are apart from the game's own."};
+    page.Heading("Controller");
     page.Toggle(OnlineRowId(OnlineRow::Vibration), "Vibration", settings.online.vibration, OnlineSettings{}.vibration,
                 "Shakes the controller for landings, hits and falls.", [&settings](bool on) { settings.online.vibration = on; });
+    GameOptionValues& values = settings.gameOptions;
+    for (const GameOptionList& list : onlineControls_) {
+      const auto named = std::find_if(entries_.begin(), entries_.end(), [&](const GameEntry& e) { return e.id == list.gameId; });
+      if (!list.options.empty() && named != entries_.end()) AddOnlineControls(page, list, named->name, values);
+    }
+    page.Reset("Reset SSX Online's controls", "Puts everything on this tab back to how it was at first, the buttons and keys too.", [this, &settings, &values] {
+      settings.online.vibration = OnlineSettings{}.vibration;
+      for (const GameOptionList& list : onlineControls_) {
+        ForgetButtons(values, list, 1);
+        ForgetKeys(values, list);
+      }
+    });
     DrawLines(f, page);
     return;
   }
@@ -525,7 +548,14 @@ void SettingsScreen::DrawControls(Frame& f, Settings& settings) {
 void SettingsScreen::OpenWindow(ui::Context& ui, Window window, ui::WidgetId from, ui::WidgetId first) {
   window_ = window;
   windowFrom_ = from;
+  windowOnline_.clear();
   ui.SetFocus(first);
+}
+
+const GameOptionList* SettingsScreen::WindowList() const {
+  if (windowOnline_.empty()) return OptionsOf(controlsTab_);
+  const auto list = std::find_if(onlineControls_.begin(), onlineControls_.end(), [&](const GameOptionList& l) { return l.gameId == windowOnline_; });
+  return list != onlineControls_.end() ? &*list : nullptr;
 }
 
 void SettingsScreen::BindPad(Frame& f, const Rect& row, GameOptionValues& values, const GameOptionList& list, const GameOption& option) {
@@ -548,6 +578,7 @@ void SettingsScreen::BindPad(Frame& f, const Rect& row, GameOptionValues& values
     }
   }
   if (!changed) return;
+  if (!windowOnline_.empty() && now == platform::PadInput::Start) return;  // always the menu's there
   if (!layout.custom) {
     ForgetButtons(values, list, player);
     for (const GameOption& o : list.options) {
@@ -608,12 +639,12 @@ void SettingsScreen::DrawWindow(Frame& f, Settings& settings) {
                        [&, i](const Rect& row) { BindMenuKey(f, row, settings.controls, i); }});
     }
     reset = [&settings] { settings.controls.menuKeys = ControlSettings::DefaultMenuKeys(); };
-  } else if (const GameOptionList* list = OptionsOf(controlsTab_)) {
+  } else if (const GameOptionList* list = WindowList()) {
     const bool pad = window_ == Window::Pad;
-    const auto game = std::find_if(games_.begin(), games_.end(), [&](const GameEntry& g) { return g.id == controlsTab_; });
+    const auto game = std::find_if(entries_.begin(), entries_.end(), [&](const GameEntry& g) { return g.id == list->gameId; });
     const int player = windowPlayer_;
     const ControlLayout layout = GameLayout(values, *list, player);
-    title = std::format("{}: {}", game == games_.end() ? controlsTab_ : game->name, pad ? "controller buttons" : "keyboard and mouse");
+    title = std::format("{}{}: {}", game == entries_.end() ? list->gameId : game->name, windowOnline_.empty() ? "" : " in SSX Online", pad ? "controller buttons" : "keyboard and mouse");
     about = pad ? "Choose one, then press the button for it, or push a stick or trigger. To keep the one it has, press Esc or wait."
                 : "Choose one, then press the key or mouse button for it, or turn the wheel. Esc keeps the one it has.";
     const auto choice = std::find_if(list->options.begin(), list->options.end(), [&](const GameOption& o) { return o.layoutOf == player; });
@@ -635,13 +666,7 @@ void SettingsScreen::DrawWindow(Frame& f, Settings& settings) {
       items.push_back({id, changed, [this, &f, &values, list, &o, pad](const Rect& row) { pad ? BindPad(f, row, values, *list, o) : BindKey(f, row, values, *list, o); }});
     }
     if (pad && layout.custom) reset = [&values, list, player] { ForgetButtons(values, *list, player); };
-    if (!pad) {
-      reset = [&values, list] {
-        for (const GameOption& o : list->options) {
-          if (o.isKey) values.erase(std::format("{}.{}", list->gameId, o.key));
-        }
-      };
-    }
+    if (!pad) reset = [&values, list] { ForgetKeys(values, *list); };
   }
 
   // The focus stays in it, whatever was pressed just as it opened.
@@ -889,6 +914,24 @@ void SettingsScreen::AddPadWindow(PageRows& page, const GameEntry& game, const G
                 windowPlayer_ = player;
                 OpenWindow(ui, Window::Pad, PadWindowId(player), id);
               }, changed);
+}
+
+// What one of SSX Online's games has to do, in the two windows. There is one layout to change, and one player.
+void SettingsScreen::AddOnlineControls(PageRows& page, const GameOptionList& list, const std::string& name, const GameOptionValues& values) {
+  page.Heading(std::format("When {} is played", name));
+  const auto open = [&, this](Window window, ui::WidgetId from, const std::string& first) {
+    return [this, &ui = page.f.ui, window, from, first = GameOptionId(list.gameId, first), id = list.gameId] {
+      windowPlayer_ = 1;
+      OpenWindow(ui, window, from, first);
+      windowOnline_ = id;
+    };
+  };
+  const GameOption& first = list.options.front();
+  const auto any = [&](auto&& changed) { return std::any_of(list.options.begin(), list.options.end(), changed); };
+  page.Button(OnlinePadWindowId(list.gameId), "Controller buttons", "Open\xE2\x80\xA6", std::format("What each button, stick and trigger does when you ride as {}. Start is always the menu.", name),
+              open(Window::Pad, OnlinePadWindowId(list.gameId), PadOptionKey(first, 1)), any([&](const GameOption& o) { return GamePadInput(values, list, o, 1) != o.plays; }));
+  page.Button(OnlineKeyWindowId(list.gameId), "Keys and mouse buttons", "Open\xE2\x80\xA6", std::format("What each key and mouse button does when you ride as {}. Escape is always the menu.", name),
+              open(Window::Keys, OnlineKeyWindowId(list.gameId), first.key), any([&](const GameOption& o) { return GameOptionKey(values, list.gameId, o) != platform::KeyFromId(o.defaultChoice); }));
 }
 
 void SettingsScreen::AddOptions(PageRows& page, const GameEntry& game, GameOptionValues& values, bool controls) {

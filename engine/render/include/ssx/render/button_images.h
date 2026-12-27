@@ -20,6 +20,10 @@ public:
 
   // As often as wanted. `swapped`: South and East of a controller have changed places (the keys are as given).
   void Set(ButtonSet set, const KeyLabels& keys, bool swapped = false);
+  // Which button of a controller does what each button did, where the player has moved some: its picture is the one shown.
+  // Keys aren't affected, as they are given by what they do.
+  using Moved = std::array<PromptButton, kPromptButtonCount>;
+  void SetMoved(const std::optional<Moved>& moved) { moved_ = moved; }
   // Draws it as large as fits in `at`, or returns false if there is no picture of it: then what draws has its own.
   bool Draw(Canvas& canvas, PromptButton button, const Rect& at, Color tint = Color(1, 1, 1, 1));
 
@@ -31,6 +35,7 @@ private:
   ButtonSet set_ = ButtonSet::Original;
   KeyLabels keys_;
   bool swapped_ = false;
+  std::optional<Moved> moved_;
   std::array<std::optional<CanvasImage>, kPromptButtonCount> images_;  // one without levels: there is none
 };
 

@@ -28,6 +28,7 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Settings | Any song in any event | open | Asked for by the owner. As SSX 3's setting of that name (no music restrictions): every song can play in any kind of event and on any course, where the game keeps some to certain ones; how it picks them is still to be looked up. |
 | Rendering | The last picture dissolving into the next | open | At some camera cuts and falls the PS2 let the last picture shine through for a moment (`SetLastPictureWeight`); the port cuts straight over. |
 | Memory | Check the memory code for what modern functions should replace | open | Asked for by the owner: ports are native, not the PS2's code kept alive. As done in SSX (2000) (`games/ssx/port/game/memory_native.cpp`, `core/arena.cpp`): the game's fixed-size heap (512 MB of the arena), its pools of fixed-size blocks (`bx/blockman`) and its copy and fill routines (`realcore/system/cmn`) give way to one allocator with free lists by size and the C library. |
 | Settings | More than 6 race riders | open | As SSX 3's Event settings; it means the game's fixed limits size themselves (AGENTS.md 8b). |

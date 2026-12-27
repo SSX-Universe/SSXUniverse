@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/core/types.h"
+#include "ssx/platform/input.h"
 
 #include <map>
 #include <string>
@@ -34,6 +35,15 @@ struct LookOption {
   bool standard = false;
   std::vector<Choice> choices = {};  // if there are any, it isn't on or off
   std::string standardChoice = {};
+};
+
+// Something a player does in a game with an input of the controller, for the menus where they move it to another one or give it
+// a key (Style::Controls). The style only ever hears of its own input.
+struct Control {
+  std::string key;   // lowercase letters, digits and '_'
+  std::string name;  // shown to the player
+  platform::PadInput plays;
+  platform::Key standard;  // of the keyboard, or a button of the mouse
 };
 
 // What was chosen, by the options' keys. What isn't in here, or means nothing to the game, is as the game has it.

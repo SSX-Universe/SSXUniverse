@@ -17,5 +17,9 @@ void LogCrashes(const std::string& message);
 void ShowErrorBox(const std::string& title, const std::string& text);
 // Opens a web page in the system's browser. False if it can't.
 bool OpenLink(const std::string& link);
+// Shows a folder (UTF-8, all of its path) in the system's file manager. False if it can't.
+bool OpenFolder(const std::string& path);
+// Whether there is a file manager to show one in; phones have none that takes a path.
+bool CanOpenFolders();
 
 }  // namespace ssx::platform
