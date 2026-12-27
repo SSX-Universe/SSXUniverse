@@ -80,6 +80,37 @@ std::optional<float> Ghost::Apart(size_t step, const RiderState& after) const {
   return Length(after.board.offset - marks[step / kMarkEvery].offset);
 }
 
+void GhostTrack::Keep(const RiderState& after) {
+  ++steps_;
+  poses_.push_back({after.bones, after.shapes, after.board, after.seen});
+}
+
+GhostTrack GhostTrack::Along(const Ghost& ghost, const RiderState& pose) {
+  GhostTrack track;
+  track.every_ = Ghost::kMarkEvery;
+  track.steps_ = ghost.inputs.size();
+  const Placement& from = pose.board;
+  const auto inside = [&](Vec3 v) { return Vec3{Dot(v, from.x), Dot(v, from.y), Dot(v, from.z)}; };
+  for (const Placement& mark : ghost.marks) {
+    Pose& p = track.poses_.emplace_back();
+    p.board = mark, p.shapes = pose.shapes;
+    for (const Placement& bone : pose.bones) p.bones.push_back(Combine({inside(bone.x), inside(bone.y), inside(bone.z), inside(bone.offset - from.offset)}, mark));
+  }
+  return track;
+}
+
+std::optional<RiderState> GhostTrack::At(double step) const {
+  if (poses_.empty() || step > static_cast<double>(steps_)) return std::nullopt;
+  const double at = std::max(step, 0.0) / every_;
+  const size_t from = std::min(static_cast<size_t>(at), poses_.size() - 1), to = std::min(from + 1, poses_.size() - 1);
+  const auto state = [&](const Pose& p) {
+    RiderState s;
+    s.bones = p.bones, s.shapes = p.shapes, s.board = p.board, s.seen = p.seen;
+    return s;
+  };
+  return Between(state(poses_[from]), state(poses_[to]), static_cast<float>(std::min(at - static_cast<double>(from), 1.0)));
+}
+
 // The controller is kept as what changes: how many steps it stays as it is, then which parts are new, a bit each, and those.
 std::vector<u8> WriteGhost(const Ghost& ghost) {
   std::vector<u8> out;

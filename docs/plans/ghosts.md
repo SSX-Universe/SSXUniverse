@@ -32,9 +32,11 @@ frame, and logs whether it was the same run.
 ## Steps
 
 1. **Done:** the moving ground, the file, the recording and the check.
-2. Replay a ghost while the race loads, keeping its movement, then set the course back and draw it see-through beside the
-   player. It bumps into nobody, breaks nothing and takes nothing. (A second course that lives along with the race was decided
-   against.) One whose replay goes another way is shown by its kept path, marked as outdated.
+2. **Done:** a ghost is ridden again while the race loads (`OnlineView::Rehearse`, about a second for three minutes), by all that a
+   race has but sound and display, and how it moved is kept (`online::GhostTrack`). Then the course is set back, and the ghost is
+   drawn see-through and icy blue beside the player, with its time or points over its head, fainter the closer it is. It bumps into nobody,
+   breaks nothing and takes nothing. (A second course that lives along with the race was decided against.) One whose replay goes
+   more than half a metre another way glides where it was, as "Old ghost". `--online-ghost=<file>` races against one.
 3. Keep the best run of each course, event and game by itself; a setting (off, my best, one that is picked) and the gap in time
    on the race display.
 4. Ghosts on the leaderboard, and files to hand to others.

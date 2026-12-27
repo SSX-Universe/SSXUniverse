@@ -48,9 +48,11 @@ public:
   enum class State { Loading, Showing, Failed };
 
   // `contents` are the games that the course and the characters are from, one each. `opponents` are the characters of computer riders, who race along. With a `party` the race is everybody's who is in its round: it starts for all at once, never stands still and has the
-  // others on the course. It must outlive the view, and belongs to the same thread.
+  // others on the course. A `ghost` is an earlier run on this course to race against: it is ridden again while the race loads. The
+  // party must outlive the view, and belongs to the same thread.
   OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
-             std::string characterId, std::string outfit, std::vector<std::string> opponents = {}, online::Party* party = nullptr, online::EventRules rules = {});
+             std::string characterId, std::string outfit, std::vector<std::string> opponents = {}, online::Party* party = nullptr, online::EventRules rules = {},
+             std::optional<online::Ghost> ghost = std::nullopt);
   ~OnlineView();  // waits for a course that is still loading
 
   void OnEvent(const platform::Event& event);
@@ -290,6 +292,29 @@ private:
   // This player's run so far, step by step; none where it can't be ridden again by what they held alone.
   std::unique_ptr<online::Ghost> run_;
   void FinishRun(double time, u32 points);
+  // An earlier run that is seen beside this one. It is ridden again before the race, by all that a race has, with nobody
+  // seeing or hearing it, and how its rider moved is kept; the race then finds the course as it always is. So the ghost can't
+  // touch anybody or anything.
+  struct Rival {
+    online::Ghost run;
+    std::vector<Other> others;  // of its race
+    std::shared_ptr<const online::Moves> moves;
+    std::vector<i32> figures;
+    std::optional<online::RiderState> pose;  // while it still went the same way
+    float apart = 0.0f;                      // m: the furthest from where the run was
+    bool ridden = false;
+    bool old = false;                        // it can't be ridden the same way any more
+    double took = 0.0;                       // seconds
+    online::GhostTrack track;
+    float nameSeen = 1.0f;
+  };
+  std::unique_ptr<Rival> rival_;
+  bool rehearsing_ = false;
+  void SwapRival();  // the race's riders and rules for those of the ghost's, and back
+  void Rehearse();   // some of it
+  std::optional<online::RiderState> RivalNow() const;  // where it is in this picture; nothing without one, or once it is through
+  float RivalSeen(const online::RiderState& ghost) const;
+  void ShowRival(std::vector<online::CourseFigure>& figures) const;
   std::string ghostTo_;
   std::unique_ptr<online::Ghost> check_;
   float checkApart_ = 0.0f;  // m: the furthest so far

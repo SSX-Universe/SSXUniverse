@@ -1119,6 +1119,22 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   }
   CHECK(apart == 0.0f && marks == 67 && Length(again->State().board.offset - Vec3{5, 165, 0}) > 50.0f);
 
+  // How it moved is there for any moment, and roughly so from where it is known to have been.
+  online::GhostTrack track;
+  const auto shown = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+  std::vector<Vec3> places;
+  for (int i = 0; i < kSteps; ++i) {
+    shown->Step(read.InputAt(static_cast<size_t>(i)));
+    track.Keep(shown->State());
+    places.push_back(shown->State().board.offset);
+  }
+  const online::GhostTrack along = online::GhostTrack::Along(read, shown->State());
+  for (size_t i = 0; i + 6 < places.size(); ++i) {
+    CHECK(Length(track.At(static_cast<double>(i))->board.offset - places[i]) < 1e-3f);
+    CHECK(Length(along.At(static_cast<double>(i))->board.offset - places[i]) < 0.2f);
+  }
+  CHECK(!track.At(kSteps + 1.0) && !along.At(kSteps + 1.0) && track.At(-2.0));
+
   // Damaged: refused, by its sum or, with that made to fit, never read past its end.
   for (size_t size = 0; size < file.size(); size += 1 + size / 40) CHECK(!online::ReadGhost(std::span(file).first(size), read, &why));
   for (size_t at = 0; at + 20 < file.size(); at += 1 + at / 60) {

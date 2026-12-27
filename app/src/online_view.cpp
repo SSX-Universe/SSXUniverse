@@ -40,7 +40,8 @@ using platform::Key;
 }  // namespace
 
 OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
-                       std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party, online::EventRules rules)
+                       std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party, online::EventRules rules,
+                       std::optional<online::Ghost> ghost)
     : device_(device), contents_(std::move(contents)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), rules_(std::move(rules)), renderer_(device) {
   renderer_.SetMirrored(rules_.mirrored);
   stage_.SetMirrored(rules_.mirrored);
@@ -50,6 +51,17 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
     }
   }
   for (std::string& character : opponents) others_.emplace_back().characterId = std::move(character);
+  if (ghost) {
+    const bool fits = style_ && !party_ && !Freeride() && ghost->courseId == courseId_ && ghost->gameId == style_->GameId() && ghost->rules.kind == rules_.kind &&
+                      ghost->rules.mirrored == rules_.mirrored && ghost->stepsPerSecond == static_cast<u32>(std::lround(1.0 / style_->StepSeconds()));
+    if (fits) {
+      rival_ = std::make_unique<Rival>();
+      for (const std::string& character : ghost->opponents) rival_->others.emplace_back().characterId = character;
+      rival_->run = std::move(*ghost);
+    } else {
+      log::Warn("SSX Online: the ghost is of another event than this one");
+    }
+  }
   if (!renderer_.Init()) {
     error_ = "The course can't be drawn on this graphics card.";
     loaded_ = true;
@@ -89,11 +101,17 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
     } else if (ok_) {
       log::Warn("SSX Online: riding without a figure: {}", why);
     }
-    for (const Other& other : others_) {
-      if (!ok_ || otherCharacters_.contains({other.characterId, other.outfit})) continue;
-      online::Character& character = otherCharacters_[{other.characterId, other.outfit}];
-      if (LoadCharacter(other.characterId, other.outfit, character, &why)) continue;
-      log::Warn("SSX Online: {} rides without a figure: {}", other.characterId, why);
+    std::vector<std::pair<std::string, std::string>> wanted;
+    for (const Other& other : others_) wanted.emplace_back(other.characterId, other.outfit);
+    if (rival_) {
+      wanted.emplace_back(rival_->run.characterId, rival_->run.outfit);
+      for (const Other& other : rival_->others) wanted.emplace_back(other.characterId, other.outfit);
+    }
+    for (const auto& who : wanted) {
+      if (!ok_ || otherCharacters_.contains(who)) continue;
+      online::Character& character = otherCharacters_[who];
+      if (LoadCharacter(who.first, who.second, character, &why)) continue;
+      log::Warn("SSX Online: {} rides without a figure: {}", who.first, why);
       character = {};
     }
     if (ok_) {
@@ -179,7 +197,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
   // upper button goes back as well, as it does in the games.
   using platform::PadInput;
   const bool accepts = controls_.Plays(e, PadInput::South), goesBack = controls_.Plays(e, PadInput::East), looksOn = controls_.Plays(e, PadInput::North);
-  const auto menu = [&] { (state_ == State::Showing && !waiting_ ? menu_ : leave_) = true; };
+  const auto menu = [&] { (state_ == State::Showing && !waiting_ && !rehearsing_ ? menu_ : leave_) = true; };
   switch (e.type) {
     case EventType::KeyDown:
     case EventType::KeyUp:
@@ -502,9 +520,9 @@ void OnlineView::StartRace() {
   bestNow_ = again_ = false;
   backSince_ = -1.0;
   offTo_ = {setups_[0].start, setups_[0].direction};
-  counted_ = script_.empty() || party_ || check_ || Scripted("race");
+  counted_ = script_.empty() || party_ || check_ || rehearsing_ || Scripted("race");
   run_.reset();
-  if (!party_ && !Freeride() && !from_ && counted_) {
+  if (!party_ && !Freeride() && !from_ && counted_ && !rehearsing_) {
     run_ = std::make_unique<online::Ghost>();
     run_->gameId = style_->GameId(), run_->courseId = courseId_, run_->characterId = characterId_, run_->outfit = outfit_;
     for (const Other& other : others_) run_->opponents.push_back(other.characterId);
@@ -516,10 +534,12 @@ void OnlineView::StartRace() {
   startedAt_ = party_ ? party_->Clock().value_or(0.0) : 0.0;
   clockSeen_ = clockShown_ = startedAt_;
   pace_ = {};
-  if (sounds_) sounds_->Begin(stage_);
-  if (courseSounds_) courseSounds_->Begin(stage_);
-  for (const auto& voices : voices_) voices->Begin(stage_);
-  if (hud_) hud_->Begin();
+  if (!rehearsing_) {
+    if (sounds_) sounds_->Begin(stage_);
+    if (courseSounds_) courseSounds_->Begin(stage_);
+    for (const auto& voices : voices_) voices->Begin(stage_);
+    if (hud_) hud_->Begin();
+  }
   race_.reset();
   const double countdown = party_ ? -startedAt_ : counted_ ? style_->StartSeconds() : 0.0;
   const auto race = [&](const online::RiderSetup& who) {
@@ -583,7 +603,7 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
                    .lapsLeft = other ? laps(other->race.get(), other->left.Left()) : laps(race_.get(), 0.0f)});
   }
   // From where the last step has them: what a picture between two steps shows is another in every run.
-  life_->Look(fixedView_ || flying_ ? View() : Me().camera, look_.renderDistance);
+  life_->Look(!rehearsing_ && (fixedView_ || flying_) ? View() : Me().camera, look_.renderDistance);
   life_->Step(all, phase, waits);
   for (const online::LifeGift& gift : life_->TakeGifts()) {
     if (gift.kind != online::LifeGift::Kind::Push && gift.kind != online::LifeGift::Kind::Shift) {
@@ -611,11 +631,12 @@ void OnlineView::Ride(float dt) {
     time_ = clockShown_ + kBeforeStart - dt;
   } else {
     stepsDue_ = !StepByStep() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
-    if (check_) stepsDue_ = 20.0;
+    if (check_ || rehearsing_) stepsDue_ = 20.0;
     // By the steps and not the clock: what moves on the course is then where it was in every other run at the same step, however
     // long the course has shown and whatever pictures took.
     time_ = kBeforeStart + (steps_ + stepsDue_) * step - dt;
   }
+  const online::Ghost* const by = rehearsing_ ? &rival_->run : check_.get();  // whose input it is, if not the player's
   online::RideInput input = flying_ ? online::RideInput{} : online::Quantised(ReadRiding());
   for (; stepsDue_ >= 1.0; stepsDue_ -= 1.0, ++steps_) {
     before_ = Me();
@@ -623,9 +644,9 @@ void OnlineView::Ride(float dt) {
     ground_.MoveTo(time_ + dt - (stepsDue_ - 1.0) * step, step);
     const online::RidePhase phase = Phase();
     if (!script_.empty()) input = online::Quantised(ReadRiding());
-    if (check_) {
-      input = check_->InputAt(static_cast<size_t>(steps_));
-      riders_->SetControlLayout(check_->LayoutAt(static_cast<size_t>(steps_)));
+    if (by) {
+      input = by->InputAt(static_cast<size_t>(steps_));
+      riders_->SetControlLayout(by->LayoutAt(static_cast<size_t>(steps_)));
     }
     input.phase = phase;
     input.waits = race_ ? static_cast<float>(race_->Countdown()) : 0.0f;
@@ -663,7 +684,13 @@ void OnlineView::Ride(float dt) {
     } else {
       run_.reset();
     }
-    if (check_) {
+    if (rehearsing_) {
+      if (const auto apart = rival_->run.Apart(static_cast<size_t>(steps_), Me())) {
+        rival_->apart = std::max(rival_->apart, *apart);
+        if (*apart == 0.0f && rival_->apart == 0.0f) rival_->pose = Me();
+      }
+      rival_->track.Keep(Me());
+    } else if (check_) {
       if (const auto apart = check_->Apart(static_cast<size_t>(steps_), Me()); apart && *apart > checkApart_) {
         if (checkApart_ == 0.0f) log::Info("SSX Online: the ghost's replay first goes another way at step {}", steps_);
         checkApart_ = *apart;
@@ -686,6 +713,7 @@ void OnlineView::Ride(float dt) {
       const bool rode = others_[i].race->Phase() == online::RidePhase::Riding;
       others_[i].race->Step(at.board.offset, at.velocity);
       if (!rode || others_[i].race->Phase() != online::RidePhase::Finished || others_[i].race->Out()) continue;
+      if (rehearsing_) continue;
       log::Info("SSX Online: {} finished in {}", others_[i].name, TimeText(others_[i].race->Time()));
       if (others_[i].hosted) party_->Finish(others_[i].race->Time(), at.points, others_[i].id);
     }
@@ -694,7 +722,7 @@ void OnlineView::Ride(float dt) {
       for (Other& other : others_) {
         if (other.race) other.race->Stop();
       }
-      if (race_->Phase() == online::RidePhase::Riding) log::Info("SSX Online: out of time");
+      if (race_->Phase() == online::RidePhase::Riding && !rehearsing_) log::Info("SSX Online: out of time");
       race_->Stop();
       if (race_->Out()) run_.reset();  // it isn't one of their runs then, as in Records
     }
@@ -702,7 +730,7 @@ void OnlineView::Ride(float dt) {
     if (race_) {
       race_->Step(now.board.offset, now.velocity);
       if (Freeride()) RideOn(now);
-      else if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished && !race_->Out()) {
+      else if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished && !race_->Out() && !rehearsing_) {
         bestNow_ = best_ > 0.0 && race_->Time() < best_;
         if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
@@ -716,6 +744,7 @@ void OnlineView::Ride(float dt) {
         if (party_) party_->Finish(race_->Time(), now.points);
       }
     }
+    if (rehearsing_) continue;  // nobody sees or hears it
     if (race_) StepShownLeft();
     Sound(now, Phase());
     if (hud_ && race_) {
@@ -744,6 +773,7 @@ void OnlineView::Ride(float dt) {
       }
     }
   }
+  if (rehearsing_) return;
   Spectate();
   const auto between = [&](const online::RiderState& before, const online::RiderState& now) {
     return !StepByStep() ? online::Between(before, now, static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : now;
@@ -794,10 +824,61 @@ void OnlineView::ShowRiders() {
     figures.push_back(r ? throws(looks(r->bones.size() == other.bones ? other.figures : std::vector<i32>{}, *r, figures.size()), figures.size()) : online::CourseFigure{.shown = false});
     if (r && online::FillsTheView(*r, View().position)) figures.back().shown = false;
   }
+  ShowRival(figures);
   renderer_.SetFigures(figures);
   renderer_.SetInside(lit(0, shown_).inside);
   if (!StepByStep()) online::Between(thingsBefore_, Things(), static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)), thingsShown_);
   renderer_.SetThings(!StepByStep() ? thingsShown_ : Things());
+}
+
+void OnlineView::SwapRival() {
+  std::swap(others_, rival_->others);
+  std::swap(rules_, rival_->run.rules);
+  std::swap(moves_, rival_->moves);
+}
+
+// In short pieces, so that the window goes on being drawn.
+void OnlineView::Rehearse() {
+  constexpr double kAtOnce = 0.025, kRollsOut = 2.0;  // seconds: of each picture's time; and seen beyond the finish
+  const size_t steps = rival_->run.inputs.size() + static_cast<size_t>(kRollsOut * rival_->run.stepsPerSecond);
+  const double start = platform::NowSeconds();
+  while (static_cast<size_t>(steps_) < steps && platform::NowSeconds() - start < kAtOnce) Ride(0.0f);
+  rival_->took += platform::NowSeconds() - start;
+  if (static_cast<size_t>(steps_) < steps) return;
+  // A little off is still their run. More comes of riding that has changed since, and would soon have them lost.
+  constexpr float kStillTheirs = 0.5f;  // m
+  const bool same = rival_->apart <= kStillTheirs;
+  rival_->old = !same;
+  if (!same) rival_->track = online::GhostTrack::Along(rival_->run, rival_->pose.value_or(Me()));
+  rival_->ridden = true;
+  log::Info("SSX Online: the ghost's run of {} was ridden again in {:.1f} s: {}", TimeText(rival_->run.time), rival_->took,
+            same ? "it is the same" : std::format("it goes another way now, {:.1f} m off, so it glides where it was", rival_->apart));
+  SwapRival();
+  rehearsing_ = false;
+  ReadyRace();
+}
+
+std::optional<online::RiderState> OnlineView::RivalNow() const {
+  return rival_ && rival_->ridden && !readying_ ? rival_->track.At(static_cast<double>(steps_) - 2.0 + BetweenSteps()) : std::nullopt;
+}
+
+// Fainter where it is in the way of this player: 0 to 1.
+float OnlineView::RivalSeen(const online::RiderState& ghost) const {
+  constexpr float kNear = 1.0f, kFar = 4.0f;  // m from this player: gone, and as solid as it gets
+  return std::clamp((online::Length(ghost.board.offset - shown_.board.offset) - kNear) / (kFar - kNear), 0.0f, 1.0f) * ghost.seen;
+}
+
+void OnlineView::ShowRival(std::vector<online::CourseFigure>& figures) const {
+  constexpr float kSolid = 0.55f;
+  const std::optional<online::RiderState> at = RivalNow();
+  if (!at) return;
+  const float seen = kSolid * RivalSeen(*at);
+  if (seen <= 0.0f || online::FillsTheView(*at, View().position)) return;
+  const size_t detail = look_.fullRiderDetail ? 0 : riders_->Detail(at->board.offset, View());
+  const i32 figure = rival_->figures.empty() ? -1 : rival_->figures[std::min(detail, rival_->figures.size() - 1)];
+  online::LightAround cold;  // the same from all sides, so that it is taken for nobody who is there
+  cold.terms[0] = {0.45f, 0.8f, 1.0f};
+  figures.push_back({.figure = figure, .bones = at->bones, .shapes = at->shapes, .seen = seen, .shadow = false, .board = at->board, .light = cold});
 }
 
 OnlineView::State OnlineView::Update(float dt) {
@@ -830,7 +911,21 @@ OnlineView::State OnlineView::Update(float dt) {
           other.moves = character.moves;
           if (other.name.empty()) other.name = character.name.empty() ? "Computer" : character.name;
         }
+        if (rival_ && !from_) {
+          const std::pair who{rival_->run.characterId, rival_->run.outfit};
+          const online::Character& character = otherCharacters_[who];
+          const auto [at, added] = figures.try_emplace(who);
+          if (added && !character.figure.vertices.empty()) at->second = AddFigures(character);
+          rival_->figures = at->second;
+          rival_->moves = character.moves;
+          for (Other& other : rival_->others) other.moves = otherCharacters_[{other.characterId, other.outfit}].moves;
+          SwapRival();
+          rehearsing_ = true;
+        } else {
+          rival_.reset();
+        }
         ReadyRace();
+        if (rehearsing_) readying_ = false, StartRace();
       } else {
         flying_ = true;
       }
@@ -844,6 +939,10 @@ OnlineView::State OnlineView::Update(float dt) {
     course_ = {};  // the graphics card has it now
     character_ = {};
     otherCharacters_.clear();
+  }
+  if (rehearsing_) {
+    Rehearse();
+    return State::Loading;
   }
   if (Readying()) {
     // The first pictures have been seen to take from a third of a second to several. A race that had begun meanwhile would be
@@ -963,14 +1062,13 @@ std::string OnlineView::WhatNow() const {
 // Who is who, over the others' heads: smaller the further away, and nothing for those who are far off, or behind something
 // if the player wants it so.
 void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) {
-  if (!party_) return;
+  if (!party_ && !rival_) return;
   const online::CameraView& view = View();
   const online::Vec3 right = view.Right(), forward = view.Forward(), up = online::Cross(right, forward);
   const float away = size.y * 0.5f / std::tan(view.fieldOfView * 0.5f);  // pixels for a metre a metre off
-  for (Other& other : others_) {
+  // `nameSeen` is 0 while they are behind something, if names don't show through.
+  const auto tag = [&](const std::string& name, const online::RiderState* r, float& nameSeen, float strength) {
     constexpr float kOverHead = 0.45f, kTall = 1.8f, kFar = 150.0f;  // m
-    const online::RiderState* r = party_->RiderOf(other.id, &ground_);
-    if (!r) continue;
     // Over whatever of them is highest, crouched or upside down.
     online::Vec3 top = r->board.offset + online::Vec3{0, 0, kTall};
     if (!r->bones.empty()) {
@@ -983,21 +1081,28 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
     }
     const online::Vec3 to = top + online::Vec3{0, 0, kOverHead} - view.position;
     const float depth = online::Dot(to, forward);
-    if (depth < 1.0f || depth > kFar) continue;
+    if (depth < 1.0f || depth > kFar) return;
     if (look_.namesShowThrough) {
-      other.nameSeen = 1.0f;
+      nameSeen = 1.0f;
     } else {
       // To their head rather than the name above it, which would be seen over a ridge before they are.
       constexpr float kFades = 0.15f;  // s
       const float change = dt_ / kFades;
-      other.nameSeen = std::clamp(other.nameSeen + (Hidden(view.position, top) ? -change : change), 0.0f, 1.0f);
-      if (other.nameSeen <= 0.0f) continue;
+      nameSeen = std::clamp(nameSeen + (Hidden(view.position, top) ? -change : change), 0.0f, 1.0f);
+      if (nameSeen <= 0.0f) return;
     }
     const Vec2 at(size.x * 0.5f + online::Dot(to, right) * (rules_.mirrored ? -away : away) / depth, size.y * 0.5f - online::Dot(to, up) * away / depth);
-    const float px = std::clamp(30.0f * 12.0f / depth, 17.0f, 34.0f) * size.y / 1080.0f, seen = std::clamp((kFar - depth) / 40.0f, 0.0f, 1.0f) * other.nameSeen;
-    const float x = at.x - canvas.MeasureText(theme.fontBold, px, other.name) * 0.5f;
-    canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x + px * 0.07f, at.y + px * 0.07f), Color(0, 0, 0, 0.6f * seen), other.name);
-    canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x, at.y), Color(1, 1, 1, seen), other.name);
+    const float px = std::clamp(30.0f * 12.0f / depth, 17.0f, 34.0f) * size.y / 1080.0f, seen = std::clamp((kFar - depth) / 40.0f, 0.0f, 1.0f) * nameSeen * strength;
+    const float x = at.x - canvas.MeasureText(theme.fontBold, px, name) * 0.5f;
+    canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x + px * 0.07f, at.y + px * 0.07f), Color(0, 0, 0, 0.6f * seen), name);
+    canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x, at.y), Color(1, 1, 1, seen), name);
+  };
+  for (Other& other : others_) {
+    if (const online::RiderState* r = party_ ? party_->RiderOf(other.id, &ground_) : nullptr) tag(other.name, r, other.nameSeen, 1.0f);
+  }
+  if (const std::optional<online::RiderState> ghost = RivalNow(); ghost && !watched_ && race_) {
+    const std::string result = rules_.kind == online::EventKind::Slopestyle ? std::to_string(rival_->run.points) : TimeText(rival_->run.time);
+    tag((rival_->old ? "Old ghost  " : "Ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
   }
 }
 

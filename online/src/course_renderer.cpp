@@ -672,7 +672,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
         ++freshSeeThrough_.back().material;
       }
     }
-    if (look_.shadow > 0.0f) shadows.push_back(std::move(shadow));
+    if (look_.shadow > 0.0f && figure.shadow) shadows.push_back(std::move(shadow));
   }
 
   // Last, so that their triangles are in one piece.
