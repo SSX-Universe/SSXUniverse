@@ -485,6 +485,12 @@ void OnlineView::ReadyRace() {
   riders_.reset();
   life_.reset();
   riders_ = style_->NewRiders(ground_, route_, courseId_, setups_, rules_);
+  // A game may have room for fewer, and a ghost from somebody else can ask for any number.
+  if (const size_t room = std::max<size_t>(riders_->Count(), 1); setups_.size() > room) {
+    log::Warn("SSX Online: there is room for {} of {} riders", room, setups_.size());
+    setups_.erase(setups_.begin() + static_cast<std::ptrdiff_t>(room), setups_.end());
+    others_.erase(others_.begin() + static_cast<std::ptrdiff_t>(room - 1), others_.end());
+  }
   // Where the riders' game doesn't, the course's own says what its things do.
   if (const online::CourseDetails* details = ground_.Details(); details && !StyleRunsCourse(*style_, details)) {
     life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction});
