@@ -223,7 +223,7 @@ bool CheckCourse(std::span<const u8> wdx, std::span<const u8> wdf, std::span<con
       const u32 method = f.U16(thing + 0xF0);
       constexpr u32 kMeshes = 1, kBalls = 3;  // tCollisionMethod
       if (f.U16(thing + 0xC0) != g || f.U16(thing + 0xC2) != i || !Refers(groups, f, thing + 0xC4, &Group::numInstances, true) || !Refers(groups, f, thing + 0xC8, &Group::numInstances, true) ||
-          f.U32(thing + 0xCC) >= models || !Real(f, thing, 48) || !Real(f, thing + 0xD0, 6) || f.I16(thing + 0xFC) >= static_cast<i32>(shapes.sets)) {
+          f.U32(thing + 0xCC) >= models || !Real(f, thing, 16) || !Real(f, thing + 0xD0, 6) || f.I16(thing + 0xFC) >= static_cast<i32>(shapes.sets)) {
         return Fail(why, "a thing on the course is damaged");
       }
       if ((method == kMeshes && f.U16(thing + 0xF2) >= shapes.meshes) || (method == kBalls && f.U16(thing + 0xF4) >= shapes.trees)) return Fail(why, "a thing's shape is missing");

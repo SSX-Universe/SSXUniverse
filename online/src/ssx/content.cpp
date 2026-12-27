@@ -161,6 +161,9 @@ public:
   // `lights`: the matrices of the light at its place, or null for a model that shines by itself, as `bright` as that.
   void Add(const game::tMdrModelFile& model, const game::tWorldMaterial* materials, const std::vector<Spot>& spots, const t4Matrix* lights, u8 bright, bool sky, CourseMesh& mesh) {
     namespace gfx = game::port::gfx;
+    // One thing on Mesablanca has nonsense for its light.
+    const float* const lit = lights ? &lights[0].Rows[0].Vector.X : nullptr;
+    if (lit && !std::all_of(lit, lit + 32, [](float v) { return std::isfinite(v); })) lights = nullptr, bright = 128;
     const gfx::LightRig rig = lights ? gfx::model_light_rig(lights[0], lights[1]) : gfx::LightRig{};
     const t4Vector scale(model.Scale.Vector.X, model.Scale.Vector.Y, model.Scale.Vector.Z, 1.0f);
     for (size_t i = 0; i < spots.size(); ++i) {
