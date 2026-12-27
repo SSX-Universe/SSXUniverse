@@ -56,9 +56,14 @@ void InstallJob::Fail(std::string message) {
 }
 
 bool InstallJob::Copy(const InstallPaths& paths, Manifest& manifest) {
-  platform::FileReader source;
-  const bool opened = request_.sourceIsDevice ? platform::OpenOpticalDevice(source, request_.sourcePath)
-                                              : source.Open(request_.sourcePath);
+  vfs::DiscReader source;  // so the working copy is a plain .iso whatever the player's image is
+  bool opened = false;
+  if (request_.sourceIsDevice) {
+    auto device = std::make_unique<platform::FileReader>();
+    opened = platform::OpenOpticalDevice(*device, request_.sourcePath) && source.Open(std::move(device));
+  } else {
+    opened = source.Open(request_.sourcePath);
+  }
   if (!opened) {
     Fail(request_.sourceIsDevice ? "The disc could not be read." : "The disc image could not be opened.");
     return false;

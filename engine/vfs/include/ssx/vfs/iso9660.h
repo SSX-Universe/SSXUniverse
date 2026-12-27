@@ -2,6 +2,7 @@
 
 #include "ssx/core/types.h"
 #include "ssx/platform/file.h"
+#include "ssx/vfs/disc_reader.h"
 
 #include <memory>
 #include <string>
@@ -23,16 +24,16 @@ struct IsoEntry {
 // reads, so a damaged or hostile image fails cleanly instead of crashing or looping.
 class IsoImage {
 public:
-  static constexpr u32 kSectorSize = 2048;
+  static constexpr u32 kSectorSize = DiscReader::kSectorSize;
 
-  // Opens an image file and reads its directory tree.
+  // Opens an image file (of any kind DiscReader reads) and reads its directory tree.
   bool Open(const std::string& path, std::string* error = nullptr);
   // Same, from an already open reader (for example an optical drive's raw device).
   bool Open(std::unique_ptr<platform::FileReader> reader, std::string* error = nullptr);
 
   const std::string& SystemId() const { return systemId_; }  // "PLAYSTATION" on PS2 discs
   const std::string& VolumeId() const { return volumeId_; }
-  u64 ImageSize() const { return reader_ ? reader_->Size() : 0; }
+  u64 ImageSize() const { return reader_.Size(); }
   // Sum of all file sizes, a good estimate of the space an extraction needs.
   u64 TotalFileBytes() const { return totalFileBytes_; }
 
@@ -48,7 +49,9 @@ private:
   bool Parse(std::string* error);
   bool Walk(u32 lba, u32 size, const std::string& prefix, int depth, std::string* error);
 
-  std::unique_ptr<platform::FileReader> reader_;
+  bool Parsed(std::string* error);
+
+  DiscReader reader_;
   std::string systemId_;
   std::string volumeId_;
   std::vector<IsoEntry> entries_;

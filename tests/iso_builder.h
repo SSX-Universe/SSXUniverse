@@ -19,6 +19,19 @@ struct TestFile {
 
 inline std::vector<u8> Bytes(const std::string& s) { return std::vector<u8>(s.begin(), s.end()); }
 
+// The same image as its sectors lie on a CD (a .bin): each with where it starts, its mode and what checks it around it.
+inline std::vector<u8> RawSectors(const std::vector<u8>& iso, u8 mode = 2, size_t sectorSize = 2352) {
+  std::vector<u8> out;
+  for (size_t at = 0; at < iso.size(); at += 2048) {
+    std::vector<u8> raw(sectorSize, 0xEE);
+    std::fill_n(raw.begin(), 12, u8{0xFF});
+    raw[0] = raw[11] = 0, raw[15] = mode;
+    std::copy_n(iso.begin() + static_cast<std::ptrdiff_t>(at), std::min<size_t>(2048, iso.size() - at), raw.begin() + (mode == 1 ? 16 : 24));
+    out.insert(out.end(), raw.begin(), raw.end());
+  }
+  return out;
+}
+
 inline std::vector<u8> BuildIso(const std::string& volumeId, const std::vector<TestFile>& files) {
   constexpr u32 S = 2048;
   auto put32 = [](u8* p, u32 v) {  // both-endian
