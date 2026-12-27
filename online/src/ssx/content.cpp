@@ -20,6 +20,7 @@
 #include "port/graphics_model.h"
 #include "render/lightrecord.h"
 #include "render/mdrmodel.h"
+#include "riders.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx/events.h"
 #include "ssx/online/course_build.h"
@@ -791,15 +792,16 @@ public:
     return online::ValidCourse(out, error);
   }
 
-  bool LoadCharacter(std::string_view id, std::string_view /*outfit*/, online::Character& /*out*/, std::string* error) const override { return Later(id, error); }
-  std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view /*outfit*/, std::string* error) const override {
-    Later(id, error);
-    return nullptr;
+  bool LoadCharacter(std::string_view id, std::string_view outfit, online::Character& out, std::string* error) const override {
+    const std::string_view key = id.empty() ? std::string_view("mac") : KeyOf(id);
+    out = {};
+    out.id = OnlineRiderId(key);
+    return LoadRider(filesDir_, key, outfit, out, error);
   }
-  std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override {
-    Later(character.id, error);
-    return nullptr;
+  std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
+    return ssx1::OpenWardrobe(filesDir_, KeyOf(id), outfit, error);
   }
+  std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
 
 private:
   static constexpr const char* kEffects = "DATA/TEXTURES/PARTICLE.SSH";
@@ -812,10 +814,7 @@ private:
     if (error) *error = std::format("SSX (2000) has no course {}", id);
     return nullptr;
   }
-  static bool Later(std::string_view id, std::string* error) {
-    if (error) *error = std::format("SSX (2000)'s riders can't be read yet: {}", id);
-    return false;
-  }
+  static std::string_view KeyOf(std::string_view id) { return id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(); }
 
   std::string filesDir_;
 };

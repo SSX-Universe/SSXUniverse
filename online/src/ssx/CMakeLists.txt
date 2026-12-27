@@ -1,5 +1,5 @@
-# SSX (2000)'s side of SSX Online (docs/adr/0006-ssx-online-engine.md, docs/plans/ssx-online-2000.md): so far its courses,
-# read from the player's install into the online engine's types with the game's own code. It is separate from the port in
+# SSX (2000)'s side of SSX Online (docs/adr/0006-ssx-online-engine.md, docs/plans/ssx-online-2000.md): its courses and
+# riders, read from the player's install into the online engine's types with the game's own code. It is separate from the port in
 # games/ssx: of that it uses only the list of courses and riders, never the game module.
 add_subdirectory(game)
 add_library(ssx_online_ssx STATIC
@@ -9,6 +9,9 @@ add_library(ssx_online_ssx STATIC
   course_life.cpp
   course_scripts.cpp
   course_sounds.cpp
+  rider_model.cpp
+  riders.cpp
+  standing.cpp
 )
 target_include_directories(ssx_online_ssx PUBLIC include PRIVATE .)
 target_link_libraries(ssx_online_ssx PUBLIC ssx_online PRIVATE ssx_online_ssx_game ssx_game_ssx ssx_game_common ssx_platform)
