@@ -372,7 +372,7 @@ std::string BankFile(int bank) {
 }
 
 bool CanRide(const RiderParts& parts) {
-  if (parts.rider < 0 || parts.rider > ride::kRiderElise || parts.rides < 0 || static_cast<size_t>(parts.rides) >= std::size(ride::gBoardInfo[0].Boards) || parts.bones > kMostBones) return false;
+  if (parts.rider < 0 || static_cast<size_t>(parts.rider) >= std::size(ride::gRiderRecords) || parts.rides < 0 || static_cast<size_t>(parts.rides) >= std::size(ride::gBoardInfo[0].Boards) || parts.bones > kMostBones) return false;
   if (!(parts.size > 0.1f && parts.size < 10.0f)) return false;
   // The game counts on the body and the board being where they always are.
   constexpr size_t kBodyBones = 19;
@@ -483,7 +483,7 @@ struct RaceStage::Set {
       ride::tRosterEntry& entry = roster.Players[i];
       entry.Goofy = parts.goofy ? ride::kStanceGoofy : ride::kStanceRegular;
       entry.BoardKind = static_cast<ride::tBoardKind>(parts.kind);  // which every rider here has chosen, the computer's too
-      entry.HeadModelId = parts.rider;
+      entry.HeadModelId = parts.rider <= ride::kRiderElise ? parts.rider : -1;  // only for whose hair moves by itself
       entry.Scale = parts.size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();
