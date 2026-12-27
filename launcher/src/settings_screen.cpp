@@ -804,7 +804,21 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
                 [&online](int i) { online.metricSpeed = i == 1; });
     page.Toggle(OnlineRowId(OnlineRow::Names), "Names show through things", online.namesShowThrough, first.namesShowThrough,
                 "Riders' names can be seen through whatever is in front of them.", [&online](bool on) { online.namesShowThrough = on; });
-    page.Reset("Reset SSX Online's settings", "Puts everything on this tab back to how it was at first. Your name, characters and outfits stay.", [&online, first] {
+    GameOptionValues& values = settings.gameOptions;
+    for (const GameOptionList& list : onlineLooks_) {
+      const auto named = std::find_if(entries_.begin(), entries_.end(), [&](const GameEntry& e) { return e.id == list.gameId; });
+      if (list.options.empty() || named == entries_.end()) continue;
+      page.Heading(std::format("When {} is played", named->name));
+      for (const GameOption& o : list.options) {
+        const std::string key = OnlineLookKey(o.key);
+        page.Toggle(GameOptionId(list.gameId, key), o.label, GameOptionValue(values, list.gameId, key, o.defaultValue), o.defaultValue, o.about,
+                    [&values, id = list.gameId, key](bool on) { SetGameOptionValue(values, id, key, on); });
+      }
+    }
+    page.Reset("Reset SSX Online's settings", "Puts everything on this tab back to how it was at first. Your name, characters and outfits stay.", [this, &values, &online, first] {
+      for (const GameOptionList& list : onlineLooks_) {
+        for (const GameOption& o : list.options) values.erase(std::format("{}.{}", list.gameId, OnlineLookKey(o.key)));
+      }
       online.renderDistance = first.renderDistance;
       online.fullRiderDetail = first.fullRiderDetail;
       online.namesShowThrough = first.namesShowThrough;

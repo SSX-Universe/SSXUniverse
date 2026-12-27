@@ -91,8 +91,10 @@ public:
     bool fullRiderDetail = true;
     bool namesShowThrough = true;
     bool metricSpeed = false;
+    std::vector<std::string> hud;  // which of the played game's Style::LookOptions are on
   };
   void SetLook(const Look& look);
+  const char* GameId() const { return style_ ? style_->GameId() : ""; }  // whose style is played
   // The player's choice of button pictures, for the game's race display. They have to outlive the view.
   void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }
   // The keys that stand for each button of a controller here.

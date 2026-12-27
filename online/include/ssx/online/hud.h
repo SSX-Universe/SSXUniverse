@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -92,6 +93,8 @@ class Hud {
 public:
   virtual ~Hud() = default;
   virtual const std::vector<Image>& Pictures() const = 0;
+  // Which of its game's look options are on (Style::LookOptions), by their keys. Can change at any time.
+  virtual void SetLook(std::span<const std::string> on) { (void)on; }
   // A race is about to begin, or begins again.
   virtual void Begin() {}
   // How things are after each step of the rider (Style::StepSeconds), for what moves on it.

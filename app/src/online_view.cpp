@@ -373,6 +373,7 @@ render::KeyLabels OnlineView::KeyLabels() {
 void OnlineView::SetLook(const Look& look) {
   look_ = look;
   renderer_.SetRenderDistance(look.renderDistance);
+  if (hud_) hud_->SetLook(look.hud);
   if (riders_) riders_->SetRenderDistance(look.renderDistance);
 }
 
@@ -717,7 +718,7 @@ void OnlineView::ShowRiders() {
     const online::RiderLit light = lit(rider, r);
     const size_t detail = look_.fullRiderDetail ? 0 : riders_->Detail(r.board.offset, View());
     const i32 figure = figures.empty() ? -1 : figures[std::min(detail, figures.size() - 1)];
-    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = light.sun, .inside = light.inside, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .pressing = r.pressing, .board = r.board};
+    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = light.sun, .inside = light.inside, .seen = r.seen, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .pressing = r.pressing, .board = r.board};
   };
   // What riders throw up is worked out here for everybody, also for those whom another machine moves.
   const float back = !StepByStep() ? 1.0f - static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)) : 0.0f;
@@ -826,7 +827,11 @@ OnlineView::State OnlineView::Update(float dt) {
 
 void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) {
   if (state_ != State::Showing) return;
-  if (!flying_ && !fixedView_ && shown_.fade > 0.0f) canvas.FillRect(Rect(0, 0, size.x, size.y), Color(1, 1, 1, shown_.fade));
+  const online::Style::Fade fade = style_ ? style_->FadesTo() : online::Style::Fade{};
+  const auto fades = [&](bool overHud) {
+    if (overHud == fade.overHud && !flying_ && !fixedView_ && shown_.fade > 0.0f) canvas.FillRect(Rect(0, 0, size.x, size.y), Color(fade.colour.x, fade.colour.y, fade.colour.z, shown_.fade));
+  };
+  fades(false);
   const bool racing = !flying_ && !fixedView_ && race_;
   DrawNames(canvas, theme, size);
   if (racing && hud_) {
@@ -838,6 +843,7 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   } else if (racing) {
     DrawRace(canvas, theme, size);
   }
+  fades(true);
   if (racing && !others_.empty() && !(hud_ && hud_->ShowsResults()) && race_->Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
 }
 

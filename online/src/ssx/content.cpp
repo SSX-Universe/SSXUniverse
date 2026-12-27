@@ -788,6 +788,7 @@ public:
       if (error) *error = std::format("{} has no start", id);
       return false;
     }
+    out.look.shadow = kRiderShadow, out.look.ridersNearer = kRidersNearer;
     out.start = out.starts[0].place, out.startDirection = out.starts[0].direction;
     AddSky(files, out);
     std::vector<i32> effects(std::size(kParticleTextures), -1);

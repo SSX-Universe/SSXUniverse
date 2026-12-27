@@ -87,7 +87,8 @@ struct RiderState {
   RiderGlow glow;
   // How strong the shadow of what they stand on is beside their own, 0 to 1. Not said: whole in the air, and none on the ground.
   std::optional<float> boardShadow;
-  float fade = 0.0f;     // how white the picture is, 0 to 1: they are being put back on the course
+  float fade = 0.0f;     // how much of the picture has gone to Style::FadeColour, 0 to 1: they are being put back on the course
+  float seen = 1.0f;     // and how solid they are themselves meanwhile, 0 for not there at all
   std::shared_ptr<const RideDetails> details;  // may be null
   CameraView camera;
 };
@@ -215,6 +216,15 @@ public:
   std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const;
   // What its races show over the picture. Null (with `error`) if it can't be read; races then show something plain.
   virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;
+  // What the picture fades to while a rider is put back on the course (RiderState::fade), and whether the race display does too.
+  struct Fade {
+    Vec3 colour{1, 1, 1};
+    bool overHud = false;
+  };
+  virtual Fade FadesTo() const { return {}; }
+  // What players can choose about its look on their own machine, whoever they play with: each is on or off, and those that
+  // are on are told to its display by their keys (Hud::SetLook). Asked before the game's files are known, as Options is.
+  virtual std::vector<LookOption> LookOptions() const { return {}; }
   // The pictures of what its riders throw up (RiderSpray).
   virtual std::vector<Image> LoadPictures() const { return {}; }
   // What a race sounds like, with the character's own voice: content ids, which may be another game's, and the course's

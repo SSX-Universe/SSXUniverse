@@ -22,6 +22,8 @@ namespace ssx::online::ssx3 {
 void Widen(Image& image);
 // A font's letters for the game's cFont, which refers to `file` from then on, and the picture they are on, added to `pictures`.
 bool ReadFont(std::span<const u8> file, game::cFont& font, std::vector<Image>& pictures);
+// The same picture with its letters four times as large and sharp, each in the same place of it (the port's font_letters.cpp).
+Image SharpLetters(std::span<const u8> file);
 // Into the one byte a letter that the fonts have.
 std::string Plain(std::string_view text);
 

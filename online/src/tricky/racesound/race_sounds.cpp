@@ -275,6 +275,8 @@ private:
       case kHeard_BoostDeny: audio.TurboDeny(rider); break;
       case kHeard_BoostOff: audio.TurboOff(rider); break;
       case kHeard_BoostOn: audio.TurboOn(rider, heard.Number); break;
+      case kHeard_SpeedBoost: PlaySpeedBoost(&audio, rider); break;
+      case kHeard_TrickBoost: PlayTrickBoost(&audio, rider); break;
       case kHeard_Tweak: audio.Tweak(rider); break;
       case kHeard_Wall: audio.WallCollision(rider); break;
       case kHeard_Wipeout: audio.Wipeout(rider, heard.Amount); break;

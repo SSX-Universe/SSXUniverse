@@ -13,6 +13,9 @@ inline constexpr const char* kParticleTextures[34] = {"part", "snfl", "clod", "s
 
 // The game draws a rider's shape in 0.3 of its 128 into a picture that is then taken off the ground's (cPlayerShadow).
 inline constexpr float kRiderShadow = 38.0f / 255.0f;
+// m. The game has nothing of the kind, and its boards can sink into snow that bends, which bares the trail they lie on;
+// SSX Tricky, which grew out of it, moves its riders this much nearer (cBoarderHandler::render).
+inline constexpr float kRidersNearer = 0.3502286f;
 
 // What riders throw up is drawn with (RiderSpray's pictures), by the game's numbers (cEffectsLoader::Textures). One that is
 // missing is empty.

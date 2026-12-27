@@ -114,7 +114,7 @@ public:
   bool RunsOwnCourses() const override { return false; }
   // Shadows and tracks belong to how the game rides: another game's tracks make way for the trail that riders bring themselves
   // (RiderState::spray).
-  void AdaptCourse(Course& course) const override { course.look.shadow = kRiderShadow, course.look.ridersNearer = 0.0f, course.tracks = {}; }
+  void AdaptCourse(Course& course) const override { course.look.shadow = kRiderShadow, course.look.ridersNearer = kRidersNearer, course.tracks = {}; }
   std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
   bool AdaptCharacter(Character& character, std::string* error) const override { return AdaptGuestCharacter(filesDir_, character, error); }
 
@@ -157,6 +157,12 @@ public:
     return std::make_unique<SsxRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::string(buttons.begin(), buttons.end()), RulesFrom(rules));
   }
 
+  // cGame draws a plain rectangle over everything, the race display too: 1.0 is the console's 128, half as bright as white.
+  Fade FadesTo() const override { return {{128.0f / 255.0f, 128.0f / 255.0f, 128.0f / 255.0f}, true}; }
+  std::vector<LookOption> LookOptions() const override {
+    return {{"sharpen_fonts", "Sharpen fonts", "Makes the letters of its race display sharp at today's resolutions. Off shows them as they are on the disc.", true},
+            {"bright_hud", "Brighter HUD", "Shows its race display twice as bright. The original shows it quite dim.", false}};
+  }
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
 
   std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {

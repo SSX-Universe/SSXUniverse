@@ -175,7 +175,7 @@ void PrintUsage() {
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac), and by their game's rules\n"
-      "  --online-game=ID        play it as this game (ssx3 or tricky), not the rider's\n"
+      "  --online-game=ID        play it as this game (ssx3, tricky or ssx), not the rider's\n"
       "  --online-outfit=TEXT    in this outfit, as the settings file has it, instead of the one chosen\n"
       "  --online-opponents=N    with this many computer riders\n"
       "  --online-options=LIST   with these of its game's event options (abilities=11;difficulty=2)\n"
@@ -757,6 +757,7 @@ int Run(Options opt) {
   }
   std::map<std::string, std::vector<std::pair<std::string, std::string>>> keyInputs;  // by game: options that are keys, and the input each stands for
   std::vector<launcher::GameOptionList> gameOptionLists;  // what each game module offers on Settings > Games
+  std::vector<launcher::GameOptionList> onlineLooks;      // and what each lets players choose about its look in SSX Online
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
   std::map<std::string, std::string> characterNames;              // by content id
   // This player's best runs in SSX Online, with the saves (--saves keeps a test run's apart).
@@ -847,6 +848,15 @@ int Run(Options opt) {
     addGameOptions("ssx3", games::ssx3::Options());
     addGameOptions("tricky", games::tricky::Options());
     app.SetGameOptions(gameOptionLists);
+    for (const OnlineGame& game : kOnlineGames) {
+      if (!game.style) continue;
+      launcher::GameOptionList& list = onlineLooks.emplace_back(launcher::GameOptionList{game.id, {}});
+      for (online::LookOption& o : game.style({})->LookOptions()) {
+        launcher::GameOption& option = list.options.emplace_back();
+        option.key = std::move(o.key), option.label = std::move(o.name), option.about = std::move(o.about), option.defaultValue = o.standard;
+      }
+    }
+    app.SetOnlineLooks(onlineLooks);
   }
   if (!opt.installPath.empty()) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
@@ -1619,7 +1629,14 @@ int Run(Options opt) {
         }
       }
       const launcher::OnlineSettings& look = app.GetSettings().online;
-      onlineView->SetLook({static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed});
+      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, {}};
+      for (const launcher::GameOptionList& list : onlineLooks) {
+        if (list.gameId != onlineView->GameId()) continue;
+        for (const launcher::GameOption& o : list.options) {
+          if (launcher::GameOptionValue(app.GetSettings().gameOptions, list.gameId, launcher::SettingsScreen::OnlineLookKey(o.key), o.defaultValue)) seen.hud.push_back(o.key);
+        }
+      }
+      onlineView->SetLook(seen);
       onlineTimes.Spent(app::FrameTimes::Rest);
       const app::OnlineView::State state = onlineView->Update(dt);
       onlineTimes.Spent(app::FrameTimes::Race);

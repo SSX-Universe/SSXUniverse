@@ -28,6 +28,7 @@ struct CourseFigure {
   std::vector<float> shapes;     // how much of each of its shapes
   float sun = 1.0f;              // how much of the sun gets to them
   float inside = 0.0f;           // how far they are in a tunnel or the like
+  float seen = 1.0f;             // how solid they are, 0 for not there
   bool shown = true;             // or only there to keep their place in the list
   float boardShadow = 0.0f;      // how strong the shadow of what they stand on is beside their own, 0 to 1
   Pressing pressing;
@@ -95,6 +96,7 @@ private:
     u32 copy = 0;  // which of the thing's copies, in a list that has them apart (sorted_)
     float nearer = 0.0f;  // added to its depths, which are near / distance
     i32 figure = -1;      // who it is part of (FigureMeshes::Placed): its indices are in their buffers
+    float seen = 1.0f;    // how solid that one is
   };
   // Shapes made afresh every frame. The buffers grow with them, and shrink again when far too big.
   struct Changing {

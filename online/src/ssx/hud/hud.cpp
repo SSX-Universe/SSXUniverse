@@ -67,6 +67,14 @@ public:
       pictures_.push_back(shape->image);
       if (shape->storedAlpha) online::WidenAlpha(pictures_.back());
     }
+    sheets_ = std::size(kSheets);
+    for (const int sheet : sheets) {
+      Image bright = pictures_[static_cast<size_t>(sheet)];
+      for (size_t i = 0; i < bright.rgba.size(); ++i) {
+        if (i % 4 != 3) bright.rgba[i] = static_cast<u8>(std::min(bright.rgba[i] * 2, 255));
+      }
+      pictures_.push_back(std::move(bright));
+    }
     if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/LANG/AMERICAN.LOC"), bytes)) return fail("DATA/LANG/AMERICAN.LOC");
     app_ = std::make_unique<hud::cHUDAppMan>(title_, menu_);
     app_->enter();
@@ -140,7 +148,26 @@ public:
     std::stable_sort(quads_.begin(), quads_.end(), [](const HudQuad& a, const HudQuad& b) { return a.layer < b.layer; });
   }
 
-  void Draw(const HudView&, std::vector<HudQuad>& out) const override { out.insert(out.end(), quads_.begin(), quads_.end()); }
+  void SetLook(std::span<const std::string> on) override {
+    sharp_ = std::ranges::find(on, "sharpen_fonts") != on.end();
+    bright_ = std::ranges::find(on, "bright_hud") != on.end();
+  }
+  void Draw(const HudView&, std::vector<HudQuad>& out) const override {
+    for (const HudQuad& quad : quads_) {
+      HudQuad& q = out.emplace_back(quad);
+      bool letter = false;
+      for (const ea::Letters* l : {&title_, &menu_}) {
+        if (quad.picture != l->Picture()) continue;
+        letter = true;
+        if (!sharp_) q.picture = l->Plain();
+      }
+      if (!bright_ || quad.picture < 0 || quad.shape != HudQuad::Shape::Picture) continue;
+      // portBrighten (render/2drender.cpp): twice as bright. Letters are white and drawn at half of that; a picture has a copy
+      // of its own that is.
+      if (letter) q.colour = Color(std::min(q.colour.r * 2.0f, 1.0f), std::min(q.colour.g * 2.0f, 1.0f), std::min(q.colour.b * 2.0f, 1.0f), q.colour.a);
+      else q.picture += static_cast<i32>(sheets_);
+    }
+  }
 
 private:
   static const RideShow* ShowOf(const std::shared_ptr<const online::RideDetails>& details) {
@@ -395,6 +422,8 @@ private:
   unsigned pressed_ = 0;
   HudChoice choice_ = HudChoice::None;
   std::vector<HudQuad> quads_;
+  bool sharp_ = true, bright_ = false;
+  size_t sheets_ = 0;  // how many pictures there are; as many brighter ones come after them
 };
 
 }  // namespace

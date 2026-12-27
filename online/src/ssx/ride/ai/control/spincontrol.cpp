@@ -380,6 +380,7 @@ void cAirControl::update(const tControlCmd& cmd)
         cAirControlState::IsTiltReversed ^= 1;
         IsRidingFakie ^= 1;
         rotateOrientation(Up, 3.1415927f);
+        RiderAnim->changeHeadingOffset(-3.1415927f); // ONLINE: as in cruisecontrol.cpp
         RiderAnim->setHeadingOffset(IsRidingFakie ? 3.1415927f : 0.0f);
         RiderAnim->IsFlipped = IsRidingFakie ? kTrue : kFalse;
         RiderAnim->play(kAID_A_FAKIETOAIR, 0, kClipPoint_Start);

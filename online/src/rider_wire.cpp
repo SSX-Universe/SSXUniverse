@@ -106,6 +106,7 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out, bool display) {
   w.U8(Share(rider.sun));
   w.U8(Share(rider.inside));
   w.U8(Share(rider.fade));
+  w.U8(Share(rider.seen));
   w.U32(rider.doing);
   w.U32(rider.points);
   const size_t heard = rider.heard.size() <= RiderState::kMostHeard ? rider.heard.size() : 0;
@@ -165,6 +166,7 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   s.sun = static_cast<float>(r.U8()) / 255.0f;
   s.inside = static_cast<float>(r.U8()) / 255.0f;
   s.fade = static_cast<float>(r.U8()) / 255.0f;
+  s.seen = static_cast<float>(r.U8()) / 255.0f;
   s.doing = r.U32();
   s.points = r.U32();
   const std::span<const u8> heard = r.Bytes(r.U8());

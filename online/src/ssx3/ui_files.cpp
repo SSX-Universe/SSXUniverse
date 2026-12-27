@@ -4,6 +4,7 @@
 
 #include "bx/hashname.h"
 #include "render/font.h"
+#include "ssx/games/common/ea_font.h"
 
 #include <algorithm>
 #include <array>
@@ -39,6 +40,25 @@ bool ReadFont(std::span<const u8> file, game::cFont& font, std::vector<Image>& p
   font.linkFont(reinterpret_cast<const char*>(file.data()), static_cast<int>(pictures.size()), static_cast<int>(width), static_cast<int>(height));
   pictures.push_back(std::move(sheet));
   return true;
+}
+
+Image SharpLetters(std::span<const u8> file) {
+  constexpr u32 kLarger = 4;
+  Image sheet;
+  std::vector<games::common::EaGlyph> glyphs;
+  if (!games::common::ReadEaFont(file, sheet, glyphs)) return {};
+  const std::vector<games::common::EaGlyph> small = glyphs;
+  Image out{.width = sheet.width * kLarger, .height = sheet.height * kLarger};
+  games::common::EnlargeFont(sheet, glyphs, static_cast<int>(kLarger));
+  out.rgba.assign(size_t{out.width} * out.height * 4, 255);
+  for (size_t i = 3; i < out.rgba.size(); i += 4) out.rgba[i] = 0;
+  for (size_t g = 0; g < glyphs.size(); ++g) {
+    for (u32 y = 0; y < glyphs[g].h; ++y) {
+      const auto from = sheet.rgba.begin() + static_cast<std::ptrdiff_t>((size_t{glyphs[g].y + y} * sheet.width + glyphs[g].x) * 4);
+      std::copy_n(from, size_t{glyphs[g].w} * 4, out.rgba.begin() + static_cast<std::ptrdiff_t>((size_t{small[g].y * kLarger + y} * out.width + small[g].x * kLarger) * 4));
+    }
+  }
+  return out;
 }
 
 // Into the one byte a letter that the fonts have.

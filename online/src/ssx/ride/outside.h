@@ -57,7 +57,8 @@ enum eHeard {
     kHeard_TimeBonus, kHeard_TookLead, kHeard_TrickGoal, kHeard_Punch, kHeard_RiderCollision, kHeard_SayBumped,
     kHeard_SayCheckpoint, kHeard_SayCombo, kHeard_SayPath, kHeard_SayPostWipeout, kHeard_SayPunch, kHeard_SayRanking,
     kHeard_SayRepeated, kHeard_SayWipeout, kHeard_SaySuccess, kHeard_SayTrick, kHeard_BoostCheck, kHeard_BoostDeny,
-    kHeard_BoostOff, kHeard_BoostOn, kHeard_Tweak, kHeard_Wall, kHeard_SayTimeUp, kHeard_Takeoff, kHeard_Rail, kHeard_Num
+    kHeard_BoostOff, kHeard_BoostOn, kHeard_Tweak, kHeard_Wall, kHeard_SayTimeUp, kHeard_Takeoff, kHeard_Rail,
+    kHeard_SaySpeedBoost, kHeard_SayTrickBoost, kHeard_Num
 };
 struct tHeard {
     eHeard What;
@@ -97,6 +98,8 @@ public:
     void SayPostWipeout(cBoarder* rider) { note(kHeard_SayPostWipeout, rider); }
     void SayPunch(cBoarder* rider) { note(kHeard_SayPunch, rider); }
     void SayRankingChange(cBoarder* rider, int previous, int current) { note(kHeard_SayRanking, rider, static_cast<float>(previous), current); }
+    void SaySpeedBoost(cBoarder* rider) { note(kHeard_SaySpeedBoost, rider); }
+    void SayTrickBoost(cBoarder* rider) { note(kHeard_SayTrickBoost, rider); }
     void SayTimeUp() { note(kHeard_SayTimeUp, 0); }
     void SayRepeatedTrick() { note(kHeard_SayRepeated, 0); }
     void SayRiderWipeout(cBoarder* rider) { note(kHeard_SayWipeout, rider); }

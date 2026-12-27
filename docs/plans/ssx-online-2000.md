@@ -82,6 +82,16 @@ shared once it is seen to be; structures read from files as they lie never are.
   (`*_lo.mpf`, "2500", "1200" and "750"). Ours raced with the menus' until 27 December, which made the riders look too bright. Their
   light is the game's: held against the port at the gates of Mesablanca and Snowdream, a rider's back is within 4%.
 
+## Found out about the riding
+
+- The game turns riders to the slope they will land on only while they spin or tweak, not in a plain jump; SSX Tricky and SSX 3 do it in
+  plain jumps too. Measured on one course of each game under all three ridings (27 December): each helps as much on the others'
+  courses as on its own.
+- What an old animation still shows while it fades out has to turn with the rider when they switch round (`changeHeadingOffset`), or the
+  board jumps back to front. The game forgets it in three places; SSX Tricky's code has it.
+- The game doesn't move its riders nearer to the camera, so its boards sink into snow that bends. Ours do by Tricky's distance
+  (`kRidersNearer`).
+
 ## To be found out
 
 - The port can't record rides yet: `record_ride` and `record_view` are only declared there. Step 4's comparison needs them, ported from

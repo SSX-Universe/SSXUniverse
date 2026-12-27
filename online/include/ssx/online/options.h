@@ -23,6 +23,13 @@ struct EventOption {
   bool modifier = false;       // turns the game into another one: listed apart, and such runs aren't among the best
 };
 
+// Something about how a game looks in SSX Online that a player can turn on or off for themself (Style::LookOptions).
+struct LookOption {
+  std::string key;  // lowercase letters, digits and '_'
+  std::string name, about;  // shown to the player
+  bool standard = false;
+};
+
 // What was chosen, by the options' keys. What isn't in here, or means nothing to the game, is as the game has it.
 using EventChoices = std::map<std::string, std::string>;
 // Whether any of the game's modifiers is on.

@@ -62,7 +62,7 @@ float CubicWeight(float t) {
 
 }  // namespace
 
-void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor) {
+void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor, bool sharp) {
   if (factor < 2 || sheet.Empty() || glyphs.empty()) return;
   constexpr u32 kPad = 2;  // clear pixels round each letter on the new sheet, for the launcher's filtering
   // Letters in rows on a sheet of about the same shape as the old one.
@@ -90,6 +90,7 @@ void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor) {
     if (sx < 0 || sy < 0 || sx >= static_cast<int>(g.w) || sy >= static_cast<int>(g.h)) return 0.0f;  // only its own box
     return sheet.rgba[(static_cast<size_t>(g.y + sy) * sheet.width + g.x + sx) * 4 + 3] / 255.0f;
   };
+  const auto weight = [sharp](float t) { return sharp ? CubicWeight(t) : std::max(1.0f - std::fabs(t), 0.0f); };
   for (size_t i = 0; i < glyphs.size(); ++i) {
     EaGlyph& g = glyphs[i];
     const u32 ox = places[i].first + kPad, oy = places[i].second + kPad;
@@ -100,9 +101,9 @@ void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor) {
         const int bx = static_cast<int>(std::floor(fx)), by = static_cast<int>(std::floor(fy));
         float sum = 0.0f, weights = 0.0f;
         for (int j = -1; j <= 2; ++j) {
-          const float wy = CubicWeight(fy - (by + j));
+          const float wy = weight(fy - (by + j));
           for (int k = -1; k <= 2; ++k) {
-            const float w = wy * CubicWeight(fx - (bx + k));
+            const float w = wy * weight(fx - (bx + k));
             sum += w * coverage(g, bx + k, by + j);
             weights += w;
           }
@@ -110,8 +111,10 @@ void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor) {
         float a = weights > 0.0f ? sum / weights : 0.0f;
         // Sharpen the edge: what is mostly ink becomes solid and what is mostly clear clear, with a short, smooth
         // ramp between, a pixel or two wide at the new size.
-        a = std::clamp((a - 0.3f) / 0.4f, 0.0f, 1.0f);
-        a = a * a * (3.0f - 2.0f * a);
+        if (sharp) {
+          a = std::clamp((a - 0.3f) / 0.4f, 0.0f, 1.0f);
+          a = a * a * (3.0f - 2.0f * a);
+        }
         out.rgba[(static_cast<size_t>(oy + ty) * out.width + ox + tx) * 4 + 3] = static_cast<u8>(std::lround(a * 255.0f));
       }
     }

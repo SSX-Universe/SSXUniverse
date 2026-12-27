@@ -15,10 +15,14 @@ Letters::Letters(const std::string& path, float scaleX, float scaleY, std::vecto
   Image sheet;
   std::vector<games::common::EaGlyph> glyphs;
   if (!platform::ReadFile(path, bytes) || !games::common::ReadEaFont(bytes, sheet, glyphs)) return;
+  Image plain = sheet;
+  std::vector<games::common::EaGlyph> same = glyphs;
+  games::common::EnlargeFont(plain, same, kLarger, false);
   games::common::EnlargeFont(sheet, glyphs, kLarger);
   for (const games::common::EaGlyph& g : glyphs) glyphs_.emplace(g.code, g), height_ = std::max(height_, static_cast<float>(g.yOffset + static_cast<int>(g.h)) / kLarger);
   size_ = Vec2(static_cast<float>(sheet.width), static_cast<float>(sheet.height));
   pictures.push_back(std::move(sheet));
+  pictures.push_back(std::move(plain));
 }
 
 Letters::Extent Letters::Measure(std::u16string_view text, float scale) const {
