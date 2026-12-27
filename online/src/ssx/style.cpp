@@ -2,6 +2,7 @@
 
 #include "effect_pictures.h"
 #include "guest_riders.h"
+#include "hud/hud.h"
 #include "own_course.h"
 #include "ride/party_wire.h"
 #include "ride/camera_files.h"
@@ -155,10 +156,8 @@ public:
     return std::make_unique<SsxRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::string(buttons.begin(), buttons.end()), RulesFrom(rules));
   }
 
-  std::unique_ptr<Hud> LoadHud(std::string* error) const override {
-    if (error) *error = "SSX (2000)'s race display isn't here yet";
-    return nullptr;
-  }
+  std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
+
   std::unique_ptr<RideSounds> LoadSounds(std::string_view, std::string_view, const CourseDetails*, std::string* error) const override {
     if (error) *error = "SSX (2000)'s race sounds aren't here yet";
     return nullptr;
