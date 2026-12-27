@@ -151,6 +151,7 @@ private:
   struct Changing {
     int instance = 0;
     size_t thing = 0;
+    bool slides = false;  // its own textures, by its script
     bool told = false, still = false;
   };
 
@@ -291,6 +292,9 @@ private:
       if (typed->ObjNodeType == game::ATYPE_SPLINEPATH) onPaths_[static_cast<const game::cSplinePathNode*>(typed)->instance()] = static_cast<const game::cSplinePathNode*>(typed);
     }
     for (Changing& c : changing_) Show(c);
+    for (const Changing& c : changing_) {
+      if (!c.slides) now_.things[c.thing].scroll = slid_[&files_->ModelOf(*play_.getInstance(c.instance))];
+    }
     for (size_t i = 0; i < rails_.size(); ++i) {
       if (rails_[i]) ground_.SetRail(static_cast<u32>(i), (rails_[i]->Flags & game::RAIL_ON) != 0);
     }
@@ -385,7 +389,11 @@ private:
     ThingNow& now = now_.things[c.thing];
     now.picture = node ? node->picture() : 0;
     game::t2Vector slid(0.0f, 0.0f);
-    now.scroll = node && node->scroll(&slid) && std::isfinite(slid.x()) && std::isfinite(slid.y()) ? Vec2(slid.x(), slid.y()) : Vec2(0.0f, 0.0f);
+    // It stays in the model until it is written there again, for all that are drawn from it.
+    Vec2& scroll = slid_[&files_->ModelOf(*inst)];
+    c.slides = node && node->scroll(&slid) && std::isfinite(slid.x()) && std::isfinite(slid.y());
+    if (c.slides) scroll = Vec2(slid.x(), slid.y());
+    now.scroll = scroll;
     if (const auto on = onPaths_.find(inst); on != onPaths_.end()) return Follow(c, *on->second);
     now.pieces.resize(static_cast<size_t>(files_->ModelOf(*inst).NumMeshes));
     std::array<t4Vector, game::GRID_VERTICES> grid;
@@ -514,6 +522,7 @@ private:
   std::vector<const game::tSplineRecord*> rails_;  // each of the ground's
   std::map<const tInstanceRecord*, const game::cSplinePathNode*> onPaths_;
   std::vector<t4Matrix> along_;
+  std::map<const game::tMdrModelFile*, Vec2> slid_;  // how far each model's textures have slid
   struct Sleeper {
     int instance = 0;
     i32 square = 0;  // of the course's parts

@@ -61,12 +61,13 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
         const auto* debounce = first == game::ATYPE_DEBOUNCE ? As<game::tMakeDebounceData>(command) : nullptr;
         lasts = first == game::ATYPE_DEBOUNCE ? debounce && debounce->Time < 0.0f : first != game::ATYPE_DEAD;
         switch (first) {
-          case game::ATYPE_ANIMTEXFLIP: case game::ATYPE_TEXFLIP: case game::ATYPE_UVSCROLLTEXFLIP: thing.flips = thing.changes = true, thing.animates |= first == game::ATYPE_ANIMTEXFLIP; break;
+          case game::ATYPE_ANIMTEXFLIP: case game::ATYPE_TEXFLIP: case game::ATYPE_UVSCROLLTEXFLIP: thing.flips = thing.changes = true, thing.animates |= first == game::ATYPE_ANIMTEXFLIP, thing.slides |= first == game::ATYPE_UVSCROLLTEXFLIP; break;
           case game::ATYPE_FENCE: case game::ATYPE_FLAG: thing.bends = thing.changes = true; break;
           case game::ATYPE_CROWDBOX: thing.cheers = thing.changes = true; break;
           case game::ATYPE_ANIMOBJECT: case game::ATYPE_ANIMDELTA: case game::ATYPE_ANIMCOMBO: thing.animates = thing.changes = true; break;
-          case game::ATYPE_ROLLER: case game::ATYPE_DEAD: case game::ATYPE_UVSCROLL: case game::ATYPE_CRACKED:
+          case game::ATYPE_ROLLER: case game::ATYPE_DEAD: case game::ATYPE_CRACKED:
           case game::ATYPE_MESHANIM: thing.changes = true; break;
+          case game::ATYPE_UVSCROLL: thing.slides = thing.changes = true; break;
           case game::ATYPE_RAIL:
             if (const auto* rail = As<game::tMakeRailData>(command)) switched_.insert(rail->Rail.Index);
             break;
@@ -102,7 +103,7 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
   const auto add = [&](size_t thing, int script) {
     const Thing& from = does[static_cast<size_t>(script)];
     Thing& to = things_[thing];
-    to.changes |= from.changes, to.flips |= from.flips, to.bends |= from.bends, to.cheers |= from.cheers, to.along |= from.along, to.animates |= from.animates;
+    to.changes |= from.changes, to.flips |= from.flips, to.bends |= from.bends, to.cheers |= from.cheers, to.along |= from.along, to.animates |= from.animates, to.slides |= from.slides;
   };
   for (size_t i = 0; i < things_.size(); ++i) {
     for (int kind = game::kInstanceScript_OnGainFocus; kind <= game::kInstanceScript_OnTrigger; ++kind) {
@@ -114,6 +115,14 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
     }
   }
   for (const auto& [script, thing] : onOthers) add(static_cast<size_t>(thing), script);
+  // cUVScrollNode::render writes how far the textures have slid into the model, which all of its things are drawn from.
+  std::set<const game::tMdrModelFile*> sliding;
+  for (size_t i = 0; i < things_.size(); ++i) {
+    if (things_[i].slides) sliding.insert(&files.ModelOf(*files.things[i]));
+  }
+  for (size_t i = 0; i < things_.size(); ++i) {
+    if (sliding.contains(&files.ModelOf(*files.things[i]))) things_[i].slides = things_[i].changes = true;
+  }
 }
 
 }  // namespace ssx::online::ssx1
