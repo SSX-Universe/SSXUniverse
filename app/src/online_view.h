@@ -144,6 +144,9 @@ private:
   // After this player's finish: whom to watch of those still riding, 0 for nobody.
   bool StillRiding(size_t rider) const;
   void Spectate();
+  bool Freeride() const { return rules_.kind == online::EventKind::Freeride; }
+  online::RidePhase Phase() const;  // this player's, as the race display, the sounds and the riding have it
+  void RideOn(const online::RiderState& now);
   void WatchNext(int way);
   void RaceAgain();
   void Sound(const online::RiderState& now, online::RidePhase phase);
@@ -241,6 +244,7 @@ private:
   bool bestNow_ = false;                      // and whether this race beat an earlier one
   bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again
+  double backSince_ = -1.0;                   // in a freeride: when this player was sent back to the start (Race::Clock), else less than 0
   std::unique_ptr<online::CourseLife> life_;  // of another game's course than the one that is played
   std::unique_ptr<online::Riders> riders_;  // this player, then the others; none if there is nothing to ride on
   const online::RiderState& Me() const { return riders_->State(0); }

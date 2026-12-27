@@ -248,7 +248,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
 }
 
 online::Riders::Motors OnlineView::Rumble() const {
-  const bool rides = state_ == State::Showing && !paused_ && !watched_ && riders_ && !(race_ && race_->Phase() == online::RidePhase::Finished);
+  const bool rides = state_ == State::Showing && !paused_ && !watched_ && riders_ && !(race_ && Phase() == online::RidePhase::Finished);
   return rides ? riders_->Rumble() : online::Riders::Motors{};
 }
 
@@ -418,6 +418,7 @@ void OnlineView::ReadyRace() {
   riders_->SetRenderDistance(look_.renderDistance);
   limit_ = style_->TimeLimit(courseId_, rules_);
   if (const online::CourseDetails* details = ground_.Details(); !limit_ && details && !StyleRunsCourse(*style_, details)) limit_ = details->TimeLimit(courseId_, rules_.kind);
+  if (Freeride()) limit_.reset();
   if (party_) party_->SetTimeLimit(limit_);
   if (limit_) log::Info("SSX Online: {:.0f} seconds to ride", *limit_);
   watched_ = 0;
@@ -440,6 +441,7 @@ void OnlineView::StartRace() {
   stepsDue_ = 0.0;
   steps_ = 0;
   bestNow_ = again_ = false;
+  backSince_ = -1.0;
   counted_ = script_.empty() || party_ || Scripted("race");
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(setups_[0].start, setups_[0].direction);
@@ -547,7 +549,7 @@ void OnlineView::Ride(float dt) {
     before_ = Me();
     thingsBefore_ = Things();
     ground_.MoveTo(time_ + dt - (stepsDue_ - 1.0) * step, step);
-    const online::RidePhase phase = race_ ? race_->Phase() : online::RidePhase::Riding;
+    const online::RidePhase phase = Phase();
     if (!script_.empty()) input = ReadRiding();
     input.phase = phase;
     input.waits = race_ ? static_cast<float>(race_->Countdown()) : 0.0f;
@@ -610,7 +612,8 @@ void OnlineView::Ride(float dt) {
     const online::RiderState& now = Me();
     if (race_) {
       race_->Step(now.board.offset, now.velocity);
-      if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished && !race_->Out()) {
+      if (Freeride()) RideOn(now);
+      else if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished && !race_->Out()) {
         bestNow_ = best_ > 0.0 && race_->Time() < best_;
         if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
@@ -624,7 +627,7 @@ void OnlineView::Ride(float dt) {
       }
     }
     if (race_) StepShownLeft();
-    Sound(now, race_ ? race_->Phase() : phase);
+    Sound(now, Phase());
     if (hud_ && race_) {
       for (const auto& [word, key] : {std::pair{"menu-up", online::HudKey::Up}, {"menu-down", online::HudKey::Down}, {"menu-accept", online::HudKey::Accept}, {"menu-back", online::HudKey::Back}}) {
         if (Scripted(word)) Press(key);
@@ -771,8 +774,8 @@ OnlineView::State OnlineView::Update(float dt) {
   }
   if (state_ == State::Showing && (!paused_ || party_)) {
     if (!riders_) flying_ = true;
-    if (again_ && !paused_ && !AtResults() && race_ && race_->Phase() == online::RidePhase::Finished && race_->Clock() - race_->Time() > 1.0) RaceAgain();
-    else if (Scripted("again") && race_ && race_->Phase() == online::RidePhase::Finished) RaceAgain();
+    if (again_ && !paused_ && !AtResults() && race_ && Phase() == online::RidePhase::Finished && race_->Clock() - race_->Time() > 1.0) RaceAgain();
+    else if (Scripted("again") && race_ && Phase() == online::RidePhase::Finished) RaceAgain();
     again_ = false;
     if (hud_) {
       switch (hud_->TakeChoice()) {
@@ -806,13 +809,13 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
     std::vector<std::string> lines;
     if (watched_) {
       if (!hud_->ShowsResults()) lines = {std::format("Watching {}", others_[watched_ - 1].name)};
-    } else if (race_->Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
+    } else if (Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
     DrawHud(canvas, size, std::move(lines));
   } else if (racing) {
     DrawRace(canvas, theme, size);
   }
   fades(true);
-  if (racing && !others_.empty() && !(hud_ && hud_->ShowsResults()) && race_->Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
+  if (racing && !others_.empty() && !(hud_ && hud_->ShowsResults()) && Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
 }
 
 void OnlineView::SetRecords(online::Records* records) {
@@ -917,10 +920,38 @@ bool OnlineView::StillRiding(size_t rider) const {
   return m && m->races && m->here && !m->time && !party_->Out(*m);
 }
 
+// There is no finish in a freeride: whoever gets to the end is back at the start a moment later.
+online::RidePhase OnlineView::Phase() const {
+  if (!race_) return online::RidePhase::Riding;
+  return Freeride() && race_->Phase() == online::RidePhase::Finished ? online::RidePhase::Riding : race_->Phase();
+}
+
+void OnlineView::RideOn(const online::RiderState& now) {
+  constexpr double kRollsOut = 1.0, kLongest = 5.0;  // seconds: past the end before they are put back, and until it is asked for again
+  constexpr float kBack = 100.0f;                    // m from where they set off
+  if (race_->Phase() != online::RidePhase::Finished) return;
+  const double clock = race_->Clock();
+  if (backSince_ < 0.0) {
+    if (clock - race_->Time() < kRollsOut) return;
+  } else if (online::Length(now.board.offset - setups_[0].start) < kBack) {
+    log::Info("SSX Online: back at the start");
+    backSince_ = -1.0;
+    race_->Start(setups_[0].start, setups_[0].direction, 0.0);
+    left_.Start(race_->Left());
+    if (!script_.empty()) line_->Start(setups_[0].start, setups_[0].direction);
+    return;
+  } else if (clock - backSince_ < kLongest) {
+    return;
+  }
+  log::Info("SSX Online: at the end after {}; back to the start", TimeText(race_->Time()));
+  backSince_ = clock;
+  riders_->SetOff(0);
+}
+
 // Once this player is through in a party, the camera goes on to who is still riding, until nobody is. Against computer
 // riders alone the results come at once, and fill in as those arrive.
 void OnlineView::Spectate() {
-  if (!party_) return;
+  if (!party_ || Freeride()) return;
   constexpr double kFirst = 4.0, kStays = 3.0;  // seconds: after the finish, and on somebody who has just finished
   if (!race_ || !riders_ || race_->Phase() != online::RidePhase::Finished) {
     if (watched_) riders_->Watch(0);
@@ -1029,7 +1060,7 @@ void OnlineView::DrawStandings(render::Canvas& canvas, const ui::Theme& theme, V
 online::HudView OnlineView::Told(const online::RiderState& rider) const {
   online::HudView view;
   view.width = hudWidth_;
-  view.phase = race_->Phase();
+  view.phase = Phase();
   view.starts = counted_;
   view.event = rules_.kind;
   view.limit = limit_ ? *limit_ : -1.0;
@@ -1108,7 +1139,7 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
   const Color white(1, 1, 1, 1), gold(1.0f, 0.82f, 0.25f, 1);
   const float right = size.x - 64.0f * s;
   const double clock = race_->Clock();
-  if (race_->Phase() == online::RidePhase::Finished) {
+  if (Phase() == online::RidePhase::Finished) {
     const float in = static_cast<float>(std::clamp((clock - race_->Time()) * 3.0, 0.0, 1.0));
     const Rect plate(size.x * 0.5f - 420.0f * s, 110.0f * s, 840.0f * s, 400.0f * s);
     canvas.FillRect(plate, Color(0.03f, 0.05f, 0.12f, 0.72f * in), 24.0f * s);

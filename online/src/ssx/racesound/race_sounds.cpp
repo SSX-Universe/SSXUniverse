@@ -133,7 +133,7 @@ private:
     app_.AI.CurrentAIState = now.clock < 0.0 ? ride::AIS_Countdown : ride::AIS_Race;
     app_.TimerTick += now.step * 60.0f;
     app_.GameData.Roster.Track = venue_;
-    app_.GameData.Roster.Mode = now.event == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : ride::kGameModePracticeRace;
+    app_.GameData.Roster.Mode = now.event == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : now.event == EventKind::Freeride ? ride::kGameModePracticeFreeride : ride::kGameModePracticeRace;
     for (int i = 0; i < count; ++i) {
       const RiderState* state = i == 0 ? &now.rider : now.others[static_cast<size_t>(i - 1)];
       cSoundBoarder& to = app_.Race.Riders[i];

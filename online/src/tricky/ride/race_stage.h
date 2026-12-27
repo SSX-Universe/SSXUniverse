@@ -102,6 +102,7 @@ public:
   void Step(std::span<const RideInput> inputs);
   void Meet(CourseLife* life);
   void Take(const LifeGift& gift);
+  void SetOff(size_t rider);  // Riders::SetOff
   // For one whom another machine moves: where they are, and what else it says of them.
   void Place(size_t rider, const RiderState* state, const RiderWord* word);
   RiderWord Word(size_t rider) const;  // what to say of one who is moved here, after a step

@@ -492,6 +492,11 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
     event_ = (points ? game::kGAMEEVENT_POINTS_PEAK1 : game::kGAMEEVENT_TIME_PEAK1) + peak - 1;
     Enter();
   }
+  // Anywhere on the mountain, as in the game's Conquer the Mountain between its events.
+  if (rules.kind == online::EventKind::Freeride) {
+    mode_ = game::kGAMEMODE_FREERIDE, event_ = game::kGAMEEVENT_FREERIDE;
+    Enter();
+  }
   // An SSX 3 course is the game's own world, loaded by its code as it is for the race. Should that fail, it is ridden
   // as any other game's course is.
   if (s.scene) {
@@ -655,7 +660,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   r->initAlways();
   // Down a whole peak the game puts riders where its path starts, riding (cRider::initAlways); a race here starts from a
   // countdown, so they wait at the start as at a gate until it is over.
-  if (mode_ == game::kGAMEMODE_TIMECHALLENGE || mode_ == game::kGAMEMODE_PNTSCHALLENGE) {
+  if (mode_ == game::kGAMEMODE_TIMECHALLENGE || mode_ == game::kGAMEMODE_PNTSCHALLENGE || mode_ == game::kGAMEMODE_FREERIDE) {
     r->setMotionState(game::MS_Static);
     r->setControlState(game::CS_Gate);
     r->Velocity = game::t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
@@ -723,6 +728,23 @@ void Stage::StartOnTheCourse(game::cRider& r, const game::t4Vector& place, const
     r.setControlState(game::CS_NaturalAir);
     r.RiderMetrix->evTakeoff(false, false);
   }
+}
+
+void Stage::SetOff(size_t rider) {
+  if (rider >= riders_.size() || riders_[rider].setup.by == online::MovedBy::Elsewhere) return;
+  Enter();
+  constexpr float kAbove = 100.0f;  // cm, about as high as the game's own places to be put back at
+  game::cPlayer& r = *riders_[rider].rider;
+  const bool leads = rider == 0;  // the mountain is loaded around the first
+  app_->OnStartOver = [this, leads](const game::t4Vector& at) {
+    if (leads && set_->world) set_->world->StartOver(at);
+  };
+  r.StartsAt = Four(riders_[rider].setup.start * 100.0f + Vec3{0.0f, 0.0f, kAbove}, 1.0f), r.StartsAlong = Four(online::Normalised(riders_[rider].setup.direction));
+  r.StartsOver = true;
+  if (r.getControlState() == game::CS_Reset) return;
+  app_->Current = static_cast<int>(rider);
+  (void)r.checkForReset(true, game::eAR_None);
+  app_->Current = -1;
 }
 
 void Stage::Meet(online::CourseLife* life) { set_->plain.Meet(life); }
@@ -919,7 +941,8 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     else if (!riders_.empty()) s.world->Focus(riders_[0].rider->Orientation.P, kFar);
     if (watched_ && *watched_ < riders_.size()) s.world->Follow(riders_[*watched_].rider->Orientation.P);
     constexpr float kBesides = 10000.0f;  // cm: then somebody else is looked at
-    if (rules_.courseOnly && camera_ && ~(camera_->getPosition() - riders_[0].rider->Orientation.P) > kBesides) s.world->Follow(camera_->getPosition());
+    if (sinceBack_ > 0) --sinceBack_;  // the camera is only on its way there
+    else if (rules_.courseOnly && camera_ && ~(camera_->getPosition() - riders_[0].rider->Orientation.P) > kBesides) s.world->Follow(camera_->getPosition());
     s.world->Update();
     // The countdown is three seconds; who is set down on the course has no gate.
     if (waits && !riders_.empty()) waited_ = true;
@@ -989,7 +1012,12 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     const game::cPlayer& first = *riders_[0].rider;
     // Nobody rides this far in a step: they were put back on the course, whoever's riding it is.
     constexpr float kPutBack = 500.0f;
-    if (s.world) s.world->GoOn(first.Orientation.P, firstWas_ && ~(first.Orientation.P - *firstWas_) > kPutBack);
+    const bool putBack = firstWas_ && ~(first.Orientation.P - *firstWas_) > kPutBack;
+    // Another game's riding has put them back where they set off (Riders::SetOff; SSX 3's own asks for the mountain itself).
+    constexpr float kFarOff = 20000.0f, kAtTheStart = 5000.0f;  // cm
+    const game::t4Vector start = Four(riders_[0].setup.start * 100.0f, 1.0f);
+    if (s.world && rules_.courseOnly && putBack && ~(first.Orientation.P - *firstWas_) > kFarOff && ~(first.Orientation.P - start) < kAtTheStart) s.world->StartOver(start), sinceBack_ = 30;
+    if (s.world) s.world->GoOn(first.Orientation.P, putBack);
     firstWas_ = first.Orientation.P;
     if (first.PatchRID != game::tResourceID::Invalid() && static_cast<int>(first.PatchRID.m_Section) != section_) {
       section_ = static_cast<int>(first.PatchRID.m_Section);

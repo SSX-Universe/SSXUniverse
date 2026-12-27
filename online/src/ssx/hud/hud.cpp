@@ -193,7 +193,7 @@ private:
     a.AI.NumberOfRidersAllocated = static_cast<int>(std::min(v.others.size() + 1, static_cast<size_t>(hud::kMaxHUDRiders)));
     a.GameData.IsMetric = v.metric, a.GameData.IsNewRecord = v.bestNow;
     hud::tHUDRoster& roster = a.GameData.Roster;
-    roster.Mode = showoff ? ride::kGameModePracticeShowoff : ride::kGameModePracticeRace;
+    roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride : ride::kGameModePracticeRace;
     roster.Track = show ? show->venue : ride::kVenueNone;
     roster.Laps = show && show->marks ? std::clamp(show->marks->laps, 1, 99) : 1;
     roster.NumPlayers = a.AI.NumberOfRidersAllocated;

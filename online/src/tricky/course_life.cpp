@@ -41,7 +41,7 @@ class Life final : public CourseLife, private game::cCourseGround {
 public:
   // `things`, `effects` and `whenNear` have to outlive it.
   Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const std::vector<i32>& effects, const std::vector<int>& whenNear, Ground& ground, EventKind kind, size_t riders)
-      : files_(std::move(files)), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle), play_(&files_->course.Play(), files_->course.Scripts().size(), this),
+      : files_(std::move(files)), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle), free_(kind == EventKind::Freeride), play_(&files_->course.Play(), files_->course.Scripts().size(), this),
         solids_(static_cast<size_t>(play_.NumInstances)) {
     play_.Riders.resize(riders);
     for (size_t i = 0; i < riders; ++i) play_.Riders[i].AIIndex = static_cast<int>(i);
@@ -68,7 +68,7 @@ public:
       }
     }
     play_.Commands = 0;
-    game::restartScript(points_ ? "ShowoffMode" : "RaceMode");
+    game::restartScript(points_ ? "ShowoffMode" : free_ ? "FreerideMode" : "RaceMode");
     // The game wakes them as somebody comes near, unless the script above gave them something else to do; here all of the
     // course is near somebody but for what does something then (Wake).
     for (int i = 0; i < play_.NumInstances; ++i) {
@@ -238,7 +238,7 @@ private:
   void Begin(const char* script) {
     play_.Commands = 0;
     game::restartScript(script);
-    game::restartScript(points_ ? "ShowoffMode" : "RaceMode");
+    game::restartScript(points_ ? "ShowoffMode" : free_ ? "FreerideMode" : "RaceMode");
   }
 
   void Collide(tInstanceRecord* inst, cBoarder& rider, Vec3 place, Vec3 normal, float speed) {
@@ -485,7 +485,7 @@ private:
   const std::vector<i32>& effects_;
   std::map<int, const LifeThing*> quads_;  // the instances that can bend
   Ground& ground_;
-  bool points_;
+  bool points_, free_;
   cCoursePlay play_;
   std::vector<std::vector<u32>> solids_;  // each instance's, in the ground
   std::vector<Changing> changing_;

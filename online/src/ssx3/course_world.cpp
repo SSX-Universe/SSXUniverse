@@ -542,6 +542,7 @@ bool CourseWorld::On(int location, const game::t4Vector& at) const {
 
 void CourseWorld::Follow(const game::t4Vector& at) {
   if (!sections_ || !sections_->mbLocationIsActivated || On(sections_->mBELocationID, at)) return;
+  if (sections_->getNextActiveEvent(nullptr)) return;  // a part that is still on its way in or out can't be turned round
   // The latest of them that they are on: places where two meet are left to the one gone on to.
   for (auto b = been_.rbegin(); b != been_.rend(); ++b) {
     if (b->location == sections_->mBELocationID || !On(b->location, at)) continue;
@@ -549,6 +550,31 @@ void CourseWorld::Follow(const game::t4Vector& at) {
     sections_->activate(static_cast<game::eBELocationID>(b->location), static_cast<game::eSectionManMode>(b->mode));
     return;
   }
+}
+
+void CourseWorld::Settle() {
+  constexpr int kMostSteps = 10000;  // far more than it takes; a damaged file can't keep the race waiting
+  game::cWorldCache& cache = *world_->m_pWorldCache;
+  cache.m_StreamMan.limitBandWidth(false);
+  stream_.Hurry(true);
+  int steps = 0;
+  while (sections_->getNextActiveEvent(nullptr) && steps < kMostSteps) sections_->update(), Stream(), ++steps;
+  cache.m_StreamMan.limitBandWidth(true);
+  stream_.Hurry(false);
+  if (steps == kMostSteps) log::Warn("SSX 3: parts of the mountain are neither in nor out; the race goes on");
+  else if (steps) log::Debug("SSX 3: the parts of the mountain were settled in {} steps", steps);
+}
+
+void CourseWorld::StartOver(const game::t4Vector& at) {
+  if (!sections_ || location_ < 0) return;
+  Settle();
+  if (!sections_->mbLocationIsActivated || sections_->mBELocationID != location_) {
+    const auto first = std::find_if(been_.begin(), been_.end(), [&](const Been& b) { return b.location == location_; });
+    sections_->activate(static_cast<game::eBELocationID>(location_), first != been_.end() ? static_cast<game::eSectionManMode>(first->mode) : game::kSMMode_Default);
+    sections_->tiggerskyswap();
+    Settle();
+  }
+  StreamIn(at);
 }
 
 void CourseWorld::GoOn(const game::t4Vector& at, bool putBack) {

@@ -38,7 +38,7 @@ class Life final : public CourseLife, private game::cCourseGround {
 public:
   // `things`, `crowds`, `effects` and `whenNear` have to outlive it.
   Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const LifeCrowds& crowds, const std::vector<i32>& effects, const std::vector<int>& whenNear, Ground& ground, EventKind kind, size_t riders)
-      : files_(std::move(files)), crowds_(crowds), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle),
+      : files_(std::move(files)), crowds_(crowds), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle), free_(kind == EventKind::Freeride),
         play_(&files_->data, files_->ScriptBytes(), files_->things, Awake(*files_, points_), static_cast<int>(files_->rails.size()), this), solids_(files_->things.size()) {
     play_.Riders.resize(riders);
     for (size_t i = 0; i < riders; ++i) play_.Riders[i].AIIndex = static_cast<int>(i);
@@ -223,7 +223,7 @@ private:
   }
 
   // cAI::startModeScripts
-  void StartMode() { game::cScriptNode::run(game::kBucket_Objects, points_ ? kCourseScript_Showoff : kCourseScript_Race, nullptr, nullptr, nullptr, nullptr); }
+  void StartMode() { game::cScriptNode::run(game::kBucket_Objects, points_ ? kCourseScript_Showoff : free_ ? kCourseScript_Freeride : kCourseScript_Race, nullptr, nullptr, nullptr, nullptr); }
   void Begin(int script) {
     play_.Commands = 0;
     game::cScriptNode::run(game::kBucket_Objects, script, nullptr, nullptr, nullptr, nullptr);
@@ -517,7 +517,7 @@ private:
   const std::vector<i32>& effects_;
   std::map<int, const LifeThing*> quads_;  // the instances that can bend
   Ground& ground_;
-  bool points_;
+  bool points_, free_;
   cCoursePlay play_;
   std::vector<std::vector<u32>> solids_;  // each instance's, in the ground
   std::vector<Changing> changing_;
