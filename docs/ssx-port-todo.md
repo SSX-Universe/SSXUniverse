@@ -28,19 +28,10 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 ### Improvements and new features
 
 From SSX 3's and SSX Tricky's lists and settings, gone through on 2026-12-27; each to be done the way theirs was, on for
-what they have on. The first group is the smaller work, as part of the code is here or the game has it itself.
+what they have on.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Settings | Sharpen fonts | open | The code that enlarges the letters is here (`port/game/font_letters.cpp`), but `render/font.cpp` doesn't use it yet. |
-| Settings | Rider detail | open | The game swaps in simpler riders with distance (`cBoarderRender::updateLOD`); High always draws the full one. |
-| Settings | Terrain detail | open | Finer snow from further away (`render/ps2bezierman.cpp`). The seams between levels are fitted already. |
-| Settings | Render distance | open | Each course has its own limit, 174 to 400 m, and a shorter one for a split screen (`FarClip`, `intersect/worldconf.cpp`). |
-| Settings | Racer difficulty | open | `cComputer::initSkill` asks for it already, but no setting sets it, and the values there for medium and hard are Tricky's: this game's own are 0.61/0.84 and 1/1. Hard riders already never ease off here, so there is no Expert to add. |
-| Settings | Racers catch up and wait | open | Computer riders ride faster or slower by where they are; players are sped up as well when a rival is ahead (`cPlayer::updateSpeedScale`). |
-| Settings | Mirror mode | open | The stereo sound is ready for it; the picture and the steering aren't. |
-| Cheats | The game's own cheat codes in F1 > Cheats | open | Unlock everything, full rider stats, the hidden board, the running riders and the track tips (`toggleCheat`). The page has only the two menu rows now. |
-| Cheats | Unlimited boost, uncapped speed | open | For players only, and kept with replays as Tricky's (`port_rule_...`, which this game doesn't ask yet). The top speed is `TerminalVelocity` in `ai/boarder.cpp`. |
 | Settings | Rider shadows on objects | open | As SSX 3's; the original has them on the snow only. |
 | Cheats | More cheats and test tools | open | As SSX 3's: rider sizes, freezing riders, quick recovery, no reset, saved places, another course's sky, hiding the HUD, the sky or the trails. |
 | Improvements | Photo mode | open | As SSX 3's, from the in-game menu. |
@@ -111,6 +102,14 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Settings | The brightness bar | Its fill was a little higher than its frame, which showed as a red and white line below it. The slanted shape is the game's own. Tell if something else was meant. |
 | Race | The demo crashed on some courses | Left alone, the menus start a race of computer riders. Something that keeps ahead of the player (Tokyo's course has one) looked for a player who isn't there. |
 | Decomp | The decomp's newer version, with its new names | We build from 868c23c9. Riding is the same as before; what changed: a rider alone on the course no longer looks back at riders who aren't there, and the two grabs that were swapped are right. A replay's pieces of 1 KB or more could be read four bytes off; they no longer are. |
+| Settings | Sharpen fonts | On by default; all letters, in the menus and in races. The pictures with writing on them stay as they are. |
+| Settings | Rider detail, terrain detail | High by default: riders at their full detail from any distance, and finer snow; Original is the game's. |
+| Settings | Render distance | Original by default, or 2, 4 or 8 times as far. |
+| Settings | Racer difficulty | Easy, medium or hard in any event, with the game's own numbers for them. Original leaves it to the event. Can change during a race. |
+| Settings | Racers catch up and wait | On, as the original. Off, computer riders keep their own pace. The player's own small push while a rival is ahead stays as it is. |
+| Settings | Mirror mode | The course, the steering and the stereo sound, not the HUD, and not in lessons. The sound has not been listened to. |
+| Cheats | The game's own codes in F1 > Cheats | Unlock everything, full rider attributes, the hidden board, Running man (the owner's name for it) and all loading tips. They count from the next menu or event. |
+| Cheats | Unlimited boost, uncapped speed | For players only. Kept with replays, as are the two settings for the computer riders; a replay goes exactly as the race did. |
 
 ## Done
 

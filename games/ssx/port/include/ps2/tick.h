@@ -85,7 +85,7 @@ void port_tick_set_rates(const int* pairs, int count);
 class cBoarder;
 bool port_rule_boost(const cBoarder* rider); // Unlimited boost: this rider, a player, always has a full boost bar
 bool port_rule_speed(const cBoarder* rider); // Uncapped speed: no top speed for this rider, a player
-int port_rule_difficulty();                  // Racer difficulty: 0 the event's own, 1 easy, 2 medium, 3 hard, 4 expert
+int port_rule_difficulty();                  // Racer difficulty: 0 the event's own, 1 easy, 2 medium, 3 hard
 bool port_rule_no_catch_up();                // computer riders neither catch up with the others nor wait for them
 // Notes how big a replay to save is, and whether that is more than its file has room for.
 void port_tick_save_size(int size, int room);

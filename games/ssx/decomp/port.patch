@@ -281,7 +281,7 @@ index b76dec1..05a7c53 100644
  
  class cPreRaceHandler : public cAIStateHandler {
 diff --git a/src/ai/boarder.cpp b/src/ai/boarder.cpp
-index b827e60..4d7670b 100644
+index b827e60..d0951f2 100644
 --- a/src/ai/boarder.cpp
 +++ b/src/ai/boarder.cpp
 @@ -6,7 +6,7 @@
@@ -379,7 +379,15 @@ index b827e60..4d7670b 100644
          if (TrickBoostSec <= 0.0f) {
              TrickBoostSec = 0.0f;
          }
-@@ -390,14 +396,16 @@ void cBoarder::update()
+@@ -387,17 +393,24 @@ void cBoarder::update()
+                 limit = 3102.5244f;
+             }
+         }
++#ifdef SSX1_PORT
++        if (port_rule_speed(this) && limit < Speed) {
++            limit = Speed; // PORT: Uncapped speed; without it they slow down again by the game's 3.47 a frame
++        }
++#endif
          if (TerminalVelocity < limit) {
              TerminalVelocity = limit;
          } else {
@@ -398,7 +406,7 @@ index b827e60..4d7670b 100644
  
          PrevEventMask = EventMask;
          EventMask = 0;
-@@ -407,20 +415,20 @@ void cBoarder::update()
+@@ -407,20 +420,20 @@ void cBoarder::update()
          if (EventMask & (1 << PE_Tunnel)) {
              now = 0.0f;
          }
@@ -423,7 +431,7 @@ index b827e60..4d7670b 100644
          if (AirBounceyFactor > 12.002146f) {
              IsResetFree = 1;
              resetToPath(101.46069f);
-@@ -543,7 +551,7 @@ void cBoarder::updateAIPath()
+@@ -543,7 +556,7 @@ void cBoarder::updateAIPath()
      PathParam = AIPath->intersectPath(Position, &PathPos, &PathDistXY, &AIPathIntersect);
      IntersectPos = AIPath->getPathPos(PathParam + 800.0f, 0);
      if (FinishTime < 0) {
@@ -432,7 +440,7 @@ index b827e60..4d7670b 100644
              checkAIPathSwitch(0);
          } else if (AIPath->getLength() - 200.0f < PathParam) {
              checkAIPathSwitch(1);
-@@ -576,7 +584,7 @@ void cBoarder::updateTrackPath()
+@@ -576,7 +589,7 @@ void cBoarder::updateTrackPath()
      }
      if (FinishTime < 0) {
          cEventPath* previous = TrackPath;
@@ -441,7 +449,20 @@ index b827e60..4d7670b 100644
              checkTrackPathSwitch(0);
          } else if (TrackPath->getLength() - 200.0f < along) {
              checkTrackPathSwitch(1);
-@@ -1448,10 +1456,17 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, float h
+@@ -986,6 +999,12 @@ void cBoarder::flagEventBoostPowerUp(float amount)
+ // Lets the boost bar run down slowly while he races.
+ void cBoarder::updateBoost()
+ {
++#ifdef SSX1_PORT
++    if (port_rule_boost(this)) { // PORT: Unlimited boost
++        BoostPowerBar = 1.0f;
++        return;
++    }
++#endif
+     if (FinishTime < 0 && BoostPowerBar != 0.0f) {
+         BoostPowerBar -= (Entry->Stats[kAbility_BoostKeep] * -15.210359f * (1.0f / 255.0f) +
+                       15.483508f) * 5.0000003e-06f;
+@@ -1448,10 +1467,17 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, float h
      endHighlight();
  }
  
@@ -460,16 +481,19 @@ index b827e60..4d7670b 100644
      if (value + kStep < TimeWarp) {
          value = TimeWarp - kStep;
      } else if (TimeWarp < value - kStep) {
-@@ -1487,7 +1502,7 @@ void cBoarder::setupBoostWarp(bool first, bool second)
+@@ -1487,7 +1513,10 @@ void cBoarder::setupBoostWarp(bool first, bool second)
              BoostWarp = 0.2215446f;
              limit = 0.6500709f;
          }
 -        BoostPowerBar -= 0.00061265856f;
++#ifdef SSX1_PORT
++        if (!port_rule_boost(this))
++#endif
 +        BoostPowerBar -= tickStep(0.00061265856f);
          if (limit <= BoostPulse.X) {
              if (BoostPulseHold.X == 1.0f) {
                  BoostPulseHold.TimeSlide(0.0f, 0.06430332f);
-@@ -1537,13 +1552,13 @@ void cBoarder::updateGridCell()
+@@ -1537,13 +1566,13 @@ void cBoarder::updateGridCell()
      cCourseData* data = &gCourseData;
      float x = Position.Vector.X;
      float y = Position.Vector.Y;
@@ -485,7 +509,7 @@ index b827e60..4d7670b 100644
      GridCell = cell;
  }
  
-@@ -1553,7 +1568,7 @@ void cBoarder::updateHairAnim()
+@@ -1553,7 +1582,7 @@ void cBoarder::updateHairAnim()
      if (!HairAnim || ControlState == CS_Void) {
          return;
      }
@@ -494,7 +518,7 @@ index b827e60..4d7670b 100644
          return;
      }
      float speed = Speed;
-@@ -1883,6 +1898,7 @@ int cBoarder::estimateFinishTime()
+@@ -1883,6 +1912,7 @@ int cBoarder::estimateFinishTime()
  // Whether his time makes the course's table of five.
  bool cBoarder::isRecord()
  {
@@ -757,10 +781,20 @@ index 4dedaf7..4fb39ec 100644
      void gainFocus(int previous);
      void loseFocus(int next);
 diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
-index b007967..8b3ffe2 100644
+index b007967..82404b5 100644
 --- a/src/ai/boarderrender.cpp
 +++ b/src/ai/boarderrender.cpp
-@@ -283,7 +283,7 @@ void cSnowStrips::addLanding(cBoarder* boarder, float amount)
+@@ -1,6 +1,9 @@
+ // ---- from SSX Tricky's src/_Unknown/tu_0012C0E8.cpp ----
+ #include "main/gametable.h"
+ #include "common.h"
++#ifdef SSX1_PORT
++#include "ps2/tick.h"
++#endif
+ #include "bxassert.h"
+ #include "render/graphicsman.h"
+ #include "ai/boardspray.h"
+@@ -283,7 +286,7 @@ void cSnowStrips::addLanding(cBoarder* boarder, float amount)
  // Throws up a new strip when the rider digs an edge in, and moves the old ones.
  void cSnowStrips::update(cBoarder* boarder)
  {
@@ -769,7 +803,7 @@ index b007967..8b3ffe2 100644
      float lean = EA::Math::fAbs(boarder->Brake.X); // named: the match needs it
      if (boarder->HitType != kHITTYPE_ANIMATED && lean > 0.7f && boarder->MotionState == MS_Ground) {
          const tSurfData* surface = surfaceAt(gApplication.getGame()->SnowCache, boarder->SurfaceType);
-@@ -317,20 +317,20 @@ void cSnowStrips::update(cBoarder* boarder)
+@@ -317,20 +320,20 @@ void cSnowStrips::update(cBoarder* boarder)
                  NextStripTime += (1.0f - speed * (0.6f / kStripMaxSpeed)) * 0.25f + frand(0.0f, 0.08f);
              }
          } else {
@@ -794,7 +828,7 @@ index b007967..8b3ffe2 100644
      }
  }
  
-@@ -514,7 +514,7 @@ void cSnowBursts::update(cBoarder* boarder)
+@@ -514,7 +517,7 @@ void cSnowBursts::update(cBoarder* boarder)
      Strips.update(boarder);
      if (boarder->HitType != kHITTYPE_ANIMATED && fabsf(boarder->Brake.X) > 0.7f &&
          boarder->MotionState == MS_Ground && boarder->Speed > 277.77777f) {
@@ -803,7 +837,7 @@ index b007967..8b3ffe2 100644
      }
      if (Strength > 0.0f) {
          float amount = Strength * 0.1f; // how much is thrown up
-@@ -522,13 +522,13 @@ void cSnowBursts::update(cBoarder* boarder)
+@@ -522,13 +525,13 @@ void cSnowBursts::update(cBoarder* boarder)
              addParticle(boarder->Handler->TotalLight, boarder->SurfacePos, boarder->GroundNormal,
                            boarder->Velocity, amount * 0.5f);
          }
@@ -820,7 +854,7 @@ index b007967..8b3ffe2 100644
          if (particle.Age > 2.0f) {
              NumBursts -= i + 1;
              OldestBurst = (index + 1) % 30;
-@@ -597,7 +597,7 @@ void cSnowPuffs::update(cBoarder* boarder)
+@@ -597,7 +600,7 @@ void cSnowPuffs::update(cBoarder* boarder)
      for (int i = NumPuffs - 1; i >= 0; i--) {
          int index = OldestPuff + i;
          tSnowPuff& particle = Puffs[index % kMaxPuffs];
@@ -829,7 +863,7 @@ index b007967..8b3ffe2 100644
          if (particle.Age > 2.0f) {
              NumPuffs -= i + 1;
              OldestPuff = (index + 1) % kMaxPuffs;
-@@ -699,7 +699,7 @@ void cPowderPuffs::update(cBoarder* boarder)
+@@ -699,7 +702,7 @@ void cPowderPuffs::update(cBoarder* boarder)
      for (int i = NumPuffs - 1; i >= 0; i--) {
          int index = OldestPuff + i;
          tPowderPuff& particle = Puffs[index % kMaxPuffs];
@@ -838,7 +872,7 @@ index b007967..8b3ffe2 100644
          if (particle.Age > 1.0f) {
              NumPuffs -= i + 1;
              OldestPuff = (index + 1) % kMaxPuffs;
-@@ -722,6 +722,9 @@ void cPowderPuffs::update(cBoarder* boarder)
+@@ -722,6 +725,9 @@ void cPowderPuffs::update(cBoarder* boarder)
          (boarder->SurfaceType != eST_Snow_Powder && boarder->SurfaceType != eST_Snow_DeepPowder)) {
          return;
      }
@@ -848,7 +882,7 @@ index b007967..8b3ffe2 100644
      int count = static_cast<int>(boarder->Speed / 1270.69507f + 0.5f);
      if (count <= 0) {
          count = 1;
-@@ -819,7 +822,7 @@ void cCarveSpray::update(cBoarder* boarder)
+@@ -819,7 +825,7 @@ void cCarveSpray::update(cBoarder* boarder)
  {
      for (int i = 0; i < NumPoints; i++) {
          tCarvePoint& particle = Points[(NewestPoint + i) % kMaxPoints];
@@ -857,7 +891,7 @@ index b007967..8b3ffe2 100644
          if (particle.Age > 0.9f) {
              NumPoints = i;
              break;
-@@ -828,8 +831,8 @@ void cCarveSpray::update(cBoarder* boarder)
+@@ -828,8 +834,8 @@ void cCarveSpray::update(cBoarder* boarder)
              float share = j * 0.25f;
              t4Vector acceleration =
                  -3.5f * particle.Velocities[j] + t4Vector(0.0f, 0.0f, share * -2800.0f * share, 0.0f);
@@ -868,7 +902,7 @@ index b007967..8b3ffe2 100644
          }
      }
      float lean = boarder->Lean.X;
-@@ -852,12 +855,12 @@ void cCarveSpray::update(cBoarder* boarder)
+@@ -852,12 +858,12 @@ void cCarveSpray::update(cBoarder* boarder)
              placeNewest(position, flipped(axis, boarder->IsRidingFakie), Direction, boarder->Velocity,
                            Width * (Jitter + 1.0f), 0.0f);
          } else {
@@ -884,7 +918,7 @@ index b007967..8b3ffe2 100644
              if (Alpha > 0.02f) {
                  if (~(position - LastPosition) > 25.0f) {
                      addParticle(boarder->Handler->TotalLight, 0);
-@@ -1078,8 +1081,13 @@ static inline int nextEmitter(int& numEmitters, int& oldestEmitter)
+@@ -1078,8 +1084,13 @@ static inline int nextEmitter(int& numEmitters, int& oldestEmitter)
  void cBoardEmitters::update(cBoarder* boarder)
  {
      for (int i = 0; i < NumEmitters; i++) {
@@ -899,7 +933,7 @@ index b007967..8b3ffe2 100644
  
      tMatrixRows frame(boarder->BoardMatrix); // the board's
      t4Vector forward = rowOf(frame.Matrix, 1);
-@@ -1309,7 +1317,7 @@ float cBoardTrailRing::getLight(cBoarderHandler* handler, const t4Vector& direct
+@@ -1309,7 +1320,7 @@ float cBoardTrailRing::getLight(cBoarderHandler* handler, const t4Vector& direct
      for (int i = 0; i < 3; i++) {
          __typeof__(handler->LightColours[0])& colour = handler->LightColours[i];
          // the light's direction is 0x34 after its colour; reached from the colour to match
@@ -908,7 +942,7 @@ index b007967..8b3ffe2 100644
          if (facing > 0.0f) {
              total += facing * (colour.Values[1] + colour.Values[2] +
                                 colour.Values[3]);
-@@ -1436,7 +1444,7 @@ void cBoardTrailRing::update(cBoarder* boarder)
+@@ -1436,7 +1447,7 @@ void cBoardTrailRing::update(cBoarder* boarder)
      if (TrailFade == 0.0f) {
          LightSide = isLeft ? 1.0f : -1.0f;
      } else {
@@ -917,7 +951,7 @@ index b007967..8b3ffe2 100644
      }
      float ramp = TrailFade;
      float right = LightSide * (2.0f / 3.0f);
-@@ -1463,9 +1471,9 @@ void cBoardTrailRing::update(cBoarder* boarder)
+@@ -1463,9 +1474,9 @@ void cBoardTrailRing::update(cBoarder* boarder)
          width *= 1.0f - EA::Math::fAbs(tilt) * 0.85f;
      }
      float speed = boarder->Speed;
@@ -929,7 +963,7 @@ index b007967..8b3ffe2 100644
          t4Vector offset = half(width, side);
          t4Vector centre = above(boarder);
          LastPosition = boarder->SurfacePos;
-@@ -1955,6 +1963,7 @@ void cBoarderRender::update()
+@@ -1955,6 +1966,7 @@ void cBoarderRender::update()
              for (int i = 0; i < 2; i++) {
                  tParticleSettings* settings = gApplication.getGame()->ParticleMan->getSettings(HandParticles[i]);
                  ASSERT(settings);
@@ -937,7 +971,7 @@ index b007967..8b3ffe2 100644
                  settings->Brightness = HandGlow.X;
              }
              t4Vector back0;
-@@ -2012,6 +2021,9 @@ void cBoarderRender::updateLights()
+@@ -2012,6 +2024,9 @@ void cBoarderRender::updateLights()
  // in the air.
  void cBoarderRender::updateStreamers()
  {
@@ -947,7 +981,18 @@ index b007967..8b3ffe2 100644
      if (gApplication.getGame()->AI->Tick % 3 == 0) {
          if (BoostWarp > 0.0f || SpeedBoostSec > 0.0f) {
              if (SpeedBoostSec > 0.0f) {
-@@ -2092,8 +2104,7 @@ void cBoarderHandler::renderEffects()
+@@ -2060,6 +2075,10 @@ void cBoarderRender::updateLOD()
+         ModelLOD = 2;
+         SecondLOD = 1;
+     }
++#ifdef SSX1_PORT // PORT: the Rider detail setting
++    ModelLOD = port_rider_lod(ModelLOD);
++    SecondLOD = port_rider_lod(SecondLOD);
++#endif
+     int last = Model.NumModels - 2;
+     ASSERT(last >= 0);
+     if (ModelLOD > last) {
+@@ -2092,8 +2111,7 @@ void cBoarderHandler::renderEffects()
      if (!paused && !early && !countdown && !cBoarderState::ViewIndex && gApplication.getGame()->NumViews == 1) {
          cGame* game = gApplication.getGame();
          // &game->Views[game->CurrentView], added up in retail's order.
@@ -957,7 +1002,7 @@ index b007967..8b3ffe2 100644
          if (view->View.LastPicture < BoostPulse.X) {
              ASSERT(view);
              view->View.LastPicture = BoostPulse.X;
-@@ -2423,14 +2434,23 @@ extern "C" t4Vector scaleVector(const t4Vector& a, float scale)
+@@ -2423,14 +2441,23 @@ extern "C" t4Vector scaleVector(const t4Vector& a, float scale)
  }
  
  // Written with GNU's named return value: retail fills the caller's object directly.
@@ -1016,13 +1061,31 @@ index d1231cb..42bf955 100644
      tBoarderValue() { setValue(0.0f); }
      void setValue(float value);
 diff --git a/src/ai/computer.cpp b/src/ai/computer.cpp
-index 90f2052..10e3be4 100644
+index 90f2052..573468c 100644
 --- a/src/ai/computer.cpp
 +++ b/src/ai/computer.cpp
-@@ -121,6 +121,20 @@ void cComputer::getControlCmd(tControlCmd* cmd)
+@@ -106,7 +106,11 @@ void cComputer::initAlways()
+ // How well he rides: nothing in semi-pro, else by his accuracy.
+ float cComputer::getSkill()
+ {
++#ifdef SSX1_PORT
++    if (port_rule_difficulty() ? port_rule_difficulty() == 1 : gRoster.Difficulty == kDifficulty_SemiPro) {
++#else
+     if (gRoster.Difficulty == kDifficulty_SemiPro) {
++#endif
+         return 0.0f;
+     }
+     if (mAccuracy != 1.0f) {
+@@ -120,7 +124,26 @@ float cComputer::getSkill()
+ void cComputer::getControlCmd(tControlCmd* cmd)
  {
      MEM_fill(cmd, 0, sizeof(tControlCmd));
++#ifdef SSX1_PORT
++    initSkill(); // PORT: Racer difficulty can change during a race
++    updateTimeWarp(port_rule_no_catch_up() ? 1.0f : setupWarp());
++#else
      updateTimeWarp(setupWarp());
++#endif
 +#ifdef SSX1_PORT
 +    // PORT: they think 60 times a second at any update rate, and at once in a new control.
 +    if (port_tick_hz != 60 && !tickFrame60() && PortCmdState == ControlState) {
@@ -1040,7 +1103,7 @@ index 90f2052..10e3be4 100644
      switch (ControlState) {
      case CS_FakieCruise:
          cmd->CruiseCmd.CruiseTurn = kFullStick;
-@@ -172,6 +186,10 @@ void cComputer::getControlCmd(tControlCmd* cmd)
+@@ -172,6 +195,10 @@ void cComputer::getControlCmd(tControlCmd* cmd)
          break;
      }
      updateSkill();
@@ -1051,27 +1114,22 @@ index 90f2052..10e3be4 100644
  }
  
  // Rocks in the gate, and pulls back and pushes at the right time before the start; a weak rider does it late.
-@@ -738,6 +756,28 @@ void cComputer::initSkill()
+@@ -738,6 +765,23 @@ void cComputer::initSkill()
          LeadAccuracy = 0.50875026f;
          BaseAccuracy = 1.0f;
      }
 +#ifdef SSX1_PORT
-+    // PORT: Racer difficulty in any kind of event: the game's own values for easy, medium and hard, and for expert riders who
-+    // don't ease off in the lead.
++    // PORT: Racer difficulty in any kind of event: the game's own values for a single race's semi-pro, pro and super pro.
 +    switch (port_rule_difficulty()) {
 +    case 1:
 +        LeadAccuracy = 0.27413622f;
 +        BaseAccuracy = 0.6069216f;
 +        break;
 +    case 2:
-+        LeadAccuracy = 0.65664715f;
-+        BaseAccuracy = 0.87232536f;
++        LeadAccuracy = 0.60664713f;
++        BaseAccuracy = 0.8423254f;
 +        break;
 +    case 3:
-+        LeadAccuracy = 0.94908917f;
-+        BaseAccuracy = 1.0f;
-+        break;
-+    case 4:
 +        LeadAccuracy = 1.0f;
 +        BaseAccuracy = 1.0f;
 +        break;
@@ -1440,10 +1498,135 @@ index 93b8744..2a1e742 100644
      SphereTree.setSphMask(gGetUpSphereMask);
      checkObjectCollisions();
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index 614ff8e..f262690 100644
+index 614ff8e..d42aa89 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
-@@ -313,6 +313,22 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef SSX1_PORT
++#include "ps2/tick.h"
++#endif
+ #include "ui/overlaytextcolours.h"
+ #include "ai/boarderhandler.h"
+ #include "bx/appman.h"
+@@ -67,6 +70,17 @@ cPlayer::~cPlayer()
+ #define readGrab(command, grab) if (inputCheckExact(Input, grab)) { cmd->command.GrabID = grab; }
+ #define readGrabPressed(grab) if (inputCheckExact(Input, grab)) { cmd->NaturalAirCmd.GrabPressed = 1; }
+ 
++#ifdef SSX1_PORT
++// PORT: with the race shown mirrored (the mirror_mode setting), left on the pad is the rider's right. What is recorded for
++// a replay is what the rider did, so it plays the same either way.
++#define readSide(axis) (port_mirror_mode() ? -Input->getAxis(axis) : Input->getAxis(axis))
++#define readShove(side) \
++    inputCheckExact(Input, port_mirror_mode() ? ((side) == kIS_ShoveLeft ? kIS_ShoveRight : kIS_ShoveLeft) : (side))
++#else
++#define readSide(axis) Input->getAxis(axis)
++#define readShove(side) inputCheckExact(Input, side)
++#endif
++
+ // Reads the pad into the frame's command, for the control the rider is in.
+ void cPlayer::getControlCmd(tControlCmd* cmd)
+ {
+@@ -100,7 +114,7 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+     case CS_GetupFromSit: {
+         float scale = 31.0f;
+         updateSpeedScale();
+-        cmd->CruiseCmd.CruiseTurn = static_cast<int>(Input->getAxis(kISAxis_Turn) * scale);
++        cmd->CruiseCmd.CruiseTurn = static_cast<int>(readSide(kISAxis_Turn) * scale);
+         cmd->CruiseCmd.JumpPressed = inputCheckExactPressed(Input, kIS_Antic);
+         cmd->CruiseCmd.JumpHeld = inputCheckExact(Input, kIS_Antic);
+         cmd->CruiseCmd.AutoPop = inputCheckExact(Input, kIS_AutoPop);
+@@ -109,17 +123,17 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+         cmd->CruiseCmd.BoostPressed = isAnyPressed(Input, kIS_Modifier);
+         cmd->CruiseCmd.CruiseBrake = static_cast<int>(Input->getAxis(kISAxis_Brake) * scale);
+         cmd->CruiseCmd.CruiseCrouch = static_cast<int>(Input->getAxis(kISAxis_Crouch) * scale);
+-        cmd->CruiseCmd.ShoveLeft = inputCheckExact(Input, kIS_ShoveLeft) || Input->getAxis(kISAxis_Shove) > 0.0f;
+-        cmd->CruiseCmd.ShoveRight = inputCheckExact(Input, kIS_ShoveRight) || Input->getAxis(kISAxis_Shove) < 0.0f;
++        cmd->CruiseCmd.ShoveLeft = readShove(kIS_ShoveLeft) || readSide(kISAxis_Shove) > 0.0f;
++        cmd->CruiseCmd.ShoveRight = readShove(kIS_ShoveRight) || readSide(kISAxis_Shove) < 0.0f;
+         State.RandomGrab = kIS_NoGrab;
+         break;
+     }
+     case CS_Railslide: {
+         float scale = 31.0f;
+         updateSpeedScale();
+-        cmd->RailslideCmd.RailBalance = static_cast<int>(Input->getAxis(kISAxis_Turn) * scale);
++        cmd->RailslideCmd.RailBalance = static_cast<int>(readSide(kISAxis_Turn) * scale);
+         cmd->RailslideCmd.CruiseCrouch = static_cast<int>(Input->getAxis(kISAxis_Crouch) * scale);
+-        cmd->RailslideCmd.RailSpin = static_cast<int>(Input->getAxis(kISAxis_RailSpin) * scale);
++        cmd->RailslideCmd.RailSpin = static_cast<int>(readSide(kISAxis_RailSpin) * scale);
+         cmd->RailslideCmd.JumpPressed = inputCheckExactPressed(Input, kIS_Antic);
+         cmd->RailslideCmd.JumpHeld = inputCheckExact(Input, kIS_Antic);
+         cmd->RailslideCmd.AutoPop = inputCheckExact(Input, kIS_AutoPop);
+@@ -130,8 +144,8 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+     }
+     case CS_Prewind: {
+         float scale = 31.0f;
+-        cmd->PrewindCmd.PrewindTurn = static_cast<int>(Input->getAxis(kISAxis_PrewindTurn) * scale);
+-        cmd->PrewindCmd.PrewindSpin = static_cast<int>(Input->getAxis(kISAxis_PrewindSpin) * scale);
++        cmd->PrewindCmd.PrewindTurn = static_cast<int>(readSide(kISAxis_PrewindTurn) * scale);
++        cmd->PrewindCmd.PrewindSpin = static_cast<int>(readSide(kISAxis_PrewindSpin) * scale);
+         cmd->PrewindCmd.PrewindFlip = static_cast<int>(Input->getAxis(kISAxis_PrewindFlip) * scale);
+         cmd->PrewindCmd.Reset = inputCheckExactPressed(Input, kIS_Reset);
+         cmd->PrewindCmd.JumpHeld = inputCheckExact(Input, kIS_Antic);
+@@ -147,9 +161,9 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+         cmd->SpinCmd.Reset = inputCheckExactPressed(Input, kIS_Reset);
+         cmd->SpinCmd.Tweak = inputCheckExact(Input, kIS_Tweak);
+         cmd->SpinCmd.LateSpinMode = inputCheckExact(Input, kIS_LateSpinMode);
+-        cmd->SpinCmd.Spin = static_cast<int>(Input->getAxis(kISAxis_Spin) * 31.0f);
++        cmd->SpinCmd.Spin = static_cast<int>(readSide(kISAxis_Spin) * 31.0f);
+         cmd->SpinCmd.Flip = static_cast<int>(Input->getAxis(kISAxis_Flip) * 31.0f);
+-        cmd->SpinCmd.LateSpin = static_cast<int>(Input->getAxis(kISAxis_LateSpin));
++        cmd->SpinCmd.LateSpin = static_cast<int>(readSide(kISAxis_LateSpin));
+         cmd->SpinCmd.LateFlip = static_cast<int>(Input->getAxis(kISAxis_LateFlip));
+         cmd->SpinCmd.GrabID = kIS_NoGrab;
+         cmd->SpinCmd.RandomGrab = inputCheckExact(Input, kIS_RandomGrab);
+@@ -186,11 +200,11 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+         cmd->AirCmd.Reset = inputCheckExactPressed(Input, kIS_Reset);
+         cmd->AirCmd.Tweak = inputCheckExact(Input, kIS_Tweak);
+         cmd->AirCmd.LateSpinMode = inputCheckExact(Input, kIS_LateSpinMode);
+-        cmd->AirCmd.ShoveLeft = Input->getAxis(kISAxis_Shove) > 0.0f;
+-        cmd->AirCmd.ShoveRight = Input->getAxis(kISAxis_Shove) < 0.0f;
+-        cmd->AirCmd.AirTurn = static_cast<int>(Input->getAxis(kISAxis_AirTurn) * 31.0f);
++        cmd->AirCmd.ShoveLeft = readSide(kISAxis_Shove) > 0.0f;
++        cmd->AirCmd.ShoveRight = readSide(kISAxis_Shove) < 0.0f;
++        cmd->AirCmd.AirTurn = static_cast<int>(readSide(kISAxis_AirTurn) * 31.0f);
+         cmd->AirCmd.AirTilt = static_cast<int>(Input->getAxis(kISAxis_AirTilt) * 31.0f);
+-        cmd->AirCmd.LateSpin = static_cast<int>(Input->getAxis(kISAxis_LateSpin));
++        cmd->AirCmd.LateSpin = static_cast<int>(readSide(kISAxis_LateSpin));
+         cmd->AirCmd.LateFlip = static_cast<int>(Input->getAxis(kISAxis_LateFlip));
+         cmd->AirCmd.GrabID = kIS_NoGrab;
+         cmd->AirCmd.RandomGrab = inputCheckExact(Input, kIS_RandomGrab);
+@@ -226,8 +240,8 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+     case CS_NaturalAir: {
+         float scale = 31.0f;
+         cmd->NaturalAirCmd.Reset = inputCheckExactPressed(Input, kIS_Reset);
+-        cmd->NaturalAirCmd.CruiseTurn = static_cast<int>(Input->getAxis(kISAxis_Turn) * scale);
+-        cmd->NaturalAirCmd.PrewindSpin = static_cast<int>(Input->getAxis(kISAxis_PrewindSpin) * scale);
++        cmd->NaturalAirCmd.CruiseTurn = static_cast<int>(readSide(kISAxis_Turn) * scale);
++        cmd->NaturalAirCmd.PrewindSpin = static_cast<int>(readSide(kISAxis_PrewindSpin) * scale);
+         cmd->NaturalAirCmd.PrewindFlip = static_cast<int>(Input->getAxis(kISAxis_PrewindFlip) * scale);
+         cmd->NaturalAirCmd.CruiseCrouch = static_cast<int>(Input->getAxis(kISAxis_Crouch) * scale);
+         State.RandomGrab = kIS_NoGrab;
+@@ -264,7 +278,7 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+         break;
+     }
+     case CS_Wipeout:
+-        cmd->WipeoutCmd.AirTurn = static_cast<int>(Input->getAxis(kISAxis_AirTurn) * 31.0f);
++        cmd->WipeoutCmd.AirTurn = static_cast<int>(readSide(kISAxis_AirTurn) * 31.0f);
+         cmd->WipeoutCmd.AirTilt = static_cast<int>(Input->getAxis(kISAxis_AirTilt) * 31.0f);
+         cmd->WipeoutCmd.Reset = inputCheckExactPressed(Input, kIS_Reset);
+         break;
+@@ -274,7 +288,7 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
+     case CS_GateAnticipate:
+     case CS_GateLaunch:
+     case CS_SitAndWait:
+-        cmd->GateCmd.Anticipate = static_cast<int>(Input->getAxis(kISAxis_GateRock) * 31.0f);
++        cmd->GateCmd.Anticipate = static_cast<int>(readSide(kISAxis_GateRock) * 31.0f);
+         break;
+     case CS_LessonWait:
+         cmd->LessonWaitCmd.Continue = isAnyPressed(Input, kIS_LessonWait);
+@@ -313,6 +327,22 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
      }
  }
  
@@ -3732,9 +3915,18 @@ index 0f7c169..5aad4cc 100644
 +}
 +#endif
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
-index fe4179a..068bc0e 100644
+index fe4179a..19934b6 100644
 --- a/src/main/gamerender.cpp
 +++ b/src/main/gamerender.cpp
+@@ -25,7 +25,7 @@ void renderModels(cCourseData* course)
+     int j;
+     gPS2GraphicsMan.SetVu1Program(5, 0);
+     gGraphicsMan.SetPixelTest(GM_DEPTHTEST_GREATER, GM_ALPHATEST_GREATER, 0.01f);
+-    for (i = 0; i < 0xA2; i++) {
++    for (i = 0; i < kMaxPatchGroups; i++) {
+         tPS2TGroup* group = course->GroupsInView.getGroup(i);
+         if (!group) {
+             break;
 @@ -56,7 +56,7 @@ void renderModels(cCourseData* course)
                  ASSERT((ps2_ptr_cast<unsigned int>(inst) & 0xF) == 0);
                  const t4Matrix* lights = &inst->LightMats;
@@ -3744,6 +3936,15 @@ index fe4179a..068bc0e 100644
                      tStackMatrix matrices[64];
                      ASSERT(model->NumMeshes <= 64);
                      int frame = 0;
+@@ -107,7 +107,7 @@ void drawCourseFlares(cCourseData* course)
+     if (game) {
+         cCourseConf* conf = game->CourseConf;
+         gPS2GraphicsMan.SetFlareView(game->CurrentView);
+-        for (int i = 0; i < 0xA2; i++) {
++        for (int i = 0; i < kMaxPatchGroups; i++) {
+             tPS2TGroup* group = course->GroupsInView.getGroup(i);
+             if (!group) {
+                 break;
 diff --git a/src/main/gametable.h b/src/main/gametable.h
 index 3003ad4..132d429 100644
 --- a/src/main/gametable.h
@@ -3897,22 +4098,23 @@ index c744498..2db8999 100644
  
  class cLessonInitHandler : public cLessonStateHandler {
 diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
-index 62aaa9f..40d0809 100644
+index 62aaa9f..bae6228 100644
 --- a/src/main/loadmodules.cpp
 +++ b/src/main/loadmodules.cpp
-@@ -43,6 +43,11 @@ extern const char* const kTrackLoadPictures[kNumTrackPictures];
+@@ -43,6 +43,12 @@ extern const char* const kTrackLoadPictures[kNumTrackPictures];
  extern const char* const kRiderLoadPictures[8];
  extern int kLoadTips[kNumLoadTips];
  
 +#ifdef SSX1_PORT // games/ssx/port/game/boot_native.cpp
 +void port_lock_load_module();
 +void port_unlock_load_module();
++bool port_wait_for_tips(); // options_native.cpp
 +#endif
 +
  // Empty.
  cLoadModule::cLoadModule()
  {
-@@ -68,7 +73,13 @@ void cLoadModule::hide()
+@@ -68,7 +74,13 @@ void cLoadModule::hide()
  {
      onHide();
      ASSERT(gpLoadModule == this);
@@ -3926,7 +4128,7 @@ index 62aaa9f..40d0809 100644
      while (!gPS2GraphicsMan.isRenderThreadIdle()) {
      }
      gGraphicsMan.ModulePurgeTextures();
-@@ -77,10 +88,16 @@ void cLoadModule::hide()
+@@ -77,10 +89,16 @@ void cLoadModule::hide()
  // Called by the thread: draws the screen that is shown, if there is one.
  void cLoadModule::drawCurrentModule()
  {
@@ -3943,6 +4145,20 @@ index 62aaa9f..40d0809 100644
  }
  
  // Nothing to wait for.
+@@ -306,8 +324,13 @@ void cTrackLoad::draw()
+ void cTrackLoad::onHide()
+ {
+     if (gShowTrackTips != 0) {
++#ifdef SSX1_PORT // PORT: the player can leave meanwhile, or turn the cheat off in the launcher's menu
++        while (Tip < kNumLoadTips && port_wait_for_tips()) {
++        }
++#else
+         while (Tip < kNumLoadTips) {
+         }
++#endif
+     }
+     cLoadScreen::onHide();
+ }
 diff --git a/src/main/memcard.cpp b/src/main/memcard.cpp
 index 90f5724..a7dd1dc 100644
 --- a/src/main/memcard.cpp
@@ -5156,10 +5372,18 @@ index 0000000..5988e06
 +
 +#endif
 diff --git a/src/object/objnodes.cpp b/src/object/objnodes.cpp
-index e3de618..b793fec 100644
+index e3de618..109951b 100644
 --- a/src/object/objnodes.cpp
 +++ b/src/object/objnodes.cpp
-@@ -43,34 +43,7 @@ struct tFenceShort3 {
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef SSX1_PORT
++#include "ps2/tick.h"
++#endif
+ #include "bx/appman.h"
+ #include "bx/bxobjnode.h"
+ #include "ui/overlaycolours.h"
+@@ -43,34 +46,7 @@ struct tFenceShort3 {
  
  extern int kObjNodeDrawBuckets[13]; // the buckets to draw
  
@@ -5195,7 +5419,30 @@ index e3de618..b793fec 100644
  
  // Draws the nodes of the view's thirteen buckets.
  extern "C" void renderObjectBuckets(cGame* game)
-@@ -372,7 +345,7 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -145,6 +121,9 @@ void renderGame(cGame* game)
+         }
+     }
+ 
++#ifdef SSX1_PORT
++    range *= port_render_distance(); // PORT: the Render distance setting
++#endif
+     float fade = 0.0f;
+     gGraphicsMan.SetTextureClamp(GM_CLAMP_REPEAT);
+     gPS2GraphicsMan.ClearFlareQueues();
+@@ -238,7 +217,12 @@ void cTerrainObjNode::render()
+         ASSERT(conf);
+         range = now->NumViews >= 2 ? conf->SplitFarClip : conf->FarClip;
+     }
++#ifdef SSX1_PORT // PORT: as in renderGame
++    range *= port_render_distance();
++    listGroupsNear(&gCourseData, *position, static_cast<int>(4.0f * port_render_distance()));
++#else
+     listGroupsNear(&gCourseData, *position, 4);
++#endif
+     clipGroups(&gCourseData, *position, range);
+     renderPatches(&gCourseData);
+ }
+@@ -372,7 +356,7 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      Material = mesh->Material;
      Unknown38 = mesh->Unknown28;
      ASSERT(mesh->ChainSize == 400);
@@ -5204,7 +5451,7 @@ index e3de618..b793fec 100644
      int n;
      t2Vector uvB[16];
      t2Vector uvA[16];
-@@ -382,14 +355,14 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -382,14 +366,14 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      uvA[15] = t2Vector(uv[2].X, uv[2].Y);
      t2Vector stepB = (uvB[15] - uvB[0]) * (1.0f / 15.0f);
      t2Vector stepA = (uvA[15] - uvA[0]) * (1.0f / 15.0f);
@@ -5221,7 +5468,7 @@ index e3de618..b793fec 100644
      top[0] = t4Vector(corners[3], corners[4], corners[5], 1.0f);
      base[0] = t4Vector(corners[0], corners[1], corners[2], 1.0f);
      top[15] = t4Vector(corners[9], corners[10], corners[11], 1.0f);
-@@ -408,8 +381,8 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -408,8 +392,8 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      // The packet data of the fence's own copy: two strips, of 12 columns and of 5 that share one.
      int c;
      mesh = file->Meshes[0];
@@ -5232,7 +5479,7 @@ index e3de618..b793fec 100644
      for (n = 11, c = 0; n >= 0; n--, c++) {
          uv[0] = tFenceShort2(static_cast<short>(uvA[c].Vector.X), static_cast<short>(uvA[c].Vector.Y));
          uv[1] = tFenceShort2(static_cast<short>(uvB[c].Vector.X), static_cast<short>(uvB[c].Vector.Y));
-@@ -431,7 +404,7 @@ tFenceColumn* tFenceMesh::getColumns()
+@@ -431,7 +415,7 @@ tFenceColumn* tFenceMesh::getColumns()
  {
      tMdrMesh* mesh = File->Meshes[0];
      ASSERT(mesh->ChainSize == 0x370);
@@ -5241,7 +5488,7 @@ index e3de618..b793fec 100644
  }
  
  // Draws the bent mesh in the place of the instance's own, with its material.
-@@ -515,7 +488,7 @@ void cGraphicsMan::SetViewportWindow(const tRect& rect)
+@@ -515,7 +499,7 @@ void cGraphicsMan::SetViewportWindow(const tRect& rect)
  // Nothing calls it, and 0x40 is inside the viewport stack in this game: the matrices are at 0xD0.
  tDrawMatrix* cGraphicsMan::getMatrixStack()
  {
@@ -6424,20 +6671,53 @@ index 3b18c44..0e7bc43 100644
 +#endif
  }
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index 1adf4a2..f5c3362 100644
+index 1adf4a2..81c5b94 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
-@@ -12,6 +12,9 @@
+@@ -12,6 +12,11 @@
  #include "util/menu.h"
  #include "stdio.h"
  #include "ustr.h"
 +#ifdef SSX1_PORT
++#include "game/font_letters.h"
 +#include "game/graphics_record.h"
++#include "game/port_game.h"
 +#endif
  
  // The rest of cFont (the constructors, loadFont and purge are the unit before). SSX Tricky's render/font has the
  // same start (linkFont, findChar, textExtent, charAdvance); from there this game's differs: the text functions are
-@@ -366,6 +369,31 @@ void cFont::vtextf(float scale, float x, float y, const unsigned short* format,
+@@ -202,6 +207,18 @@ void cFont::downloadTexture(const SHAPE* shape)
+         dest += TextureWidth - shape->width;
+     }
+ 
++#ifdef SSX1_PORT // PORT: a second, larger sheet with sharp letters; TextureWidth and Height stay the glyphs' measures
++    {
++        std::vector<char> large = port::enlarge_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
++        for (int i = 0; i < 256; i++) {
++            palette[i * 4 + 0] = palette[i * 4 + 1] = palette[i * 4 + 2] = static_cast<char>(0x80);
++            palette[i * 4 + 3] = static_cast<char>((i * 128 + 127) / 255);
++        }
++        SharpTextureID = gGraphicsMan.AddTexture(large.data(), TextureWidth * port::kLetterScale,
++                                                 TextureHeight * port::kLetterScale, 0, 4, "font", palette, 1, 0);
++        MEM_fill(palette, 0, 1024);
++    }
++#endif
+     for (int i = 0; i < 16; i++) {
+         palette[i * 4 + 1] = 0x80;
+         palette[i * 4 + 2] = 0x80;
+@@ -210,6 +227,11 @@ void cFont::downloadTexture(const SHAPE* shape)
+     }
+ 
+     TextureID = gGraphicsMan.AddTexture(pixels, TextureWidth, TextureHeight, 0, 4, "font", palette, 1, 0);
++#ifdef SSX1_PORT
++    // PORT: the texture manager still shares out the PS2's video memory, by this size alone. The larger sheet has to count as
++    // no more than the small one: four megabytes of one texture would leave nothing for the others there.
++    gPS2GraphicsMan.mTexMan->LoadTextures[SharpTextureID].Size = gPS2GraphicsMan.mTexMan->LoadTextures[TextureID].Size;
++#endif
+     delete[] pixels;
+     delete[] palette;
+ }
+@@ -366,6 +388,31 @@ void cFont::vtextf(float scale, float x, float y, const unsigned short* format,
      text(x, y, buffer, scale);
  }
  
@@ -6469,7 +6749,19 @@ index 1adf4a2..f5c3362 100644
  // Differing rows checked against the assembly; the behaviour is the same; register allocation, how the matrix product is read
  // back and copied, and the order the packet header is built in
  // math/matrix.h's operator* is Tricky's; this game's may be written differently.
-@@ -403,15 +431,22 @@ void cFont::text(float x, float y, const char* str, float scale)
+@@ -376,7 +423,11 @@ void cFont::text(float x, float y, const char* str, float scale)
+     float scaleX = scale * ScaleX;
+     float scaleY = scale * ScaleY;
+     gGraphicsMan.SetBlendMode(GM_BLEND_ALPHA);
++#ifdef SSX1_PORT
++    gGraphicsMan.BoarderRenderSetTexture(port::option_on("sharpen_fonts") ? SharpTextureID : TextureID, 1);
++#else
+     gGraphicsMan.BoarderRenderSetTexture(TextureID, 1);
++#endif
+     x += OffsetX * scaleX;
+     y += OffsetY * scaleY;
+     float scaleU = 1.0f / TextureHeight;
+@@ -403,15 +454,22 @@ void cFont::text(float x, float y, const char* str, float scale)
                              gPS2GraphicsMan.ScreenMatrix.M[1][1] * half.Vector.Y * inverseW, 0.0f, 0.0f);
              t4Vector topLeft = projected - extent;
              t4Vector bottomRight = projected + extent;
@@ -6492,7 +6784,19 @@ index 1adf4a2..f5c3362 100644
      ASSERT(count < 0x7FF);
      int red = static_cast<int>(gShapeRenderer.Colour.R * 128.0f);
      int green = static_cast<int>(gShapeRenderer.Colour.G * 128.0f);
-@@ -466,15 +501,22 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
+@@ -439,7 +497,11 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
+     float scaleX = scale * ScaleX;
+     float scaleY = scale * ScaleY;
+     gGraphicsMan.SetBlendMode(GM_BLEND_ALPHA);
++#ifdef SSX1_PORT
++    gGraphicsMan.BoarderRenderSetTexture(port::option_on("sharpen_fonts") ? SharpTextureID : TextureID, 1);
++#else
+     gGraphicsMan.BoarderRenderSetTexture(TextureID, 1);
++#endif
+     x += OffsetX * scaleX;
+     y += OffsetY * scaleY;
+     float scaleU = 1.0f / TextureHeight;
+@@ -466,15 +528,22 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
                              gPS2GraphicsMan.ScreenMatrix.M[1][1] * half.Vector.Y * inverseW, 0.0f, 0.0f);
              t4Vector topLeft = projected - extent;
              t4Vector bottomRight = projected + extent;
@@ -6515,6 +6819,20 @@ index 1adf4a2..f5c3362 100644
      ASSERT(count < 0x7FF);
      int red = static_cast<int>(gShapeRenderer.Colour.R * 128.0f);
      int green = static_cast<int>(gShapeRenderer.Colour.G * 128.0f);
+diff --git a/src/render/font.h b/src/render/font.h
+index d239648..203e0a7 100644
+--- a/src/render/font.h
++++ b/src/render/font.h
+@@ -116,6 +116,9 @@ public:
+     /* 0x28 */ int TextureWidth; // the texture's width and height; text() divides v by this one and u by the next
+     /* 0x2C */ int TextureHeight;
+     /* 0x30 */ int TextureID;
++#ifdef SSX1_PORT
++    int SharpTextureID; // PORT: the larger sheet with sharp letters (game/font_letters.h)
++#endif
+ };
+ 
+ unsigned short* widenText(unsigned short* out, const char* text); // widens a string
 diff --git a/src/render/graphicsman.cpp b/src/render/graphicsman.cpp
 index ae8a90c..8626dd8 100644
 --- a/src/render/graphicsman.cpp
@@ -6834,10 +7152,18 @@ index 7a20d52..87dac97 100644
      ASSERT(index >= 0 && index < 12);
      ASSERT(Slots[index].Active == 1);
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index e1565c4..3f07c78 100644
+index e1565c4..ad25d8f 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
-@@ -133,6 +133,13 @@ static inline t4Vector transformBack(const t4Matrix& m, const t4Vector& v)
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef SSX1_PORT
++#include "ps2/tick.h"
++#endif
+ #include "render/ps2bezierman.h"
+ #include "world/coursedata.h"
+ #include "render/graphicsman.h"
+@@ -133,6 +136,13 @@ static inline t4Vector transformBack(const t4Matrix& m, const t4Vector& v)
      return result;
  }
  
@@ -6851,16 +7177,28 @@ index e1565c4..3f07c78 100644
  // The levels of detail: 1 for the nearest patches to 3 for the farthest.
  #define PATCH_DISTANCE(result, corner) \
      dx = eye.Vector.X - (corner)[0]; \
-@@ -169,7 +176,7 @@ void renderPatches(cCourseData* course)
+@@ -157,6 +167,9 @@ void renderPatches(cCourseData* course)
+     float nearest = 1.0f;
+     float farthest = 3.0f;
+     float slope = -1.0f / 216000000.0f;
++#ifdef SSX1_PORT
++    slope /= port_terrain_detail() * port_terrain_detail(); // PORT: the Terrain detail setting; it goes by squared distances
++#endif
+     float offset = 37.0f / 12.0f;
+ 
+     // The eye's position: the view matrix's translation, turned back.
+@@ -168,8 +181,8 @@ void renderPatches(cCourseData* course)
+     man->func_001D6508();
      man->ClearPatches();
  
-     for (int g = 0; g < 0xA2; g++) {
+-    for (int g = 0; g < 0xA2; g++) {
 -        tPS2TGroup* group = course->GroupsInView.getGroup(g);
++    for (int g = 0; g < kMaxPatchGroups; g++) {
 +        tPS2TGroup* group = ps2_ptr_cast<tPS2TGroup*>(course->GroupsInView.getGroup(g));
          if (!group) {
              break;
          }
-@@ -196,8 +203,18 @@ void renderPatches(cCourseData* course)
+@@ -196,8 +209,18 @@ void renderPatches(cCourseData* course)
                  if (clip == 2) {
                      clip = gPS2GraphicsMan.ClipBoxToGuardBand(patch->m_fvMin, patch->m_fvMax);
                  }
@@ -6879,7 +7217,7 @@ index e1565c4..3f07c78 100644
                  tWorldMaterial* material = &gCourseData.Materials[patch->Material];
                  if (!clip) {
                      entry->Flag = 0;
-@@ -436,6 +453,9 @@ void cPS2BezierMan::PurgePatchPool()
+@@ -436,6 +459,9 @@ void cPS2BezierMan::PurgePatchPool()
  // Empties the lists of patches that are to be drawn.
  void cPS2BezierMan::ClearPatches()
  {
@@ -6889,7 +7227,7 @@ index e1565c4..3f07c78 100644
      mNumPatches = 0;
      mNum4x4Patches = 0;
      mNum6x6Patches = 0;
-@@ -461,6 +481,57 @@ void cPS2BezierMan::QueueProjectiveTexture(const t4Vector* vector, const tDrawMa
+@@ -461,6 +487,57 @@ void cPS2BezierMan::QueueProjectiveTexture(const t4Vector* vector, const tDrawMa
      mNumQueued++;
  }
  
@@ -6947,7 +7285,7 @@ index e1565c4..3f07c78 100644
  // Draws the four lists, the mixed one with each patch's levels of detail.
  void cPS2BezierMan::DrawPatches()
  {
-@@ -727,6 +798,7 @@ void cPS2BezierMan::drawQueued()
+@@ -727,6 +804,7 @@ void cPS2BezierMan::drawQueued()
      gPS2GraphicsMan.SetTextureClamp(0, 2);
      gPS2GraphicsMan.SetVu1Program(0, 0);
  }
@@ -6956,7 +7294,7 @@ index e1565c4..3f07c78 100644
  
  // This file's copy of the inline function that passes SetPixelTest on to the draw state.
 diff --git a/src/render/ps2graphicsman.cpp b/src/render/ps2graphicsman.cpp
-index 3bcf645..6d8db94 100644
+index 3bcf645..2630bc3 100644
 --- a/src/render/ps2graphicsman.cpp
 +++ b/src/render/ps2graphicsman.cpp
 @@ -21,6 +21,12 @@
@@ -7264,7 +7602,29 @@ index 3bcf645..6d8db94 100644
      float aspect = static_cast<float>(FrameHeight) * 1.3333334f / static_cast<float>(FrameWidth);
      float sine;
      float cosine;
-@@ -1539,6 +1628,30 @@ void cPS2GraphicsMan::TransformVertices(int count, const t4Vector* positions, in
+@@ -1196,6 +1285,11 @@ void cPS2GraphicsMan::SetViewportPerspective(float x, float y, float w, float h,
+     if (Widescreen == kTrue) {
+         sx *= 0.75f;
+     }
++#ifdef SSX1_PORT
++    // PORT: mirror mode, as SSX 3's port: the view's x the other way round, so that everything placed in the world lands
++    // mirrored. What is drawn on the screen (the HUD, menus) has a flat view and doesn't. Nothing is culled by its facing.
++    if (port_mirror_mode()) sx = -sx;
++#endif
+     float offX = 32768.0f - static_cast<float>(FrameWidth * 8);
+     float offY = 32768.0f - static_cast<float>(FrameHeight * 8);
+     float zz = -zMax * zNear / (zFar - zNear);
+@@ -1231,6 +1325,9 @@ void cPS2GraphicsMan::SetViewportPerspective(float x, float y, float w, float h,
+     if (Widescreen == kTrue) {
+         px *= 0.75f;
+     }
++#ifdef SSX1_PORT
++    if (port_mirror_mode()) px = -px; // PORT: as above
++#endif
+     float width = static_cast<float>(FrameWidth);
+     float cx = -(width * 0.5f) + w * 0.5f + x;
+     float height = static_cast<float>(FrameHeight);
+@@ -1539,6 +1636,30 @@ void cPS2GraphicsMan::TransformVertices(int count, const t4Vector* positions, in
  
  void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
  {
@@ -7295,7 +7655,7 @@ index 3bcf645..6d8db94 100644
      unsigned int program = ps2_ptr_cast<unsigned int>(Vu1DrawPointStrip) >> 3;
      gPS2GraphicsMan.SetVu1Program(5, 0);
      if (!TextureSet) {
-@@ -1582,6 +1695,7 @@ void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
+@@ -1582,6 +1703,7 @@ void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
          mDrawStateMan->AddDMA(start, end, 0);
          continued = 1;
      }
@@ -7303,7 +7663,7 @@ index 3bcf645..6d8db94 100644
  }
  
  // Draws a textured strip given as vertices of the menus: projects them, then clips and sends them as
-@@ -1806,6 +1920,24 @@ inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
+@@ -1806,6 +1928,24 @@ inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
  // RGBAQ, ST and XYZ for one vertex (pos.W is Q).
  inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos)
  {
@@ -7328,7 +7688,7 @@ index 3bcf645..6d8db94 100644
      ASSERT(CurrentPrim != 0);
      *(*mppPacket)++ = SCE_GS_SET_RGBAQ(vertex.R, vertex.G, vertex.B, vertex.A, floatBits(pos.Vector.W));
      *(*mppPacket)++ = SCE_GS_SET_ST(floatBits(vertex.U * pos.Vector.W), floatBits(vertex.V * pos.Vector.W));
-@@ -1813,10 +1945,15 @@ inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos
+@@ -1813,10 +1953,15 @@ inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos
          static_cast<int>(pos.Vector.X),
          static_cast<int>(pos.Vector.Y), static_cast<int>(pos.Vector.Z * pos.Vector.W));
      StripLen++;
@@ -7344,7 +7704,7 @@ index 3bcf645..6d8db94 100644
      if (DMATag == 0) {
          DMATag = *mppPacket;
          *mppPacket += 4;
-@@ -1839,6 +1976,7 @@ inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& po
+@@ -1839,6 +1984,7 @@ inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& po
      StripLen = 0;
      *mppPacket += 6;
      AddVertex(vertex, pos);
@@ -7352,7 +7712,7 @@ index 3bcf645..6d8db94 100644
  }
  // Draws a line strip through the vertices' positions, clipped to the bounds ScreenMin to ScreenMax: a segment inside
  // continues the open strip, one entering or leaving is clipped, and one crossing the bounds with both ends outside is
-@@ -2047,6 +2185,27 @@ void cPS2GraphicsMan::ClipPolygonByPlane(int a, int b, int c)
+@@ -2047,6 +2193,27 @@ void cPS2GraphicsMan::ClipPolygonByPlane(int a, int b, int c)
  
  void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
  {
@@ -7380,7 +7740,7 @@ index 3bcf645..6d8db94 100644
      unsigned long long* start = VifPtr;
      if (TextureSet) {
          int qwords = (count * 3 + 1) / 2;
-@@ -2104,6 +2263,7 @@ void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
+@@ -2104,6 +2271,7 @@ void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
      VifPtr = end + 2;
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
      mDrawStateMan->AddDMA(start, end, 0);
@@ -7388,7 +7748,7 @@ index 3bcf645..6d8db94 100644
  }
  
  // Draws a strip of the transformed vertices, clipping the triangles that leave the view.
-@@ -2120,6 +2280,12 @@ void cPS2GraphicsMan::DrawClippedStrip(int count, const int* indices, int clip)
+@@ -2120,6 +2288,12 @@ void cPS2GraphicsMan::DrawClippedStrip(int count, const int* indices, int clip)
          any |= code;
          all &= code;
      }
@@ -7401,7 +7761,7 @@ index 3bcf645..6d8db94 100644
      if (all) {
          return;
      }
-@@ -2194,6 +2360,19 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
+@@ -2194,6 +2368,19 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
      if (projOutCode(low, this) & projOutCode(high, this)) {
          return;
      }
@@ -7421,7 +7781,7 @@ index 3bcf645..6d8db94 100644
      unsigned long long* start = VifPtr;
      *VifPtr++ = 0x10000005;
      *VifPtr++ = 0;
-@@ -2215,6 +2394,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
+@@ -2215,6 +2402,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
      VifPtr += 2;
      mDrawStateMan->AddDMA(start, end, 0);
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
@@ -7429,7 +7789,7 @@ index 3bcf645..6d8db94 100644
  }
  
  // A word of a packet, and a float's bits (descriptive names).
-@@ -2232,6 +2412,9 @@ union tFloatBits {
+@@ -2232,6 +2420,9 @@ union tFloatBits {
  // loads of the draw state behind them, as plain words they don't, and retail shows both.
  void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
  {
@@ -7439,7 +7799,7 @@ index 3bcf645..6d8db94 100644
      FlushCache(0);
      while (*D1_CHCR & DMA_BUSY) {
      }
-@@ -2289,6 +2472,7 @@ void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
+@@ -2289,6 +2480,7 @@ void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
                  | (static_cast<unsigned long long>(static_cast<unsigned int>(mFramePSM)) << 24);
      (p++)->Long = 0x4C; // FRAME_1
      sendGifDma(packet, (ps2_ptr_cast<unsigned int>(p) - ps2_ptr_cast<unsigned int>(packet)) >> 4, 6);
@@ -7447,7 +7807,7 @@ index 3bcf645..6d8db94 100644
  }
  
  
-@@ -2531,6 +2715,107 @@ static inline int clampTo(int x, int lowest, int highest)
+@@ -2531,6 +2723,107 @@ static inline int clampTo(int x, int lowest, int highest)
      return x < lowest ? lowest : (highest < x ? highest : x);
  }
  
@@ -7555,7 +7915,7 @@ index 3bcf645..6d8db94 100644
  // Sets up the view's flares for this frame: the sun's record, and for each queued light its place and depth on the
  // screen, the block of the z buffer to read, three squares (the middle and two that grow toward the screen's centre),
  // its colour and its fade.
-@@ -2541,6 +2826,9 @@ void cPS2GraphicsMan::SetUpFlares()
+@@ -2541,6 +2834,9 @@ void cPS2GraphicsMan::SetUpFlares()
      const cCourseConf* settings = game->CourseConf;
      if (settings->SunEnabled) {
          SetUpSunFlare(this);
@@ -7565,7 +7925,7 @@ index 3bcf645..6d8db94 100644
      }
      if (NumFlares[CurrentVifBuf][FlareView] == 0) {
          return;
-@@ -2701,6 +2989,9 @@ void cPS2GraphicsMan::SetUpFlares()
+@@ -2701,6 +2997,9 @@ void cPS2GraphicsMan::SetUpFlares()
              light->Intensity = fade;
          }
      }
@@ -7575,7 +7935,7 @@ index 3bcf645..6d8db94 100644
  }
  
  
-@@ -2935,6 +3226,8 @@ extern "C" void SetUpSunFlare(cPS2GraphicsMan* graphics)
+@@ -2935,6 +3234,8 @@ extern "C" void SetUpSunFlare(cPS2GraphicsMan* graphics)
  // local to host transfer through the GS's FINISH signal and VIF1's reverse FIFO.
  void cPS2GraphicsMan::ReadFlareDepth()
  {
@@ -7584,7 +7944,7 @@ index 3bcf645..6d8db94 100644
      for (int view = 0; view < 2; view++) {
          const tFlareLight* entries;
          int count = NumFlares[ActiveVifBuf][view];
-@@ -2986,12 +3279,15 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
+@@ -2986,12 +3287,15 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
              sceGsSyncPath(0, 0);
          }
      }
@@ -7600,7 +7960,7 @@ index 3bcf645..6d8db94 100644
      unsigned long long* packet = graphics->LensVifBuff;
      const cCourseConf* settings;
      if (!gApplication.Game || !(settings = gApplication.Game->CourseConf)) {
-@@ -3168,6 +3464,7 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
+@@ -3168,6 +3472,7 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
      }
      *packet++ = 0x70000000;
      *packet++ = 0;
@@ -7608,7 +7968,7 @@ index 3bcf645..6d8db94 100644
  }
  
  
-@@ -3175,6 +3472,8 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
+@@ -3175,6 +3480,8 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
  // the glare, as bright as the part of the block that is not hidden.
  extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long long** packet, int view)
  {
@@ -7617,7 +7977,7 @@ index 3bcf645..6d8db94 100644
      cGame* game = gApplication.Game;
      const tDisplayMode* mode = &graphics->DisplayModes[graphics->CurrentDisplayMode];
      ASSERT(game);
-@@ -3328,12 +3627,15 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
+@@ -3328,12 +3635,15 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
      *(*packet)++ = SCE_GS_SET_XYZ(
          EA::Math::floatToInt(centre->Vector.X + size->Vector.X - skew->Vector.X),
          EA::Math::floatToInt(centre->Vector.Y + size->Vector.Y - skew->Vector.Y), 1);
@@ -7633,7 +7993,7 @@ index 3bcf645..6d8db94 100644
      if (DMATag != 0) {
          if (CurrentPrim != 0) {
              // Pad the packet to a quadword, then the open strip's tags (its vertex count in the GIF tag).
-@@ -3359,6 +3661,7 @@ cLineBuilder::~cLineBuilder()
+@@ -3359,6 +3669,7 @@ cLineBuilder::~cLineBuilder()
          header[3] = static_cast<unsigned long long>(static_cast<unsigned int>(qwc - 2) | 0x50000000) << 32;
          gPS2GraphicsMan.mDrawStateMan->AddDMA(DMATag, end, 0);
      }
@@ -9438,7 +9798,7 @@ index 3c903d2..b506566 100644
      wrapOffset();
  }
 diff --git a/src/world/coursedata.cpp b/src/world/coursedata.cpp
-index 998988b..dfa957d 100644
+index 998988b..1b8fdaf 100644
 --- a/src/world/coursedata.cpp
 +++ b/src/world/coursedata.cpp
 @@ -36,12 +36,12 @@ extern "C" void loadCourseScripts(cCourseData* table, const char* name);
@@ -9467,7 +9827,45 @@ index 998988b..dfa957d 100644
  cPatchGroupList::cPatchGroupList()
  {
      clear();
-@@ -836,9 +840,11 @@ cPatchGroupList::~cPatchGroupList()
+@@ -57,9 +61,13 @@ cPatchGroupList::cPatchGroupList()
+ // Empties the list.
+ void cPatchGroupList::clear()
+ {
++#ifdef SSX1_PORT
++    Groups.clear();
++#else
+     for (int i = 0; i < kMaxPatchGroups; i++) {
+         Groups[i] = 0;
+     }
++#endif
+     Count = 0;
+ }
+ 
+@@ -67,14 +75,23 @@ void cPatchGroupList::clear()
+ tPS2TGroup* cPatchGroupList::getGroup(int index)
+ {
+     ASSERT(index >= 0 && index < kMaxPatchGroups);
++#ifdef SSX1_PORT
++    return index < Count ? Groups[index] : 0;
++#else
+     return Groups[index];
++#endif
+ }
+ 
+ // Adds a group.
+ void cPatchGroupList::addGroup(tPS2TGroup* group)
+ {
+     ASSERT(Count >= 0 && Count < kMaxPatchGroups);
++#ifdef SSX1_PORT
++    Groups.push_back(group);
++    Count++;
++#else
+     Groups[Count++] = group;
++#endif
+ }
+ 
+ // Without a course.
+@@ -836,9 +853,11 @@ cPatchGroupList::~cPatchGroupList()
  
  // This file's copy of SphereTreeBufCache's destructor (the first is intersect/tree's, 0x20FF78).
  // compiled as: _$_18SphereTreeBufCache
@@ -9480,17 +9878,25 @@ index 998988b..dfa957d 100644
  // This file's two copies of the inline that frees a block: to the pool it came from, or to REAL (the files that
  // use both delete and delete[] have two).
 diff --git a/src/world/coursedata.h b/src/world/coursedata.h
-index 67e125b..90cd00a 100644
+index 67e125b..00e357d 100644
 --- a/src/world/coursedata.h
 +++ b/src/world/coursedata.h
-@@ -1,5 +1,6 @@
+@@ -1,10 +1,14 @@
  // The course's data (the global gCourseData) and the records it serves. The functions follow SSX Tricky's; member names
  // that Tricky does not have are descriptive.
 +
  #ifndef WORLD_COURSEDATA_H
  #define WORLD_COURSEDATA_H
  
-@@ -84,14 +85,14 @@ struct tGroupHeader {
+ #include "common.h"
+ #include "bxassert.h"
++#ifdef SSX1_PORT
++#include <vector>
++#endif
+ #include "intersect/aifwddiff.h"
+ #include "math/eamath.h"
+ #include "math/vector.h"
+@@ -84,14 +88,14 @@ struct tGroupHeader {
  
  // A terrain group as loaded (Tricky's tPS2TGroup; this game's layout). The records are in the group's data.
  struct tPS2TGroup {
@@ -9512,7 +9918,7 @@ index 67e125b..90cd00a 100644
      tPS2INode* getNode(int index) { return &Nodes[index]; } // descriptive name
  
      /* 0x20 */ int NodesInView;            // a bit for each node
-@@ -100,7 +101,7 @@ struct tPS2TGroup {
+@@ -100,7 +104,7 @@ struct tPS2TGroup {
  
  // An entry of the course's table of groups. Size 0x8.
  struct tWorldGroupEntry {
@@ -9521,7 +9927,7 @@ index 67e125b..90cd00a 100644
      /* 0x4 */ int HasGroup; // 0 for a cell without one (descriptive name)
  };
  
-@@ -115,13 +116,13 @@ struct tWorldScripts { // in the file the pointers are offsets
+@@ -115,13 +119,13 @@ struct tWorldScripts { // in the file the pointers are offsets
      /* 0x00 */ float Version; // 1.01
      /* 0x04 */ char Unknown04[4]; // nothing reads it
      /* 0x08 */ int NumSets;
@@ -9539,7 +9945,7 @@ index 67e125b..90cd00a 100644
  };
  
  // A material of the course. Size 0xC.
-@@ -134,7 +135,7 @@ struct tWorldMaterial {
+@@ -134,7 +138,7 @@ struct tWorldMaterial {
  
  // An entry of the course's table of models; in the file it is an offset. Size 0x8.
  struct tWorldModelEntry {
@@ -9548,7 +9954,31 @@ index 67e125b..90cd00a 100644
      /* 0x4 */ int Unknown4; // nothing reads it
  };
  
-@@ -210,7 +211,7 @@ public:
+@@ -170,7 +174,11 @@ struct tPolyModelMeshList {
+     /* 0x4 */ int Count;
+ };
+ 
++#ifdef SSX1_PORT
++enum { kMaxPatchGroups = 0x7FFFFFFF }; // PORT: as many as there are; every loop ends at the first null
++#else
+ enum { kMaxPatchGroups = 0xA2 }; // descriptive name
++#endif
+ 
+ // A list of terrain groups (unnamed). A null entry ends it. Size 0x28C.
+ class cPatchGroupList {
+@@ -181,7 +189,11 @@ public:
+     tPS2TGroup* getGroup(int index);
+     void addGroup(tPS2TGroup* group); // adds one
+ 
++#ifdef SSX1_PORT
++    std::vector<tPS2TGroup*> Groups; // PORT: grows; it keeps its room for the next frame
++#else
+     /* 0x000 */ tPS2TGroup* Groups[kMaxPatchGroups];
++#endif
+     /* 0x288 */ int Count;
+ };
+ 
+@@ -210,7 +222,7 @@ public:
      tPS2TGroup* findGroup(int index)
      {
          ASSERT(index >= 0 && index < NumGroups);
