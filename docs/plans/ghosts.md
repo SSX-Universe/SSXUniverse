@@ -37,13 +37,21 @@ frame, and logs whether it was the same run.
    drawn see-through and icy blue beside the player, with its time or points over its head, fainter the closer it is. It bumps into nobody,
    breaks nothing and takes nothing. (A second course that lives along with the race was decided against.) One whose replay goes
    more than half a metre another way glides where it was, as "Old ghost". `--online-ghost=<file>` races against one.
-3. Keep the best run of each course, event and game by itself; a setting (off, my best, one that is picked) and the gap in time
-   on the race display.
+3. **Done:** every run that gets onto the leaderboard (the ten best of each course, kind of event and game) keeps its ghost beside the
+   records, in `online/ghosts` of the saves (`online::GhostFileName`), and one that drops off loses it. Single Event's Event
+   settings have a Ghost row: off, my best, or one of those ten; Settings > Games > SSX Online turns it on and off during an event.
+   Against the best, a run that beats it is the ghost of the next race there, without being ridden again. The race display says
+   how far off the ghost is (`OnlineView::ToRival`): the time since it was where the player is, or in a slopestyle the
+   points it had there; at the finish the whole. `--online-ghost=best` does it in a test run.
 4. Ghosts on the leaderboard, and files to hand to others.
-5. Later: ghosts of runs in parties, and online leaderboards that check a run by riding it again.
+5. Later: online leaderboards that check a run by riding it again.
 
 ## Limits so far
 
+- Ghosts are for Single Event only (the owner's decision, 27 December): parties neither record nor show them, as every other
+  player's input would have to be kept too.
 - Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
+- Runs from before ghosts were kept are on the leaderboard without one.
+- An old ghost's points on the way aren't known, so against one of those a slopestyle shows no gap.
 - The seed is always 1. It is kept, so it could differ from race to race.
 - A phone may work out the riding slightly differently from a PC. Not tried; the check would show it.

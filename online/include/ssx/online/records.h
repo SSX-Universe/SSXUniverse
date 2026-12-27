@@ -23,6 +23,9 @@ struct BestRun {
   bool operator==(const BestRun&) const = default;
 };
 
+// What the ghost of a run that is kept is called, in a folder of ghosts.
+std::string GhostFileName(const BestRun& run);
+
 // The best runs on each course, for each kind of event and game that was played: a race by its time, a slopestyle by its points. A freeride has none.
 // Saved as text, one
 // run a line; a damaged or hand-edited file loses the lines it can't read, never the rest.
@@ -40,13 +43,13 @@ public:
 
   // Where it comes among those kept, from 0; nothing if it isn't good enough to be.
   std::optional<size_t> Add(const BestRun& run);
+  static bool Better(const BestRun& a, const BestRun& b);  // of two of the same course, kind and game
   u32 Changes() const { return changes_; }  // goes up with every run that is kept
   const std::vector<BestRun>& All() const { return runs_; }  // those of a course, kind and game together, best first
   // Best first.
   std::vector<BestRun> Best(std::string_view courseId, EventKind kind, std::string_view gameId, bool mirrored = false) const;
 
 private:
-  static bool Better(const BestRun& a, const BestRun& b);
   std::string before_;
   std::string path_;
   std::vector<BestRun> runs_;

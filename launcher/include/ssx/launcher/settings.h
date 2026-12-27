@@ -122,6 +122,7 @@ struct OnlineSettings {
   bool namesShowThrough = true;    // riders' names can be seen through what is in front of them
   bool metricSpeed = false;        // speeds in km/h, else in mph
   bool vibration = true;           // the controller shakes as the played game has it
+  bool ghost = true;               // a single event is raced against an earlier run
   bool operator==(const OnlineSettings&) const = default;
 };
 

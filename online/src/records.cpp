@@ -44,6 +44,17 @@ bool ValidId(std::string_view id) {
 
 }  // namespace
 
+std::string GhostFileName(const BestRun& run) {
+  const auto plain = [](std::string_view id) {  // the file of records may have been written by hand
+    std::string s(id.substr(0, 60));
+    for (char& c : s) {
+      if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9')) c = '-';
+    }
+    return s;
+  };
+  return std::format("{}_{}_{}_{}_{}.ghost", plain(run.courseId), EventWord(run.kind, run.mirrored), plain(run.gameId), run.when, std::lround(run.time * 1000.0));
+}
+
 bool Records::Better(const BestRun& a, const BestRun& b) {
   if (a.kind == EventKind::Slopestyle) return a.points != b.points ? a.points > b.points : a.time < b.time;
   return a.time < b.time;

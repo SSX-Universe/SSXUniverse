@@ -909,6 +909,9 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
     page.Choice(OnlineRowId(OnlineRow::RiderDetail), "Rider detail", {"Original", "High"}, online.fullRiderDetail ? 1 : 0, first.fullRiderDetail ? 1 : 0,
                 "High keeps riders at their best model however far away they are. Original swaps in simpler ones, as their game did.",
                 [&online](int i) { online.fullRiderDetail = i == 1; });
+    page.Heading("Events");
+    page.Toggle(OnlineRowId(OnlineRow::Ghost), "Ghost in Single Event", online.ghost, first.ghost,
+                "Race against your best run, or another one picked in the lobby. An event that began without one has it once you beat your best.", [&online](bool on) { online.ghost = on; });
     page.Heading("HUD and camera");
     page.Choice(OnlineRowId(OnlineRow::Speed), "Speed units", {"mph", "km/h"}, online.metricSpeed ? 1 : 0, first.metricSpeed ? 1 : 0, "What the speed in the HUD is shown in.",
                 [&online](int i) { online.metricSpeed = i == 1; });
@@ -929,6 +932,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
       online.fullRiderDetail = first.fullRiderDetail;
       online.namesShowThrough = first.namesShowThrough;
       online.metricSpeed = first.metricSpeed;
+      online.ghost = first.ghost;
     });
     DrawLines(f, page);
     return;

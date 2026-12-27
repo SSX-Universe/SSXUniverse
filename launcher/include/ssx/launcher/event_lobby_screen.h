@@ -92,6 +92,14 @@ struct GameEventLists {
 // without one they are dropped.
 LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std::vector<GameEventLists>& lists);
 
+// An earlier run that can be raced against, best first among those of the same map, game and kind of event.
+struct LobbyGhost {
+  std::string courseId, gameId;
+  EventType type = EventType::Race;
+  std::string name;  // what it came to, and who rode it
+  std::string file;
+};
+
 // Event settings every SSX game shares; the others are each game's LobbyOptions.
 const char* EventTypeName(EventType type);
 inline constexpr int kMaxOpponents = 5;
@@ -203,6 +211,13 @@ public:
   void SetLastCharacter(std::string contentId) { lastCharacter_ = std::move(contentId); }
   const std::string& LastCharacter() const { return lastCharacter_; }
 
+  // Single Event's ghost: none, the best run there is, or one picked for this map, game and kind of event.
+  void SetGhosts(std::vector<LobbyGhost> ghosts) { ghosts_ = std::move(ghosts); }
+  void SetRaceGhost(bool on) { raceGhost_ = on; }
+  bool RaceGhost() const { return raceGhost_; }
+  std::string PickedGhost() const;  // its file; empty for the best
+  std::string GhostFile() const;    // of the one to race against; empty for none
+
   LobbyResult Update(ui::Context& ui, render::Canvas& canvas, const OnlineSettings& online);
 
   int Game() const { return game_; }
@@ -242,6 +257,7 @@ public:
   static ui::WidgetId CloseId();
   static ui::WidgetId SettingsDoneId();  // of the modifiers, too
   static ui::WidgetId ModifiersId();
+  static ui::WidgetId GhostId();
   static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
   static ui::WidgetId MapEntryId(int index);
@@ -258,6 +274,8 @@ private:
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
   void DrawModifiers(Frame& f);
+  void DrawGhost(Frame& f, int row, std::string& about);
+  std::vector<const LobbyGhost*> Ghosts() const;  // of what is chosen now
   void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
   void EndSettings(Frame& f, ui::WidgetId first, int row, const std::string& about);
   const std::string& Chosen(const LobbyOption& o) const;  // of its choices
@@ -300,6 +318,9 @@ private:
   };
   std::vector<Tag> tags_;  // as party_.players
   std::string lastCharacter_;
+  std::vector<LobbyGhost> ghosts_;
+  bool raceGhost_ = true;
+  std::string pickedGhost_;
   bool ready_ = false;
   bool hasEvent_ = false;  // what the host chose is there
   LobbyContent content_;

@@ -20,6 +20,7 @@ struct LeaderboardRun {
   double time = 0.0;        // seconds
   u32 points = 0;
   i64 when = 0;             // Unix time; 0 if it isn't known
+  std::string ghost = {};   // the file to race against it by; empty for none
 };
 
 std::string RunTimeText(double seconds);  // 83.456 as "1:23.45"

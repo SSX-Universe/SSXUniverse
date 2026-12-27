@@ -4,6 +4,7 @@
 
 #include "ssx/core/log.h"
 #include "ssx/core/sound.h"
+#include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/time.h"
 
@@ -521,6 +522,8 @@ void OnlineView::StartRace() {
   backSince_ = -1.0;
   offTo_ = {setups_[0].start, setups_[0].direction};
   counted_ = script_.empty() || party_ || check_ || rehearsing_ || Scripted("race");
+  if (coming_ && coming_->ridden) rival_ = std::move(coming_);
+  coming_.reset();
   run_.reset();
   if (!party_ && !Freeride() && !from_ && counted_ && !rehearsing_) {
     run_ = std::make_unique<online::Ghost>();
@@ -528,6 +531,7 @@ void OnlineView::StartRace() {
     for (const Other& other : others_) run_->opponents.push_back(other.characterId);
     run_->rules = rules_;
     run_->stepsPerSecond = static_cast<u32>(std::lround(1.0 / style_->StepSeconds()));
+    if (raceBest_ && look_.ghost && records_) coming_ = std::make_unique<Rival>();
   }
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(setups_[0].start, setups_[0].direction);
@@ -690,7 +694,11 @@ void OnlineView::Ride(float dt) {
         if (*apart == 0.0f && rival_->apart == 0.0f) rival_->pose = Me();
       }
       rival_->track.Keep(Me());
-    } else if (check_) {
+    } else if (coming_ && (run_ || coming_->ridden)) {
+      constexpr float kRollsOut = 2.0f;  // seconds beyond the finish
+      if (!race_ || race_->Clock() < race_->Time() + kRollsOut) coming_->track.Keep(Me());
+    }
+    if (!rehearsing_ && check_) {
       if (const auto apart = check_->Apart(static_cast<size_t>(steps_), Me()); apart && *apart > checkApart_) {
         if (checkApart_ == 0.0f) log::Info("SSX Online: the ghost's replay first goes another way at step {}", steps_);
         checkApart_ = *apart;
@@ -736,13 +744,21 @@ void OnlineView::Ride(float dt) {
         log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
         FinishRun(race_->Time(), now.points);
         if (records_ && !characterId_.empty()) {
-          if (const auto place = records_->Add({courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), static_cast<i64>(std::time(nullptr)), rules_.mirrored})) {
+          const online::BestRun run{courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), run_ ? run_->when : static_cast<i64>(std::time(nullptr)), rules_.mirrored};
+          const std::vector<online::BestRun> before = records_->Best(courseId_, rules_.kind, style_->GameId(), rules_.mirrored);
+          if (const auto place = records_->Add(run)) {
             log::Info("SSX Online: your {} best on this course", *place + 1);
+            KeepGhost(run, before);
             if (!records_->Save()) log::Warn("SSX Online: the best runs can't be saved");
           }
         }
+        run_.reset();
         if (party_) party_->Finish(race_->Time(), now.points);
       }
+    }
+    if (Rival* const kept = rehearsing_ ? rival_.get() : run_ || (coming_ && coming_->ridden) ? coming_.get() : nullptr; kept && race_ && kept->left.size() < kept->track.Steps()) {
+      kept->left.push_back(race_->Left());
+      kept->points.push_back(now.points);
     }
     if (rehearsing_) continue;  // nobody sees or hears it
     if (race_) StepShownLeft();
@@ -849,7 +865,21 @@ void OnlineView::Rehearse() {
   constexpr float kStillTheirs = 0.5f;  // m
   const bool same = rival_->apart <= kStillTheirs;
   rival_->old = !same;
-  if (!same) rival_->track = online::GhostTrack::Along(rival_->run, rival_->pose.value_or(Me()));
+  if (!same) {
+    rival_->track = online::GhostTrack::Along(rival_->run, rival_->pose.value_or(Me()));
+    rival_->left.clear(), rival_->points.clear();
+    if (route_.Known()) {
+      online::Race race(route_, style_->StepSeconds());
+      race.Start(setups_[0].start, setups_[0].direction, counted_ ? style_->StartSeconds() : 0.0);
+      online::Vec3 last = setups_[0].start;
+      for (size_t i = 0; i < rival_->track.Steps(); ++i) {
+        const online::Vec3 at = rival_->track.At(static_cast<double>(i))->board.offset;
+        race.Step(at, (at - last) * static_cast<float>(rival_->run.stepsPerSecond));
+        rival_->left.push_back(race.Left());
+        last = at;
+      }
+    }
+  }
   rival_->ridden = true;
   log::Info("SSX Online: the ghost's run of {} was ridden again in {:.1f} s: {}", TimeText(rival_->run.time), rival_->took,
             same ? "it is the same" : std::format("it goes another way now, {:.1f} m off, so it glides where it was", rival_->apart));
@@ -858,8 +888,28 @@ void OnlineView::Rehearse() {
   ReadyRace();
 }
 
+// By where this player is on the course: when the ghost was there, or how many points it had.
+OnlineView::Gap OnlineView::ToRival() const {
+  constexpr double kFrom = 1.0;  // seconds: before that both have hardly moved
+  if (!rival_ || !rival_->ridden || !look_.ghost || !race_ || watched_ || race_->Out() || race_->Clock() < kFrom || rival_->left.empty()) return {};
+  const std::vector<float>& left = rival_->left;
+  const size_t there = static_cast<size_t>(std::partition_point(left.begin(), left.end(), [&](float l) { return l > race_->Left(); }) - left.begin());
+  if (there == left.size()) return {};
+  const bool finished = race_->Phase() == online::RidePhase::Finished;
+  if (rules_.kind == online::EventKind::Slopestyle) {
+    if (there >= rival_->points.size()) return {};
+    const i64 gap = static_cast<i64>(Me().points) - (finished ? rival_->run.points : rival_->points[there]);
+    return {std::format("{:+}", gap), gap >= 0};
+  }
+  const double started = counted_ ? style_->StartSeconds() : 0.0;
+  const double then = std::max(static_cast<double>(there + 1) * style_->StepSeconds() - started, 0.0);
+  const double gap = finished ? race_->Time() - rival_->run.time : race_->Clock() - then;
+  if (finished) return {std::format("{:+.2f}", std::abs(gap) < 0.005 ? 0.0 : gap), gap <= 0.0};
+  return {std::abs(gap) < 0.05 ? "0.0" : std::format("{:+.1f}", gap), gap < 0.05};
+}
+
 std::optional<online::RiderState> OnlineView::RivalNow() const {
-  return rival_ && rival_->ridden && !readying_ ? rival_->track.At(static_cast<double>(steps_) - 2.0 + BetweenSteps()) : std::nullopt;
+  return rival_ && rival_->ridden && !readying_ && look_.ghost ? rival_->track.At(static_cast<double>(steps_) - 2.0 + BetweenSteps()) : std::nullopt;
 }
 
 // Fainter where it is in the way of this player: 0 to 1.
@@ -1120,7 +1170,30 @@ void OnlineView::FinishRun(double time, u32 points) {
     if (platform::WriteFile(ghostTo_, {reinterpret_cast<const char*>(file.data()), file.size()})) log::Info("SSX Online: the ghost, {} steps in {} bytes, is in {}", run_->inputs.size(), file.size(), ghostTo_);
     else log::Warn("SSX Online: the ghost can't be written to {}", ghostTo_);
   }
-  run_.reset();
+}
+
+// Its ghost beside those of the other runs that are kept, without that of the one it has pushed out.
+void OnlineView::KeepGhost(const online::BestRun& run, const std::vector<online::BestRun>& before) {
+  if (!run_ || ghostFolder_.empty()) return;
+  const std::vector<online::BestRun> now = records_->Best(run.courseId, run.kind, run.gameId, run.mirrored);
+  const std::string name = online::GhostFileName(run), path = platform::JoinPath(ghostFolder_, name);
+  const std::vector<u8> file = online::WriteGhost(*run_);
+  platform::CreateDirectories(ghostFolder_);
+  if (!platform::WriteFile(path, {reinterpret_cast<const char*>(file.data()), file.size()})) return log::Warn("SSX Online: the ghost can't be written to {}", path);
+  log::Info("SSX Online: the run is kept as {}, {} bytes", name, file.size());
+  for (const online::BestRun& r : before) {
+    const std::string old = online::GhostFileName(r);
+    if (old == name || std::any_of(now.begin(), now.end(), [&](const online::BestRun& n) { return online::GhostFileName(n) == old; })) continue;
+    if (const std::string gone = platform::JoinPath(ghostFolder_, old); platform::PathExists(gone)) platform::RemovePath(gone);
+  }
+  // The next race is against it if it is better than the one of this race.
+  if (!coming_) return;
+  const auto asRun = [&](const online::Ghost& g) { return online::BestRun{g.courseId, g.characterId, g.rules.kind, g.time, g.points}; };
+  if (rival_ && !online::Records::Better(asRun(*run_), asRun(rival_->run))) return coming_.reset();
+  coming_->run = *run_;
+  coming_->figures = figures_;
+  coming_->ridden = true;
+  log::Info("SSX Online: it is the ghost of the next race");
 }
 
 // Whether the ground or something solid is between the two.
@@ -1336,6 +1409,8 @@ online::HudView OnlineView::Told(const online::RiderState& rider) const {
       else if (all[i].here) view.others.push_back(view.length - std::min(all[i].rider && !all[i].time ? others_[all[i].rider - 1].left.Left() : all[i].left, view.length));
     }
   }
+  const Gap gap = ToRival();
+  view.gap = gap.text, view.ahead = gap.ahead;
   view.course = courseName_;
   if (view.phase != online::RidePhase::Finished && rules_.kind == online::EventKind::Slopestyle && !others_.empty()) {  // who is best so far
     for (Placed& p : Standings()) view.standings.push_back({p.me && !party_ && !myName_.empty() ? myName_ : std::move(p.name), p.me, p.here, p.time, p.points, p.out, p.left, p.rider != 0 && p.rider == watched_, static_cast<i32>(p.rider)});
@@ -1376,6 +1451,7 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
   };
   const Color white(1, 1, 1, 1), gold(1.0f, 0.82f, 0.25f, 1);
   const float right = size.x - 64.0f * s;
+  if (const Gap gap = ToRival(); !gap.text.empty()) text(theme.fontBold, 48, Vec2(size.x * 0.5f, 90.0f * s), 0.5f, gap.text, gap.ahead ? Color(0.35f, 1, 0.45f, 1) : Color(1, 0.4f, 0.35f, 1));
   const double clock = race_->Clock();
   if (Phase() == online::RidePhase::Finished) {
     const float in = static_cast<float>(std::clamp((clock - race_->Time()) * 3.0, 0.0, 1.0));

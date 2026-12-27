@@ -86,6 +86,8 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   s.online.joinAddress = "my-pc.example:27020";
   CHECK(ParseSettings(SerializeSettings(s)).online.joinAddress == "my-pc.example:27020");
   CHECK(ParseSettings("online.join_address = 1.2 .3<4>\n").online.joinAddress == "1.2.34");
+  s.online.ghost = false;
+  CHECK(!ParseSettings(SerializeSettings(s)).online.ghost && ParseSettings("").online.ghost);
   s.online.character = "ssx3/rider/zoe";
   CHECK(ParseSettings(SerializeSettings(s)).online.character == "ssx3/rider/zoe");
   CHECK(ParseSettings("online.character = not an id\n").online.character.empty());

@@ -180,7 +180,8 @@ void PrintUsage() {
       "  --online-net=D,J,L      hold what is sent back D ms and up to J more, and lose L% of it, as over the internet\n"
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-record-ghost=FILE  write the finished run there as a ghost\n"
-      "  --online-ghost=FILE     race against that ghost, on its course and as its game\n"
+      "  --online-ghost=FILE     race against that ghost, on its course and as its game; best: against the best\n"
+      "                          run kept of the event, and each better one after it\n"
       "  --online-check-ghost=FILE  ride by that ghost, and log whether it is the same run\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac), and by their game's rules\n"
@@ -797,7 +798,8 @@ int Run(Options opt) {
     return ghost;
   };
   std::optional<online::Ghost> ghost, rival;  // --online-check-ghost, --online-ghost
-  if (!opt.onlineRival.empty() && !(rival = readGhost(opt.onlineRival))) return 1;
+  const bool raceBest = opt.onlineRival == "best";
+  if (!opt.onlineRival.empty() && !raceBest && !(rival = readGhost(opt.onlineRival))) return 1;
   if (!opt.onlineGhost.empty()) {
     if (!(ghost = readGhost(opt.onlineGhost))) return 1;
     using launcher::EventType;
@@ -807,7 +809,9 @@ int Run(Options opt) {
     opt.onlineEvent = ghost->rules.mirrored ? (points ? EventType::MirrorSlopestyle : EventType::MirrorRace) : points ? EventType::Slopestyle : EventType::Race;
   }
   online::Records records("ssx3");  // the only game there was to play when runs didn't say
-  records.Load(platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online"), "records.txt"));
+  const std::string onlineSaves = platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online");
+  const std::string ghostFolder = platform::JoinPath(onlineSaves, "ghosts");
+  records.Load(platform::JoinPath(onlineSaves, "records.txt"));
   u32 recordsShown = ~u32{0};
   const auto showRecords = [&] {
     if (records.Changes() == recordsShown) return;
@@ -816,6 +820,7 @@ int Run(Options opt) {
     for (const online::BestRun& run : records.All()) {
       const auto name = characterNames.find(run.characterId);
       runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
+      if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
     }
     app.SetLeaderboards(std::move(runs));
   };
@@ -1206,7 +1211,9 @@ int Run(Options opt) {
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
-  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr) -> bool {
+  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr, const std::string& ghostFile = {}, bool raceBest = false) -> bool {
+    std::optional<online::Ghost> against = rival;
+    if (!ghostFile.empty()) against = readGhost(ghostFile);  // without it if that can't be read
     const std::string gameId(online::ContentGame(courseId));
     const OnlineGame* game = FindOnlineGame(gameId);
     const OnlineGame* play = FindOnlineGame(playId);
@@ -1242,7 +1249,7 @@ int Run(Options opt) {
     // The players' characters may be from other games again: whose isn't here is one that can't be shown.
     std::vector<std::string> characters{characterId};
     for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);
-    if (rival) characters.push_back(rival->characterId), characters.insert(characters.end(), rival->opponents.begin(), rival->opponents.end());
+    if (against) characters.push_back(against->characterId), characters.insert(characters.end(), against->opponents.begin(), against->opponents.end());
     for (const std::string& id : characters) {
       const std::string_view of = online::ContentGame(id);
       if (of.empty() || std::any_of(contents.begin(), contents.end(), [&](const auto& c) { return of == c->GameId(); })) continue;
@@ -1258,8 +1265,9 @@ int Run(Options opt) {
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
     if (ghost) computers = ghost->opponents, rules.seed = ghost->rules.seed;
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(rules), rival);
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against));
     onlineView->SetRecords(&records);
+    onlineView->KeepGhosts(ghostFolder, raceBest);
     onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
@@ -1276,7 +1284,15 @@ int Run(Options opt) {
     const std::string name = settings.online.username.empty() ? "Player" : settings.online.username;
     if (opt.onlineHost > 0) partyLink.Host(name);
     else partyLink.Join(opt.onlineJoin, name);
-  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, app::RulesOf(opt.onlineEvent, opt.onlineChoices))) return 1;
+  } else if (!opt.onlineCourse.empty()) {
+    const online::EventRules rules = app::RulesOf(opt.onlineEvent, opt.onlineChoices);
+    std::string best;
+    for (const online::BestRun& run : raceBest ? records.Best(opt.onlineCourse, rules.kind, GameToPlay(opt), rules.mirrored) : std::vector<online::BestRun>{}) {
+      const std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run));
+      if (best.empty() && platform::PathExists(file)) best = file;
+    }
+    if (!startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, rules, nullptr, best, raceBest)) return 1;
+  }
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
@@ -1768,7 +1784,7 @@ int Run(Options opt) {
         onlineView->OnEvent(e);
       }
       const launcher::OnlineSettings& look = app.GetSettings().online;
-      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, {}};
+      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, look.ghost, {}};
       for (const launcher::GameOptionList& list : onlineLooks) {
         if (list.gameId != onlineView->GameId()) continue;
         for (const launcher::GameOption& o : list.options) {
@@ -2054,7 +2070,7 @@ int Run(Options opt) {
       }
       case launcher::AppAction::StartEvent:
         log::Info("SSX Online: {}", result.courseId);
-        if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices))) frame = 0;
+        if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices), nullptr, result.ghost, result.raceBest)) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId); break;

@@ -265,6 +265,7 @@ public:
     if (results_) w.UI.render2D();
     w.Graphics.State = {};
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
+    Gap(v);
     Lines(v);
     TakeQuads(w, out);
     constexpr i32 kFonts = 2;  // the first pictures; the same with enlarged letters and with outlined ones come right after them
@@ -507,6 +508,19 @@ private:
     numbers_.setScale(1.0f, 1.0f);
     numbers_.Color = v.bestNow ? game::kBoostBarLowColour : game::tARGB(1.0f, 1.0f, 1.0f, 1.0f);
     numbers_.centertext(at.x, at.y, v.bestNow ? "BEST TIME" : (std::string("BEST ") + time).c_str());
+  }
+
+  // To the ghost, which the game has none of: under its clock, and at the finish under that time until the results are up.
+  void Gap(const HudView& v) const {
+    const bool finished = v.phase == online::RidePhase::Finished;
+    if (v.gap.empty() || v.watching || (finished && showing_)) return;
+    const float kSize = finished ? 1.0f : 0.75f;
+    const std::string gap = Plain(v.gap);
+    world_->Graphics.SetDrawLayer(27);
+    numbers_.setScale(kSize, kSize);
+    numbers_.Color = v.ahead ? game::tARGB(1.0f, 0.35f, 1.0f, 0.45f) : game::tARGB(1.0f, 1.0f, 0.4f, 0.35f);
+    numbers_.centertext(320.0f, finished ? 268.0f : 56.0f, gap.c_str());
+    numbers_.setScale(1.0f, 1.0f);
   }
 
   void Lines(const HudView& v) const {
