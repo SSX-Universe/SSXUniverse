@@ -1007,7 +1007,7 @@ int Run(Options opt) {
     const launcher::AudioSettings& a = app.GetSettings().audio;
     const float master = masterVolume();
     const float music = master * static_cast<float>(a.music) / 100.0f, effects = master * static_cast<float>(a.effects) / 100.0f;
-    sound.Update({app.StyleDir(), app.StyleRevision(), platform::NowSeconds(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
+    sound.Update({app.StyleDir(), app.Styles(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
     if (lobbyRoom) lobbyRoom->SetVolume(a.muteLobby ? 0.0f : effects);
     if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };

@@ -75,6 +75,14 @@ public:
   // The folder of the launcher style in use, for its sounds (empty: the launcher's own look).
   const std::string& StyleDir() const { return styleDir_; }
   const ui::Theme& CurrentTheme() const { return theme_; }
+  // The folders of all styles there are, each with a number that changes when its files do.
+  std::vector<std::pair<std::string, u64>> Styles() const {
+    std::vector<std::pair<std::string, u64>> all;
+    for (const StyleSource& s : styleSources_) {
+      if (!s.name.empty()) all.emplace_back(s.dir, s.stamp);
+    }
+    return all;
+  }
   // Another number for the same StyleDir: its files changed.
   int StyleRevision() const {
     const auto kept = styles_.find(styleDir_);
