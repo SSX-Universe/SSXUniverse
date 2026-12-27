@@ -47,7 +47,8 @@ what they have on.
 | --- | --- | --- | --- |
 | Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; mostly the pieces of the course sent to the graphics card (23,000 of them and still rising when the count was stopped), which `sweep_patches` keeps for 20000 frames. To do: see whether it levels off over a whole course, and let go of what lies behind sooner. |
 | Testing | Android | open | Not built with the new drawing yet. |
-| Decomp | Findings for the decomp's session | open | To be sent: two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
+| Testing | Recordings of a race for SSX Online | open | `record_ride` and `record_view`, as in Tricky's `port/game/tick.cpp`: here they are only declared. Needed once SSX Online copies the riding. |
+| Decomp | Findings for the decomp's session | open | To be sent: the names of a rail piece's two flags are swapped (`isFirst` and `isLast` in `object/spline3d.h`; found by SSX Online, only the names are wrong); two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
 | Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
 ## Later
