@@ -506,14 +506,14 @@ void CourseRenderer::MakeCloths() {
 
 // What is bent out of shape right now, after everything else that is made afresh.
 void CourseRenderer::MakeSheets() {
-  constexpr u32 kColumns = CourseSheet::kColumns;
   for (const CourseSheet& sheet : things_.sheets) {
-    if (sheet.material >= plain_) continue;
+    const u32 columns = static_cast<u32>(sheet.points.size() / CourseSheet::kRows);
+    if (sheet.material >= plain_ || columns < 2 || sheet.points.size() != columns * CourseSheet::kRows) continue;
     const u32 first = static_cast<u32>(clothShapes_.vertexData.size()), firstIndex = static_cast<u32>(clothShapes_.indexData.size());
     Vec3 middle;
     for (size_t i = 0; i < sheet.points.size(); ++i) {
-      const float across = static_cast<float>(i % kColumns) / (kColumns - 1);
-      const size_t row = i / kColumns * 2;
+      const float across = static_cast<float>(i % columns) / static_cast<float>(columns - 1);
+      const size_t row = i / columns * 2;
       CourseVertex v;
       v.position = sheet.points[i];
       v.uv = sheet.uv[row] * (1.0f - across) + sheet.uv[row + 1] * across;
@@ -521,8 +521,8 @@ void CourseRenderer::MakeSheets() {
       middle = middle + v.position * (1.0f / static_cast<float>(sheet.points.size()));
       clothShapes_.vertexData.push_back(v);
     }
-    for (u32 i = 0; i + 1 < kColumns; ++i) {
-      for (const u32 corner : {i, i + 1, i + kColumns, i + kColumns, i + 1, i + kColumns + 1}) clothShapes_.indexData.push_back(first + corner);
+    for (u32 i = 0; i + 1 < columns; ++i) {
+      for (const u32 corner : {i, i + 1, i + columns, i + columns, i + 1, i + columns + 1}) clothShapes_.indexData.push_back(first + corner);
     }
     const Draws draw{sheet.material, firstIndex, static_cast<u32>(clothShapes_.indexData.size()) - firstIndex, middle, -1, true};
     const CourseBlend blend = materials_[sheet.material].blend;
@@ -749,7 +749,10 @@ float CourseRenderer::StrengthOf(const Draws& d) const {
 }
 
 i32 CourseRenderer::PictureOf(const Draws& d) const {
-  return d.thing >= 0 && static_cast<size_t>(d.thing) < things_.things.size() ? things_.things[static_cast<size_t>(d.thing)].picture : -1;
+  if (d.thing < 0 || static_cast<size_t>(d.thing) >= things_.things.size()) return -1;
+  const ThingNow& now = things_.things[static_cast<size_t>(d.thing)];
+  const size_t at = d.copy * standing_[static_cast<size_t>(d.thing)].pieces.size() + d.piece;
+  return at < now.pictures.size() ? static_cast<i32>(now.pictures[at]) : now.picture;
 }
 
 // Whether a part of the course that lies there (it doesn't go along a motion) is wholly outside the picture: behind the eye, off to a side, past

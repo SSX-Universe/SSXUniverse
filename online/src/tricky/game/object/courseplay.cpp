@@ -178,6 +178,8 @@ cCoursePlay::cCoursePlay(cCourseData* course, size_t scriptBytes, cCourseGround*
         course->Resolver.RefMan.getSpline(i)->m_iFlags = (flags & RAIL_START_FLAGS) | (flags >> RAIL_START_SHIFT);
     }
     cBxSortObjNode::init();
+    BXrandom.init(); // every machine's race has the same chances
+    AIrandom.init();
     // The same chances on every machine.
     AIrandom = cRandom();
     BXrandom = cRandom();

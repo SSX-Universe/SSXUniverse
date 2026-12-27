@@ -1,6 +1,7 @@
 #include "ssx/games/common/art.h"
 
 #include <algorithm>
+#include <cmath>
 #include <climits>
 
 namespace ssx::games::common {
@@ -46,6 +47,23 @@ Image JoinPictures(std::span<const PlacedPicture> pieces) {
           d[c] = outA ? static_cast<u8>((s[c] * a + d[c] * d[3] * keep / 255) / outA) : 0;
         }
         d[3] = static_cast<u8>(outA);
+      }
+    }
+  }
+  return out;
+}
+
+Image StretchAcross(const Image& image, u32 width) {
+  Image out{width, image.height, std::vector<u8>(static_cast<size_t>(width) * image.height * 4)};
+  for (u32 x = 0; x < width; ++x) {
+    const float at = std::max(0.0f, (static_cast<float>(x) + 0.5f) * static_cast<float>(image.width) / static_cast<float>(width) - 0.5f);
+    const u32 left = static_cast<u32>(at), right = std::min(left + 1, image.width - 1);
+    const float share = at - static_cast<float>(left);
+    for (u32 y = 0; y < image.height; ++y) {
+      const u8* const row = &image.rgba[static_cast<size_t>(y) * image.width * 4];
+      for (u32 c = 0; c < 4; ++c) {
+        const float value = static_cast<float>(row[left * 4 + c]) * (1.0f - share) + static_cast<float>(row[right * 4 + c]) * share;
+        out.rgba[(static_cast<size_t>(y) * width + x) * 4 + c] = static_cast<u8>(std::lround(value));
       }
     }
   }

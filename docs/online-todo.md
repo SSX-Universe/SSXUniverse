@@ -36,6 +36,8 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 | --- | --- | --- |
 | Tournament and Speedrun | open | Not for a while: the owner had them taken off SSX Online's menu (26 December). Their names are still in the code; add them to `kOnlineMenu` (`launcher/online_screen.h`) once there is something behind them. |
 | More game modes | open | Asked for by the owner (23 December): support for several modes besides Race and Slopestyle, such as hide and seek, a running mode and hot potato. Their rules are to be agreed. |
+| Freeride | open | Asked for by the owner (27 December): a mode without a race, and without an entry on the leaderboard. On courses of SSX (2000) and SSX Tricky, finishing puts the rider back at the top of the course. SSX 3's acts like its Conquer the Mountain: riders can travel all around the mountain, from course to course. |
+| Mirror Race and Mirror Slopestyle | open | Asked for by the owner (27 December): Race and Slopestyle on courses that are mirrored left to right. |
 | Map voting | open | Asked for by the owner: players in a party vote for the next course. |
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. The steps are each game's own list. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. Two players of one machine in a party come with it. |
@@ -95,6 +97,14 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Riders' faces | open | They don't move while riding: Tricky's own under either game, and SSX 3's in Tricky. |
 | Outfits between the games | open | What an SSX 3 outfit burns or smokes with isn't shown in Tricky. Feet don't quite meet the bindings painted on Tricky's boards. What the shiny outfits mirror is always the menu's picture. |
 | Small things left out | open | The flights over the course before a race; choosing one of the pause menu's four camera views; the help on how to do an uber; more than 16 riders in the results; the smoke on the outfit screen's stage and that screen's and the lobby's own sounds and music. |
+
+### SSX (2000)
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Characters | open | Next, in the owner's order: bodies, suits and boards, and riding with them under the other two games ([plan](plans/ssx-online-2000.md)). |
+| Playing as SSX (2000) | open | After the characters: riding, tricks, points, camera, computer riders, race display, sounds and voices. The music, and what is heard before a race, come with it. |
+| Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
 
 ### Later games
 
@@ -179,3 +189,9 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | The boost meter's place | Asked for by the owner: it and the fakie sign are back where the original has them, as in the port. |
 | Sound and music | The game's own: board, wind, falls, the crowd, the announcer, what riders say, and music that follows the ride. |
 | Tricky in a party | Two players and two computer riders finished Pipedream over a poor connection. Not tried: a punch between two players, and two real computers. |
+
+### SSX (2000)
+
+| Item | Notes |
+| --- | --- |
+| Its eight courses | Asked for by the owner. They can be raced and ridden in slopestyle as SSX 3 or SSX Tricky, with what moves, breaks, cheers and blows on them, rails, pickups and sounds, run by the game's own code. A script finishes every one under both games. Only the starts of Snowdream and Tokyo Megaplex were compared with the game itself, the sounds not by ear, and no party has been on them. The warm-up course isn't listed. |

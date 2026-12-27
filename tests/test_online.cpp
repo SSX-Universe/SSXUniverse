@@ -2760,6 +2760,19 @@ SSX_TEST(LapsAreRiddenRound) {
   for (int i = 0; i < 40; ++i) drifts.Step(PlaceAlong(round, 90.0f + 0.3f * static_cast<float>(i)), HeadingAlong(round, 95) * 3.0f);
   for (int i = 0; i < 40; ++i) drifts.Step(PlaceAlong(round, 101.7f - 0.1f * static_cast<float>(i)), HeadingAlong(round, 100) * -1.0f);
   CHECK(drifts.Left() > 1090);
+  // Nor is crossing over on another way that is nearer for a moment.
+  CourseRoute two = route;
+  RouteLine& other = two.ways.emplace_back();
+  other.points = {{1000, 0, 0}, {1000, 100, 0}}, other.left = 250;
+  MeasureLine(other);
+  Race wanders(two, 0.1);
+  wanders.Start(PlaceAlong(round, 50), HeadingAlong(round, 50), 0.0);
+  const float before = wanders.Left();
+  for (int i = 0; i < 90; ++i) wanders.Step({1000, static_cast<float>(i), 0}, {0, 10, 0});
+  for (int i = 0; i < 90; ++i) wanders.Step(PlaceAlong(round, 60), HeadingAlong(round, 60) * 5.0f);
+  CHECK(wanders.Left() > before - 60);
+  for (int i = 60; i < 110; ++i) wanders.Step(PlaceAlong(round, static_cast<float>(i)), HeadingAlong(round, static_cast<float>(i)) * 10.0f);
+  CHECK(std::abs(wanders.Left() - 1091) < 3.0f);  // and the lap counts when they do cross it
   route.laps.length = std::nanf("");
   CHECK(!ValidRoute(route));
 }

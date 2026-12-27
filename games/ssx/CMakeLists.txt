@@ -1,8 +1,10 @@
 # SSX (2000): install-time importer (identification, unpacking, launcher art), and the game module built from the decomp
 # (docs/plans/ssx-port.md).
 add_library(ssx_game_ssx STATIC
+  src/events.cpp
   src/importer.cpp
   src/launcher_style.cpp
+  src/lobby_pictures.cpp
   src/options.cpp
 )
 target_include_directories(ssx_game_ssx PUBLIC include)

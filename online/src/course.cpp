@@ -201,6 +201,7 @@ float LampAt(const CourseLamp& lamp, Vec3 place, Vec3& towards) {
   if (Length(lamp.direction) > 0.5f) {
     const float facing = -Dot(towards, lamp.direction);
     if (facing < lamp.outer) return 0.0f;
+    if (lamp.narrows > 0.0f) strength *= std::max(facing, 0.0f) / std::max(lamp.narrows + (1.0f - lamp.narrows) * facing, 1e-3f);
     if (facing >= lamp.inner) strength *= power(facing, lamp.narrowing);
     else strength *= power(lamp.inner, lamp.narrowing) * (facing - lamp.outer) / (lamp.inner - lamp.outer);
   }

@@ -373,7 +373,8 @@ private:
       const auto quad = quads_.find(c.instance);
       if (quad != quads_.end()) {
         CourseSheet& sheet = now_.sheets.emplace_back(*quad->second->bends);
-        static_assert(game::GRID_COLUMNS == CourseSheet::kColumns && game::GRID_ROWS == CourseSheet::kRows);
+        static_assert(game::GRID_ROWS == CourseSheet::kRows);
+        sheet.points.resize(grid.size());
         for (size_t i = 0; i < grid.size(); ++i) sheet.points[i] = ToVec3(grid[i]) * kMetres;
         if (!std::all_of(sheet.points.begin(), sheet.points.end(), Finite)) now_.sheets.pop_back();
       }

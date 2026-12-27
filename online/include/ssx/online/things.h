@@ -44,16 +44,18 @@ struct ThingNow {
   float strength = 1.0f;  // below 1 it is seen through
   std::vector<Placement> pieces;  // as many as it has, or that many again for each further copy of it
   i32 picture = -1;  // which of its materials' flipbooks' pictures it shows; below 0 they turn by the course's time
+  std::vector<u8> pictures;  // the same for each of `pieces`, where they differ
+  bool jumps = false;  // its pieces are put where they are, not moved there: they aren't between two places in between two steps
   std::optional<Vec2> scroll;  // how far its textures have slid, in place of what its materials say
   u8 look = 0;  // which of its parts are to be seen: those with this CoursePart::look
 };
 
 // Something flat that is bent out of shape, such as a fence somebody hit: a grid of points in place of the thing.
 struct CourseSheet {
-  static constexpr size_t kColumns = 8, kRows = 2;
+  static constexpr size_t kRows = 2;
   u32 material = 0;
   u32 number = 0;  // tells it from the others: one keeps its number
-  std::array<Vec3, kColumns * kRows> points;  // on the course, row by row
+  std::vector<Vec3> points;  // on the course, row by row, as many in each
   // At the corners: the first row's two ends, then the second's.
   std::array<Vec2, 4> uv;
   std::array<std::array<u8, 4>, 4> colours{};

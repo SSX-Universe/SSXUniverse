@@ -1,6 +1,7 @@
 #include "ssx/core/image.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ssx3/importer.h"
+#include "ssx/games/ssx/events.h"
 #include "ssx/games/tricky/events.h"
 #include "ssx/install/library.h"
 #include "ssx/launcher/launcher_app.h"
@@ -1520,6 +1521,19 @@ SSX_TEST(TrickySuppliesItsEventCoursesAndRiders) {
   const std::vector<games::tricky::EventCharacter>& characters = games::tricky::EventCharacters();
   CHECK_EQ(characters.size(), 13u);
   for (const games::tricky::EventCharacter& c : characters) CHECK_EQ(c.cheat, c.id == 12);  // Mix Master Mike
+  for (size_t i = 0; i < characters.size(); ++i) CHECK_EQ(characters[i].id, static_cast<int>(i));
+}
+
+SSX_TEST(SsxSuppliesItsEventCoursesAndRiders) {
+  const std::vector<games::ssx::EventCourse>& courses = games::ssx::EventCourses();
+  CHECK_EQ(courses.size(), 8u);
+  std::set<std::string> codes;
+  std::set<int> ids;
+  for (const games::ssx::EventCourse& course : courses) codes.insert(course.code), ids.insert(course.id);
+  CHECK_EQ(codes.size(), courses.size());
+  CHECK_EQ(ids.size(), courses.size());
+  const std::vector<games::ssx::EventCharacter>& characters = games::ssx::EventCharacters();
+  CHECK_EQ(characters.size(), 8u);
   for (size_t i = 0; i < characters.size(); ++i) CHECK_EQ(characters[i].id, static_cast<int>(i));
 }
 

@@ -1,0 +1,90 @@
+// Copied from SSX (2000)'s decomp (object/splinepathnode.h; the path itself, a line to find mistakes with, isn't drawn): changed only to run in SSX Online (// ONLINE:).
+#ifndef OBJECT_SPLINEPATHNODE_H
+#define OBJECT_SPLINEPATHNODE_H
+
+#include "object/counternode.h"
+#include "object/courseplay.h"
+#include "object/spline3d.h"
+#include "replay/recordheader.h"
+
+namespace ssx::online::ssx1::game {
+
+
+// Descriptive names: what happens at the end of the path.
+enum tSplinePathEnd {
+    kSplinePathEnd_Done = 0,
+    kSplinePathEnd_Restart = 1, // anything but the other three
+    kSplinePathEnd_TurnBack = 2,
+    kSplinePathEnd_Stop = 3,
+};
+
+// Descriptive names: which angles follow the path.
+enum tSplinePathTurn {
+    kSplinePathTurn_Both = 0,
+    kSplinePathTurn_Heading = 1,
+    kSplinePathTurn_Pitch = 2,
+    kSplinePathTurn_None = 3,
+};
+
+// Where a copy of the model is on the path (the allocation is called "SplinePathModelPoses"). Size 0x20.
+struct tSplinePathPose {
+    /* 0x00 */ t4Vector Position;
+    /* 0x10 */ t3Vector Rotation;
+};
+
+// What a spline path node writes to the replay. Size 0x3C.
+class cSplinePathNodeState : public cReplayRecordHeader {
+public:
+    /* 0x08 */ int NumPoses;
+    /* 0x0C */ int EndMode; // a tSplinePathEnd
+    /* 0x10 */ int TurnMode; // a tSplinePathTurn
+    /* 0x18 */ int IsDone; // set at the end of the path with kSplinePathEnd_Done
+    /* 0x1C */ float HeadingOffset; // in radians
+    /* 0x20 */ float Spacing; // the distance between two copies
+    /* 0x24 */ float Speed; // a tick
+    /* 0x28 */ float Distance; // of the first copy from the start of the path
+};
+
+// Descriptive name: what a script gives to start one.
+struct tSplinePathData : tMakeNodeData {
+    /* 0x08 */ tInstanceId Path; // only its place counts
+    /* 0x0C */ int EndMode; // a tSplinePathEnd
+    /* 0x10 */ int TurnMode; // a tSplinePathTurn
+    /* 0x14 */ int NumPoses;
+    /* 0x18 */ float Speed; // in metres a second
+    /* 0x1C */ float HeadingOffset; // in radians
+    /* 0x20 */ int ShowPath;
+    /* 0x24 */ float PathAlpha; // the colour the path is drawn in
+    /* 0x28 */ float PathRed;
+    /* 0x2C */ float PathGreen;
+    /* 0x30 */ float PathBlue;
+};
+
+// Moves an instance, or copies of its model, along a spline path. Size 0xA0.
+class cSplinePathNode : public cBxSortObjNode, private cSplinePathNodeState {
+public:
+    cSplinePathNode(int bucket, tInstanceRecord* inst, const tSplinePathData* data);
+    virtual ~cSplinePathNode();
+    static bool canMake(const tSplinePathData* data); // ONLINE: whether there is such a path, and a number of copies that makes sense
+    virtual void update();
+    // ONLINE: render: where the meshes of each copy are, one copy after another.
+    void pose(std::vector<t4Matrix>* meshes) const;
+    const tInstanceRecord* instance() const { return Instance; }
+    int getNumPoses() const { return NumPoses; }
+    // Descriptive name: puts every copy at its place on the path.
+    void updatePoses(t4Vector* direction);
+    // Descriptive name: puts one copy at a distance along the path.
+    void updatePose(int index, t4Vector* direction, float distance);
+    // Descriptive name: sets the speed so that the object keeps ahead of the leading player.
+    void updateSpeed(t4Vector* direction);
+    // Descriptive name: Sets the speed along the path.
+    void setSpeed(float speed) { Speed = speed / 60.0f; } // in units a second
+
+    /* 0x64 */ cSplineCursor Path;
+    /* 0x78 */ tInstanceRecord* Instance;
+    /* 0x7C */ std::vector<tSplinePathPose> Poses; // NumPoses of them
+};
+
+} // namespace ssx::online::ssx1::game
+
+#endif /* OBJECT_SPLINEPATHNODE_H */

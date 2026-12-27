@@ -135,6 +135,7 @@ struct CourseLamp {
   float inner = -1.0f, outer = -1.0f;  // a beam's: the cosines it is at its brightest within, and nothing beyond
   u8 falloff = 2;         // it loses strength with the distance to this power
   u8 narrowing = 0;       // and from the middle of its beam outwards with the cosine to this one
+  float narrows = 0.0f;   // or with the cosine c as c / (narrows + (1 - narrows) c): 0 for not at all
   // It gives no light of its own but colours all the others there: `colour`, below 0 to take away, is added to white.
   bool tints = false;
   bool tinted = true;     // whether such lamps colour this one
