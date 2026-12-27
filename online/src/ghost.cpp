@@ -1,0 +1,187 @@
+#include "ssx/online/ghost.h"
+
+#include "ssx/core/sha1.h"
+#include "ssx/net/wire.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ssx::online {
+namespace {
+
+constexpr std::string_view kMagic = "SSXGHOST";
+constexpr u16 kVersion = 1;
+constexpr float kStick = 32767.0f;
+constexpr size_t kMostOpponents = 127, kMostLayouts = 1000, kLongestText = 4000;
+constexpr u32 kButtons = (1u << static_cast<u32>(PadButton::Count)) - 1;
+
+i16 Short(float v) { return static_cast<i16>(std::lround(std::clamp(std::isfinite(v) ? v : 0.0f, -1.0f, 1.0f) * kStick)); }
+float Long(i16 v) { return static_cast<float>(std::max<i16>(v, -32767)) / kStick; }
+
+// A controller as the file has it: the sticks and triggers, then the buttons.
+struct Held {
+  i16 axes[6] = {};
+  u16 buttons = 0;
+  bool operator==(const Held&) const = default;
+};
+static_assert(static_cast<u32>(PadButton::Count) <= 16);
+
+Held HeldOf(const RideInput& in) {
+  return {{Short(in.left.x), Short(in.left.y), Short(in.right.x), Short(in.right.y), Short(in.leftTrigger), Short(in.rightTrigger)}, static_cast<u16>(in.buttons & kButtons)};
+}
+
+RideInput InputOf(const Held& h) {
+  RideInput in;
+  in.left = {Long(h.axes[0]), Long(h.axes[1])};
+  in.right = {Long(h.axes[2]), Long(h.axes[3])};
+  in.leftTrigger = Long(h.axes[4]), in.rightTrigger = Long(h.axes[5]);
+  in.buttons = h.buttons & kButtons;
+  return in;
+}
+
+bool Fail(std::string* error, const char* why) {
+  if (error) *error = why;
+  return false;
+}
+
+Sha1::Digest Sum(std::span<const u8> data) {
+  Sha1 sum;
+  sum.Update(data.data(), data.size());
+  return sum.Finish();
+}
+
+}  // namespace
+
+RideInput Quantised(RideInput input) {
+  const RideInput held = InputOf(HeldOf(input));
+  input.left = held.left, input.right = held.right;
+  input.leftTrigger = held.leftTrigger, input.rightTrigger = held.rightTrigger;
+  input.buttons = held.buttons;
+  return input;
+}
+
+void Ghost::Note(const RideInput& input, const RiderState& after) {
+  if (inputs.size() % kMarkEvery == 0) marks.push_back(after.board);
+  inputs.push_back(Quantised(input));
+  inputs.back().phase = {}, inputs.back().waits = 0.0f;
+}
+
+const std::string& Ghost::LayoutAt(size_t step) const {
+  static const std::string kNone;
+  const std::string* at = &kNone;
+  for (const auto& [from, layout] : layouts) {
+    if (from <= step) at = &layout;
+  }
+  return *at;
+}
+
+std::optional<float> Ghost::Apart(size_t step, const RiderState& after) const {
+  if (step % kMarkEvery != 0 || step / kMarkEvery >= marks.size()) return std::nullopt;
+  return Length(after.board.offset - marks[step / kMarkEvery].offset);
+}
+
+// The controller is kept as what changes: how many steps it stays as it is, then which parts are new, a bit each, and those.
+std::vector<u8> WriteGhost(const Ghost& ghost) {
+  std::vector<u8> out;
+  net::Writer w(out);
+  w.Bytes({reinterpret_cast<const u8*>(kMagic.data()), kMagic.size()});
+  w.U16(kVersion);
+  for (const std::string* text : {&ghost.gameId, &ghost.courseId, &ghost.characterId, &ghost.outfit}) w.Text(*text);
+  w.U8(static_cast<u8>(ghost.rules.kind));
+  w.U8(ghost.rules.mirrored);
+  w.Text(WriteChoices(ghost.rules.choices));
+  w.U32(ghost.rules.seed);
+  w.U16(static_cast<u16>(ghost.opponents.size()));
+  for (const std::string& opponent : ghost.opponents) w.Text(opponent);
+  w.U16(static_cast<u16>(ghost.stepsPerSecond));
+  w.U64(std::bit_cast<u64>(ghost.time));
+  w.U32(ghost.points);
+  w.U64(static_cast<u64>(ghost.when));
+  w.U16(static_cast<u16>(ghost.layouts.size()));
+  for (const auto& [from, layout] : ghost.layouts) w.U32(from), w.Text(layout);
+
+  w.U32(static_cast<u32>(ghost.inputs.size()));
+  Held was;
+  for (size_t i = 0; i < ghost.inputs.size();) {
+    const Held now = HeldOf(ghost.inputs[i]);
+    size_t same = 1;
+    while (i + same < ghost.inputs.size() && same < 0xFFFF && HeldOf(ghost.inputs[i + same]) == now) ++same;
+    u8 changed = now.buttons != was.buttons ? 0x40 : 0;
+    for (int a = 0; a < 6; ++a) changed |= now.axes[a] != was.axes[a] ? 1 << a : 0;
+    if (same > 1) changed |= 0x80;  // else it is just the one step
+    w.U8(changed);
+    if (same > 1) w.U16(static_cast<u16>(same));
+    for (int a = 0; a < 6; ++a) {
+      if (changed >> a & 1) w.U16(static_cast<u16>(now.axes[a]));
+    }
+    if (changed & 0x40) w.U16(now.buttons);
+    was = now;
+    i += same;
+  }
+  for (const Placement& mark : ghost.marks) {  // as many as the steps have
+    w.F32(mark.offset.x), w.F32(mark.offset.y), w.F32(mark.offset.z);
+    for (const float v : {mark.x.x, mark.x.y, mark.x.z, mark.y.x, mark.y.y, mark.y.z}) w.U16(static_cast<u16>(Short(v)));
+  }
+  const Sha1::Digest sum = Sum(out);
+  w.Bytes(sum);
+  return out;
+}
+
+bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
+  constexpr size_t kSum = std::tuple_size_v<Sha1::Digest>;
+  if (file.size() < kMagic.size() + kSum || !std::equal(kMagic.begin(), kMagic.end(), file.begin())) return Fail(error, "it isn't a ghost");
+  const std::span<const u8> body = file.first(file.size() - kSum);
+  if (const Sha1::Digest sum = Sum(body); !std::equal(sum.begin(), sum.end(), file.end() - kSum)) return Fail(error, "the file is damaged");
+  net::Reader r(body.subspan(kMagic.size()));
+  if (r.U16() != kVersion) return Fail(error, "it is from another version of SSX Universe");
+  Ghost g;
+  for (std::string* text : {&g.gameId, &g.courseId, &g.characterId, &g.outfit}) {
+    *text = r.Text();
+    if (text->size() > kLongestText) return Fail(error, "it makes no sense");
+  }
+  const u8 kind = r.U8();
+  g.rules.kind = static_cast<EventKind>(kind);
+  g.rules.mirrored = r.U8() != 0;
+  g.rules.choices = ReadChoices(r.Text());
+  g.rules.seed = r.U32();
+  const size_t opponents = r.U16();
+  if (kind >= static_cast<u8>(EventKind::Count) || opponents > kMostOpponents) return Fail(error, "it makes no sense");
+  for (size_t i = 0; i < opponents && r.Ok(); ++i) g.opponents.push_back(r.Text());
+  g.stepsPerSecond = r.U16();
+  g.time = std::bit_cast<double>(r.U64());
+  g.points = r.U32();
+  g.when = static_cast<i64>(r.U64());
+  const size_t layouts = r.U16();
+  if (g.stepsPerSecond == 0 || !std::isfinite(g.time) || g.time < 0.0 || layouts > kMostLayouts) return Fail(error, "it makes no sense");
+  for (size_t i = 0; i < layouts && r.Ok(); ++i) {
+    const u32 from = r.U32();
+    g.layouts.emplace_back(from, r.Text());
+  }
+
+  const size_t steps = r.U32();
+  if (!r.Ok() || steps == 0 || steps > kLongestGhost) return Fail(error, "it makes no sense");
+  Held held;
+  while (g.inputs.size() < steps && r.Ok()) {
+    const u8 changed = r.U8();
+    const size_t same = changed & 0x80 ? r.U16() : 1;
+    for (int a = 0; a < 6; ++a) {
+      if (changed >> a & 1) held.axes[a] = static_cast<i16>(r.U16());
+    }
+    if (changed & 0x40) held.buttons = r.U16();
+    if (same == 0 || same > steps - g.inputs.size()) return Fail(error, "it makes no sense");
+    g.inputs.insert(g.inputs.end(), same, InputOf(held));
+  }
+  for (size_t i = 0; i < steps && r.Ok(); i += Ghost::kMarkEvery) {
+    Placement mark;
+    mark.offset.x = r.F32(), mark.offset.y = r.F32(), mark.offset.z = r.F32();
+    for (float* v : {&mark.x.x, &mark.x.y, &mark.x.z, &mark.y.x, &mark.y.y, &mark.y.z}) *v = Long(static_cast<i16>(r.U16()));
+    mark.z = Cross(mark.x, mark.y);
+    if (!std::isfinite(mark.offset.x) || !std::isfinite(mark.offset.y) || !std::isfinite(mark.offset.z)) return Fail(error, "it makes no sense");
+    g.marks.push_back(mark);
+  }
+  if (!r.Ok() || !r.AtEnd()) return Fail(error, "it makes no sense");
+  out = std::move(g);
+  return true;
+}
+
+}  // namespace ssx::online

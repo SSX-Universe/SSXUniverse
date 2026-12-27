@@ -469,8 +469,8 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   static const bool ready = (game::InitTerminalVelocityTable(), true);
   (void)ready;
   s.surfaces.init();
-  s.ai.Random.seed(1);  // chance comes the same for everybody
-  game::worldRandom().seed(1);  // for the things on the course too
+  s.ai.Random.seed(rules.seed);  // chance comes the same for everybody
+  game::worldRandom().seed(rules.seed);  // for the things on the course too
   s.focus = std::make_unique<game::cFocusMan>();
   s.danger = std::make_unique<game::cDangerMan>(&s.ai);
   s.ai.FocusMan = s.focus.get(), s.ai.DangerMan = s.danger.get();

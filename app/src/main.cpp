@@ -26,6 +26,7 @@
 #include "ssx/games/tricky/options.h"
 #include "ssx/games/ssx3/module.h"
 #include "ssx/games/tricky/module.h"
+#include "ssx/online/ghost.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx/content.h"
@@ -111,6 +112,8 @@ struct Options {
   std::string onlineJoin;      // join the party at this address, ready at once (testing)
   std::optional<net::Trouble> onlineNet;  // what an internet connection does, put on what this one sends (testing)
   std::string onlineSound;     // write what is heard of the ride to this WAV file (testing)
+  std::string onlineGhostTo;   // write the finished run there as a ghost (testing)
+  std::string onlineGhost;     // ride by that ghost, and log whether it is the same run (testing)
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
   online::EventChoices onlineChoices;  // of the options of the game it is played as (testing)
@@ -175,6 +178,8 @@ void PrintUsage() {
       "  --online-join=ADDRESS   join the online party hosted there, and be ready (with --background, both only on this machine)\n"
       "  --online-net=D,J,L      hold what is sent back D ms and up to J more, and lose L% of it, as over the internet\n"
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
+      "  --online-record-ghost=FILE  write the finished run there as a ghost\n"
+      "  --online-check-ghost=FILE  ride by that ghost, and log whether it is the same run\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac), and by their game's rules\n"
       "  --online-game=ID        play it as this game (ssx3, tricky or ssx), not the rider's\n"
@@ -279,6 +284,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.onlineJoin = v;
     } else if (StartsWith(arg, "--online-record-sound=", v)) {
       opt.onlineSound = v;
+    } else if (StartsWith(arg, "--online-record-ghost=", v)) {
+      opt.onlineGhostTo = v;
+    } else if (StartsWith(arg, "--online-check-ghost=", v)) {
+      opt.onlineGhost = v;
     } else if (StartsWith(arg, "--online-check-ride=", v)) {
       opt.onlineCheck = v;
     } else if (StartsWith(arg, "--online-event=", v)) {
@@ -775,6 +784,21 @@ int Run(Options opt) {
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
   std::map<std::string, std::string> characterNames;              // by content id
   // This player's best runs in SSX Online, with the saves (--saves keeps a test run's apart).
+  std::optional<online::Ghost> ghost;  // --online-check-ghost
+  if (!opt.onlineGhost.empty()) {
+    std::vector<u8> file;
+    std::string error = "it isn't there";
+    if (online::Ghost read; platform::ReadFile(opt.onlineGhost, file) && online::ReadGhost(file, read, &error)) ghost = std::move(read);
+    if (!ghost) {
+      log::Error("{} can't be ridden: {}", opt.onlineGhost, error);
+      return 1;
+    }
+    using launcher::EventType;
+    const bool points = ghost->rules.kind == online::EventKind::Slopestyle;
+    opt.onlineCourse = ghost->courseId, opt.onlineRider = ghost->characterId, opt.onlineGame = ghost->gameId, opt.onlineOutfit = ghost->outfit;
+    opt.onlineChoices = ghost->rules.choices;
+    opt.onlineEvent = ghost->rules.mirrored ? (points ? EventType::MirrorSlopestyle : EventType::MirrorRace) : points ? EventType::Slopestyle : EventType::Race;
+  }
   online::Records records("ssx3");  // the only game there was to play when runs didn't say
   records.Load(platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online"), "records.txt"));
   u32 recordsShown = ~u32{0};
@@ -1149,7 +1173,7 @@ int Run(Options opt) {
 
   // What somebody wears in SSX Online, as chosen on the outfit screen.
   const auto outfitOf = [&](const std::string& characterId) -> std::string {
-    if (!opt.onlineOutfit.empty()) return opt.onlineOutfit;
+    if (!opt.onlineOutfit.empty() || ghost) return opt.onlineOutfit;
     const auto& outfits = app.GetSettings().online.outfits;
     const auto found = outfits.find(characterId);
     return found == outfits.end() ? std::string() : found->second;
@@ -1225,12 +1249,15 @@ int Run(Options opt) {
     std::mt19937 chance(opt.onlineRide.empty() ? std::random_device{}() : 1u);
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
+    if (ghost) computers = ghost->opponents, rules.seed = ghost->rules.seed;
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(rules));
     onlineView->SetRecords(&records);
     onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
     if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
+    if (!opt.onlineGhostTo.empty()) onlineView->RecordGhost(opt.onlineGhostTo);
+    if (ghost) onlineView->CheckGhost(*ghost);
     if (opt.onlineCamera) onlineView->SetCamera(*opt.onlineCamera);
     window->SetTextInput(false);
     return true;

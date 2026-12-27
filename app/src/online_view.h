@@ -8,6 +8,7 @@
 #include "ssx/online/course_map.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
+#include "ssx/online/ghost.h"
 #include "ssx/online/hud.h"
 #include "ssx/online/pace.h"
 #include "ssx/online/party.h"
@@ -115,6 +116,10 @@ public:
   }
   // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).
   void RecordSound(const std::string& path) { recordTo_ = path; }
+  // Writes a finished run as a ghost to this file, or rides by a ghost as fast as it goes and logs how far off it gets (test
+  // runs). The view has to be made with the ghost's own course, riders and rules.
+  void RecordGhost(const std::string& path) { ghostTo_ = path; }
+  void CheckGhost(online::Ghost ghost) { check_ = std::make_unique<online::Ghost>(std::move(ghost)); }
   // The words over the picture, into the canvas.
   void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
   // Before the frame's render passes.
@@ -282,6 +287,12 @@ private:
     i32 from = 0, to = 0;
   };
   std::vector<Held> script_;
+  // This player's run so far, step by step; none where it can't be ridden again by what they held alone.
+  std::unique_ptr<online::Ghost> run_;
+  void FinishRun(double time, u32 points);
+  std::string ghostTo_;
+  std::unique_ptr<online::Ghost> check_;
+  float checkApart_ = 0.0f;  // m: the furthest so far
   bool StepByStep() const;
   bool flying_ = false;  // a course that nobody rides on: the camera goes anywhere
   static constexpr int kSoundRate = 48000;

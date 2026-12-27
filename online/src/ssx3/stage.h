@@ -74,6 +74,7 @@ struct StageRules {
   int difficulty = 1;  // how well computer riders do: 0 to 2
   game::tModifiers modifiers;
   bool mirrored = false;  // EventRules::mirrored
+  u32 seed = 1;           // EventRules::seed
   // Only the course is the game's: everybody is MovedBy::Elsewhere, ridden by another game's rules, and what the course does
   // to them is handed out (Stage::TakeGiven). The first is this machine's player. The race goes by the first input, and it is
   // looked at from where Stage::Look says.
