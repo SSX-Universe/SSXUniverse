@@ -155,8 +155,14 @@ void cRenderStateMan::update(eRenderStateQueryId id, float x, float y, float z)
         m_state[id].blendToColour(colour, lightMapColour, blend);
         m_doColourReset = true;
     } else if (patch == 0 || !cWorld::getTheWorld()->isValid(patch)) {
-        m_doColourReset = true;
-        m_state[id].blendToColour(tARGB(0.0f, 1.0f, 1.0f, 1.0f), kDefaultLightMapColour, false);
+        tARGB colour; // ONLINE: on a course that isn't the game's own world, that of its ground
+        if (!SSXApp->getGame()->getNash()->isWorld() && onlineGroundColour(rider->SurfacePos, colour)) {
+            m_state[id].blendToColour(colour, kDefaultLightMapColour, rider->getMotionState() == MS_Ground && m_doColourReset);
+            m_doColourReset = rider->getMotionState() != MS_Ground;
+        } else {
+            m_doColourReset = true;
+            m_state[id].blendToColour(tARGB(0.0f, 1.0f, 1.0f, 1.0f), kDefaultLightMapColour, false);
+        }
     } else if (rider->getMotionState() == MS_Railslide) {
         m_doColourReset = true;
     } else {

@@ -39,10 +39,6 @@ void SetLook(EffectTextures& effects, online::Course& course) {
       .puffNearest = 5.0f, .puffNear = 25.0f, .puffFar = 180.0f, .puffFurthest = 250.0f,
       .glintReach = 30.0f, .glintSize = 0.1f, .glintLargest = 3.0f / 224.0f, .glintTurns = 0.45f,
   };
-  // cBoardTrail's settings (render/renderToggles.cpp); the game lights a track as the snow there is, a little brighter
-  // (Render_VisualFX_RenderState_ColourScale).
-  course.tracks = {.texture = effects.Find("btrl", course), .inner = 0.25f, .base = 0.375f, .crest = 0.05f, .crestVaries = 0.15f, .brightness = 1.09f,
-                   .spacing = 1.1f, .points = 50, .fading = 16};
 }
 
 }  // namespace ssx::online::ssx3

@@ -73,10 +73,6 @@ RiderState Between(const RiderState& from, const RiderState& to, float part) {
   if (from.shapes.size() == to.shapes.size()) {
     for (size_t i = 0; i < s.shapes.size(); ++i) s.shapes[i] = mix(from.shapes[i], to.shapes[i]);
   }
-  if (from.pressing.on && to.pressing.on) {
-    s.pressing.left = mix(from.pressing.left, to.pressing.left);
-    s.pressing.right = mix(from.pressing.right, to.pressing.right);
-  }
   s.sun = mix(from.sun, to.sun);
   s.inside = mix(from.inside, to.inside);
   s.fade = mix(from.fade, to.fade);

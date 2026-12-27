@@ -1,29 +1,21 @@
-// What riders leave on a course besides themselves (online/src/marks.cpp): their shadows and their tracks in the snow. Both
-// are laid over the finished ground by its depth, which is read here, so the pipelines have no depth test.
+// Riders' shadows (online/src/marks.cpp), laid over the finished ground by its depth, which is read here, so the pipeline has
+// no depth test.
 //
 // SDL_GPU binding layout (docs/adr/0002-sdl-gpu-backend.md):
-//   vertex uniforms     SPIR-V set 1 / DXIL b0, space1
-//   fragment samplers   SPIR-V set 2 / DXIL space2: slot 0 the course's depth, slot 1 the shadow or the track's texture
+//   fragment samplers   SPIR-V set 2 / DXIL space2: slot 0 the course's depth, slot 1 the shadows' shapes
 //   fragment uniforms   SPIR-V set 3 / DXIL b0, space3
 // Depth is near / distance: 1 at the near plane, 0 endlessly far.
-
-cbuffer VertexUniforms : register(b0, space1) {
-  float4 clipRows[4];   // for a track: from there to clip space
-  float4 from;          // the eye's place, taken off first
-  float vertexKind;     // 1 a shadow on the ground, 2 a track
-  float3 unusedVertex;
-};
 
 cbuffer FragmentUniforms : register(b0, space3) {
   float3 eye;
   float nearPlane;
   float3 forward;
-  float kind;
+  float unusedForward;
   float3 right;       // times what the edge of the picture is off its middle, a metre ahead
-  float strength;     // a shadow: what it takes away; a track: its brightness
+  float strength;     // what a shadow takes away
   float3 up;
-  float tolerance;    // a track: how far from it the ground may be
-  float4 ground;      // a shadow: the square, then what is above this height has none
+  float unusedUp;
+  float4 ground;      // the square of a shadow, then what is above this height has none
   float4 cell;        // where in the texture that square is: from, size
   float2 pixel;       // 1 / the picture's size
   float2 unusedFragment;
@@ -41,48 +33,23 @@ struct VSInput {
   float4 normal : TEXCOORD3;
 };
 
-struct VSOutput {
-  float4 position : SV_Position;
-  float2 uv : TEXCOORD0;
-  float alpha : TEXCOORD1;
-  float3 world : TEXCOORD2;
-  float3 normal : TEXCOORD3;
-};
+float4 VSMain(VSInput i) : SV_Position { return float4(i.position.xy, 0.5, 1.0); }
 
-VSOutput VSMain(VSInput i) {
-  VSOutput o;
-  const float4 p = float4(i.position, 1.0);
-  o.position = float4(p.xy, 0.5, 1.0);
-  const float4 q = float4(i.position - from.xyz, 1.0);
-  if (vertexKind >= 1.5) o.position = float4(dot(clipRows[0], q), dot(clipRows[1], q), dot(clipRows[2], q), dot(clipRows[3], q));
-  o.uv = i.uv;
-  o.alpha = i.colour.a;
-  o.world = i.position;
-  o.normal = i.normal.xyz * 2.0 - 1.0;
-  return o;
-}
-
-float4 PSMain(VSOutput i) : SV_Target {
-  const float2 at = i.position.xy * pixel;
+float4 PSMain(float4 position : SV_Position) : SV_Target {
+  const float2 at = position.xy * pixel;
   const float depth = courseDepth.SampleLevel(courseDepthSampler, at, 0);
   if (depth <= 0.0) discard;
   const float2 off = float2(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0);
   const float3 place = eye + (forward + right * off.x + up * off.y) * (nearPlane / depth);
-  if (kind < 1.5) {
-    const float2 on = (place.xy - ground.xy) * ground.z;
-    if (max(abs(on.x), abs(on.y)) >= 0.99 || place.z > ground.w) discard;
-    const float2 uv = cell.xy + (float2(on.x, -on.y) * 0.5 + 0.5) * cell.zw;
-    // Four samples a little apart: a soft edge, as the sky's light gives one.
-    const float2 apart = cell.zw * 0.004;
-    float shade = 0.0;
-    shade += picture.SampleLevel(pictureSampler, uv + apart * float2(-1.0, -0.5), 0).r;
-    shade += picture.SampleLevel(pictureSampler, uv + apart * float2(0.5, -1.0), 0).r;
-    shade += picture.SampleLevel(pictureSampler, uv + apart * float2(1.0, 0.5), 0).r;
-    shade += picture.SampleLevel(pictureSampler, uv + apart * float2(-0.5, 1.0), 0).r;
-    return float4((shade * 0.25 * strength).xxx, 0.0);
-  }
-  if (abs(dot(place - i.world, normalize(i.normal))) > tolerance) discard;
-  const float4 c = picture.Sample(pictureSampler, i.uv);
-  // The picture is multiplied by twice this.
-  return float4(0.5 * lerp(1.0.xxx, c.rgb * strength, saturate(c.a * i.alpha)), 0.0);
+  const float2 on = (place.xy - ground.xy) * ground.z;
+  if (max(abs(on.x), abs(on.y)) >= 0.99 || place.z > ground.w) discard;
+  const float2 uv = cell.xy + (float2(on.x, -on.y) * 0.5 + 0.5) * cell.zw;
+  // Four samples a little apart: a soft edge, as the sky's light gives one.
+  const float2 apart = cell.zw * 0.004;
+  float shade = 0.0;
+  shade += picture.SampleLevel(pictureSampler, uv + apart * float2(-1.0, -0.5), 0).r;
+  shade += picture.SampleLevel(pictureSampler, uv + apart * float2(0.5, -1.0), 0).r;
+  shade += picture.SampleLevel(pictureSampler, uv + apart * float2(1.0, 0.5), 0).r;
+  shade += picture.SampleLevel(pictureSampler, uv + apart * float2(-0.5, 1.0), 0).r;
+  return float4((shade * 0.25 * strength).xxx, 0.0);
 }

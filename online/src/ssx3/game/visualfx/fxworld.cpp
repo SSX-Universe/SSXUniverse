@@ -3,6 +3,7 @@
 #include "ai/riderhandler.h"
 #include "eamath.h"
 #include "render/particle.h"
+#include "visualfx/boardtrailfx.h"
 #include "visualfx/boardwakefx.h"
 
 #include <algorithm>
@@ -241,6 +242,48 @@ void drawBoardWake(const cBoardWakeFX& wake, int lines, float taperStart, float 
         for (int k = 0; k < lines; k++) {
             to.Edges.push_back(edge(strip, k));
             to.Edges.push_back(edge(strip + 1, k));
+        }
+    }
+}
+
+void drawBoardTrail(const cBoardTrailFX& trail, tRiderEffects& to)
+{
+    // renderBoardTrails: at most 48 slices, up to the newest.
+    const int length = trail.BufLen, excess = std::max(length - 50, 0), segments = length - 2 - excess;
+    if (segments < 2) {
+        return;
+    }
+    const int start = (trail.BufHead - (length - 57) + excess) % kTrailNumSeg;
+    // The last slices still go along with the board (blendFromBefore).
+    constexpr int kLive = cBoardTrailFX::kLiveSlices;
+    const int added = (trail.BufHead - trail.BeforeHead + kTrailNumSeg) % kTrailNumSeg;
+    const bool goes = trail.BeforeHead >= 0 && trail.BeforeState != eBTSInAir && trail.State != eBTSInAir && added <= 1;
+    static const int kWalls[5][2] = {{2, 0}, {0, 3}, {3, 4}, {4, 1}, {1, 5}};
+    const float fade = 1.0f / static_cast<float>(cBoardTrail::NumFadeSegments());
+    for (const auto& wall : kWalls) {
+        tRiderEffects::tRibbon ribbon{kTrailTexture, static_cast<int>(to.Edges.size()), segments * 2};
+        ribbon.OnGround = true;
+        to.Ribbons.push_back(ribbon);
+        for (int k = 0; k < segments; k++) {
+            const int at = (start + k) % kTrailNumSeg, live = kLive - segments + k;
+            for (const int column : wall) {
+                const tBoardTrailVertex& v = trail.BufVerts[column][at];
+                tRiderEffects::tEdge e;
+                e.P = v.Position;
+                e.Moved = t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
+                if (goes && live >= 0) {
+                    const t4Vector moved = v.Position - trail.Before[column][std::min(live + added, kLive - 1)].Position;
+                    if (~moved < 2000.0f) { // cm: or it was put elsewhere
+                        e.Moved = moved;
+                    }
+                }
+                e.U = v.u, e.V = v.v;
+                e.Colour[0] = static_cast<float>(v.R) / 128.0f;
+                e.Colour[1] = static_cast<float>(v.G) / 128.0f;
+                e.Colour[2] = static_cast<float>(v.B) / 128.0f;
+                e.Colour[3] = share(static_cast<float>(v.A) / 128.0f) * share(static_cast<float>(k) * fade);
+                to.Edges.push_back(e);
+            }
         }
     }
 }

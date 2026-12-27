@@ -52,6 +52,9 @@ struct tInstanceRecord;
 struct tSplineRecord;
 
 class cBXNash;
+class t4Vector;
+// ONLINE: the colour of the ground under a place there, as calculatePatchColour gives it for the game's own (../stage.cpp).
+bool onlineGroundColour(const t4Vector& at, tARGB& colour);
 // ONLINE: the wind at a place on a course that isn't the game's own world, which has no world painter (km/h, degrees, and
 // the part of a change to it made in a tick), from the course (../stage.cpp). False where there is none.
 bool onlineWind(float x, float y, float& speed, float& rotation, float& part);
@@ -785,6 +788,7 @@ struct tRiderEffects {
         int Texture, First, Count; // in Edges
         bool Adds = false;  // light on top
         bool Wraps = false; // the texture goes on past its ends, both ways
+        bool OnGround = false; // lies on the snow, under whoever stands there
     };
     std::vector<tPuff> Puffs;
     std::vector<tEdge> Edges;

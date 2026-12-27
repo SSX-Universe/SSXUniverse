@@ -113,6 +113,10 @@ void AddPatch(const game::tPatchRecord& patch, int number, const game::tWorldMat
     if (size.x > 2.0f * insetU) start.x += insetU, size.x -= 2.0f * insetU;
     if (size.y > 2.0f * insetV) start.y += insetV, size.y -= 2.0f * insetV;
   }
+  if (patch.m_eSurfaceType != game::eST_NoCollision) {
+    course.ground.back().colour = online::GroundColours(material.texture >= 0 ? &course.textures[static_cast<size_t>(material.texture)] : nullptr,
+                                                        material.lightMap >= 0 ? &course.lightMaps[static_cast<size_t>(material.lightMap)] : nullptr, start, size);
+  }
   online::AddPatchMesh(course.world, curve, uv, start, size, online::MaterialIndex(course, material));
 }
 

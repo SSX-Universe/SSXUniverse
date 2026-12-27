@@ -29,7 +29,6 @@ RiderState SomeRider(float along, float yaw) {
   r.bones[3].z = r.bones[3].z * -1.0f;  // a mirrored one
   r.shapes = {0.0f, 0.5f, 1.0f};
   r.velocity = {20, -3, 1};
-  r.pressing = {.on = true, .left = r.board.offset + Vec3{0, 1, 0}, .right = r.board.offset - Vec3{0, 1, 0}, .up = {0, 0, 1}, .aside = 0.4f};
   r.sun = 0.5f;
   r.onRail = true;
   return r;
@@ -76,8 +75,8 @@ SSX_TEST(RidersSurviveTheWire) {
   CHECK(bytes.size() < 480);
   RiderState got;
   CHECK(ReadRider(bytes, got));
-  CHECK(got.bones.size() == sent.bones.size() && got.shapes.size() == 3 && got.onRail && !got.inAir && got.pressing.on);
-  CHECK(Close(got.board, sent.board) && Close(got.velocity, sent.velocity, 0.02f) && Close(got.pressing.left, sent.pressing.left, 2e-3f));
+  CHECK(got.bones.size() == sent.bones.size() && got.shapes.size() == 3 && got.onRail && !got.inAir);
+  CHECK(Close(got.board, sent.board) && Close(got.velocity, sent.velocity, 0.02f));
   CHECK(std::abs(got.shapes[1] - 0.5f) < 0.01f && got.doing == sent.doing);
   CHECK(Close(got.flight.turnedAt, sent.flight.turnedAt, 1e-3f) && Close(got.flight.landsAt, sent.flight.landsAt, 1e-3f));
   CHECK(std::abs(got.flight.since - 0.25f) < 0.001f && std::abs(got.flight.landsIn - 1.5f) < 0.001f);

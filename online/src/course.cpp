@@ -62,7 +62,6 @@ bool ValidCourse(const Course& course, std::string* error) {
       return fail("the map of its lamps is damaged");
     }
   }
-  if (!picture(course.tracks.texture) || course.tracks.points > 1024 || !(course.tracks.spacing > 0.0f)) return fail("the tracks are damaged");
   for (const CoursePuff& p : course.puffs) {
     if (!picture(p.texture)) return fail("a cloud's texture is missing");
   }
