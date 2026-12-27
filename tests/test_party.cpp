@@ -285,11 +285,11 @@ SSX_TEST(PartiesHaveComputerRiders) {
   t.Run(3.0);
   Party &host = *t.all[0], &a = *t.all[1];
   host.SetComputers({"game/rider/c1", "game/rider/c2", "game/rider/c3"});
-  host.SetEvent({"game", "game/course/one", "", EventKind::Race, 2});
+  host.SetEvent({"game", "game/course/one", "", EventKind::Race, 2, true});
   host.SetMine("game/rider/x", "", false, true);
   a.SetMine("game/rider/y", "", true, true);
   t.Run(1.0);
-  CHECK(a.Event().opponents == 2);
+  CHECK(a.Event() == host.Event() && a.Event().opponents == 2 && a.Event().mirrored);
   host.Start();
   t.Run(1.0);
   const net::PlayerId first = Party::kFirstComputer, second = Party::kFirstComputer + 1;

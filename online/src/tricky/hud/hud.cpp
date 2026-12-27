@@ -185,7 +185,7 @@ private:
     a.AI.NumberOfRidersAllocated = static_cast<int>(std::min(v.others.size() + 1, static_cast<size_t>(hud::kMaxHUDRiders)));
     a.GameData.Options.Settings.UseMph = !v.metric;
     hud::tHUDRoster& roster = a.GameData.Roster;
-    roster.Mode = showoff ? ride::kGameModePracticeShowoff : ride::kGameModePracticeRace;
+    roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride : ride::kGameModePracticeRace;
     roster.Course = show ? show->venue : ride::kVenueNone;
     roster.HasLaps = show && show->marks && show->marks->laps > 1;
     roster.Count = a.AI.NumberOfRidersAllocated;

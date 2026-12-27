@@ -151,6 +151,10 @@ public:
   virtual void Meet(CourseLife* life) { (void)life; }
   // What such a course gives one of this machine's riders, or does to them, between two steps.
   virtual void Take(const LifeGift& gift) { (void)gift; }
+  // Has one of this machine's riders put at `place` on the course, facing `direction`, the way the game puts back who is lost:
+  // in a freeride, whoever has got to the end, or has picked a place on the course's map. It may take some steps, and they ride
+  // on from there.
+  virtual void SetOff(size_t rider, Vec3 place, Vec3 direction) { (void)rider, (void)place, (void)direction; }
   // How the controller of this machine's player shakes after the last step.
   virtual Motors Rumble() const { return {}; }
   // How the course's things are after the last step.

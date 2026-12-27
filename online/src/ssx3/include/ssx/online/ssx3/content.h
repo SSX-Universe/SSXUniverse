@@ -15,6 +15,8 @@ std::string OnlineCourseId(std::string_view code);
 // Of the events down a whole peak (1 to 3; 3 is all of them): a race, or for points its own way (the game's peak races and
 // showoffs).
 std::string OnlinePeakCourseId(int peak);
+// The whole mountain, for a freeride only, with the game's map to go about it by.
+std::string OnlineMountainCourseId();
 // And of a rider by the key their portrait goes by ("zoe" -> "ssx3/rider/zoe").
 std::string OnlineRiderId(std::string_view key);
 

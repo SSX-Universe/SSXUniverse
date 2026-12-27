@@ -633,6 +633,9 @@ public:
     };
     std::vector<tGiven>* Given = nullptr;
     bool Leads = false;
+    // ONLINE: at the next reset they are put here, where they set off, in place of the nearest path (cResetControl::update).
+    bool StartsOver = false;
+    t4Vector StartsAt, StartsAlong;
     void doObjectCollision(tInstanceRecord* instance, const tCollideInfo& collide, const tIntersectInfo& info,
                            float unknown);
     bool checkRailBodyCollisions();

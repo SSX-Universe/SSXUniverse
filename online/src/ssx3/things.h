@@ -15,6 +15,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -49,6 +50,31 @@ public:
   const std::shared_ptr<const std::vector<u8>>& WorldStreamHeld() const { return worldStream_; }
   int Location() const { return location_; }
 
+  // Of a course that is the whole mountain: the locations it is made of, for its map (course_map.h) and for whoever goes from
+  // one to another. None for any other course.
+  struct Session {
+    bool there = false;
+    Vec3 at, direction;  // m
+  };
+  struct MountainPart {
+    int location = -1;                    // eBELocationID
+    std::vector<Session> sessions;        // where its practice sessions begin, from the top; by the game's number for them
+    std::vector<std::vector<Vec3>> ways;  // down it, and on to the next ones
+  };
+  void SetMountain(std::vector<MountainPart> parts) { mountain_ = std::move(parts); }
+  const std::vector<MountainPart>& Mountain() const { return mountain_; }
+  // The location somebody at `at` is on, going by whose way they are nearest to; or the start's.
+  int PartAt(Vec3 at) const;
+  // The location that has a session point at `place`, to a metre; below 0 if none does.
+  int LocationAt(Vec3 place) const;
+  // The nearest of the places that riders are put at: the session points, and where the race begins.
+  struct Goal {
+    int location = -1;  // below 0 for the race's own
+    float away = 0.0f;  // m
+  };
+  std::optional<Goal> GoalNear(Vec3 at, Vec3 start) const;
+  std::unique_ptr<online::CourseMap> LoadMap(std::string* error) const override;
+
   // Where the camera is another for a while. Those for replays are left out.
   void AddCameraZones(const std::vector<u8>& file);
   const std::vector<game::tCameraTrigger>& CameraZones() const { return zones_; }
@@ -65,6 +91,7 @@ private:
   std::string filesDir_, bigPath_;
   std::shared_ptr<const std::vector<u8>> worldStream_;
   int location_ = -1;
+  std::vector<MountainPart> mountain_;
   std::vector<std::vector<u8>> soundFiles_;
   std::unordered_map<u32, std::array<float, 3>> stands_;
   std::unordered_map<u32, std::vector<u8>> banks_;

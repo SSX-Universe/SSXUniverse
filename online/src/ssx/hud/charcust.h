@@ -1,0 +1,37 @@
+#pragma once
+
+// SSX (2000)'s screen where a rider is dressed. This file is ours; charcust.cpp has the game's own drawing in it.
+#include "menu_scene.h"
+#include "riders.h"
+#include "ssx/online/hud.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace ssx::online::ssx1 {
+
+class CharCustScreen {
+public:
+  enum class Cursor { Accept, Board, Outfit };
+  struct State {
+    float width = 640.0f;  // of the screen, 480 high
+    Cursor cursor = Cursor::Accept;
+    bool choosing = false;  // one of them, with the arrows
+    int board = 0;          // of theirs
+    int tick = 0, pulseTick = 0;  // 60ths of a second, and when the cursor came to where it is
+    int leftUntil = 0, rightUntil = 0;  // until which tick an arrow is red
+  };
+  virtual ~CharCustScreen() = default;
+  virtual const std::vector<Image>& Pictures() const = 0;
+  // By layer, from back to front; the rider and their board belong before kRiderLayer.
+  static constexpr i32 kRiderLayer = 0xD;
+  virtual void Draw(const State& state, std::vector<online::HudQuad>& out) const = 0;
+  // Where an entry's icon is, and the two buttons that are explained.
+  virtual Rect Icon(const State& state, Cursor cursor) const = 0;
+  virtual Rect Prompt(const State& state, bool back) const = 0;
+};
+
+std::unique_ptr<CharCustScreen> MakeCharCustScreen(const std::string& filesDir, const RiderFacts& rider, float arrows, std::string* error);
+
+}  // namespace ssx::online::ssx1

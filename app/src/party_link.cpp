@@ -1,5 +1,7 @@
 #include "party_link.h"
 
+#include "event_types.h"
+
 #include "ssx/core/log.h"
 #include "ssx/platform/time.h"
 #include "ssx/platform/udp.h"
@@ -11,7 +13,7 @@ namespace ssx::app {
 namespace {
 
 // Raise it when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp): only the same play together.
-constexpr const char* kCompatibility = "ssx-universe party 24";
+constexpr const char* kCompatibility = "ssx-universe party 25";
 
 }  // namespace
 
@@ -93,7 +95,7 @@ launcher::PartyView PartyLink::View() const {
   view.gameId = party_->Event().playId;
   view.courseId = party_->Event().courseId;
   view.choices = online::ReadChoices(party_->Event().choices);
-  view.eventType = static_cast<launcher::EventType>(party_->Event().kind);
+  view.eventType = TypeOf(party_->Event().kind, party_->Event().mirrored);
   view.raceOn = party_->RaceOn();
   view.opponents = party_->Event().opponents;
   for (const online::PartyMember& m : party_->Members()) {

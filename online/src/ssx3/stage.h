@@ -73,6 +73,7 @@ struct StageRules {
   int abilities = 0;   // the level of all seven of a player's, 1 to 11; 0 for what computer riders have on that peak
   int difficulty = 1;  // how well computer riders do: 0 to 2
   game::tModifiers modifiers;
+  bool mirrored = false;  // EventRules::mirrored
   // Only the course is the game's: everybody is MovedBy::Elsewhere, ridden by another game's rules, and what the course does
   // to them is handed out (Stage::TakeGiven). The first is this machine's player. The race goes by the first input, and it is
   // looked at from where Stage::Look says.
@@ -102,6 +103,7 @@ public:
   // Another layout of the controls, from a file like the first. One that can't be read changes nothing.
   void SetControls(const std::string& controls);
   // Streams the course's world in around `at` (metres), for a check that puts a rider anywhere on it.
+  void SetOff(size_t rider, Vec3 place, Vec3 direction);  // Riders::SetOff
   void StreamIn(Vec3 at, float times = 1.0f);  // so many times as far as the game does before a race
   void Step(std::span<const online::RideInput> inputs);
   // A rider whom another machine moves: where they are now, or null for nowhere.
@@ -196,6 +198,7 @@ private:
   std::vector<Met> met_;  // what was hit since the last step
   online::CameraView eye_;
   bool begun_ = false;
+  int sinceBack_ = 0;  // steps, that it is still to be taken for just put back at the start
   bool told_ = false;  // the last step's Heard and Blows are still there
   std::optional<game::t4Vector> firstWas_;  // where the first rider was a step ago (cm)
   int section_ = -1;   // of the world, that the first rider is on, as the sounds know it

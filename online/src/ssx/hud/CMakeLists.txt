@@ -2,6 +2,7 @@
 # without this project's stricter warnings.
 add_library(ssx_online_ssx_hud STATIC
   bxustr.cpp
+  charcust.cpp
   hud.cpp
   hudoverlay.cpp
   hudworld.cpp

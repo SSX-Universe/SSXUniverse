@@ -96,6 +96,11 @@ static inline int axisDirection(float value)
     return value < -0.5f ? -1 : (0.5f < value ? 1 : 0);
 }
 
+// PORT: with the race shown mirrored, left on the pad is the rider's right.
+#define port_mirror_mode() (cRace::Now->Mirrored) // ONLINE
+#define readSide(axis) (port_mirror_mode() ? -Input->getAxis(axis) : Input->getAxis(axis))
+#define readShove(side) Input->isExact(port_mirror_mode() ? ((side) == kIS_ShoveLeft ? kIS_ShoveRight : kIS_ShoveLeft) : (side))
+
 // Descriptive names: take a grab over into the command if its buttons are held.
 #define readGrab(grab) if (Input->isExact(grab)) { cmd->SpinCmd.GrabID = grab; }
 #define readGrabPressed(grab) if (Input->isExact(grab)) { cmd->NaturalAirCmd.GrabPressed = true; }
@@ -126,7 +131,7 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
     case CS_GetupFromSit: {
         float scale = kFullStick;
         updateSpeedScale();
-        cmd->CruiseCmd.CruiseTurn = static_cast<int>(Input->getAxis(kISAxis_Turn) * scale);
+        cmd->CruiseCmd.CruiseTurn = static_cast<int>(readSide(kISAxis_Turn) * scale);
         cmd->CruiseCmd.JumpPressed = Input->isExactPressed(kIS_Antic);
         cmd->CruiseCmd.JumpHeld = Input->isExact(kIS_Antic);
         cmd->CruiseCmd.Reset = Input->isExactPressed(kIS_Reset);
@@ -134,12 +139,12 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
         cmd->CruiseCmd.BoostPressed = Input->isAnyPressed(kIS_Boost);
         cmd->CruiseCmd.CruiseBrake = static_cast<int>(Input->getAxis(kISAxis_Brake) * scale);
         cmd->CruiseCmd.CruiseCrouch = static_cast<int>(Input->getAxis(kISAxis_Crouch) * scale);
-        if (Input->isExact(kIS_ShoveLeft)) {
+        if (readShove(kIS_ShoveLeft)) {
             cmd->CruiseCmd.ShoveSide = axisDirection(-1.0f);
-        } else if (Input->isExact(kIS_ShoveRight)) {
+        } else if (readShove(kIS_ShoveRight)) {
             cmd->CruiseCmd.ShoveSide = axisDirection(1.0f);
         } else {
-            cmd->CruiseCmd.ShoveSide = axisDirection(Input->getAxis(kISAxis_ShoveSide));
+            cmd->CruiseCmd.ShoveSide = axisDirection(readSide(kISAxis_ShoveSide));
         }
         cmd->CruiseCmd.ShoveFwd = axisDirection(Input->getAxis(kISAxis_ShoveFwd));
         cPlayerState::RandomGrab = kIS_NoGrab;
@@ -148,9 +153,9 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
     case CS_Railslide: {
         float scale = kFullStick;
         updateSpeedScale();
-        cmd->RailslideCmd.RailBalance = static_cast<int>(Input->getAxis(kISAxis_Turn) * scale);
+        cmd->RailslideCmd.RailBalance = static_cast<int>(readSide(kISAxis_Turn) * scale);
         cmd->RailslideCmd.CruiseCrouch = static_cast<int>(Input->getAxis(kISAxis_Crouch) * scale);
-        cmd->RailslideCmd.RailSpin = static_cast<int>(Input->getAxis(kISAxis_RailSpin) * scale);
+        cmd->RailslideCmd.RailSpin = static_cast<int>(readSide(kISAxis_RailSpin) * scale);
         cmd->RailslideCmd.JumpPressed = Input->isExactPressed(kIS_Antic);
         cmd->RailslideCmd.JumpHeld = Input->isExact(kIS_Antic);
         cmd->RailslideCmd.Reset = Input->isExactPressed(kIS_Reset);
@@ -160,8 +165,8 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
     }
     case CS_Prewind: {
         float scale = kFullStick;
-        cmd->PrewindCmd.PrewindTurn = static_cast<int>(Input->getAxis(kISAxis_PrewindTurn) * scale);
-        cmd->PrewindCmd.PrewindSpin = static_cast<int>(Input->getAxis(kISAxis_PrewindSpin) * scale);
+        cmd->PrewindCmd.PrewindTurn = static_cast<int>(readSide(kISAxis_PrewindTurn) * scale);
+        cmd->PrewindCmd.PrewindSpin = static_cast<int>(readSide(kISAxis_PrewindSpin) * scale);
         cmd->PrewindCmd.PrewindFlip = static_cast<int>(Input->getAxis(kISAxis_PrewindFlip) * scale);
         cmd->PrewindCmd.Reset = Input->isExactPressed(kIS_Reset);
         cmd->PrewindCmd.JumpHeld = Input->isExact(kIS_Antic);
@@ -178,20 +183,20 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
         cmd->SpinCmd.Reset = Input->isExactPressed(kIS_Reset);
         cmd->SpinCmd.Tweak = Input->isAny(kIS_Tweak);
         cmd->SpinCmd.LateSpinMode = Input->isAny(kIS_LateSpinMode);
-        cmd->SpinCmd.Spin = axisDirection(Input->getAxis(kISAxis_Spin));
+        cmd->SpinCmd.Spin = axisDirection(readSide(kISAxis_Spin));
         cmd->SpinCmd.Flip = axisDirection(Input->getAxis(kISAxis_Flip));
-        cmd->SpinCmd.LateSpin = axisDirection(Input->getAxis(kISAxis_LateSpin));
+        cmd->SpinCmd.LateSpin = axisDirection(readSide(kISAxis_LateSpin));
         cmd->SpinCmd.LateFlip = axisDirection(Input->getAxis(kISAxis_LateFlip));
-        cmd->SpinCmd.AirTurn = axisDirection(Input->getAxis(kISAxis_AirTurn));
+        cmd->SpinCmd.AirTurn = axisDirection(readSide(kISAxis_AirTurn));
         cmd->SpinCmd.AirTilt = axisDirection(Input->getAxis(kISAxis_AirTilt));
         cmd->SpinCmd.GrabID = kIS_NoGrab;
         cmd->SpinCmd.RandomGrab = Input->isExact(kIS_RandomGrab);
-        if (Input->isExact(kIS_ShoveLeft)) {
+        if (readShove(kIS_ShoveLeft)) {
             cmd->SpinCmd.ShoveSide = axisDirection(-1.0f);
-        } else if (Input->isExact(kIS_ShoveRight)) {
+        } else if (readShove(kIS_ShoveRight)) {
             cmd->SpinCmd.ShoveSide = axisDirection(1.0f);
         } else {
-            cmd->SpinCmd.ShoveSide = axisDirection(Input->getAxis(kISAxis_ShoveSide));
+            cmd->SpinCmd.ShoveSide = axisDirection(readSide(kISAxis_ShoveSide));
         }
         cmd->SpinCmd.ShoveFwd = axisDirection(Input->getAxis(kISAxis_ShoveFwd));
         if (!cmd->SpinCmd.RandomGrab) {
@@ -226,16 +231,16 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
     case CS_NaturalAir: {
         float scale = kFullStick;
         cmd->NaturalAirCmd.Reset = Input->isExactPressed(kIS_Reset);
-        cmd->NaturalAirCmd.CruiseTurn = static_cast<int>(Input->getAxis(kISAxis_Turn) * scale);
-        cmd->NaturalAirCmd.PrewindSpin = static_cast<int>(Input->getAxis(kISAxis_PrewindSpin) * scale);
+        cmd->NaturalAirCmd.CruiseTurn = static_cast<int>(readSide(kISAxis_Turn) * scale);
+        cmd->NaturalAirCmd.PrewindSpin = static_cast<int>(readSide(kISAxis_PrewindSpin) * scale);
         cmd->NaturalAirCmd.PrewindFlip = static_cast<int>(Input->getAxis(kISAxis_PrewindFlip) * scale);
         cmd->NaturalAirCmd.CruiseCrouch = static_cast<int>(Input->getAxis(kISAxis_Crouch) * scale);
-        if (Input->isExact(kIS_ShoveLeft)) {
+        if (readShove(kIS_ShoveLeft)) {
             cmd->NaturalAirCmd.ShoveSide = axisDirection(-1.0f);
-        } else if (Input->isExact(kIS_ShoveRight)) {
+        } else if (readShove(kIS_ShoveRight)) {
             cmd->NaturalAirCmd.ShoveSide = axisDirection(1.0f);
         } else {
-            cmd->NaturalAirCmd.ShoveSide = axisDirection(Input->getAxis(kISAxis_ShoveSide));
+            cmd->NaturalAirCmd.ShoveSide = axisDirection(readSide(kISAxis_ShoveSide));
         }
         cmd->NaturalAirCmd.ShoveFwd = axisDirection(Input->getAxis(kISAxis_ShoveFwd));
         cPlayerState::RandomGrab = kIS_NoGrab;
@@ -273,7 +278,7 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
     }
     case CS_Wipeout: {
         float scale = kFullStick;
-        cmd->WipeoutCmd.AirTurn = static_cast<int>(Input->getAxis(kISAxis_AirTurn) * scale);
+        cmd->WipeoutCmd.AirTurn = static_cast<int>(readSide(kISAxis_AirTurn) * scale);
         cmd->WipeoutCmd.AirTilt = static_cast<int>(Input->getAxis(kISAxis_AirTilt) * scale);
         cmd->WipeoutCmd.Reset = Input->isExactPressed(kIS_Reset);
         break;
@@ -284,7 +289,7 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
     case CS_GateAnticipate:
     case CS_GateLaunch:
     case CS_SitAndWait:
-        cmd->GateCmd.Anticipate = static_cast<int>(Input->getAxis(kISAxis_GateRock) * kFullStick);
+        cmd->GateCmd.Anticipate = static_cast<int>(readSide(kISAxis_GateRock) * kFullStick);
         break;
     case CS_LessonWait:
         cmd->LessonWaitCmd.Continue = Input->isAnyPressed(kIS_LessonWait);

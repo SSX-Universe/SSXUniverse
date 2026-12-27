@@ -100,8 +100,11 @@ cPlayer::~cPlayer()
 #define readGrab(command, grab) if (inputCheckExact(Input, grab)) { cmd->command.GrabID = grab; }
 #define readGrabPressed(grab) if (inputCheckExact(Input, grab)) { cmd->NaturalAirCmd.GrabPressed = 1; }
 
-#define readSide(axis) Input->getAxis(axis)
-#define readShove(side) inputCheckExact(Input, side)
+// PORT: with the race shown mirrored, left on the pad is the rider's right.
+#define port_mirror_mode() (cRace::Now->Mirrored) // ONLINE
+#define readSide(axis) (port_mirror_mode() ? -Input->getAxis(axis) : Input->getAxis(axis))
+#define readShove(side) \
+    inputCheckExact(Input, port_mirror_mode() ? ((side) == kIS_ShoveLeft ? kIS_ShoveRight : kIS_ShoveLeft) : (side))
 
 // Reads the pad into the frame's command, for the control the rider is in.
 void cPlayer::getControlCmd(tControlCmd* cmd)

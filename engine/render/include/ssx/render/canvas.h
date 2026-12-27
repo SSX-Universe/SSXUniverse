@@ -93,6 +93,9 @@ public:
   // Only `part` of it (0 to 1 both ways), as it is in the picture itself: sheets of small pictures don't mix when shrunk.
   // `angle` turns it about the middle of dst, in radians from +x towards +y.
   void DrawImagePart(const CanvasImage& image, const Rect& part, const Rect& dst, Color tint = Color(1, 1, 1, 1), float angle = 0.0f);
+  // A triangle of a picture, which has `uv` (0 to 1 both ways, held at the picture's edges) at its corners. Its edges are not
+  // smoothed, so that several of them make a shape without seams.
+  void DrawImageTriangle(const CanvasImage& image, const Vec2 (&corners)[3], const Vec2 (&uv)[3], Color tint = Color(1, 1, 1, 1));
   FontAtlas& Fonts() { return fonts_; }
 
   // --- Clipping ---

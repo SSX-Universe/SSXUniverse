@@ -935,8 +935,8 @@ void cBoarder::flagEventPathEvent(tPathEventNode* event)
                     gpBXAudio->MUSIC_Event(9);
                     break;
                 case PE_FinishCheer:
-                    if (LapsLeft == 0) {
-                        gpBXAudio->MUSIC_Event(RACE_MUSIC_FINISH);
+                    if (LapsLeft == 0 && gGameData.Roster.Mode != kGameModePracticeFreeride) {
+                        gpBXAudio->MUSIC_Event(RACE_MUSIC_FINISH); // ONLINE: a freeride goes on
                         gpBXAudio->CheerFinish(this);
                     }
                     break;
@@ -953,8 +953,8 @@ void cBoarder::flagEventPathEvent(tPathEventNode* event)
                     gpBXAudio->SayPathBigJump(this);
                     break;
                 case PE_FinishLine:
-                    if (LapsLeft == 0) {
-                        gpBXAudio->MUSIC_Event(RACE_MUSIC_FINISH);
+                    if (LapsLeft == 0 && gGameData.Roster.Mode != kGameModePracticeFreeride) {
+                        gpBXAudio->MUSIC_Event(RACE_MUSIC_FINISH); // ONLINE: a freeride goes on
                     }
                     break;
                 }
@@ -1690,6 +1690,9 @@ int cBoarder::hasReacted()
 
 void cBoarder::doFinishEvent()
 {
+    if (gGameData.Roster.Mode == kGameModePracticeFreeride) {
+        return; // ONLINE: they are put back at the start instead
+    }
     if (FinishTime < 0) {
         FinishTime = cAppMan::TheAppMan->Game->AI->EventTimer * 100.0f;
         if ((gGameData.Roster.Mode == kGameModePracticeShowoff || gGameData.Roster.Mode == kGameModeCircuitShowoff) &&

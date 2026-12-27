@@ -60,7 +60,8 @@ public:
     // their place. State::camera says nothing then.
     bool waits = false;
     i32 way = -1;
-    // On their game's own stage for it (DressingRoom): State::bones are from the middle of their place there.
+    // In their game's own place for it (DressingRoom). On a stage State::bones are from the middle of their place there;
+    // without one State::camera sees them where they belong in its menu.
     bool staged = false;
   };
   // What they can do in their own game's waiting room, what suits them best first: sit there, lean on that.

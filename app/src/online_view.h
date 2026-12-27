@@ -5,6 +5,7 @@
 #include "ssx/core/math.h"
 #include "ssx/online/records.h"
 #include "ssx/online/content.h"
+#include "ssx/online/course_map.h"
 #include "ssx/online/course_renderer.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/hud.h"
@@ -75,11 +76,16 @@ public:
   // Paused, nothing moves and nothing but buttons being let go is heard of. A party's race goes on, with nobody at the controls.
   void SetPaused(bool paused);
   void Restart();  // the race from its start, and not paused
+  // The pages of the course's map, for the menu, and one of them for the player to pick a place on to ride on from. None where
+  // there is no map, or while it is up already. A race that nobody else is in stands still meanwhile.
+  std::vector<online::CourseMap::Page> MapPages() const;
+  void OpenMap(const std::string& page);
   // Puts the camera somewhere (test runs).
   void SetCamera(const online::CameraView& view) { fixedView_ = std::make_unique<online::CameraView>(view); }
   // Rides by a script instead of the player, one step for every frame (test runs): "right@60-120,jump@200-230", with
   // the steps from and to which each is held: left, right, up and down are the left stick, the rest what the style has
-  // a word for. "race" starts with the
+  // a word for. "map-..." opens that page of the course's map, on which "pick-up", "pick-down", "pick-accept" and "pick-back"
+  // press, with the steps counted from when it came up. "race" starts with the
   // countdown, rather than riding at once, and "follow" steers along the course, with a reset when
   // stuck; "fast" takes 20 steps a frame. False if it can't be read.
   void SetStart(online::Vec3 place, float yaw) { from_ = {place, {std::cos(yaw), std::sin(yaw), 0.0f}}; }
@@ -147,9 +153,19 @@ private:
   // After this player's finish: whom to watch of those still riding, 0 for nobody.
   bool StillRiding(size_t rider) const;
   void Spectate();
+  bool Freeride() const { return rules_.kind == online::EventKind::Freeride; }
+  online::RidePhase Phase() const;  // this player's, as the race display, the sounds and the riding have it
+  void RideOn(const online::RiderState& now);
+  void SetOffTo(online::Vec3 place, online::Vec3 direction);
+  bool MapUp() const { return map_ && map_->Up(); }
+  void StepMap(float dt);
+  // Nothing moves: this machine's player has the menu or the map up, and is on their own.
+  bool Halted() const { return !party_ && (paused_ || MapUp()); }
+  void Quieten();  // the sounds, while nothing moves
   void WatchNext(int way);
   void RaceAgain();
   void Sound(const online::RiderState& now, online::RidePhase phase);
+  void RecordSound(double seconds);  // for --online-record-sound
   bool Scripted(std::string_view what) const;
   void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
   online::HudView Told(const online::RiderState& rider) const;  // what the display is told of the race
@@ -223,6 +239,8 @@ private:
   online::Character character_;
   bool hasCharacter_ = false;
   std::unique_ptr<online::Hud> hud_;  // none if it can't be read
+  std::shared_ptr<const online::CourseDetails> mapOf_;
+  std::unique_ptr<online::CourseMap> map_;  // in a freeride, where the course has one
   std::string error_;
   bool ok_ = false;
   std::atomic<bool> loaded_{false};
@@ -244,6 +262,11 @@ private:
   bool bestNow_ = false;                      // and whether this race beat an earlier one
   bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again
+  double backSince_ = -1.0;                   // in a freeride: when this player was sent to `offTo_` (Race::Clock), else less than 0
+  std::pair<online::Vec3, online::Vec3> offTo_;  // where they set off last, and which way
+  double mapDue_ = 0.0;                       // steps of the map's
+  int mapSteps_ = 0;                          // since it came up
+  bool quiet_ = false;
   std::unique_ptr<online::CourseLife> life_;  // of another game's course than the one that is played
   std::unique_ptr<online::Riders> riders_;  // this player, then the others; none if there is nothing to ride on
   const online::RiderState& Me() const { return riders_->State(0); }
@@ -273,7 +296,7 @@ private:
   bool heard_ = false;
   std::unique_ptr<platform::AudioOutput> output_;  // closed before the stage goes
 
-  std::vector<render::CanvasImage> hudImages_;
+  std::vector<render::CanvasImage> hudImages_, mapImages_;
   render::ButtonImages* buttons_ = nullptr;
   std::vector<online::HudQuad> hudQuads_;
   std::vector<i32> hudSounds_;

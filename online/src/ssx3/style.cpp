@@ -304,6 +304,7 @@ public:
   }
   void Meet(online::CourseLife* life) override { stage_.Meet(life); }
   void Take(const online::LifeGift& gift) override { stage_.Take(gift); }
+  void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_.SetOff(rider, place, direction); }
   void Watch(size_t rider) override { stage_.Watch(rider); }
   void NextCamera() override { stage_.NextCamera(); }
   Motors Rumble() const override { return stage_.Rumble(); }
@@ -500,7 +501,7 @@ private:
     m.NoReset = is(kResets, "never");
     m.RiderSize = is(kSize, "tiny") ? 0.5f : is(kSize, "small") ? 0.75f : is(kSize, "big") ? 1.5f : is(kSize, "giant") ? 2.5f : 1.0f;
     m.AirGravity = is(kJumps, "floaty") ? 0.5f : 1.0f;
-    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1), .modifiers = m};
+    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1), .modifiers = m, .mirrored = rules.mirrored};
   }
 
   std::string filesDir_;

@@ -149,6 +149,11 @@ cHUDOverlay::cHUDOverlay()
         MedalScores[2] = 75000;
     }
     switch (gGameData.getRoster()->Mode) {
+    case kGameModePracticeFreeride:
+        LowDetailParts &= ~(HUD_PROGRESS | HUD_PLACE);
+        MediumDetailParts &= ~(HUD_PROGRESS | HUD_PLACE);
+        HighDetailParts &= ~(HUD_PROGRESS | HUD_PLACE);
+        break;
     case kGameModePracticeRace:
         MediumDetailParts |= HUD_RACE_PARTS;
         HighDetailParts |= HUD_RACE_PARTS;
@@ -299,6 +304,7 @@ void cHUDOverlay::updateOverlay()
         return;
     }
     switch (gGameData.getRoster()->Mode) {
+    case kGameModePracticeFreeride:
     case kGameModePracticeRace:
         break;
     case kGameModePracticeShowoff: {

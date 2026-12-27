@@ -217,6 +217,7 @@ void Stage::Render(i16* out, int frames, bool waits) {
     if (mixAt_ >= mix_.size()) {
       Tick(mix_, std::max(rate_ / static_cast<int>(kTicks), 1), waits);
       mixAt_ = 0;
+      for (size_t i = 0; mirrored_ && i + 1 < mix_.size(); i += 2) std::swap(mix_[i], mix_[i + 1]);
     }
     const size_t now = std::min(wanted - done, mix_.size() - mixAt_);
     for (size_t i = 0; i < now; ++i) out[done + i] = static_cast<i16>(std::lround(std::clamp(mix_[mixAt_ + i], -32768.0f, 32767.0f)));

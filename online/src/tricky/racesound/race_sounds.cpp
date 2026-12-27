@@ -134,7 +134,7 @@ private:
     tSoundRoster& roster = app_.GameData.Roster;
     roster.Count = count;
     roster.Course = venue_;
-    roster.Mode = now.event == EventKind::Slopestyle ? kGameModePracticeShowoff : kGameModePracticeRace;
+    roster.Mode = now.event == EventKind::Slopestyle ? kGameModePracticeShowoff : now.event == EventKind::Freeride ? kGameModePracticeFreeride : kGameModePracticeRace;
     for (int i = 0; i < count; ++i) {
       const RiderState* state = i == 0 ? &now.rider : now.others[static_cast<size_t>(i - 1)];
       cSoundBoarder& to = app_.Race.Riders[i];
@@ -396,7 +396,7 @@ private:
     tSoundRoster& roster = app_.GameData.Roster;
     roster.Count = static_cast<int>(count);
     roster.Course = -1;
-    roster.Mode = now.event == EventKind::Slopestyle ? kGameModePracticeShowoff : kGameModePracticeRace;
+    roster.Mode = now.event == EventKind::Slopestyle ? kGameModePracticeShowoff : now.event == EventKind::Freeride ? kGameModePracticeFreeride : kGameModePracticeRace;
     for (size_t i = 0; i < count; ++i) {
       const RiderState* state = i == 0 ? &now.rider : now.others[i - 1];
       cSoundBoarder& to = app_.Race.Riders[i];

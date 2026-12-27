@@ -84,6 +84,8 @@ public:
 
   // Fills `frames` frames of interleaved stereo. `waits`: for the music to be ready, where nobody is listening yet.
   void Render(i16* out, int frames, bool waits = false);
+  // Left and right changed over, for a mirrored picture.
+  void SetMirrored(bool mirrored) { mirrored_ = mirrored; }
   // Whether it was last asked to wait: what is late then has to be waited for, not left for later.
   bool Waits() const { return waits_; }
 
@@ -109,7 +111,7 @@ private:
 
   const int rate_;
   mutable std::mutex lock_;
-  std::atomic<bool> waits_ = false;
+  std::atomic<bool> waits_ = false, mirrored_ = false;
   std::vector<Voice> voices_;
   Id last_ = 0;
   u32 chance_ = 0x2545F491u;

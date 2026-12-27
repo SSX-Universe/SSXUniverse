@@ -15,6 +15,7 @@
 #include "argb.h"
 #include "core/arena.h"
 
+#include <functional>
 #include <vector>
 
 namespace ssx::online::ssx3::game {
@@ -74,7 +75,7 @@ enum eBEGamePath { kGAMEPATH_WORLDCIRCUIT = 0, kGAMEPATH_SINGLEEVENT = 1, kGAMEP
 enum eBEGameMode {
     kGAMEMODE_RACE = 0, kGAMEMODE_SLOPESTYLE, kGAMEMODE_BIGAIR, kGAMEMODE_HALFPIPE, kGAMEMODE_FREERIDE, kGAMEMODE_TIMECHALLENGE, kGAMEMODE_PNTSCHALLENGE, kGAMEMODE_NUM,
 };
-enum eBEGameEvent { kGAMEEVENT_RACE = 0, kGAMEEVENT_SLOPESTYLE = 1, kGAMEEVENT_SUPERPIPE = 2, kGAMEEVENT_BIGAIR = 3, kGAMEEVENT_RIVALTIME = 4, kGAMEEVENT_RIVALPOINTS = 5, kGAMEEVENT_TIME_PEAK1 = 6, kGAMEEVENT_POINTS_PEAK1 = 9, kGAMEEVENT_NUM = 14 };
+enum eBEGameEvent { kGAMEEVENT_RACE = 0, kGAMEEVENT_SLOPESTYLE = 1, kGAMEEVENT_SUPERPIPE = 2, kGAMEEVENT_BIGAIR = 3, kGAMEEVENT_RIVALTIME = 4, kGAMEEVENT_RIVALPOINTS = 5, kGAMEEVENT_TIME_PEAK1 = 6, kGAMEEVENT_POINTS_PEAK1 = 9, kGAMEEVENT_FREERIDE = 12, kGAMEEVENT_NUM = 14 };
 enum eBESectionType {
     kSECTIONTYPE_COURSE = 0, kSECTIONTYPE_HUB = 1, kSECTIONTYPE_SPOKE = 2, kSECTIONTYPE_TRANSPORT = 3, kSECTIONTYPE_SKY = 4, kSECTIONTYPE_NUM = 5,
 };
@@ -839,6 +840,8 @@ public:
     tAngerPulses AngerPulses;
     int Difficulty;
     tModifiers Modifiers; // ONLINE: the port's Cheats page, as what an event changes (cheats.h)
+    std::function<void(const t4Vector&)> OnStartOver; // ONLINE: somebody is about to be put back there (cRider::StartsOver)
+    bool Mirrored = false; // ONLINE: the port's mirror_mode, as the event has it (the picture is turned round by the engine)
     float RenderDistance = 1.0f; // ONLINE: the port's port_render_distance(), from SSX Online's own settings
     int Current; // whose turn it is in the step
     // Who was punched in this step and is moved by another machine, which has to be told.

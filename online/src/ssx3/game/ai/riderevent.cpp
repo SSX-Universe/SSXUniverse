@@ -132,6 +132,9 @@ void cRider::flagEventPathEvent(const tPathEventNode* event, bool, bool)
         || location == kLOCATION_BRA2 || race->getGamePath() != kGAMEPATH_WORLDCIRCUIT) {
         isFinish = true;
     }
+    if (race->getGameMode() == kGAMEMODE_FREERIDE) {
+        isFinish = false; // ONLINE: nobody is through with a freeride
+    }
     if (event->Type == PE_FinishLine && isFinish) {
         if (!isPastFinishLine()) {
             doFinishEvent();

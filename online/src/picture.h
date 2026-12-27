@@ -26,7 +26,7 @@ public:
   u32 Height() const { return height_; }
 
   // Puts the picture into the backbuffer's `area`, the rest of which is cleared to black. Outside a render pass.
-  void Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area);
+  void Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area, bool mirrored = false);
 
 private:
   static constexpr u32 kCopies = 4;

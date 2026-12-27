@@ -1,4 +1,6 @@
 #include "ssx/online/style.h"
+
+#include "ssx/online/course_map.h"
 #include "ssx/online/sounds.h"
 
 #include <algorithm>
@@ -8,6 +10,7 @@ namespace ssx::online {
 
 std::unique_ptr<CourseLife> CourseDetails::NewLife(Ground&, const LifeRace&) const { return nullptr; }
 std::unique_ptr<CourseSounds> CourseDetails::LoadSounds(std::string*) const { return nullptr; }
+std::unique_ptr<CourseMap> CourseDetails::LoadMap(std::string*) const { return nullptr; }
 
 namespace {
 

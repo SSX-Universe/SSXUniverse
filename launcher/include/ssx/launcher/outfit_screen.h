@@ -15,6 +15,7 @@ namespace ssx::launcher {
 class OutfitSource {
 public:
   static constexpr int kTop = -1;  // the list all others are in
+  static constexpr int kLeave = -2;  // instead of a row's id: the menu's own entry for being done
   struct Row {
     int id = 0;
     std::string name;
@@ -36,7 +37,7 @@ public:
   // picture and the menu, and says where it can be pressed.
   enum class Own { None, Coming, There };
   struct Spot {
-    enum class Does { Row, Previous, Next, Accept, Back };
+    enum class Does { Row, Previous, Next, Accept, Back, Leave };  // Leave: the menu's own entry for being done, kLeave
     Does does = Does::Row;
     int row = 0;
     Rect at;  // pixels

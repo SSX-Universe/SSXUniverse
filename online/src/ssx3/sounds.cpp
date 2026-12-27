@@ -719,9 +719,10 @@ public:
   }
 
   void Play(i32 sound, audio::Stage& stage) override {
-    (void)stage;  // the library has it
-    game::SoundWorld = world_.get();
-    if (audio_ && sound >= 0 && sound < game::keMenuSoundType_Num) audio_->MenuSound(static_cast<game::eMenuSoundType>(sound));
+    if (!audio_ || sound < 0 || sound >= game::keMenuSoundType_Num) return;
+    Enter(stage);
+    audio_->MenuSound(static_cast<game::eMenuSoundType>(sound));
+    if (world_->Paused) library_.Flush();  // no step comes to do it
   }
 
   std::shared_ptr<const online::SongPlaying> Playing() const override {
@@ -1188,6 +1189,7 @@ public:
     sounds.StepCourse(show, ear, 1.0f / 60.0f, stage);
   }
   void Pause(bool paused, Stage& stage) override { sounds.Pause(paused, stage); }
+  void Play(i32 sound, Stage& stage) override { sounds.Play(sound, stage); }
 };
 
 }  // namespace

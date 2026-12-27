@@ -44,7 +44,7 @@ std::string DateText(i64 unix) {
 
 i64 Hundredths(double seconds) { return static_cast<i64>(std::max(seconds, 0.0) * 100.0 + 1e-6); }
 
-std::string MainText(const LeaderboardRun& r) { return r.type == EventType::Slopestyle ? PointsText(r.points) : RunTimeText(r.time); }
+std::string MainText(const LeaderboardRun& r) { return ByPoints(r.type) ? PointsText(r.points) : RunTimeText(r.time); }
 
 }  // namespace
 
@@ -116,7 +116,7 @@ std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& co
 
 void LeaderboardScreen::SetContent(LobbyContent content) {
   // A map that can't be played has no runs, and never will.
-  for (LobbyGame& g : content.games) std::erase_if(g.maps, [](const LobbyMap& m) { return m.contentId.empty(); });
+  for (LobbyGame& g : content.games) std::erase_if(g.maps, [](const LobbyMap& m) { return m.contentId.empty() || m.onlyFreeride; });
   const std::string course = CourseId(), played = PlayedAs();
   content_ = std::move(content);
   tab_ = map_ = scroll_ = 0;
@@ -252,7 +252,7 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
     for (const LobbyGame& g : content_.games) names.push_back(g.name);
     chosen = tab_, button = MapsChoiceId();
   } else if (open_ == Choice::Event) {
-    for (int i = 0; i < static_cast<int>(EventType::Count); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
+    for (int i = 0; OnLeaderboards(static_cast<EventType>(i)); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
     chosen = static_cast<int>(type_), button = EventChoiceId();
   } else {
     for (const int g : games) names.push_back(content_.games[static_cast<size_t>(g)].name);
@@ -356,13 +356,13 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
   else about = from + kDot + about;
   f.Say(theme_.fontSemiBold, 26, textX, kPageTop + kPad + head * 0.60f, room, theme_.textDim, about);
   f.Say(theme_.fontSemiBold, 26, textX, kPageTop + kPad + head * 0.88f, room, theme_.accent,
-        runs.empty() ? std::string("Not finished yet") : std::format("Your best: {} by {}", runs.front()->type == EventType::Slopestyle ? MainText(*runs.front()) + " points" : MainText(*runs.front()), runs.front()->character));
+        runs.empty() ? std::string("Not finished yet") : std::format("Your best: {} by {}", ByPoints(runs.front()->type) ? MainText(*runs.front()) + " points" : MainText(*runs.front()), runs.front()->character));
 
   // --- Its runs ---
   const float columnsY = kPageTop + kPad + head + 34;
   const float top = columnsY + 22;
   const float rowH = std::min(54.0f, (f.pageBottom - 12 - top) / static_cast<float>(kPlaces));
-  const bool points = type_ == EventType::Slopestyle, dates = width > 760.0f;
+  const bool points = ByPoints(type_), dates = width > 760.0f;
   const float px = std::min(28.0f, rowH * 0.62f);
   const float rankX = x + kPad + 40, nameX = x + kPad + 76 + rowH, dateX = x + width - kPad - 12;
   const float secondX = dates ? dateX - 170 : dateX, mainX = secondX - (width > 760.0f ? 190.0f : 130.0f);

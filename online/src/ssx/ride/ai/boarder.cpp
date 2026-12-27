@@ -1506,6 +1506,9 @@ int cBoarder::hasReacted()
 // He crosses the line: stops his time, and shows the finish to his player.
 void cBoarder::doFinishEvent()
 {
+    if (gGameData.Roster.Mode == kGameModePracticeFreeride) {
+        return; // ONLINE: they are put back at the start instead
+    }
     if (FinishTime < 0) {
         gpBXAudio->CheerFinish(this);
         cGame* current = gApplication.getGame();

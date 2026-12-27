@@ -73,7 +73,7 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
     ui.SetDefaultFocus(OneId());
     if (focusFirst_) ui.SetFocus(OneId());
   } else {
-    if (find(focusedRow_) == rows.end()) focusedRow_ = rows.empty() ? OutfitSource::kTop : rows.front().id;
+    if (find(focusedRow_) == rows.end() && focusedRow_ != OutfitSource::kLeave) focusedRow_ = rows.empty() ? OutfitSource::kTop : rows.front().id;
     ui.SetDefaultFocus(RowId(focusedRow_));
     if (focusFirst_ || focusNext_ != ui::kNoWidget) ui.SetFocus(RowId(focusedRow_));
   }
@@ -81,7 +81,7 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
   focusNext_ = ui::kNoWidget;
 
   int step = 0;
-  bool accept = false, leave = false;
+  bool accept = false, leave = false, done = false;
   if (oneByOne) {  // wherever the pointer is, this is what the keys are for
     const ui::Interaction ia = ui.Interact(OneId(), Rect(screen.x * 0.3f, 0, screen.x * 0.4f, screen.y * 0.2f), ui::InteractFlags::CaptureHorizontal);
     step += (ia.navRight ? 1 : 0) - (ia.navLeft ? 1 : 0);
@@ -100,13 +100,24 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
       if (ia.clicked) pressed = spot.row;
       continue;
     }
+    if (spot.does == Does::Leave) {
+      const ui::Interaction ia = ui.Interact(RowId(OutfitSource::kLeave), spot.at, ui::InteractFlags::None);
+      if (ia.focused) focusedRow_ = OutfitSource::kLeave;
+      if (ia.clicked) done = true;
+      continue;
+    }
     if (!ui.Interact(ui::HashId("outfit_spot", static_cast<int>(spot.does)), spot.at, ui::InteractFlags::NoFocus).clicked) continue;
     if (spot.does == Does::Previous) --step;
     if (spot.does == Does::Next) ++step;
     if (spot.does == Does::Back) leave = true;
     if (spot.does == Does::Accept) accept = true;
   }
-  if (!oneByOne && accept) pressed = focusedRow_;
+  if (!oneByOne && accept && focusedRow_ == OutfitSource::kLeave) done = true;
+  else if (!oneByOne && accept) pressed = focusedRow_;
+  if (done) {
+    ui.AddCue(ui::Cue::Accept);
+    return false;
+  }
   if (!oneByOne) {
     if (const ui::InputFrame& in = ui.Input(); more && in.wheel != 0.0f && listed.Contains(in.mousePos)) step = in.wheel > 0.0f ? -1 : 1;
     if (const auto at = find(focusedRow_); step != 0 && at != rows.end() && !(step < 0 ? at == rows.begin() : at + 1 == rows.end())) {

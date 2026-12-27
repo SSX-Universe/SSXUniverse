@@ -438,8 +438,8 @@ void cRider::initAlways()
             cleanupAfterPutAt(false);
             break;
         default:
-            putAtStartpoint(1, kPATH_START_Session);
-            cleanupAfterPutAt(false);
+            setMotionState(MS_Static); // ONLINE: a freeride from a course begins at its gate, not where a session does
+            setControlState(CS_Gate);
             break;
         }
     } else {

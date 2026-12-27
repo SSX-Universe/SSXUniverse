@@ -34,6 +34,7 @@ struct StageRules {
   float abilities = 0.0f;  // how much of what they can learn the players have, 0 to 1
   int difficulty = 1;      // how well computer riders do: 0 to 2
   u32 seed = 1;
+  bool mirrored = false;  // EventRules::mirrored
   bool plain = false;  // players have a computer rider's abilities, as in the game's demo races
 };
 
@@ -100,6 +101,7 @@ public:
   void Step(std::span<const RideInput> inputs);
   void Meet(CourseLife* life);
   void Take(const LifeGift& gift);
+  void SetOff(size_t rider, Vec3 place, Vec3 direction);  // Riders::SetOff
   // For one whom another machine moves: where they are, and what else it says of them.
   void Place(size_t rider, const RiderState* state, const RiderWord* word);
   RiderWord Word(size_t rider) const;  // what to say of one who is moved here, after a step

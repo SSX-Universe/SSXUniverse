@@ -12,8 +12,10 @@ add_library(ssx_online_ssx STATIC
   course_life.cpp
   course_scripts.cpp
   course_sounds.cpp
+  dressing.cpp
   effect_pictures.cpp
   guest_riders.cpp
+  menu_scene.cpp
   rider_model.cpp
   riders.cpp
   standing.cpp

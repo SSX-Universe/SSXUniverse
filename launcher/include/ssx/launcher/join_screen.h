@@ -22,9 +22,14 @@ struct PartyPlayer {
   bool riding = false;      // in a race that is on
 };
 
+// The kinds of event every SSX game has, as the menus list them.
+enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride, Count };  // those without a leaderboard last
+constexpr bool ByPoints(EventType type) { return type == EventType::Slopestyle || type == EventType::MirrorSlopestyle; }
+constexpr bool OnLeaderboards(EventType type) { return type != EventType::Freeride; }
+// Of the two that a map can be for, race or slopestyle, the one that this is held like.
+constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType::Slopestyle : EventType::Race; }
+
 // The online party this player is in, as the app tells the launcher every frame: the launcher knows nothing of networks.
-// The kinds of event every SSX game has, as online::EventKind.
-enum class EventType { Race, Slopestyle, Count };
 
 struct PartyView {
   enum class State { None, Connecting, Open };

@@ -415,6 +415,10 @@ struct RaceStage::Set {
     bool putBack = false;     // is being
     int again = 0;            // times in a row at the same place
     float putBackLeft = 0.0f;  // cm to the finish
+    ride::cAIPath* from = nullptr;  // the path they set off on
+    int laps = 0;                   // and how many rounds were before them
+    bool setsOff = false;           // is being put back there, or somewhere else:
+    Vec3 goesTo, goesAlong;         // where, and which way
   };
 
   ride::cRace race;
@@ -447,6 +451,7 @@ struct RaceStage::Set {
       race.CourseConf = all.Configs[own->venue];
     }
     race.FXRandom.seed(rules.seed);
+    race.Mirrored = rules.mirrored;
     const int laps = made ? route.laps.rounds : own->venue == ride::kVenueTokyoMegaplex ? 3 : 0;
     marks = MarksOf(*race.Paths, std::max(laps, 1));
     race.Banks = &banks;
@@ -459,7 +464,7 @@ struct RaceStage::Set {
     roster.Count = static_cast<int>(count);
     roster.Laps = laps;
     roster.Course = static_cast<ride::tVenue>(own ? own->venue : ride::kVenueGaribaldi);
-    roster.Mode = rules.kind == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : ride::kGameModePracticeRace;
+    roster.Mode = rules.kind == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : rules.kind == EventKind::Freeride ? ride::kGameModePracticeFreeride : ride::kGameModePracticeRace;
     roster.RandomSeed = roster.AIRandomSeed = static_cast<int>(rules.seed);
     roster.HeatAndCourse = ride::kHeat_None;
     roster.Difficulty = std::clamp(rules.difficulty, 0, 2);
@@ -539,6 +544,7 @@ struct RaceStage::Set {
       path = race.Paths->getNearAIPaths(at, near, 1, 0) > 0 ? near[0] : race.Paths->AIPaths;
     }
     r.setPaths(race.Paths->getMainPath(), path);
+    me.from = path;
     r.putAtGate(1);
     if (!atGate) {
       r.putAt(at, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), 0, std::atan2(me.setup.direction.y, me.setup.direction.x), 0.0f);
@@ -550,6 +556,7 @@ struct RaceStage::Set {
       r.KneeOffset = r.getStartGateKneeOffset();
     }
     r.waitAtGate(1);
+    me.laps = r.LapsLeft;
     r.updateAnimation();
     r.updateSkeleton();
     r.updateCollideInfo();
@@ -630,6 +637,38 @@ struct RaceStage::Set {
     from.ElsewherePunches = punches;
   }
 
+  // Fades out as whoever is lost does (cBoarder::resetToPath), wherever they are.
+  void SetOff(Riding& me, Vec3 place, Vec3 direction) {
+    if (!Mine(me) || !me.from) return;
+    me.setsOff = true, me.goesTo = place, me.goesAlong = direction;
+    if (me.rider->ControlState == ride::CS_ResetWait) return;
+    me.rider->setMotionState(ride::MS_Static);
+    me.rider->setControlState(ride::CS_ResetWait);
+  }
+
+  // Once the game has put them on their path again, that is where they are to set off instead: at the start, from where the whole
+  // course is before them, or somewhere else on it, on the path nearest to there.
+  void BackAtStart(Riding& me) {
+    if (!me.setsOff || me.rider->ControlState == ride::CS_ResetWait) return;
+    me.setsOff = false;
+    ride::cBoarder& r = *me.rider;
+    const t4Vector at = Place4(me.goesTo);
+    ride::cAIPath* path = me.from;
+    if (Length(me.goesTo - me.setup.start) > 0.01f) {
+      ride::cAIPath* near[1] = {};
+      if (race.Paths->getNearAIPaths(at, near, 1, 0) > 0) path = near[0];
+    }
+    r.setPaths(race.Paths->getMainPath(), path);
+    r.DistanceLeft = r.MinDistanceLeft = r.TrackPath->BaseDistanceLeft;
+    r.LapsLeft = me.laps;
+    const float heading = std::atan2(me.goesAlong.y, me.goesAlong.x);
+    constexpr float kSpeed = 833.33331f;  // cm/s, as cBoarder::putAtPath has it
+    const t4Vector way(std::cos(heading) * kSpeed, std::sin(heading) * kSpeed, 0.0f, 0.0f);
+    r.putAt(at, way, 0, heading, ride::kResetHeight);
+    r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
+    if (r.ViewIndex >= 0) race.Camera->stopScript(1), race.Camera->restartActiveView();  // the finish has a camera of its own
+  }
+
   // Another game's course may have a gap that its own riders are always fast enough for. Who is put back before the same
   // one over and over is put past it: a bit further ahead every time, as this game does for those who lag behind.
   void HelpPast(Riding& me) {
@@ -690,6 +729,10 @@ void RaceStage::SetButtons(const std::string& buttons) {
 }
 
 void RaceStage::Meet(CourseLife* life) { set_->course.Meet(life); }
+void RaceStage::SetOff(size_t rider, Vec3 place, Vec3 direction) {
+  set_->race.enter();
+  if (rider < set_->riders.size()) set_->SetOff(*set_->riders[rider], place, direction);
+}
 void RaceStage::Take(const LifeGift& gift) { set_->gifts.push_back(gift); }
 
 // A step of the game's race: cGame::updateBuckets.
@@ -724,6 +767,7 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
     if (s.begun && in.phase == RidePhase::Finished && me.rider->FinishTime < 0) me.rider->doFinishEvent();
     me.rider->update();
     if (me.player) me.player->Vibration.update(), me.player->Motors.update();  // cPlayer::update and the pad's
+    s.BackAtStart(me);
     s.HelpPast(me);
     // Nothing should make a place out of nothing, but a race shouldn't end by it either.
     if (Finite(ToVec3(me.rider->Position)) && Finite(ToVec3(me.rider->Velocity)) && Finite(ToVec3(me.rider->Forward))) {

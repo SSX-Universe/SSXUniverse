@@ -15,6 +15,7 @@ const char* EventKindName(EventKind kind) {
   switch (kind) {
     case EventKind::Race: return "Race";
     case EventKind::Slopestyle: return "Slopestyle";
+    case EventKind::Freeride: return "Freeride";
     case EventKind::Count: break;
   }
   return "";

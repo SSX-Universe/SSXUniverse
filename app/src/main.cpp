@@ -1,5 +1,6 @@
 // SSX Universe entry point. Boots the platform layer, a render device, and the in-engine launcher.
 #include "button_prompts.h"
+#include "event_types.h"
 #include "input_mapper.h"
 #include "launcher_sound.h"
 #include "online_view.h"
@@ -113,7 +114,7 @@ struct Options {
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
   online::EventChoices onlineChoices;  // of the options of the game it is played as (testing)
-  online::EventKind onlineEvent = online::EventKind::Race;
+  launcher::EventType onlineEvent = launcher::EventType::Race;
   int onlineOpponents = 0;     // against this many computer riders (testing)
   std::string onlineRider;     // and as whom, by their content id (testing)
   std::string onlineGame;  // which game is played; none: the rider's
@@ -180,7 +181,7 @@ void PrintUsage() {
       "  --online-outfit=TEXT    in this outfit, as the settings file has it, instead of the one chosen\n"
       "  --online-opponents=N    with this many computer riders\n"
       "  --online-options=LIST   with these of its game's event options (abilities=11;difficulty=2)\n"
-      "  --online-event=KIND     race (the usual) or slopestyle\n"
+      "  --online-event=KIND     race (the usual), slopestyle, mirror-race, mirror-slopestyle or freeride\n"
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
       "  --online-start=X,Y,Z,YAW      set off from there (metres and degrees)\n"
       "  --online-camera=X,Y,Z,YAW,PITCH  look at it from there (metres and degrees; for screenshots)\n"
@@ -281,8 +282,12 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (StartsWith(arg, "--online-check-ride=", v)) {
       opt.onlineCheck = v;
     } else if (StartsWith(arg, "--online-event=", v)) {
-      if (v == "slopestyle") opt.onlineEvent = online::EventKind::Slopestyle;
-      else if (v != "race") log::Warn("--online-event is race or slopestyle, not {}", v);
+      using launcher::EventType;
+      const std::pair<std::string_view, EventType> kEvents[] = {{"race", EventType::Race}, {"slopestyle", EventType::Slopestyle}, {"mirror-race", EventType::MirrorRace},
+                                                                {"mirror-slopestyle", EventType::MirrorSlopestyle}, {"freeride", EventType::Freeride}};
+      const auto event = std::find_if(std::begin(kEvents), std::end(kEvents), [&](const auto& e) { return e.first == v; });
+      if (event != std::end(kEvents)) opt.onlineEvent = event->second;
+      else log::Warn("--online-event is race, slopestyle, mirror-race, mirror-slopestyle or freeride, not {}", v);
     } else if (StartsWith(arg, "--online-options=", v)) {
       opt.onlineChoices = online::ReadChoices(v);
     } else if (StartsWith(arg, "--online-opponents=", v)) {
@@ -779,7 +784,7 @@ int Run(Options opt) {
     std::vector<launcher::LeaderboardRun> runs;
     for (const online::BestRun& run : records.All()) {
       const auto name = characterNames.find(run.characterId);
-      runs.push_back({run.courseId, run.gameId, static_cast<launcher::EventType>(run.kind), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
+      runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
     }
     app.SetLeaderboards(std::move(runs));
   };
@@ -794,6 +799,7 @@ int Run(Options opt) {
                                                                                : std::string(),
                             games::ssx3::ScoredByPoints(course.type) ? launcher::EventType::Slopestyle : launcher::EventType::Race});
     }
+    ssx3.maps.push_back({"Big Mountain", "Every peak  \xC2\xB7  Freeride", {}, online::ssx3::OnlineMountainCourseId(), launcher::EventType::Race, true});
     for (const games::ssx3::EventCharacter& character : games::ssx3::EventCharacters()) {
       ssx3.characters.push_back(
           {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string(),
@@ -1235,7 +1241,7 @@ int Run(Options opt) {
     const std::string name = settings.online.username.empty() ? "Player" : settings.online.username;
     if (opt.onlineHost > 0) partyLink.Host(name);
     else partyLink.Join(opt.onlineJoin, name);
-  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, {opt.onlineEvent, opt.onlineChoices})) return 1;
+  } else if (!opt.onlineCourse.empty() && !startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, app::RulesOf(opt.onlineEvent, opt.onlineChoices))) return 1;
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
@@ -1299,7 +1305,9 @@ int Run(Options opt) {
       onlineView->SetPaused(open);
       log::Info("SSX Online: menu {}", open ? "opened" : "closed");
       const bool shared = partyLink.Get() != nullptr;  // a party's race waits for nobody
-      if (open) app.OpenGameMenu("SSX Online", {}, !shared, shared ? "The race goes on" : "Paused");
+      launcher::GameMenuExtras extras;
+      for (const online::CourseMap::Page& page : onlineView->MapPages()) extras.rows.emplace_back(page.key, page.label);
+      if (open) app.OpenGameMenu("SSX Online", {}, !shared, shared ? "The race goes on" : "Paused", std::move(extras));
       return;
     }
     game->SetPaused(open);
@@ -1676,7 +1684,7 @@ int Run(Options opt) {
         if (!onlineView || !onlineView->NextRound()) {
           close();
           const online::PartyMember* me = party->Find(party->Me());
-          if (!startOnline(party->Event().courseId, me->characterId, party->Event().playId, 0, {party->Event().kind, online::ReadChoices(party->Event().choices)}, party)) {
+          if (!startOnline(party->Event().courseId, me->characterId, party->Event().playId, 0, {party->Event().kind, online::ReadChoices(party->Event().choices), party->Event().mirrored}, party)) {
             party->LeaveRace();
             app.OnEventFailed("Its game isn't installed, or is being installed right now.");
           }
@@ -1814,8 +1822,10 @@ int Run(Options opt) {
       if (showing) ++frame, onlineTimes.EndFrame();
       else onlineTimes.Pause();
       applySettings();
-      if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
-      else if (menuAction == launcher::GameMenuAction::Restart) {
+      if (menuAction == launcher::GameMenuAction::Resume) {
+        setMenu(false);
+        for (const auto& [page, pressed] : app.TakeCheatChanges()) onlineView->OpenMap(page);
+      } else if (menuAction == launcher::GameMenuAction::Restart) {
         setMenu(false);
         onlineView->Restart();
       } else if (menuAction == launcher::GameMenuAction::Quit || lobbyChosen || quitChosen) {
@@ -2009,7 +2019,7 @@ int Run(Options opt) {
       }
       case launcher::AppAction::StartEvent:
         log::Info("SSX Online: {}", result.courseId);
-        if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, {static_cast<online::EventKind>(result.eventType), result.choices})) frame = 0;
+        if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices))) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId); break;
@@ -2042,12 +2052,13 @@ int Run(Options opt) {
         constexpr int kPicks = 120;  // frames
         const bool picks = opt.keys.empty() || frame < kPicks;
         if (picks) lobby.PickCharacter(opt.onlineRider);
-        if (picks && party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.PickMap(opt.onlineCourse), lobby.SetEventType(static_cast<launcher::EventType>(opt.onlineEvent));
+        if (picks && party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.SetEventType(opt.onlineEvent), lobby.PickMap(opt.onlineCourse);
         lobby.SetReady(lobby.CanPlay());
       }
-      const int opponents = partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
+      const online::EventRules rules = app::RulesOf(lobby.Settings().type, {});
+      const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
       party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
-                       static_cast<online::EventKind>(lobby.Settings().type), static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers)))});
+                       rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored});
       // The host's computer riders: characters of the game that is played, in an order of chance for each course.
       const std::string chosen = lobby.CurrentGame()->id + " " + lobby.MapContentId();
       if (static std::string shuffledFor; party->IsHost() && shuffledFor != chosen) {

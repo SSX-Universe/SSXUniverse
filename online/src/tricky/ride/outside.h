@@ -250,6 +250,7 @@ struct cRace {
         t4Vector Direction;
     };
     std::vector<tBlow> Blows;
+    bool Mirrored = false; // the port's mirror_mode, as the event has it
     cRandom Random, AIRandom; // of its own, as the course's things have theirs
     // What riders throw up. It has random numbers of its own: nothing of it may change how anybody rides.
     cGraphicsMan Graphics;

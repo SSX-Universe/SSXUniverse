@@ -946,7 +946,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     cl.EndRendering();
   }
   // Over everything, the riders too. A game that draws the course says how.
-  picture_->Show(cl, shot_ ? coursePicture_->Shot().glow : glow_, shot_ ? coursePicture_->Shot().tint : tint_, area);
+  picture_->Show(cl, shot_ ? coursePicture_->Shot().glow : glow_, shot_ ? coursePicture_->Shot().tint : tint_, area, mirrored_);
 }
 
 }  // namespace ssx::online

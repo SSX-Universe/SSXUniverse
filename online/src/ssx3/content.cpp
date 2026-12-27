@@ -58,7 +58,8 @@ constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
 constexpr float kTicksPerSecond = 60.0f;
 constexpr float kMostGlitter = 4.0f;   // glints in the snow: the most a course asks for, which ours are a part of
 constexpr float kHalfScreen = 224.0f;  // half the height of its picture, which its flat sizes are measured on
-constexpr std::string_view kCoursePrefix = "ssx3/course/", kRiderPrefix = "ssx3/rider/";
+constexpr std::string_view kCoursePrefix = "ssx3/course/", kRiderPrefix = "ssx3/rider/", kMountain = "MOUNTAIN";
+constexpr int kWholeMountain = 4;  // after the three peaks, in LoadPeak
 constexpr std::string_view kUsualRider = "zoe";
 
 // A matrix as the game keeps it: a point is a row vector, so the last row moves it. The offset comes out in metres.
@@ -1263,7 +1264,8 @@ size_t ReadLines(const Bytes& d, size_t at, std::vector<online::RouteLine>& out)
   return at;
 }
 
-bool ReadRoute(const std::vector<u8>& data, Course& course) {
+// The start of each practice session goes to `sessions`, by its number less one, for who wants them.
+bool ReadRoute(const std::vector<u8>& data, Course& course, std::vector<SceneThings::Session>* sessions = nullptr) {
   const Bytes d(data);
   online::CourseRoute route;
   size_t at = ReadLines(d, 4, route.lines);
@@ -1273,7 +1275,7 @@ bool ReadRoute(const std::vector<u8>& data, Course& course) {
   else log::Warn("SSX 3: {} has a broken way down", course.id);
   at += 4 + size_t{d.U32(at)} * 8;  // checkpoints
   constexpr size_t kStartBytes = 40;
-  constexpr u32 kEventStart = 0;
+  constexpr u32 kEventStart = 0, kSessionStart = 1;
   const u32 count = d.U32(at);
   at += 4;
   bool found = false;
@@ -1281,9 +1283,13 @@ bool ReadRoute(const std::vector<u8>& data, Course& course) {
   for (u32 i = 0; i < count && d.Has(at, kStartBytes); ++i, at += kStartBytes) {
     // One of the event's own, for the first rider if it is listed; the rest are where practice sessions begin.
     const bool event = d.U32(at + 4) == kEventStart, first = d.U32(at) == 0;
-    if (!event) continue;
     const Vec3 direction = online::Normalised(d.V3(at + 20));
     if (!(online::Length(direction) > 0.0f) || !std::isfinite(online::Length(d.V3(at + 8)))) continue;
+    if (constexpr u32 kMostSessions = 8; sessions && d.U32(at + 4) == kSessionStart && d.U32(at) >= 1 && d.U32(at) <= kMostSessions) {
+      if (sessions->size() < d.U32(at)) sessions->resize(d.U32(at));
+      (*sessions)[d.U32(at) - 1] = {true, d.V3(at + 8) * kMetres, direction};
+    }
+    if (!event) continue;
     if (constexpr u32 kMostRiders = 64; d.U32(at) < kMostRiders) starts.try_emplace(d.U32(at), d.V3(at + 8) * kMetres, direction);
     if (found && !first) continue;
     course.start = d.V3(at + 8) * kMetres;
@@ -1396,6 +1402,70 @@ online::CourseRoute ChainRoute(const std::vector<online::CourseRoute>& legs, Vec
   return out;
 }
 
+// Where somebody can get to from the tops of some sections, for a freeride, the first of them first: the world's sections are named after the two that they
+// lie between ("ARA1_B" leads from ARA1 to the station B), so their names are the map. Path file 0 is the one for riding freely.
+std::vector<PeakLeg> FreeLegs(const std::vector<std::string>& sections, const std::vector<std::string>& tops) {
+  std::vector<PeakLeg> legs;
+  const auto add = [&](std::string_view name) {
+    const bool there = std::find(sections.begin(), sections.end(), name) != sections.end();
+    if (there && std::none_of(legs.begin(), legs.end(), [&](const PeakLeg& l) { return l.section == name; })) legs.push_back({*std::find(sections.begin(), sections.end(), name), 0});
+  };
+  for (const std::string& top : tops) add(top);
+  for (size_t i = 0; i < legs.size(); ++i) {
+    const std::string_view from = legs[i].section;
+    if (const size_t between = from.find('_'); between != from.npos) {
+      add(from.substr(between + 1));
+      continue;
+    }
+    for (const std::string& s : sections) {
+      if (s.size() > from.size() && s.starts_with(from) && s[from.size()] == '_') add(s);
+    }
+  }
+  return legs;
+}
+
+// All the ways down from there. How far it is to the end goes by the longest of the ways that a piece goes on to, so that it
+// only ever gets less, whichever is taken; it is over at the bottom of a section that leads nowhere.
+online::CourseRoute FreeRoute(const std::vector<PeakLeg>& legs, const std::vector<online::CourseRoute>& routes) {
+  constexpr float kNearest = 40.0f, kUnknown = 1000.0f;  // m between two pieces; and what is left past one that nothing follows
+  const auto leads = [&](size_t from, size_t to) {  // directly, or through the stretch between the two
+    const std::string_view a = legs[from].section, b = legs[to].section;
+    if (from == to || (b.starts_with(a) && b.size() > a.size() && b[a.size()] == '_')) return true;
+    if (a.size() > b.size() && a.ends_with(b) && a[a.size() - b.size() - 1] == '_') return true;
+    return std::any_of(legs.begin(), legs.end(), [&](const PeakLeg& l) { return l.section == std::string(a) + "_" + std::string(b); });
+  };
+  std::vector<bool> ends(legs.size());
+  for (size_t i = 0; i < legs.size(); ++i) {
+    ends[i] = true;
+    for (size_t k = 0; k < legs.size(); ++k) ends[i] = ends[i] && (k == i || !leads(i, k));
+  }
+  online::CourseRoute out;
+  std::vector<size_t> leg;
+  for (size_t i = 0; i < routes.size(); ++i) {
+    out.lines.insert(out.lines.end(), routes[i].lines.begin(), routes[i].lines.end());
+    for (const online::RouteLine& w : routes[i].ways) out.ways.push_back(w), leg.push_back(i);
+  }
+  enum : u8 { kNew, kOn, kDone };
+  std::vector<u8> seen(out.ways.size(), kNew);
+  const auto measure = [&](const auto& self, size_t i) -> float {
+    online::RouteLine& way = out.ways[i];
+    if (seen[i] == kDone || ends[leg[i]]) return way.left;
+    if (seen[i] == kOn) return 0.0f;
+    seen[i] = kOn;
+    float most = 0.0f;
+    for (size_t k = 0; k < out.ways.size(); ++k) {
+      if (k == i || !leads(leg[i], leg[k])) continue;
+      const float gap = online::Length(out.ways[k].points.front() - way.points.back());
+      if (gap < kNearest) most = std::max(most, self(self, k) + gap);
+    }
+    way.left = online::LengthOf(way) + (most > 0.0f ? most : kUnknown);
+    seen[i] = kDone;
+    return way.left;
+  };
+  for (size_t i = 0; i < out.ways.size(); ++i) measure(measure, i);
+  return out;
+}
+
 // One grid of painted areas from those of several sections: where one of them painted, what it painted.
 template <class T>
 void MergeAreas(const std::vector<online::CourseAreas<T>>& parts, online::CourseAreas<T>& out) {
@@ -1467,6 +1537,7 @@ public:
     for (int peak = 1; peak <= 3; ++peak) {
       if (code == std::format("PEAK{}", peak)) return LoadPeak(id, peak, std::nullopt, out, error);
     }
+    if (code == kMountain) return LoadPeak(id, kWholeMountain, online::EventKind::Freeride, out, error);
     const std::vector<games::ssx3::EventCourse>& courses = games::ssx3::EventCourses();
     const auto known = std::find_if(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return !code.empty() && code == c.code; });
     if (known == courses.end()) {
@@ -1687,6 +1758,10 @@ public:
     for (int peak = 1; peak <= 3; ++peak) {
       if (code == std::format("PEAK{}", peak)) return LoadPeak(id, peak, kind, out, error);
     }
+    if (code == kMountain) return LoadPeak(id, kWholeMountain, online::EventKind::Freeride, out, error);
+    if (kind == online::EventKind::Freeride && std::any_of(games::ssx3::EventCourses().begin(), games::ssx3::EventCourses().end(), [&](const auto& c) { return code == c.code; })) {
+      return LoadPeak(id, 0, kind, out, error);
+    }
     return LoadCourse(id, out, error);
   }
 
@@ -1698,25 +1773,38 @@ private:
     for (int peak = 1; peak <= 3; ++peak) {
       if (code == std::format("PEAK{}", peak)) return std::string(PeakLegs(peak, false).front().section.substr(0, 1)) + "SKY";
     }
+    if (code == kMountain) return "ESKY";
     const std::vector<games::ssx3::EventCourse>& courses = games::ssx3::EventCourses();
     const bool known = !code.empty() && std::any_of(courses.begin(), courses.end(), [&](const games::ssx3::EventCourse& c) { return code == c.code; });
     return (known ? std::string(code.substr(0, 1)) : std::string("A")) + "SKY";
   }
 
+  // For a freeride, the mountain from the top of the peak, or of the course (`peak` 0), down: every section that can be got to.
+  // The whole mountain is that from the top of every peak, with each location's session points for its map.
   // A whole peak: the sections its race or its showoff goes through (without `kind`, both), with their ways down.
   bool LoadPeak(std::string_view id, int peak, std::optional<online::EventKind> kind, Course& out, std::string* error) const {
     WorldFile world;
     if (!world.Open(platform::JoinPath(filesDir_, "DATA/WORLDS/BAM.BIG"), error)) return false;
     out = {};
     out.id = id;
-    out.name = peak == 3 ? "All Peaks" : std::format("Peak {}", peak);
-    const bool racing = kind != online::EventKind::Slopestyle, showing = kind != online::EventKind::Race;
-    const std::vector<PeakLeg> race = racing ? PeakLegs(peak, false) : std::vector<PeakLeg>{}, points = showing ? PeakLegs(peak, true) : std::vector<PeakLeg>{};
+    const bool whole = peak == kWholeMountain;
+    out.name = whole ? "Big Mountain" : peak == 3 ? "All Peaks" : std::format("Peak {}", peak);
+    const bool freely = kind == online::EventKind::Freeride;
+    const std::string top = whole ? "EBC3" : peak ? std::format("{}BC{}", "ADE"[peak - 1], peak) : std::string(id.substr(kCoursePrefix.size()));
+    for (const games::ssx3::EventCourse& c : games::ssx3::EventCourses()) {
+      if (!peak && top == c.code) out.name = c.name;
+    }
+    const bool racing = kind != online::EventKind::Slopestyle, showing = kind != online::EventKind::Race && !freely;
+    const std::vector<PeakLeg> race = freely ? FreeLegs(world.SectionNames(), whole ? std::vector<std::string>{top, "DBC2", "ABC1"} : std::vector{top}) : racing ? PeakLegs(peak, false) : std::vector<PeakLeg>{}, points = showing ? PeakLegs(peak, true) : std::vector<PeakLeg>{};
     std::vector<std::string_view> sections;
     for (const auto* legs : {&race, &points}) {
       for (const PeakLeg& leg : *legs) {
         if (std::find(sections.begin(), sections.end(), leg.section) == sections.end()) sections.push_back(leg.section);
       }
+    }
+    if (sections.empty()) {
+      if (error) *error = std::format("the world has no section {}", top);
+      return false;
     }
     std::vector<WorldResource> resources, sky;
     // Held, it can be unpacked by several threads; what they find goes together in the sections' order.
@@ -1737,7 +1825,7 @@ private:
     if (!world.ReadSection(std::string(sections.front().substr(0, 1)) + "SKY", sky, error)) return false;  // the start's
     EffectTextures effects(filesDir_);
     const LightSets lights(filesDir_);
-    Build(resources, false, effects, LocationOf(std::format("{}BC{}", "ADE"[peak - 1], peak)), out, world.Held());  // the peak's top
+    Build(resources, false, effects, LocationOf(top), out, world.Held());
     Build(sky, true, effects, -1, out);
     // The game streams a peak's sections in and out as riders go down it (cSectionMan), so that the rest of the mountain
     // isn't there to be seen. Here all of it is, and only what is near is drawn.
@@ -1774,27 +1862,43 @@ private:
     });
 
     // Where riders set off is the first section's; then the ways down.
+    std::vector<SceneThings::MountainPart> parts;
     const auto routeOf = [&](const std::vector<PeakLeg>& legs) {
       std::vector<online::CourseRoute> found;
       for (const PeakLeg& leg : legs) {
         Course part;
+        std::vector<SceneThings::Session> sessions;
         for (const WorldResource& r : resources) {
           if (r.type == WorldResourceType::Paths && SectionName(world, r.id) == leg.section && (r.id >> 8) == leg.pathFile && !r.data.empty()) {
-            const bool started = ReadRoute(r.data, part);
+            const bool started = ReadRoute(r.data, part, &sessions);
             if (&leg == &legs.front() && started) out.start = part.start, out.startDirection = part.startDirection, out.starts = part.starts;
           }
         }
         for (const Fence& fence : PeakFences()) {
-          if (fence.section != leg.section) continue;
+          if (freely || fence.section != leg.section) continue;
           for (auto* lines : {&part.route.lines, &part.route.ways}) {
             for (online::RouteLine& line : *lines) online::LeadRound(line, fence.from, fence.to, fence.around);
           }
         }
+        // What leads from one location to the next is the upper one's, as the game goes over to the next at its end.
+        const std::string_view of = leg.section.substr(0, leg.section.find('_'));
+        if (const int location = whole ? LocationOf(of) : -1; location >= 0) {
+          auto p = std::find_if(parts.begin(), parts.end(), [&](const auto& m) { return m.location == location; });
+          if (p == parts.end()) p = parts.insert(parts.end(), {.location = location});
+          if (of == leg.section) p->sessions = std::move(sessions);
+          for (const online::RouteLine& way : part.route.ways) p->ways.push_back(way.points);
+        }
         found.push_back(std::move(part.route));
       }
-      return ChainRoute(found, out.start);
+      return freely ? FreeRoute(legs, found) : ChainRoute(found, out.start);
     };
     if (!race.empty()) out.route = routeOf(race);
+    if (whole) {
+      size_t count = 0;
+      for (const auto& p : parts) count += p.sessions.size();
+      log::Debug("SSX 3: {} locations on the mountain, with {} session points", parts.size(), count);
+      if (out.details) std::const_pointer_cast<SceneThings>(std::static_pointer_cast<const SceneThings>(out.details))->SetMountain(std::move(parts));  // which Build has just made
+    }
     if (!points.empty()) out.pointsRoute = routeOf(points);
     if (race.empty()) out.route = out.pointsRoute;
     log::Debug("SSX 3: peak {}: {} sections, a race in {} pieces{}", peak, sections.size(), out.route.ways.size(),
@@ -1916,6 +2020,7 @@ private:
 
 std::string OnlineCourseId(std::string_view code) { return std::string(kCoursePrefix) + std::string(code); }
 std::string OnlinePeakCourseId(int peak) { return std::string(kCoursePrefix) + std::format("PEAK{}", std::clamp(peak, 1, 3)); }
+std::string OnlineMountainCourseId() { return std::string(kCoursePrefix) + std::string(kMountain); }
 std::string OnlineRiderId(std::string_view key) { return std::string(kRiderPrefix) + std::string(key); }
 
 std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir) {

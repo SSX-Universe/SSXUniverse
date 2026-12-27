@@ -71,6 +71,8 @@ public:
   void SetInside(float inside) { inside_ = inside; }
   // How many times as far as usual a course that isn't drawn all at once can be seen (CourseLook::drawDistance).
   void SetRenderDistance(float times) { farSight_ = times; }
+  // The whole picture left for right.
+  void SetMirrored(bool mirrored) { mirrored_ = mirrored; }
   // How it snows where the eye is now.
   const CourseSnowfall& Snowfall() const { return snowfall_; }
 
@@ -129,6 +131,7 @@ private:
   void DrawList(rhi::CommandList& cl, const std::vector<Draws>& draws, const Mesh& mesh, const rhi::PipelineHandle (&pipelines)[4]);
   void MakeCloths();
   void MakeCables(const CameraView& view);
+  bool mirrored_ = false;
   void MakeFigures(const CameraView& view, float aspect, float dt);
   void MakePlainFigure(const CourseFigure& figure);
   void UploadChanging(rhi::CommandList& cl, Changing& shapes, const char* name);

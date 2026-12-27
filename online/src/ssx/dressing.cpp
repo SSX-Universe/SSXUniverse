@@ -1,0 +1,87 @@
+// SSX (2000)'s own screen for dressing its riders (fe/fe3dtrackselectscreen.cpp: cFE3DCharCustScreen::onInput), for SSX Online:
+// what the cursor is on and what has been pressed. hud/charcust.cpp draws it, standing.cpp puts the rider and the board into it.
+#include "hud/charcust.h"
+#include "riders.h"
+#include "ssx/online/dressing_room.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <utility>
+
+namespace ssx::online::ssx1 {
+namespace {
+
+class RiderScreen final : public online::DressingRoom {
+public:
+  explicit RiderScreen(std::unique_ptr<CharCustScreen> screen) : screen_(std::move(screen)) {}
+
+  const std::vector<Image>& Pictures() const override { return screen_->Pictures(); }
+  bool OneByOne(i32 list) const override { return list == kSuitList || list == kBoardList; }
+  i32 Layer() const override { return CharCustScreen::kRiderLayer; }
+
+  void Step(const View& view, float seconds) override {
+    due_ = std::min(due_ + seconds, 1.0f);
+    const int ticks = static_cast<int>(due_ * 60.0f);
+    due_ -= static_cast<float>(ticks) / 60.0f;
+    state_.tick = (state_.tick + ticks) % kStartsAgain;
+    if (ticks > 0 && state_.tick < ticks) state_.pulseTick = state_.leftUntil = state_.rightUntil = 0;
+
+    using Cursor = CharCustScreen::Cursor;
+    const i32 on = view.list == online::Wardrobe::kTop ? view.entry : view.list;
+    const Cursor cursor = on == kBoardList ? Cursor::Board : on == kSuitList ? Cursor::Outfit : Cursor::Accept;
+    if (cursor != std::exchange(state_.cursor, cursor)) state_.pulseTick = state_.tick;
+    state_.choosing = OneByOne(view.list);
+    // The arrow of the way that was pressed is red for a moment.
+    if (view.list == list_ && state_.choosing && view.entry != entry_) {
+      constexpr int kRed = 0x18;
+      state_.leftUntil = view.entry < entry_ ? state_.tick + kRed : 0;
+      state_.rightUntil = view.entry > entry_ ? state_.tick + kRed : 0;
+    }
+    list_ = view.list, entry_ = view.entry;
+  }
+
+  void Draw(const View& view, std::vector<online::HudQuad>& out, std::vector<Spot>& spots) const override {
+    CharCustScreen::State state = state_;
+    state.width = view.width;
+    state.board = Outfit::Read(view.outfit).value_or(Outfit{}).board;
+    screen_->Draw(state, out);
+
+    using Cursor = CharCustScreen::Cursor;
+    const auto add = [&](Spot::Does does, i32 entry, const Rect& at) { spots.push_back({does, entry, Vec2(at.x, at.y), Vec2(at.w, at.h)}); };
+    if (state.choosing) {
+      // Beside what is changed: the rider's arrows are at the left of the screen, the board's next to it.
+      const float middle = view.width * 0.5f;
+      const Rect all = state.cursor == Cursor::Outfit ? Rect(middle - 320.0f, 150.0f, 180.0f, 230.0f) : Rect(middle - 170.0f, 150.0f, 100.0f, 230.0f);
+      add(Spot::Does::Previous, {}, Rect(all.x, all.y, all.w * 0.5f, all.h));
+      add(Spot::Does::Next, {}, Rect(all.x + all.w * 0.5f, all.y, all.w * 0.5f, all.h));
+    } else {
+      add(Spot::Does::Leave, kLeave, screen_->Icon(state, Cursor::Accept));
+      for (const online::Wardrobe::Entry& e : view.entries) add(Spot::Does::Entry, e.id, screen_->Icon(state, e.id == kBoardList ? Cursor::Board : Cursor::Outfit));
+    }
+    add(Spot::Does::Accept, {}, screen_->Prompt(state, false));
+    add(Spot::Does::Back, {}, screen_->Prompt(state, true));
+  }
+
+private:
+  static constexpr int kStartsAgain = 3600 * 60;  // ticks: all that moves here fits into this without a jump
+
+  std::unique_ptr<CharCustScreen> screen_;
+  CharCustScreen::State state_;
+  float due_ = 0.0f;
+  i32 list_ = online::Wardrobe::kTop, entry_ = online::Wardrobe::kTop;
+};
+
+}  // namespace
+
+std::unique_ptr<online::DressingRoom> OpenDressingRoom(const std::string& filesDir, std::string_view key, std::string* error) {
+  const std::optional<RiderFacts> facts = FactsOf(filesDir, key);
+  if (!facts) {
+    if (error) *error = std::format("SSX (2000) has no rider {}", key);
+    return nullptr;
+  }
+  std::unique_ptr<CharCustScreen> screen = MakeCharCustScreen(filesDir, *facts, PreviewOf(filesDir, facts->id).arrows, error);
+  return screen ? std::make_unique<RiderScreen>(std::move(screen)) : nullptr;
+}
+
+}  // namespace ssx::online::ssx1

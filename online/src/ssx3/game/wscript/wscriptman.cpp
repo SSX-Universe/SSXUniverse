@@ -122,7 +122,8 @@ void cWScriptMan::setupMissions()
 {
     SSXApp->getGame()->getPlaybackMan()->purgeLocation();
     cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
-    if (race->getGameMode() == kGAMEMODE_FREERIDE && SSXApp->getGame()->getAI()->getNumPlayers() == 1) {
+    const bool career = race->getGamePath() == kGAMEPATH_WORLDCIRCUIT; // ONLINE: the Big Challenges are Conquer the Mountain's; a freeride here has none
+    if (career && race->getGameMode() == kGAMEMODE_FREERIDE && SSXApp->getGame()->getAI()->getNumPlayers() == 1) {
         int numSections = World->getNumSections();
         for (int section = 0; section < numSections; section++) {
             int numMissions = World->getNumMissionScripts(section);

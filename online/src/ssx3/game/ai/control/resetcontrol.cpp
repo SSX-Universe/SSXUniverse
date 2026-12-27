@@ -33,8 +33,19 @@ void cResetControl::update(const tResetCmd& cmd)
     float lastPercent = FadePercent;
     FadePercent = rateslide(lastPercent, 1.0f, TimeWarp * (1.5f * TICK_DT));
     if (lastPercent <= 0.5f && FadePercent > 0.5f) {
-        switchToResetPath();
-        const t4Vector& heading = AIPath->getPathHeading(PathParam);
+        const bool over = StartsOver; // ONLINE: in a freeride, back to where they set off
+        StartsOver = false;
+        if (over) {
+            if (SSXApp->OnStartOver) {
+                SSXApp->OnStartOver(StartsAt); // the mountain there comes in first
+            }
+            Orientation.P = StartsAt;
+            initPath(false);
+            PathPos = StartsAt;
+        } else {
+            switchToResetPath();
+        }
+        const t4Vector heading = over ? StartsAlong : AIPath->getPathHeading(PathParam);
         float speed = 200.0f;
         if (cBE::getBE()->getInterface(kInt_Newrace) && cBENewRaceInterface::newRace.cGameEvent == 2) {
             speed = 1000.0f;

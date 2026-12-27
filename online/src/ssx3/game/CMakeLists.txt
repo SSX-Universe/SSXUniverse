@@ -185,6 +185,7 @@ add_library(ssx_online_ssx3_game STATIC
   fe/ovstatehudinline.cpp
   fe/ovstatehudtables.cpp
   fe/ovstateeventresults.cpp
+  fe/ovstatemap.cpp
   input/input.cpp
   input/inputmap.cpp
   input/inputpad.cpp

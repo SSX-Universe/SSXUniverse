@@ -3148,6 +3148,12 @@ SSX_TEST(OnlineKeepsBestRuns) {
   CHECK(!records.Add({"bad id", "g/rider/x", EventKind::Race, 1.0, 0, "g"}) && !records.Add({"g/course/a", "g/rider/x", EventKind::Race, -1.0, 0, "g"}));
   CHECK(!records.Add({"g/course/a", "g/rider/x", EventKind::Race, 1.0, 0, ""}));
 
+  // Mirrored courses have boards of their own, and a freeride isn't a run at all.
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Race, 60.0, 0, "g", 3000, true}) == 0u);
+  CHECK(records.Best("g/course/a", EventKind::Race, "g")[0].time == 61.0 && records.Best("g/course/a", EventKind::Race, "g", true).size() == 1);
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Slopestyle, 85.0, 500, "g", 0, true}) == 0u);
+  CHECK(!records.Add({"g/course/a", "g/rider/x", EventKind::Freeride, 60.0, 0, "g"}));
+
   Records again;
   again.Read(records.Write() + "nonsense\ng/course/c Race g/rider/x notanumber 0\ng/course/c downhill g/rider/x 100 0\ng/course/c Race g/rider/x 100 0 g\n"
                                "g/course/c Race g/rider/x 100 0 g yesterday\n\xff\xfe\n");
