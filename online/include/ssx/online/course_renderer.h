@@ -29,6 +29,7 @@ struct CourseFigure {
   float sun = 1.0f;              // how much of the sun gets to them
   float inside = 0.0f;           // how far they are in a tunnel or the like
   float seen = 1.0f;             // how solid they are, 0 for not there
+  bool shadow = true;            // whether they cast one
   bool shown = true;             // or only there to keep their place in the list
   float boardShadow = 0.0f;      // how strong the shadow of what they stand on is beside their own, 0 to 1
   Pressing pressing;

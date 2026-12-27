@@ -44,6 +44,30 @@ struct Ghost {
   std::optional<float> Apart(size_t step, const RiderState& after) const;
 };
 
+// How a ghost's rider moved, to be shown beside a race: what is to be seen of them after each step.
+class GhostTrack {
+public:
+  // After each step of the run, in order.
+  void Keep(const RiderState& after);
+  // From where the run is known to have been, for one that can't be ridden again: they glide along in this pose.
+  static GhostTrack Along(const Ghost& ghost, const RiderState& pose);
+  // After so many steps, which may lie between two; null past the end.
+  std::optional<RiderState> At(double step) const;
+  size_t Steps() const { return steps_; }
+
+private:
+  u32 every_ = 1;  // steps from one state to the next
+  size_t steps_ = 0;
+  // What is seen of a ghost; a whole RiderState for each step of a long run would take far more memory.
+  struct Pose {
+    std::vector<Placement> bones;
+    decltype(RiderState::shapes) shapes;
+    Placement board;
+    decltype(RiderState::seen) seen = 1.0f;
+  };
+  std::vector<Pose> poses_;
+};
+
 inline constexpr size_t kLongestGhost = 60 * 60 * 60;  // steps; longer runs aren't kept
 
 std::vector<u8> WriteGhost(const Ghost& ghost);
