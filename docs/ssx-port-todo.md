@@ -23,8 +23,23 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Sharper fonts | open | As Tricky's. |
 | Rendering | The black header of "Save Replay" stops at the 4:3 edge | open | In wide pictures. |
+
+### Improvements and new features
+
+From SSX 3's and SSX Tricky's lists and settings, gone through on 2026-12-27; each to be done the way theirs was, on for
+what they have on.
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Settings | Rider shadows on objects | open | As SSX 3's; the original has them on the snow only. |
+| Cheats | More cheats and test tools | open | As SSX 3's: rider sizes, freezing riders, quick recovery, no reset, saved places, another course's sky, hiding the HUD, the sky or the trails. |
+| Improvements | Photo mode | open | As SSX 3's, from the in-game menu. |
+| Saving | Auto saving | open | When it saves is to be agreed, for all three games. |
+| Controls | Vibration strength | open | Asked for in SSX 3; the same for all games. |
+| Settings | Weather | open | As SSX 3's. This game has falling snow itself (`visualfx/snowfall.cpp`), but no rain, hail or wind. |
+| Settings | More than 6 race riders | open | The largest of these: many of the game's tables have room for six. |
+| Mods | Run from unpacked files, without BIG archives | open | As SSX 3's installs. |
 
 ### Testing and tools
 
@@ -32,7 +47,8 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 | --- | --- | --- | --- |
 | Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; mostly the pieces of the course sent to the graphics card (23,000 of them and still rising when the count was stopped), which `sweep_patches` keeps for 20000 frames. To do: see whether it levels off over a whole course, and let go of what lies behind sooner. |
 | Testing | Android | open | Not built with the new drawing yet. |
-| Decomp | Findings for the decomp's session | open | To be sent: two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
+| Testing | Recordings of a race for SSX Online | open | `record_ride` and `record_view`, as in Tricky's `port/game/tick.cpp`: here they are only declared. Needed once SSX Online copies the riding. |
+| Decomp | Findings for the decomp's session | open | To be sent: the names of a rail piece's two flags are swapped (`isFirst` and `isLast` in `object/spline3d.h`; found by SSX Online, only the names are wrong); two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
 | Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
 ## Later
@@ -87,6 +103,14 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Settings | The brightness bar | Its fill was a little higher than its frame, which showed as a red and white line below it. The slanted shape is the game's own. Tell if something else was meant. |
 | Race | The demo crashed on some courses | Left alone, the menus start a race of computer riders. Something that keeps ahead of the player (Tokyo's course has one) looked for a player who isn't there. |
 | Decomp | The decomp's newer version, with its new names | We build from 868c23c9. Riding is the same as before; what changed: a rider alone on the course no longer looks back at riders who aren't there, and the two grabs that were swapped are right. A replay's pieces of 1 KB or more could be read four bytes off; they no longer are. |
+| Settings | Sharpen fonts | On by default; all letters, in the menus and in races. The pictures with writing on them stay as they are. |
+| Settings | Rider detail, terrain detail | High by default: riders at their full detail from any distance, and finer snow; Original is the game's. |
+| Settings | Render distance | Original by default, or 2, 4 or 8 times as far. |
+| Settings | Racer difficulty | Easy, medium or hard in any event, with the game's own numbers for them. Original leaves it to the event. Can change during a race. |
+| Settings | Racers catch up and wait | On, as the original. Off, computer riders keep their own pace. The player's own small push while a rival is ahead stays as it is. |
+| Settings | Mirror mode | The course, the steering and the stereo sound, not the HUD, and not in lessons. The sound has not been listened to. |
+| Cheats | The game's own codes in F1 > Cheats | Unlock everything, full rider attributes, the hidden board, Running man (the owner's name for it) and all loading tips. They count from the next menu or event. |
+| Cheats | Unlimited boost, uncapped speed | For players only. Kept with replays, as are the two settings for the computer riders; a replay goes exactly as the race did. |
 
 ## Done
 
