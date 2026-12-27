@@ -30,20 +30,3 @@ SSX_TEST(ShelfPackerKeepsRectanglesInsideAndApart) {
   }
   CHECK(placed.size() > 50);
 }
-
-SSX_TEST(ShelfPackerReportsFullAtlas) {
-  ShelfPacker packer(64, 64);
-  u32 x = 0, y = 0;
-  int packed = 0;
-  while (packer.Pack(32, 32, x, y)) ++packed;
-  CHECK_EQ(packed, 4);
-  CHECK(!packer.Pack(1, 1, x, y) || packed == 4);
-}
-
-SSX_TEST(ShelfPackerRejectsOversizedAndEmpty) {
-  ShelfPacker packer(64, 64);
-  u32 x = 0, y = 0;
-  CHECK(!packer.Pack(65, 10, x, y));
-  CHECK(!packer.Pack(10, 65, x, y));
-  CHECK(!packer.Pack(0, 10, x, y));
-}

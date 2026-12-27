@@ -404,6 +404,13 @@ SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& made)
     return current_draw_keyed(key, d);
 }
 
+// A distance as a sort key: as cPS2GraphicsMan::CalcSortZ has it, short of the keys of what isn't sorted (sort_key) and of
+// kSolidHalf.
+int distance_key(float distance)
+{
+    return (int)std::min(distance * (1023.0f / 40000.0f), 1021.0f);
+}
+
 // Whether a draw is one of a model whose texture is see-through in places. The original drew such a model in one go: also
 // where it hardly shows, at the soft edges of trees and fences and all over a fence far away, it then hid whatever was
 // drawn after it, wherever that was. So it is drawn in two (split_see_through).
@@ -437,17 +444,32 @@ float ui_shift_pixels()
     return g.target < 0 ? gUIShift * (float)g.width / 640.0f : 0.0f;
 }
 
-// Where a draw goes in the order: its key, and for one of is_split's its see-through half's (else 0).
-uint32_t draw_keys(const tPS2DrawState& state, const SsxGfxDraw& made, const tPS2DrawState* sortState, uint32_t* blendKey)
+// The order of the solid halves (is_split): after what goes first, before all that is sorted, which hides nothing and would
+// be painted over by whatever solid came later, even from behind.
+constexpr int kSolidHalf = 1022;
+
+// Where a draw goes in the order: its key, and for one of is_split's its see-through half's (else 0). The game had what it
+// draws of its effects (spray, sparks, trails) go last, as the see-through models before them hid what was behind. Now
+// those don't, so effects have their place among them by how far they are (distance; 1 for flat pictures: last).
+uint32_t draw_keys(const tPS2DrawState& state, const SsxGfxDraw& made, const tPS2DrawState* sortState, uint32_t* blendKey,
+                   float distance = 0.0f)
 {
     *blendKey = 0;
-    if (made.texture0 < 0 || !is_split(state)) return sort_key(sortState ? *sortState : state, g.view);
+    if (made.texture0 < 0 || !is_split(state)) {
+        tPS2DrawState placed = sortState ? *sortState : state;
+        if ((int)placed.AlphaSort == 2 && placed.AlphaSortKey == 0 && placed.DepthMask && g.modelDistance < 0 && g.target < 0)
+            placed.AlphaSortKey = effect_step(distance);
+        return sort_key(placed, g.view);
+    }
     tPS2DrawState blended = state;
     blended.AlphaSort = 2;
     blended.AlphaSortKey = g.modelDistance;
     *blendKey = sort_key(blended, g.view);
     tPS2DrawState solid = state;
-    if ((int)solid.AlphaSort == 2) solid.AlphaSort = 1;
+    if ((int)solid.AlphaSort != 0) {
+        solid.AlphaSort = 2;
+        solid.AlphaSortKey = kSolidHalf;
+    }
     return sort_key(solid, g.view);
 }
 
@@ -740,8 +762,10 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
         ButtonPrompts::set(made, gButtonNext.button);
         vertices = shown;
     }
+    float distance = 0.0f;
+    for (int i = 0; i < count; i++) distance += vertices[i].w;
     uint32_t blendKey;
-    const uint32_t key = draw_keys(state, made, sortState, &blendKey);
+    const uint32_t key = draw_keys(state, made, sortState, &blendKey, distance / (float)count);
     SsxGfxDraw& d = current_draw_keyed(key, made, blendKey);
     const uint32_t first = (uint32_t)g.vertices.size();
     float tw, th;
@@ -1283,8 +1307,17 @@ void set_scissor(int x, int y, int width, int height)
 
 void set_model_distance(float distance)
 {
-    // As cPS2GraphicsMan::CalcSortZ has it, short of the keys of what isn't sorted (sort_key).
-    g.modelDistance = distance < 0.0f ? -1 : (int)std::min(distance * (1023.0f / 40000.0f), 1021.0f);
+    g.modelDistance = distance < 0.0f ? -1 : distance_key(distance);
+}
+
+int effect_step(float distance)
+{
+    // Steps of 4 keys (a metre and a half) up close and of a quarter of the distance far away: about thirty in all, so that
+    // what lies close together, such as falling snow, stays few draws.
+    const int key = distance_key(std::max(distance, 0.0f));
+    int width = 4;
+    while (key >= width * 8) width *= 2;
+    return key / width * width;
 }
 
 void textures_replaced()

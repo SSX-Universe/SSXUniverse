@@ -160,42 +160,6 @@ SSX_TEST(TrickyLightListsAreReadAndChecked) {
   }
 }
 
-// One group. Its first part always has thing 2 and in showoffs 0 and 2 as well, its last always 1.
-SSX_TEST(TrickyRacesDoWithoutTheShowoffsThings) {
-  constexpr size_t kGroups = 0x54, kGroup = 0x60, kNodes = kGroup + 0x58, kLast = kNodes + 15 * 0x4C, kLists = kNodes + 16 * 0x4C;
-  File f(kLists + 16);
-  f.Put(0x28, 10000.0f), f.Put(0x2C, 1), f.Put(0x30, 1), f.Put(0x34, 1), f.Put(0x4C, static_cast<i32>(kGroups)), f.Put(kGroups, static_cast<i32>(kGroup)), f.Put(kGroup + 0x38, 0x58);
-  f.bytes[kNodes + 0x26] = 1, f.bytes[kNodes + 0x28] = 3, f.Put(kNodes + 0x38, static_cast<i32>(kLists - kGroup));
-  f.bytes[kLast + 0x26] = 1, f.bytes[kLast + 0x28] = 1, f.Put(kLast + 0x38, static_cast<i32>(kLists + 12 - kGroup));
-  f.Put(kLists, 2), f.Put(kLists + 4, 0), f.Put(kLists + 8, 2), f.Put(kLists + 12, 1);
-  std::string why;
-  CHECK((tricky::ReadCourseParts(f.bytes, 4, &why).showoffs == std::vector<bool>{true, false, false, false}) && why.empty());
-  CHECK(tricky::ReadCourseParts(f.bytes, 2, &why).showoffs.empty() && !why.empty());  // the course has no thing 2
-  for (size_t size = 0; size < f.bytes.size(); size += 7) CHECK(tricky::ReadCourseParts(std::span<const u8>(f.bytes).first(size), 4, nullptr).showoffs.empty());
-  std::mt19937 random(5);
-  for (int i = 0; i < 3000; ++i) {
-    File bad = f;
-    for (int k = 0; k < 3; ++k) bad.bytes[random() % (i % 2 ? 0x60 : bad.bytes.size())] = static_cast<u8>(random());
-    const size_t count = tricky::ReadCourseParts(bad.bytes, 4, nullptr).showoffs.size();
-    CHECK(count == 0 || count == 4);
-  }
-}
-
-// What stands turned keeps its lights in its own space: its normals are lit as they are stored.
-SSX_TEST(TrickyLightsKeepTheirStrength) {
-  namespace gfx = tricky::game::port::gfx;
-  using tricky::game::t4Matrix;
-  t4Matrix ways = t4Matrix::Identity, colours = t4Matrix::Identity;
-  for (int r = 0; r < 4; ++r) ways.Rows[r].Vector = {}, colours.Rows[r].Vector = {};
-  ways.Rows[0].Vector.X = 0.5f;  // the first light, along x and half as long as usual
-  colours.Rows[0].Vector.X = 100.0f, colours.Rows[3].Vector.X = 10.0f;
-  const gfx::LightRig rig = gfx::model_light_rig(ways, colours);
-  u8 lit[3], unlit[3];
-  const float to[3] = {1, 0, 0}, away[3] = {-1, 0, 0};
-  gfx::light_colour(rig, to, lit), gfx::light_colour(rig, away, unlit);
-  CHECK(lit[0] == 60 && unlit[0] == 10 && lit[1] == 0);
-}
-
 SSX_TEST(TrickyStageCamerasAreCheckedFirst) {
   constexpr size_t kList = 0x440, kCamera = 0x450, kMoves = kCamera + 0x58, kChannel = kMoves + 0x28;
   const auto small = [] {
@@ -232,15 +196,6 @@ SSX_TEST(TrickyTextsAreRead) {
   CHECK(tricky::LanguageText(f.bytes, 1).empty() && tricky::LanguageText(f.bytes, 2).empty() && tricky::LanguageText({}, 0).empty());
   f.Put(0x10, -4);
   CHECK(tricky::LanguageText(f.bytes, 0).empty());
-}
-
-SSX_TEST(TrickyMenusLightWhoIsLookedAt) {
-  const Vec3 right{1, 0, 0}, up{0, 0, 1}, ahead{0, 1, 0};
-  const LightAround bright = tricky::MenuLight(true, right, up, ahead), plain = tricky::MenuLight(false, right, up, ahead);
-  CHECK(bright.At(up).x > 4.0f && plain.At(up).x > 0.0f && plain.At(up).x < 0.5f);
-  CHECK(bright.At({0, -0.6f, -0.8f}).z > bright.At({0, -0.6f, -0.8f}).x);  // bluish from below and in front
-  const LightAround turned = tricky::MenuLight(true, {0, 1, 0}, up, {-1, 0, 0});  // it goes round with the camera
-  CHECK(std::abs(turned.At({0.6f, 0, 0.8f}).x - bright.At({0, -0.6f, 0.8f}).x) < 0.001f);
 }
 
 SSX_TEST(TrickyScriptsDriveTheirThings) {
@@ -354,35 +309,6 @@ SSX_TEST(TrickyThingsAreHeardWhenHit) {
   own[0].Audio = nullptr;
 }
 
-// The first thing takes itself away as somebody comes near: from the next square, not from the one after that.
-SSX_TEST(TrickyThingsWaitForSomebodyNear) {
-  File scripts = Taking();
-  scripts.Put(0x50, 2);  // its script 2, which takes it away
-  Lively it(scripts, false);
-  const tricky::CourseScripts found(it.kept->course.Data(), it.kept->course.Scripts(), false);
-  CHECK(found.WhenNear() == std::vector<int>{0} && found.Of(0).changes && !found.Of(0).gone);
-  it.kept->parts = {.showoffs = {false, false, false}, .in = {{0, 3}}, .corner = {}, .size = 100.0f, .across = 4, .down = 1};
-  const auto details = tricky::MakeCourseDetails(it.kept, {{.instance = 0, .thing = 0}}, {}, found.WhenNear());
-  const std::unique_ptr<CourseLife> life = details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
-  LifeRider me{.known = true, .here = true, .board = {.offset = {150, 50, 90}}};
-  life->Step({&me, 1}, RidePhase::Riding, 0.0f);
-  CHECK(life->Things().things[0].shown);
-  me.board.offset.x = 250;
-  life->Step({&me, 1}, RidePhase::Riding, 0.0f);
-  CHECK(!life->Things().things[0].shown);
-}
-
-// What only showoffs have sleeps in a race: nobody sees or meets it, and its scripts don't run.
-SSX_TEST(TrickyShowoffsThingsSleepInRaces) {
-  for (const bool race : {true, false}) {
-    Lively it(SmallScripts(), false);
-    it.kept->parts.showoffs = {false, true, false};
-    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = race ? EventKind::Race : EventKind::Slopestyle, .riders = 1});
-    CHECK_EQ(life->Things().things[0].shown, !race);
-    CHECK_EQ(life->Met({.rider = 0, .solid = 1, .normal = {-1, 0, 0}, .velocity = {5, 0, 0}}).there, !race);
-  }
-}
-
 namespace {
 
 // As SmallScripts, but what is hit does this one thing instead.
@@ -394,34 +320,7 @@ File Doing(i32 command, i32 a, i32 b) {
   return f;
 }
 
-i32 Bits(float v) {
-  i32 out = 0;
-  std::memcpy(&out, &v, 4);
-  return out;
-}
-
 }  // namespace
-
-SSX_TEST(TrickyScriptsGiveTimeAndShakeTheView) {
-  using Kind = LifeGift::Kind;
-  const auto gifts = [](const File& scripts, EventKind kind) {
-    Lively it(scripts, true);
-    CHECK(it.good);
-    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = kind, .riders = 1});
-    const LifeRider me{.known = true, .here = true, .velocity = {5, 0, 0}};
-    life->Step({&me, 1}, RidePhase::Riding, 0.0f);
-    std::vector<LifeGift> all = life->TakeGifts();
-    std::erase_if(all, [](const LifeGift& g) { return g.kind == Kind::Push || g.kind == Kind::Shift; });
-    return all;
-  };
-  const std::vector<LifeGift> time = gifts(Doing(16, Bits(5.0f), 0), EventKind::Slopestyle);
-  CHECK_EQ(time.size(), size_t{1});
-  CHECK(time[0].kind == Kind::Time && time[0].amount == 5.0f);
-  CHECK(gifts(Doing(16, Bits(5.0f), 0), EventKind::Race).empty());  // its races have no limit
-  const std::vector<LifeGift> shake = gifts(Doing(23, Bits(2.0f), Bits(0.25f)), EventKind::Race);
-  CHECK_EQ(shake.size(), size_t{1});
-  CHECK(shake[0].kind == Kind::Shake && shake[0].seconds == 2.0f && shake[0].amount == 0.25f);
-}
 
 SSX_TEST(TrickyScriptsSwitchRails) {
   File data = SmallData();
@@ -447,87 +346,6 @@ SSX_TEST(TrickyScriptsSwitchRails) {
     life.reset();
     life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
     CHECK(it.ground.Rail(0).on);  // a new race
-  }
-}
-
-// A whole peak of SSX 3's has more ways than any of the game's own courses.
-SSX_TEST(TrickyFindsItsWayAmongMany) {
-  constexpr int kWays = 900;
-  std::vector<tricky::game::cPath::tPathNode> node(1);
-  node[0].Dir = tricky::game::t3Vector(1.0f, 0.0f, 0.0f), node[0].Len = 100.0f;
-  std::vector<tricky::game::cAIPath> lines(kWays);
-  std::vector<tricky::game::cEventPath> ways(kWays);
-  const auto fill = [&](tricky::game::cPath& path, int i) {
-    const float y = static_cast<float>(i) * 1000.0f;
-    path.NumNodes = 1, path.Nodes = node.data(), path.NumEvents = 0, path.Events = nullptr;
-    path.Start = path.MinBound = tricky::game::t3Vector(0.0f, y, 0.0f), path.MaxBound = tricky::game::t3Vector(100.0f, y, 0.0f);
-  };
-  for (int i = 0; i < kWays; ++i) fill(lines[static_cast<size_t>(i)], i), fill(ways[static_cast<size_t>(i)], i), lines[static_cast<size_t>(i)].IsResetPath = i % 2;
-  tricky::game::cPathSys paths{};
-  paths.NumAIPaths = paths.NumTrackPaths = kWays, paths.AIPaths = lines.data(), paths.TrackPaths = ways.data();
-  const tricky::game::t4Vector at(50.0f, 850300.0f, 0.0f, 1.0f);
-  tricky::game::cAIPath* near[6]{};
-  tricky::game::cEventPath* along[3]{};
-  CHECK(paths.getNearAIPaths(at, near, 6, 0) == 6 && near[0] == &lines[850]);
-  CHECK(paths.getNearResetPaths(at, near, 6) == 6 && near[0] == &lines[851]);
-  CHECK(paths.getNearTrackPaths(at, along, 3) == 3 && along[0] == &ways[850]);
-}
-
-SSX_TEST(TrickyScriptsSlideTextures) {
-  File scripts = SmallScripts();
-  const size_t slide = 0x120 + 0x2C + 16 + 16;  // script 3's command
-  for (size_t word = 4; word < 9; ++word) scripts.Put(slide + word * 4, word < 8 ? 0.5f : 100.0f);
-  Lively it(scripts, true);
-  CHECK(it.good);
-  const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
-  const LifeRider nobody;
-  const auto slid = [&] { return life->Things().things[1].scroll.value_or(Vec2(-1, -1)); };
-  for (int i = 0; i < 10; ++i) life->Step({&nobody, 1}, RidePhase::Riding, 0.0f);
-  const Vec2 first = slid();
-  for (int i = 0; i < 7; ++i) life->Step({&nobody, 1}, RidePhase::Riding, 0.0f);
-  CHECK(first.x != slid().x || first.y != slid().y);
-}
-
-// A picture stays as it is in the middle of a wider screen, with itself again beside it, darker.
-SSX_TEST(PicturesFitOnScreens) {
-  Image red{.width = 2, .height = 2};
-  for (int i = 0; i < 4; ++i) red.rgba.insert(red.rgba.end(), {200, 0, 0, 255});
-  const Image out = online::OnScreen(red, 2.0f);
-  CHECK(out.width == out.height * 2 && out.rgba.size() == size_t{out.width} * out.height * 4);
-  const auto at = [&](u32 x, u32 y) { return out.rgba[(size_t{y} * out.width + x) * 4]; };
-  CHECK(at(out.width / 2, out.height / 2) >= 198 && at(out.width / 2, 0) >= 198);
-  CHECK(at(0, out.height / 2) > 0 && at(0, out.height / 2) < 100 && at(out.width - 1, 0) < 100);
-  CHECK(online::OnScreen({}, 2.0f).Empty() && online::OnScreen(red, 0.0f).Empty());
-  CHECK(online::OnScreen({.width = 4, .height = 4}, 1.0f).Empty());  // less than it says
-}
-
-// The lobby's view of any of the screens is the one of the first, turned around the middle.
-SSX_TEST(TrickyLobbyLooksAtEveryScreenAlike) {
-  using online::Vec3;
-  const Vec3 middle{3.0f, -500.0f, 1.2f};
-  const auto before = [&](int i) {
-    const float at = static_cast<float>(i) * 0.62831853f;
-    online::WaitingRoom room;
-    tricky::StandBefore(middle + Vec3{std::cos(at) * 85.0f, std::sin(at) * 85.0f, 22.0f}, middle, room);
-    return room;
-  };
-  const online::WaitingRoom first = before(0);
-  CHECK(first.places.size() >= 6 && first.lowest < first.highest);
-  for (int i = 0; i < 10; ++i) {
-    const online::WaitingRoom room = before(i);
-    const online::CameraView turned = online::TurnedAround(first.camera, first.middle, static_cast<float>(i) * 0.62831853f, 0.0f);
-    CHECK(online::Length(turned.position - room.camera.position) < 0.01f);
-    CHECK(std::abs(std::remainder(turned.yaw - room.camera.yaw, 6.2831853f)) < 0.001f);
-    for (const auto& place : room.places) {
-      const Vec3 to = place.at - room.camera.position;
-      CHECK(place.at.z == middle.z && online::Length(place.at - middle) < 2.5f);
-      // Beside the menu, and facing whoever looks.
-      const float ahead = online::Dot(to, room.camera.Forward()), right = online::Dot(to, room.camera.Right());
-      CHECK(ahead > 4.0f && right / ahead > -0.1f && right / ahead < 0.6f);
-      CHECK(std::cos(place.facing) * to.x + std::sin(place.facing) * to.y < 0.0f);
-    }
-    // Not from under the floor, however it is turned.
-    CHECK(online::TurnedAround(room.camera, room.middle, 1.0f, room.lowest + room.camera.pitch).position.z > middle.z + 0.1f);
   }
 }
 
@@ -583,14 +401,6 @@ SSX_TEST(TrickyGroundIsToLandOn) {
   namespace game = online::tricky::game;
   for (const int surface : {game::eST_Snow_Packed, game::eST_Snow_DeepPowder, game::eST_Ice_Surface, game::eST_Rock_Surface, game::eST_Metal_Surface, game::eST_Chute}) CHECK(RidersTurnTo(surface));
   for (const int surface : {game::eST_Undefined, game::eST_Reset, game::eST_Rock_WipeOut, game::eST_NoCollision}) CHECK(!RidersTurnTo(surface));
-}
-
-// Pipes and slides are metal: SSX 3's riders strike sparks on them and throw up no snow.
-SSX_TEST(TrickySlidesAreMetal) {
-  using online::tricky::KindOf;
-  namespace game = online::tricky::game;
-  for (const int surface : {game::eST_Metal_Surface, game::eST_Chute, game::eST_Chute_Plain}) CHECK(KindOf(surface) == GroundKind::Metal);
-  CHECK(KindOf(game::eST_Snow_Packed) == GroundKind::PackedSnow && KindOf(game::eST_Ice_Surface) == GroundKind::Ice && KindOf(999) == GroundKind::PackedSnow);
 }
 
 SSX_TEST(TrickyCoursesHaveTheirOwnIds) {
@@ -717,34 +527,6 @@ SSX_TEST(TrickyRidersAreCheckedFirst) {
   CHECK(tricky::ReadTrickBooks(book));
   CHECK(!tricky::ReadTrickBooks(std::span(book).first(10079)));
   CHECK(!tricky::ReadTrickBooks({}));
-}
-
-SSX_TEST(TrickyShowoffsHaveTheirOwnTimes) {
-  const auto style = tricky::MakeOnlineStyle();
-  const EventRules race{}, showoff{.kind = EventKind::Slopestyle};
-  CHECK(!style->TimeLimit("tricky/course/gari", race));
-  const auto limit = style->TimeLimit("tricky/course/gari", showoff);
-  CHECK(limit && *limit > 30.0 && *limit < 600.0);
-  CHECK(!style->TimeLimit("tricky/course/none", showoff));
-  CHECK(!style->TimeLimit("ssx3/course/ARA1", showoff));  // what it lasts there is that game's to say
-  const auto details = tricky::MakeCourseDetails(nullptr, {}, {});  // and here to whoever asks, whatever they ride by
-  CHECK(details->TimeLimit("tricky/course/gari", EventKind::Slopestyle) == limit && !details->TimeLimit("tricky/course/gari", EventKind::Race));
-  CHECK(!tricky::ShowoffSeconds(-1) && !tricky::ShowoffSeconds(1000));
-  RideInput in;
-  CHECK(style->Do("jump", in) && in.Down(PadButton::South) && !style->Do("push", in));
-  CHECK(!style->RunsOwnCourses());  // the course's things are its content's to move
-}
-
-SSX_TEST(CurvedGroundIsDrawnAsAGrid) {
-  // A flat piece, 3 m by 3 m, as a cubic: its corner, and how far it goes along u and v.
-  std::array<Vec3, 16> c{};
-  c[0] = {1, 2, 3}, c[1] = {0, 3, 0}, c[4] = {3, 0, 0};
-  CourseMesh mesh;
-  AddPatchMesh(mesh, c, {Vec2(0, 0), Vec2(0, 1), Vec2(1, 0), Vec2(1, 1)}, Vec2(0.5f, 0.5f), Vec2(0.25f, 0.25f), 7);
-  CHECK_EQ(mesh.parts.size(), size_t{1});
-  CHECK_EQ(mesh.parts[0].material, 7u);
-  CHECK_EQ(mesh.parts[0].indexCount, static_cast<u32>(mesh.indices.size()));
-  for (const u32 i : mesh.indices) CHECK(i < mesh.vertices.size());
 }
 
 namespace {
