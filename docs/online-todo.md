@@ -34,7 +34,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Ghosts | started | Asked for by the owner (27 December): race against earlier runs, kept as the player's input. Done: runs are recorded and ridden again exactly, in a file of their own, and one can be raced against, see-through, by a test option. Next: keeping the best runs by themselves, the leaderboard and sharing. The plan is [ghosts](plans/ghosts.md). |
+| Ghosts | started | Asked for by the owner (27 December): race against earlier runs, kept as the player's input. Done: runs are recorded and ridden again exactly, in a file of their own, the leaderboard's runs keep theirs, and Single Event races against the best or a picked one, with the gap on the race display. Single Event only (the owner's decision). Next: the leaderboard and sharing. The plan is [ghosts](plans/ghosts.md). |
 | Abilities on the leaderboard | open | Best runs don't say at which level of abilities they were ridden, so one with the most is ranked with one at the least. To be agreed: show it, or rank them apart. |
 | Tournament and Speedrun | open | Not for a while: the owner had them taken off SSX Online's menu (26 December). Their names are still in the code; add them to `kOnlineMenu` (`launcher/online_screen.h`) once there is something behind them. |
 | More game modes | open | Asked for by the owner (23 December): support for several modes besides Race and Slopestyle, such as hide and seek, a running mode and hot potato. Their rules are to be agreed. |

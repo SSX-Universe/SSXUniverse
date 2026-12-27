@@ -149,6 +149,7 @@ ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
 ui::WidgetId EventLobbyScreen::CloseId() { return ui::HashId("lobby_close"); }
 ui::WidgetId EventLobbyScreen::SettingsDoneId() { return ui::HashId("lobby_settings_done"); }
 ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
+ui::WidgetId EventLobbyScreen::GhostId() { return ui::HashId("lobby_ghost"); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
 ui::WidgetId EventLobbyScreen::MapTabId(int tab) { return ui::HashId("lobby_map_tab", tab); }
 ui::WidgetId EventLobbyScreen::MapEntryId(int index) { return ui::HashId("lobby_map_entry", index); }
@@ -716,12 +717,56 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (o->modifier) modifiers = true;
     else DrawOption(f, *o, row++, about);
   }
+  if (kind_ == LobbyKind::SingleEvent && settings_.type != EventType::Freeride) DrawGhost(f, row++, about);
   if (modifiers) {
     const std::string on = ModifierSummary();
     if (ui::ButtonRow(ui, c, theme_, ModifiersId(), f.Row(row++), "Modifiers", on.empty() ? "None" : on)) OpenPanel(Panel::Modifiers);
     if (ui.FocusedId() == ModifiersId()) about = "Change the game for everybody: endless boost, giants, floaty jumps and more.";
   }
   EndSettings(f, first, row, about);
+}
+
+std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {
+  std::vector<const LobbyGhost*> found;
+  const LobbyGame* game = CurrentGame();
+  if (!game || kind_ != LobbyKind::SingleEvent || settings_.type == EventType::Freeride) return found;
+  const std::string course = MapContentId();
+  for (const LobbyGhost& g : ghosts_) {
+    if (g.courseId == course && g.gameId == game->id && g.type == settings_.type) found.push_back(&g);
+  }
+  return found;
+}
+
+std::string EventLobbyScreen::PickedGhost() const {
+  const auto all = Ghosts();
+  return std::any_of(all.begin(), all.end(), [&](const LobbyGhost* g) { return g->file == pickedGhost_; }) ? pickedGhost_ : std::string();
+}
+
+std::string EventLobbyScreen::GhostFile() const {
+  const auto all = Ghosts();
+  if (!raceGhost_ || all.empty()) return {};
+  const std::string picked = PickedGhost();
+  return picked.empty() ? all[0]->file : picked;
+}
+
+void EventLobbyScreen::DrawGhost(Frame& f, int row, std::string& about) {
+  const auto all = Ghosts();
+  std::vector<std::string> names{"Off", "My best"};
+  const std::string picked = PickedGhost();
+  int index = raceGhost_ ? 1 : 0;
+  for (const LobbyGhost* g : all) {
+    if (raceGhost_ && g->file == picked) index = static_cast<int>(names.size());
+    names.push_back(g->name);
+  }
+  if (ui::OptionRow(f.ui, f.canvas, theme_, GhostId(), f.Row(row), "Ghost", index, names)) {
+    raceGhost_ = index > 0;
+    pickedGhost_ = index > 1 ? all[static_cast<size_t>(index) - 2]->file : std::string();
+  }
+  if (f.ui.FocusedId() != GhostId()) return;
+  about = index == 0      ? "Race without a ghost of an earlier run."
+          : index > 1     ? "Race against this run of yours, whatever you do in the event."
+          : !all.empty()  ? "Race against your best run here: " + all[0]->name + "."
+                          : "There is no run of yours here yet. The first one you finish is the ghost of the next race.";
 }
 
 // The game's modifiers, a page of the event settings.

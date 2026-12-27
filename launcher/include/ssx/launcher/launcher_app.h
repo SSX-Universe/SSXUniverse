@@ -59,6 +59,8 @@ struct AppResult {
   int opponents = 0;             // StartEvent: computer riders
   EventType eventType = EventType::Race;  // StartEvent
   std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
+  std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none
+  bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   std::string link = {};  // OpenLink: a page for the system's browser
 };
 
@@ -173,7 +175,8 @@ public:
   // Maps and characters the game modules supply for events; others get stand-ins.
   void SetEventLists(std::vector<GameEventLists> lists);
   // This machine's best runs, for the leaderboards.
-  void SetLeaderboards(std::vector<LeaderboardRun> runs) { leaderboards_.SetRuns(std::move(runs)); }
+  // Those with a ghost can be raced against from the lobby.
+  void SetLeaderboards(std::vector<LeaderboardRun> runs);
   // The leaderboards, from SSX Online's menu, or over the lobby, there on its map and event.
   void OpenLeaderboards();
   bool InLeaderboards() const { return screen_ == Screen::Leaderboards; }

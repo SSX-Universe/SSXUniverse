@@ -88,6 +88,10 @@ struct HudView {
   bool offersAgain = true;           // whether racing again is up to this player,
   bool canAgain = true;              // and possible now
   std::string status;                // what has to be waited for, if anything; UTF-8
+  // Racing against a ghost: how far this player is behind it where they are, or ahead, in words such as "-1.2" for a time or
+  // "+350" for points. Empty for none.
+  std::string gap;
+  bool ahead = false;
   std::vector<std::string> lines;        // what else to say, at the bottom; UTF-8
 };
 

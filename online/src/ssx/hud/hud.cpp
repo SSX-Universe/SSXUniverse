@@ -138,7 +138,7 @@ public:
       const auto* own = ShowOf(v.own ? v.own : v.details);
       // The game waits until somebody has stood behind the line for a while (cEndRaceHandler), here for no longer than this.
       constexpr int kWaits = 300, kShows = 180;
-      if (!results_ && (sinceFinish_ < kShows || (sinceFinish_ < kWaits && own && !own->waited)) && !v.watching) Finish(v);
+      if (!results_ && (sinceFinish_ < kShows || (sinceFinish_ < kWaits && own && !own->waited)) && !v.watching) Finish(v), Gap(v);
       else if (v.watching) Watching(v);
       else Results(v);
     }
@@ -243,6 +243,7 @@ private:
     hud_->updateOverlay();
     Show(*hud_);
     TimeLeft(v);
+    Gap(v);
     // cCountdownHandler: from 5 on, with a beep for each.
     constexpr float kCountsFrom = -300.0f;
     if (v.starts && !counting_ && v.clock < 0.0 && app_->AI.EventTimer > kCountsFrom) counting_ = true, countdown_->onShow(-1);
@@ -396,6 +397,16 @@ private:
   }
 
   void Centred(float scale, float y, const unsigned short* text) { app_->Menu.textShadowed(scale, 320.0f - static_cast<float>(app_->Menu.textExtent(text, nullptr, scale)) * 0.5f, y, text); }
+
+  // To the ghost, which the game has none of: under the time that is left.
+  void Gap(const HudView& v) {
+    if (v.gap.empty()) return;
+    unsigned short text[hud::kTextSize];
+    Write(v.gap, text);
+    app_->Graphics.SetDrawLayer(19);
+    app_->Shapes.setColour(1.0f, v.ahead ? 0.6f : 1.0f, v.ahead ? 1.0f : 0.6f, 0.55f);
+    Centred(1.1f, 86.0f, text);
+  }
 
   void Lines(const HudView& v) {
     if (results_ || v.lines.empty()) return;

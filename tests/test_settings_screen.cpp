@@ -864,6 +864,7 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, true, false, false, false);
   h.Press(false, false, true, false, false);  // High -> Original
   CHECK(!h.app->GetSettings().online.fullRiderDetail);
+  h.Press(false, true, false, false, false);  // the ghost
   h.Press(false, true, false, false, false);
   h.Press(false, false, false, true, false);  // mph -> km/h
   CHECK(h.app->GetSettings().online.metricSpeed);

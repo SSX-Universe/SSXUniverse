@@ -510,6 +510,16 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   }
 }
 
+void LauncherApp::SetLeaderboards(std::vector<LeaderboardRun> runs) {
+  std::vector<LobbyGhost> ghosts;
+  for (const LeaderboardRun& r : runs) {
+    const bool points = r.type == EventType::Slopestyle || r.type == EventType::MirrorSlopestyle;
+    if (!r.ghost.empty()) ghosts.push_back({r.courseId, r.gameId, r.type, std::format("{}  \xC2\xB7  {}", points ? PointsText(r.points) : RunTimeText(r.time), r.character), r.ghost});
+  }
+  lobby_.SetGhosts(std::move(ghosts));
+  leaderboards_.SetRuns(std::move(runs));
+}
+
 void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
@@ -917,7 +927,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       };
       if (ids(content) != ids(lobby_.Content())) lobby_.SetContent(std::move(content));
       if (lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);
+      lobby_.SetRaceGhost(settings_.online.ghost);
       lobby = lobby_.Update(ui, canvas, settings_.online);
+      if (settings_.online.ghost != lobby_.RaceGhost()) {
+        settings_.online.ghost = lobby_.RaceGhost();
+        SaveIfChanged();
+      }
       if (settings_.online.character != lobby_.LastCharacter()) {
         settings_.online.character = lobby_.LastCharacter();
         SaveIfChanged();
@@ -1018,6 +1033,8 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             result.opponents = lobby_.Settings().type == EventType::Freeride ? 0 : lobby_.Settings().opponents;
             result.eventType = lobby_.Settings().type;
             result.choices = lobby_.Choices();
+            result.ghost = lobby_.GhostFile();
+            result.raceBest = lobby_.RaceGhost() && lobby_.PickedGhost().empty();
           } else {
             OpenMessage("This can't be played yet", {notYet}, EventLobbyScreen::StartId());
           }

@@ -67,6 +67,9 @@ public:
   bool NextRound();
   // Where this player's finishes are kept, and the best time so far comes from. It must outlive the view.
   void SetRecords(online::Records* records);
+  // The folder that keeps the ghosts of the runs in those records, each as online::GhostFileName has it. With `raceBest` a run
+  // that beats the ghost here is the ghost of the next race.
+  void KeepGhosts(std::string folder, bool raceBest) { ghostFolder_ = std::move(folder), raceBest_ = raceBest; }
   const std::string& Error() const { return error_; }  // Failed
   bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
@@ -102,6 +105,7 @@ public:
     bool fullRiderDetail = true;
     bool namesShowThrough = true;
     bool metricSpeed = false;
+    bool ghost = true;  // the one raced against is seen, and how far off it is said
     std::vector<std::string> hud;  // what is chosen of the played game's Style::LookOptions, as online::Hud::SetLook has it
   };
   void SetLook(const Look& look);
@@ -291,7 +295,7 @@ private:
   std::vector<Held> script_;
   // This player's run so far, step by step; none where it can't be ridden again by what they held alone.
   std::unique_ptr<online::Ghost> run_;
-  void FinishRun(double time, u32 points);
+  void FinishRun(double time, u32 points);  // has it whole; the records may keep it
   // An earlier run that is seen beside this one. It is ridden again before the race, by all that a race has, with nobody
   // seeing or hearing it, and how its rider moved is kept; the race then finds the course as it always is. So the ghost can't
   // touch anybody or anything.
@@ -306,10 +310,23 @@ private:
     bool old = false;                        // it can't be ridden the same way any more
     double took = 0.0;                       // seconds
     online::GhostTrack track;
+    // After each step, how far it still had to go, in metres, and its points; no points if they aren't known.
+    std::vector<float> left;
+    std::vector<u32> points;
     float nameSeen = 1.0f;
   };
   std::unique_ptr<Rival> rival_;
+  // This run as it goes on, to be the next race's ghost if it is the best (`ridden`, once that is known).
+  std::unique_ptr<Rival> coming_;
+  std::string ghostFolder_;
+  bool raceBest_ = false;
   bool rehearsing_ = false;
+  void KeepGhost(const online::BestRun& run, const std::vector<online::BestRun>& before);  // of the records, which have it now
+  struct Gap {
+    std::string text;
+    bool ahead = false;
+  };
+  Gap ToRival() const;  // nothing to say: empty
   void SwapRival();  // the race's riders and rules for those of the ghost's, and back
   void Rehearse();   // some of it
   std::optional<online::RiderState> RivalNow() const;  // where it is in this picture; nothing without one, or once it is through
