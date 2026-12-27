@@ -193,6 +193,18 @@ void cBoarderModelPart::poseBones(cBoarderModel* model)
     }
 }
 
+cBoarderModel::cBoarderModel()
+{
+    InUse = 0;
+    NumParts = 0;
+    for (int i = 0; i < 17; i++) {
+        Poses[i].setSequences(&Sequences[i]);
+    }
+    MEM_fill(MeshParts, -1, sizeof(MeshParts));
+    MEM_fill(PartMeshes, -1, sizeof(PartMeshes));
+    Scale.Vector.X = Scale.Vector.Y = Scale.Vector.Z = 1.0f;
+}
+
 // Empties it.
 void cBoarderModel::reset()
 {

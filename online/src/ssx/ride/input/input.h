@@ -134,8 +134,6 @@ public:
     void setButtons(int index, unsigned int buttons, int others);
     void setAxis(int index, int inputs, int inverted);
     cPadDevice* getPad();
-    void clearKey();
-    int getKey();
 
     /* 0x000 */ cPadDevice* Pad;
     /* 0x004 */ unsigned int Buttons[kIS_Num]; // PAD_NONE: the control has none

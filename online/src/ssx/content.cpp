@@ -7,6 +7,7 @@
 
 #include "course_files.h"
 #include "course_life.h"
+#include "effect_pictures.h"
 #include "course_scripts.h"
 #include "course_split.h"
 #include "intersect/bxtree.h"
@@ -526,10 +527,6 @@ int EffectNamed(const std::vector<games::common::ShapeImage>& shapes, std::strin
   const auto named = std::find_if(shapes.begin(), shapes.end(), [&](const games::common::ShapeImage& s) { return s.shortName == name; });
   return named != shapes.end() ? static_cast<int>(named - shapes.begin()) : -1;
 }
-
-// visualfx/fxloader.cpp's, by the numbers that scripts use.
-constexpr const char* kParticleTextures[34] = {"part", "snfl", "clod", "spry", "halo", "brk1", "brk2", "brk3", "ndl1", "ndl2", "swd1", "swd2", "swp1", "swp2", "cnf1", "cnf2", "blb1",
-                                               "blb2", "str1", "str2", "str3", "nois", "strk", "tral", "ex06", "ex07", "ex08", "ex09", "lens", "blnk", "mip1", "mip1", "mip2", "beam"};
 
 // --- Light ---
 

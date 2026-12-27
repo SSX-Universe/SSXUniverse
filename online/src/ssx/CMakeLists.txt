@@ -10,10 +10,13 @@ add_library(ssx_online_ssx STATIC
   course_life.cpp
   course_scripts.cpp
   course_sounds.cpp
+  effect_pictures.cpp
+  guest_riders.cpp
   rider_model.cpp
   riders.cpp
   standing.cpp
+  style.cpp
 )
 target_include_directories(ssx_online_ssx PUBLIC include PRIVATE .)
-target_link_libraries(ssx_online_ssx PUBLIC ssx_online PRIVATE ssx_online_ssx_game ssx_game_ssx ssx_game_common ssx_platform)
+target_link_libraries(ssx_online_ssx PUBLIC ssx_online PRIVATE ssx_online_ssx_ride ssx_online_ssx_game ssx_game_ssx ssx_game_common ssx_platform)
 ssx_target_defaults(ssx_online_ssx)

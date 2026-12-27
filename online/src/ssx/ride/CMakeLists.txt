@@ -36,13 +36,17 @@ add_library(ssx_online_ssx_ride STATIC
   camera/camlook.cpp
   camera/campath.cpp
   camera/camregion.cpp
+  camera_files.cpp
   input/input.cpp
   intersect/lights.cpp
   intersect/riderspheretree.cpp
   intersect/worldboarder.cpp
   intersect/worldline.cpp
   main/riderstats.cpp
+  math3d.cpp
   outside.cpp
+  party_wire.cpp
+  race_stage.cpp
   render/boardtrail.cpp
   render/graphicsman.cpp
   render/particle.cpp

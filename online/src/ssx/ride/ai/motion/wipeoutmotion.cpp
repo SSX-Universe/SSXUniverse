@@ -14,6 +14,7 @@
 #include "outside.h"
 
 namespace ssx::online::ssx1::ride {
+static const int gGetUpSphereMask = 0xFC3; // the spheres to test while he gets up
 // What a hit is made of here (tCollideInfo's four vectors, position, direction, reflection and speed).
 // Descriptive name: the dot product in line.
 static inline float dot3(const t3Vector& a, const t3Vector& b)
@@ -41,7 +42,6 @@ static inline t4Vector unrotate(const tquat& q, const t4Vector& v)
 extern int kLyingSphereMask; // the spheres to test while he lies
 typedef tIntersectInfo tWipeOutContact; // ONLINE: the same here
 
-extern int gGetUpSphereMask;
 // Descriptive name: surfaces 6, 9 and 10 can't be got up on.
 static inline bool isSafeSurface(int type)
 {
@@ -596,7 +596,59 @@ bool cWipeOutMotion::findGround()
     }
 }
 
+void cWipeOutRecoverMotion::gainFocus(int previous)
+{
+    updateGround();
+    cWipeOutRecoverMotionState::Unknown08 = 0;
+}
+
+void cWipeOutRecoverMotion::loseFocus(int next)
+{
+    updateGround();
+    cWipeOutRecoverMotionState::Unknown08 = 0;
+}
+
+// Descriptive name: makes it no rotation. An inline of the original, inferred: retail makes the zeros and the address again
+// after the call, as after an inline function.
+static inline tquat& identityRotation(tquat& q)
+{
+    q.set(1.0f, 0.0f, 0.0f, 0.0f);
+    return q;
+}
+
+// Lets the rider slide on the ground while he gets up, and turns him to face down the course.
+void cWipeOutRecoverMotion::resolve()
+{
+    const tSurfData* surface = getSurface(gApplication.getGame()->SnowCache, SurfaceType);
+    float along = GroundNormal.Vector.Z * surface->Gravity;
+    t4Vector accel(GroundNormal.Vector.X * along, GroundNormal.Vector.Y * along, along - surface->Gravity, 0.0f);
+    Position += Velocity * TICK_DT;
+    Velocity += accel * TICK_DT;
+    Velocity *= tickKeep(0.98333335f);
+    Speed = ~Velocity;
+    updateGround();
+    float offset = bracket(tickStep(-8.333333f), SnowOffset + PowderDepth1G, tickStep(8.333333f));
+    Position -= GroundNormal * offset;
+    SnowOffset -= offset;
+    Velocity -= GroundNormal * (Velocity * GroundNormal);
+    Speed = ~Velocity;
+    tquat rotation;
+    identityRotation(rotation);
+    rotation.prerotateto(t4Vector(0.0f, 0.0f, 1.0f, 0.0f), GroundNormal);
+    t4Vector ahead(0.0f, 1.0f, 0.0f, 0.0f);
+    t4Vector facing = IntersectPos - Position;
+    facing = !(facing - GroundNormal * (facing * GroundNormal));
+    rotation.prerotateto(rotation.xform(ahead), facing);
+    Rotation = slerp(Rotation, rotation, tickPart(1.0f / 12.0f));
+    updateOrientationImplicit();
+    SphereTree.setSphMask(gGetUpSphereMask);
+    checkObjectCollisions();
+    checkTerrainCollision();
+    SphereTree.setSphMask(0xFFFFFFFF);
+}
+
+// Writes its state to a frame of the replay.
+
 // The unit's small variables.
-int gGetUpSphereMask = 0xFC3;             // the spheres to test while he gets up
 int kLyingSphereMask = 0x273C3;           // the spheres to test while he lies
 } // namespace ssx::online::ssx1::ride

@@ -2,6 +2,7 @@
 
 #include "course_sounds.h"
 #include "course_split.h"
+#include "own_course.h"
 #include "object/animobject.h"
 #include "object/courseplay.h"
 #include "object/railmannode.h"
@@ -548,7 +549,32 @@ public:
   std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const override {
     return std::make_unique<Life>(files_, things_, crowds_, effects_, whenNear_, ground, race.kind, race.riders);
   }
+  std::optional<double> TimeLimit(std::string_view courseId, EventKind kind) const override { return EventSeconds(courseId, kind); }
   std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }
+
+  // The course's parts by the numbers its content gave the ground of them (`known`).
+  OwnCourse Own(const Ground& ground) const {
+    OwnCourse own{.venue = files_->venue, .paths = &files_->paths, .patches = {}, .solids = {}, .rails = {}, .lights = {}, .lightLists = &files_->lightLists};
+    const auto in = [](i32 number, const auto& all) { return number >= 0 && static_cast<size_t>(number) < all.size() && all[static_cast<size_t>(number)]; };
+    for (u32 i = 0; i < ground.PatchCount(); ++i) {
+      const i32 known = ground.Patch(i).known;
+      own.patches.push_back(in(known, files_->patches) ? static_cast<int>(files_->patches[static_cast<size_t>(known)]->m_eSurfaceType) : -1);
+    }
+    for (size_t i = 0; i < ground.SolidCount(); ++i) {
+      const i32 known = ground.Solid(static_cast<i32>(i)).known;
+      own.solids.push_back(in(known, files_->things) ? static_cast<int>(files_->things[static_cast<size_t>(known)]->SurfaceType) : -1);
+    }
+    for (u32 i = 0; i < ground.RailCount(); ++i) {
+      const i32 known = ground.Rail(i).known;
+      own.rails.push_back(in(known, files_->rails) ? static_cast<int>(files_->rails[static_cast<size_t>(known)]->SurfaceType) : -1);
+    }
+    for (const game::tLightRecord* l : files_->lights) {
+      const auto real = [](Vec3 v) { return Finite(v) && Length(v) < 1e8f; };
+      const bool good = l && real(ToVec3(l->Colour)) && real(ToVec3(l->m_fvDirection)) && real(ToVec3(l->m_fvWorldPos)) && std::isfinite(l->ColourScale) && std::isfinite(l->Cone) && std::isfinite(l->Sharpness);
+      own.lights.push_back(good ? l : nullptr);
+    }
+    return own;
+  }
 
 private:
   std::shared_ptr<CourseFiles> files_;
@@ -559,6 +585,12 @@ private:
 };
 
 }  // namespace
+
+std::optional<OwnCourse> OwnCourseOf(const Ground& ground) {
+  const CourseDetails* details = ground.Details();
+  if (!details || details->GameId() != std::string_view("ssx")) return std::nullopt;
+  return static_cast<const Details*>(details)->Own(ground);  // its content makes no others
+}
 
 std::optional<FencePatch> PatchOf(const game::tMdrModelFile& model) {
   if (model.NumMeshes != 1) return std::nullopt;

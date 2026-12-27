@@ -306,36 +306,42 @@ void cBoarder::updateSkeleton()
             Model.poseBoard(&BoardMatrix);
         }
 
-        t4Vector centre = getMatrixPosition(BoardMatrix);
-        float front;
-        float back;
-        float side;
-        if (BoardKind == kBoard_BX) {
-            front = 96.09368f;
-            back = 98.02858f;
-            side = 16.22651f;
-        } else if (BoardKind == kBoard_Freestyle) {
-            front = 84.922966f;
-            back = 84.07263f;
-            side = 16.232784f;
-        } else {
-            front = 114.15547f;
-            back = 124.23839f;
-            side = 15.998993f;
-        }
-        if (Entry->Goofy) {
-            float swapped = front;
-            front = back;
-            back = swapped;
-        }
-        t4Vector nose = centre + front * Entry->Scale * copyXAxis(BoardMatrix);
-        t4Vector tail = centre - back * Entry->Scale * copyXAxis(BoardMatrix);
-        t4Vector across = side * Entry->Scale * copyZAxis(BoardMatrix);
-        BoardCorners.Rows[0] = nose + across;
-        BoardCorners.Rows[1] = nose - across;
-        BoardCorners.Rows[2] = tail + across;
-        BoardCorners.Rows[3] = tail - across;
+        updateBoardCorners();
     }
+}
+
+// ONLINE: a function, as they are also needed of riders whom another machine moves.
+void cBoarder::updateBoardCorners()
+{
+    t4Vector centre = getMatrixPosition(BoardMatrix);
+    float front;
+    float back;
+    float side;
+    if (BoardKind == kBoard_BX) {
+        front = 96.09368f;
+        back = 98.02858f;
+        side = 16.22651f;
+    } else if (BoardKind == kBoard_Freestyle) {
+        front = 84.922966f;
+        back = 84.07263f;
+        side = 16.232784f;
+    } else {
+        front = 114.15547f;
+        back = 124.23839f;
+        side = 15.998993f;
+    }
+    if (Entry->Goofy) {
+        float swapped = front;
+        front = back;
+        back = swapped;
+    }
+    t4Vector nose = centre + front * Entry->Scale * copyXAxis(BoardMatrix);
+    t4Vector tail = centre - back * Entry->Scale * copyXAxis(BoardMatrix);
+    t4Vector across = side * Entry->Scale * copyZAxis(BoardMatrix);
+    BoardCorners.Rows[0] = nose + across;
+    BoardCorners.Rows[1] = nose - across;
+    BoardCorners.Rows[2] = tail + across;
+    BoardCorners.Rows[3] = tail - across;
 }
 
 // Turns a matrix by the root joint of the board's pose (its angles and place), and on the ground leans it to the

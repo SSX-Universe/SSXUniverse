@@ -82,6 +82,7 @@ public:
     bool updateGround();
     void resetOrientation();
     void updateSkeleton();
+    void updateBoardCorners(); // ONLINE
     void poseBoard(t4Matrix& matrix, float); // the float is passed and not read
     bool checkLanding(const t4Vector& normal, float& angle, float& lean);
     void rotateOrientation(const t4Vector& axis, float angle);
