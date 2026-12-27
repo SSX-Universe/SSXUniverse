@@ -218,7 +218,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("graphics.frame_limit = {}\n", s.graphics.frameLimit);
   out += std::format("graphics.ui_scale = {}\n", s.graphics.uiScale);
   out += std::format("graphics.show_fps = {}\n", s.graphics.showFps);
-  out += std::format("graphics.render_scale = {}\n\n", s.graphics.renderScale);
+  out += std::format("graphics.game_resolution = {}\n\n", s.graphics.renderScale);
 
   out += std::format("display.mode = {}\n", WindowModeId(s.display.mode));
   out += std::format("display.width = {}\n", s.display.width);
@@ -295,7 +295,13 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "graphics.frame_limit") ok = ParseInt(value, s.graphics.frameLimit);
     else if (key == "graphics.ui_scale") ok = ParseInt(value, s.graphics.uiScale);
     else if (key == "graphics.show_fps") ok = ParseBool(value, s.graphics.showFps);
-    else if (key == "graphics.render_scale") ok = ParseInt(value, s.graphics.renderScale);
+    else if (key == "graphics.game_resolution") ok = ParseInt(value, s.graphics.renderScale);
+    else if (key == "graphics.render_scale") {
+      // From before there was Match display. 3 was what everybody had at first, so it isn't taken for a choice.
+      int scale = 0;
+      ok = ParseInt(value, scale);
+      if (ok && scale > 0 && scale != 3) s.graphics.renderScale = scale;
+    }
     else if (key == "launcher.show_version") ok = ParseBool(value, s.showVersion);
     else if (key == "display.mode") ok = ParseWindowMode(value, s.display.mode);
     else if (key == "display.width") ok = ParseInt(value, s.display.width);

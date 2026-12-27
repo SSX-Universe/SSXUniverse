@@ -336,9 +336,9 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
   const GraphicsSettings first;
 
   std::vector<std::string> scales;
-  for (const int n : kRenderScales) scales.push_back(n == 1 ? std::string("1x (original)") : std::format("{}x", n));
+  for (const int n : kRenderScales) scales.push_back(n == 0 ? std::string("Match display") : n == 1 ? std::string("1x (original)") : std::format("{}x", n));
   page.Choice(ui::HashId("gfx_scale"), "Game resolution", std::move(scales), IndexOf(kRenderScales, g.renderScale), IndexOf(kRenderScales, first.renderScale),
-              "How finely games are drawn, as so many times their own resolution. Higher is sharper and needs a faster graphics card. SSX Online isn't changed by it.",
+              "How finely games are drawn. Match display is as fine as your screen shows; the others are so many times the game's own. Higher needs a faster graphics card. SSX Online isn't changed by it.",
               [&g](int i) { g.renderScale = kRenderScales[static_cast<size_t>(i)]; });
 
   // Graphics API (SDL_GPU driver). Takes effect at the next start.

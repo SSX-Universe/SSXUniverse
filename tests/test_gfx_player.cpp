@@ -355,4 +355,8 @@ SSX_TEST(GfxPlayerResizesWithTheFrame) {
   t.frame.height = 512;
   PlayAndShow(f, t.frame);
   CHECK(f.player->HasPicture());
+  CHECK_EQ(f.player->ScaleToFill(512, 512), 1);
+  CHECK_EQ(f.player->ScaleToFill(600, 700), 2);
+  CHECK_EQ(f.player->ScaleToFill(0, 0), 1);
+  CHECK_EQ(f.player->ScaleToFill(20000, 20000), 8);
 }

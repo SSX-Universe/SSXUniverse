@@ -27,6 +27,7 @@ moves to "Waiting for a check", and once the owner has checked it, to "Done".
 
 | Item | Notes |
 | --- | --- |
+| Game resolution matches the display | Asked for by the owner. Settings > Graphics > Game resolution starts on Match display: a game is drawn at the smallest whole multiple of its own size that has all the pixels it is shown in, up to 8x, and follows the window. Settings from before that say 3x, which everybody had at first, become Match display. |
 | F12 for a screenshot | Asked for by the owner. Saves what is on the screen, in the launcher, in a game and in SSX Online, as a PNG named after the game and the time, and says so at the top. They go in `Pictures` in the user data folder, with photo mode's; Settings > Launcher > Pictures opens it. Tried with made-up presses only. |
 | Custom control bindings for SSX Online | Asked for by the owner. Settings > Controls > SSX Online has Controller buttons and Keys and mouse buttons for each game that is played there, apart from what that game itself is set to. They change at once, and the prompts at the results follow. Start and Escape stay the menu's. Tried with made-up presses only, not with a controller in hand. |
 | Vector fonts | Asked for by the owner. While a game installs, its letters are traced from the disc into a real font (installs from before do it by themselves at the next start). Settings > Games > Fonts, and for each game in SSX Online: Original, Scaled or Vectorized, which is how it is at first; it changes at once. The launcher styles' letters are drawn from them as well. |

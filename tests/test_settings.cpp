@@ -70,6 +70,14 @@ SSX_TEST(SettingsOutOfRangeValuesAreClampedOrSnapped) {
   CHECK(s.controls.KeyFor(MenuAction::Up) == platform::Key::Up);
 }
 
+SSX_TEST(GameResolutionMatchesTheDisplayUnlessChosen) {
+  CHECK_EQ(ParseSettings("").graphics.renderScale, 0);
+  // Older versions wrote a 3 for everybody, so only another number was chosen.
+  CHECK_EQ(ParseSettings("graphics.render_scale = 3\n").graphics.renderScale, 0);
+  CHECK_EQ(ParseSettings("graphics.render_scale = 6\n").graphics.renderScale, 6);
+  CHECK_EQ(ParseSettings("graphics.game_resolution = 3\n").graphics.renderScale, 3);
+}
+
 SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   Settings s;
   s.online.username = "Mac Fraser";

@@ -1019,8 +1019,27 @@ int Run(Options opt) {
       return true;
     });
   };
+  // Where in the window a game's picture goes.
+  const auto shownPicture = [&] {
+    u32 w = 0, h = 0;
+    device->GetBackbufferSize(w, h);
+    return FitAspect(static_cast<float>(w), static_cast<float>(h), launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
+  };
   // Settings > Graphics > Game resolution, which --render-scale goes over.
-  const auto renderScale = [&] { return opt.renderScale > 0 ? opt.renderScale : app.GetSettings().graphics.renderScale; };
+  // With Match display it follows the picture as it is shown, so the window's size and shape too.
+  const auto renderScale = [&] {
+    if (opt.renderScale > 0) return opt.renderScale;
+    if (const int chosen = app.GetSettings().graphics.renderScale; chosen > 0) return chosen;
+    const Rect shown = shownPicture();
+    return gamePlayer ? gamePlayer->ScaleToFill(shown.w, shown.h) : 1;
+  };
+  int shownScale = 0;
+  const auto setRenderScale = [&] {
+    const int scale = renderScale();
+    if (gamePlayer) gamePlayer->SetRenderScale(scale);
+    if (game) game->SetRenderScale(scale);
+    if (std::exchange(shownScale, scale) != scale && game) log::Debug("Game resolution: {} times its own", scale);
+  };
   // Settings > Audio: the master volume, silent in the background if the player wants that.
   const auto masterVolume = [&]() -> float {
     const launcher::AudioSettings& a = app.GetSettings().audio;
@@ -1091,9 +1110,10 @@ int Run(Options opt) {
         return false;
       }
     }
-    gamePlayer->SetRenderScale(renderScale());
     game = std::make_unique<host::GameSession>(*gamePlayer);
-    game->SetRenderScale(renderScale());
+    // Before its first frame, which would otherwise be 4:3 and get another resolution.
+    if (const Rect shown = shownPicture(); shown.h > 0.0f) game->SetDisplayAspect(shown.w / shown.h);
+    setRenderScale();
     game->SetFrameRate(wantedRate());
     game->SetFrameRateUnlimited(unlimited());
     setGameVolumes();
@@ -1249,8 +1269,7 @@ int Run(Options opt) {
     if (!(current.display == applied.display)) {
       window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
     }
-    if (gamePlayer) gamePlayer->SetRenderScale(renderScale());
-    if (game) game->SetRenderScale(renderScale());
+    setRenderScale();
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
     if (game && current.gameOptions != applied.gameOptions) {
@@ -1513,6 +1532,7 @@ int Run(Options opt) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
         continue;
       }
+      setRenderScale();
       const double playStart = platform::NowSeconds();
       slowPictures.Spent(app::SlowPictures::Display);
       if (game->Update(*cl)) {

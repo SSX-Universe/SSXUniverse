@@ -24,7 +24,7 @@ inline constexpr int kUnlimitedFrameRate = -1;  // games draw as fast as they ca
 inline constexpr std::array<int, 8> kFrameLimits = {0, 30, 60, 120, 144, 165, 240, kUnlimitedFrameRate};  // 0 = the display's own rate
 inline constexpr std::array<int, 5> kUiScales = {75, 90, 100, 110, 125};              // percent
 
-inline constexpr std::array<int, 7> kRenderScales = {1, 2, 3, 4, 5, 6, 8};             // times a game's own resolution
+inline constexpr std::array<int, 8> kRenderScales = {0, 1, 2, 3, 4, 5, 6, 8};          // times a game's own resolution; 0 = as fine as it is shown
 
 struct GraphicsSettings {
   // SDL_GPU driver: "vulkan", "direct3d12", "metal", or empty for automatic. Applies at the next start.
@@ -33,7 +33,7 @@ struct GraphicsSettings {
   int frameLimit = 0;  // frames per second, for the launcher and its games; 0 = the display's rate; one of kFrameLimits
   int uiScale = 100;   // percent; one of kUiScales
   bool showFps = false;
-  int renderScale = 3;  // a running game's picture is drawn this many times its own size; one of kRenderScales
+  int renderScale = 0;  // a running game's picture is drawn this many times its own size, 0 = as many as the display shows; one of kRenderScales
   bool operator==(const GraphicsSettings&) const = default;
 };
 

@@ -1055,6 +1055,14 @@ bool GfxPlayer::Init() {
 
 void GfxPlayer::SetRenderScale(int scale) { impl_->renderScale = std::clamp(scale, 1, 8); }
 
+int GfxPlayer::ScaleToFill(float width, float height) const {
+  // Before the first frame its size isn't known. This is about that of the games of the PS2's time, and is put right with it.
+  const float w = impl_->frameWidth > 0 ? static_cast<float>(impl_->frameWidth) : 640.0f;
+  const float h = impl_->frameHeight > 0 ? static_cast<float>(impl_->frameHeight) : 448.0f;
+  constexpr float kNear = 0.02f;  // a few pixels short of it can't be seen, and aren't worth a whole step more
+  return std::clamp(static_cast<int>(std::ceil(std::max(width / w, height / h) - kNear)), 1, 8);
+}
+
 void GfxPlayer::ForgetMeshes() { impl_->meshes.Clear(); }
 
 bool GfxPlayer::HasPicture() const { return impl_->hasPicture; }
