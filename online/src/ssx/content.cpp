@@ -526,7 +526,7 @@ void AddLights(const CourseFiles& files, Course& course) {
     enum { kDirectional, kSpot, kPoint, kAmbient };  // tLightRecord::m_eLightType
     const game::tLightRecord& l = *files.lights[i];
     const Vec3 colour = ToVec3(l.Colour), direction = ToVec3(l.m_fvDirection), place = ToVec3(l.m_fvWorldPos) * kMetres;
-    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 100.0f)) continue;
+    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 1e4f)) continue;
     if (l.m_eLightType == kAmbient) {  // each course has one of these and one direction, for every place on it
       around = around + colour;
       lit = true;

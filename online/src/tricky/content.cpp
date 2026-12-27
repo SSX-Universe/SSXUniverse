@@ -705,7 +705,7 @@ void AddLights(const game::tResolveFile& file, const CourseLampMap& lists, int v
   for (int i = 0; i < file.NumLights; ++i) {
     const game::tLightRecord& l = file.Lights[i];
     const Vec3 colour = ToVec3(l.Colour), direction = ToVec3(l.m_fvDirection), place = ToVec3(l.m_fvWorldPos) * kMetres;
-    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 100.0f)) continue;
+    if (!Finite(colour) || !Finite(direction) || !Finite(place) || !(online::Length(colour) < 1e4f)) continue;
     const bool tints = (l.m_iFlags & game::LIGHT_TINTS_OTHERS) != 0;
     if (tints && l.m_eLightType != game::eNEWLight_Point && l.m_eLightType != game::eNEWLight_Spot) continue;  // only these are asked
     if (l.m_eLightType == game::eNEWLight_Ambient) {
