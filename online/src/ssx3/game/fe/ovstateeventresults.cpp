@@ -345,7 +345,7 @@ void cOVState_RACE_FINISHOV::onCreateScreen()
     for (int place = 1; place < 7; place++) {
         sprintf(name, "place%d", place);
         hideObjSafe(name);
-        if (place == results.MyPlace && results.NumRows > 1) { // ONLINE: whoever rides alone has none
+        if (place == results.MyPlace) {
             showObjSafe(name);
         }
     }
