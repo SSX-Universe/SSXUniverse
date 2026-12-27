@@ -57,7 +57,9 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
       const game::tMakeParticleData* particles = nullptr;
       bool lasts = command.Type == game::kScript_Signal || command.Type == game::kScript_SignalUnchecked;
       if (command.Type == game::kScript_MakeNode) {
-        lasts = first != game::ATYPE_DEAD && first != game::ATYPE_DEBOUNCE;
+        // One that nothing ends keeps what goes along a way there.
+        const auto* debounce = first == game::ATYPE_DEBOUNCE ? As<game::tMakeDebounceData>(command) : nullptr;
+        lasts = first == game::ATYPE_DEBOUNCE ? debounce && debounce->Time < 0.0f : first != game::ATYPE_DEAD;
         switch (first) {
           case game::ATYPE_ANIMTEXFLIP: case game::ATYPE_TEXFLIP: case game::ATYPE_UVSCROLLTEXFLIP: thing.flips = thing.changes = true, thing.animates |= first == game::ATYPE_ANIMTEXFLIP; break;
           case game::ATYPE_FENCE: case game::ATYPE_FLAG: thing.bends = thing.changes = true; break;

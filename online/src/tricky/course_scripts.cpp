@@ -96,7 +96,9 @@ bool CourseScripts::DoesSomethingOnce(int script) const {
     // One that goes round for good is on its way before anybody comes near: it is seen from further off than in the game.
     const auto* along = As<game::tSplinePathData>(command);
     const bool goesRound = along && (along->EndMode == game::kSplinePathEnd_Restart || along->EndMode == game::kSplinePathEnd_TurnBack);
-    const bool lasts = one && (command.Type == game::kScript_MakeNode ? one->a != game::ATYPE_DEAD && one->a != game::ATYPE_DEBOUNCE
+    const auto* debounce = As<game::tMakeDebounceData>(command);  // one that nothing ends keeps such a thing there
+    const bool stays = debounce && debounce->Time < 0.0f;
+    const bool lasts = one && (command.Type == game::kScript_MakeNode ? one->a != game::ATYPE_DEAD && (one->a != game::ATYPE_DEBOUNCE || stays)
                                                                       : command.Type == game::kScript_MakeEffect && (one->a != game::kScriptEffect_SplinePath || goesRound));
     once = once || !lasts;
     return true;

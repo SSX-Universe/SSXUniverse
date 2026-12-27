@@ -6,13 +6,16 @@
 #include "course_scripts.h"
 #include "object/scriptnode.h"
 #include "object/splinepathnode.h"
+#include "riders.h"
 #include "sound/bxaudio.h"
+#include "standing.h"
 #include "ssx/online/content.h"
 #include "ssx/online/ground.h"
 #include "ssx/online/options.h"
 #include "ssx/online/ssx/content.h"
 #include "test_framework.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -40,9 +43,11 @@ constexpr size_t kThings = 0x70, kThing = 0x110, kSegments = kThings + 3 * kThin
 // One square of 100 m with three things of a model with one mesh, of which races are without the third, and a way of
 // two pieces, 20 m along x, that is a ring in the file.
 struct Small {
-  File wdx{0x48 + 8 + 8 + 0xC + 0x34}, wdf{kSegments + 2 * 0x80}, wdr{0x100}, wfx{0x400};
+  enum class Second { Way, Ring, Flag };  // what the second thing does once somebody comes near
 
-  Small() {
+  File wdx{0x48 + 8 + 8 + 0xC + 0x34}, wdf{kSegments + 2 * 0x80}, wdr{0x80 + 400}, wfx{0x400};
+
+  explicit Small(Second second = Second::Way) {
     wdx.Put(0, 9.71f), wdx.Put(0x24, 10000), wdx.Put(0x28, 1), wdx.Put(0x2C, 1), wdx.Put(0x30, 1), wdx.Put(0x34, 1);
     wdx.Half(0x40, 100), wdx.Half(0x42, 1);
     wdx.Put(0x54, 1);  // the square is there
@@ -84,11 +89,34 @@ struct Small {
     };
     script(9, 1), command(game::kScript_MakeNode, {game::ATYPE_DEAD, game::kMakeDead_Dead});
     script(10, 1), command(game::kScript_RunScriptOnOther, {0, 1, 9});
+    if (second == Second::Flag) {
+      // The model is one patch: a flag of 1 m by 2 m, its corners in the order the game packs them.
+      for (size_t k = 0; k < 3; ++k) wdr.Put(0x10 + k * 4, 0.01f);
+      wdr.Put(0x40 + 0x2C, 400), wdr.Put(0x40 + 0x34, 384);
+      constexpr int kPlaces[4][3] = {{0, 0, 0}, {0, 0, 10000}, {0, 20000, 0}, {0, 20000, 10000}};
+      for (size_t i = 0; i < 4; ++i) {
+        wdr.Half(0x80 + 0xE0 + i * 6, 32767);
+        for (size_t k = 0; k < 3; ++k) wdr.Half(0x80 + 0x110 + i * 6 + k * 2, kPlaces[i][k]);
+        wdr.Half(0x80 + 0xA0 + i * 4, i >= 2 ? 4096 : 0), wdr.Half(0x80 + 0xA0 + i * 4 + 2, i % 2 ? 0 : 4096);
+      }
+      float once = 1.0f, high = 20.0f;  // waves a second, and centimetres
+      i32 speed, height;
+      std::memcpy(&speed, &once, 4), std::memcpy(&height, &high, 4);
+      script(11, 1), command(game::kScript_MakeNode, {game::ATYPE_FLAG, 0, speed, height, 0});
+      return;
+    }
     script(11, 2);
     float speed = 6.0f, never = -1.0f;
     i32 fast, forever;
     std::memcpy(&fast, &speed, 4), std::memcpy(&forever, &never, 4);
     command(game::kScript_MakeNode, {game::ATYPE_DEBOUNCE, forever});
+    if (second == Second::Ring) {
+      float half = 0.5f;
+      i32 grey;
+      std::memcpy(&grey, &half, 4);
+      command(game::kScript_MakeEffect, {game::kScriptEffect_SplinePath, 0x0000FFFF, game::kSplinePathEnd_Restart, 0, 2, fast, 0, 1, grey, grey, 0, grey});
+      return;
+    }
     command(game::kScript_MakeEffect, {game::kScriptEffect_SplinePath, 0x0000FFFF, 3, 0, 2, fast, 0, 0, 0, 0, 0, 0});
   }
   bool Into(ssx1::CourseFiles& files, std::string* why = nullptr) const { return files.Resolve(wdx.bytes, wdf.bytes, wdr.bytes, wfx.bytes, why); }
@@ -150,7 +178,7 @@ struct Lively {
   std::shared_ptr<const CourseDetails> details;
   bool good = false;
 
-  explicit Lively(const Small& small = {}) {
+  explicit Lively(const Small& small = Small()) {
     std::string why;
     good = small.Into(*files, &why);
     SolidShape box;
@@ -162,7 +190,9 @@ struct Lively {
     course.solids.push_back({.shape = 0, .place = {.offset = {50, 50, 0}}, .known = 0});
     good = good && ValidCourse(course, &why);
     ground = Ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails);
-    details = ssx1::MakeCourseDetails(files, {{.number = 1, .thing = 0, .bends = {}}, {.number = 2, .thing = 1, .bends = {}}}, {}, {}, {1});
+    if (!good) return;
+    const ssx1::CourseScripts scripts(*files);
+    details = ssx1::MakeCourseDetails(files, {{.number = 1, .thing = 0, .bends = scripts.Of(1).bends ? std::optional(CourseSheet{}) : std::nullopt}, {.number = 2, .thing = 1, .bends = {}}}, {}, {}, scripts.WhenNear());
   }
 };
 
@@ -202,6 +232,94 @@ SSX_TEST(SsxScriptsDriveTheirThings) {
   CHECK(!gone.shown);
   const auto points = it.details->NewLife(it.ground, {.kind = EventKind::Slopestyle, .riders = 1});
   CHECK(points->Things().things[1].shown);
+}
+
+// What goes round for good does so before anybody comes near, on a wire if its script asks for one.
+SSX_TEST(SsxGondolasRunFromTheStart) {
+  Lively it{Small(Small::Second::Ring)};
+  CHECK(it.good);
+  if (!it.good) return;
+  const ssx1::CourseScripts scripts(*it.files);
+  CHECK(scripts.WhenNear().empty() && scripts.Of(1).along && !scripts.Of(1).animates);
+  CHECK(scripts.Wires().size() == 1 && scripts.Wires().contains(0));
+  constexpr std::array<float, 3> kColour{0.5f, 0.0f, 0.5f};
+  if (scripts.Wires().contains(0)) CHECK(scripts.Wires().at(0) == kColour);
+
+  const auto life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
+  const LifeRider me{.known = true, .here = true, .board = {.offset = {950, 950, 0}}, .velocity = {5, 0, 0}};
+  life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  const ThingNow& cabins = life->Things().things[0];
+  CHECK(cabins.pieces.size() == 2);
+  if (cabins.pieces.size() != 2) return;
+  const float before = cabins.pieces[0].offset.x;
+  for (int i = 0; i < 30; ++i) life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  CHECK(cabins.pieces[0].offset.x > before + 1.0f);
+}
+
+// A flag is a sheet whose wave grows evenly towards its free end.
+SSX_TEST(SsxFlagsWave) {
+  const Small small(Small::Second::Flag);
+  Lively it(small);
+  CHECK(it.good);
+  if (!it.good) return;
+  const std::optional<ssx1::FencePatch> patch = ssx1::PatchOf(it.files->ModelOf(*it.files->things[1]));
+  CHECK(patch.has_value());
+  if (!patch) return;
+  CHECK(patch->uv[0] == Vec2(0.0f, 0.0f) && patch->uv[1] == Vec2(1.0f, 0.0f) && patch->uv[2] == Vec2(0.0f, 1.0f) && patch->uv[3] == Vec2(1.0f, 1.0f));
+  CHECK(patch->corners[0] == Vec3(0, 0, 10000) && patch->corners[3] == Vec3(0, 20000, 0));
+
+  const auto life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
+  const LifeRider me{.known = true, .here = true, .board = {.offset = {50, 50, 40}}, .velocity = {5, 0, 0}};
+  float most = 0.0f;
+  for (int step = 0; step < 60; ++step) {
+    life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+    CHECK_EQ(life->Things().sheets.size(), size_t{1});
+    if (life->Things().sheets.empty()) return;
+    const std::vector<Vec3>& points = life->Things().sheets[0].points;
+    CHECK_EQ(points.size(), CourseSheet::kRows * size_t{game::GRID_POINTS});
+    for (size_t row = 0; row < CourseSheet::kRows; ++row) {
+      for (size_t i = 1; i < size_t{game::GRID_POINTS}; ++i) {
+        const Vec3 way = points[row * game::GRID_POINTS + i] - points[row * game::GRID_POINTS + i - 1];
+        CHECK(Length(way) < 0.4f);  // a fifteenth of its two metres, and what the wave adds
+        most = std::max(most, std::abs(way.x));
+      }
+    }
+  }
+  CHECK(most > 0.001f);
+
+  Small longer(Small::Second::Flag);
+  longer.wdr.Put(0x40 + 0x2C, 384);
+  ssx1::CourseFiles other;
+  CHECK(longer.Into(other));
+  if (!other.things.empty()) CHECK(!ssx1::PatchOf(other.ModelOf(*other.things[1])));
+}
+
+SSX_TEST(SsxOutfitsAreRead) {
+  using ssx1::Outfit;
+  CHECK(Outfit::Read("") == Outfit{});
+  CHECK(Outfit{}.Text().empty());
+  const Outfit one{.suit = 3, .board = 10};
+  CHECK_EQ(one.Text(), std::string("4-11"));
+  CHECK(Outfit::Read(one.Text()) == one);
+  for (const char* bad : {"0-1", "1-0", "5-1", "1-12", "-", "1", "1-", "-1", "1-1 ", "a-b", "99999999999-1", "1--1"}) CHECK(!Outfit::Read(bad));
+}
+
+// The menus' animations are checked before the game's code plays them.
+SSX_TEST(SsxAnimationsAreCheckedFirst) {
+  constexpr size_t kClips = 0x10, kRecord = 0x2C, kData = kClips + 2 * kRecord, kFrame = 12 + 3 * 6, kFrames = 4;
+  File bank(kData + kFrame * kFrames);
+  bank.Put(4, static_cast<i32>(kClips)), bank.Put(8, static_cast<i32>(kData)), bank.Half(12, 2);
+  bank.Put(kClips + 12, static_cast<i32>(kFrames << 7 | 1u << 15));
+  bank.Put(kClips + kRecord + 8, static_cast<i32>(kFrame));
+  bank.Put(kClips + kRecord + 12, static_cast<i32>(kFrames << 7 | 3u << 19 | u32{ssx1::kPartBody} << 24));
+  std::vector<ssx1::RiderParts::Part> parts(1);
+  parts[0].id = ssx1::kPartBody, parts[0].at.resize(3);
+  std::string why;
+  CHECK(ssx1::CheckBank(bank.bytes, parts, &why));
+  CHECK_EQ(why, std::string());
+  for (size_t size = 0; size < bank.bytes.size(); ++size) CHECK(!ssx1::CheckBank(std::span(bank.bytes).first(size), parts, &why));
+  parts[0].at.resize(4);  // a body with more joints than are moved
+  CHECK(!ssx1::CheckBank(bank.bytes, parts, &why));
 }
 
 // The game's way of a gondola: a ring of pieces, the first of which says so with its lowest bit.

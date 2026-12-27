@@ -48,8 +48,9 @@ shared once it is seen to be; structures read from files as they lie never are.
    (`tests/test_online_ssx.cpp`). All eight courses are ridden to the finish by a script under SSX 3's and SSX Tricky's riding.
    Compared by eye with the port: the starts of Snowdream and Tokyo Megaplex only. Elysium Alps and Tokyo Megaplex were looked at on
    both drivers. The sounds were checked by the log, not by ear.
-3. **Characters.** Bodies, suits and boards, the outfit lists, their pictures, and `Character::anatomy`, so that both other games can
-   ride with them. *Done when* each stands in the lobby and races under both.
+3. **Characters.** Done. A rider is joined from body, head and board (`rider_model.cpp`), named, sized and dressed by what the game's
+   program says (`riders.cpp`), and stands in the menus by the game's own animation code (`standing.cpp`, over `game/animation`), whose
+   files are checked first. Both other games ride with them. Left: the outfit screen in this game's own look.
 4. **Gameplay.** Riding, controls, tricks, points, animation, camera, computer riders, then the race display, results, sounds, voices
    and music, then what a party sends (raising `kCompatibility`), and last the other games' riders and courses under SSX's riding.
    *Done when* a ride recorded in the port is the same here within a stated distance, and all mixes finish.
@@ -59,6 +60,10 @@ shared once it is seen to be; structures read from files as they lie never are.
 - A spline piece's flag 1 means first and 2 last; the decomp has the names the wrong way round. Gondolas' ways are rings in the file.
 - The first nine scripts of a course are the race's own (countdown, go, race, showoff and so on), started for no thing.
 - Lists of sounds around a place name boxes that the file doesn't have, on several courses: those are passed over.
+- What goes along a way is drawn as bright as it is, without the light of its place; its rope is the way itself, drawn as a line. It is
+  only there for as long as the thing has a node, which its script gives it with a debounce that never ends.
+- The model of a fence or flag is told by the size of its packet with the tag after it (400), not by its data (384).
+- `t4Vector offsets[16] = {}` isn't cleared: its constructor leaves the memory as it was.
 - A crowd is drawn as copies of a few models, each lit in one of up to eight ways.
 - Courses with laps: the lap line counts only on the way that it lies on, as others pass near it (`online/src/race.cpp`).
 - Pipedream has two bowls to do tricks in below the rails after the first tunnel. A scripted ride that falls into one takes minutes to
