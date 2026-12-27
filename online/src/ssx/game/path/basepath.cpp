@@ -223,6 +223,38 @@ float cPath::getLength() const
     return len;
 }
 
+// The events getEventsInRange() found (SSX Tricky's D_00337EF0). ONLINE: each thread's own.
+enum { MAX_EVENTS_IN_RANGE = 50 };
+static thread_local tPathEventNode* gEventsInRange[MAX_EVENTS_IN_RANGE];
+
+// The path's events between l and h, from index on in the list that all calls share.
+int cPath::getEventsInRange(float l, float h, tPathEventNode*** list, int* typeMask, int index)
+{
+    *list = gEventsInRange; // ONLINE: also when there is nothing
+    if (h < l) {
+        return 0;
+    }
+    int n = 0;
+    for (int i = 0; i < NumEvents; i++) {
+        if (h < Events[i].ParamStart || Events[i].ParamEnd < l) {
+            continue;
+        }
+        if (index + n >= MAX_EVENTS_IN_RANGE) { // ONLINE
+            break;
+        }
+        if (l < Events[i].ParamStart || h < Events[i].ParamEnd) {
+            *typeMask |= 1 << Events[i].Type;
+        }
+        gEventsInRange[index + n++] = &Events[i];
+    }
+    return n;
+}
+
+int cEventPath::getEventsInRange(float l, float h, tPathEventNode*** list, int* typeMask, int index)
+{
+    return cPath::getEventsInRange(BaseDistanceLeft - l, BaseDistanceLeft - h, list, typeMask, index);
+}
+
 // Whether a fork touches the range l to h.
 bool cPath::isForkInPath(float l, float h)
 {

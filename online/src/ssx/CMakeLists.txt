@@ -2,6 +2,7 @@
 # riders, read from the player's install into the online engine's types with the game's own code. It is separate from the port in
 # games/ssx: of that it uses only the list of courses and riders, never the game module.
 add_subdirectory(game)
+add_subdirectory(ride)
 add_library(ssx_online_ssx STATIC
   content.cpp
   course_check.cpp

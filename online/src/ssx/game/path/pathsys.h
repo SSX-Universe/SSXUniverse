@@ -75,6 +75,8 @@ public:
     /* 0x34 */ // vtable pointer
 
     // The vtable has these two only (Tricky's has populateDataWithDefaults and populateData as well).
+    // Collects the events between two distances along the path into the global list, from index; returns how many.
+    virtual int getEventsInRange(float l, float h, tPathEventNode*** list, int* typeMask, int index);
     // Whether a fork event lies between two distances along the path.
     virtual bool isForkInPath(float l, float h);
 
@@ -115,6 +117,7 @@ public:
 // Event paths measure positions from the other end of the course. Size 0x3C.
 class cEventPath : public cPath {
 public:
+    virtual int getEventsInRange(float l, float h, tPathEventNode*** list, int* typeMask, int index);
     virtual bool isForkInPath(float l, float h);
 
     int initPath(char* data); // descriptive name: reads BaseDistanceLeft, then the path
