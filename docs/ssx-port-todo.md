@@ -7,6 +7,11 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 ## Open
 
+### Found by the owner playing it (2026-12-27)
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+
 ### Getting into a race
 
 | Area | Item | Status | Notes |
@@ -25,9 +30,9 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Testing | Long runs | open | Five short races in a row and leaving and playing again work; memory has not been watched. |
+| Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; mostly the pieces of the course sent to the graphics card (23,000 of them and still rising when the count was stopped), which `sweep_patches` keeps for 20000 frames. To do: see whether it levels off over a whole course, and let go of what lies behind sooner. |
 | Testing | Android | open | Not built with the new drawing yet. |
-| Decomp | Findings for the decomp's session | open | Wrong types and names found while porting, to be sent. Two start-up functions nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
+| Decomp | Findings for the decomp's session | open | To be sent: two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
 | Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
 ## Later
@@ -58,13 +63,13 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Rendering | Fades to black, and the last picture dissolving into the next | Not compared with the original picture by picture. |
 | Race | The HUD in wide pictures | At the sides of the picture; unchanged at 4:3. Split screen hasn't been seen. |
 | Race | The race's menus in wide pictures | The start list, results and records are spread over the whole picture. The screens of showoffs and of what is unlocked haven't been seen. |
-| Settings | Double HUD and menu brightness | The owner's wish (2026-12-27), for each game: all textures of the HUD, the menus and the text at twice their colours, as they stop at half in the files. Settings > Games, off by default, also during a game. Replaces "Brighter menus and text". SSX 3 and SSX Tricky don't have one yet. |
+| Settings | Double HUD and menu brightness | The owner's wish (2026-12-27): all textures of the HUD, the menus and the text at twice their colours, as they stop at half in the files. Settings > Games, off by default, also during a game. Replaces "Brighter menus and text". Only this game needs it (the owner). |
 | Sound | The launcher's volumes | Music, effects and voice, also during a game. Recorded one at a time; all at 0 is silent. |
-| Settings | The game's options are the launcher's | Options in the front end and in the pause menu opens the launcher's menu. Riders, HUD display, speed units, replay controls, control layouts and vibration are there; only the brightness and the choice of song are still the game's own page ("Brightness and song" on the in-game menu). Of these, the control layouts, vibration, fewer riders and replay controls haven't been tried. |
+| Settings | The game's options are the launcher's | Launcher (Options before) in the front end and in the pause menu opens the launcher's menu. Riders, HUD display, speed units, replay controls, control layouts and vibration are there; only saving, loading, the credits, the brightness and the choice of song are still the game's own pages (rows on the in-game menu). Of these, the control layouts, vibration, fewer riders and replay controls haven't been tried. |
 | Controls | Playing with a keyboard | Keys for every input, on Settings > Controls. One key tried in the menus, no race ridden with them. |
 | Boot | Skip the intro films | An option. |
 | Films | Pictures left out | A film that falls behind shows some of its late pictures instead of standing still. |
-| Race | Showoffs, freeride, lessons, the world circuit and two players | Each started and ridden by the stand-in; the circuit went on from heat to heat, and races can be restarted. |
+| Race | Showoffs, freeride, lessons, the world circuit and two players | Each started and ridden by the stand-in; the circuit went on from heat to heat, and races can be restarted. Freeride only since the decomp's newer names: what was tried as freeride before was an unused timed race. |
 | Race | Replays | Watched after a race, saved to a card, loaded and played again. They end where the race did, at each frame rate, and keep the rate they were ridden at. |
 | Sound | The sounds of a race | Heard only as recordings: riding, crowd, announcer and riders all play. How they sound beside the original hasn't been compared. |
 | Boot | The first film comes 7 seconds earlier | Each big file was waited for in small pieces. |
@@ -73,6 +78,15 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Performance | Frame rate | Races update 60 to 240 times a second and Unlimited draws as fast as it can (600 to 1100 pictures a second at 1080p here); the menus stay at 60. At 60 a race is the same as before to the last bit; at others, speeds, jumps and falls come out alike. The rate can be changed during a race. How it feels, and spray and camera in motion, needs a person. |
 | Launcher | A launcher style after the menus | The spheres, chrome-edged panels, course badges, lettering, menu sounds and music, all made from the disc. |
 | Launcher | The logo was half as bright as it should be | Its colours stop at half on the console. |
+| Launcher | The style's sound for pressing a button | It was the one of a screen sliding in (importer version 4). |
+| Sound | Crackling audio | Music and speech lost a sample at the end of every piece the MicroTalk decoder made (432 samples, some 100 times a second): the decoder and its owner disagreed by four bytes on where the samples are. |
+| Rendering | Characters broken when they first appear | In the menus a character that had just been loaded was drawn before its first pose was worked out, several times over on a fast display. |
+| Rendering | Characters and riders drawn by the graphics card | They already were, in the menus as well as in races, and their shadows too: their meshes stay with the host and only the bones and the light go over each frame (`graphics_char.cpp`). Nothing works out their vertices on the CPU. |
+| Rendering | The menus' background and its ghosting | The background flies towards the camera as two copies, the nearer one fading out over the other. We drew it solid, as our model drawing left out how see-through the menus want a thing; whatever else a menu dims or fades follows from the same thing. |
+| Menus | Options is now Launcher | In every menu and in the pause menu, and it opens the launcher's menu at once. What the launcher doesn't have is a row there: "Save, load and credits" in the menus, "Brightness and song" in a race. |
+| Settings | The brightness bar | Its fill was a little higher than its frame, which showed as a red and white line below it. The slanted shape is the game's own. Tell if something else was meant. |
+| Race | The demo crashed on some courses | Left alone, the menus start a race of computer riders. Something that keeps ahead of the player (Tokyo's course has one) looked for a player who isn't there. |
+| Decomp | The decomp's newer version, with its new names | We build from 868c23c9. Riding is the same as before; what changed: a rider alone on the course no longer looks back at riders who aren't there, and the two grabs that were swapped are right. A replay's pieces of 1 KB or more could be read four bytes off; they no longer are. |
 
 ## Done
 

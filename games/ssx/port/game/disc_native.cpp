@@ -21,6 +21,7 @@
 #include "../core/log.h"
 #include "../core/threads.h"
 #include "../vfs/game_files.h"
+#include "util/discfilesys.h"
 
 namespace {
 
@@ -56,7 +57,7 @@ void read_requests()
     }
 }
 
-// Entries handed out by port_disc_find, numbered from 1 as the game's table was. Grows as files are found.
+// Entries handed out by findDiscFileIndex, numbered from 1 as the game's table was. Grows as files are found.
 std::mutex g_entries_lock;
 std::vector<port::GameFile*> g_entries;
 std::unordered_map<port::GameFile*, int> g_entry_of;
@@ -70,13 +71,11 @@ port::GameFile* entry(int index)
 
 } // namespace
 
-extern "C" {
-
-int port_disc_checkread(void);
-void SYNCTASK_add(int (*func)(void), int interval, int delay);
+extern "C" int port_disc_checkread(void);
+extern "C" void SYNCTASK_add(int (*func)(void), int interval, int delay);
 
 // Returns the number of files there are (the PS2's table size), or 0 without them.
-int port_disc_init(int, int, void* files, void (*callback)(int success))
+int initDiscFileSystem(int, int, tDiscFile* files, void (*callback)(int success))
 {
     (void)files;
     g_callback = callback;
@@ -91,7 +90,7 @@ int port_disc_init(int, int, void* files, void (*callback)(int success))
 }
 
 // Looks a path up and gives its entry number, from 1. Returns 1 when found, else 0 (and entry 0).
-int port_disc_find(const char* name, unsigned int, int* index)
+int findDiscFileIndex(const char* name, int, int* index)
 {
     port::GameFile* file = port::game_files().find(name);
     if (!file) {
@@ -110,7 +109,7 @@ int port_disc_find(const char* name, unsigned int, int* index)
 
 // Has size bytes at offset of a file read (no further than its end); port_disc_checkread tells the file system when they are
 // there. Returns the number of bytes the read gives.
-int port_disc_read(int file, void* data, int offset, int size)
+int startDiscFileRead(int file, char* data, int offset, int size)
 {
     port::GameFile* f = entry(file);
     if (!f || offset < 0) {
@@ -137,7 +136,7 @@ int port_disc_read(int file, void* data, int offset, int size)
 }
 
 // An entry's size, and its path if name is given. index is from 1.
-int port_disc_entry(int index, char* name, int* size)
+int getDiscFileInfo(int index, char* name, int* size)
 {
     port::GameFile* f = entry(index);
     int bytes = f ? (int)f->size : 0;
@@ -150,7 +149,7 @@ int port_disc_entry(int index, char* name, int* size)
 }
 
 // The synchronous task: tells the file system a read has finished.
-int port_disc_checkread(void)
+extern "C" int port_disc_checkread(void)
 {
     int finished = g_finished.exchange(0);
     if (finished != 0 && g_callback) g_callback(finished > 0 ? 1 : 0);
@@ -160,7 +159,7 @@ int port_disc_checkread(void)
 // For who does nothing but wait for a file: waits a moment for the read under way and tells the file system of its end at
 // once, which then starts the next piece. The synchronous tasks run only once a tick of the game's timer, which was no
 // longer than the PS2's drive took for a piece; here that wait was nearly all of the time a big file took.
-void port_disc_wait(void)
+extern "C" void port_disc_wait(void)
 {
     {
         std::unique_lock<std::mutex> guard(g_request_lock);
@@ -168,5 +167,3 @@ void port_disc_wait(void)
     }
     port_disc_checkread();
 }
-
-} // extern "C"

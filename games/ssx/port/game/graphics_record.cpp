@@ -18,7 +18,7 @@
 
 #include "common.h"
 #include "render/bxps2tex.h"
-#include "render/unknown295e90.h"
+#include "render/graphicsman.h"
 
 #include "../core/log.h"
 #include "graphics_mesh.h"
@@ -579,7 +579,7 @@ tPS2DrawState current_state(const cPS2GraphicsMan& graphics)
     out.DepthTest = in.DepthTest1;
     out.AlphaTest = in.AlphaTest1;
     out.AlphaReference = (int)(in.AlphaReference1 * 128.0f);
-    set_view(graphics.mDrawStateMan->CurrentUnknown1C);
+    set_view(graphics.mDrawStateMan->CurrentViewState);
     return out;
 }
 

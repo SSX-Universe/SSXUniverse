@@ -1,4 +1,4 @@
-// Models, natively (graphics_model.cpp): what VU1 program 5 drew for cUnknown295E90::RenderModel.
+// Models, natively (graphics_model.cpp): what VU1 program 5 drew for cGraphicsMan::RenderModel.
 #pragma once
 
 struct t4Matrix;

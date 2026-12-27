@@ -23,7 +23,7 @@ void* port_bsearch(const void* key, const void* base, int count, int size, int (
     return count > 0 ? bsearch(key, base, (size_t)count, (size_t)size, compare) : nullptr;
 }
 void libc__qsort(void* base, unsigned int count, unsigned int size, int (*compare)(const void*, const void*));
-void port_qsort(void* base, int count, int size, int (*compare)(const void*, const void*))
+extern "C" void port_qsort(void* base, int count, int size, int (*compare)(const void*, const void*))
 {
     if (count > 1) libc__qsort(base, (unsigned int)count, (unsigned int)size, compare);
 }
@@ -73,13 +73,6 @@ int port_mpeg_picture(void* mpeg, int picture, int macroblocks)
 unsigned int fptoui(float value) { return value > 0.0f ? (unsigned int)value : 0; }
 
 } // extern "C"
-
-int unpackRefPack(const unsigned char* source, char* dest, int unpack); // bx/appman.cpp
-extern "C" int port_unpack_refpack(const void* data, void* dest, int flag)
-{
-    return unpackRefPack((const unsigned char*)data, (char*)dest, flag);
-}
-
 // The game's own printf, to the log.
 void debug_printf(const char* format, ...)
 {
