@@ -49,6 +49,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 | The camera leaves a pipe | open | Seen on Tokyo Megaplex ridden as SSX 3: high on a pipe's side the game's camera ends up outside it for a moment, and the rider can't be seen. `--online-course=tricky/course/megaple --online-game=ssx3 --online-rider=ssx3/rider/mac --online-opponents=5 --online-ride=race@0-1,follow@0-60000,up@0-60000 --frames=2000` shows it. |
 | Riders drawn over effects | open | Found by the owner (24 December): riders show on top of effects that are in front of them. Seen with SSX 3, the only game there is so far; not looked into yet. The engine puts the riders into a picture that the game draws, so it may well meet every game. |
 | Player icons all alike | open | Asked for by the owner (23 December): the players' icons should all be of one kind, everybody's a head. |
+| Custom characters | open | Asked for by the owner (27 December): players put together a character of their own from every game's characters and outfit pieces, and pick what goes with them across the games, such as tricks and voice lines. To be planned first: how pieces of one game's body fit another's, how one is saved and sent in a party (ids only), and what a player who lacks one of the games sees. |
 | Easter egg outfits | open | Asked for by the owner (23 December). Which ones, and of which games, is to be agreed. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided, for every game alike. |
 
@@ -106,7 +107,6 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | --- | --- | --- |
 | Outfit screen | open | Asked for by the owner (27 December): choosing an SSX (2000) rider's outfit must be on the game's own selection screen, as SSX 3's and Tricky's riders have theirs. It is a plain one so far. |
 | Playing as SSX (2000) | open | Next: riding, tricks, points, camera, computer riders, race display, sounds and voices. The music, and what is heard before a race, come with it. |
-| How bright its riders are | open | Reported by the owner (27 December): they seem a bit brighter than they should. To be held against the game itself, on the same course and place, in races and on the menus' screens. |
 | Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
 
 ### Later games

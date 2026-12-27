@@ -73,6 +73,12 @@ shared once it is seen to be; structures read from files as they lie never are.
   come out again (under SSX Tricky's riding it does, 6:06 rather than about 2 minutes); that is the script, which only follows the line.
 - The music and what is heard before a race come with the gameplay.
 
+## Found out about the riders
+
+- The menus have models of their own, bare-headed and finer (`*_hi.mpf`, "5000"); races use the plainer ones in hats and helmets
+  (`*_lo.mpf`, "2500", "1200" and "750"). Ours raced with the menus' until 27 December, which made the riders look too bright. Their
+  light is the game's: held against the port at the gates of Mesablanca and Snowdream, a rider's back is within 4%.
+
 ## To be found out
 
 - The port can't record rides yet: `record_ride` and `record_view` are only declared there. Step 4's comparison needs them, ported from

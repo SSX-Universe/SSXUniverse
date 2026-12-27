@@ -52,6 +52,8 @@ public:
     Show({});
   }
 
+  std::shared_ptr<const online::Figure> Finer() const override { return rider_->finer; }
+
   void Follow(const online::Standing& before) override {
     const auto& b = static_cast<const FrontEndRider&>(before);  // the same character is the same game's
     due_ = b.due_, toBoard_ = b.toBoard_, waits_ = b.waits_, boardTurn_ = b.boardTurn_, which_ = b.which_;

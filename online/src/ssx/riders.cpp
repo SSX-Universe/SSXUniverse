@@ -108,7 +108,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
 
-  // Seen from near they are those of the menus, which the game races with where only one plays; farther away the others.
+  // The first are those of the menus, bare-headed; the others race, in their hats and helmets (setForFrontEnd, setForRace).
   Archive near, far, pictures;
   if (!near.Open(filesDir, "MDLPS2HI.BIG") || !far.Open(filesDir, "MDLPS2.BIG") || !pictures.Open(filesDir, "TEXPS2.BIG")) return fail("the riders' files can't be read");
   std::vector<u8> bodyNear, headNear, bodyFar, headFar, board;
@@ -116,7 +116,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   if (!near.Read("models", "board.mpf", board) && !far.Read("models", "board.mpf", board)) return fail("the model of the boards is missing");
   if (!far.Read("models", facts->key + "_body_lo.mpf", bodyFar) || !far.Read("models", facts->key + "_head_lo.mpf", headFar)) log::Warn("SSX (2000): {} has only one model", facts->name);
 
-  constexpr const char* kFar[] = {"5000", "2500", "1200"};
+  constexpr const char* kFar[] = {"5000", "2500", "1200", "750"};
   constexpr const char* kKinds[] = {"Bx", "Fr", "Al"};
   const BoardKind kind = facts->boards[static_cast<size_t>(outfit.board)].kind;
   const Extras extras = ExtrasOf(facts->key);
@@ -154,6 +154,10 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   auto parts = std::make_shared<RiderParts>();
   parts->rider = facts->id, parts->rides = outfit.board, parts->kind = kind, parts->goofy = facts->goofy, parts->size = facts->size;
   if (std::string why; !BuildRider(models, textures, out, *parts, &why)) return fail(std::format("{} can't be put together: {}", facts->name, why));
+  if (!out.simpler.empty()) {
+    parts->finer = std::make_shared<const online::Figure>(std::exchange(out.figure, std::move(out.simpler.front())));
+    out.simpler.erase(out.simpler.begin());
+  }
   out.moves = std::move(parts);
   return true;
 }
