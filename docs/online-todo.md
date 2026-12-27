@@ -92,6 +92,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Landing sounds | open | Asked for by the owner (27 December): sometimes a landing isn't heard. |
 | Its options and modifiers | open | Tricky's own list of event settings and cheats. SSX 3's are the port's for SSX 3 and don't carry over. |
 | Riding, tricks and points | partly | The ride from the gate leaves the game's after about 70 steps, not yet known why, and Eddie on Alaska is further off than Mac elsewhere (`--online-check-ride`, in the plan). |
 | Riders' faces | open | They don't move while riding: Tricky's own under either game, and SSX 3's in Tricky. |

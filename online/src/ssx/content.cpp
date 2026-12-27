@@ -468,36 +468,56 @@ LifeCrowds AddCrowds(const CourseFiles& files, const CourseScripts& scripts, Mod
 
 // --- Rails ---
 
-void AddRails(CourseFiles& files, const CourseScripts& scripts, Course& course) {
+online::CoursePath PathOf(CourseFiles& files, const game::tSplineRecord& spline) {
   size_t most = 1;  // so that a ring ends too
   for (int g = 0; g < files.data.NumGroups; ++g) most += files.data.getGroup(g) ? static_cast<size_t>(files.data.getGroup(g)->Header->NumSegments) : 0;
+  online::CoursePath path;
+  if (spline.NumSegments <= 0) return path;
+  const auto at = [&](int ref) { return static_cast<u32>(ref & 0xFFFF) == 0xFFFFu ? nullptr : game::getSplineSegment(&files.data, &ref); };
+  const game::cSplineSegment* const first = at(spline.Segment);
+  const game::cSplineSegment* segment = first;
+  for (size_t k = 0; segment && k < most; ++k) {
+    online::CoursePath::Piece piece;
+    const auto& across = segment->DistanceToT.Vector;
+    const float along[4] = {across.X * 1e6f, across.Y * 1e4f, across.Z * 1e2f, across.W};  // of the distance in centimetres
+    for (size_t c = 0; c < 4; ++c) {
+      piece.c[c] = ToVec3(segment->Curve.Rows[c]) * kMetres;
+      piece.along[c] = along[c];
+    }
+    piece.start = path.length;
+    piece.length = segment->Length * kMetres;
+    if (!(piece.length > 0.0f && piece.length < 1e5f) || !Finite(piece.c[0]) || !Finite(piece.c[1]) || !Finite(piece.c[2]) || !Finite(piece.c[3])) break;
+    path.length += piece.length;
+    path.pieces.push_back(piece);
+    segment = segment->isLast() ? nullptr : at(segment->Next);
+    if (segment == first) break;
+  }
+  return path;
+}
+
+void AddRails(CourseFiles& files, const CourseScripts& scripts, Course& course) {
   for (size_t i = 0; i < files.rails.size(); ++i) {
     const game::tSplineRecord& spline = *files.rails[i];
     const int surface = static_cast<i16>(spline.SurfaceType);
-    if (surface == game::eST_Undefined || spline.NumSegments <= 0 || ((spline.Flags & game::RAIL_ON) == 0 && !scripts.RailSwitches(static_cast<int>(i)))) continue;
-    online::CoursePath path;
-    const auto at = [&](int ref) { return static_cast<u32>(ref & 0xFFFF) == 0xFFFFu ? nullptr : game::getSplineSegment(&files.data, &ref); };
-    const game::cSplineSegment* const first = at(spline.Segment);
-    const game::cSplineSegment* segment = first;
-    for (size_t k = 0; segment && k < most; ++k) {
-      online::CoursePath::Piece piece;
-      const auto& across = segment->DistanceToT.Vector;
-      const float along[4] = {across.X * 1e6f, across.Y * 1e4f, across.Z * 1e2f, across.W};  // of the distance in centimetres
-      for (size_t c = 0; c < 4; ++c) {
-        piece.c[c] = ToVec3(segment->Curve.Rows[c]) * kMetres;
-        piece.along[c] = along[c];
-      }
-      piece.start = path.length;
-      piece.length = segment->Length * kMetres;
-      if (!(piece.length > 0.0f && piece.length < 1e5f) || !Finite(piece.c[0]) || !Finite(piece.c[1]) || !Finite(piece.c[2]) || !Finite(piece.c[3])) break;
-      path.length += piece.length;
-      path.pieces.push_back(piece);
-      segment = segment->isLast() ? nullptr : at(segment->Next);
-      if (segment == first) break;
-    }
+    if (surface == game::eST_Undefined || ((spline.Flags & game::RAIL_ON) == 0 && !scripts.RailSwitches(static_cast<int>(i)))) continue;
+    online::CoursePath path = PathOf(files, spline);
     if (path.pieces.empty()) continue;
     course.paths.push_back(std::move(path));
     course.rails.push_back({.path = static_cast<i32>(course.paths.size() - 1), .kind = KindOf(surface), .known = static_cast<i32>(i)});
+  }
+}
+
+// What goes along a way of its own hangs on a wire (cSplineCursor::draw).
+void AddWires(CourseFiles& files, const CourseScripts& scripts, Course& course) {
+  for (const auto& [spline, colour] : scripts.Wires()) {
+    if (spline < 0 || static_cast<size_t>(spline) >= files.rails.size()) continue;
+    online::CoursePath path = PathOf(files, *files.rails[static_cast<size_t>(spline)]);
+    if (path.pieces.empty()) continue;
+    course.paths.push_back(std::move(path));
+    online::CourseCable cable{.path = static_cast<i32>(course.paths.size() - 1), .material = online::MaterialIndex(course, {})};
+    for (size_t c = 0; c < 3; ++c) cable.colour[c] = static_cast<u8>((std::isfinite(colour[c]) ? std::clamp(colour[c], 0.0f, 1.0f) : 0.0f) * online::kLightOne);
+    cable.colour[3] = online::kLightOne;
+    course.cables.push_back(cable);
   }
 }
 
@@ -748,11 +768,14 @@ public:
         spots = ThingSpots(std::move(spots), shown, out);
         if (does.bends) change.bends = models.SheetOf(model, files.data.Materials, &thing.LightMats, static_cast<u32>(change.thing));
       }
-      if (does.changes || shown) models.Add(model, files.data.Materials, spots, &thing.LightMats, 0, false, out.world, does.flips);
+      // cSplinePathNode::render has no light for what goes along a way, but as bright as it is.
+      constexpr u8 kAsItIs = 128;
+      if (does.changes || shown) models.Add(model, files.data.Materials, spots, does.along && !does.animates ? nullptr : &thing.LightMats, kAsItIs, false, out.world, does.flips);
       solids.Add(thing, static_cast<int>(i), does.hit, spots);
     }
     LifeCrowds crowds = AddCrowds(files, scripts, models, out);
     AddRails(files, scripts, out);
+    AddWires(files, scripts, out);
     const auto effectShapes = PicturesOf(filesDir_, kEffects);
     Textures effectTextures(effectShapes, false, out.textures);
     const i32 lens = effectTextures.Find(EffectNamed(effectShapes, "lens"));
@@ -771,8 +794,8 @@ public:
       if (e >= 0 && static_cast<size_t>(e) < effects.size()) effects[static_cast<size_t>(e)] = effectTextures.Find(EffectNamed(effectShapes, kParticleTextures[e]));
     }
     out.details = MakeCourseDetails(kept, std::move(changing), std::move(crowds), std::move(effects), scripts.WhenNear());
-    log::Debug("SSX (2000): {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} glows, {} ways, {} lines", out.id, files.patches.size(), files.things.size(), out.things.size(), out.solidShapes.size(),
-               out.rails.size(), out.lamps.size(), out.halos.size() / 3, out.route.ways.size(), out.route.lines.size());
+    log::Debug("SSX (2000): {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} glows, {} ways, {} lines, {} wires", out.id, files.patches.size(), files.things.size(), out.things.size(), out.solidShapes.size(),
+               out.rails.size(), out.lamps.size(), out.halos.size() / 3, out.route.ways.size(), out.route.lines.size(), out.cables.size());
     return true;
   }
 

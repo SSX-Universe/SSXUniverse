@@ -7,7 +7,9 @@
 #include "ssx/core/types.h"
 #include "world/coursedata.h"
 
+#include <array>
 #include <functional>
+#include <map>
 #include <set>
 #include <span>
 #include <string_view>
@@ -27,6 +29,7 @@ public:
     bool changes = false;  // something that happens can break, move, hide or show it
     bool bends = false, flat = false;  // like a fence; like a flag, which is lit as one
     bool films = false, cheers = false;  // it can become a screen, or people stand on it, only once something happens
+    bool along = false;    // it goes along a way
     bool film = false;     // the course's film runs on it
     bool hit = false;      // it does something when it is touched
     const game::tAnimObjectData* animates = nullptr;
@@ -48,6 +51,8 @@ public:
   const std::vector<int>& WhenNear() const { return whenNear_; }
   // The game's effect pictures (cEffectsLoader) that scripts ask for.
   const std::set<int>& Effects() const { return effects_; }
+  // The ways that things go along and that are drawn as a wire, by the spline's number: in which colour (r, g, b).
+  const std::map<int, std::array<float, 3>>& Wires() const { return wires_; }
   bool RailOff(int spline) const { return railsOff_[static_cast<size_t>(spline)]; }
   bool RailSwitches(int spline) const { return railSwitches_[static_cast<size_t>(spline)]; }  // something turns it on or off
 
@@ -71,6 +76,7 @@ private:
   std::vector<const game::tInstanceScriptRow*> rows_;  // each thing's own scripts, or null
   std::vector<bool> railsOff_, railSwitches_;
   std::vector<int> whenNear_;
+  std::map<int, std::array<float, 3>> wires_;
   std::set<int> effects_;
   std::set<std::tuple<const void*, int, bool>> followed_;
 };

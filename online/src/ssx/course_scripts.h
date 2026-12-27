@@ -3,6 +3,8 @@
 #include "course_files.h"
 #include "object/railmannode.h"
 
+#include <array>
+#include <map>
 #include <set>
 #include <vector>
 
@@ -18,6 +20,7 @@ public:
     bool bends = false;    // like a fence or a flag
     bool hit = false;      // it does something when it is touched
     bool cheers = false;   // people stand on it
+    bool along = false, animates = false;  // it goes along a way; it is animated
   };
 
   explicit CourseScripts(const CourseFiles& files);
@@ -28,6 +31,8 @@ public:
   const std::vector<int>& WhenNear() const { return whenNear_; }
   // The game's effect pictures (cEffectsLoader) that scripts ask for.
   const std::set<int>& Effects() const { return effects_; }
+  // The ways that things go along and that are drawn as a wire, by the spline's number: in which colour (r, g, b).
+  const std::map<int, std::array<float, 3>>& Wires() const { return wires_; }
   // The things that people of a crowd are drawn as, one for each moment of how they cheer.
   const std::set<int>& People() const { return people_; }
   bool RailSwitches(int rail) const { return switched_.contains(rail); }  // something turns it on or off
@@ -35,6 +40,7 @@ public:
 private:
   std::vector<Thing> things_;
   std::vector<int> whenNear_;
+  std::map<int, std::array<float, 3>> wires_;
   std::set<int> effects_, people_, switched_;
 };
 

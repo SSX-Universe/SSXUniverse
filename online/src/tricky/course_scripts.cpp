@@ -212,7 +212,9 @@ void CourseScripts::Follow(const game::tScriptData& first, int on, bool isLater)
       } else if (command.Type == game::kScript_AddRail && two) {
         if (now.later) Switches(two->a);
       } else if (command.Type == game::kScript_MakeEffect && one && one->a == game::kScriptEffect_SplinePath && now.instance >= 0) {
-        things_[static_cast<size_t>(now.instance)].changes = true;
+        things_[static_cast<size_t>(now.instance)].changes = things_[static_cast<size_t>(now.instance)].along = true;
+        const auto* along = As<game::tSplinePathData>(command);
+        if (along && along->ShowPath != 0) wires_.try_emplace(along->Path, std::array<float, 3>{along->PathRed, along->PathGreen, along->PathBlue});
       } else if (command.Type == game::kScript_MakeNode && one && now.instance >= 0) {
         Thing& thing = things_[static_cast<size_t>(now.instance)];
         const auto* dead = As<game::tMakeDeadData>(command);

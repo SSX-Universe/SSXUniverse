@@ -646,32 +646,51 @@ private:
 
 // --- Rails ---
 
+online::CoursePath PathOf(const game::tResolveFile& file, const game::tSplineRecord& spline) {
+  online::CoursePath path;
+  const game::cSplineSegment* segment = spline.mpStartSegment;
+  for (int k = 0; segment && k < file.NumSplineSegments; ++k, segment = segment->mpNext) {  // so that a ring ends too
+    online::CoursePath::Piece piece;
+    const t4Vector& across = static_cast<const t4Vector&>(segment->mInv);
+    const float along[4] = {across.Vector.X, across.Vector.Y, across.Vector.Z, across.Vector.W};  // of the distance / 100: metres
+    for (size_t c = 0; c < 4; ++c) {
+      piece.c[c] = ToVec3(segment->mBasisMat.Rows[c]) * kMetres;
+      piece.along[c] = along[c];
+    }
+    piece.start = path.length;
+    piece.length = segment->mLength * kMetres;
+    if (!(piece.length > 0.0f && piece.length < 1e5f) || !Finite(piece.c[0]) || !Finite(piece.c[1]) || !Finite(piece.c[2]) || !Finite(piece.c[3])) break;
+    path.length += piece.length;
+    path.pieces.push_back(piece);
+    if (segment->mpNext == spline.mpStartSegment) break;
+  }
+  return path;
+}
+
 void AddRails(const game::tResolveFile& file, const CourseScripts& scripts, Course& course) {
   for (int i = 0; i < file.NumSplines; ++i) {
     const game::tSplineRecord& spline = file.Splines[i];
     if (spline.isHidden() || spline.m_eSurfaceType == game::eST_Undefined) continue;
     const bool on = !scripts.RailOff(i);
     if (!on && !scripts.RailSwitches(i)) continue;
-    online::CoursePath path;
-    const game::cSplineSegment* segment = spline.mpStartSegment;
-    for (int k = 0; segment && k < file.NumSplineSegments; ++k, segment = segment->mpNext) {  // so that a ring ends too
-      online::CoursePath::Piece piece;
-      const t4Vector& across = static_cast<const t4Vector&>(segment->mInv);
-      const float along[4] = {across.Vector.X, across.Vector.Y, across.Vector.Z, across.Vector.W};  // of the distance / 100: metres
-      for (size_t c = 0; c < 4; ++c) {
-        piece.c[c] = ToVec3(segment->mBasisMat.Rows[c]) * kMetres;
-        piece.along[c] = along[c];
-      }
-      piece.start = path.length;
-      piece.length = segment->mLength * kMetres;
-      if (!(piece.length > 0.0f && piece.length < 1e5f) || !Finite(piece.c[0]) || !Finite(piece.c[1]) || !Finite(piece.c[2]) || !Finite(piece.c[3])) break;
-      path.length += piece.length;
-      path.pieces.push_back(piece);
-      if (segment->mpNext == spline.mpStartSegment) break;
-    }
+    online::CoursePath path = PathOf(file, spline);
     if (path.pieces.empty()) continue;
     course.paths.push_back(std::move(path));
     course.rails.push_back({.path = static_cast<i32>(course.paths.size() - 1), .kind = KindOf(spline.m_eSurfaceType), .known = i, .on = on});
+  }
+}
+
+// What goes along a way of its own hangs on a wire (cSplineCursor::draw).
+void AddWires(const game::tResolveFile& file, const CourseScripts& scripts, Course& course) {
+  for (const auto& [spline, colour] : scripts.Wires()) {
+    if (spline < 0 || static_cast<size_t>(spline) >= static_cast<size_t>(std::max(file.NumSplines, 0))) continue;
+    online::CoursePath path = PathOf(file, file.Splines[spline]);
+    if (path.pieces.empty()) continue;
+    course.paths.push_back(std::move(path));
+    online::CourseCable cable{.path = static_cast<i32>(course.paths.size() - 1), .material = online::MaterialIndex(course, {})};
+    for (size_t c = 0; c < 3; ++c) cable.colour[c] = static_cast<u8>((std::isfinite(colour[c]) ? std::clamp(colour[c], 0.0f, 1.0f) : 0.0f) * online::kLightOne);
+    cable.colour[3] = online::kLightOne;
+    course.cables.push_back(cable);
   }
 }
 
@@ -970,7 +989,8 @@ void AddScenery(CourseFiles& files, const std::string& filmName, bool points, co
     if (flag) {
       AddFlag(*driven.waves, thing.m_fmTransform, *flag, number, out);
     } else if (changes(i) || ((static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT) & game::INST_VISIBLE) != 0) {
-      models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], SlidesOf(scripts.Of(i), static_cast<u32>(i)), plays ? nullptr : thing.LightMats, plays ? kAsItIs : 0, false, out.world, changes(i) && driven.crowd ? std::function<std::optional<u32>(int)>() : people);
+      const bool asItIs = plays || (scripts.Of(i).along && !scripts.Of(i).animates);  // cSplinePathNode::render has no light for those
+      models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], SlidesOf(scripts.Of(i), static_cast<u32>(i)), asItIs ? nullptr : thing.LightMats, asItIs ? kAsItIs : 0, false, out.world, changes(i) && driven.crowd ? std::function<std::optional<u32>(int)>() : people);
       // What it is drawn with instead, from the moment its script says so.
       const auto also = [&](game::tNodeLook look, const std::function<std::optional<u32>(int)>& own) {
         models.Add(*thing.m_Model, *thing.m_MaterialBlock, spots[static_cast<size_t>(i)], {}, thing.LightMats, 0, false, out.world, own, look);
@@ -1014,6 +1034,7 @@ public:
     const CourseScripts& scripts = *scenery.scripts;
     std::vector<LifeThing>& things = scenery.things;
     AddRails(file, scripts, out);
+    AddWires(file, scripts, out);
     const auto effectShapes = PicturesOf(filesDir_, "DATA/TEXTURES/PARTICLE.SSH");
     Textures effectTextures(effectShapes, false, out.textures);
     const i32 lens = effectTextures.Find(EffectNamed(effectShapes, "lens"));
@@ -1038,8 +1059,8 @@ public:
       if (e < 0 || static_cast<size_t>(e) >= effects.size()) continue;
       effects[static_cast<size_t>(e)] = effectTextures.Find(EffectNamed(effectShapes, game::kParticleTextures[e]));
     }
-    log::Debug("SSX Tricky: {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} glows, {} motions, {} ways, {} lines", out.id, file.NumPatches, file.NumInstances, things.size(),
-               out.solidShapes.size(), out.rails.size(), out.lamps.size(), out.halos.size() / 3, out.motions.size(), out.route.ways.size(), out.route.lines.size());
+    log::Debug("SSX Tricky: {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} glows, {} motions, {} ways, {} lines, {} wires", out.id, file.NumPatches, file.NumInstances, things.size(),
+               out.solidShapes.size(), out.rails.size(), out.lamps.size(), out.halos.size() / 3, out.motions.size(), out.route.ways.size(), out.route.lines.size(), out.cables.size());
     files.textures = {}, files.lightMaps = {}, files.skyTextures = {};  // in the course now
     out.details = MakeCourseDetails(kept, std::move(things), std::move(effects), scripts.WhenNear());
     return true;
