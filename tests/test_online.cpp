@@ -74,6 +74,17 @@ Course SmallCourse() {
 const CourseRoute kNoRoute;
 
 // Snow is told of in one measure, whether its flakes are in a few boxes or in one.
+// SSX Tricky's Snowdream has lamps of 600, 840, 1200, before its riders' light is made brighter.
+SSX_TEST(BrightLampsAreNotDamagedOnes) {
+  Course course;
+  course.lamps = {{.place = {1, 0, 1}, .colour = {900, 1260, 1800}}, {.place = {1, 1, 1}, .colour = {-127, -127, -127}, .tints = true}};
+  std::string why;
+  CHECK(ValidCourse(course, &why));
+  CHECK_EQ(why, std::string());
+  course.lamps[0].colour = {1e6f, 0, 0};
+  CHECK(!ValidCourse(course, &why));
+}
+
 SSX_TEST(SnowfallSaysHowHardItSnows) {
   CHECK_EQ(CourseSnowfall{.flakes = 300.0f}.Thickness(), 300.0f);
   const CourseSnowfall even{.flakes = 1000.0f, .reach = 10.0f}, further{.flakes = 8000.0f, .reach = 20.0f};
