@@ -9,6 +9,7 @@
 #include "common.h"
 #include "ai/ai.h"
 #include "ai/boarder.h"
+#include "ai/boarderstate.h"
 #include "bx/appman.h"
 #include "input/padcache.h"
 #include "main/game.h"
@@ -16,6 +17,7 @@
 #include "ps2/tick.h"
 
 #include "../core/log.h"
+#include "options_native.h"
 #include "port_game.h"
 
 int port_tick_hz = 60;
@@ -33,8 +35,10 @@ tTickGate g_frame60;
 bool g_newFrame60 = true;
 bool g_drawnFrame60 = true; // what port_tick_new_frame60 said last
 bool g_race = false;
+int g_rules = 0; // tRaceRule, those of this update
 int g_sinceReplay = 0; // updates since the replay last asked
 bool g_uncapped = false;
+std::atomic<bool> g_mirror{false}; // read by the sound thread too
 std::atomic<int> g_clockHz{60}; // port_tick_hz for the timer thread
 
 struct tPadEdges {
@@ -45,10 +49,21 @@ tPadEdges g_saved[4]; // this update's buttons, while the pads show g_seen: Butt
 tPadEdges g_shown[4]; // the same as shown then
 bool g_clearSeen = false;
 
+int wanted_rules()
+{
+    return g_race ? port::race_rules() : 0;
+}
+
 int wanted_hz()
 {
     const int hz = g_race ? port::frame_rate() : 60;
     return hz < 60 ? 60 : hz > kMostHz ? kMostHz : hz;
+}
+
+void set_mirror()
+{
+    const cGame* game = gApplication.getGame();
+    g_mirror = g_race && game && !game->LessonMan && port::option_on("mirror_mode");
 }
 
 void set_rate(int hz)
@@ -78,14 +93,14 @@ void collect_pads(cPadCache* pads)
 
 // The race's rates: each from the update it was set at.
 struct tRate {
-    int tick, hz;
+    int tick, hz, rules;
 };
 std::vector<tRate> g_rates;
 
 // The rate an update ran at: the last one set at or before it.
 tRate rate_at(int tick)
 {
-    tRate rate = g_rates.empty() ? tRate{0, port_tick_hz} : g_rates[0];
+    tRate rate = g_rates.empty() ? tRate{0, port_tick_hz, g_rules} : g_rates[0];
     for (const tRate& r : g_rates) {
         if (r.tick <= tick) rate = r;
     }
@@ -99,6 +114,7 @@ void set_replay_update(int tick)
     if (tick < 0) return;
     const tRate rate = rate_at(tick);
     set_rate(rate.hz);
+    g_rules = rate.rules;
     const int update = (tick - rate.tick) % rate.hz;
     const int frame = update * 60 / rate.hz;
     port_tick_frame60 = (frame * rate.hz + 59) / 60 == update;
@@ -112,9 +128,11 @@ int port_tick_next_update(cPadCache* pads)
 {
     if (pads->CacheReadPos == pads->CacheWritePos) return pads->GetInputs(); // waits a moment
     g_uncapped = g_race && port::frame_rate_unlimited();
-    // Races that aren't being recorded, and pauses, take a new rate at once.
+    set_mirror();
+    // Races that aren't being recorded, and pauses, take a new rate and rules at once.
     if (g_race && ++g_sinceReplay > 2 * port_tick_hz) {
         if (wanted_hz() != port_tick_hz) set_rate(wanted_hz());
+        g_rules = wanted_rules();
     }
     port_tick_frame60 = g_frame60.due();
     g_newFrame60 |= port_tick_frame60;
@@ -153,7 +171,7 @@ bool port_tick_drawn_frame60()
 
 bool port_mirror_mode()
 {
-    return false;
+    return g_mirror.load(std::memory_order_relaxed);
 }
 
 bool port_uncapped()
@@ -166,8 +184,10 @@ void port_tick_race(bool race)
     if (g_race && !race) g_rates.clear(); // not when one begins: a saved replay has brought its own
     g_race = race;
     if (!race) g_uncapped = false;
+    set_mirror();
     g_sinceReplay = 0;
     set_rate(wanted_hz());
+    g_rules = wanted_rules();
 }
 
 bool port_tick_record(int tick)
@@ -176,12 +196,12 @@ bool port_tick_record(int tick)
     // An instant replay may have gone past a change, and a new recording starts the list again.
     while (!g_rates.empty() && g_rates.back().tick > tick) g_rates.pop_back();
     if (tick == 0 || g_rates.empty()) {
-        g_rates.assign(1, {0, tick == 0 ? wanted_hz() : port_tick_hz});
+        g_rates.assign(1, {0, tick == 0 ? wanted_hz() : port_tick_hz, tick == 0 ? wanted_rules() : g_rules});
     }
     const tRate now = g_rates.back();
     const bool second = (tick - now.tick) % now.hz == 0;
-    if (second && wanted_hz() != now.hz) {
-        const tRate next = {tick, wanted_hz()};
+    if (second && (wanted_hz() != now.hz || wanted_rules() != now.rules)) {
+        const tRate next = {tick, wanted_hz(), wanted_rules()};
         if (now.tick == tick) {
             g_rates.back() = next;
         } else {
@@ -234,24 +254,57 @@ int port_tick_num_rates()
 void port_tick_get_rate(int index, int* tick, int* hz)
 {
     *tick = g_rates[index].tick;
-    *hz = g_rates[index].hz;
+    *hz = g_rates[index].hz | g_rates[index].rules << 16;
 }
 
 void port_tick_set_rates(const int* pairs, int count)
 {
     g_rates.clear();
     for (int i = 0; i < count; i++) {
-        const tRate rate = {pairs[i * 2], pairs[i * 2 + 1] & 0xFFFF};
+        const tRate rate = {pairs[i * 2], pairs[i * 2 + 1] & 0xFFFF, pairs[i * 2 + 1] >> 16 & port::kRule_All};
         const bool ordered = g_rates.empty() ? rate.tick == 0 : rate.tick > g_rates.back().tick;
         if (rate.hz < 60 || rate.hz > kMostHz || !ordered) break;
         g_rates.push_back(rate);
     }
-    if (g_rates.empty()) g_rates.assign(1, {0, 60});
+    if (g_rates.empty()) g_rates.assign(1, {0, 60, 0});
+}
+
+bool port_rule_boost(const cBoarder* rider)
+{
+    return (g_rules & port::kRule_Boost) && rider->Driver != kDriver_Computer;
+}
+
+bool port_rule_speed(const cBoarder* rider)
+{
+    return (g_rules & port::kRule_Speed) && rider->Driver != kDriver_Computer;
 }
 
 int port_rule_difficulty()
 {
-    return 0;
+    return g_rules >> port::kRule_DifficultyShift & 7;
+}
+
+bool port_rule_no_catch_up()
+{
+    return (g_rules & port::kRule_NoCatchUp) != 0;
+}
+
+float port_terrain_detail()
+{
+    return port::option_is("terrain_detail", "original") ? 1.0f : port::option_is("terrain_detail", "maximum") ? 4.0f : 2.0f;
+}
+
+float port_render_distance()
+{
+    return port::option_is("render_distance", "maximum")    ? 8.0f
+           : port::option_is("render_distance", "very_far") ? 4.0f
+           : port::option_is("render_distance", "far")      ? 2.0f
+                                                            : 1.0f;
+}
+
+int port_rider_lod(int lod)
+{
+    return port::option_is("rider_detail", "original") ? lod : 0;
 }
 
 void port_tick_save_size(int size, int room)
