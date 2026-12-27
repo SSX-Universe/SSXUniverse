@@ -78,6 +78,8 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
         } else if (first == game::kScriptEffect_SplinePath) {
           thing.along = thing.changes = true;
           const auto* along = As<game::tSplinePathData>(command);
+          // One that goes round for good is on its way before anybody comes near: it is seen from further off than in the game.
+          lasts = along && (along->EndMode == game::kSplinePathEnd_Restart || along->EndMode == game::kSplinePathEnd_TurnBack);
           if (along && along->ShowPath != 0) wires_.try_emplace(along->Path.Index, std::array<float, 3>{along->PathRed, along->PathGreen, along->PathBlue});
         } else if (first == game::kScriptEffect_CrowdBox) {
           lasts = true;

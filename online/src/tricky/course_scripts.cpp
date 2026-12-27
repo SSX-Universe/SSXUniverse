@@ -93,8 +93,11 @@ bool CourseScripts::DoesSomethingOnce(int script) const {
   bool once = false;
   Commands(scripts_.Scripts[script], [&](const game::tScriptCommand& command) {
     const auto* one = As<OneNumber>(command);
+    // One that goes round for good is on its way before anybody comes near: it is seen from further off than in the game.
+    const auto* along = As<game::tSplinePathData>(command);
+    const bool goesRound = along && (along->EndMode == game::kSplinePathEnd_Restart || along->EndMode == game::kSplinePathEnd_TurnBack);
     const bool lasts = one && (command.Type == game::kScript_MakeNode ? one->a != game::ATYPE_DEAD && one->a != game::ATYPE_DEBOUNCE
-                                                                      : command.Type == game::kScript_MakeEffect && one->a != game::kScriptEffect_SplinePath);
+                                                                      : command.Type == game::kScript_MakeEffect && (one->a != game::kScriptEffect_SplinePath || goesRound));
     once = once || !lasts;
     return true;
   });
