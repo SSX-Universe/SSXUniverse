@@ -24,6 +24,7 @@ constexpr float kNear = 0.2f;          // m
 
 struct VertexUniforms {
   float clipRows[4][4];
+  float from[4];
 };
 struct PlaceUniforms {
   float worldRows[3][4];
@@ -45,12 +46,12 @@ struct FrameUniforms {
 
 // World to clip space for a view. Depth is reversed (1 near, 0 endlessly far): a float depth buffer then tells
 // surfaces apart equally well from the board to the far side of the mountain. The sky goes to depth 0 and ignores
-// where the camera is.
+// where the camera is. That place is taken off a point before the rows (from): kilometres from the middle of the world, sums
+// with it in them round so much that riders would shake.
 VertexUniforms ClipRows(const CameraView& view, float aspect, bool sky) {
   const Vec3 forward = view.Forward();
   const Vec3 right = view.Right();
   const Vec3 up = Cross(right, forward);
-  const Vec3 eye = sky ? Vec3{} : view.position;
   const float fy = 1.0f / std::tan(view.fieldOfView * 0.5f);
   const float fx = fy / aspect;
   VertexUniforms u{};
@@ -58,11 +59,11 @@ VertexUniforms ClipRows(const CameraView& view, float aspect, bool sky) {
     u.clipRows[i][0] = axis.x * scale;
     u.clipRows[i][1] = axis.y * scale;
     u.clipRows[i][2] = axis.z * scale;
-    u.clipRows[i][3] = -Dot(axis, eye) * scale;
   };
   row(0, right, fx);
   row(1, up, fy);
   u.clipRows[2][3] = sky ? 0.0f : kNear;
+  if (!sky) u.from[0] = view.position.x, u.from[1] = view.position.y, u.from[2] = view.position.z;
   row(3, forward, 1.0f);
   return u;
 }
@@ -903,7 +904,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
           marks_->Draw(cl, {view, aspect, clip.clipRows, kNear}, clothShapes_.vertices, clothShapes_.indices, picture_->Depth(), picture_->Width(),
                        picture_->Height(), trackLook_.texture >= 0 ? textures_[static_cast<size_t>(trackLook_.texture)].handle : white_, trackLook_.brightness, look_.shadow);
         }
-        sprites_->Draw(cl, true, clip.clipRows, kNear, picture_->Depth(), picture_->Width(), picture_->Height(), textureHandles_);
+        sprites_->Draw(cl, true, clip.clipRows, view.position, kNear, picture_->Depth(), picture_->Width(), picture_->Height(), textureHandles_);
         cl.EndRendering();
         cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load, .depth = picture_->Depth(), .depthLoad = rhi::LoadOp::Load});
         cl.PushVertexUniforms(0, &clip, sizeof(clip));
@@ -941,7 +942,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
   cl.EndRendering();
   if (area.w >= 1.0f && area.h >= 1.0f) {
     cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load});
-    sprites_->Draw(cl, false, ClipRows(view, area.w / area.h, false).clipRows, kNear, picture_->Depth(), picture_->Width(), picture_->Height(),
+    sprites_->Draw(cl, false, ClipRows(view, area.w / area.h, false).clipRows, view.position, kNear, picture_->Depth(), picture_->Width(), picture_->Height(),
                    textureHandles_);
     cl.EndRendering();
   }

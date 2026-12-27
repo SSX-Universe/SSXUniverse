@@ -78,7 +78,7 @@ void portDrawPatchGrid(cPS2GraphicsMan* graphics, const t3Vector* pos, const t2V
                 int index = (i + k) * n + j;
                 Vertex& out = v[j * 2 + k];
                 const t3Vector& p = pos[index];
-                _mm_storeu_ps(&out.x, port::gfx::transform(clip, p.x, p.y, p.z));
+                _mm_storeu_ps(&out.x, port::gfx::transform(cm, clip, p.x, p.y, p.z));
                 out.s = uv[index].x;
                 out.t = uv[index].y;
                 out.r = out.g = out.b = lightmap ? 128.0f : shade[index];
@@ -112,6 +112,7 @@ struct PatchRows {
     unsigned frame = ~0u;
     t4Matrix net, specular;
     float screen[8];
+    float eye[3]; // its meshes are in the world's own space
     int target[3];
     uint32_t bones = SSX_GFX_NO_ROWS, sphere = SSX_GFX_NO_ROWS;
 } g_rows;
@@ -130,7 +131,9 @@ uint32_t patch_bones(cPS2GraphicsMan* gm)
         memcpy(r.screen, screen, sizeof(screen));
         memcpy(r.target, target, sizeof(target));
         r.sphere = SSX_GFX_NO_ROWS;
-        port::gfx::bone_rows(port::gfx::add_rows(port::gfx::kBoneRows, &r.bones), port::gfx::clip_map(gm).m, t4Matrix::Identity.Matrix.M);
+        const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
+        memcpy(r.eye, cm.eye, sizeof(r.eye));
+        port::gfx::bone_rows(port::gfx::add_rows(port::gfx::kBoneRows, &r.bones), cm.m, t4Matrix::Identity.Matrix.M);
     }
     return r.bones;
 }
@@ -216,6 +219,7 @@ void portDrawPatchMesh(cPS2GraphicsMan* graphics, int level, int index)
     SsxGfxSkin skin = {};
     skin.mesh = g_patches[level][index].mesh.id;
     skin.bones = patch_bones(graphics);
+    memcpy(skin.origin, g_rows.eye, sizeof(skin.origin));
     skin.bone_count = 1;
     skin.light = skin.sphere = skin.morphs = SSX_GFX_NO_ROWS;
     for (float& c : skin.colour) c = 128.0f / 255.0f;
@@ -232,6 +236,7 @@ static void specular_mesh(cPS2GraphicsMan* graphics, int mesh, const t4Matrix& s
     SsxGfxSkin skin = {};
     skin.mesh = mesh;
     skin.bones = patch_bones(graphics);
+    memcpy(skin.origin, g_rows.eye, sizeof(skin.origin));
     skin.bone_count = 1;
     skin.light = skin.morphs = SSX_GFX_NO_ROWS;
     PatchRows& r = g_rows;
@@ -353,7 +358,7 @@ void portDrawPatchProjTex(cPS2GraphicsMan* graphics, const t3Vector* pos, int n,
             for (int k = 0; k < 2; k++) {
                 const t3Vector& p = pos[(i + k) * n + j];
                 Vertex& out = v[j * 2 + k];
-                _mm_storeu_ps(&out.x, port::gfx::transform(clip, p.x, p.y, p.z));
+                _mm_storeu_ps(&out.x, port::gfx::transform(cm, clip, p.x, p.y, p.z));
                 out.s = (p.x - sq.centreX) / sq.half * 0.5f + 0.5f;
                 out.t = (p.y - sq.centreY) / sq.half * 0.5f + 0.5f;
                 out.r = out.g = out.b = 128.0f;
@@ -403,7 +408,7 @@ void portDrawPatchSpecular(cPS2GraphicsMan* graphics, const t3Vector* pos, const
                 const t3Vector& p = pos[index];
                 const t3Vector& nr = normals[index];
                 Vertex& out = v[j * 2 + k];
-                _mm_storeu_ps(&out.x, port::gfx::transform(clip, p.x, p.y, p.z));
+                _mm_storeu_ps(&out.x, port::gfx::transform(cm, clip, p.x, p.y, p.z));
                 t4Vector st4 = specular * t4Vector(nr.x, nr.y, nr.z, 1.0f);
                 out.s = st4.x;
                 out.t = st4.y;

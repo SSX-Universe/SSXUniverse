@@ -10,6 +10,7 @@
 
 cbuffer SpriteUniforms : register(b0, space1) {
   float4 clipRows[4];
+  float4 from;  // the eye's place, taken off a point first
   float2 depthSize;
   float nearPlane;
   float aspect;
@@ -39,7 +40,7 @@ struct VSOutput {
 };
 
 float4 Clip(float3 world) {
-  const float4 p = float4(world, 1.0);
+  const float4 p = float4(world - from.xyz, 1.0);
   return float4(dot(clipRows[0], p), dot(clipRows[1], p), dot(clipRows[2], p), dot(clipRows[3], p));
 }
 

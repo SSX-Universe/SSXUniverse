@@ -392,7 +392,7 @@ bool draw_mesh(cPS2GraphicsMan* gm, DecodedChain& chain, Placed& placed, const t
     if (placed.bones == SSX_GFX_NO_ROWS) {
         // The very sums draw_chain does, so that what meets on the screen still does.
         const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
-        const port::gfx::Rows clip = port::gfx::multiply(port::gfx::load_rows(matrix.Matrix.M), port::gfx::load_rows(cm.m));
+        const port::gfx::Rows clip = port::gfx::multiply(port::gfx::load_rows(matrix.Matrix.M), cm, port::gfx::load_rows(cm.m));
         float toClip[4][4];
         for (int i = 0; i < 4; i++) _mm_storeu_ps(toClip[i], clip.r[i]);
         port::gfx::bone_rows(port::gfx::add_rows(port::gfx::kBoneRows, &placed.bones), toClip, world.Matrix.M);
@@ -460,7 +460,7 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix& 
     if (total == 0) return;
     port::gfx::queue_strips(gm, true, total, lengths.data(), (int)lengths.size());
     const port::gfx::ClipMap cm = port::gfx::clip_map(gm);
-    const port::gfx::Rows clip = port::gfx::multiply(port::gfx::load_rows(matrix.Matrix.M), port::gfx::load_rows(cm.m));
+    const port::gfx::Rows clip = port::gfx::multiply(port::gfx::load_rows(matrix.Matrix.M), cm, port::gfx::load_rows(cm.m));
     port::gfx::VertexJob job;
     job.run = &fill_chain;
     job.chain = &chain;

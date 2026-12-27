@@ -9,7 +9,8 @@
 //   fragment uniforms   SPIR-V set 3 / DXIL space3: b0 for the frame, b1 for the material
 
 cbuffer VertexUniforms : register(b0, space1) {
-  float4 clipRows[4];  // world to clip space, a row each
+  float4 clipRows[4];  // from there to clip space, a row each
+  float4 from;         // the eye's place, taken off first (0 for the sky)
 };
 
 cbuffer PlaceUniforms : register(b1, space1) {
@@ -75,7 +76,8 @@ VSOutput VSMain(VSInput i) {
   const float4 own = float4(i.position, 1.0);
   const float4 p = float4(dot(worldRows[0], own), dot(worldRows[1], own), dot(worldRows[2], own), 1.0);
   VSOutput o;
-  o.position = float4(dot(clipRows[0], p), dot(clipRows[1], p), dot(clipRows[2], p), dot(clipRows[3], p));
+  const float4 q = float4(p.xyz - from.xyz, 1.0);
+  o.position = float4(dot(clipRows[0], q), dot(clipRows[1], q), dot(clipRows[2], q), dot(clipRows[3], q));
   o.position.z += nearer * o.position.w;
   o.uv = i.uv + uvOffset;
   o.lightUv = i.lightUv;

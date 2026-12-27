@@ -21,6 +21,8 @@ enum Kind { kShadow = 1, kTrack };
 
 struct VertexUniforms {
   float clipRows[4][4] = {};
+  float from[3] = {};
+  float unusedFrom = 0.0f;
   float kind = 0.0f;
   float unused[3] = {};
 };
@@ -183,7 +185,8 @@ void Marks::Begin(std::vector<Shadow> shadows, const View& view, std::vector<Cou
     float left = 1.0f, right = -1.0f, bottom = 1.0f, top = -1.0f;
     for (u32 c = 0; c < 8; ++c) {
       const Vec3 p{q.x + (c & 1 ? q.half : -q.half), q.y + (c & 2 ? q.half : -q.half), c & 4 ? s.high.z : s.low.z - kDown};
-      const auto row = [&](int i) { return view.clipRows[i][0] * p.x + view.clipRows[i][1] * p.y + view.clipRows[i][2] * p.z + view.clipRows[i][3]; };
+      const Vec3 off = p - view.camera.position;
+      const auto row = [&](int i) { return view.clipRows[i][0] * off.x + view.clipRows[i][1] * off.y + view.clipRows[i][2] * off.z + view.clipRows[i][3]; };
       const float w = row(3);
       if (w < view.nearPlane) {  // around the eye: anywhere
         left = bottom = -1.0f;
@@ -218,7 +221,7 @@ void Marks::DrawShapes(rhi::CommandList& cl, const FigureMeshes& figures) {
   const u32 size = std::min(cells_, kMostCells) * kCellSize;
   cl.BeginRendering({.color = shapes_, .colorLoad = rhi::LoadOp::Clear, .clear = {0.0f, 0.0f, 0.0f, 0.0f}});
   cl.SetPipeline(figures.ShapePipeline());
-  const float still[16] = {};
+  const float still[20] = {};
   cl.PushVertexUniforms(0, still, sizeof(still));  // the eye's place doesn't count from above
   for (size_t i = 0; i < shadows_.size(); ++i) {
     if (!shadows_[i].seen) continue;
@@ -242,6 +245,7 @@ void Marks::Draw(rhi::CommandList& cl, const View& view, rhi::BufferHandle verti
                  u32 height, rhi::TextureHandle trackTexture, float trackBrightness, float shade) {
   VertexUniforms vertex;
   std::copy(&view.clipRows[0][0], &view.clipRows[0][0] + 16, &vertex.clipRows[0][0]);
+  Put(vertex.from, view.camera.position);
   FragmentUniforms fragment;
   const float tall = std::tan(view.camera.fieldOfView * 0.5f);
   const Vec3 forward = view.camera.Forward(), right = view.camera.Right();

@@ -16,6 +16,7 @@ constexpr float kFurthestEmitter = 300.0f;  // m: beyond it their particles are 
 
 struct SpriteUniforms {
   float clipRows[4][4];
+  float from[4];
   float depthSize[2];
   float nearPlane;
   float aspect;
@@ -479,11 +480,12 @@ bool Sprites::AnyOnGround() const {
   return std::any_of(batches_.begin(), batches_.end(), [](const Batch& b) { return b.onGround; });
 }
 
-void Sprites::Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[4][4], float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
+void Sprites::Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[4][4], Vec3 eye, float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
                    std::span<const rhi::TextureHandle> textures) const {
   if (batches_.empty()) return;
   SpriteUniforms u{};
   for (int r = 0; r < 4; ++r) std::copy_n(clipRows[r], 4, u.clipRows[r]);
+  u.from[0] = eye.x, u.from[1] = eye.y, u.from[2] = eye.z;
   u.depthSize[0] = static_cast<float>(width);
   u.depthSize[1] = static_cast<float>(height);
   u.nearPlane = nearPlane;

@@ -58,10 +58,11 @@ struct Screen {
     float perPixelX, perPixelY; // clip units (at w 1) per PS2 pixel
 };
 
-Screen screen_for(const cPS2GraphicsMan* gm, const t4Matrix& net)
+// For points in the world, or already in the camera's space.
+Screen screen_for(const cPS2GraphicsMan* gm, bool world)
 {
     Screen s;
-    s.clip = port::gfx::clip_map(gm, net);
+    s.clip = world ? port::gfx::clip_map(gm) : port::gfx::clip_map(gm, gm->ProjMatrix);
     int tw, th;
     port::gfx::target_size(&tw, &th);
     const float px = fabsf(gm->ProjMatrix.Matrix.M[0][0]), py = fabsf(gm->ProjMatrix.Matrix.M[1][1]);
@@ -77,13 +78,13 @@ Screen screen_for(const cPS2GraphicsMan* gm, const t4Matrix& net)
 Screen world_screen(cPS2GraphicsMan* gm)
 {
     if (gm->NetMatrixValid == 0) gm->ComputeNetMatrix();
-    return screen_for(gm, gm->CurrentNetMatrix);
+    return screen_for(gm, true);
 }
 
 // Whether a particle's middle is between the near and far planes, where the programs drew it.
 bool in_depth(const Vertex& v)
 {
-    return v.w > 0.0f && v.z >= -v.w && v.z <= v.w;
+    return v.w > 0.0f && v.z >= 0.0f && v.z <= v.w;
 }
 
 // Queues the particles as quads with the current draw state, their half extents held between minPixels and maxPixels.
@@ -292,7 +293,7 @@ float snow_seed(int seed)
 void draw_snow(cPS2GraphicsMan* gm, const tSnowBoxData& d, bool fluffs)
 {
     // The box's matrix goes to the camera's space; only the projection follows.
-    const Screen screen = screen_for(gm, gm->ProjMatrix);
+    const Screen screen = screen_for(gm, false);
     float r[3] = {EA::Math::fVURandom(snow_seed(d.mRandSeed)), EA::Math::fVURandom(snow_seed(d.mRandSeed2)),
                   EA::Math::fVURandom(snow_seed(d.mRandSeed3))};
     const float offset[3] = {d.mParticleOffset.x, d.mParticleOffset.y, d.mParticleOffset.z};

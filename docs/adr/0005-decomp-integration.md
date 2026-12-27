@@ -126,6 +126,11 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   does the same sum per vertex.
 - Since version 20 a game can ask how many times its own size a frame is drawn (`render_scale`), for what it makes finer itself,
   such as letters.
+- Since version 21 a mesh can say what is taken off its vertices before its rows move them (`SsxGfxSkin::origin`; 0 is as
+  before). A mesh that lies in a large world's own space gives a place near the eye, with rows to match: on SSX 3's mountain
+  the eye is up to 8 km from the middle, where a matrix with its place in it rounds by a millimetre and more, otherwise in
+  every picture, and depths at 100 m by a third of a metre. SDL_GPU passes it with the draw's other numbers, and a CPU
+  rasteriser takes it off each vertex.
 - A mesh kept by the host can bring its own colours, for models whose light was worked out beforehand
   (`SsxGfxSkin::vertex_colours`, in what was unused before, so 0 is as before). They take the place of the light map's
   coordinates, so SDL_GPU needs no other vertex layout or pipeline, and a CPU rasteriser multiplies one more colour. The

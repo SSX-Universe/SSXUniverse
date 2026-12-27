@@ -8,7 +8,8 @@
 //   fragment uniforms       SPIR-V set 3 / DXIL space3: b0
 
 cbuffer VertexUniforms : register(b0, space1) {
-  float4 clipRows[4];  // world to clip space, a row each
+  float4 clipRows[4];  // from there to clip space, a row each
+  float4 from;         // the eye's place, taken off first
 };
 
 cbuffer FigureUniforms : register(b1, space1) {
@@ -82,7 +83,8 @@ VSOutput VSMain(VSInput i) {
   const float3 n = length2 > 1e-12 ? turned / sqrt(length2) : float3(0.0, 0.0, 1.0);
 
   VSOutput o;
-  precise float4 position = float4(dot(clipRows[0], p), dot(clipRows[1], p), dot(clipRows[2], p), dot(clipRows[3], p));
+  precise const float4 q = float4(p.xyz - from.xyz, 1.0);
+  precise float4 position = float4(dot(clipRows[0], q), dot(clipRows[1], q), dot(clipRows[2], q), dot(clipRows[3], q));
   position.z += nearer * position.w;
   if (above > 0.5) position = float4((p.xy - square.xy) * square.z, 0.5, 1.0);
   o.position = position;

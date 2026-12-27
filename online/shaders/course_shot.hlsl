@@ -40,8 +40,8 @@ PSOutput PSMain(VSOutput i) {
   PSOutput o;
   o.colour = float4(colours.SampleLevel(colourSampler, i.uv, 0).rgb, 1.0);
   const float d = depths.SampleLevel(depthSampler, i.uv, 0);
-  // inverse distance = (d - depthNear) / depthFar; nothing drawn there (the cleared far depth) is endlessly far.
+  // inverse distance = (d - depthNear) / depthFar; nothing drawn there (the cleared 0) is endlessly far.
   const float inverse = depthFar != 0.0 ? (d - depthNear) / depthFar : 0.0;
-  o.depth = d >= 1.0 ? 0.0 : saturate(inverse * nearPlane);
+  o.depth = d <= 0.0 ? 0.0 : saturate(inverse * nearPlane);
   return o;
 }

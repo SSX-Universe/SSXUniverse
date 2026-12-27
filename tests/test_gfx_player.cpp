@@ -262,6 +262,7 @@ SSX_TEST(GfxPlayerDrawsSkins) {
   badMorphs.morphs = 5000;
   SsxGfxSkin prelit = plain;  // its colours are the mesh's own
   prelit.vertex_colours = 1;
+  prelit.origin[0] = 1000.0f;
   const std::vector<SsxGfxSkin> skins = {skin, plain, lamps, badLamps, badBones, badLight, badMesh, badMorphs, prelit};
   SsxGfxDraw d = Draw(0, 0, 1);
   d.skin_count = static_cast<u32>(skins.size());

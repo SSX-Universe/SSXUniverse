@@ -350,7 +350,7 @@ void nearer(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, int i, 
     q.x += ex * part, q.y += ey * part, q.z += ez * part;
     port::gfx::Vertex to;
     port::gfx::clip_vertex(gm, q, to);
-    if (v.w > 0.0f && to.w > 0.0f && to.z > -to.w) {
+    if (v.w > 0.0f && to.w > 0.0f && to.z < to.w) {
         v.z = to.z / to.w * v.w;
     }
 }
@@ -384,7 +384,7 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
             }
             if (far) {
                 // Retail's flattened screen scale (z 0, the far end of the z buffer), just inside the far plane.
-                o.z = o.w * 0.99999f;
+                o.z = o.w * 0.000005f;
             }
             o.s = line[e]->u;
             o.t = line[e]->v;

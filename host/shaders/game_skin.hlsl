@@ -22,7 +22,7 @@ cbuffer SkinUniforms : register(b0, space1) {
   float2 uvOffset;
   float4 colour;
   uint blended;       // 1: the morphs are the position's shares, as in SsxGfxSkin
-  uint3 unused;
+  float3 origin;      // taken off the position first, as in SsxGfxSkin
 };
 
 [[vk::binding(0, 0)]] ByteAddressBuffer rows : register(t0, space0);
@@ -45,7 +45,7 @@ struct VSOutput {
 float4 Row(uint i) { return asfloat(rows.Load4(i * 16)); }
 
 VSOutput VSMain(VSInput i) {
-  float3 p = i.pos.xyz;
+  precise float3 p = i.pos.xyz - origin;
   const uint first = morphs + uint(i.normal.w) * morphCount;
   for (uint m = 0; blended == 0 && m < morphCount; ++m) {
     const float weight = Row(weights + m / 4)[m % 4];
