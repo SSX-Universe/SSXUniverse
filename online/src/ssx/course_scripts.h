@@ -21,6 +21,7 @@ public:
     bool hit = false;      // it does something when it is touched
     bool cheers = false;   // people stand on it
     bool along = false, animates = false;  // it goes along a way; it is animated
+    bool slides = false;   // its textures
   };
 
   explicit CourseScripts(const CourseFiles& files);

@@ -57,6 +57,7 @@ shared once it is seen to be; structures read from files as they lie never are.
 
 ## Found out about the levels
 
+- How far a texture has slid is kept in the model, not the thing (`cUVScrollNode::render`), so everything drawn from that model slides, though only one has the script: 359 things on seven courses. In SSX Tricky each has its own script.
 - A spline piece's flag 1 means first and 2 last; the decomp has the names the wrong way round. Gondolas' ways are rings in the file.
 - The first nine scripts of a course are the race's own (countdown, go, race, showoff and so on), started for no thing.
 - Lists of sounds around a place name boxes that the file doesn't have, on several courses: those are passed over.

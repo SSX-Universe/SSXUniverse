@@ -43,7 +43,7 @@ constexpr size_t kThings = 0x70, kThing = 0x110, kSegments = kThings + 3 * kThin
 // One square of 100 m with three things of a model with one mesh, of which races are without the third, and a way of
 // two pieces, 20 m along x, that is a ring in the file.
 struct Small {
-  enum class Second { Way, Ring, Flag };  // what the second thing does once somebody comes near
+  enum class Second { Way, Ring, Flag, Slide };  // what the second thing does once somebody comes near
 
   File wdx{0x48 + 8 + 8 + 0xC + 0x34}, wdf{kSegments + 2 * 0x80}, wdr{0x80 + 400}, wfx{0x400};
 
@@ -103,6 +103,13 @@ struct Small {
       i32 speed, height;
       std::memcpy(&speed, &once, 4), std::memcpy(&height, &high, 4);
       script(11, 1), command(game::kScript_MakeNode, {game::ATYPE_FLAG, 0, speed, height, 0});
+      return;
+    }
+    if (second == Second::Slide) {
+      float some = 0.25f, long_ = 100.0f;
+      i32 slide, on;
+      std::memcpy(&slide, &some, 4), std::memcpy(&on, &long_, 4);
+      script(11, 1), command(game::kScript_MakeNode, {game::ATYPE_UVSCROLL, 0, slide, 0, on, 0, 0});
       return;
     }
     script(11, 2);
@@ -254,6 +261,29 @@ SSX_TEST(SsxGondolasRunFromTheStart) {
   const float before = cabins.pieces[0].offset.x;
   for (int i = 0; i < 30; ++i) life->Step({&me, 1}, RidePhase::Riding, 0.0f);
   CHECK(cabins.pieces[0].offset.x > before + 1.0f);
+}
+
+// How far textures have slid is kept in the model: the others that are drawn from it slide along, without a script of their own.
+SSX_TEST(SsxCopiesSlideAlong) {
+  Lively it{Small(Small::Second::Slide)};
+  CHECK(it.good);
+  if (!it.good) return;
+  const ssx1::CourseScripts scripts(*it.files);
+  CHECK(scripts.Of(1).slides && scripts.Of(0).slides && scripts.Of(0).changes && scripts.Of(2).slides && scripts.Of(2).changes);
+  const ssx1::CourseScripts others(*Lively{Small(Small::Second::Flag)}.files);
+  CHECK(!others.Of(0).slides && !others.Of(2).changes);
+
+  std::vector<ssx1::LifeThing> changing;
+  for (int i = 0; i < 2; ++i) changing.push_back({.number = i, .thing = static_cast<size_t>(i), .bends = std::nullopt});
+  const auto life = ssx1::MakeCourseDetails(it.files, changing, {}, {}, {})->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
+  const LifeRider nobody;
+  std::array<float, 2> slid{};
+  for (float& s : slid) {
+    life->Step({&nobody, 1}, RidePhase::Riding, 0.0f);
+    s = life->Things().things[1].scroll.value_or(Vec2(-1, -1)).x;
+    CHECK_EQ(life->Things().things[0].scroll.value_or(Vec2(-2, -2)).x, s);
+  }
+  CHECK(slid[0] != slid[1]);
 }
 
 // A flag is a sheet whose wave grows evenly towards its free end.
