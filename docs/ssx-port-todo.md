@@ -23,8 +23,32 @@ bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Sharper fonts | open | As Tricky's. |
 | Rendering | The black header of "Save Replay" stops at the 4:3 edge | open | In wide pictures. |
+
+### Improvements and new features
+
+From SSX 3's and SSX Tricky's lists and settings, gone through on 2026-12-27; each to be done the way theirs was, on for
+what they have on. The first group is the smaller work, as part of the code is here or the game has it itself.
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Settings | Sharpen fonts | open | The code that enlarges the letters is here (`port/game/font_letters.cpp`), but `render/font.cpp` doesn't use it yet. |
+| Settings | Rider detail | open | The game swaps in simpler riders with distance (`cBoarderRender::updateLOD`); High always draws the full one. |
+| Settings | Terrain detail | open | Finer snow from further away (`render/ps2bezierman.cpp`). The seams between levels are fitted already. |
+| Settings | Render distance | open | Each course has its own limit, 174 to 400 m, and a shorter one for a split screen (`FarClip`, `intersect/worldconf.cpp`). |
+| Settings | Racer difficulty | open | `cComputer::initSkill` asks for it already, but no setting sets it, and the values there for medium and hard are Tricky's: this game's own are 0.61/0.84 and 1/1. Hard riders already never ease off here, so there is no Expert to add. |
+| Settings | Racers catch up and wait | open | Computer riders ride faster or slower by where they are; players are sped up as well when a rival is ahead (`cPlayer::updateSpeedScale`). |
+| Settings | Mirror mode | open | The stereo sound is ready for it; the picture and the steering aren't. |
+| Cheats | The game's own cheat codes in F1 > Cheats | open | Unlock everything, full rider stats, the hidden board, the running riders and the track tips (`toggleCheat`). The page has only the two menu rows now. |
+| Cheats | Unlimited boost, uncapped speed | open | For players only, and kept with replays as Tricky's (`port_rule_...`, which this game doesn't ask yet). The top speed is `TerminalVelocity` in `ai/boarder.cpp`. |
+| Settings | Rider shadows on objects | open | As SSX 3's; the original has them on the snow only. |
+| Cheats | More cheats and test tools | open | As SSX 3's: rider sizes, freezing riders, quick recovery, no reset, saved places, another course's sky, hiding the HUD, the sky or the trails. |
+| Improvements | Photo mode | open | As SSX 3's, from the in-game menu. |
+| Saving | Auto saving | open | When it saves is to be agreed, for all three games. |
+| Controls | Vibration strength | open | Asked for in SSX 3; the same for all games. |
+| Settings | Weather | open | As SSX 3's. This game has falling snow itself (`visualfx/snowfall.cpp`), but no rain, hail or wind. |
+| Settings | More than 6 race riders | open | The largest of these: many of the game's tables have room for six. |
+| Mods | Run from unpacked files, without BIG archives | open | As SSX 3's installs. |
 
 ### Testing and tools
 
