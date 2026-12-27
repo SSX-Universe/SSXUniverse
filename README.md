@@ -14,7 +14,7 @@ SSX Universe is a single executable that boots straight into an in-engine launch
 
 ## What works today
 
-**The launcher.** A main screen with the game list, Play or Install, and buttons for our Discord, settings and closing. Settings cover graphics (frame rate up to unlimited, render scale), display (aspect ratio, such as 4:3 for the original look), audio, controls, per-game options that each game supplies, and a placeholder Mods page; they are saved between runs and take effect while a game runs. Launcher styles are made from your discs at install, so the menus can take on a game's look, and you can write your own as an XML file ([docs/launcher-styles.md](docs/launcher-styles.md)). Everything is drawn by our own renderer through SDL_GPU on Vulkan or Direct3D 12, and every screen works with a controller.
+**The launcher.** A main screen with the game list, Play or Install, and buttons for our Discord, settings and closing. Settings start with each game's own options, then display (frame rate up to unlimited, aspect ratio, such as 4:3 for the original look), graphics (the games' resolution), audio, controls (each game's controller buttons and keys can be changed) and the launcher's own look. Each says what it does and marks what you changed; they are saved between runs and take effect while a game runs. Launcher styles are made from your discs at install, so the menus can take on a game's look, and you can write your own as an XML file ([docs/launcher-styles.md](docs/launcher-styles.md)). Everything is drawn by our own renderer through SDL_GPU on Vulkan or Direct3D 12, and every screen works with a controller.
 
 **SSX 3.** Play starts it inside the launcher's window. It runs as native code built from the community [SSX 3 decompilation](https://github.com/GlitcherOG/SSX3Decomp) (kept outside this repository, ADR 0005), drawn through our RHI at a multiple of its own resolution, with menus that fill wide screens. Races can update at 60 to 240 times a second, or match the display. F1 or a controller's Guide button pauses it under an in-game menu with Resume, Settings, Cheats (the game's own test tools) and Quit. Building it needs the decomp and LLVM; playing it needs your own installed copy. See AGENTS.md. Some of the original's effects are still missing; see [docs/ssx3-port-todo.md](docs/ssx3-port-todo.md).
 
@@ -68,7 +68,7 @@ Where things are kept on Windows: the library in `%LOCALAPPDATA%\SSX Universe\Li
 
 To keep a log of a run, for a bug report or when it doesn't start, run `"SSX Universe.exe" --log` (`--log-details` adds the play-by-play). It has every step of the start, the system, its graphics cards and drivers, and where a crash was. It lands in `Logs` in the user data folder, or in `Data\Logs` beside a portable build.
 
-Planned: mods. Each game gets a mods folder for zip files with a `mod.json` manifest, turned on and ordered from Settings > Mods. See ROADMAP Phase 13 and `docs/adr/0004-mod-system.md`.
+Planned: mods. Each game gets a mods folder for zip files with a `mod.json` manifest, turned on and ordered from a page in the settings. See ROADMAP Phase 13 and `docs/adr/0004-mod-system.md`.
 
 ## Core idea: the launcher is part of the game
 

@@ -39,7 +39,7 @@ The shim is `games/tricky/port/`, laid out like SSX 3's (`core`, `host`, `sce`, 
 
 1. **Core:** memory (system heap, arena for the game's 32-bit pointers), threads that end when the player leaves, logging, UTF-8 file opening. These are the least game-specific: a strong candidate for `games/common/` once both titles use the same code unchanged.
 2. **Files:** the game reads from the install's `files/`, never the image. CD calls and the game's file system mapped onto the host's files.
-3. **Pads and timing:** controller through the host; the game's frame tick through a `tick.h` of its own, through which Graphics > Frame rate reaches it.
+3. **Pads and timing:** controller through the host; the game's frame tick through a `tick.h` of its own, through which Display > Frame rate reaches it.
 4. **Graphics:** whatever Tricky sends the GS and VUs turned into `SsxGfxFrame` commands, with the PS2's conventions (128 = 1.0 colour, blend modes, z) converted here, never in the host. Expect textures to need colours doubled and alpha fixed, as the owner warned.
 
 **Done when:** Play on SSX Tricky reaches the title screen, then the main menu, and Quit returns to the launcher; a second Play works too (clean unload).

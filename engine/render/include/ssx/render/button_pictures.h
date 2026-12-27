@@ -2,6 +2,7 @@
 
 #include "ssx/core/image.h"
 #include "ssx/core/types.h"
+#include "ssx/platform/input.h"
 
 #include <array>
 #include <span>
@@ -35,5 +36,11 @@ using KeyLabels = std::array<std::string, kPromptButtonCount>;
 // controller has no Select) or no picture of its own (Original).
 // `font` is a TrueType file's bytes, for the letters.
 Image DrawButtonPicture(ButtonSet set, PromptButton button, u32 width, u32 height, std::span<const u8> font, const std::string& keyLabel = {});
+
+// The picture for something on a controller: a stick's for each way it is pushed and for pressing it in.
+PromptButton PromptButtonOf(platform::PadInput input);
+// What it is called on a controller of `set`, such as "Cross" or "Left stick up". Those that aren't a controller's
+// (Original, Keyboard) are called as on PlayStation.
+std::string PadInputName(ButtonSet set, platform::PadInput input);
 
 }  // namespace ssx::render

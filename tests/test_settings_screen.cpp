@@ -503,12 +503,12 @@ SSX_TEST(UsernameBoxTypesWithoutMovingFocusAndIsSanitised) {
 
 SSX_TEST(LeftAndRightChangeAnOptionWithoutLeavingTheRow) {
   AppHarness h;
-  h.app->OpenSettings(SettingsPage::Graphics);
+  h.app->OpenSettings(SettingsPage::Display);
   h.Frame();
   h.Frame();
-  h.Press(false, false, false, true, false);  // -> Graphics API
-  h.Press(false, true, false, false, false);  // -> VSync
-  h.Press(false, true, false, false, false);  // -> Frame rate
+  h.Press(false, false, false, true, false);  // -> Window mode
+  h.ctx.SetFocus(ui::HashId("gfx_limit"));    // Frame rate
+  h.Frame();
   h.Press(false, false, false, true, false);  // Match display -> 30
   h.Press(false, false, false, true, false);  // 30 -> 60
   CHECK_EQ(h.app->GetSettings().graphics.frameLimit, 60);
@@ -527,17 +527,24 @@ SSX_TEST(RebindingAKeySwapsWithTheActionThatHadIt) {
   h.Frame();
   h.Frame();
   h.Press(false, false, false, true, false);  // side bar -> the launcher's tab
-  h.Press(false, true, false, false, false);  // -> Stick deadzone
-  h.Press(false, true, false, false, false);  // -> Swap buttons
   h.Press(false, true, false, false, false);  // -> Button prompts
   h.Press(false, false, false, true, false);  // Original -> PlayStation
   CHECK(h.app->GetSettings().controls.buttonPrompts == "playstation");
-  h.Press(false, true, false, false, false);  // -> Touch screen controls
-  h.Press(false, false, false, false, true);
-  CHECK(!h.app->GetSettings().controls.touchControls);
-  h.Press(false, true, false, false, false);  // -> Menu up
+  h.ctx.SetFocus(SettingsScreen::KeyWindowId());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // the window with the menu keys, on Menu up
+  CHECK(h.app->SettingsUi().WindowOpen());
+  h.Frame();
   h.Press(false, false, false, false, true);  // start listening
   CHECK(h.app->SettingsUi().CapturingKey());
+  ui::InputFrame esc;
+  esc.keyPressed = platform::Key::Escape;
+  esc.navCancel = true;  // Esc is also bound to Back
+  h.Frame(esc);          // only stops listening
+  CHECK(!h.app->SettingsUi().CapturingKey());
+  CHECK(h.app->SettingsUi().WindowOpen());
+  CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Up) == platform::Key::Up);
+  h.Press(false, false, false, false, true);
   h.Key(platform::Key::W);
   CHECK(!h.app->SettingsUi().CapturingKey());
   CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Up) == platform::Key::W);
@@ -547,23 +554,12 @@ SSX_TEST(RebindingAKeySwapsWithTheActionThatHadIt) {
   h.Key(platform::Key::W);                    // W moves to Down; Up takes Down's old key
   CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Down) == platform::Key::W);
   CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Up) == platform::Key::Down);
-}
 
-SSX_TEST(EscapeCancelsListeningWithoutLeavingSettings) {
-  AppHarness h;
-  h.app->OpenSettings(SettingsPage::Controls);
+  h.Press(false, false, false, false, false, true);  // Back closes the window and nothing else
   h.Frame();
-  h.Frame();
-  h.Press(false, false, false, true, false);
-  for (int i = 0; i < 5; ++i) h.Press(false, true, false, false, false);
-  h.Press(false, false, false, false, true);  // listening on Menu up
-  ui::InputFrame esc;
-  esc.keyPressed = platform::Key::Escape;
-  esc.navCancel = true;  // Esc is also bound to Back
-  h.Frame(esc);
-  CHECK(!h.app->SettingsUi().CapturingKey());
+  CHECK(!h.app->SettingsUi().WindowOpen());
   CHECK(h.app->InSettings());
-  CHECK(h.app->GetSettings().controls.KeyFor(MenuAction::Up) == platform::Key::Up);
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::KeyWindowId());
 }
 
 namespace {
@@ -776,8 +772,8 @@ SSX_TEST(GameOptionsCanBeAChoice) {
 
 SSX_TEST(GameOptionsCanBeKeys) {
   AppHarness h;
-  GameOption jump{"key_jump", "Jump", false, {}, "Space", "Keyboard", true, true};
-  GameOption boost{"key_boost", "Boost", false, {}, "E", "Keyboard", true, true};
+  GameOption jump{"key_jump", "Jump", false, {}, "Space", "Keyboard", true, true, "", platform::PadInput::South};
+  GameOption boost{"key_boost", "Boost", false, {}, "E", "Keyboard", true, true, "", platform::PadInput::West};
   h.app->SetGameOptions({{"ssx3", {jump, boost}}});
   h.app->OpenSettings(SettingsPage::Controls);
   h.app->SettingsUi().SelectGame("ssx3");
@@ -792,8 +788,15 @@ SSX_TEST(GameOptionsCanBeKeys) {
   h.Frame();  // the tab's rows are there from the next frame on
   const auto key = [&](const GameOption& o) { return GameOptionKey(h.app->GetSettings().gameOptions, "ssx3", o); };
   CHECK(key(jump) == platform::Key::Space);
-  h.ctx.SetFocus(SettingsScreen::GameOptionId("ssx3", "key_jump"));
-  h.Frame();
+  const auto open = [&](ui::WidgetId row) {
+    h.ctx.SetFocus(row);
+    h.Frame();
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    CHECK(h.app->SettingsUi().WindowOpen());
+  };
+  open(SettingsScreen::KeyWindowId());  // on the first of them
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameOptionId("ssx3", "key_jump"));
   h.Press(false, false, false, false, true);  // asks for a key
   CHECK(h.app->SettingsUi().CapturingKey());
   ui::InputFrame in;
@@ -807,11 +810,43 @@ SSX_TEST(GameOptionsCanBeKeys) {
 
   SetGameOptionText(h.app->MutableSettings().gameOptions, "ssx3", "key_boost", "nonsense");
   CHECK(key(boost) == platform::Key::E);  // no such key: the usual one
-  h.ctx.SetFocus(SettingsScreen::ResetKeysId());
+  h.ctx.SetFocus(SettingsScreen::WindowResetId());
   h.Frame();
+  h.Press(false, false, false, false, true);
+  CHECK(key(jump) == platform::Key::E);  // asks first
   h.Press(false, false, false, false, true);
   CHECK(h.app->GetSettings().gameOptions.empty());
   CHECK(key(jump) == platform::Key::Space);
+  h.Press(false, false, false, false, false, true);
+  h.Frame();
+
+  // The same with a controller's buttons, any of which can be chosen: Back's own doesn't call it off.
+  const auto pad = [&](const GameOption& o) { return GamePadInput(h.app->GetSettings().gameOptions, "ssx3", o); };
+  const auto press = [&](platform::PadInput input) {
+    ui::InputFrame pressed;
+    pressed.padPressed = input;
+    pressed.navCancel = input == platform::PadInput::East;
+    h.Frame(pressed);
+    h.Frame();
+  };
+  open(SettingsScreen::PadWindowId());
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameOptionId("ssx3", "pad_jump"));
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->SettingsUi().CapturingKey());
+  press(platform::PadInput::East);
+  CHECK(pad(jump) == platform::PadInput::East);
+  h.Press(false, false, false, false, true);
+  press(platform::PadInput::West);  // the other one's: they swap
+  CHECK(pad(jump) == platform::PadInput::West);
+  CHECK(pad(boost) == platform::PadInput::East);
+  CHECK(key(jump) == platform::Key::Space);  // the keys are another matter
+  CHECK(ParseSettings(SerializeSettings(h.app->GetSettings())) == h.app->GetSettings());
+  h.Press(false, false, false, false, true);
+  for (int i = 0; i < 400; ++i) h.Frame();  // nothing pressed: it stops by itself
+  CHECK(!h.app->SettingsUi().CapturingKey());
+  CHECK(pad(jump) == platform::PadInput::West);
+  SetGameOptionText(h.app->MutableSettings().gameOptions, "ssx3", "pad_jump", "nonsense");
+  CHECK(pad(jump) == platform::PadInput::South);
 }
 
 SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
@@ -830,16 +865,12 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, false, true, false, false);  // High -> Original
   CHECK(!h.app->GetSettings().online.fullRiderDetail);
   h.Press(false, true, false, false, false);
-  h.Press(false, false, false, false, true);
-  CHECK(!h.app->GetSettings().online.namesShowThrough);
-  h.Press(false, true, false, false, false);
   h.Press(false, false, false, true, false);  // mph -> km/h
   CHECK(h.app->GetSettings().online.metricSpeed);
+  h.Press(false, true, false, false, false);
+  h.Press(false, false, false, false, true);
+  CHECK(!h.app->GetSettings().online.namesShowThrough);
   CHECK(h.app->GetSettings().gameOptions.empty());  // the games' own are left alone
-
-  h.app->SettingsUi().SetPage(SettingsPage::Mods);  // which it has no tab on
-  h.Frame();
-  CHECK(h.app->SettingsUi().SelectedGame() != "online");
 }
 
 // The race and the showoff down the same peak are two entries for one content id.
@@ -1110,21 +1141,22 @@ SSX_TEST(ShoulderButtonsGoThroughPagesAndTabs) {
     h.Frame();
   };
   SettingsScreen& settings = h.app->SettingsUi();
-  h.app->OpenSettings(SettingsPage::Graphics);
+  h.app->OpenSettings(SettingsPage::Games);
   h.Frame();
   h.Frame();
   step(true);
   CHECK(settings.Page() == SettingsPage::Display);
   step(false);
   step(false);  // round to the last
-  CHECK(settings.Page() == SettingsPage::Mods);
-  CHECK_EQ(h.ctx.FocusedId(), settings.TabId(SettingsPage::Mods));
+  CHECK(settings.Page() == SettingsPage::Launcher);
+  CHECK_EQ(h.ctx.FocusedId(), settings.TabId(SettingsPage::Launcher));
+  step(true);
   step(true);
   h.Press(false, false, false, false, true);
-  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("gfx_api"));
-  step(true);  // from a page's rows to the next one's
-  CHECK(settings.Page() == SettingsPage::Display);
   CHECK_EQ(h.ctx.FocusedId(), ui::HashId("disp_mode"));
+  step(true);  // from a page's rows to the next one's
+  CHECK(settings.Page() == SettingsPage::Graphics);
+  CHECK_EQ(h.ctx.FocusedId(), ui::HashId("gfx_scale"));
 
   // On a page with tabs they are what changes, but only from the page itself.
   settings.SetPage(SettingsPage::Games);
@@ -1204,6 +1236,10 @@ SSX_TEST(MouseButtonsCanBeBoundToAGame) {
   h.Frame();
   h.Frame();
   const auto bound = [&](std::string_view option) { return GameOptionText(h.app->GetSettings().gameOptions, "ssx3", option, ""); };
+  h.ctx.SetFocus(SettingsScreen::KeyWindowId());
+  h.Frame();
+  h.Press(false, false, false, false, true);  // opens the window with them
+  h.Frame();
   const auto listen = [&](std::string_view option) {
     h.ctx.SetFocus(SettingsScreen::GameOptionId("ssx3", option));
     h.Frame();
@@ -1389,7 +1425,7 @@ SSX_TEST(OwnLauncherStylesAreListedAndFollowTheirFile) {
   std::filesystem::remove_all(dir);
 }
 
-// Settings > Display > Launcher style on "Last game played".
+// Settings > Launcher > Launcher style on "Last game played".
 SSX_TEST(LauncherStyleFollowsTheGameLaunchedLast) {
   std::random_device rd;
   const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_universe_last_style_" + std::to_string(rd()));

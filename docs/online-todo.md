@@ -129,8 +129,8 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | A minute to finish once somebody has won | From the first finish on, whoever is still riding has a minute (also against computer riders), then is out and shown as DNF. SSX 3 shows it with its own end-of-race countdown ("Time Left", or "Waiting for players" once you are through), as its online races had it. Every machine works out the end from the same finish time, so nothing more is sent. |
 | Outfit screens name the wrong button for going back | Found by the owner: both games' screens show circle now instead of triangle. |
 | A username without a keyboard | A controller can type it on a keyboard on the screen now, and Start is Done there. |
-| Vibration | Found missing by the owner: the controller shakes with each game's own strengths, for hits, landings and falls, unless Settings > Games > SSX Online > Vibration is off. Checked by the numbers sent, not with a controller in hand. |
-| Lobby sounds | Asked for by the owner: Settings > Audio > Mute online lobby sounds silences the room. |
+| Vibration | Found missing by the owner: the controller shakes with each game's own strengths, for hits, landings and falls, unless Settings > Controls > SSX Online > Vibration is off. Checked by the numbers sent, not with a controller in hand. |
+| Lobby sounds | Asked for by the owner: Settings > Audio > Online lobby sounds silences the room. |
 | The character's picture in a lobby | Asked for by the owner: it stays beside the map's, also with the room behind it. |
 | Lists of special boards | Found by the owner: the board stays in view while going through them. |
 | Modifiers of a Single Event | Found by the owner: they no longer carry over into an online lobby, nor back. |

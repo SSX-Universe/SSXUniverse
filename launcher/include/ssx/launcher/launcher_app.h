@@ -95,7 +95,7 @@ public:
   void OnFilePickerUnavailable();
 
   const Settings& GetSettings() const { return settings_; }
-  // Graphics > Show FPS counter, for the app's F3 key. The app draws the counter itself, over a running game too.
+  // Display > Show FPS counter, for the app's F3 key. The app draws the counter itself, over a running game too.
   void SetShowFps(bool show) { settings_.graphics.showFps = show; }
   // A short notice that a controller was connected or disconnected, with its name, shown for a few seconds in the
   // launcher, over a game and in SSX Online (DrawNotices). `now` is in seconds.
@@ -235,7 +235,7 @@ private:
   void DrawScreenHints(ui::Context& ui, render::Canvas& canvas);
   void SelectGame(const std::string& gameId);
 
-  // Takes the look chosen in Settings > Display and lists those there are.
+  // Takes the look chosen in Settings > Launcher and lists those there are.
   // `look`: also for files changed by hand, which may only be while nothing of the style is drawn in this frame yet.
   void RefreshStyle(render::Canvas& canvas, double now, bool look);
 

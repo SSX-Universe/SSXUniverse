@@ -38,7 +38,7 @@ int test_finish();
 // race; its log then has "race check" and "race ride" lines (game/tick.cpp). 0 for none.
 int test_seed();
 
-// The launcher's Graphics > Frame rate, updates a second, and whether it is on Unlimited; a test run's
+// The launcher's Display > Frame rate, updates a second, and whether it is on Unlimited; a test run's
 // --game-option=frame_rate=<n> and uncapped=true go before it.
 int frame_rate();
 bool frame_rate_unlimited();

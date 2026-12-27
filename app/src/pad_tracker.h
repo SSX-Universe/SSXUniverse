@@ -23,6 +23,10 @@ public:
   // and right_stick with _up, _down, _left or _right after them. Other names do nothing.
   void SetKeys(std::vector<std::pair<platform::Key, std::string>> keys) { bindings_ = std::move(keys); }
 
+  // What of a real controller plays each input of a game's: pairs of the two, for every player's. An input that isn't
+  // named is played by itself. The controls on a touch screen show what they are, so they aren't changed.
+  void SetPadBindings(std::vector<std::pair<platform::PadInput, platform::PadInput>> played);
+
   // The gamepad of player `player`, or 0 when they have none.
   u32 GamepadOf(int player) const { return player >= 0 && static_cast<size_t>(player) < pads_.size() ? pads_[static_cast<size_t>(player)].id : 0; }
 
@@ -44,11 +48,13 @@ private:
   };
   void Turn(Wheel& wheel, platform::Key key, float dt);
   void AddKeyboard(SsxPadState& state) const;
+  SsxPadState Bound(const SsxPadState& pad) const;
 
   std::vector<Pad> pads_;
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
   Wheel wheelUp_, wheelDown_;
   std::vector<std::pair<platform::Key, std::string>> bindings_;
+  std::vector<std::pair<platform::PadInput, platform::PadInput>> played_;  // none while all are played by themselves
   float comboHeld_ = 0.0f;
   bool leave_ = false;
 };

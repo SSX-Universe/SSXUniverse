@@ -23,6 +23,7 @@ void InputMapper::BeginFrame() {
   frame_.navRepeat = false;
   frame_.mouseKey = platform::Key::Unknown;
   frame_.keyPressed = platform::Key::Unknown;
+  frame_.padPressed = platform::PadInput::Unknown;
   frame_.text.clear();
   frame_.backspaces = 0;
   frame_.startPressed.clear();
@@ -106,6 +107,7 @@ void InputMapper::OnEvent(const platform::Event& e) {
     case EventType::GamepadButtonDown: {
       const bool swap = controls_.swapConfirmBack;
       const ui::InputSource pad = PadSource(e.gamepadId);
+      if (frame_.padPressed == platform::PadInput::Unknown) frame_.padPressed = platform::PadInputOf(e.gamepadButton);
       switch (e.gamepadButton) {
         case platform::GamepadButton::DPadUp: PressPad(NavAction::Up, pad); break;
         case platform::GamepadButton::DPadDown: PressPad(NavAction::Down, pad); break;
@@ -138,13 +140,24 @@ void InputMapper::OnEvent(const platform::Event& e) {
     case EventType::TextInput:
       frame_.text += e.text;
       break;
-    case EventType::GamepadAxisMotion:
+    case EventType::GamepadAxisMotion: {
+      // Pushed most of the way counts as a press, once until it is let go again.
+      constexpr float kPushed = 0.7f, kLetGo = 0.4f;
+      platform::PadInput& pushed = pushed_[PadSource(e.gamepadId)][static_cast<size_t>(e.gamepadAxis)];
+      if (std::fabs(e.axisValue) < kLetGo) pushed = platform::PadInput::Unknown;
+      if (std::fabs(e.axisValue) > kPushed) {
+        const platform::PadInput now = platform::PadInputOf(e.gamepadAxis, e.axisValue);
+        if (now != pushed && frame_.padPressed == platform::PadInput::Unknown) frame_.padPressed = now;
+        pushed = now;
+      }
       if (e.gamepadAxis == platform::GamepadAxis::LeftX) sticks_[PadSource(e.gamepadId)].x = e.axisValue;
       if (e.gamepadAxis == platform::GamepadAxis::LeftY) sticks_[PadSource(e.gamepadId)].y = e.axisValue;
       break;
+    }
     case EventType::GamepadDisconnected:
       frame_.disconnected.push_back(PadSource(e.gamepadId));
       sticks_.erase(PadSource(e.gamepadId));
+      pushed_.erase(PadSource(e.gamepadId));
       break;
     default:
       break;

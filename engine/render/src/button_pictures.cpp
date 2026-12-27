@@ -446,4 +446,74 @@ Image DrawButtonPicture(ButtonSet set, PromptButton button, u32 width, u32 heigh
   return std::move(p.image);
 }
 
+PromptButton PromptButtonOf(platform::PadInput input) {
+  using platform::PadInput;
+  switch (input) {
+    case PadInput::South: return PromptButton::South;
+    case PadInput::East: return PromptButton::East;
+    case PadInput::West: return PromptButton::West;
+    case PadInput::North: return PromptButton::North;
+    case PadInput::LeftShoulder: return PromptButton::LeftShoulder;
+    case PadInput::RightShoulder: return PromptButton::RightShoulder;
+    case PadInput::LeftTrigger: return PromptButton::LeftTrigger;
+    case PadInput::RightTrigger: return PromptButton::RightTrigger;
+    case PadInput::Back: return PromptButton::Back;
+    case PadInput::Start: return PromptButton::Start;
+    case PadInput::Up: return PromptButton::Up;
+    case PadInput::Down: return PromptButton::Down;
+    case PadInput::Left: return PromptButton::Left;
+    case PadInput::Right: return PromptButton::Right;
+    case PadInput::LeftStickPress:
+    case PadInput::LeftStickUp:
+    case PadInput::LeftStickDown:
+    case PadInput::LeftStickLeft:
+    case PadInput::LeftStickRight: return PromptButton::LeftStick;
+    case PadInput::RightStickPress:
+    case PadInput::RightStickUp:
+    case PadInput::RightStickDown:
+    case PadInput::RightStickLeft:
+    case PadInput::RightStickRight: return PromptButton::RightStick;
+    default: return PromptButton::Count;
+  }
+}
+
+std::string PadInputName(ButtonSet set, platform::PadInput input) {
+  using platform::PadInput;
+  if (set == ButtonSet::Original || set >= ButtonSet::Keyboard) set = ButtonSet::PlayStation;
+  const size_t s = static_cast<size_t>(set) - static_cast<size_t>(ButtonSet::PlayStation);
+  const PromptButton button = PromptButtonOf(input);
+  switch (input) {
+    case PadInput::South:
+    case PadInput::East:
+    case PadInput::West:
+    case PadInput::North: {
+      constexpr const char* kShapes[] = {"Cross", "Circle", "Square", "Triangle"};
+      return set == ButtonSet::PlayStation ? std::string(kShapes[static_cast<size_t>(button)]) : std::string(FaceSign(set, button).text);
+    }
+    case PadInput::LeftShoulder:
+    case PadInput::RightShoulder:
+    case PadInput::LeftTrigger:
+    case PadInput::RightTrigger: return std::string(ShoulderName(set, button));
+    case PadInput::Back: {
+      constexpr const char* kNames[] = {"Select", "View", "Minus", "Select"};
+      return kNames[s];
+    }
+    case PadInput::Start: {
+      constexpr const char* kNames[] = {"Start", "Menu", "Plus", "Start"};
+      return kNames[s];
+    }
+    case PadInput::LeftStickPress: return "Press left stick";
+    case PadInput::RightStickPress: return set == ButtonSet::GameCube ? "Press C-stick" : "Press right stick";
+    case PadInput::Up: return "D-pad up";
+    case PadInput::Down: return "D-pad down";
+    case PadInput::Left: return "D-pad left";
+    case PadInput::Right: return "D-pad right";
+    default: break;
+  }
+  if (input < PadInput::LeftStickUp || input >= PadInput::Count) return {};
+  constexpr const char* kWays[] = {" up", " down", " left", " right"};
+  const size_t way = static_cast<size_t>(input) - static_cast<size_t>(PadInput::LeftStickUp);
+  return std::string(way < 4 ? "Left stick" : set == ButtonSet::GameCube ? "C-stick" : "Right stick") + kWays[way % 4];
+}
+
 }  // namespace ssx::render

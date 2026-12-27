@@ -301,6 +301,10 @@ void LauncherApp::DrawSettingsHints(ui::Context& ui, render::Canvas& canvas) {
   const detail::ButtonHint hints[] = {{render::PromptButton::South, onPage ? "Select" : "Open"},
                                       {render::PromptButton::East, "Back"},
                                       {render::PromptButton::LeftShoulder, onPage && settingsScreen_.PageHasTabs() ? "Switch tab" : "Switch page", render::PromptButton::RightShoulder}};
+  if (settingsScreen_.WindowOpen()) {
+    const Vec2 at = settingsScreen_.WindowHints();
+    return detail::DrawHints(f, theme_, *hintButtons_, at.x, at.y, f.W - at.x, Color(1, 1, 1, 0.9f), std::span(hints).first(2));
+  }
   if (settingsScreen_.ListBottom() > f.H - 130.0f) return;  // the list needs the room
   detail::DrawHints(f, theme_, *hintButtons_, kSideBarHintX, f.H - 106.0f, detail::kBarWidth - kSideBarHintX, theme_.barText, hints);
 }
