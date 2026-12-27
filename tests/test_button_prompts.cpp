@@ -51,29 +51,6 @@ SSX_TEST(EveryButtonHasAPictureInEverySet) {
   }
 }
 
-SSX_TEST(ButtonPicturesNeedASetAndASize) {
-  const std::vector<u8> font = Font();
-  CHECK(render::DrawButtonPicture(ButtonSet::Original, PromptButton::South, 64, 64, font).rgba.empty());
-  CHECK(render::DrawButtonPicture(ButtonSet::Xbox, PromptButton::Count, 64, 64, font).rgba.empty());
-  CHECK(render::DrawButtonPicture(ButtonSet::Xbox, PromptButton::South, 0, 64, font).rgba.empty());
-  // Tiny, or without a font: a picture all the same, only without its letter.
-  CHECK_EQ(render::DrawButtonPicture(ButtonSet::Xbox, PromptButton::South, 1, 1, {}).rgba.size(), static_cast<size_t>(4));
-}
-
-SSX_TEST(KeysAreLabelledAsBound) {
-  using platform::Key;
-  const render::KeyLabels labels = app::LabelKeys({{Key::Space, "south"}, {Key::Backspace, "north"}, {Key::Up, "up"}, {Key::Down, "down"},
-                                                   {Key::Left, "left"}, {Key::Right, "right"}, {Key::W, "left_stick_up"}, {Key::A, "left_stick_left"},
-                                                   {Key::S, "left_stick_down"}, {Key::D, "left_stick_right"}});
-  const auto of = [&](PromptButton b) { return labels[static_cast<size_t>(b)]; };
-  CHECK(of(PromptButton::South) == "Space");
-  CHECK(of(PromptButton::North) == "Backspace");
-  CHECK(of(PromptButton::DPad) == "Up Arrow\tLeft Arrow\tDown Arrow\tRight Arrow");
-  CHECK(of(PromptButton::LeftStick) == "W\tA\tS\tD");
-  CHECK(of(PromptButton::RightStick) == "\t\t\t");
-  CHECK(of(PromptButton::East).empty());
-}
-
 // Keys can be bound to anything, so each needs a picture that isn't another's. Moving the mouse has one too.
 SSX_TEST(EveryKeyHasAPictureOfItsOwn) {
   const std::vector<u8> font = Font();

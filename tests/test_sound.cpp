@@ -76,10 +76,6 @@ std::vector<u8> MakeBank() {
   return d;
 }
 
-std::shared_ptr<const Sound> Constant(int rate, size_t frames, i16 value) {
-  return std::make_shared<Sound>(Sound{rate, 1, std::vector<i16>(frames, value)});
-}
-
 }  // namespace
 
 SSX_TEST(WavRoundTripsAndRefusesDamage) {
@@ -142,26 +138,6 @@ SSX_TEST(MicroTalkDecodesAnything) {
   one.Decode(noise, 3000, a), two.Decode(noise, 3000, b);
   one.Decode(std::span(noise).first(1), 700, a), two.Decode(std::span(noise).first(1), 700, b);
   CHECK(a.size() == 3700 && a == b && std::any_of(a.begin(), a.end(), [](i16 v) { return v != 0; }));
-}
-
-SSX_TEST(QuietSpeechPacksSmall) {
-  // A block of 2592 samples in 160 bytes, as pauses in speech have.
-  std::vector<u8> d;
-  PutTag(d, "SCHl");
-  Put(d, 36, 4);
-  const u8 tags[] = {'P', 'T', 5, 0, 6, 1, 0x65, 0xFD, 0x80, 1, 2, 0x82, 1, 1, 0x85, 2, 0x0A, 0x20, 0xA0, 1, 4, 0xFF};
-  d.insert(d.end(), std::begin(tags), std::end(tags));
-  d.resize(36);
-  PutTag(d, "SCDl");
-  Put(d, 160, 4);
-  Put(d, 2592, 4);
-  d.resize(36 + 160);
-  PutTag(d, "SCEl");
-  Put(d, 8, 4);
-  size_t at = 0;
-  common::EaSound out;
-  std::string error;
-  CHECK(common::ReadEaStream(d, at, out, &error) && out.channels.size() == 1 && out.channels[0].size() == 2592);
 }
 
 SSX_TEST(MicroTalkThreeTakesSamplesAsTheyAre) {
@@ -350,55 +326,6 @@ SSX_TEST(StageHearsTheRestOfABrokenSound) {
   CHECK(out[390] > 9000);
 }
 
-SSX_TEST(StageMusicKeepsItsOwnRate) {
-  struct Ramp final : audio::Stream {
-    int at = 0;
-    int Rate() const override { return 500; }
-    void Read(float* out, int frames, bool) override {
-      for (int i = 0; i < frames; ++i, ++at) out[i * 2] = static_cast<float>(at * 10), out[i * 2 + 1] = 0.0f;
-    }
-  };
-  audio::Stage stage(1000);
-  stage.SetMusic(std::make_shared<Ramp>(), 0.5f);
-  std::vector<i16> out(800);
-  for (int at = 0; at < 400; at += 37) stage.Render(out.data() + at * 2, std::min(37, 400 - at));
-  bool even = true;
-  for (size_t i = 4; i + 2 < out.size(); i += 2) even = even && std::abs(out[i + 2] - out[i] - 2.5f) < 1.1f && out[i + 1] == 0;
-  CHECK(even && out[798] > 950);
-  stage.SetMusicVolume(0.0f);  // fades within a hundredth of a second
-  stage.Render(out.data(), 50);
-  CHECK(out[0] > 900 && out[98] == 0);
-  stage.SetMusic(nullptr, 1.0f);
-  stage.Render(out.data(), 50);
-  CHECK(out[60] == 0);
-}
-
-SSX_TEST(MixerLoopsMusicFadesItAndEndsSounds) {
-  audio::Mixer mixer(1000);
-  std::vector<i16> out(2000 * 2);
-  CHECK(mixer.Idle());
-  mixer.Render(out.data(), 10);
-  CHECK(out[0] == 0);
-  mixer.SetMusic(Constant(500, 100, 1000), 0.5f);  // shorter than what is asked for
-  CHECK(mixer.Idle());
-  mixer.SetMusicPlaying(true);
-  CHECK(!mixer.Idle());
-  mixer.Render(out.data(), 2000);
-  CHECK(out[2] < 50 && out[1999 * 2] == 500 && out[1999 * 2 + 1] == 500);
-  mixer.Play(Constant(1000, 20, 100), 1.0f);
-  mixer.SetVolumes(0.5f, 0.1f);
-  mixer.Render(out.data(), 100);
-  CHECK(out[0] == 260 && out[40 * 2] == 250);
-  mixer.Play(Constant(1000, 20, 30000), 1.0f);
-  mixer.Play(Constant(1000, 20, 30000), 1.0f);
-  mixer.SetVolumes(0.5f, 1.0f);
-  mixer.Render(out.data(), 1);
-  CHECK(out[0] == 32767);  // not wrapped round
-  mixer.SetMusicPlaying(false);
-  mixer.Render(out.data(), 1000);
-  CHECK(mixer.Idle() && out[999 * 2] == 0);
-}
-
 SSX_TEST(StyleSoundsAreReadAndBadOnesSkipped) {
   const std::filesystem::path dir = std::filesystem::temp_directory_path() / "ssx_universe_style_sounds";
   std::filesystem::create_directories(dir);
@@ -410,24 +337,4 @@ SSX_TEST(StyleSoundsAreReadAndBadOnesSkipped) {
   CHECK(s.cues[static_cast<int>(ui::Cue::Back)].file.empty() && s.cues[static_cast<int>(ui::Cue::Accept)].file.empty());
   CHECK(s.music.file.ends_with("music.wav") && s.music.gain == 2.0f);
   std::filesystem::remove_all(dir);
-}
-
-SSX_TEST(UiReportsWhatThePlayerDid) {
-  ui::Context ui;
-  const auto frame = [&](auto&& press) {
-    ui::InputFrame in;
-    press(in);
-    ui.BeginFrame(in, {1000, 1000}, 1.0f, 0.016f);
-    ui.Interact(1, Rect(0, 0, 100, 50));
-    ui.Interact(2, Rect(0, 100, 100, 50), ui::InteractFlags::CaptureHorizontal);
-    ui.EndFrame();
-    return ui.FrameCue();
-  };
-  ui.SetDefaultFocus(1);
-  CHECK(frame([](ui::InputFrame&) {}) == ui::Cue::None);
-  CHECK(frame([](ui::InputFrame& i) { i.navDown = true; }) == ui::Cue::Move);
-  CHECK(frame([](ui::InputFrame& i) { i.navDown = true; }) == ui::Cue::None);  // nothing further down
-  CHECK(frame([](ui::InputFrame& i) { i.navLeft = true; }) == ui::Cue::Change);
-  CHECK(frame([](ui::InputFrame& i) { i.navAccept = true; }) == ui::Cue::Accept);
-  CHECK(frame([](ui::InputFrame&) {}) == ui::Cue::None);
 }

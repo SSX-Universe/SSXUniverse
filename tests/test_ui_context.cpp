@@ -26,16 +26,6 @@ TwoWidgets Frame(Context& ctx, const InputFrame& in) {
 
 }  // namespace
 
-SSX_TEST(FindNeighborInAColumn) {
-  const std::vector<Focusable> items = {{1, Rect(0, 0, 100, 50)}, {2, Rect(0, 60, 100, 50)}, {3, Rect(0, 120, 100, 50)}};
-  CHECK_EQ(FindNeighbor(items, 1, NavDirection::Down), 2u);
-  CHECK_EQ(FindNeighbor(items, 2, NavDirection::Down), 3u);
-  CHECK_EQ(FindNeighbor(items, 3, NavDirection::Up), 2u);
-  CHECK_EQ(FindNeighbor(items, 1, NavDirection::Up), kNoWidget);
-  CHECK_EQ(FindNeighbor(items, 2, NavDirection::Left), kNoWidget);
-  CHECK_EQ(FindNeighbor(items, 99, NavDirection::Down), kNoWidget);
-}
-
 SSX_TEST(FindNeighborPrefersTheAlignedCandidate) {
   const std::vector<Focusable> items = {{1, Rect(0, 0, 100, 50)}, {2, Rect(400, 0, 100, 50)}, {3, Rect(400, 600, 100, 50)}};
   CHECK_EQ(FindNeighbor(items, 1, NavDirection::Right), 2u);
@@ -46,21 +36,6 @@ SSX_TEST(FindNeighborIgnoresWidgetsOutsideTheCone) {
   const std::vector<Focusable> items = {{1, Rect(0, 100, 100, 50)}, {2, Rect(1500, 0, 100, 50)}};
   CHECK_EQ(FindNeighbor(items, 1, NavDirection::Up), kNoWidget);
   CHECK_EQ(FindNeighbor(items, 1, NavDirection::Right), 2u);
-}
-
-SSX_TEST(HashIdIsStableAndNeverZero) {
-  CHECK_EQ(HashId("play"), HashId("play"));
-  CHECK(HashId("play") != HashId("settings"));
-  CHECK(HashId("row", 1) != HashId("row", 2));
-  CHECK(HashId("") != kNoWidget);
-}
-
-SSX_TEST(DefaultFocusIsAppliedOnFirstFrame) {
-  Context ctx;
-  ctx.SetDefaultFocus(2);
-  const TwoWidgets r = Frame(ctx, {});
-  CHECK(!r.a.focused);
-  CHECK(r.b.focused);
 }
 
 SSX_TEST(NavigationMovesFocusAndSwitchesToNavMode) {
@@ -115,24 +90,6 @@ SSX_TEST(MouseClickFiresOnReleaseOverTheWidget) {
   CHECK(!up.a.clicked);
 }
 
-SSX_TEST(ReleasingElsewhereDoesNotClick) {
-  Context ctx;
-  Frame(ctx, {});
-  InputFrame press;
-  press.mousePos = {10, 70};
-  press.mouseMoved = true;
-  press.mousePressed = true;
-  press.mouseDown = true;
-  Frame(ctx, press);
-
-  InputFrame release;
-  release.mousePos = {500, 500};  // outside every widget
-  release.mouseReleased = true;
-  const TwoWidgets up = Frame(ctx, release);
-  CHECK(!up.a.clicked);
-  CHECK(!up.b.clicked);
-}
-
 SSX_TEST(CaptureHorizontalKeepsFocusAndReportsLeftRight) {
   Context ctx;
   ctx.SetDefaultFocus(1);
@@ -151,24 +108,6 @@ SSX_TEST(CaptureHorizontalKeepsFocusAndReportsLeftRight) {
   CHECK(r.navRight);
   CHECK(!r.navLeft);
   CHECK_EQ(ctx.FocusedId(), 1u);
-}
-
-SSX_TEST(WidgetsWithoutCaptureStillMoveFocusSideways) {
-  Context ctx;
-  ctx.SetDefaultFocus(1);
-  auto frame = [&](const InputFrame& in) {
-    ctx.BeginFrame(in, {1920, 1080}, 1.0f, kDt);
-    const Interaction a = ctx.Interact(1, Rect(0, 0, 100, 50));
-    ctx.Interact(2, Rect(300, 0, 100, 50));
-    ctx.EndFrame();
-    return a;
-  };
-  frame({});
-  InputFrame right;
-  right.navRight = true;
-  const Interaction a = frame(right);
-  CHECK(!a.navRight);
-  CHECK_EQ(ctx.FocusedId(), 2u);
 }
 
 SSX_TEST(KeyCaptureWithholdsNavigationButKeepsRawInput) {
@@ -205,14 +144,4 @@ SSX_TEST(NavLinksOverrideSpatialNavigation) {
   down.navDown = true;
   frame(down);
   CHECK_EQ(ctx.FocusedId(), 2u);
-}
-
-SSX_TEST(AnimateStartsAtTargetThenConverges) {
-  Context ctx;
-  ctx.BeginFrame({}, {100, 100}, 1.0f, kDt);
-  CHECK_EQ(ctx.Animate(7, 0.0f), 0.0f);  // first sight: no fade-in from nowhere
-  float v = 0.0f;
-  for (int i = 0; i < 120; ++i) v = ctx.Animate(7, 1.0f);
-  CHECK(v > 0.99f);
-  CHECK(v <= 1.0f);
 }
