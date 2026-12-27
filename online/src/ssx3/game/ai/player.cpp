@@ -174,7 +174,7 @@ void cPlayer::vibrationUpdate()
 // for a replay is what the rider did, so it plays the same either way.
 static inline float portSideValue(float value)
 {
-    return port_mirror_mode() ? -value : value;
+    return SSXApp->Mirrored ? -value : value;
 }
 
 // Reads the pad into this frame's command, packed for the rider's control state (buttons 1 bit, sticks 6 bits
@@ -192,8 +192,8 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
         cruise.JumpHeld = Input->getState(kIS_JumpHeld);
         cruise.BoostPressed = Input->getState(kIS_BoostPressed);
         cruise.BoostHeld = Input->getState(kIS_BoostHeld);
-        cruise.AttackLeft = Input->getState(port_mirror_mode() ? kIS_AttackRight : kIS_AttackLeft);
-        cruise.AttackRight = Input->getState(port_mirror_mode() ? kIS_AttackLeft : kIS_AttackRight);
+        cruise.AttackLeft = Input->getState(SSXApp->Mirrored ? kIS_AttackRight : kIS_AttackLeft);
+        cruise.AttackRight = Input->getState(SSXApp->Mirrored ? kIS_AttackLeft : kIS_AttackRight);
         cruise.CruiseTurn = static_cast<int>(portSideValue(Input->getValue(kIS_CruiseTurn)) * k);
         cruise.CruiseCrouch = static_cast<int>(Input->getValue(kIS_CruiseCrouch) * k);
         cruise.CruiseBrake = static_cast<int>(Input->getValue(kIS_CruiseBrake) * k);
@@ -277,8 +277,8 @@ void cPlayer::getControlCmd(tControlCmd& cmd)
         float k = 31.0f;
         naturalAir.Reset = Input->getState(kIS_ResetPath);
         naturalAir.Handplant = Input->getState(kIS_Handplant);
-        naturalAir.AttackLeft = Input->getState(port_mirror_mode() ? kIS_AttackRight : kIS_AttackLeft);
-        naturalAir.AttackRight = Input->getState(port_mirror_mode() ? kIS_AttackLeft : kIS_AttackRight);
+        naturalAir.AttackLeft = Input->getState(SSXApp->Mirrored ? kIS_AttackRight : kIS_AttackLeft);
+        naturalAir.AttackRight = Input->getState(SSXApp->Mirrored ? kIS_AttackLeft : kIS_AttackRight);
         naturalAir.GrabID = getGrabHeld();
         naturalAir.CruiseTurn = static_cast<int>(portSideValue(Input->getValue(kIS_CruiseTurn)) * k);
         naturalAir.CruiseCrouch = static_cast<int>(Input->getValue(kIS_CruiseCrouch) * k);

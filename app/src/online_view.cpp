@@ -42,6 +42,8 @@ using platform::Key;
 OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
                        std::string characterId, std::string outfit, std::vector<std::string> opponents, online::Party* party, online::EventRules rules)
     : device_(device), contents_(std::move(contents)), style_(std::move(style)), courseId_(std::move(courseId)), characterId_(std::move(characterId)), outfit_(std::move(outfit)), party_(party), rules_(std::move(rules)), renderer_(device) {
+  renderer_.SetMirrored(rules_.mirrored);
+  stage_.SetMirrored(rules_.mirrored);
   if (party_) {
     for (const online::PartyMember& m : party_->Members()) {
       if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.outfit, .hosted = m.computer && party_->IsHost()});
@@ -303,6 +305,7 @@ online::RideInput OnlineView::ReadRiding() const {
       const online::Vec3 going = online::Length(me.velocity) > 2.0f ? me.velocity : me.board.y;
       if (steps_ % 240 == 239 && online::Length(me.board.offset - followedFrom_) < 5.0f && (!race_ || race_->Phase() == online::RidePhase::Riding)) (void)style_->Do("reset", in);
       in.left.x = std::clamp(std::remainder(std::atan2(going.y, going.x) - std::atan2(way.y, way.x), 6.2831853f) * 2.5f, -1.0f, 1.0f);
+      if (rules_.mirrored) in.left.x = -in.left.x;  // as a player sees it
     }
     return in;
   }
@@ -612,7 +615,7 @@ void OnlineView::Ride(float dt) {
         if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
         if (records_ && !characterId_.empty()) {
-          if (const auto place = records_->Add({courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), static_cast<i64>(std::time(nullptr))})) {
+          if (const auto place = records_->Add({courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), static_cast<i64>(std::time(nullptr)), rules_.mirrored})) {
             log::Info("SSX Online: your {} best on this course", *place + 1);
             if (!records_->Save()) log::Warn("SSX Online: the best runs can't be saved");
           }
@@ -816,7 +819,7 @@ void OnlineView::SetRecords(online::Records* records) {
   // A game with modifiers is another game: its runs are neither held against the best nor kept.
   records_ = online::Modified(style_->Options(), rules_.choices) ? nullptr : records;
   if (!records_ || rules_.kind != online::EventKind::Race) return;
-  for (const online::BestRun& run : records_->Best(courseId_, rules_.kind, style_->GameId())) best_ = best_ > 0.0 ? std::min(best_, run.time) : run.time;
+  for (const online::BestRun& run : records_->Best(courseId_, rules_.kind, style_->GameId(), rules_.mirrored)) best_ = best_ > 0.0 ? std::min(best_, run.time) : run.time;
 }
 
 bool OnlineView::NextRound() {
@@ -885,7 +888,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
       other.nameSeen = std::clamp(other.nameSeen + (Hidden(view.position, top) ? -change : change), 0.0f, 1.0f);
       if (other.nameSeen <= 0.0f) continue;
     }
-    const Vec2 at(size.x * 0.5f + online::Dot(to, right) * away / depth, size.y * 0.5f - online::Dot(to, up) * away / depth);
+    const Vec2 at(size.x * 0.5f + online::Dot(to, right) * (rules_.mirrored ? -away : away) / depth, size.y * 0.5f - online::Dot(to, up) * away / depth);
     const float px = std::clamp(30.0f * 12.0f / depth, 17.0f, 34.0f) * size.y / 1080.0f, seen = std::clamp((kFar - depth) / 40.0f, 0.0f, 1.0f) * other.nameSeen;
     const float x = at.x - canvas.MeasureText(theme.fontBold, px, other.name) * 0.5f;
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x + px * 0.07f, at.y + px * 0.07f), Color(0, 0, 0, 0.6f * seen), other.name);

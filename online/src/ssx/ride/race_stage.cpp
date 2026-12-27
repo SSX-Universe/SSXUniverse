@@ -454,6 +454,7 @@ struct RaceStage::Set {
     const std::array<int, 3>& medals = own && own->venue >= 0 && static_cast<size_t>(own->venue) < std::size(kMedals) ? kMedals[own->venue] : kMedals[ride::kVenueSnowdream];
     std::copy(medals.begin(), medals.end(), race.MedalPoints);
     race.FXRandom.seed(rules.seed);
+    race.Mirrored = rules.mirrored;
     const int laps = route.laps.rounds;
     marks = MarksOf(*race.Paths, std::max(laps, 1));
     race.Banks = &banks;

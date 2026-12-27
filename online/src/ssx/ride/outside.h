@@ -238,6 +238,7 @@ struct cRace {
         t4Vector Direction;
     };
     std::vector<tBlow> Blows;
+    bool Mirrored = false; // the port's mirror_mode, as the event has it
     // The port's rules that players can choose (port/game/race_rules.h).
     struct {
         int Difficulty = 0; // 0 the event's own, 1 easy, 2 medium, 3 hard

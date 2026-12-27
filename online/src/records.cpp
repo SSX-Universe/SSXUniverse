@@ -15,7 +15,7 @@ namespace {
 constexpr size_t kLongestId = 200;
 constexpr double kLongestTime = 24.0 * 60.0 * 60.0;
 
-// "<course> <race|slopestyle> <character> <milliseconds> <points> <game> <when>", the last two not in older files
+// "<course> <event> <character> <milliseconds> <points> <game> <when>", the last two not in older files
 std::vector<std::string_view> Words(std::string_view line) {
   std::vector<std::string_view> words;
   while (!line.empty()) {
@@ -34,6 +34,9 @@ bool Number(std::string_view text, T& out) {
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), out);
   return error == std::errc{} && end == text.data() + text.size();
 }
+
+// An event as the file has it.
+std::string EventWord(EventKind kind, bool mirrored) { return std::string(mirrored ? "Mirror" : "") + EventKindName(kind); }
 
 bool ValidId(std::string_view id) {
   return !id.empty() && id.size() <= kLongestId && std::none_of(id.begin(), id.end(), [](char c) { return static_cast<unsigned char>(c) <= ' '; });
@@ -71,9 +74,13 @@ void Records::Read(std::string_view text) {
     if ((w.size() != 5 && w.size() != 7) || w[0].starts_with('#')) continue;
     BestRun run{std::string(w[0]), std::string(w[2])};
     u32 ms = 0;
-    if (w[1] == EventKindName(EventKind::Race)) run.kind = EventKind::Race;
-    else if (w[1] == EventKindName(EventKind::Slopestyle)) run.kind = EventKind::Slopestyle;
-    else continue;
+    bool known = false;
+    for (const EventKind kind : {EventKind::Race, EventKind::Slopestyle}) {
+      for (const bool mirrored : {false, true}) {
+        if (w[1] == EventWord(kind, mirrored)) run.kind = kind, run.mirrored = mirrored, known = true;
+      }
+    }
+    if (!known) continue;
     if (!ValidId(run.courseId) || !ValidId(run.characterId) || !Number(w[3], ms) || !Number(w[4], run.points)) continue;
     run.time = ms / 1000.0;
     if (w.size() == 7) {
@@ -91,14 +98,14 @@ void Records::Read(std::string_view text) {
 std::string Records::Write() const {
   std::string out = "# SSX Online: your best runs. <course> <event> <character> <milliseconds> <points> <game> <when>\n";
   for (const BestRun& r : runs_) {
-    out += std::format("{} {} {} {} {} {} {}\n", r.courseId, EventKindName(r.kind), r.characterId, static_cast<u32>(std::lround(r.time * 1000.0)), r.points, r.gameId, r.when);
+    out += std::format("{} {} {} {} {} {} {}\n", r.courseId, EventWord(r.kind, r.mirrored), r.characterId, static_cast<u32>(std::lround(r.time * 1000.0)), r.points, r.gameId, r.when);
   }
   return out;
 }
 
 std::optional<size_t> Records::Add(const BestRun& run) {
-  if (!ValidId(run.courseId) || !ValidId(run.characterId) || !ValidId(run.gameId) || !(run.time > 0.0 && run.time <= kLongestTime) || run.kind >= EventKind::Count) return std::nullopt;
-  const auto same = [&](const BestRun& r) { return r.courseId == run.courseId && r.kind == run.kind && r.gameId == run.gameId; };
+  if (!ValidId(run.courseId) || !ValidId(run.characterId) || !ValidId(run.gameId) || !(run.time > 0.0 && run.time <= kLongestTime) || (run.kind != EventKind::Race && run.kind != EventKind::Slopestyle)) return std::nullopt;
+  const auto same = [&](const BestRun& r) { return r.courseId == run.courseId && r.kind == run.kind && r.mirrored == run.mirrored && r.gameId == run.gameId; };
   size_t place = 0, count = 0;
   for (const BestRun& r : runs_) {
     if (!same(r)) continue;
@@ -121,10 +128,10 @@ std::optional<size_t> Records::Add(const BestRun& run) {
   return place;
 }
 
-std::vector<BestRun> Records::Best(std::string_view courseId, EventKind kind, std::string_view gameId) const {
+std::vector<BestRun> Records::Best(std::string_view courseId, EventKind kind, std::string_view gameId, bool mirrored) const {
   std::vector<BestRun> best;
   for (const BestRun& r : runs_) {
-    if (r.courseId == courseId && r.kind == kind && r.gameId == gameId) best.push_back(r);
+    if (r.courseId == courseId && r.kind == kind && r.mirrored == mirrored && r.gameId == gameId) best.push_back(r);
   }
   return best;
 }

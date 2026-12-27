@@ -19,10 +19,12 @@ struct BestRun {
   u32 points = 0;
   std::string gameId = {};  // the game it was played as: each rides in its own way, so their runs aren't held against each other
   i64 when = 0;             // Unix time; 0 if it isn't known
+  bool mirrored = false;    // on the course left for right, which is a board of its own
   bool operator==(const BestRun&) const = default;
 };
 
-// The best runs on each course, for each kind of event and game that was played: a race by its time, a slopestyle by its points. Saved as text, one
+// The best runs on each course, for each kind of event and game that was played: a race by its time, a slopestyle by its points. A freeride has none.
+// Saved as text, one
 // run a line; a damaged or hand-edited file loses the lines it can't read, never the rest.
 class Records {
 public:
@@ -41,7 +43,7 @@ public:
   u32 Changes() const { return changes_; }  // goes up with every run that is kept
   const std::vector<BestRun>& All() const { return runs_; }  // those of a course, kind and game together, best first
   // Best first.
-  std::vector<BestRun> Best(std::string_view courseId, EventKind kind, std::string_view gameId) const;
+  std::vector<BestRun> Best(std::string_view courseId, EventKind kind, std::string_view gameId, bool mirrored = false) const;
 
 private:
   static bool Better(const BestRun& a, const BestRun& b);

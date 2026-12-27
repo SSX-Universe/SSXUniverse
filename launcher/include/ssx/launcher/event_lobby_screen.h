@@ -221,6 +221,7 @@ public:
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).
   std::vector<ui::InputSource> GuestSources() const;
   const EventSettings& Settings() const { return settings_; }
+  int Opponents() const { return settings_.type == EventType::Freeride ? 0 : settings_.opponents; }
   // Goes to the same map listed for that kind, if there is one (MapFor).
   void SetEventType(EventType type);
   // What was chosen of the current game's options; nothing for those that are as the game has them.

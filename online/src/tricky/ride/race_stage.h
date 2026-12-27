@@ -34,6 +34,7 @@ struct StageRules {
   float abilities = 0.0f;  // how much of what they can learn the players have, 0 to 1
   int difficulty = 1;      // how well computer riders do: 0 to 2
   u32 seed = 1;
+  bool mirrored = false;  // EventRules::mirrored
   bool plain = false;  // players have a computer rider's abilities, as in the game's demo races
 };
 

@@ -468,6 +468,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   app_->Current = -1;
   app_->Difficulty = rules.difficulty;
   app_->Modifiers = rules.modifiers;
+  app_->Mirrored = rules.mirrored;
   for (auto& feelings : app_->Aggression) std::fill(std::begin(feelings), std::end(feelings), game::tBERelationDB{game::kAGG_NEUTRAL, game::kAGG_NONE, 0});
   s.ai.RaceRankType = game::AI_RR_DistToFinish;
   s.ai.CountdownTicksLeft = 180;

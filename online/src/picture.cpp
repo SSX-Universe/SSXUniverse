@@ -24,7 +24,7 @@ struct PostUniforms {
   float tintScale[3] = {1.0f, 1.0f, 1.0f};
   float picture = 1.0f;
   float tintAdd[3] = {};
-  float unused = 0.0f;
+  float mirrored = 0.0f;
 };
 
 }  // namespace
@@ -76,7 +76,7 @@ void Picture::Resize(u32 width, u32 height) {
   height_ = height;
 }
 
-void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area) {
+void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area, bool mirrored) {
   const auto draw = [&](rhi::PipelineHandle pipeline, rhi::TextureHandle source, const PostUniforms& u) {
     const rhi::TextureSamplerBinding bindings[3] = {{source, sampler_}, {copies_[2], sampler_}, {copies_[3], sampler_}};
     // A copy can't be bound while it is drawn into; the steps that make them only look at the source.
@@ -104,6 +104,7 @@ void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTin
   }
   u = {};
   u.step = 2;
+  u.mirrored = mirrored ? 1.0f : 0.0f;
   u.picture = glow.picture;
   u.wide = glow.wide;
   u.widest = glow.widest;

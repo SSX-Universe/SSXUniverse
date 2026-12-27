@@ -227,7 +227,7 @@ private:
       if (found != rules.choices.end()) (void)std::from_chars(found->second.data(), found->second.data() + found->second.size(), n);
       return n >= low && n <= high ? n : standard;
     };
-    return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1)};
+    return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1), .mirrored = rules.mirrored};
   }
 
   // The game's views: of the course if it is one of its own, and those for every course.

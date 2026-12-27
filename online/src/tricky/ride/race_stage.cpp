@@ -447,6 +447,7 @@ struct RaceStage::Set {
       race.CourseConf = all.Configs[own->venue];
     }
     race.FXRandom.seed(rules.seed);
+    race.Mirrored = rules.mirrored;
     const int laps = made ? route.laps.rounds : own->venue == ride::kVenueTokyoMegaplex ? 3 : 0;
     marks = MarksOf(*race.Paths, std::max(laps, 1));
     race.Banks = &banks;

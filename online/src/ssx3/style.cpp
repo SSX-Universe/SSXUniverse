@@ -491,7 +491,7 @@ private:
     m.NoReset = is(kResets, "never");
     m.RiderSize = is(kSize, "tiny") ? 0.5f : is(kSize, "small") ? 0.75f : is(kSize, "big") ? 1.5f : is(kSize, "giant") ? 2.5f : 1.0f;
     m.AirGravity = is(kJumps, "floaty") ? 0.5f : 1.0f;
-    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1), .modifiers = m};
+    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1), .modifiers = m, .mirrored = rules.mirrored};
   }
 
   std::string filesDir_;

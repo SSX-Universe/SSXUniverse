@@ -20,6 +20,7 @@ struct PartyEvent {
   std::string choices;   // of that game's options (WriteChoices)
   EventKind kind = EventKind::Race;
   u8 opponents = 0;      // computer riders, whom the host rides
+  bool mirrored = false;
   bool operator==(const PartyEvent&) const = default;
 };
 

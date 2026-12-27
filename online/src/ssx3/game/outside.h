@@ -839,6 +839,7 @@ public:
     tAngerPulses AngerPulses;
     int Difficulty;
     tModifiers Modifiers; // ONLINE: the port's Cheats page, as what an event changes (cheats.h)
+    bool Mirrored = false; // ONLINE: the port's mirror_mode, as the event has it (the picture is turned round by the engine)
     float RenderDistance = 1.0f; // ONLINE: the port's port_render_distance(), from SSX Online's own settings
     int Current; // whose turn it is in the step
     // Who was punched in this step and is moved by another machine, which has to be told.

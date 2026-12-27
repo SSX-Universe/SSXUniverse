@@ -126,6 +126,9 @@ const char* EventTypeName(EventType type) {
   switch (type) {
     case EventType::Race: return "Race";
     case EventType::Slopestyle: return "Slopestyle";
+    case EventType::MirrorRace: return "Mirror Race";
+    case EventType::MirrorSlopestyle: return "Mirror Slopestyle";
+    case EventType::Freeride: return "Freeride";
     case EventType::Count: break;
   }
   return "";
@@ -170,7 +173,18 @@ void EventLobbyScreen::Reset(LobbyKind kind) {
   focusPanel_ = false;
 }
 
+// What an event is, for those that don't say so themselves.
+static const char* AboutEvent(EventType type) {
+  switch (type) {
+    case EventType::MirrorRace: return "A race on the course turned round, left for right. It has a leaderboard of its own.";
+    case EventType::MirrorSlopestyle: return "Tricks for points on the course turned round, left for right. It has a leaderboard of its own.";
+    case EventType::Freeride: return "Ride for as long as you like, with no clock, no finish and no leaderboard.";
+    default: return "";
+  }
+}
+
 int MapFor(const std::vector<LobbyMap>& maps, int index, EventType type) {
+  type = MapEvent(type);
   if (index < 0 || index >= static_cast<int>(maps.size())) return index;
   const LobbyMap& map = maps[static_cast<size_t>(index)];
   if (map.event == type || map.contentId.empty()) return index;
@@ -285,13 +299,13 @@ std::map<std::string, std::string> EventLobbyScreen::Choices() const {
 std::string EventLobbyScreen::EventSummary() const {
   if (kind_ == LobbyKind::SingleEvent) {
     const std::string on = ModifierSummary();
-    return (settings_.opponents == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
+    return (Opponents() == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
                                      : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s")) +
            (on.empty() ? on : kDot + on);
   }
   // For those who can't look it up in the event settings: what isn't as usual.
   std::string summary = EventTypeName(settings_.type);
-  if (settings_.opponents > 0) summary += std::format("{}{} computer rider{}", kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
+  if (Opponents() > 0) summary += std::format("{}{} computer rider{}", kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
     if (o->modifier) continue;
@@ -688,14 +702,14 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   if (kind_ == LobbyKind::SingleEvent) {
     int type = static_cast<int>(settings_.type);
     if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
-    ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
+    if (settings_.type != EventType::Freeride) ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   } else {  // only between players; who doesn't host sees what the host chose
     int type = static_cast<int>(settings_.type);
     if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes) && !Follows()) SetEventType(static_cast<EventType>(type));
     int opponents = settings_.opponents;
-    if (ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", opponents, 0, kMaxOpponents, 1, "") && !Follows()) settings_.opponents = opponents;
+    if (settings_.type != EventType::Freeride && ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", opponents, 0, kMaxOpponents, 1, "") && !Follows()) settings_.opponents = opponents;
   }
-  std::string about;
+  std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
   bool modifiers = false;
   for (const LobbyOption* o : Options()) {
     if (o->modifier) modifiers = true;
@@ -737,7 +751,7 @@ void EventLobbyScreen::DrawOption(Frame& f, const LobbyOption& o, int row, std::
     if (choice.id == now) index = static_cast<int>(names.size());
     names.push_back(choice.name);
   }
-  const bool matters = !o.forOpponents || settings_.opponents > 0;
+  const bool matters = !o.forOpponents || Opponents() > 0;
   const bool changed = ui::OptionRow(f.ui, f.canvas, theme_, OptionId(o.key), f.Row(row), o.name, index, names, matters);
   if (static_cast<size_t>(index) >= o.choices.size()) return;
   if (f.ui.FocusedId() == OptionId(o.key)) about = o.choices[static_cast<size_t>(index)].about;
@@ -855,7 +869,7 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     }
     if (ia.clicked) {
       map_ = {pickerTab_, i};
-      if (HasMapForEach(maps, i)) settings_.type = maps[static_cast<size_t>(i)].event;
+      if (HasMapForEach(maps, i) && MapEvent(settings_.type) != maps[static_cast<size_t>(i)].event) settings_.type = maps[static_cast<size_t>(i)].event;
       ClosePanel();
     }
     if (i == pickerScroll_) ui.LinkNav(id, ui::NavDirection::Up, i == 0 ? MapTabId(pickerTab_) : MapEntryId(i - 1));

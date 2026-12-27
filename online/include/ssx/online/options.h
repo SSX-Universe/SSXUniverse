@@ -51,15 +51,19 @@ using EventChoices = std::map<std::string, std::string>;
 // Whether any of the game's modifiers is on.
 bool Modified(const std::vector<EventOption>& options, const EventChoices& choices);
 
-// The kinds of event every SSX game has, on any course: a race to the finish, or tricks for points on the way down. How a
-// game plays one on a course of its own kind, such as a pipe, is up to its style.
-enum class EventKind : u8 { Race, Slopestyle, Count };
+// The kinds of event every SSX game has, on any course: a race to the finish, tricks for points on the way down, or a freeride,
+// which goes on for as long as its riders like. How a game plays one on a course of its own kind, such as a pipe, is up to its
+// style.
+enum class EventKind : u8 { Race, Slopestyle, Freeride, Count };
 const char* EventKindName(EventKind kind);  // English, as the menus show it
 
 // What is played: the kind of event and the game's own options.
 struct EventRules {
   EventKind kind = EventKind::Race;
   EventChoices choices;
+  // The course left for right. What is seen and heard of it is turned round once it is made, so all that a style has to do is
+  // to take left on the controller for its rider's right.
+  bool mirrored = false;
 };
 
 // As a text to send, and from one that may be anything: what makes no sense is left out.

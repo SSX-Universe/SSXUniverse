@@ -20,7 +20,7 @@ cbuffer PostUniforms : register(b0, space3) {
   float3 tintScale;
   float picture;
   float3 tintAdd;
-  float unused0;
+  float mirrored;    // step 2: 1 for left and right changed over
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]] Texture2D<float4> source : register(t0, space2);
@@ -61,6 +61,7 @@ float4 PSMain(VSOutput i) : SV_Target {
     return float4(saturate(sum), 1.0);
   }
   // Each stage is kept to what a picture can hold, as it is drawn on a console.
+  if (mirrored > 0.0) i.uv.x = 1.0 - i.uv.x;
   float3 c = Tap(i.uv);
   if (wide > 0.0) c = saturate(c * picture + wideCopy.SampleLevel(wideSampler, i.uv, 0).rgb * wide);
   if (widest > 0.0) c = saturate(c * picture + widestCopy.SampleLevel(widestSampler, i.uv, 0).rgb * widest);
