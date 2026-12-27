@@ -165,7 +165,10 @@ bool AdaptGuestCharacter(const std::string& filesDir, online::Character& charact
   const std::string_view key = std::string_view(character.id).substr(std::min(character.id.rfind('/') + 1, character.id.size()));
   // Whom somebody rides and sounds like who isn't in this game.
   constexpr std::pair<std::string_view, std::string_view> kAlike[] = {
-      {"allegra", "marisol"}, {"griff", "eddie"}, {"nate", "brodi"}, {"viggo", "jp"}, {"svelteluther", "luther"}, {"marty", "eddie"}, {"hiro", "moby"}, {"jurgen", "jp"}, {"bunnysan", "kaori"}};
+      {"allegra", "marisol"}, {"griff", "eddie"}, {"nate", "brodi"}, {"viggo", "jp"}, {"svelteluther", "luther"}, {"marty", "eddie"}, {"hiro", "moby"}, {"jurgen", "jp"}, {"bunnysan", "kaori"},
+      // Those of SSX (2000) whom nobody can be there, by their build.
+      {"m_npc4", "eddie"}, {"m_npc5", "brodi"}, {"m_npc6", "eddie"}, {"m_npc7", "brodi"}, {"m_npc8", "luther"}, {"m_npc9", "moby"}, {"m_npc10", "luther"},
+      {"f_npc1", "kaori"}, {"f_npc2", "kaori"}, {"f_npc3", "zoe"}, {"f_npc4", "zoe"}, {"f_npc5", "marisol"}, {"f_npc6", "elise"}};
   std::string_view as = "mac";
   for (const auto& [who, like] : kAlike) as = key == who ? like : as;
   for (const games::tricky::EventCharacter& c : games::tricky::EventCharacters()) as = key == c.artKey ? std::string_view(c.artKey) : as;

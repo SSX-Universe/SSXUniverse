@@ -36,12 +36,22 @@ constexpr std::array<MenuClips, 8> kMenuClips{{{{385, 387, 389}, {386, 388, 390}
                                                {{401, 402, 403}, {404, 405, 406}},    // JP
                                                {{369, 370, 371}, {372, 373, 374}}}};  // Elise
 
+// Those whom nobody can be in the game are never seen in its menus. They do there what one of the eight does who is built like
+// them (by gRiderRecords' place, from the ninth on).
+constexpr std::array<u8, 16> kStandsLike{3, 0, 6, 3, 6, 4, 3, 2, 4, 2, 1, 5, 5, 7, 5, 7};
+
+bool HasClips(int rider) { return rider >= 0 && static_cast<size_t>(rider) < kMenuClips.size() + kStandsLike.size(); }
+const MenuClips& ClipsOf(int rider) {
+  const size_t who = static_cast<size_t>(rider);
+  return kMenuClips[who < kMenuClips.size() ? who : kStandsLike[who - kMenuClips.size()]];
+}
+
 game::tClipCode CodeOf(int clip, BoardKind kind) { return {game::kPlayerClipCodes[clip][kind]}; }
 
 class FrontEndRider final : public online::Standing {
 public:
   FrontEndRider(std::shared_ptr<const RiderParts> rider, std::vector<u8> clips) : rider_(std::move(rider)), clips_(std::move(clips)), sequence_(&banks_, rider_->kind) {
-    const int bank = CodeOf(kMenuClips[static_cast<size_t>(rider_->rider)].does[0], rider_->kind).bank();
+    const int bank = CodeOf(ClipsOf(rider_->rider).does[0], rider_->kind).bank();
     banks_.Entries[bank].setFile(reinterpret_cast<game::tAnimFileHeader*>(clips_.data()));
     for (const RiderParts::Part& part : rider_->parts) poses_[part.id] = &pose_[part.id];
     state_.bones.resize(rider_->bones);
@@ -84,7 +94,7 @@ public:
 private:
   void Play(bool does, float from) {
     does_ = does;
-    const MenuClips& clips = kMenuClips[static_cast<size_t>(rider_->rider)];
+    const MenuClips& clips = ClipsOf(rider_->rider);
     sequence_.reset();
     sequence_.Count = 1;
     game::setStateClip(&sequence_, 0, does ? clips.does[static_cast<size_t>(which_)] : clips.sways[static_cast<size_t>(which_)]);
@@ -160,7 +170,7 @@ private:
 int MenuBank(const online::Character& character) {
   if (!character.moves || std::string_view(character.moves->GameId()) != "ssx") return -1;
   const auto& rider = static_cast<const RiderParts&>(*character.moves);
-  return rider.rider >= 0 && static_cast<size_t>(rider.rider) < kMenuClips.size() ? CodeOf(kMenuClips[static_cast<size_t>(rider.rider)].does[0], rider.kind).bank() : -1;
+  return HasClips(rider.rider) ? CodeOf(ClipsOf(rider.rider).does[0], rider.kind).bank() : -1;
 }
 
 bool CheckBank(std::span<const u8> bank, const std::vector<RiderParts::Part>& parts, std::string* error, bool hair) {
@@ -202,7 +212,7 @@ std::unique_ptr<online::Standing> MakeStanding(const online::Character& characte
   clips.resize((clips.size() + 3) & ~size_t{3});
   if (!CheckBank(clips, rider->parts, error)) return nullptr;
   const online::Bytes d(clips);
-  const MenuClips& own = kMenuClips[static_cast<size_t>(rider->rider)];
+  const MenuClips& own = ClipsOf(rider->rider);
   for (const std::array<int, 3>& some : {own.does, own.sways}) {
     for (const int clip : some) {
       const game::tClipCode code = CodeOf(clip, rider->kind);

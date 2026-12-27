@@ -29,6 +29,22 @@ Extras ExtrasOf(std::string_view key) {
   return {};
 }
 
+// What those are made of whom nobody can be in the game (kBodyModelFiles, kHeadModelFiles, kRiderTextureFiles: animation/riderload.cpp),
+// from gRiderRecords' kOwnRiders on. Their suit, boots, hat and board are called as they are.
+struct Shared {
+  std::string_view body, head, face;
+};
+constexpr Shared kShared[] = {
+    {"m_small", "m_mot", "m_mot1"},           {"m_small", "m_knk", "m_knk"},           {"m_small", "m_knk", "m_knk"},         {"m_med", "m_ballcap", "m_ballcap"},
+    {"m_med", "m_ballcap", "m_ballcap"},      {"m_med", "m_mot", "m_mot1"},            {"m_med", "m_ballcap", "m_ballcap"},   {"m_large", "m_large_toque", "m_toque"},
+    {"m_large", "m_large_mot", "m_mot1"},     {"m_large", "m_large_toque", "m_toque"}, {"f_small", "f_toque", "f_toque"},     {"f_small", "f_mot", "f_mot"},
+    {"f_med", "f_toque", "f_toque"},          {"f_med", "f_knk", "f_knk"},             {"f_med", "f_ballcap", "f_ballcap"},   {"f_large", "f_toque", "f_toque"}};
+
+const Shared* SharedOf(int id) {
+  const size_t at = static_cast<size_t>(id - games::ssx::kOwnRiders);
+  return id >= games::ssx::kOwnRiders && at < std::size(kShared) ? &kShared[at] : nullptr;
+}
+
 }  // namespace
 
 std::optional<Outfit> Outfit::Read(std::string_view text) {
@@ -51,6 +67,9 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
   if (who == all.end()) return std::nullopt;
   RiderFacts facts;
   facts.id = static_cast<int>(who - all.begin()), facts.key = who->artKey, facts.name = who->name;
+  const Shared* const shared = SharedOf(facts.id);
+  if (shared) facts.body = std::string(shared->body) + "_body", facts.head = shared->head;
+  facts.suits.resize(shared ? 1 : kSuits), facts.boards.resize(shared ? 1 : kBoards);
   for (size_t i = 0; i < facts.suits.size(); ++i) facts.suits[i] = std::format("Outfit {}", i + 1);
   for (size_t i = 0; i < facts.boards.size(); ++i) facts.boards[i].name = std::format("Board {}", i + 1);
 
@@ -81,6 +100,12 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
   facts.goofy = d.U32(record + 0x24) != 0;
   constexpr float kShownShare = 0.3f;  // as the rider's screen has them
   for (size_t i = 0; i < facts.stats.size(); ++i) facts.stats[i] = static_cast<int>(static_cast<float>(d.U8(record + 0x18 + i)) * kShownShare + 0.5f);
+  if (shared) {  // the tables of outfits and boards are the others'
+    constexpr const char* kKinds[] = {"BX", "Freestyle", "Alpine"};
+    facts.boards[0].kind = static_cast<BoardKind>(std::min<u32>(d.U32(record + 0x28), kBoardAlpine));
+    facts.boards[0].name = std::format("Board ({})", kKinds[facts.boards[0].kind]);
+    return facts;
+  }
   for (u32 i = 0; i < facts.boards.size(); ++i) {
     const size_t at = games::common::OffsetInProgram(program, kBoardInfo + (id * kBoards + i) * kBoard, kBoard);
     if (at == 0) break;
@@ -103,7 +128,10 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   if (!facts) return fail(std::format("SSX (2000) has no rider {}", key));
   const std::optional<Outfit> worn = Outfit::Read(wear);
   if (!worn) log::Warn("SSX (2000): this can't be worn: {}", wear);
-  const Outfit outfit = worn.value_or(Outfit{});
+  Outfit outfit = worn.value_or(Outfit{});
+  if (static_cast<size_t>(outfit.suit) >= facts->suits.size()) outfit.suit = 0;
+  if (static_cast<size_t>(outfit.board) >= facts->boards.size()) outfit.board = 0;
+  const Shared* const shared = SharedOf(facts->id);
   out.name = facts->name;
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
@@ -112,29 +140,32 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   Archive near, far, pictures;
   if (!near.Open(filesDir, "MDLPS2HI.BIG") || !far.Open(filesDir, "MDLPS2.BIG") || !pictures.Open(filesDir, "TEXPS2.BIG")) return fail("the riders' files can't be read");
   std::vector<u8> bodyNear, headNear, bodyFar, headFar, board;
-  if (!near.Read("models", facts->key + "_body_hi.mpf", bodyNear) || !near.Read("models", facts->key + "_head_hi.mpf", headNear)) return fail(std::format("the model of {} is missing", facts->name));
+  const std::string body = shared ? facts->body : facts->key + "_body", head = shared ? facts->head : facts->key + "_head";
+  if (shared ? !far.Read("models", body + "_lo.mpf", bodyFar) || !far.Read("models", head + "_lo.mpf", headFar)
+             : !near.Read("models", body + "_hi.mpf", bodyNear) || !near.Read("models", head + "_hi.mpf", headNear)) return fail(std::format("the model of {} is missing", facts->name));
   if (!near.Read("models", "board.mpf", board) && !far.Read("models", "board.mpf", board)) return fail("the model of the boards is missing");
-  if (!far.Read("models", facts->key + "_body_lo.mpf", bodyFar) || !far.Read("models", facts->key + "_head_lo.mpf", headFar)) log::Warn("SSX (2000): {} has only one model", facts->name);
+  if (!shared && (!far.Read("models", body + "_lo.mpf", bodyFar) || !far.Read("models", head + "_lo.mpf", headFar))) log::Warn("SSX (2000): {} has only one model", facts->name);
 
   constexpr const char* kFar[] = {"5000", "2500", "1200", "750"};
   constexpr const char* kKinds[] = {"Bx", "Fr", "Al"};
   const BoardKind kind = facts->boards[static_cast<size_t>(outfit.board)].kind;
   const Extras extras = ExtrasOf(facts->key);
   std::vector<PartModels> models;
+  const size_t first = shared ? 1 : 0;  // of kFar: the nearest that they have
   const auto add = [&](std::span<const u8> close, std::span<const u8> away, std::string_view name) {
     PartModels& m = models.emplace_back();
-    for (size_t i = 0; i < std::size(kFar); ++i) {
-      m.files[i] = i == 0 ? close : away;
-      if (!m.files[i].empty()) m.names[i] = std::string(name) + kFar[i];
+    for (size_t i = 0; i + first < std::size(kFar); ++i) {
+      m.files[i] = i + first == 0 ? close : away;
+      if (!m.files[i].empty()) m.names[i] = std::string(name) + kFar[i + first];
     }
   };
   add(bodyNear, bodyFar, "BodyBasic");
   models.push_back({});
-  models.back().files.fill(board), models.back().names.fill(std::string(kKinds[kind]) + (facts->goofy ? "Goofy" : ""));
+  for (size_t i = 0; i + first < std::size(kFar); ++i) models.back().files[i] = board, models.back().names[i] = std::string(kKinds[kind]) + (facts->goofy ? "Goofy" : "");
   if (!extras.hair.empty()) add(headNear, headFar, extras.hair);
   if (!extras.onBody.empty()) add(bodyNear, bodyFar, extras.onBody);
   add(headNear, headFar, "HeadBasic");
-  models.back().placed = true;
+  models.back().placed = !shared;  // kRiderModelFiles
   add(bodyNear, bodyFar, "GloveBasic");
 
   std::vector<games::common::ShapeImage> textures;
@@ -147,14 +178,19 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     }
     std::move(read.begin(), read.end(), std::back_inserter(textures));
   };
-  picture(std::format("{}{}_suit.ssh", facts->key, outfit.suit + 1), true), picture(std::format("{}{}_boot.ssh", facts->key, outfit.suit + 1), true);
-  picture(std::format("{}{}_bord.ssh", facts->key, outfit.board + 1), true);
-  for (const char* part : {"face", "hair", "head", "helm"}) picture(std::format("{}_{}.ssh", facts->key, part), false);
+  if (shared) {
+    for (const char* part : {"suit", "boot", "bord", "helm"}) picture(std::format("{}_{}.ssh", facts->key, part), true);
+    picture(std::format("{}_head.ssh", shared->face), true);
+  } else {
+    picture(std::format("{}{}_suit.ssh", facts->key, outfit.suit + 1), true), picture(std::format("{}{}_boot.ssh", facts->key, outfit.suit + 1), true);
+    picture(std::format("{}{}_bord.ssh", facts->key, outfit.board + 1), true);
+    for (const char* part : {"face", "hair", "head", "helm"}) picture(std::format("{}_{}.ssh", facts->key, part), false);
+  }
 
   auto parts = std::make_shared<RiderParts>();
   parts->rider = facts->id, parts->rides = outfit.board, parts->kind = kind, parts->goofy = facts->goofy, parts->size = facts->size;
   if (std::string why; !BuildRider(models, textures, out, *parts, &why)) return fail(std::format("{} can't be put together: {}", facts->name, why));
-  if (!out.simpler.empty()) {
+  if (!shared && !out.simpler.empty()) {
     parts->finer = std::make_shared<const online::Figure>(std::exchange(out.figure, std::move(out.simpler.front())));
     out.simpler.erase(out.simpler.begin());
   }
@@ -184,7 +220,10 @@ namespace {
 // start, as in the other games here.
 class RiderWardrobe final : public online::Wardrobe {
 public:
-  RiderWardrobe(RiderFacts facts, ssx1::Outfit worn) : facts_(std::move(facts)), worn_(worn) {}
+  RiderWardrobe(RiderFacts facts, ssx1::Outfit worn) : facts_(std::move(facts)), worn_(worn) {
+    if (worn_.suit >= Suits()) worn_.suit = 0;
+    if (worn_.board >= Boards()) worn_.board = 0;
+  }
 
   std::vector<Entry> List(i32 id) const override {
     std::vector<Entry> list;
@@ -192,13 +231,13 @@ public:
       list.push_back({.id = kSuitList, .name = "Outfits", .opens = true});
       list.push_back({.id = kBoardList, .name = "Boards", .opens = true});
     }
-    for (int i = 0; id == kSuitList && i < kSuits; ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.suit == i});
-    for (int i = 0; id == kBoardList && i < kBoards; ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
+    for (int i = 0; id == kSuitList && i < Suits(); ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.suit == i});
+    for (int i = 0; id == kBoardList && i < Boards(); ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
     return list;
   }
   bool Press(i32 id) override {
-    if (id > kSuitList && id <= kSuitList + kSuits && worn_.suit != id - kSuitList - 1) worn_.suit = id - kSuitList - 1;
-    else if (id > kBoardList && id <= kBoardList + kBoards && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
+    if (id > kSuitList && id <= kSuitList + Suits() && worn_.suit != id - kSuitList - 1) worn_.suit = id - kSuitList - 1;
+    else if (id > kBoardList && id <= kBoardList + Boards() && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
     else return false;  // there is always one on
     return true;
   }
@@ -206,6 +245,8 @@ public:
   std::string Outfit() const override { return worn_.Text(); }
 
 private:
+  int Suits() const { return static_cast<int>(facts_.suits.size()); }
+  int Boards() const { return static_cast<int>(facts_.boards.size()); }
   RiderFacts facts_;
   ssx1::Outfit worn_;
   std::vector<Image> none_;

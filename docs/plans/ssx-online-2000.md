@@ -101,7 +101,12 @@ shared once it is seen to be; structures read from files as they lie never are.
 - Said of decomp `dbadd637` and not yet checked in `868c23c9`: trick-name tables off by one, two grabs swapped, the
   board trail's sides swapped, wrong values for `AnimLean`, `RailBoardTolScale`, `BoostPulse` and `BoostPulseHold`; its `tVenue`
   names are in Tricky's order and wrong. Look at these again in the new tree before step 4.
-- Found out: the table of riders goes on after the eight with sixteen names that have no files of their own.
+- The table of riders goes on after the eight with the sixteen who only race against a player in the game: Luther, Anton, Claude,
+  Moses, Guy, Spike, Mike, Ron, Troy, Willy, Polly, Macy, Molly, Chase, Saskia and Ruby. They are in the list too. Their files are
+  `m_npc1` to `m_npc10` and `f_npc1` to `f_npc6` (suit, boots, hat, board: one of each), on six bodies and nine heads that they
+  share (`kShared` in `online/src/ssx/riders.cpp`, from the decomp's `animation/riderload.cpp`). They have no portrait and no
+  voice, and no animations for the menus, where they borrow those of one of the eight (`kStandsLike`, `standing.cpp`). What they can
+  do is the game's own numbers, which are lower than the eight's. Computer riders can be them, as in the game.
 - Names of SSX's speech library clash with the other two's unless they are put in a namespace.
 - Which events the warm-up course has: it may only be for the lessons. It isn't listed until that is known.
 - Whether Untracked has races, or only freeriding.

@@ -20,11 +20,13 @@ const std::vector<EventCourse>& EventCourses();
 struct EventCharacter {
   int id;              // the game's own number for them (tGameRider in the decomp)
   const char* name;    // for the player
-  const char* artKey;  // what their files are called, as DATA/TEXTURES/<artKey>.SSH. Also their portrait:
+  const char* artKey;  // what their files are called. Also their portrait, if the disc has one:
                        // <art>/characters/<artKey>.tga
 };
 
-// Sorted by id, 0 to 7. The game's table goes on with sixteen names that have no body, pictures or voice of their own.
+// Sorted by id, from 0 on. The first eight are those a player can be in the game (kOwnRiders). The other sixteen only race
+// against them there: they have one outfit and one board each, and neither a portrait nor a voice.
+inline constexpr int kOwnRiders = 8;
 const std::vector<EventCharacter>& EventCharacters();
 
 }  // namespace ssx::games::ssx

@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ssx::online::ssx1 {
 
@@ -32,13 +33,14 @@ struct RiderFacts {
   std::string name;  // for the player
   float size = 1.0f;
   bool goofy = false;
-  std::array<std::string, kSuits> suits;
+  std::string body, head;  // the files of the parts, if they are shared with others; such riders have no finer ones
+  std::vector<std::string> suits;  // kSuits, or one
   struct Board {
     std::string name;
     BoardKind kind = kBoardFreestyle;
     std::array<int, kStats> more{};  // what it adds to each of the rider's
   };
-  std::array<Board, kBoards> boards;
+  std::vector<Board> boards;  // kBoards, or one
   std::array<int, kStats> stats{};  // edging, speed, stability and tricks, at their most
 };
 // By the key, such as "zoe"; nothing if the game has no such rider. Without the program's tables they have plain names.
