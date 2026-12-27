@@ -148,7 +148,17 @@ public:
     std::stable_sort(quads_.begin(), quads_.end(), [](const HudQuad& a, const HudQuad& b) { return a.layer < b.layer; });
   }
 
-  void Draw(const HudView&, std::vector<HudQuad>& out) const override { out.insert(out.end(), quads_.begin(), quads_.end()); }
+  void SetLook(std::span<const std::string> on) override {
+    sharp_ = std::ranges::find(on, "sharpen_fonts") != on.end();
+  }
+  void Draw(const HudView&, std::vector<HudQuad>& out) const override {
+    for (const HudQuad& quad : quads_) {
+      HudQuad& q = out.emplace_back(quad);
+      for (const Letters* l : {&title_, &menu_}) {
+        if (!sharp_ && quad.picture == l->Picture()) q.picture = l->Plain();
+      }
+    }
+  }
 
 private:
   static const RideShow* ShowOf(const std::shared_ptr<const online::RideDetails>& details) {
@@ -396,6 +406,7 @@ private:
   unsigned pressed_ = 0;
   HudChoice choice_ = HudChoice::None;
   std::vector<HudQuad> quads_;
+  bool sharp_ = true;
 };
 
 }  // namespace

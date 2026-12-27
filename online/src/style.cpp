@@ -77,6 +77,7 @@ RiderState Between(const RiderState& from, const RiderState& to, float part) {
   s.sun = mix(from.sun, to.sun);
   s.inside = mix(from.inside, to.inside);
   s.fade = mix(from.fade, to.fade);
+  s.seen = mix(from.seen, to.seen);
   if (Length(to.camera.position - from.camera.position) > 20.0f) return s;  // it shows somebody else now
   s.camera.position = mix(from.camera.position, to.camera.position);
   s.camera.yaw = from.camera.yaw + std::remainder(to.camera.yaw - from.camera.yaw, 6.2831853f) * part;

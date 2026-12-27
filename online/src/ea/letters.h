@@ -15,7 +15,7 @@ namespace ssx::online::ea {
 // For the games whose race displays use EA's fonts (*.SFN) and texts (*.LOC) as they are: SSX (2000) and SSX Tricky.
 
 // One of the game's fonts (cFont), its letters made larger so that they are sharp on a large picture. Its sheet is added to
-// `pictures`, which it refers to by number.
+// `pictures`, which it refers to by number, and behind it the same letters as they are on the disc.
 class Letters {
 public:
   struct Extent {
@@ -24,6 +24,8 @@ public:
 
   Letters(const std::string& path, float scaleX, float scaleY, std::vector<Image>& pictures);
   bool Good() const { return !glyphs_.empty(); }
+  i32 Picture() const { return picture_; }      // what is drawn refers to this one;
+  i32 Plain() const { return picture_ + 1; }    // the unsharpened letters are in the same places of this
   float Height() const { return height_; }  // MaxCharHeight
 
   Extent Measure(std::u16string_view text, float scale) const;  // textExtent

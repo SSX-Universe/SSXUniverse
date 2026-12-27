@@ -573,7 +573,7 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
   lit_.resize(figures_.size());
   for (size_t i = 0; i < figures_.size(); ++i) {
     const CourseFigure& figure = figures_[i];
-    if (!figure.shown) continue;
+    if (!figure.shown || figure.seen <= 0.0f) continue;
     if (figure.figure < 0 || static_cast<size_t>(figure.figure) >= looks_.size() || figure.bones.empty()) {
       MakePlainFigure(figure);
       continue;
@@ -655,6 +655,10 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
       // What they stand on first: they themselves are over it.
       const Marks::Shape shape{part.firstIndex, part.indexCount, part.underfoot ? std::clamp(figure.boardShadow, 0.0f, 1.0f) : 1.0f};
       if (shape.strength > 0.0f) shadow.triangles.insert(part.underfoot ? shadow.triangles.begin() : shadow.triangles.end(), shape);
+      if (figure.seen < 1.0f) {  // sorted in with the rest that is seen through, solid parts first
+        freshSeeThrough_.push_back({.material = looks.materials[p], .firstIndex = part.firstIndex, .indexCount = part.indexCount, .centre = middle, .reach = reach, .nearer = nearer, .figure = static_cast<i32>(placed.number), .seen = figure.seen});
+        continue;
+      }
       if (figure.glow.whole || (figure.glow.underfoot && part.underfoot)) {
         // Light on top of what is behind it, so once the solid ones are there.
         freshSeeThrough_.push_back({.material = looks.glowing[p], .firstIndex = part.firstIndex, .indexCount = part.indexCount, .centre = middle, .reach = reach, .nearer = nearer, .figure = static_cast<i32>(placed.number)});
@@ -745,6 +749,7 @@ u32 CourseRenderer::CopiesOf(const Draws& d) const {
 }
 
 float CourseRenderer::StrengthOf(const Draws& d) const {
+  if (d.figure >= 0) return d.seen;
   return d.thing >= 0 && static_cast<size_t>(d.thing) < things_.things.size() ? things_.things[static_cast<size_t>(d.thing)].strength : 1.0f;
 }
 

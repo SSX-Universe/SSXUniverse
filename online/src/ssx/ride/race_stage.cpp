@@ -615,8 +615,8 @@ struct RaceStage::Set {
       case Kind::Points: r.flagEventAddPoints(static_cast<int>(gift.amount)); break;
       case Kind::Multiplier: r.flagEventTrickMultiplier(gift.amount); break;
       case Kind::Boost: r.flagEventBoostPowerUp(gift.amount); break;
-      case Kind::SpeedBoost: r.extendSpeedBoost(gift.amount); break;
-      case Kind::TrickBoost: r.extendTrickBoost(gift.amount); break;
+      case Kind::SpeedBoost: r.extendSpeedBoost(gift.amount), race.Audio.SaySpeedBoost(&r); break;
+      case Kind::TrickBoost: r.extendTrickBoost(gift.amount), race.Audio.SayTrickBoost(&r); break;
       case Kind::Shake: break;  // this game's courses don't shake its cameras
       case Kind::Time: r.flagEventTimeBonus(std::clamp(gift.amount, 0.0f, 3600.0f)); break;  // the event has it already: this shows it
     }
@@ -867,7 +867,7 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   state.flight.landsAt = ToVec3(r.AirPredictor.GuessLandPosition) * kMetres;
   if (!Finite(state.flight.landsAt)) state.flight.landsIn = 0.0f, state.flight.landsAt = {};
   state.points = static_cast<u32>(std::max(r.RiderMetrix.TotalPoints, 0));
-  state.fade = std::clamp(r.FadeAlpha, 0.0f, 1.0f);
+  state.fade = std::clamp(r.FadeAlpha, 0.0f, 1.0f), state.seen = std::clamp(r.Opacity, 0.0f, 1.0f);
   // The deeper the board is in the snow, up to 5 cm, the paler its shadow (cBoarderHandler::render).
   state.boardShadow = r.MotionState == ride::MS_Ground && std::isfinite(r.SnowOffset) ? 1.0f - std::clamp(-r.SnowOffset, 0.0f, 5.0f) / 5.0f : 1.0f;
   state.spray = me.there ? s.Thrown(*me.rider) : nullptr;

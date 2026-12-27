@@ -106,6 +106,7 @@ void cChangeFakieControl::gainFocus(int previous)
 {
     IsRidingFakie ^= 1;
     rotateOrientation(Up, 3.1415927f);
+    RiderAnim->changeHeadingOffset(-3.1415927f); // ONLINE: as SSX Tricky does; or what still fades out turns the board back for a moment
     RiderAnim->setHeadingOffset(IsRidingFakie ? 3.1415927f : 0.0f);
     cRiderAnim* player = RiderAnim;
     if (BoardKind == kBoard_Alpine) {
@@ -222,6 +223,7 @@ void cFakieCruiseControl::update(const tControlCmd& cmd)
                 RiderAnim->play(kAID_R_SWITCH180TS, 0, kClipPoint_Start);
             } else {
                 rotateOrientation(Up, 3.1415927f);
+                RiderAnim->changeHeadingOffset(-3.1415927f); // ONLINE: as above
                 RiderAnim->play(kAID_R_UNSWITCH, 0, kClipPoint_Start);
             }
         }

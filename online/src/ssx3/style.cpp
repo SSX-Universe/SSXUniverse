@@ -360,6 +360,7 @@ public:
     return MakeSounds(filesDir_, courseId, characterId, details, error);
   }
 
+  std::vector<LookOption> LookOptions() const override { return {{"sharpen_fonts", "Sharpen fonts", "Makes the letters of its race display sharp at today's resolutions. Off shows them as they are on the disc.", true}}; }
   std::unique_ptr<online::Hud> LoadHud(std::string* error) const override {
     std::array<std::vector<u8>, 5> files;
     constexpr std::array<const char*, 5> kPaths{"DATA/UI/OV.LUI", "DATA/UI/OV_1.SSH", "DATA/FONTS/HUDFONT.SFN", "DATA/FONTS/FEFONT.SFN", kProgram};

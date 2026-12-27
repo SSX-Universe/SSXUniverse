@@ -158,6 +158,9 @@ public:
     return std::make_unique<TrickyRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::string(buttons.begin(), buttons.end()), RulesFrom(rules));
   }
 
+  // cGame draws a plain rectangle over everything, the race display too: 1.0 is the console's 128, half as bright as white.
+  Fade FadesTo() const override { return {{128.0f / 255.0f, 128.0f / 255.0f, 128.0f / 255.0f}, true}; }
+  std::vector<LookOption> LookOptions() const override { return {{"sharpen_fonts", "Sharpen fonts", "Makes the letters of its race display sharp at today's resolutions. Off shows them as they are on the disc.", true}}; }
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
   std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
     // The game's sound lists go by the names of its course files. Another game's course sounds like one of them, always the same.

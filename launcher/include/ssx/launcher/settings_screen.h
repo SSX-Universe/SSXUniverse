@@ -119,6 +119,10 @@ public:
   // Each game's own options, from its module (the app gathers them from games/<title>). A game that has some for its
   // controls gets a tab on the Controls page as well, as SSX Online does.
   void SetGameOptions(std::vector<GameOptionList> lists) { gameOptions_ = std::move(lists); }
+  // What each game lets players choose about its look in SSX Online, on or off: listed on SSX Online's tab under the game's
+  // name, and stored apart from what the game itself is set to (OnlineLookKey).
+  void SetOnlineLooks(std::vector<GameOptionList> lists) { onlineLooks_ = std::move(lists); }
+  static std::string OnlineLookKey(std::string_view key) { return "online_" + std::string(key); }
   static ui::WidgetId GameOptionId(std::string_view gameId, std::string_view key) {
     return ui::HashId(std::string("game_option:") + std::string(gameId) + "." + std::string(key));
   }
@@ -206,7 +210,7 @@ private:
   std::vector<GameEntry> games_;    // those of them the page shown has tabs for
   std::string gameId_;  // game shown on the Games page
   std::string controlsTab_{kLauncherTab};  // and on the Controls page
-  std::vector<GameOptionList> gameOptions_;
+  std::vector<GameOptionList> gameOptions_, onlineLooks_;
   std::string& ShownTab() { return page_ == SettingsPage::Controls ? controlsTab_ : gameId_; }
   std::string scrolledTab_;                // the page and tab the list was last drawn for
   int gamesScroll_ = 0;                    // how far that list is scrolled, in virtual units

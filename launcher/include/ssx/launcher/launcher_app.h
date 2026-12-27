@@ -171,6 +171,7 @@ public:
   bool InLeaderboards() const { return screen_ == Screen::Leaderboards; }
   LeaderboardScreen& LeaderboardsUi() { return leaderboards_; }
   // Each game's own options for the Settings > Games page, from the game modules.
+  void SetOnlineLooks(std::vector<GameOptionList> lists) { settingsScreen_.SetOnlineLooks(std::move(lists)); }
   void SetGameOptions(std::vector<GameOptionList> lists) { settingsScreen_.SetGameOptions(std::move(lists)); }
   LauncherScreen& Main() { return main_; }
   // Lists or leaves out the games whose work hasn't begun, here and in the settings' game tabs. Only on the main

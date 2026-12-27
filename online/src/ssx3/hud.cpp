@@ -101,6 +101,7 @@ public:
     };
     game::cHUDWorld& w = *world_;
     if (!ReadFont(files.hudFont, numbers_, pictures_) || !ReadFont(files.textFont, text_, pictures_)) return fail("a font of its HUD can't be read");
+    for (const auto* font : {&files.hudFont, &files.textFont}) pictures_.push_back(SharpLetters(*font));
     if (!ReadLayout(files.program, *layout_)) return fail("where its HUD goes can't be read from the game's program");
     w.HUDFont = &numbers_, w.FEFont = &text_, w.Layout = layout_.get();
 
@@ -245,7 +246,11 @@ public:
     stepped_ = true;
   }
 
+  void SetLook(std::span<const std::string> on) override {
+    sharp_ = std::ranges::find(on, "sharpen_fonts") != on.end();
+  }
   void Draw(const HudView& v, std::vector<HudQuad>& out) const override {
+    const size_t first = out.size();
     game::cHUDWorld& w = *world_;
     game::HUDWorld = &w;
     w.Margin = Margin(v);
@@ -258,6 +263,11 @@ public:
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
     Lines(v);
     TakeQuads(w, out);
+    constexpr i32 kFonts = 2;  // the first pictures; the same with sharp letters come right after them
+    for (size_t i = first; i < out.size(); ++i) {
+      i32& picture = out[i].picture;
+      if (sharp_ && picture >= 0 && picture < kFonts && !pictures_[static_cast<size_t>(picture + kFonts)].Empty()) picture += kFonts;
+    }
   }
 
 private:
@@ -514,6 +524,7 @@ private:
   }
 
   std::vector<Image> pictures_;
+  bool sharp_ = true;
   mutable game::cFont numbers_, text_;  // writing sets their size and colour
   std::unique_ptr<game::tHUDLayout> layout_ = std::make_unique<game::tHUDLayout>();
   // The overlays' ways out, which the world below refers to.

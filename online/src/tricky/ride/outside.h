@@ -69,7 +69,8 @@ enum eHeard {
     kHeard_BoostDeny, kHeard_BoostOff, kHeard_BoostOn, kHeard_Tweak, kHeard_Wall, kHeard_Wipeout, kHeard_WipeoutHit,
     kHeard_SlideEnd, kHeard_SlideStart, kHeard_Music, kHeard_SayPunch, kHeard_SayBump, kHeard_SayKnockdown, kHeard_SayBumped,
     kHeard_SayBad, kHeard_SayGood, kHeard_SayTo, kHeard_SayUber, kHeard_SayRepeated,
-    kHeard_SayScore, kHeard_ChangePosition, kHeard_Takeoff, kHeard_Rail, kHeard_Num
+    kHeard_SayScore, kHeard_ChangePosition, kHeard_Takeoff, kHeard_Rail,
+    kHeard_SpeedBoost, kHeard_TrickBoost, kHeard_Num
 };
 struct tHeard {
     eHeard What;
