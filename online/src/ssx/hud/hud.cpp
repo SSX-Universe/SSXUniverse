@@ -398,14 +398,15 @@ private:
 
   void Centred(float scale, float y, const unsigned short* text) { app_->Menu.textShadowed(scale, 320.0f - static_cast<float>(app_->Menu.textExtent(text, nullptr, scale)) * 0.5f, y, text); }
 
-  // To the ghost, which the game has none of: under the time that is left.
+  // To the ghost, which the game has none of: right of the race's time, and at the finish above.
   void Gap(const HudView& v) {
     if (v.gap.empty()) return;
     unsigned short text[hud::kTextSize];
     Write(v.gap, text);
     app_->Graphics.SetDrawLayer(19);
     app_->Shapes.setColour(1.0f, v.ahead ? 0.6f : 1.0f, v.ahead ? 1.0f : 0.6f, 0.55f);
-    Centred(1.1f, 86.0f, text);
+    if (results_ || finish_) Centred(1.1f, 86.0f, text);
+    else if (hud_ && hud_->TimeScale > 0.0f) app_->Menu.textShadowed(hud_->TimeScale * 0.8f, hud_->TimeEnd + 12.0f, hud_->TimeTop, text);
   }
 
   void Lines(const HudView& v) {

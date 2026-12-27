@@ -283,7 +283,7 @@ private:
   void AfterFinish(const HudView& v) {
     game::cHUDWorld& w = *world_;
     Results(v);
-    if (++sinceFinish_ == 180) {
+    if (++sinceFinish_ == kFinishShows) {
       hud_->handleEvent(3, nullptr);  // which makes room for overlays
       finish_ = new game::cOVState_RACE_FINISHOV(&w.UI);
       w.UI.getStateStack()->push(finish_);
@@ -510,16 +510,19 @@ private:
     numbers_.centertext(at.x, at.y, v.bestNow ? "BEST TIME" : (std::string("BEST ") + time).c_str());
   }
 
-  // To the ghost, which the game has none of: under its clock, and at the finish under that time until the results are up.
+  // To the ghost, which the game has none of: right of its clock, and at the finish under that time until the game's own
+  // screens come up there.
   void Gap(const HudView& v) const {
     const bool finished = v.phase == online::RidePhase::Finished;
-    if (v.gap.empty() || v.watching || (finished && showing_)) return;
+    if (v.gap.empty() || v.watching || (finished && (showing_ || (results_ && sinceFinish_ >= kFinishShows)))) return;
+    if (!finished && !hud_->mClockShown) return;
     const float kSize = finished ? 1.0f : 0.75f;
     const std::string gap = Plain(v.gap);
     world_->Graphics.SetDrawLayer(27);
     numbers_.setScale(kSize, kSize);
     numbers_.Color = v.ahead ? game::tARGB(1.0f, 0.35f, 1.0f, 0.45f) : game::tARGB(1.0f, 1.0f, 0.4f, 0.35f);
-    numbers_.centertext(320.0f, finished ? 268.0f : 56.0f, gap.c_str());
+    if (finished) numbers_.centertext(320.0f, 268.0f, gap.c_str());
+    else numbers_.text(hud_->mTimeEnd.x + 12.0f, hud_->mTimeEnd.y, gap.c_str());
     numbers_.setScale(1.0f, 1.0f);
   }
 
@@ -556,6 +559,7 @@ private:
   bool results_ = false;
   game::cOVState_RACE_FINISHOV* finish_ = nullptr;  // while it shows
   bool standingsDue_ = false, standingsUp_ = false;
+  static constexpr int kFinishShows = 180;          // steps that the time stands there before the game's screens
   int sinceFinish_ = 0;                             // steps
   bool showing_ = false;                            // the display of whom the player watches,
   int sinceWatching_ = 0;                           // for so many steps

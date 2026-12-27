@@ -2,6 +2,17 @@
 #include "hudoverlay.h"
 
 namespace ssx::online::tricky::hud {
+
+// ONLINE: as wide whatever the time is, so that what stands beside it doesn't jump about.
+static const unsigned short* steadyDigits(unsigned short* text)
+{
+    for (unsigned short* c = text; *c; ++c) {
+        if (*c >= '0' && *c <= '9') {
+            *c = '0';
+        }
+    }
+    return text;
+}
 // ui/medalpoints.h
 // Descriptive name: sets the points for the gold, silver and bronze medal of a showoff, if it is on this venue's course.
 #define SET_MEDAL_POINTS(points, course, venue, gold, silver, bronze) \
@@ -1177,6 +1188,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float 
         }
         font->textShadowed(suffix.ScaleX, x, y, appText(suffixes[place - 1]));
     }
+    TimeScale = 0.0f; // ONLINE
     if (ShownParts & HUD_RACE_TIME) {
         if (cAppMan::TheAppMan->Game->AI->CurrentAIState != AIS_Countdown) {
             const tHUDEntry& entry = *getEntry(HUD_AT_RACE_TIME);
@@ -1200,6 +1212,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float 
                     font->textShadowed(entry.ScaleX, x, y, text);
                 } else {
                     font->textShadowed(entry.ScaleX, left + entry.X, top + entry.Y - lineHeight * entry.ScaleX, text);
+                    TimeEnd = left + entry.X + font->textExtent(steadyDigits(text), nullptr, entry.ScaleX), TimeTop = top + entry.Y - lineHeight * entry.ScaleX, TimeScale = entry.ScaleX; // ONLINE
                 }
             }
         }

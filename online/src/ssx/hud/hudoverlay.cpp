@@ -2,6 +2,17 @@
 #include "hudoverlay.h"
 
 namespace ssx::online::ssx1::hud {
+
+// ONLINE: as wide whatever the time is, so that what stands beside it doesn't jump about.
+static const unsigned short* steadyDigits(unsigned short* text)
+{
+    for (unsigned short* c = text; *c; ++c) {
+        if (*c >= '0' && *c <= '9') {
+            *c = '0';
+        }
+    }
+    return text;
+}
 // A piece of the boost meter (descriptive names, Tricky's).
 struct tHUDMeterPart {
     /* 0x00 */ float EmptyScale;
@@ -832,6 +843,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float 
         alpha = 1.0f;
     }
     gGraphicsMan.SetDrawLayer(HUD_LAYER_TEXT);
+    TimeScale = 0.0f; // ONLINE
     if (ShownParts & HUD_RACE_TIME) {
         const tHUDEntry entry = hudEntry(HUD_AT_RACE_TIME);
         float fade = alpha;
@@ -847,6 +859,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float 
         }
         gShapeRenderer.setColour(fade, 1.0f, 1.0f, 1.0f);
         font->textShadowed(entry.ScaleX, timeX, top + entry.Y, text);
+        TimeEnd = timeX + font->textExtent(steadyDigits(text), 0, entry.ScaleX), TimeTop = top + entry.Y, TimeScale = entry.ScaleX; // ONLINE
         font->textShadowed(entry.ScaleY, x, top + entry.Y - 24.0f, "TIME");
     }
     if (ShownParts & HUD_SPEED) {

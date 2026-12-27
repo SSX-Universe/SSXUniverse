@@ -1703,7 +1703,9 @@ void cOVStateHUD1P::onRender2D()
         }
         renderTime(0, mins, rem, 0, 0, defs, kHUD_EndOfRaceTimer, 0, 0, 0, 0);
     }
+    mClockShown = false; // ONLINE
     if (!hideAll) {
+        mClockShown = (mRenderFlags & 4) != 0; // ONLINE
         if (mRenderFlags & 4) {
             tARGB alert = kTimeExpiryWarningColour;
             renderTime(mTimeHour, mTimeMin, mTimeSec, mTimeSecFrac,
@@ -1898,6 +1900,7 @@ void cOVStateHUD1P::renderTime(int hour, int min, int sec, int frac, int flags, 
     }
     if (flags & 1) {
         mpHUDFont->textf(at.x, at.y, ".%02d", frac);
+        at.x += mpHUDFont->textExtent(scale.x, scale.y, ".00", 0, false); // ONLINE
     }
     if (milliseconds) {
         // Each digit in a column of its own, so that they don't jump about as they change.
@@ -1911,6 +1914,7 @@ void cOVStateHUD1P::renderTime(int hour, int min, int sec, int frac, int flags, 
             at.x += valueStep * 0.5f;
         }
     }
+    mTimeEnd = at; // ONLINE
 }
 
 void cOVStateHUD1P::renderText(cFont* font, const tHUDDef* defs, int idx, const char* str, int reflect,

@@ -382,14 +382,15 @@ private:
     app_->Menu.textCentred(0.9f, 320.0f, 50.0f, text);
   }
 
-  // To the ghost, which the game has none of: under the time that is left.
+  // To the ghost, which the game has none of: right of the race's time, and at the finish above.
   void Gap(const HudView& v) {
     if (v.gap.empty()) return;
     unsigned short text[hud::kTextSize];
     Write(v.gap, text);
     app_->Graphics.SetDrawLayer(hud::DRAW_LAYER_TOP);
     app_->Shapes.setColour(1.0f, v.ahead ? 0.35f : 1.0f, v.ahead ? 1.0f : 0.4f, 0.4f);
-    app_->Menu.textCentred(1.0f, 320.0f, 78.0f, text);
+    if (results_ || finish_) app_->Menu.textCentred(1.0f, 320.0f, 78.0f, text);
+    else if (hud_ && hud_->TimeScale > 0.0f) app_->Menu.textShadowed(hud_->TimeScale, hud_->TimeEnd + 12.0f, hud_->TimeTop, text);
   }
 
   void Lines(const HudView& v) {
