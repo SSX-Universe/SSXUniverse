@@ -93,7 +93,7 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out, bool display) {
   const Vec3 at = rider.board.offset;
   const RiderFlight& f = rider.flight;
   const bool lately = f.since >= 0.0f && f.since <= kLately, lands = f.landsIn > 0.0f && f.landsIn <= kLongest;
-  w.U8(static_cast<u8>((rider.inAir ? 1 : 0) | (rider.onRail ? 2 : 0) | (rider.pressing.on ? 4 : 0) | (lately ? 8 : 0) | (lands ? 16 : 0)));
+  w.U8(static_cast<u8>((rider.inAir ? 1 : 0) | (rider.onRail ? 2 : 0) | (lately ? 8 : 0) | (lands ? 16 : 0)));
   const auto when = [&w](float seconds, Vec3 place) {
     w.U16(static_cast<u16>(std::lround(seconds * 1000.0f)));
     for (const float part : {place.x, place.y, place.z}) w.F32(part);
@@ -115,12 +115,6 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out, bool display) {
   const size_t shown = display && rider.display.size() <= RiderState::kMostDisplay ? rider.display.size() : 0;
   w.U16(static_cast<u16>(shown));
   w.Bytes(std::span(rider.display).first(shown));
-  if (rider.pressing.on) {
-    Put(w, rider.pressing.left - at, kNear);
-    Put(w, rider.pressing.right - at, kNear);
-    Put(w, rider.pressing.up, 1.0f);
-    w.U16(static_cast<u16>(Part(rider.pressing.aside / kNear)));
-  }
   const size_t shapes = std::min(rider.shapes.size(), kMostParts), bones = std::min(rider.bones.size(), kMostParts);
   w.U16(static_cast<u16>(shapes));
   for (size_t i = 0; i < shapes; ++i) w.U8(Share(rider.shapes[i]));
@@ -145,7 +139,6 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   const u8 flags = r.U8();
   s.inAir = (flags & 1) != 0;
   s.onRail = (flags & 2) != 0;
-  s.pressing.on = (flags & 4) != 0;
   const auto place = [&r](Vec3& to) {
     to.x = r.F32(), to.y = r.F32(), to.z = r.F32();
     return std::abs(to.x) < kFurthest && std::abs(to.y) < kFurthest && std::abs(to.z) < kFurthest;  // not for what isn't a number
@@ -174,12 +167,6 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   const std::span<const u8> display = r.Bytes(r.U16());
   if (display.size() > RiderState::kMostDisplay) return false;
   s.display.assign(display.begin(), display.end());
-  if (s.pressing.on) {
-    s.pressing.left = Get(r, kNear) + at;
-    s.pressing.right = Get(r, kNear) + at;
-    s.pressing.up = Get(r, 1.0f);
-    s.pressing.aside = std::max(Unpart(r.U16()) * kNear, 0.0f);
-  }
   const size_t shapes = r.U16();
   if (shapes > kMostParts) return false;
   for (const u8 share : r.Bytes(shapes)) s.shapes.push_back(static_cast<float>(share) / 255.0f);
@@ -205,8 +192,6 @@ namespace {
 void Move(RiderState& rider, Vec3 by) {
   rider.board.offset = rider.board.offset + by;
   for (Placement& bone : rider.bones) bone.offset = bone.offset + by;
-  rider.pressing.left = rider.pressing.left + by;
-  rider.pressing.right = rider.pressing.right + by;
 }
 
 constexpr float kGravity = 9.81f;  // m/s², the world's, not a game's: for who doesn't say where they will land
@@ -341,7 +326,6 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
     return latest.state.board.offset + Guessed(latest.state, static_cast<float>(std::min(ahead, late_ + every_ + kCarriedOn)), ground);
   };
   shown_ = between(at);
-  if (at > latest.clock) shown_.pressing.on = false;
   // What turned out to be guessed wrong is taken back smoothly.
   Vec3 here = place(now);
   constexpr double kTakenBack = 0.08;  // seconds

@@ -12,6 +12,7 @@ class cDynamicColourEmitter;
 class cDynamicEmitter;
 struct tParticleEmitter;
 class cBoardWakeFX;
+class cBoardTrailFX;
 
 // Random numbers for what is only seen (visualfx/splashfx.h), apart from those that decide a ride.
 float FXRand(float range);
@@ -37,6 +38,11 @@ void drawSprite(int texture, const t4Vector& at, const t4Vector& moved, float si
 constexpr int kSparkTexture = 0x16;
 // The ribbons between the wake's strips (the port's RenderBoardWake, graphics_3d.cpp).
 void drawBoardWake(const cBoardWakeFX& wake, int lines, float taperStart, float taperStep, tRiderEffects& to);
+// The effect texture of board trails (gFXShape's "btrl").
+constexpr int kTrailTexture = 0x37;
+// A board's trail (renderBoardTrails and the port's RenderMultipleBoardTrails, graphics_3d.cpp) on a course that the game
+// doesn't draw: its walls lie on the snow, as there is no groove to see them through.
+void drawBoardTrail(const cBoardTrailFX& trail, tRiderEffects& to);
 
 } // namespace ssx::online::ssx3::game
 

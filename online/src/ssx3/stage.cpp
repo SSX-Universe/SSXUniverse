@@ -7,6 +7,7 @@
 
 #include "ai/airpredictor.h"
 #include "visualfx/renderstateman.h"
+#include "visualfx/fxworld.h"
 #include "ai/dangerman.h"
 #include "ai/focusbox.h"
 #include "core/arena.h"
@@ -379,6 +380,14 @@ bool game::onlineWind(float x, float y, float& speed, float& rotation, float& pa
   const online::CourseWind* here = gWindGround ? gWindGround->WindAt({x * kMetres, y * kMetres, 0.0f}) : nullptr;
   if (!here) return false;
   speed = here->speed * 3.6f, rotation = here->direction * 180.0f / std::numbers::pi_v<float>, part = 1.0f - std::exp(-here->blendRate / 60.0f);
+  return true;
+}
+
+bool game::onlineGroundColour(const game::t4Vector& at, game::tARGB& colour) {
+  GroundKind kind;
+  Vec3 seen;
+  if (!gWindGround || !gWindGround->Under(Three(at) * kMetres, kind, seen)) return false;
+  colour = game::tARGB(0.5f, seen.x * 0.55f, seen.y * 0.535f, seen.z * 0.55f);  // ColourScale
   return true;
 }
 
@@ -1123,6 +1132,8 @@ void Stage::ThrowUp() {
     r.updateSplitMiscFX();  // what they wear that burns, smokes or sparks
     r.updateRiderFX(false);
     r.RiderHandler->renderRiderFX();
+    // Where the game doesn't draw the course, its board trails aren't in that picture (renderBoardTrails).
+    if (!DrawsCourse()) game::drawBoardTrail(*r.RiderHandler, effects);
     r.renderMiscFX();
   }
   app_->Current = -1;

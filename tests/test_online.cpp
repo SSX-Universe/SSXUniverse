@@ -141,8 +141,6 @@ SSX_TEST(CourseChecksItsOwnReferences) {
   CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 1}, .lamps = {0}}; }));
   CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = 1, .across = 2, .down = 1, .first = {0, 2, 1}, .lamps = {0}}; }));
   CHECK(broken([](Course& c) { c.lamps = {{}}, c.lampMap = {.size = NAN, .across = 1, .down = 1, .first = {0, 0}}; }));
-  CHECK(broken([](Course& c) { c.tracks.texture = 9; }));
-  CHECK(broken([](Course& c) { c.tracks.spacing = 0; }));
   CHECK(broken([](Course& c) { c.flares = {{.texture = 9}}; }));
   CHECK(broken([](Course& c) { c.flake = 9; }));
   CHECK(broken([](Course& c) { c.glint = 9; }));
@@ -295,9 +293,8 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   const CourseFigure plain{.board = {.offset = {0, 0, 1}}};
   renderer.SetFigures({&plain, 1});
   frame();
-  // Somebody with a shadow, a lamp beside them and a track behind, for longer than a track lasts.
+  // Somebody with a shadow, and a lamp beside them.
   course.look = {.shadow = 0.2f};
-  course.tracks = {.texture = 0, .points = 4, .fading = 2};
   // The same as SSX Tricky's courses have it: a lamp that colours the other's light, snow in one box, a sun with rays.
   course.lamps = {{.place = {1, 0, 1}}, {.place = {1, 1, 1}, .colour = {-0.5f, 0, 0}, .tints = true}};
   course.snowfall = {.values = {{.flakes = 50, .fall = 3, .reach = 10, .glows = true}}, .width = 1, .height = 1, .cells = {0}};
@@ -311,7 +308,7 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   CHECK(number >= 0);
   for (int i = 0; i < 12; ++i) {
     const float x = static_cast<float>(i);
-    const CourseFigure figure{.figure = number, .bones = {{.offset = {x, 0, 1}}}, .boardShadow = i == 6 ? 1.0f : i % 3 == 0 ? 0.4f : 0.0f, .pressing = {.on = i != 6, .left = {x, 0.2f, 0}, .right = {x, -0.2f, 0}}};
+    const CourseFigure figure{.figure = number, .bones = {{.offset = {x, 0, 1}}}, .boardShadow = i == 6 ? 1.0f : i % 3 == 0 ? 0.4f : 0.0f};
     const std::array<CourseFigure, 5> all{figure, figure, plain, figure, figure};
     renderer.SetFigures(std::span(all).first(i % 2 == 0 ? 1 : 5));
     frame();

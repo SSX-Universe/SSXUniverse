@@ -86,8 +86,6 @@ public:
     state_.velocity = Three(r.getVelocity()) * kMetres;
     ShowFlight();
     state_.onRail = r.getMotionState() == game::MS_Railslide;
-    // Where the game draws the course, its own board trails are in the picture (visualfx/boardtrailfx).
-    state_.pressing = stage_.DrawsCourse() ? online::Pressing{} : Track(board);
     LightUp();
     const float through = r.FadePercent;  // of being put back
     state_.fade = r.getControlState() == game::CS_Reset ? std::clamp(1.0f - std::abs(through * 2.0f - 1.0f), 0.0f, 1.0f) : 0.0f;
@@ -163,7 +161,10 @@ public:
     }
     spray->edges.reserve(from.Edges.size());
     for (const auto& e : from.Edges) spray->edges.push_back({Three(e.P) * kMetres, Three(e.Moved) * kMetres, {e.U, e.V}, colour(e.Colour)});
-    for (const auto& b : from.Ribbons) spray->ribbons.push_back({b.Texture, static_cast<u32>(b.First), static_cast<u32>(b.Count), b.Adds ? online::SpriteBlend::Add : online::SpriteBlend::Alpha, b.Wraps});
+    constexpr float kNearer = 0.15f;  // m: as much as the snow that is drawn can be over a trail (RenderMultipleBoardTrails' kSnowOver)
+    for (const auto& b : from.Ribbons) {
+      spray->ribbons.push_back({b.Texture, static_cast<u32>(b.First), static_cast<u32>(b.Count), b.Adds ? online::SpriteBlend::Add : online::SpriteBlend::Alpha, b.Wraps, b.OnGround, b.OnGround ? kNearer : 0.0f});
+    }
     state_.spray = std::move(spray);
   }
 
@@ -187,48 +188,6 @@ private:
     shade_.Step(ground_, {.at = Three(r.Orientation.P) * kMetres, .onRail = state_.onRail, .inAir = state_.inAir, .inTunnel = r.InTunnel, .foreseen = flight.isSimDone(),
                           .landsIn = flight.getAirTimeLeft(), .whole = flight.TotalAirTime, .landsAt = Three(flight.GuessLandPosition) * kMetres});
     state_.sun = shade_.sun, state_.inside = shade_.inside;
-  }
-
-  // The track they leave: between the corners of the board that stick out furthest to either side of the way they go
-  // (visualfx/boardtrailfx.cpp, cBoardTrailFX::shouldPlow and update). Somebody who lies in the snow leaves one as wide as
-  // they are, where the game takes it from their hands and feet.
-  online::Pressing Track(const online::Placement& board) const {
-    online::Pressing t;
-    const game::cPlayer& r = R();
-    const bool lies = DownOnTheGround();
-    if (r.getMotionState() != game::MS_Ground && !lies) return t;
-    switch (static_cast<GroundKind>(r.SurfaceType)) {
-      case GroundKind::PackedSnow: case GroundKind::LooseSnow: case GroundKind::Powder: case GroundKind::DeepPowder:
-      case GroundKind::Water: case GroundKind::Slush: case GroundKind::Sand: case GroundKind::OffTrack: break;
-      default: return t;
-    }
-    constexpr float kHalfLength = 87.5f, kHalfWidth = 17.5f, kLying = 45.0f, kPushed = 2.9f;
-    const Vec3 up = Three(r.GroundNormal), velocity = Three(r.getVelocity()), on = Three(r.Orientation.P) - up * r.SnowOffset;
-    const Vec3 flat = velocity - up * Dot(velocity, up);
-    const float speed = Length(velocity);
-    const Vec3 way = Normalised(Length(flat) > 1.0f ? flat : Three(r.SlipDir)), aside = Normalised(Cross(way, up));
-    float left = 0.0f, right = 0.0f, leftAlong = 0.0f, rightAlong = 0.0f;
-    if (lies) {
-      left = -kLying, right = kLying;
-    } else {
-      for (const Vec2 corner : {Vec2{1, 1}, Vec2{1, -1}, Vec2{-1, 1}, Vec2{-1, -1}}) {
-        const Vec3 from = board.offset * 100.0f + board.x * (kHalfLength * corner.x) + board.y * (kHalfWidth * corner.y) - on;
-        const float across = Dot(from, aside);
-        if (corner.x == 1.0f && corner.y == 1.0f) left = right = across, leftAlong = rightAlong = Dot(from, way);
-        if (across < left) left = across, leftAlong = Dot(from, way);
-        if (across > right) right = across, rightAlong = Dot(from, way);
-      }
-    }
-    // The further the board is turned, up to half way across, the further back its edges cut.
-    const float angle = std::atan2(std::abs(rightAlong), std::abs(right)) * 1.2732394f;  // 1 at 45 degrees
-    const float pull = std::clamp(angle > 1.0f ? 2.0f - angle : angle, 0.0f, 1.0f) * std::min(speed * 0.0036f, 1.0f);
-    const Vec3 middle = on + way * (pull * std::min(leftAlong, rightAlong));
-    t.on = true;
-    t.left = (middle + aside * left) * kMetres;
-    t.right = (middle + aside * right) * kMetres;
-    t.up = up;
-    t.aside = kPushed * (std::abs(std::min(r.SnowOffset, 0.0f)) + 10.0f) * kMetres;
-    return t;
   }
 
   // What the race display goes by (cRiderMetrix's cHUDFX).

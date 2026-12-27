@@ -436,10 +436,9 @@ SSX_TEST(GamesTakeInEachOthersCourses) {
   CHECK_EQ(course.riderLight.values.size(), size_t{1});
   Character rider;
   CHECK(!style->AdaptCharacter(rider, &error) && !error.empty());
-  // Whose tracks there are goes by who is played: SSX Tricky's riders bring theirs, and have shadows on every course.
-  course.tracks = {.texture = 0};
+  // SSX Tricky's riders have shadows on every course.
   tricky::MakeOnlineStyle("no such folder")->AdaptCourse(course);
-  CHECK(course.tracks.texture < 0 && course.look.shadow > 0.0f && course.look.ridersNearer > 0.0f);
+  CHECK(course.look.shadow > 0.0f && course.look.ridersNearer > 0.0f);
   style->AdaptCourse(course);
   CHECK(course.look.shadow > 0.0f && course.look.ridersNearer == 0.0f);
 }

@@ -154,18 +154,6 @@ struct CourseLampMap {
   std::span<const u32> At(Vec3 place) const;
 };
 
-// What boards leave in the snow: a texture across the track, from the outer edge of the snow pushed aside to the left to
-// that on the right, which shades what is under it.
-struct CourseTracks {
-  i32 texture = -1;  // in Course::textures; none: no tracks
-  float inner = 0.0f, base = 0.0f;  // how far across the texture the crest of that snow is, and the board's edge
-  float crest = 0.0f;         // m from the board's edge to the crest, at least
-  float crestVaries = 0.0f;   // and up to this much more
-  float brightness = 1.0f;
-  float spacing = 1.0f;       // m between two of its points, when straight
-  u32 points = 50, fading = 1;  // how long it is, and how much of that fades out
-};
-
 // Haze that thickens with distance. Nothing at `nearDistance`; thickest from `farDistance` on.
 struct CourseFog {
   Vec3 colour;            // r, g, b, 0 to 1
@@ -215,7 +203,6 @@ struct Course {
   std::vector<CourseHalo> halos;
   std::vector<CourseLamp> lamps;
   CourseLampMap lampMap;
-  CourseTracks tracks;
   CourseLook look;
   std::vector<CoursePuff> puffs;
   std::vector<CourseEmitter> emitters;

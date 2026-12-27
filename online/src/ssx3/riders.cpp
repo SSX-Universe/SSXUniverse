@@ -415,7 +415,7 @@ std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const 
 std::vector<Image> ThrownPictures(const std::string& filesDir) {
   constexpr std::pair<size_t, const char*> kThrown[] = {{5, "spry"}, {6, "impt"}, {14, "tmb1"}, {15, "tmb2"}, {16, "tmb3"}, {17, "tmb4"}, {18, "tmb5"},
                                                         {19, "tmb6"}, {20, "tmb7"}, {21, "tmb8"}, {22, "sprk"}, {23, "exlm"}, {24, "ospk"}, {25, "brth"},
-                                                        {38, "bsha"}, {41, "rdha"}, {56, "wake"}, {57, "yrbn"}, {58, "orbn"}, {59, "rrbn"},
+                                                        {38, "bsha"}, {41, "rdha"}, {55, "btrl"}, {56, "wake"}, {57, "yrbn"}, {58, "orbn"}, {59, "rrbn"},
                                                         {60, "brbn"}, {61, "prbn"}, {62, "psmr"}, {63, "strm"}};
   std::vector<Image> pictures(64);
   for (const char* file : {"DATA/TEXTURES/PARTICLE.SSH", "DATA/TEXTURES/EFFECTS.SSH"}) {

@@ -27,6 +27,36 @@ void WidenAlpha(Image& image) {
   for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>(std::min(255, image.rgba[i] * 2));
 }
 
+std::array<std::array<u8, 3>, 16> GroundColours(const Image* texture, const Image* lightMap, Vec2 lightStart, Vec2 lightSize) {
+  Vec3 usual{1, 1, 1};  // the texture's: the middle of spots spread over it
+  if (texture && !texture->Empty()) {
+    constexpr u32 kSpots = 8;
+    usual = {};
+    for (u32 y = 0; y < kSpots; ++y) {
+      for (u32 x = 0; x < kSpots; ++x) {
+        const u8* p = &texture->rgba[(size_t{(2 * y + 1) * texture->height / (2 * kSpots)} * texture->width + (2 * x + 1) * texture->width / (2 * kSpots)) * 4];
+        usual = usual + Vec3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+      }
+    }
+    usual = usual * (1.0f / (255.0f * kSpots * kSpots));
+  }
+  std::array<std::array<u8, 3>, 16> out;
+  for (size_t i = 0; i < out.size(); ++i) {
+    Vec3 taken;
+    float scale = 1.0f;
+    if (lightMap && !lightMap->Empty()) {
+      const auto pixel = [](float v, u32 size) { return std::min(static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * static_cast<float>(size)), size - 1); };
+      const float u = lightStart.x + lightSize.x * (static_cast<float>(i % 4) + 0.5f) / 4.0f, v = lightStart.y + lightSize.y * (static_cast<float>(i / 4) + 0.5f) / 4.0f;
+      const u8* p = &lightMap->rgba[(size_t{pixel(v, lightMap->height)} * lightMap->width + pixel(u, lightMap->width)) * 4];
+      taken = Vec3{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])} * (1.0f / 255.0f);
+      scale = static_cast<float>(p[3]) / static_cast<float>(kLightOne);
+    }
+    const auto lit = [&](float own, float less) { return static_cast<u8>(std::clamp((own - less) * scale * 255.0f, 0.0f, 255.0f)); };
+    out[i] = {lit(usual.x, taken.x), lit(usual.y, taken.y), lit(usual.z, taken.z)};
+  }
+  return out;
+}
+
 void HangIn(Course& course, const Course& sky) {
   const auto moved = [](i32 index, size_t by) { return index < 0 ? index : index + static_cast<i32>(by); };
   const size_t textures = course.textures.size(), lightMaps = course.lightMaps.size(), flipbooks = course.flipbooks.size(), materials = course.materials.size();

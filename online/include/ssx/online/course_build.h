@@ -23,6 +23,9 @@ void WidenAlpha(Image& image);
 // at `lightStart`.
 void AddPatchMesh(CourseMesh& mesh, const std::array<Vec3, 16>& curve, const std::array<Vec2, 4>& uv, Vec2 lightStart, Vec2 lightSize, u32 material);
 
+// The colour of such a piece in its light, for GroundPatch::colour. Either picture may be null.
+std::array<std::array<u8, 3>, 16> GroundColours(const Image* texture, const Image* lightMap, Vec2 lightStart, Vec2 lightSize);
+
 // Puts another course's sky (Content::LoadSky) over this one, in place of its own.
 void HangIn(Course& course, const Course& sky);
 // `picture` for a screen `aspect` times as wide as high: all of it in the middle, and beside it itself again, larger and dark.

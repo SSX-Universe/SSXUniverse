@@ -18,7 +18,6 @@ namespace ssx::online {
 class FigureMeshes;
 class Marks;
 class Picture;
-class Track;
 class Sprites;
 
 // Somebody on a board.
@@ -32,7 +31,6 @@ struct CourseFigure {
   bool shadow = true;            // whether they cast one
   bool shown = true;             // or only there to keep their place in the list
   float boardShadow = 0.0f;      // how strong the shadow of what they stand on is beside their own, 0 to 1
-  Pressing pressing;
   Placement board;      // x its right side, y its front, z up off it
   std::shared_ptr<const RiderSpray> spray;  // null for nothing
   RiderGlow glow;
@@ -199,7 +197,6 @@ private:
   std::vector<CourseLamp> lamps_;
   CourseLampMap lampMap_;
   std::vector<const CourseLamp*> lampsNear_;  // those that reach the figure being lit
-  CourseTracks trackLook_;
   CourseLook look_;
   Vec3 eye_;  // of the picture being drawn
   // What it sees: which way it looks, how wide (the tangents of half its angles) and how far.
@@ -207,7 +204,6 @@ private:
   float wide_ = 1.0f, high_ = 1.0f, farthest_ = 0.0f, farSight_ = 1.0f;
   bool Unseen(const Draws& d, const Placement& placed) const;
   u32 firstSpray_ = 0, sprayCount_ = 0;  // their pictures, in textures_
-  std::vector<Track> tracks_;  // of each figure
   std::vector<Draws> figureDraws_;
   std::vector<Draws> freshSeeThrough_;
   u32 plain_ = 0;                  // the material that is only its vertices' colours

@@ -46,14 +46,6 @@ public:
   virtual const char* GameId() const = 0;
 };
 
-// The track a rider presses into the snow right now.
-struct Pressing {
-  bool on = false;
-  Vec3 left, right;   // its edges, on the snow
-  Vec3 up{0, 0, 1};   // off the snow there
-  float aside = 0.3f;  // m: how far beyond the edges the snow is pushed
-};
-
 // How a rider lights up.
 struct RiderGlow {
   bool whole = false, underfoot = false;  // all of them, or what they stand on, is light on top of what is behind it
@@ -72,7 +64,6 @@ struct RiderState {
   RiderFlight flight;
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
   float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in
-  Pressing pressing;
   u32 points = 0;       // for tricks, which every SSX game gives
   u32 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
   // What there is to hear of them, in their own game's terms: another machine's riders make the same sounds of it. At most
@@ -207,7 +198,7 @@ public:
   // what is given there and what is heard. If not, the course's details do it, as on another game's (CourseDetails::NewLife).
   virtual bool RunsOwnCourses() const { return true; }
   // How this game takes in a course of another game, right after it was read and before anybody rides or sees it: which of its
-  // own things it puts in place of what such a course can't bring, like the tracks its boards leave, and what it makes of
+  // own things it puts in place of what such a course can't bring, like the snow that falls, and what it makes of
   // the ground's kinds. The course stays its own game's in everything else. Every machine must get the same from it.
   virtual void AdaptCourse(Course& course) const { (void)course; }
   // The same for a character of another game, who needs moves of this one. False (with `error`) if they can't ride here.

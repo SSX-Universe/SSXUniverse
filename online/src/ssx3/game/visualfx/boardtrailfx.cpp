@@ -12,6 +12,7 @@
 #include "animation/animmodel.h"
 #include "eamath.h"
 #include "visualfx/fxloader.h"
+#include "intersect/bxnash.h"
 
 namespace ssx::online::ssx3::game {
 
@@ -322,6 +323,9 @@ void cBoardTrailFX::update()
     t4Vector outerWidth = edgeDir * cBoardTrail::OuterWidthScale() * (EA::Math::fAbs(ps2_min(SnowOffset, 0.0f)) + 10.0f);
     t4Vector height = GroundNormal * CurHeight;
     t4Vector depth = GroundNormal * (ps2_min(SnowOffset, 0.0f));
+    if (!SSXApp->getGame()->getNash()->isWorld()) { // ONLINE: drawn over the snow, not in a groove (drawBoardTrail)
+        depth = t4Vector::Zero;
+    }
     BufVerts[2][prev].Position = topEdge - outerWidth + depth + depth;
     BufVerts[0][prev].Position = topEdge - innerWidth * LeftRandWidth + height;
     BufVerts[3][prev].Position = topEdge + depth;

@@ -319,9 +319,7 @@ bool CourseRenderer::SetCourse(const Course& course) {
   figures_.clear();
   riderLightAreas_ = course.riderLight;
   lamps_ = course.lamps, lampMap_ = course.lampMap;
-  trackLook_ = course.tracks;
   look_ = course.look;
-  tracks_.clear();
   gusts_ = course.gusts;
   for (const Image& image : course.textures) {
     textures_.push_back({MakeTexture(image, true, "course texture"), MipLevels(image) > 1});
@@ -569,7 +567,6 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
   figureDraws_.clear();
   figureMeshes_->Begin();
   std::vector<Marks::Shadow> shadows;
-  tracks_.resize(figures_.size());
   const size_t known = std::min(lit_.size(), figures_.size());
   lit_.resize(figures_.size());
   for (size_t i = 0; i < figures_.size(); ++i) {
@@ -678,12 +675,6 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
   // Last, so that their triangles are in one piece.
   const VertexUniforms clip = ClipRows(view, aspect, false);
   marks_->Begin(std::move(shadows), {view, aspect, clip.clipRows, kNear}, clothShapes_.vertexData, clothShapes_.indexData);
-  const u32 firstTrack = static_cast<u32>(clothShapes_.indexData.size());
-  for (size_t i = 0; i < figures_.size(); ++i) {
-    tracks_[i].Follow(figures_[i].pressing, trackLook_);
-    tracks_[i].Shape(trackLook_, clothShapes_.vertexData, clothShapes_.indexData);
-  }
-  marks_->SetTracks(firstTrack, static_cast<u32>(clothShapes_.indexData.size()) - firstTrack);
 }
 
 // A stand-in rider: a board with boxes for a body, sideways on it as snowboarders stand.
@@ -902,7 +893,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
         const VertexUniforms clip = ClipRows(view, aspect, false);
         if (marks) {
           marks_->Draw(cl, {view, aspect, clip.clipRows, kNear}, clothShapes_.vertices, clothShapes_.indices, picture_->Depth(), picture_->Width(),
-                       picture_->Height(), trackLook_.texture >= 0 ? textures_[static_cast<size_t>(trackLook_.texture)].handle : white_, trackLook_.brightness, look_.shadow);
+                       picture_->Height(), look_.shadow);
         }
         sprites_->Draw(cl, true, clip.clipRows, view.position, kNear, picture_->Depth(), picture_->Width(), picture_->Height(), textureHandles_);
         cl.EndRendering();
