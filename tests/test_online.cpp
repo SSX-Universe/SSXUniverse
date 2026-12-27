@@ -5,6 +5,8 @@
 #include "song.h"
 #include "sounds.h"
 #include "world_stream.h"
+#include "ssx/core/sha1.h"
+#include "ssx/online/ghost.h"
 #include "ssx/online/ssx3/world_file.h"
 #include "ubers.h"
 #include "ssx/games/common/ea_refpack.h"
@@ -1080,6 +1082,55 @@ SSX_TEST(Ssx3RidersHitThings) {
     down |= Show(s).down > 0.0f;
   });
   CHECK(furthest > 150.0f && !down);
+}
+
+// A run is kept as what was held, and is the same run when that is ridden again; files that anybody may have made are refused.
+SSX_TEST(GhostsRideTheSameRunAgain) {
+  const Ground ground(Slope(40, 11, 0.3f));
+  const auto style = online::ssx3::MakeOnlineStyle();
+  online::Ghost run;
+  run.gameId = "ssx3", run.courseId = "ssx3/course/TEST", run.characterId = "ssx3/rider/mac", run.outfit = "head=3";
+  run.opponents = {"ssx3/rider/kaori"};
+  run.rules = {.kind = online::EventKind::Slopestyle, .choices = {{"difficulty", "2"}}, .mirrored = true, .seed = 77};
+  run.time = 7.123456789, run.points = 4200, run.when = 1798300000;
+  run.layouts = {{0, ""}, {200, "pro"}};
+  constexpr int kSteps = 400;
+  const auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+  for (int i = 0; i < kSteps; ++i) {
+    const RideInput held = online::Quantised(Hold{.x = std::sin(static_cast<float>(i) * 0.031f) * 0.4f, .y = i > 60 ? 0.7f : 0.0f, .jump = i >= 100 && i < 150, .trickX = i > 150 && i < 170 ? 0.33f : 0.0f});
+    rider->Step(held);
+    run.Note(held, rider->State());
+  }
+  const std::vector<u8> file = online::WriteGhost(run);
+  online::Ghost read;
+  std::string why;
+  CHECK(online::ReadGhost(file, read, &why));
+  CHECK(read.courseId == run.courseId && read.outfit == run.outfit && read.opponents == run.opponents && read.layouts == run.layouts);
+  CHECK(read.rules.kind == run.rules.kind && read.rules.choices == run.rules.choices && read.rules.mirrored && read.rules.seed == 77u);
+  CHECK(read.time == run.time && read.points == run.points && read.when == run.when && read.inputs.size() == static_cast<size_t>(kSteps));
+  CHECK(read.LayoutAt(199).empty() && read.LayoutAt(200) == "pro");
+
+  const auto again = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+  float apart = 0.0f;
+  int marks = 0;
+  for (int i = 0; i < kSteps; ++i) {
+    again->Step(read.InputAt(static_cast<size_t>(i)));
+    if (const auto off = read.Apart(static_cast<size_t>(i), again->State())) apart = std::max(apart, *off), ++marks;
+  }
+  CHECK(apart == 0.0f && marks == 67 && Length(again->State().board.offset - Vec3{5, 165, 0}) > 50.0f);
+
+  // Damaged: refused, by its sum or, with that made to fit, never read past its end.
+  for (size_t size = 0; size < file.size(); size += 1 + size / 40) CHECK(!online::ReadGhost(std::span(file).first(size), read, &why));
+  for (size_t at = 0; at + 20 < file.size(); at += 1 + at / 60) {
+    std::vector<u8> bad = file;
+    bad[at] ^= 0xFF;
+    CHECK(!online::ReadGhost(bad, read, &why));
+    Sha1 sum;
+    sum.Update(bad.data(), bad.size() - 20);
+    const Sha1::Digest fits = sum.Finish();
+    std::copy(fits.begin(), fits.end(), bad.end() - 20);
+    if (online::Ghost other; online::ReadGhost(bad, other, &why)) CHECK(!other.inputs.empty() && other.inputs.size() <= online::kLongestGhost && other.marks.size() == (other.inputs.size() + 5) / 6);
+  }
 }
 
 SSX_TEST(Ssx3RidersRide) {

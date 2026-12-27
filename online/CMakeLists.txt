@@ -9,6 +9,7 @@ add_library(ssx_online STATIC
   src/figure_meshes.cpp
   src/figure_picture.cpp
   src/free_camera.cpp
+  src/ghost.cpp
   src/ground.cpp
   src/marks.cpp
   src/party.cpp

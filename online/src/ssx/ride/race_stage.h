@@ -35,6 +35,7 @@ struct StageRules {
   int difficulty = 1;      // how well computer riders do: 0 to 2
   u32 seed = 1;
   bool mirrored = false;  // EventRules::mirrored
+  bool levelBoards = true;  // a player's board is as good as the best that rider has of its kind; else as the game has it
   bool plain = false;  // players have a computer rider's abilities, as in the game's demo races
 };
 

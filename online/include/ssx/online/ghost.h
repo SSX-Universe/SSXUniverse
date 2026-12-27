@@ -1,0 +1,53 @@
+#pragma once
+
+#include "ssx/online/options.h"
+#include "ssx/online/style.h"
+
+#include <optional>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ssx::online {
+
+// What a controller holds in the fineness that a ghost keeps it in. Every player's input goes through this before it is ridden
+// by, so that the ghost gets the very same.
+RideInput Quantised(RideInput input);
+
+// A finished run, kept as what its player held at each step: riding by that again from the same start is the same run, as riders
+// move in steps of a fixed length and chance comes from a seed. It holds content ids and no game data.
+struct Ghost {
+  std::string gameId;  // the game it was played as
+  std::string courseId, characterId, outfit;
+  std::vector<std::string> opponents;  // the characters of the computer riders, who can get in the way
+  EventRules rules;
+  u32 stepsPerSecond = 60;
+  double time = 0.0;  // at the finish, in seconds
+  u32 points = 0;
+  i64 when = 0;       // Unix time
+  std::vector<std::pair<u32, std::string>> layouts;  // Riders::SetControlLayout, from which step on; the first from 0
+
+  std::vector<RideInput> inputs;  // of every step from the first of the countdown; what isn't the controller's isn't kept
+
+  // Where the rider was after every kMarkEvery-th step. A replay that isn't there has gone another way, as it does once the riding
+  // was changed, and then this still says how the run went.
+  static constexpr u32 kMarkEvery = 6;
+  std::vector<Placement> marks;
+
+  // After each step, with what was held for it.
+  void Note(const RideInput& input, const RiderState& after);
+  // For a replay's step: nothing is held once the run is over.
+  RideInput InputAt(size_t step) const { return step < inputs.size() ? inputs[step] : RideInput{}; }
+  const std::string& LayoutAt(size_t step) const;
+  // How far a replay is from it after a step, in metres; nothing where there is no mark.
+  std::optional<float> Apart(size_t step, const RiderState& after) const;
+};
+
+inline constexpr size_t kLongestGhost = 60 * 60 * 60;  // steps; longer runs aren't kept
+
+std::vector<u8> WriteGhost(const Ghost& ghost);
+// From a file that may be anybody's: false (with `error`) for one that is damaged or makes no sense.
+bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error);
+
+}  // namespace ssx::online

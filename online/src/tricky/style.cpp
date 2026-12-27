@@ -221,6 +221,7 @@ public:
   std::unique_ptr<RaceStage> StageFor(const Ground& ground, const CourseRoute& route, std::span<const RiderSetup> riders, const EventRules& rules, bool plain) const {
     StageRules stage = RulesFrom(rules);
     stage.plain = plain;
+    stage.levelBoards = false;  // it is held against the game
     std::vector<StageRider> all;
     for (const RiderSetup& r : riders) all.push_back({std::static_pointer_cast<const RiderJoints>(r.moves), r.start, r.direction, r.by});
     if (!ReadBanks(all)) return nullptr;
@@ -237,7 +238,7 @@ private:
       if (found != rules.choices.end()) (void)std::from_chars(found->second.data(), found->second.data() + found->second.size(), n);
       return n >= low && n <= high ? n : standard;
     };
-    return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1), .mirrored = rules.mirrored};
+    return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1), .seed = rules.seed, .mirrored = rules.mirrored};
   }
 
   // The game's views: of the course if it is one of its own, and those for every course.

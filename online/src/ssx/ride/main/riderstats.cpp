@@ -20,12 +20,25 @@ void cGameData::averageStats(unsigned char* out, const unsigned char* values)
 
 void averageRiderStats(unsigned char* out, const unsigned char* values) { static_assert(kRiderAbilities == kNumAbilities); cGameData().averageStats(out, values); } // ONLINE: for the menus
 
+// ONLINE: the best of a rider's boards of the same kind as this one, so that among those a board is chosen for its looks.
+static const tBoardInfo* bestOfKind(const tBoardInfo (&boards)[11], int board)
+{
+    const auto worth = [](const tBoardInfo& b) { return b.Bonuses[0] + b.Bonuses[1] + b.Bonuses[2] + b.Bonuses[3]; };
+    const tBoardInfo* best = &boards[board];
+    for (const tBoardInfo& other : boards) {
+        if (other.Kind == best->Kind && worth(other) > worth(*best)) {
+            best = &other;
+        }
+    }
+    return best;
+}
+
 // Sets up a player's place in a race. ONLINE: without a circuit's special board and what is loaded from which file, and the
 // stats a player has won (tRiderProgress::ScaledStats) are a share of what there is to win.
-void cGameData::setupRacePlayer(int index, const tRiderDef* def, int boardIndex, float rise)
+void cGameData::setupRacePlayer(int index, const tRiderDef* def, int boardIndex, float rise, bool levelBoards)
 {
     tRosterEntry* player = &Roster.Players[index];
-    const tBoardInfo* boardInfo = &gBoardInfo[def->Rider].Boards[boardIndex];
+    const tBoardInfo* boardInfo = levelBoards ? bestOfKind(gBoardInfo[def->Rider].Boards, boardIndex) : &gBoardInfo[def->Rider].Boards[boardIndex]; // ONLINE: levelBoards
     setupRacePlayer(index, def);
     player->Rider = 0;
     player->BoardKind = static_cast<tBoardKind>(boardInfo->Kind);

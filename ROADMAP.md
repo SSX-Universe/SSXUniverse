@@ -359,7 +359,7 @@ Goal: the launcher is a good place to speedrun the hosted games, with timing and
 - [ ] In-game timer driven by game state (load removal where the community wants it), not wall-clock alone
 - [ ] Splits: define split points per game and category, compare against personal bests, show a split overlay drawn by the engine
 - [ ] Auto-splitter interface that exposes game state to external timing tools (for example LiveSplit) through a documented, read-only channel
-- [ ] Input recording and replays: record inputs plus a deterministic seed so a run can be replayed and checked. Depends on the determinism work from Phase 9
+- [ ] Input recording and replays (SSX Online records and checks runs already, `docs/plans/ghosts.md`; hosted games don't): record inputs plus a deterministic seed so a run can be replayed and checked. Depends on the determinism work from Phase 9
 - [ ] Run integrity: the run file records the launcher version, game version and install hash, the enabled mods, and settings that affect gameplay. Runs with gameplay-affecting mods are flagged
 - [ ] Practice tools: section select, save states where the hosted game allows them, and retry shortcuts, all clearly marked as practice so they cannot leak into a recorded run
 - [ ] Work with speedrun communities on which features are allowed for leaderboard runs, and keep this version's timing differences from original hardware documented per game

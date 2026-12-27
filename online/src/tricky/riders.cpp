@@ -15,6 +15,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <numeric>
 #include <utility>
 
 namespace ssx::online::tricky {
@@ -115,6 +116,13 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
     text(static_cast<u32>(at), facts.boards[i].name);
     facts.boards[i].kind = static_cast<RiderFacts::Kind>(std::min<u32>(d.U32(at + 8), RiderFacts::Alpine));
     for (size_t k = 0; k < facts.boards[i].more.size(); ++k) facts.boards[i].more[k] = d.U8(at + 0x10 + k) / 10;  // fillStats
+  }
+  // Online every board is as good as the rider's best of its kind (bestOfKind in ride/main/riderstats.cpp).
+  const auto worth = [](const RiderFacts::Board& b) { return std::accumulate(b.more.begin(), b.more.end(), 0); };
+  for (RiderFacts::Board& board : facts.boards) {
+    for (const RiderFacts::Board& other : facts.boards) {
+      if (other.kind == board.kind && worth(other) > worth(board)) board.more = other.more;
+    }
   }
   for (u32 i = 0; i < facts.suits.size(); ++i) {
     const size_t at = games::common::OffsetInProgram(program, kOutfits + (first * kSuits + i) * kOutfit, kOutfit);

@@ -488,6 +488,7 @@ void OnlineView::ReadyRace() {
   thingsBefore_ = Things();
   race_.reset();
   stepsDue_ = 0.0;
+  if (!party_) time_ = kBeforeStart;
   ShowRiders();
   readying_ = true;
   waiting_ = false;
@@ -501,7 +502,15 @@ void OnlineView::StartRace() {
   bestNow_ = again_ = false;
   backSince_ = -1.0;
   offTo_ = {setups_[0].start, setups_[0].direction};
-  counted_ = script_.empty() || party_ || Scripted("race");
+  counted_ = script_.empty() || party_ || check_ || Scripted("race");
+  run_.reset();
+  if (!party_ && !Freeride() && !from_ && counted_) {
+    run_ = std::make_unique<online::Ghost>();
+    run_->gameId = style_->GameId(), run_->courseId = courseId_, run_->characterId = characterId_, run_->outfit = outfit_;
+    for (const Other& other : others_) run_->opponents.push_back(other.characterId);
+    run_->rules = rules_;
+    run_->stepsPerSecond = static_cast<u32>(std::lround(1.0 / style_->StepSeconds()));
+  }
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(setups_[0].start, setups_[0].direction);
   startedAt_ = party_ ? party_->Clock().value_or(0.0) : 0.0;
@@ -573,7 +582,8 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
     all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Computer(), .board = r.board, .bones = r.bones, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .onRail = r.onRail, .flight = r.flight, .points = static_cast<u32>(r.points),
                    .lapsLeft = other ? laps(other->race.get(), other->left.Left()) : laps(race_.get(), 0.0f)});
   }
-  life_->Look(View(), look_.renderDistance);
+  // From where the last step has them: what a picture between two steps shows is another in every run.
+  life_->Look(fixedView_ || flying_ ? View() : Me().camera, look_.renderDistance);
   life_->Step(all, phase, waits);
   for (const online::LifeGift& gift : life_->TakeGifts()) {
     if (gift.kind != online::LifeGift::Kind::Push && gift.kind != online::LifeGift::Kind::Shift) {
@@ -601,15 +611,22 @@ void OnlineView::Ride(float dt) {
     time_ = clockShown_ + kBeforeStart - dt;
   } else {
     stepsDue_ = !StepByStep() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
-    if (StepByStep()) time_ = kBeforeStart + (steps_ + stepsDue_) * step - dt;  // so that what moves is the same in each run
+    if (check_) stepsDue_ = 20.0;
+    // By the steps and not the clock: what moves on the course is then where it was in every other run at the same step, however
+    // long the course has shown and whatever pictures took.
+    time_ = kBeforeStart + (steps_ + stepsDue_) * step - dt;
   }
-  online::RideInput input = flying_ ? online::RideInput{} : ReadRiding();
+  online::RideInput input = flying_ ? online::RideInput{} : online::Quantised(ReadRiding());
   for (; stepsDue_ >= 1.0; stepsDue_ -= 1.0, ++steps_) {
     before_ = Me();
     thingsBefore_ = Things();
     ground_.MoveTo(time_ + dt - (stepsDue_ - 1.0) * step, step);
     const online::RidePhase phase = Phase();
-    if (!script_.empty()) input = ReadRiding();
+    if (!script_.empty()) input = online::Quantised(ReadRiding());
+    if (check_) {
+      input = check_->InputAt(static_cast<size_t>(steps_));
+      riders_->SetControlLayout(check_->LayoutAt(static_cast<size_t>(steps_)));
+    }
     input.phase = phase;
     input.waits = race_ ? static_cast<float>(race_->Countdown()) : 0.0f;
     std::vector<online::RideInput> inputs{input};
@@ -640,6 +657,18 @@ void OnlineView::Ride(float dt) {
       }
     }
     riders_->Step(inputs);
+    if (run_ && run_->inputs.size() < online::kLongestGhost) {
+      if (run_->layouts.empty() || run_->layouts.back().second != layout_) run_->layouts.emplace_back(static_cast<u32>(run_->inputs.size()), layout_);
+      run_->Note(inputs[0], Me());
+    } else {
+      run_.reset();
+    }
+    if (check_) {
+      if (const auto apart = check_->Apart(static_cast<size_t>(steps_), Me()); apart && *apart > checkApart_) {
+        if (checkApart_ == 0.0f) log::Info("SSX Online: the ghost's replay first goes another way at step {}", steps_);
+        checkApart_ = *apart;
+      }
+    }
     if (life_) StepLife(phase, input.waits);
     for (size_t i = 0; i < others_.size(); ++i) {
       if (others_[i].known) others_[i].now.details = riders_->State(i + 1).details;  // what there is to hear of them
@@ -667,6 +696,7 @@ void OnlineView::Ride(float dt) {
       }
       if (race_->Phase() == online::RidePhase::Riding) log::Info("SSX Online: out of time");
       race_->Stop();
+      if (race_->Out()) run_.reset();  // it isn't one of their runs then, as in Records
     }
     const online::RiderState& now = Me();
     if (race_) {
@@ -676,6 +706,7 @@ void OnlineView::Ride(float dt) {
         bestNow_ = best_ > 0.0 && race_->Time() < best_;
         if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
+        FinishRun(race_->Time(), now.points);
         if (records_ && !characterId_.empty()) {
           if (const auto place = records_->Add({courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), static_cast<i64>(std::time(nullptr)), rules_.mirrored})) {
             log::Info("SSX Online: your {} best on this course", *place + 1);
@@ -968,6 +999,23 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x + px * 0.07f, at.y + px * 0.07f), Color(0, 0, 0, 0.6f * seen), other.name);
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x, at.y), Color(1, 1, 1, seen), other.name);
   }
+}
+
+// This player is through: their run is complete.
+void OnlineView::FinishRun(double time, u32 points) {
+  if (check_) {
+    const bool same = time == check_->time && points == check_->points && checkApart_ == 0.0f;
+    log::Info("SSX Online: the ghost's replay {}: {} with {} points, the run {} with {}; at most {:.4f} m apart", same ? "is the same" : "is another", TimeText(time), points,
+              TimeText(check_->time), check_->points, checkApart_);
+  }
+  if (!run_) return;
+  run_->time = time, run_->points = points, run_->when = static_cast<i64>(std::time(nullptr));
+  if (!ghostTo_.empty()) {
+    const std::vector<u8> file = online::WriteGhost(*run_);
+    if (platform::WriteFile(ghostTo_, {reinterpret_cast<const char*>(file.data()), file.size()})) log::Info("SSX Online: the ghost, {} steps in {} bytes, is in {}", run_->inputs.size(), file.size(), ghostTo_);
+    else log::Warn("SSX Online: the ghost can't be written to {}", ghostTo_);
+  }
+  run_.reset();
 }
 
 // Whether the ground or something solid is between the two.
