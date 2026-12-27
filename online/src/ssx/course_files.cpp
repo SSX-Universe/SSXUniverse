@@ -126,19 +126,7 @@ bool CourseFiles::Read(const std::string& from, std::string_view which, bool onl
 
   why = "it is missing";
   std::vector<u8> wdf, wdr, wfx;
-  if (!read(name + ".WDX", bytes) || !read(name + ".WDF", wdf) || !read(name + ".WDR", wdr) || !read(name + ".WFX", wfx) || !CheckCourse(bytes, wdf, wdr, wfx, &why)) return fail("the course", why);
-  char* const parts[] = {InArena(bytes, 16), InArena(wdf, 16), InArena(wdr, kModelAlign), InArena(wfx, 16)};
-  if (std::any_of(std::begin(parts), std::end(parts), [](const char* p) { return p == nullptr; })) {
-    for (char* const p : parts) {
-      if (p) game::port::arena_free(p);
-    }
-    return fail("the course", "there is no memory for it");
-  }
-  game::loadCourse(&data, parts[0], parts[1], parts[2], parts[3]);  // they are its own from here on
-  scriptBytes_ = wfx.size();
-  const size_t numRails = (bytes.size() - static_cast<size_t>(data.Rails - reinterpret_cast<const char*>(data.Header))) / sizeof(game::tSplineRecord);
-  for (size_t i = 0; i < numRails; ++i) rails.push_back(game::getRailResource(&data, static_cast<int>(i)));
-  Count();
+  if (!read(name + ".WDX", bytes) || !read(name + ".WDF", wdf) || !read(name + ".WDR", wdr) || !read(name + ".WFX", wfx) || !Resolve(bytes, wdf, wdr, wfx, &why)) return fail("the course", why);
 
   why = "it is missing";
   if (!read(name + ".AIP", bytes) || !CheckCoursePaths(bytes, &why)) return fail("its paths", why);
@@ -147,6 +135,24 @@ bool CourseFiles::Read(const std::string& from, std::string_view which, bool onl
   if (!read(name + ".WDS", soundBoxes)) log::Warn("SSX (2000): {} has no sounds of its surroundings", file);
   pictures(name + ".SSH", textures);
   pictures(name + "L.SSH", lightMaps);
+  return true;
+}
+
+bool CourseFiles::Resolve(const std::vector<u8>& wdx, const std::vector<u8>& wdf, const std::vector<u8>& wdr, const std::vector<u8>& wfx, std::string* why) {
+  if (!CheckCourse(wdx, wdf, wdr, wfx, why)) return false;
+  char* const parts[] = {InArena(wdx, 16), InArena(wdf, 16), InArena(wdr, kModelAlign), InArena(wfx, 16)};
+  if (std::any_of(std::begin(parts), std::end(parts), [](const char* p) { return p == nullptr; })) {
+    for (char* const p : parts) {
+      if (p) game::port::arena_free(p);
+    }
+    if (why) *why = "there is no memory for it";
+    return false;
+  }
+  game::loadCourse(&data, parts[0], parts[1], parts[2], parts[3]);  // they are its own from here on
+  scriptBytes_ = wfx.size();
+  const size_t numRails = (wdx.size() - static_cast<size_t>(data.Rails - reinterpret_cast<const char*>(data.Header))) / sizeof(game::tSplineRecord);
+  for (size_t i = 0; i < numRails; ++i) rails.push_back(game::getRailResource(&data, static_cast<int>(i)));
+  Count();
   return true;
 }
 

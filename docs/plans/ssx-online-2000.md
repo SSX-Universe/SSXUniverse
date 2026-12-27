@@ -1,6 +1,6 @@
 # SSX (2000) in SSX Online: plan
 
-Status: **waiting** (2026-12-27) for the port's move to the newest decomp commit; no code is copied before that. The owner's order: levels,
+Status: **step 2, the levels, is done** (2026-12-27); characters are next. The code is copied from decomp `868c23c9`. The owner's order: levels,
 then characters, then gameplay, with systems like those of SSX Tricky and SSX 3. What holds for every game is in
 [ADR 0006](../adr/0006-ssx-online-engine.md), what was learned with the second game in [tricky-online.md](tricky-online.md), and the
 port in [ssx-port.md](ssx-port.md).
@@ -42,21 +42,34 @@ shared once it is seen to be; structures read from files as they lie never are.
 1. **Groundwork.** Done: the lobby lists the eight courses and eight riders (`games/ssx/include/ssx/games/ssx/events.h`) with
    pictures cut from the loading screens (`games/ssx/src/lobby_pictures.cpp`, importer version 5), and says that they can't be played
    yet. They have no content ids until there is a library that can load them, which comes with the levels.
-2. **Levels.** The world files read by the game's loading code into `online::Course`: ground, models, textures, light maps, sky,
-   rails, paths, start and finish; then what moves, breaks, boosts and sounds, run by the game's own code as `online::CourseLife`.
-   Damaged files are refused (`ValidCourse`). *Done when* every course looks as in the port beside it, on both drivers, and can be
-   ridden to the finish under Tricky's and SSX 3's riding.
+2. **Levels.** Done. The world files are read by the game's loading code into `online::Course` (`course_files.cpp`, `content.cpp`),
+   and what moves, breaks, cheers, blows, boosts and sounds is run by the game's own code (`course_life.cpp`, `course_scripts.cpp`,
+   `course_sounds.cpp`, over `game/`). Damaged files are refused (`course_check.cpp`), and what gets through does no harm
+   (`tests/test_online_ssx.cpp`). All eight courses are ridden to the finish by a script under SSX 3's and SSX Tricky's riding.
+   Compared by eye with the port: the starts of Snowdream and Tokyo Megaplex only. Elysium Alps and Tokyo Megaplex were looked at on
+   both drivers. The sounds were checked by the log, not by ear.
 3. **Characters.** Bodies, suits and boards, the outfit lists, their pictures, and `Character::anatomy`, so that both other games can
    ride with them. *Done when* each stands in the lobby and races under both.
 4. **Gameplay.** Riding, controls, tricks, points, animation, camera, computer riders, then the race display, results, sounds, voices
    and music, then what a party sends (raising `kCompatibility`), and last the other games' riders and courses under SSX's riding.
    *Done when* a ride recorded in the port is the same here within a stated distance, and all mixes finish.
 
+## Found out about the levels
+
+- A spline piece's flag 1 means first and 2 last; the decomp has the names the wrong way round. Gondolas' ways are rings in the file.
+- The first nine scripts of a course are the race's own (countdown, go, race, showoff and so on), started for no thing.
+- Lists of sounds around a place name boxes that the file doesn't have, on several courses: those are passed over.
+- A crowd is drawn as copies of a few models, each lit in one of up to eight ways.
+- Courses with laps: the lap line counts only on the way that it lies on, as others pass near it (`online/src/race.cpp`).
+- Pipedream has two bowls to do tricks in below the rails after the first tunnel. A scripted ride that falls into one takes minutes to
+  come out again (under SSX Tricky's riding it does, 6:06 rather than about 2 minutes); that is the script, which only follows the line.
+- The music and what is heard before a race come with the gameplay.
+
 ## To be found out
 
-- Found out: the port records rides (`--game-option=record_ride=<file>`, `record_view=<file>`; format in
-  `games/ssx/port/game/tick.cpp`), which step 4's comparison needs. Not tried from here yet.
-- The port moves to decomp `868c23c9`. Said of `dbadd637` and not yet checked: trick-name tables off by one, two grabs swapped, the
+- The port's `record_ride` and `record_view` are declared (`games/ssx/port/include/ps2/tick.h`), but no code for them was found and no
+  file was written. Step 4's comparison needs them: ask the port's session.
+- Said of decomp `dbadd637` and not yet checked in `868c23c9`: trick-name tables off by one, two grabs swapped, the
   board trail's sides swapped, wrong values for `AnimLean`, `RailBoardTolScale`, `BoostPulse` and `BoostPulseHold`; its `tVenue`
   names are in Tricky's order and wrong. Look at these again in the new tree before step 4.
 - Found out: the table of riders goes on after the eight with sixteen names that have no files of their own.

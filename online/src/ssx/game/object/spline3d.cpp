@@ -4,6 +4,8 @@
 #include "math/matrix.h"
 #include "object/courseplay.h"
 
+#include <cmath>
+
 namespace ssx::online::ssx1::game {
 
 // SSX Tricky's _Unknown/tu_00251390. In this game a segment's neighbours and a spline's first segment are references
@@ -93,8 +95,8 @@ cSplineSegment* cSplineCursor::findSegmentBackward(float distance)
 
 void cSplineCursor::getPos(t4vect* position, t4vect* direction, float distance)
 {
-    while (Length <= distance) {
-        distance -= Length;
+    if (Length <= distance) { // ONLINE: at once, as taking it off again and again never ends for one that is very far
+        distance = std::isfinite(distance) ? std::fmod(distance, Length) : 0.0f;
     }
     if (distance < Segment->Start) {
         findSegmentBackward(distance);

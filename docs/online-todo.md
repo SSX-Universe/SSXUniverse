@@ -98,6 +98,14 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Outfits between the games | open | What an SSX 3 outfit burns or smokes with isn't shown in Tricky. Feet don't quite meet the bindings painted on Tricky's boards. What the shiny outfits mirror is always the menu's picture. |
 | Small things left out | open | The flights over the course before a race; choosing one of the pause menu's four camera views; the help on how to do an uber; more than 16 riders in the results; the smoke on the outfit screen's stage and that screen's and the lobby's own sounds and music. |
 
+### SSX (2000)
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Characters | open | Next, in the owner's order: bodies, suits and boards, and riding with them under the other two games ([plan](plans/ssx-online-2000.md)). |
+| Playing as SSX (2000) | open | After the characters: riding, tricks, points, camera, computer riders, race display, sounds and voices. The music, and what is heard before a race, come with it. |
+| Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
+
 ### Later games
 
 | Item | Status | Notes |
@@ -181,3 +189,9 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | The boost meter's place | Asked for by the owner: it and the fakie sign are back where the original has them, as in the port. |
 | Sound and music | The game's own: board, wind, falls, the crowd, the announcer, what riders say, and music that follows the ride. |
 | Tricky in a party | Two players and two computer riders finished Pipedream over a poor connection. Not tried: a punch between two players, and two real computers. |
+
+### SSX (2000)
+
+| Item | Notes |
+| --- | --- |
+| Its eight courses | Asked for by the owner. They can be raced and ridden in slopestyle as SSX 3 or SSX Tricky, with what moves, breaks, cheers and blows on them, rails, pickups and sounds, run by the game's own code. A script finishes every one under both games. Only the starts of Snowdream and Tokyo Megaplex were compared with the game itself, the sounds not by ear, and no party has been on them. The warm-up course isn't listed. |

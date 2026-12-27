@@ -47,15 +47,18 @@ public:
     }
     for (size_t i = 0; i < ground_.RailCount(); ++i) rails_.push_back(RailOf(ground_.Rail(static_cast<u32>(i)).known));
     for (const LifeThing& t : things) {
-      if (!play_.getInstance(t.number)) continue;
+      most_ = std::max(most_, t.thing + 1);
+      if (!play_.getInstance(t.number) || Asleep(t.number)) continue;
       Changing& c = changing_.emplace_back();
       c.instance = t.number;
       c.thing = t.thing;
       if (t.bends) quads_.emplace(t.number, &t);
-      most_ = std::max(most_, t.thing + 1);
     }
     for (const auto& [which, thing] : crowds_.people) most_ = std::max(most_, thing + 1);
     now_.things.resize(most_);
+    for (const LifeThing& t : things) {
+      if (!play_.getInstance(t.number) || Asleep(t.number)) now_.things[t.thing].shown = false;
+    }
     const cCoursePlay::tEnter enter(play_);
     for (const int i : whenNear) {
       if (!play_.getInstance(i) || Asleep(i)) continue;

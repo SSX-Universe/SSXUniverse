@@ -19,6 +19,7 @@ add_executable(ssx_tests
   test_net.cpp
   test_online.cpp
   test_online_riders.cpp
+  test_online_ssx.cpp
   test_online_ssx3_things.cpp
   test_online_tricky.cpp
   test_online_tricky_ride.cpp
@@ -47,6 +48,7 @@ target_link_libraries(ssx_tests PRIVATE ssx_test_ssx3_files ssx_launcher ssx_aud
 target_compile_definitions(ssx_tests PRIVATE SSX_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
 # The same for what is inside SSX Tricky's; its folders have names that SSX 3's have too, so only that file sees them.
 set_source_files_properties(test_online_ssx3_things.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/ssx3/game")
+set_source_files_properties(test_online_ssx.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/ssx;${CMAKE_SOURCE_DIR}/online/src/ssx/game")
 set_source_files_properties(test_online_tricky.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/tricky;${CMAKE_SOURCE_DIR}/online/src/tricky/game")
 set_source_files_properties(test_online_tricky_ride.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/tricky/ride;${CMAKE_SOURCE_DIR}/online/src/tricky/game")
 ssx_target_defaults(ssx_tests)

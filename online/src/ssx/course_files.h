@@ -68,6 +68,9 @@ struct CourseFiles {
   // Nothing of it but its sky.
   bool LoadSky(const std::string& filesDir, std::string_view code, std::string* error);
 
+  // The course itself, without its pictures, paths and sky, from its files' contents (CheckCourse). Once for each of these.
+  bool Resolve(const std::vector<u8>& wdx, const std::vector<u8>& wdf, const std::vector<u8>& wdr, const std::vector<u8>& wfx, std::string* why);
+
   // By its part and place; -1 for none.
   int ThingAt(game::tInstanceId id) const;
   const game::tMdrModelFile& ModelOf(const game::tInstanceRecord& thing) const { return *data.Models[thing.ModelIndex].Model; }

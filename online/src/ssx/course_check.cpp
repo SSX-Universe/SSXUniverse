@@ -233,7 +233,7 @@ bool CheckCourse(std::span<const u8> wdx, std::span<const u8> wdf, std::span<con
     }
     for (u32 i = 0; i < group.numSegments; ++i) {
       const size_t at = group.segments + i * kSegment;
-      const bool last = (f.U16(at + 0x5A) & 1) != 0, first = (f.U16(at + 0x5A) & 2) != 0;
+      const bool first = (f.U16(at + 0x5A) & 1) != 0, last = (f.U16(at + 0x5A) & 2) != 0;
       if ((!first && !Refers(groups, f, at + 0x50, &Group::numSegments, true)) || (!last && !Refers(groups, f, at + 0x54, &Group::numSegments, true)) || f.U16(at + 0x58) >= numRails) {
         return Fail(why, "a spline is broken");
       }

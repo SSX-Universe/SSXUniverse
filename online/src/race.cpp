@@ -44,8 +44,9 @@ void Race::Step(Vec3 at, Vec3 velocity) {
       // Only on the way that the line lies on: another one may be nearer for a moment, such as where the finish is above the start.
       const RouteLine& way = *way_.Line();
       const bool there = way.left >= laps_.line && (way.along.empty() || way.left - way.along.back() <= laps_.line);
-      if (lapsLeft_ > 0 && there && nearest_ >= laps_.line && here < laps_.line) --lapsLeft_;
-      nearest_ = here;
+      const bool over = lapsLeft_ > 0 && nearest_ >= laps_.line && here < laps_.line;
+      if (over && there) --lapsLeft_;
+      if (!over || there) nearest_ = here;  // else they still have the line before them
     }
     // Where a round begins at the finish, whoever gets there on the last one is already on the next.
     left = again && lapsLeft_ == 0 && nearest_ < kAtTheEnd ? 0.0f : WholeLeft();
