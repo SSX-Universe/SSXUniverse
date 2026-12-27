@@ -104,8 +104,9 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Outfit screen | open | A plain one so far; the game's own character screen comes, as the other two games' riders have. |
+| Outfit screen | open | Asked for by the owner (27 December): choosing an SSX (2000) rider's outfit must be on the game's own selection screen, as SSX 3's and Tricky's riders have theirs. It is a plain one so far. |
 | Playing as SSX (2000) | open | Next: riding, tricks, points, camera, computer riders, race display, sounds and voices. The music, and what is heard before a race, come with it. |
+| How bright its riders are | open | Reported by the owner (27 December): they seem a bit brighter than they should. To be held against the game itself, on the same course and place, in races and on the menus' screens. |
 | Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
 
 ### Later games
@@ -198,4 +199,5 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | --- | --- |
 | Its eight courses | Asked for by the owner. They can be raced and ridden in slopestyle as SSX 3 or SSX Tricky, with what moves, breaks, cheers and blows on them, rails, pickups and sounds, run by the game's own code. A script finishes every one under both games. Only the starts of Snowdream and Tokyo Megaplex were compared with the game itself, the sounds not by ear, and no party has been on them. The warm-up course isn't listed. |
 | Light, flags, fences, ropes | Asked for by the owner (27 December): floodlights light the riders, flags and fences wave and bend, the gondolas on Snowdream hang on ropes, and gondolas and aircraft are on their way from the start. Signs and screens with moving pictures were found to work on every course, in the release build too: which one stood still for the owner isn't known. |
+| Laps, checkpoints and scripts under Tricky | Found by the owner. Tokyo Megaplex's laps count as Tricky's own do, and every course's checkpoints show and give their seconds. Glass signs burst into pieces, under either game: the files leave off a number of that command that nothing reads, and it was refused for it. Every script command of the eight courses was held against the game's code. Riders who have fallen are taken along by Megaplex's tube too (not tried in a race). |
 | Its eight riders | Bodies, suits and boards, in the lobby, on the outfit screen and in races as SSX 3 or SSX Tricky. Looked at: all eight on Mesablanca under one of the two games. No party has had them. |

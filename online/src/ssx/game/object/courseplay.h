@@ -34,7 +34,7 @@ struct tIntersectInfo {
 
 // What a node or a script did to a rider besides moving them: their own game decides what it makes of it.
 struct tGift {
-    enum tKind { kReset, kPoints, kMultiplier, kBoost, kTime, kSpeedBoost, kTrickBoost };
+    enum tKind { kReset, kPoints, kMultiplier, kBoost, kTime, kSpeedBoost, kTrickBoost, kUpright };
     tKind Kind;
     int Rider;
     float Amount;
@@ -52,7 +52,8 @@ public:
     bool IsComputer = false;
     bool IsKnown = false;
     bool IsInAir = false;
-    bool IsFallen = false; // MS_Wipeout or MS_WipeoutRecover
+    bool IsFallen = false; // MS_Wipeout
+    bool IsCarried = false; // what pushes them now moves their body as they lie there, too (cWipeOutMotion::Body.setV)
     int Points = 0;
     int LapsLeft = 0; // 0 in the last one
     t4Vector Position;

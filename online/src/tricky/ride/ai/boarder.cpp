@@ -153,7 +153,7 @@ void cBoarder::initAlways()
     LapDistanceLeft = 0.0f;
     IntersectPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
     FinishTime = -1;
-    if (roster->Course == kVenueTokyoMegaplex) {
+    if (roster->Laps > 0) { // ONLINE: by the course's paths, as it may be another game's
         for (int i = 0; i < gPaths.NumTrackPaths; i++) {
             cEventPath* path = &gPaths.TrackPaths[i];
             tPathEventNode* event = path->findEvent(PE_Lap);
@@ -162,14 +162,14 @@ void cBoarder::initAlways()
                 break;
             }
         }
-        LapsLeft = 4; // one goes off each time the rider crosses the line
+        LapsLeft = roster->Laps + 1; // one goes off each time the rider crosses the line
     } else {
         LapsLeft = 0;
     }
     updateTrackPath();
     TotalPathDistance = DistanceLeft;
-    if (roster->Course == kVenueTokyoMegaplex) {
-        TotalPathDistance += gPaths.getMainPath()->BaseDistanceLeft * 3.0f;
+    if (roster->Laps > 0) {
+        TotalPathDistance += gPaths.getMainPath()->BaseDistanceLeft * roster->Laps;
     }
     NumCheckpoints = 0;
     BoostPowerBar = Entry->StartBoost;
@@ -604,7 +604,7 @@ void cBoarder::resetToPath(float height)
             startReset(sum / (roster->Count - 1), height);
             return;
         }
-    } else if (gGameData.Roster.Count >= 2 && DistanceLeft > 10000.0f && roster->Course != kVenueTokyoMegaplex &&
+    } else if (gGameData.Roster.Count >= 2 && DistanceLeft > 10000.0f && roster->Laps == 0 &&
                (roster->Mode == kGameModePracticeRace || roster->Mode == kGameModePracticeTimedRace ||
                 roster->Mode == kGameModeCircuitRace)) {
         // The faster the rider next in the ranking goes, the further ahead a player is put.

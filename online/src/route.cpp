@@ -60,7 +60,7 @@ bool ValidRoute(const CourseRoute& route) {
       if (!std::isfinite(line.along.back()) || !std::is_sorted(line.along.begin(), line.along.end()) || line.along[0] != 0.0f) return false;
       if (!std::all_of(line.points.begin(), line.points.end(), Finite)) return false;
       for (const RouteMark& m : line.marks) {
-        if (!std::isfinite(m.from) || !std::isfinite(m.to)) return false;
+        if (!std::isfinite(m.from) || !std::isfinite(m.to) || !(m.seconds >= 0.0f && m.seconds <= 3600.0f)) return false;
       }
     }
   }

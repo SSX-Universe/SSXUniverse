@@ -613,7 +613,8 @@ void cLapBoostNode::update()
             }
             rider->TubeEnd = end;
         }
-        if (rider->IsFallen) { // ONLINE: whether they lie there or get up again makes no difference here
+        if (rider->IsFallen) {
+            rider->IsCarried = true; // ONLINE: for the body's setV
             rider->Velocity.Vector.X *= tickKeep(0.95f);
             rider->Velocity.Vector.Y *= tickKeep(0.95f);
         }
@@ -797,6 +798,9 @@ void cZBoostNode::update()
                 if (Height - height < Tolerance) {
                     rider->Position.Vector.Z = Height;
                 } else {
+                    if (rider->IsFallen) {
+                        rider->give(tGift::kUpright, 0.0f); // ONLINE: rather than putAt
+                    }
                     t4Vector& velocity = rider->Velocity;
                     float speed = StateMaxSpeed - velocity * Boost;
                     if (speed > 0.0f) {

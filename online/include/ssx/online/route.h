@@ -21,10 +21,14 @@ struct RouteMark {
     Speed,      // best ridden at `speed`
     Rail,       // along a rail
     Press,      // up on one end of the board: the front one, or with `back` the other
+    Checkpoint, // on the way: `seconds` more in an event against the clock for whoever is the first there
+    Lap,        // where a round ends (CourseRoute::laps)
+    Finish,
   } kind = Kind::Jump;
   float from = 0.0f, to = 0.0f;
   // For riders whom the machine moves, where a game's courses say it.
   float speed = 0.0f;                // m/s; with which a jump is best taken, too
+  float seconds = 0.0f;
   bool back = false;
   bool spins = false, flips = false;  // what a jump is good for
   bool ontoRail = false, ontoPipe = false;  // and where it leads
