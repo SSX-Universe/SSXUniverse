@@ -1856,7 +1856,7 @@ int Run(Options opt) {
       showRecords();
       if (const auto verdict = onlineView->TakeVerdict()) {
         const online::Ghost& run = verdict->run;
-        const bool points = run.rules.kind == online::EventKind::Slopestyle;
+        const bool points = run.rules.kind == online::EventKind::Slopestyle || (verdict->time && verdict->points != run.points);
         const auto result = [&](double time, u32 scored) { return points ? launcher::PointsText(scored) + " points in " + launcher::RunTimeText(time) : launcher::RunTimeText(time); };
         std::vector<std::string> lines;
         if (verdict->Holds()) lines = {std::format("Ridden again it finishes with the same result: {}.", result(run.time, run.points))};
