@@ -280,6 +280,7 @@ void read_blended(Reader& r, RiderMesh& m, bool shadow, float scale)
 struct Rider {
     uint32_t bones = 0, boneCount = 0;
     uint32_t lamps = 0, lampCount = 0;
+    float distance = 0.0f; // the first bone's
     float colour[4] = {1.0f, 1.0f, 1.0f, 128.0f / 255.0f};
 };
 Rider g_rider;
@@ -333,6 +334,7 @@ void set_rider_bones(const t4Matrix* bones, int count, const RiderView& view)
         load(bones[b], bone);
         multiply(bone, netScreen, toClip);
         bone_rows(toClip, bone, rows);
+        if (b == 0) g_rider.distance = toClip[3][3];
     }
     if (view.lights) {
         float lamps[7][4];
@@ -374,7 +376,7 @@ void draw_rider_mesh(int mesh, const tPS2DrawState& state, bool textured)
     skin.lamp_count = g_rider.lampCount;
     skin.blended = m.blended;
     memcpy(skin.colour, g_rider.colour, sizeof(skin.colour));
-    skin_draw(state, textured, skin);
+    skin_draw(state, textured, skin, nullptr, false, g_rider.distance);
 }
 
 } // namespace gfx
