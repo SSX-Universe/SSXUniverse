@@ -90,7 +90,7 @@ struct SkinUniforms {
   float uvOffset[2];
   float colour[4];
   u32 blended;
-  u32 unused[3];
+  float origin[3];
 };
 static_assert(sizeof(SkinUniforms) % 16 == 0);
 
@@ -623,6 +623,7 @@ void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     u.morphCount = mesh->morphCount;
   }
   std::memcpy(u.colour, skin.colour, sizeof(u.colour));
+  std::memcpy(u.origin, skin.origin, sizeof(u.origin));
   if (state.page != mesh->page) {
     state.page = mesh->page;
     cl.SetVertexBuffer(mesh->page->vertices.buffer, 0);

@@ -43,7 +43,7 @@ public:
   bool AnyOnGround() const;
   // In a render pass on the course's colours, without its depth, which is read instead: what lies on the ground, or all the rest.
   // `textures` are the course's.
-  void Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[4][4], float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
+  void Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[4][4], Vec3 eye, float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
             std::span<const rhi::TextureHandle> textures) const;
 
 private:

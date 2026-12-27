@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 20u
+#define SSX_HOST_API_VERSION 21u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -143,6 +143,9 @@ typedef struct SsxGfxSkin {
                              weights add up to 1; the first takes what the others leave. n goes by the vertex's own bone.
                              morphs isn't looked at then */
     float colour[4];
+    float origin[3];      /* taken off p before the rows move it (not with blended): for a mesh that lies in a large
+                             world's own space, a place near the eye, with row 3 to match, or else the sums round so
+                             much that it shakes and fights with what it touches */
 } SsxGfxSkin;
 
 typedef enum SsxGfxCompare {

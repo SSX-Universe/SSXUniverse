@@ -149,28 +149,83 @@ Vertex* port::gfx::queue_strips(cPS2GraphicsMan* gm, bool textured, int count, c
 // and z-buffer units), written as one linear map so that GL clips and interpolates it in perspective.
 void port::gfx::clip_vertex(const cPS2GraphicsMan* gm, const t4Vector& p, Vertex& v)
 {
-    t4Vector c = gm->CurrentNetMatrix * p;
-    int tw, th;
-    port::gfx::target_size(&tw, &th);
-    float baseX = 2048.0f - (float)(tw >> 1);
-    float baseY = 2048.0f - (float)(th >> 1);
-    float x = c.x * gm->ScreenScale.x + c.w * (gm->ScreenOffset.x - baseX);
-    float y = c.y * gm->ScreenScale.y + c.w * (gm->ScreenOffset.y - baseY);
-    float z = c.z * gm->ScreenScale.z + c.w * gm->ScreenOffset.z;
-    v.x = x * 2.0f / (float)tw - c.w;
-    v.y = port::gfx::target_is_texture() ? y * 2.0f / (float)th - c.w : c.w - y * 2.0f / (float)th;
-    v.z = c.w - 2.0f * z / port::gfx::kZMax;
-    v.w = c.w;
+    clip_apply(clip_map(gm), p, v);
+}
+
+namespace {
+
+// ONLINE: the view with the eye taken out of it: a world point less eye goes through the matrix's turn, plus rest.
+struct NearView {
+    t4Matrix view;      // what it was made from
+    float eye[3] = {};
+    float rest[3] = {}; // next to nothing: what eye and the matrix are rounded by
+};
+double g_exactEye[3] = {};
+unsigned g_exactEyes = 0; // how often there was another
+
+const NearView& near_view(const t4Matrix& view)
+{
+    static NearView near;
+    static unsigned made = ~0u;
+    if (made == g_exactEyes && memcmp(&near.view, &view, sizeof(view)) == 0) return near;
+    made = g_exactEyes;
+    near = {};
+    near.view = view;
+    const float(*m)[4] = view.Matrix.M;
+    // The eye is what goes to the origin: -T through the turn's inverse.
+    double cof[3][3];
+    for (int i = 0; i < 3; i++) {
+        for (int k = 0; k < 3; k++) {
+            const int i1 = (i + 1) % 3, i2 = (i + 2) % 3, k1 = (k + 1) % 3, k2 = (k + 2) % 3;
+            cof[i][k] = (double)m[i1][k1] * m[i2][k2] - (double)m[i1][k2] * m[i2][k1];
+        }
+    }
+    const double det = m[0][0] * cof[0][0] + m[0][1] * cof[0][1] + m[0][2] * cof[0][2];
+    if (fabs(det) < 1e-12) {
+        for (int k = 0; k < 3; k++) near.rest[k] = m[3][k];
+        return near;
+    }
+    double eye[3], moved[3] = {m[3][0], m[3][1], m[3][2]};
+    bool exact = true;
+    for (int i = 0; i < 3; i++) {
+        eye[i] = -(moved[0] * cof[i][0] + moved[1] * cof[i][1] + moved[2] * cof[i][2]) / det;
+        exact &= fabs(eye[i] - g_exactEye[i]) < 2.0; // cm: the same eye, but for the rounding
+    }
+    for (int i = 0; i < 3; i++) near.eye[i] = (float)(exact ? g_exactEye[i] : eye[i]);
+    for (int k = 0; k < 3; k++) {
+        double rest = exact ? 0.0 : moved[k];
+        for (int i = 0; i < 3; i++) rest += (near.eye[i] - (exact ? g_exactEye[i] : 0.0)) * m[i][k];
+        near.rest[k] = (float)rest;
+    }
+    return near;
+}
+
+} // namespace
+
+void port::gfx::set_exact_eye(const double (&eye)[3])
+{
+    memcpy(g_exactEye, eye, sizeof(g_exactEye));
+    g_exactEyes++;
 }
 
 port::gfx::ClipMap port::gfx::clip_map(const cPS2GraphicsMan* gm)
 {
-    return clip_map(gm, gm->CurrentNetMatrix);
+    // ONLINE: CurrentNetMatrix, the view times the projection, without the eye's place.
+    const NearView& near = near_view(gm->ViewMatrix);
+    t4Matrix net = gm->CurrentNetMatrix;
+    const float(*proj)[4] = gm->ProjMatrix.Matrix.M;
+    for (int k = 0; k < 4; k++) {
+        net.Matrix.M[3][k] = near.rest[0] * proj[0][k] + near.rest[1] * proj[1][k] + near.rest[2] * proj[2][k] + proj[3][k];
+    }
+    ClipMap out = clip_map(gm, net);
+    memcpy(out.eye, near.eye, sizeof(out.eye));
+    return out;
 }
 
 port::gfx::ClipMap port::gfx::clip_map(const cPS2GraphicsMan* gm, const t4Matrix& net)
 {
-    // clip_vertex's steps as a map from c = CurrentNetMatrix * p to the vertex (rows: c.x, c.y, c.z, c.w).
+    // What the VU1 programs did after the matrix, as a map from c = net * p to the vertex (rows: c.x, c.y, c.z, c.w).
+    // ONLINE: the depth stays the GS's, 0 far to 1 near (Vertex).
     int tw, th;
     port::gfx::target_size(&tw, &th);
     float baseX = 2048.0f - (float)(tw >> 1);
@@ -185,11 +240,11 @@ port::gfx::ClipMap port::gfx::clip_map(const cPS2GraphicsMan* gm, const t4Matrix
         a[1][1] = -gm->ScreenScale.y * 2.0f / (float)th;
         a[3][1] = 1.0f - (gm->ScreenOffset.y - baseY) * 2.0f / (float)th;
     }
-    a[2][2] = -2.0f * gm->ScreenScale.z / port::gfx::kZMax;
-    a[3][2] = 1.0f - 2.0f * gm->ScreenOffset.z / port::gfx::kZMax;
+    a[2][2] = gm->ScreenScale.z / port::gfx::kZMax;
+    a[3][2] = gm->ScreenOffset.z / port::gfx::kZMax;
     a[3][3] = 1.0f;
     const float(*n)[4] = net.Matrix.M;
-    ClipMap out;
+    ClipMap out = {};
     for (int i = 0; i < 4; i++) {
         for (int k = 0; k < 4; k++) {
             float v = 0.0f;
@@ -205,11 +260,18 @@ port::gfx::ClipMap port::gfx::clip_map(const cPS2GraphicsMan* gm, const t4Matrix
 // linearly, so GL clips it where retail clipped by hand and interpolates z/w across the screen as the GS did.
 static void ScreenVertex(const cPS2GraphicsMan* gm, const t4Vector& p, Vertex& v)
 {
-    t4Vector c = gm->ScreenNetMatrix * p;
+    // ONLINE: in two steps, for the eye's place to be taken off first (ClipMap).
+    const NearView& near = near_view(gm->ViewMatrix);
+    const float(*turn)[4] = near.view.Matrix.M;
+    const float x0 = p.x - near.eye[0], y0 = p.y - near.eye[1], z0 = p.z - near.eye[2];
+    float seen[3];
+    for (int k = 0; k < 3; k++) seen[k] = x0 * turn[0][k] + y0 * turn[1][k] + z0 * turn[2][k] + near.rest[k];
+    const t4Vector eyed(seen[0], seen[1], seen[2], 1.0f);
+    t4Vector c = gm->ScreenMatrix * eyed;
     // The screen matrix's w can come out negative in front of the camera (retail divided it away, the sign
     // cancelling); GL would clip such a point as behind the eye. The clip matrix's w has the right sign: when they
     // disagree, the whole vector is negated, which leaves the projected point unchanged.
-    t4Vector clip = gm->CurrentNetMatrix * p;
+    t4Vector clip = gm->ProjMatrix * eyed;
     if ((c.w < 0.0f) != (clip.w < 0.0f)) {
         c = t4Vector(-c.x, -c.y, -c.z, -c.w);
     }
@@ -219,7 +281,7 @@ static void ScreenVertex(const cPS2GraphicsMan* gm, const t4Vector& p, Vertex& v
     float y = c.y * (1.0f / 16.0f) - c.w * (2048.0f - (float)(th >> 1));
     v.x = x * 2.0f / (float)tw - c.w;
     v.y = port::gfx::target_is_texture() ? y * 2.0f / (float)th - c.w : c.w - y * 2.0f / (float)th;
-    v.z = c.w - 2.0f * c.z / port::gfx::kZMax;
+    v.z = c.z / port::gfx::kZMax;
     v.w = c.w;
 }
 

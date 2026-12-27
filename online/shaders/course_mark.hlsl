@@ -8,7 +8,8 @@
 // Depth is near / distance: 1 at the near plane, 0 endlessly far.
 
 cbuffer VertexUniforms : register(b0, space1) {
-  float4 clipRows[4];   // for a track: world to clip space
+  float4 clipRows[4];   // for a track: from there to clip space
+  float4 from;          // the eye's place, taken off first
   float vertexKind;     // 1 a shadow on the ground, 2 a track
   float3 unusedVertex;
 };
@@ -51,8 +52,9 @@ struct VSOutput {
 VSOutput VSMain(VSInput i) {
   VSOutput o;
   const float4 p = float4(i.position, 1.0);
-  if (vertexKind < 1.5) o.position = float4(p.xy, 0.5, 1.0);
-  else o.position = float4(dot(clipRows[0], p), dot(clipRows[1], p), dot(clipRows[2], p), dot(clipRows[3], p));
+  o.position = float4(p.xy, 0.5, 1.0);
+  const float4 q = float4(i.position - from.xyz, 1.0);
+  if (vertexKind >= 1.5) o.position = float4(dot(clipRows[0], q), dot(clipRows[1], q), dot(clipRows[2], q), dot(clipRows[3], q));
   o.uv = i.uv;
   o.alpha = i.colour.a;
   o.world = i.position;

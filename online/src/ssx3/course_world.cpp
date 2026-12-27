@@ -684,27 +684,35 @@ const SsxGfxFrame* CourseWorld::Draw(const online::CameraView& view, float aspec
   if (!game_->ViewMan) game_->ViewMan = &views_;
   // What is drawn around the camera (the sky, cSkyBox::render; lens flares) goes by the game camera's position, which is
   // where its last step left it; the view is drawn from between steps, so for the picture the camera is put at its eye.
+  // Avalanches (cAvalanche::render) even set the camera's view and planes again, for all that is drawn after them: with those
+  // of its last step the course shook under the riders, and its depths didn't fit what was drawn before.
   game::cCamera* camera = game_->ViewMan->View;
-  game::t4Vector stepped;
+  game::t4Vector stepped, steppedAhead;
+  game::t4Matrix steppedMat;
+  float steppedView = 0.0f, steppedNear = 0.0f, steppedFar = 0.0f;
   if (camera) {
-    stepped = camera->getPose().P;
+    stepped = camera->getPose().P, steppedAhead = camera->Direction, steppedMat = camera->CamMat;
+    steppedView = camera->View, steppedNear = camera->Near, steppedFar = camera->Far;
     camera->setPosition(game::t4Vector(eye.x, eye.y, eye.z, 1.0f));
+    camera->CamMat = camMat;
+    camera->Direction = game::t4Vector(f.x, f.y, f.z, 0.0f);
+    camera->View = half, camera->Near = nearCm, camera->Far = farCm;
   }
+  game::port::gfx::set_exact_eye({double{view.position.x} * 100.0, double{view.position.y} * 100.0, double{view.position.z} * 100.0});
   game_->renderView(camMat, half, nearCm, farCm);
-  if (camera) camera->setPosition(stepped);
+  if (camera) {
+    camera->setPosition(stepped);
+    camera->CamMat = steppedMat, camera->Direction = steppedAhead;
+    camera->View = steppedView, camera->Near = steppedNear, camera->Far = steppedFar;
+  }
   if (!game::port::gFrame) return nullptr;
   // GS z goes as A + B / distance (cm) through the screen matrix of the view (port/graphics_3d.cpp keeps it, as for the
-  // depth fog); the host's depth is 1 - z / 2^24.
+  // depth fog); the host's depth is z / 2^24.
   const auto& graphics = static_cast<game::cPS2GraphicsMan&>(*graphics_);
-  const auto z = [&](float d) {
-    const game::t4Vector p = graphics.SavedScreenMatrix[0] * game::t4Vector(0.0f, 0.0f, d, 1.0f);
-    return p.z / p.w;
-  };
   constexpr float kZMax = 16777215.0f;
-  const float d1 = 100.0f, d2 = 10000.0f, z1 = z(d1), z2 = z(d2);
-  const float b = (z1 - z2) / (1.0f / d1 - 1.0f / d2), a = z1 - b / d1;
-  *depthNear = 1.0f - a / kZMax;
-  *depthFar = -b / kZMax / 100.0f;
+  const float(*screen)[4] = graphics.SavedScreenMatrix[0].Matrix.M;
+  *depthNear = screen[2][2] / screen[2][3] / kZMax;
+  *depthFar = screen[3][2] / screen[2][3] / kZMax / 100.0f;
   // The glow and the tint of the whole picture, for when the riders are in it too (graphics_record.cpp's passes, in whose
   // units 128 is 1).
   *glow = {}, *tint = {};

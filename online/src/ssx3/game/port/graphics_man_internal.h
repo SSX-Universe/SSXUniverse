@@ -29,8 +29,12 @@ void clip_vertex(const cPS2GraphicsMan* gm, const t4Vector& p, Vertex& v);
 // matrix, for loops over many vertices: build it once with clip_map, then clip_apply each point (same results as
 // clip_vertex; a point is a row vector, out[k] = sum p[i] * m[i][k]). Valid while the clip matrix and the target
 // stay the same.
+// ONLINE: points are taken relative to the eye, and m is for those. On top of the mountain a point is 7 km from the middle
+// of the world: put through one matrix with the eye's place in it, its sums round by a millimetre and more, otherwise in every
+// picture, and its depth by a third of a metre at 100 m, so that the course shook and its surfaces fought.
 struct ClipMap {
     float m[4][4];
+    float eye[3]; // 0 for points that are in the camera's space already
 };
 ClipMap clip_map(const cPS2GraphicsMan* gm);
 // The same for points that another matrix than the clip matrix takes to clip space.
@@ -38,10 +42,11 @@ ClipMap clip_map(const cPS2GraphicsMan* gm, const t4Matrix& net);
 inline void clip_apply(const ClipMap& c, const t4Vector& p, Vertex& v)
 {
     const float(*m)[4] = c.m;
-    v.x = p.x * m[0][0] + p.y * m[1][0] + p.z * m[2][0] + p.w * m[3][0];
-    v.y = p.x * m[0][1] + p.y * m[1][1] + p.z * m[2][1] + p.w * m[3][1];
-    v.z = p.x * m[0][2] + p.y * m[1][2] + p.z * m[2][2] + p.w * m[3][2];
-    v.w = p.x * m[0][3] + p.y * m[1][3] + p.z * m[2][3] + p.w * m[3][3];
+    const float x = p.x - c.eye[0] * p.w, y = p.y - c.eye[1] * p.w, z = p.z - c.eye[2] * p.w;
+    v.x = x * m[0][0] + y * m[1][0] + z * m[2][0] + p.w * m[3][0];
+    v.y = x * m[0][1] + y * m[1][1] + z * m[2][1] + p.w * m[3][1];
+    v.z = x * m[0][2] + y * m[1][2] + z * m[2][2] + p.w * m[3][2];
+    v.w = x * m[0][3] + y * m[1][3] + z * m[2][3] + p.w * m[3][3];
 }
 
 // The models' per-vertex maths, four lanes at a time. A matrix's rows (a point is a row vector, as in clip_apply).
@@ -71,6 +76,18 @@ inline Rows multiply(const Rows& a, const Rows& b)
         out.r[i] = _mm_add_ps(rotate(b, v[0], v[1], v[2]), _mm_mul_ps(_mm_set1_ps(v[3]), b.r[3]));
     }
     return out;
+}
+// ONLINE: a world point through a clip map.
+inline __m128 transform(const ClipMap& c, const Rows& clip, float x, float y, float z)
+{
+    return transform(clip, x - c.eye[0], y - c.eye[1], z - c.eye[2]);
+}
+// ONLINE: a matrix that places something in the world, then a clip map (its rows), as one matrix.
+inline Rows multiply(const Rows& place, const ClipMap& c, const Rows& clip)
+{
+    Rows near = place;
+    near.r[3] = _mm_sub_ps(near.r[3], _mm_setr_ps(c.eye[0], c.eye[1], c.eye[2], 0.0f));
+    return multiply(near, clip);
 }
 // irradiance_at (below) with its result still in lanes.
 inline __m128 irradiance_lanes(const float (*rows)[4], __m128 normal)

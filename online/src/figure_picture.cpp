@@ -230,7 +230,7 @@ void FigurePicture::Draw(rhi::CommandList& cl, const Standing::State& state) {
     const float wide = screen_.x / part_.w, high = screen_.y / part_.h;
     const float aside = (screen_.x - 2.0f * part_.x - part_.w) / part_.w, above = (2.0f * part_.y + part_.h - screen_.y) / part_.h;
     constexpr float kNear = 0.05f;  // m
-    float rows[4][4] = {};
+    float rows[5][4] = {};  // the last: the eye's place, which is in the others here, as all of this is near 0
     const auto row = [&](int i, Vec3 axis) {
       rows[i][0] = axis.x, rows[i][1] = axis.y, rows[i][2] = axis.z;
       rows[i][3] = -Dot(axis, eye);

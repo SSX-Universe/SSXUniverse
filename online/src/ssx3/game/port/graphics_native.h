@@ -36,7 +36,7 @@ class cPS2TexMan;
 namespace port {
 namespace gfx {
 
-// One vertex: clip-space position (GL conventions: y up, z -1 near .. 1 far), texture coordinates (0..1 across the
+// One vertex: clip-space position (y up; ONLINE: z 1 near .. 0 far, as the GS has it), texture coordinates (0..1 across the
 // texture's 2^TW x 2^TH, as the GS's normalised ST) and the colour as raw GS bytes (0..255; 128 is 1.0 for a
 // textured colour and for alpha).
 struct Vertex {
@@ -237,6 +237,8 @@ struct LaterPasses {
     std::optional<TintPass> tint;
 };
 extern LaterPasses later_passes;
+// ONLINE: where the eye of the view that is about to be drawn is exactly (cm), which its matrix only has rounded.
+void set_exact_eye(const double (&eye)[3]);
 
 // Draws everything queued since the last call: the texture targets' draws in the order they were queued, then the
 // frame's, sorted as the defer manager did.

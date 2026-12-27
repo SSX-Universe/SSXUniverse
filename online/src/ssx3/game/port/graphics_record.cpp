@@ -6,7 +6,7 @@
 //
 // What stands for what on the GS:
 // - the frame buffer (FRAME_1, 512x448 PSMCT32) and z buffer (PSMZ24): the host's frame and its depth. GS depth z
-//   (bigger is nearer) is host depth 1 - z / kZMax, so GS ZTST GEQUAL is LESS_EQUAL, GREATER is LESS, ALWAYS is
+//   (bigger is nearer) is host depth z / kZMax (reversed), so GS ZTST GEQUAL is GREATER_EQUAL, GREATER is GREATER, ALWAYS is
 //   ALWAYS; the flip's clear to z 0 is a clear to the far plane.
 // - colours: the game's are raw GS bytes (128 = 1.0 for the texture function and for alpha). They go to the host
 //   as bytes / 255 with a colour scale of 255 / 128, and the frame's alpha as alpha / 128 (alpha_scale), so the
@@ -436,7 +436,7 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
         d.depth_test = SSX_GFX_COMPARE_ALWAYS;
         d.depth_write = 0;
     } else {
-        d.depth_test = ztst == 1 ? SSX_GFX_COMPARE_LESS_EQUAL : ztst == 0 ? SSX_GFX_COMPARE_LESS
+        d.depth_test = ztst == 1 ? SSX_GFX_COMPARE_GREATER_EQUAL : ztst == 0 ? SSX_GFX_COMPARE_GREATER
                                                                           : SSX_GFX_COMPARE_ALWAYS;
         d.depth_write = zmask ? 0 : 1;
     }
@@ -454,7 +454,7 @@ SsxGfxDraw host_draw(cPS2TexMan* texMan, const Draw& q, bool toTexture)
             d.visible_rect[2] = (float)q.visible.w;
             d.visible_rect[3] = (float)q.visible.h;
             // Half a z unit of slack: the depth buffer's floats round.
-            d.visible_depth = 1.0f - (q.visible.z + 0.5f) / kZMax;
+            d.visible_depth = (q.visible.z + 0.5f) / kZMax;
         }
     }
 
@@ -546,8 +546,7 @@ static_assert(sizeof(Vertex) == sizeof(SsxGfxVertex) && sizeof(Vertex) == 48 &&
               "vertex layouts");
 void host_vertices(const Vertex* v, SsxGfxVertex* o, int count, bool toTexture)
 {
-    const __m128 yScale = _mm_setr_ps(1.0f, toTexture ? -1.0f : 1.0f, 0.5f, 1.0f);
-    const __m128 halfW = _mm_setr_ps(0.0f, 0.0f, 0.5f, 0.0f);
+    const __m128 yScale = _mm_setr_ps(1.0f, toTexture ? -1.0f : 1.0f, 1.0f, 1.0f);
     const float byte = 1.0f / 255.0f;
     const __m128 stScale = _mm_setr_ps(1.0f, 1.0f, byte, byte);
     const __m128 baScale = _mm_setr_ps(byte, byte, 1.0f, 1.0f);
@@ -555,7 +554,7 @@ void host_vertices(const Vertex* v, SsxGfxVertex* o, int count, bool toTexture)
         const float* in = &v[i].x;
         float* out = &o[i].x;
         const __m128 p = _mm_loadu_ps(in);
-        _mm_storeu_ps(out, _mm_add_ps(_mm_mul_ps(p, yScale), _mm_mul_ps(_mm_shuffle_ps(p, p, _MM_SHUFFLE(3, 3, 3, 3)), halfW)));
+        _mm_storeu_ps(out, _mm_mul_ps(p, yScale));
         _mm_storeu_ps(out + 4, _mm_mul_ps(_mm_loadu_ps(in + 4), stScale));
         _mm_storeu_ps(out + 8, _mm_mul_ps(_mm_loadu_ps(in + 8), baScale));
     }
@@ -698,7 +697,7 @@ void push_fog_passes()
         p.kind = SSX_GFX_PASS_FOG;
         p.target = -1;
         memcpy(p.rect, f.rect, sizeof(p.rect));
-        // BuildDepthFogTable's index is the GS z's top byte (z >> 8): z is (1 - depth) * kZMax.
+        // BuildDepthFogTable's index is the GS z's top byte (z >> 8): z is depth * kZMax.
         p.fog_index_scale = kZMax / 256.0f;
         p.fog_near = (float)f.nearIndex;
         p.fog_far = (float)f.farIndex;
@@ -1119,12 +1118,11 @@ float* add_rows(int count, uint32_t* first)
 
 void bone_rows(float* rows, const float (*toClip)[4], const float (*turn)[4])
 {
-    // As host_vertices does to each vertex: y the other way up for texture targets, z 0..1.
-    const __m128 scale = _mm_setr_ps(1.0f, target_is_texture() ? -1.0f : 1.0f, 0.5f, 1.0f);
-    const __m128 halfW = _mm_setr_ps(0.0f, 0.0f, 0.5f, 0.0f);
+    // As host_vertices does to each vertex: y the other way up for texture targets.
+    const __m128 scale = _mm_setr_ps(1.0f, target_is_texture() ? -1.0f : 1.0f, 1.0f, 1.0f);
     for (int i = 0; i < 4; i++) {
         const __m128 p = _mm_loadu_ps(toClip[i]);
-        _mm_storeu_ps(rows + i * 4, _mm_add_ps(_mm_mul_ps(p, scale), _mm_mul_ps(_mm_shuffle_ps(p, p, _MM_SHUFFLE(3, 3, 3, 3)), halfW)));
+        _mm_storeu_ps(rows + i * 4, _mm_mul_ps(p, scale));
     }
     memcpy(rows + 16, turn, 12 * sizeof(float));
 }
@@ -1189,7 +1187,7 @@ void gs_to_clip(float x16, float y16, float z, Vertex& out)
     float py = y16 * (1.0f / 16.0f) - (2048.0f - (float)(s.targetHeight >> 1));
     out.x = px * 2.0f / w - 1.0f;
     out.y = s.target >= 0 ? py * 2.0f / h - 1.0f : 1.0f - py * 2.0f / h;
-    out.z = 1.0f - 2.0f * z / kZMax;
+    out.z = z / kZMax;
     out.w = 1.0f;
 }
 
@@ -1548,6 +1546,7 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
     frame.mesh_count = (uint32_t)s.meshCommands.size();
     frame.draws = s.outDraws.data();
     frame.draw_count = (uint32_t)s.outDraws.size();
+    frame.depth_reversed = 1; // ONLINE: as SSX Tricky's port; the mountain is seen for kilometres
     frame.passes = s.outPasses.data();
     frame.pass_count = (uint32_t)s.outPasses.size();
     // The host takes the frame while the game goes on with the next one.

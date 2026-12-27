@@ -54,7 +54,7 @@ public:
   struct View {
     const CameraView& camera;
     float aspect;
-    const float (&clipRows)[4][4];
+    const float (&clipRows)[4][4];  // for a place less the camera's
     float nearPlane;
   };
   explicit Marks(rhi::Device& device) : device_(device) {}

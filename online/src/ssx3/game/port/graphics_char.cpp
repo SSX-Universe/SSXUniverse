@@ -295,7 +295,7 @@ void draw_chain(cPS2GraphicsMan* gm, const DecodedChain& chain, const t4Matrix* 
                 if (!ready[slot]) {
                     ready[slot] = true;
                     bone[slot] = port::gfx::load_rows(matrices[block.Ids[slot]].Matrix.M);
-                    boneClip[slot] = port::gfx::multiply(bone[slot], clip);
+                    boneClip[slot] = port::gfx::multiply(bone[slot], cm, clip);
                 }
                 _mm_storeu_ps(&v[i].x, port::gfx::transform(boneClip[slot], cv.pos[0], cv.pos[1], cv.pos[2]));
                 const __m128 normal = port::gfx::rotate(bone[slot], cv.normal[0], cv.normal[1], cv.normal[2]);
@@ -659,7 +659,7 @@ void port::gfx::finish_shadow(cPS2GraphicsMan* gm)
             const t4Vector& p = points[strip.first + k];
             v[k].x = (p.x - square.centreX) / square.half;
             v[k].y = (p.y - square.centreY) / square.half;
-            v[k].z = 0.0f;
+            v[k].z = 0.5f;
             v[k].w = 1.0f;
             v[k].s = v[k].t = 0.0f;
             v[k].r = strip.shade[0];
