@@ -81,7 +81,12 @@ std::optional<float> Ghost::Apart(size_t step, const RiderState& after) const {
 }
 
 void GhostTrack::Keep(const RiderState& after) {
-  ++steps_;
+  if (steps_++ % every_ != 0) return;
+  if (poses_.size() == kMost) {
+    for (size_t i = 1; 2 * i < poses_.size(); ++i) poses_[i] = std::move(poses_[2 * i]);
+    poses_.resize((poses_.size() + 1) / 2);
+    every_ *= 2;
+  }
   poses_.push_back({after.bones, after.shapes, after.board, after.seen});
 }
 
