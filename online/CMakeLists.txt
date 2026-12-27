@@ -37,3 +37,4 @@ ssx_add_shaders(ssx_online NAME course_mark SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/
 # The games. Each is a choice of equal standing: the engine above never names, includes or links one.
 add_subdirectory(src/ssx3)
 add_subdirectory(src/tricky)
+add_subdirectory(src/ssx)

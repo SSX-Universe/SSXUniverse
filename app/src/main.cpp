@@ -27,6 +27,7 @@
 #include "ssx/games/tricky/module.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
+#include "ssx/online/ssx/content.h"
 #include "ssx/online/tricky/content.h"
 #include "ssx/online/tricky/style.h"
 #include "ssx/online/ssx3/style.h"
@@ -527,6 +528,7 @@ struct OnlineGame {
                     const std::string& path);
 };
 constexpr OnlineGame kOnlineGames[] = {
+    {"ssx", online::ssx1::MakeOnlineContent, nullptr, nullptr},
     {"tricky", online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
     {"ssx3", online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
@@ -792,10 +794,10 @@ int Run(Options opt) {
     for (const games::tricky::EventCharacter& character : games::tricky::EventCharacters()) {
       tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::tricky::OnlineRiderId(character.artKey), character.cheat});
     }
-    // Without content ids: SSX Online can't load any of it yet (docs/plans/ssx-online-2000.md).
+    // The riders without content ids: SSX Online can't load them yet (docs/plans/ssx-online-2000.md).
     launcher::GameEventLists ssx{"ssx", {}, {}};
     for (const games::ssx::EventCourse& course : games::ssx::EventCourses()) {
-      ssx.maps.push_back({course.name, {}, std::format("{}/{}.tga", install::kArtCoursesDir, course.code), {}, course.showoffOnly ? launcher::EventType::Slopestyle : launcher::EventType::Race});
+      ssx.maps.push_back({course.name, {}, std::format("{}/{}.tga", install::kArtCoursesDir, course.code), online::ssx1::OnlineCourseId(course.code), course.showoffOnly ? launcher::EventType::Slopestyle : launcher::EventType::Race});
     }
     for (const games::ssx::EventCharacter& character : games::ssx::EventCharacters()) {
       ssx.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), {}});
