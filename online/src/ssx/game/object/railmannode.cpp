@@ -1,4 +1,6 @@
 // Copied from SSX (2000)'s decomp (object/railmannode.cpp): changed only to run in SSX Online (// ONLINE:) and set out as SSX Tricky's here (../tricky/game), drawing left to pose, scroll, look and grid.
+#include <algorithm>
+#include <iterator>
 #include "common.h"
 #include "object/railmannode.h"
 #include "object/animobject.h"
@@ -1415,7 +1417,8 @@ int cFenceNode::grid(t4Vector* verts) const
     if (!GridMesh) {
         return 0;
     }
-    t4Vector offsets[GRID_POINTS] = {};
+    t4Vector offsets[GRID_POINTS]; // which has nothing in it until it is given something
+    std::fill(std::begin(offsets), std::end(offsets), t4Vector(0.0f, 0.0f, 0.0f, 0.0f));
     updateGrid(offsets);
     return Sheet.grid(Instance, offsets, Type == kFence_BothRows, verts);
 }
@@ -1474,7 +1477,8 @@ int cFlagNode::grid(t4Vector* verts) const
     if (!GridMesh) {
         return 0;
     }
-    t4Vector offsets[GRID_POINTS] = {};
+    t4Vector offsets[GRID_POINTS]; // which has nothing in it until it is given something
+    std::fill(std::begin(offsets), std::end(offsets), t4Vector(0.0f, 0.0f, 0.0f, 0.0f));
     float phase = Phase * -(2.0f * EA::Math::kPi);
     for (int i = 1; i < GRID_POINTS; i++) {
         float along = i * (1.0f / 16.0f);

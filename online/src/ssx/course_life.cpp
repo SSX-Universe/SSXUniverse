@@ -554,8 +554,9 @@ std::optional<FencePatch> PatchOf(const game::tMdrModelFile& model) {
   if (model.NumMeshes != 1) return std::nullopt;
   const char* const chain = game::ps2_ptr_cast<const char*>(model.Meshes[0]->Chain);
   const char* const end = game::ps2_ptr_cast<const char*>(model.Meshes[0]->ChainEnd);
-  constexpr std::ptrdiff_t kLength = 400;
-  if (end - chain != kLength) return std::nullopt;
+  constexpr int kSize = 400;               // tFenceMesh::init tells one by this, which has the tag after its data as well
+  constexpr std::ptrdiff_t kData = 0x128;  // to the end of its corners
+  if (model.Meshes[0]->ChainSize != kSize || end - chain < kData) return std::nullopt;
   const auto number = [&](size_t at, size_t i) {
     i16 v;
     std::memcpy(&v, chain + at + i * 2, sizeof(v));
@@ -564,10 +565,10 @@ std::optional<FencePatch> PatchOf(const game::tMdrModelFile& model) {
   constexpr size_t kUv = 0xA0, kNormals = 0xE0, kPlaces = 0x110;
   FencePatch out;
   const auto three = [&](size_t at, size_t i) { return Vec3{static_cast<float>(number(at, i * 3)), static_cast<float>(number(at, i * 3 + 1)), static_cast<float>(number(at, i * 3 + 2))}; };
-  constexpr std::array<size_t, 4> kCorner{1, 3, 0, 2}, kCornerUv{0, 2, 1, 3};
+  constexpr std::array<size_t, 4> kCorner{1, 3, 0, 2};
   for (size_t i = 0; i < 4; ++i) {
     out.corners[i] = three(kPlaces, kCorner[i]);
-    out.uv[i] = Vec2(static_cast<float>(number(kUv, kCornerUv[i] * 2)), static_cast<float>(number(kUv, kCornerUv[i] * 2 + 1))) * (1.0f / 4096.0f);
+    out.uv[i] = Vec2(static_cast<float>(number(kUv, kCorner[i] * 2)), static_cast<float>(number(kUv, kCorner[i] * 2 + 1))) * (1.0f / 4096.0f);
   }
   const Vec3 sum = three(kNormals, 0) + three(kNormals, 3);
   if (!(Length(sum) > 0.0f)) return std::nullopt;
