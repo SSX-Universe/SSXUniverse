@@ -36,6 +36,8 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 | --- | --- | --- |
 | Tournament and Speedrun | open | Not for a while: the owner had them taken off SSX Online's menu (26 December). Their names are still in the code; add them to `kOnlineMenu` (`launcher/online_screen.h`) once there is something behind them. |
 | More game modes | open | Asked for by the owner (23 December): support for several modes besides Race and Slopestyle, such as hide and seek, a running mode and hot potato. Their rules are to be agreed. |
+| Freeride | open | Asked for by the owner (27 December): a mode without a race, and without an entry on the leaderboard. On courses of SSX (2000) and SSX Tricky, finishing puts the rider back at the top of the course. SSX 3's acts like its Conquer the Mountain: riders can travel all around the mountain, from course to course. |
+| Mirror Race and Mirror Slopestyle | open | Asked for by the owner (27 December): Race and Slopestyle on courses that are mirrored left to right. |
 | Map voting | open | Asked for by the owner: players in a party vote for the next course. |
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. The steps are each game's own list. |
 | Two players on one screen | open | The lobby lets a second one join; riding is for one so far. Two players of one machine in a party come with it. |
