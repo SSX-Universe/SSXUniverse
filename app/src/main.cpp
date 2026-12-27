@@ -175,7 +175,7 @@ void PrintUsage() {
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac), and by their game's rules\n"
-      "  --online-game=ID        play it as this game (ssx3 or tricky), not the rider's\n"
+      "  --online-game=ID        play it as this game (ssx3, tricky or ssx), not the rider's\n"
       "  --online-outfit=TEXT    in this outfit, as the settings file has it, instead of the one chosen\n"
       "  --online-opponents=N    with this many computer riders\n"
       "  --online-options=LIST   with these of its game's event options (abilities=11;difficulty=2)\n"
