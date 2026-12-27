@@ -64,6 +64,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Things behind fences, nets and glass showed on top of them | See-through models are drawn in two halves, and the solid one came last. It comes first now, and spray, sparks and falling snow are sorted in by distance. |
 | Memory card | Saving crashed the game | Closing the save, load or replay screen did: its memory was given back to the wrong allocator. |
 | Rendering | Halos stopped at the 4:3 edge | What lay beside a 4:3 picture was left out; that goes for the lights' halos, and for sprites and moving things near the sides. |
 | Films | Glitches in the picture | 16 bytes of each piece of film were left out. Pictures now match another decoder's. |

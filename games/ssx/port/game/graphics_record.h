@@ -145,6 +145,10 @@ void textures_replaced();
 // How far away the model is that the next strips are of, in the course's units; less than 0: they aren't a model's.
 void set_model_distance(float distance);
 
+// The sort key an effect this far away is drawn with, 0 the nearest; they come in steps. Many small ones are best handed
+// in sorted by it, as each change is a draw of its own.
+int effect_step(float distance);
+
 // Where draws into the frame may go from now on (a view's window), in the game's screen pixels.
 void set_scissor(int x, int y, int width, int height);
 
