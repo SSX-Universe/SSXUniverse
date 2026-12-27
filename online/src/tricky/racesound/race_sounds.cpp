@@ -3,7 +3,7 @@
 #include "race_sounds.h"
 
 #include "../hud/hudsounds.h"
-#include "soundlib.h"
+#include "../../ea/sound/soundlib.h"
 #include "ssx/online/content.h"
 #include "ssxSpeech.h"
 
@@ -26,6 +26,7 @@ using namespace sound;
 
 constexpr double kCountdown = 2.5;  // cCountdownHandler: 300 by 2 a tick, with a beep every 60
 constexpr double kBeepEvery = 0.5;
+constexpr SoundLibrary::Game kLibrary = {"SSX Tricky", {"DATA/AUDIO/AUDIO.BIG", "DATA/AUDIO/MUSIC.BIG", "DATA/AUDIO/SPEECH.BIG"}};
 
 // The copied code has room for one race: whoever comes last has it.
 class SystemUser {
@@ -59,7 +60,7 @@ void Hear(const CameraView& ear, cSoundBoarder* whose, tSoundView& view) {
 
 class RaceSounds final : public RideSounds, SystemUser {
 public:
-  RaceSounds(const std::string& filesDir, std::string track, int venue) : library_(filesDir), track_(std::move(track)), venue_(venue) {}
+  RaceSounds(const std::string& filesDir, std::string track, int venue) : library_(filesDir, kLibrary), track_(std::move(track)), venue_(venue) {}
   ~RaceSounds() override {
     if (Has()) GiveUp();
   }
@@ -333,7 +334,7 @@ int SpeakerNamed(std::string_view id) {
 // The riders' speech alone, for another game's race.
 class Voices final : public RiderVoices, SystemUser {
 public:
-  Voices(const std::string& filesDir, std::span<const std::string> riders) : library_(filesDir) {
+  Voices(const std::string& filesDir, std::span<const std::string> riders) : library_(filesDir, kLibrary) {
     for (const std::string& id : riders.first(std::min<size_t>(riders.size(), kMaxSoundRiders))) {
       // Whom one of them talks to can be the other game's rider of that name, whom they call by it.
       speakers_.push_back(SpeakerNamed(id));

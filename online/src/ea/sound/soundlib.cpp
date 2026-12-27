@@ -1,6 +1,6 @@
 #include "soundlib.h"
 
-#include "soundworld.h"
+#include "sndlib.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_archive.h"
@@ -22,7 +22,7 @@
 #include <thread>
 #include <vector>
 
-namespace ssx::online::tricky::sound {
+namespace ssx::online::ea::snd {
 namespace {
 
 using audio::Stage;
@@ -34,7 +34,6 @@ constexpr int kEntryShift = 24;                  // a file of an archive starts 
 constexpr u32 kMostOfBank = 4u << 20;            // the largest of the game's has 0.6 MB
 constexpr u32 kMostOfPiece = 2u << 20;           // of a song or of what is said: a second or a few
 constexpr int kMargin = 256;                     // zeroes after a file: the speech library looks a little ahead
-const char* const kArchives[] = {"AUDIO", "MUSIC", "SPEECH"};
 
 std::string Lower(std::string_view s) {
   std::string out(s);
@@ -182,6 +181,7 @@ private:
 // The sound files, for one thread.
 struct Files {
   const std::string filesDir;
+  const char* const game;  // its name
   EaArchive archives[3];
   std::map<std::string, EaArchive> others;  // of a course's own, by their paths
   std::set<std::string> unreadable;         // said once
@@ -203,7 +203,7 @@ struct Files {
     EaArchive* in = nullptr;
     const EaArchive::File* f = FindFile(name, in);
     const bool ok = f ? f->size <= most && in->Read(*f, out) : name.empty() || name[0] == '|' ? false : platform::ReadFile(platform::JoinPath(filesDir, OnDisk(name)), out);
-    if ((!ok || out.size() > most) && unreadable.insert(name).second) log::Warn("SSX Tricky: the sound file {} can't be read", name);
+    if ((!ok || out.size() > most) && unreadable.insert(name).second) log::Warn("{}: the sound file {} can't be read", game, name);
     return ok && out.size() <= most;
   }
   // From a place in a file on, no more than a piece has.
@@ -234,7 +234,7 @@ struct Block {
 }  // namespace
 
 struct SoundLibrary::Inside {
-  explicit Inside(std::string dir) : filesDir(std::move(dir)), files{filesDir}, meanwhile{filesDir} {}
+  Inside(std::string dir, const Game& g) : filesDir(std::move(dir)), game(g), files{filesDir, g.name}, meanwhile{filesDir, g.name} {}
   ~Inside() {
     {
       std::lock_guard<std::mutex> guard(workLock);
@@ -246,6 +246,7 @@ struct SoundLibrary::Inside {
   }
 
   const std::string filesDir;
+  const Game game;
   Stage* stage = nullptr;
   double clock = 0.0, ticked = 0.0;
   float master = 1.0f;
@@ -420,20 +421,20 @@ struct SoundLibrary::Inside {
 
 SoundLibrary* SoundLibrary::Now = nullptr;
 
-SoundLibrary::SoundLibrary(std::string filesDir) : in_(std::make_unique<Inside>(std::move(filesDir))) {}
+SoundLibrary::SoundLibrary(std::string filesDir, const Game& game) : in_(std::make_unique<Inside>(std::move(filesDir), game)) {}
 SoundLibrary::~SoundLibrary() {
   if (Now == this) Now = nullptr;
 }
 bool SoundLibrary::Open(std::string* error) {
-  for (size_t i = 0; i < std::size(kArchives); ++i) {
+  for (size_t i = 0; i < std::size(in_->game.archives); ++i) {
     std::string why;
-    const std::string path = platform::JoinPath(in_->filesDir, std::string("DATA/AUDIO/") + kArchives[i] + ".BIG");
+    const std::string path = platform::JoinPath(in_->filesDir, in_->game.archives[i]);
     if (!in_->files.archives[i].Open(path, &why) || !in_->meanwhile.archives[i].Open(path, &why)) {
       if (i == 0) {
         if (error) *error = why;
         return false;
       }
-      log::Warn("SSX Tricky: {}", why);
+      log::Warn("{}: {}", in_->game.name, why);
     }
   }
   // The game reads its lists, a song's map and what the courses' own archives have as the race begins, which a slow disk
@@ -636,7 +637,7 @@ int SNDBANK_patchinfo(int bank, int patch, void* format, void*, unsigned int* sa
 int SNDBANK_play(int bank, int patch, SNDPLAYOPTS* opts) {
   const BankSound* sound = PatchOf(bank, patch);
   if (!sound) {
-    if (bank >= 0 && L().missing.insert({std::to_string(bank), patch}).second) log::Debug("SSX Tricky: sound {} of bank {} isn't there", patch, bank);
+    if (bank >= 0 && L().missing.insert({std::to_string(bank), patch}).second) log::Debug("{}: sound {} of bank {} isn't there", L().game.name, patch, bank);
     return -1;
   }
   const int key = std::clamp<int>(opts->keynum, 0, 127), velocity = std::clamp<int>(opts->velocity, 0, 127);
@@ -774,7 +775,7 @@ int SNDSTRM_queuefile(int stream, int holdtime, const char* name, int offset) {
     size_t at = 0;
     std::string why = "it isn't there";
     const bool read = in.meanwhile.ReadPart(path, offset, bytes) && games::common::ReadEaStream(bytes, at, sound, &why) && sound.rate > 0 && !sound.channels.empty();
-    if (!read) log::Debug("SSX Tricky: nothing to play in {} at {}: {}", path, offset, why);
+    if (!read) log::Debug("{}: nothing to play in {} at {}: {}", in.game.name, path, offset, why);
     {
       std::lock_guard<std::mutex> held(mixer->lock);
       piece->rate = sound.rate, piece->volume = sound.volume;
@@ -784,6 +785,10 @@ int SNDSTRM_queuefile(int stream, int holdtime, const char* name, int offset) {
     mixer->decoded.notify_all();
   });
   return r.id;
+}
+int SNDSTRM_replacefile(int stream, int holdtime, const char* name, int offset) {
+  SNDSTRM_purge(stream);
+  return SNDSTRM_queuefile(stream, holdtime, name, offset);
 }
 int SNDSTRM_modifyhold(int request, int holdtime) {
   std::lock_guard<std::mutex> guard(L().mixer->lock);
@@ -846,4 +851,4 @@ int SNDSTRM_pitchmult(int stream, int pitch) {
   return 0;
 }
 
-}  // namespace ssx::online::tricky::sound
+}  // namespace ssx::online::ea::snd

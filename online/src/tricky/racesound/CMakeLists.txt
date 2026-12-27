@@ -1,5 +1,5 @@
 # The sound system, copied from SSX Tricky like ../game (README.md there): it keeps the game's own style, so it is built
-# without this project's stricter warnings. soundlib.cpp and bankmanager.cpp, under it, are ours.
+# without this project's stricter warnings. bankmanager.cpp, under it, is ours.
 add_library(ssx_online_tricky_sound STATIC
   bankmanager.cpp
   bankmonitor.cpp
@@ -16,7 +16,6 @@ add_library(ssx_online_tricky_sound STATIC
   race_sounds.cpp
   smidi.cpp
   sndplayopts.cpp
-  soundlib.cpp
   soundsys.cpp
   spchbank.cpp
   spchdata.cpp
@@ -32,7 +31,7 @@ add_library(ssx_online_tricky_sound STATIC
   ssxSpeech.cpp
   streamsys.cpp
 )
-target_link_libraries(ssx_online_tricky_sound PUBLIC ssx_online ssx_online_tricky_ride ssx_online_tricky_game ssx_game_common ssx_audio PRIVATE ssx_core ssx_platform)
+target_link_libraries(ssx_online_tricky_sound PUBLIC ssx_online ssx_online_ea ssx_online_tricky_ride ssx_online_tricky_game ssx_game_common ssx_audio PRIVATE ssx_core ssx_platform)
 target_include_directories(ssx_online_tricky_sound PRIVATE . ../ride ../game ..)
 target_compile_features(ssx_online_tricky_sound PUBLIC cxx_std_20)
 if(MSVC)
