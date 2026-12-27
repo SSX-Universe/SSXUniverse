@@ -193,6 +193,12 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
     for (u32 i = r.first; i + 3 < r.first + r.count; i += 2) {
       const RiderSpray::Edge* e = &spray.edges[i];
       if (e[0].colour[3] + e[1].colour[3] + e[2].colour[3] + e[3].colour[3] <= 0.0f) continue;
+      // A ribbon hangs where its rider was, and the camera comes after them: what it goes through would fill the picture.
+      constexpr float kGone = 0.5f, kWhole = 1.5f;  // m ahead of the eye
+      float ahead = kWhole;
+      for (int corner = 0; corner < 4 && !r.onGround; ++corner) ahead = std::min(ahead, Dot(e[corner].place - e[corner].moved * back - eye_, forward_));
+      if (ahead <= kGone) continue;
+      const float seen = (ahead - kGone) / (kWhole - kGone);
       if (batches_.empty() || batches_.back().texture != at || batches_.back().blend != r.blend || batches_.back().repeats != r.repeats || batches_.back().onGround != r.onGround) {
         batches_.push_back({at, r.blend, static_cast<u32>(vertices_.size() / 4 * 6), 0, r.repeats, r.onGround});
       }
@@ -203,6 +209,7 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
         v.position = e[corner].place - e[corner].moved * back - forward_ * r.nearer;
         v.uv = {e[corner].uv.x - whole, e[corner].uv.y};
         std::copy(e[corner].colour.begin(), e[corner].colour.end(), v.colour);
+        v.colour[3] *= seen;
         v.edge[1] = r.blend == SpriteBlend::Brighten ? 2.0f : 0.0f;
         vertices_.push_back(v);
       }
