@@ -864,6 +864,7 @@ void OnlineView::Rehearse() {
   // A little off is still their run. More comes of riding that has changed since, and would soon have them lost.
   constexpr float kStillTheirs = 0.5f;  // m
   const bool same = rival_->apart <= kStillTheirs;
+  if (same && race_ && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->run.time = race_->Time();  // whatever a file from somebody says
   rival_->old = !same;
   if (!same) {
     rival_->track = online::GhostTrack::Along(rival_->run, rival_->pose.value_or(Me()));
@@ -1152,7 +1153,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   }
   if (const std::optional<online::RiderState> ghost = RivalNow(); ghost && !watched_ && race_) {
     const std::string result = rules_.kind == online::EventKind::Slopestyle ? std::to_string(rival_->run.points) : TimeText(rival_->run.time);
-    tag((rival_->old ? "Old ghost  " : "Ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
+    tag((rival_->old ? "Old ghost  " : rival_->run.player.empty() ? "Ghost  " : rival_->run.player + "'s ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
   }
 }
 

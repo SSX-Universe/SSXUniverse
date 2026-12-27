@@ -6,6 +6,7 @@
 #include "ssx/ui/theme.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ssx::launcher {
@@ -21,6 +22,8 @@ struct LeaderboardRun {
   u32 points = 0;
   i64 when = 0;             // Unix time; 0 if it isn't known
   std::string ghost = {};   // the file to race against it by; empty for none
+  bool shared = false;      // somebody else's, from a file
+  std::string player = {};  // what they call themselves; may be empty
 };
 
 std::string RunTimeText(double seconds);  // 83.456 as "1:23.45"
@@ -29,7 +32,8 @@ std::string PointsText(u32 points);       // 1234567 as "1,234,567"
 // The leaderboards of SSX Online, opened from its menu and from an event's lobby:
 //   top      drop-downs: whose maps, the kind of event, and the game the runs were played as
 //   left     that game's maps, each with the best run in the kind of event it is for
-//   right    the map that has the focus: its picture and its runs
+//   right    the map that has the focus: its picture and its runs, this player's or those in files from others. One with a
+//            ghost can be raced against, handed on as a file or, if it is somebody else's, removed
 //   bottom   Back
 // They hold this machine's runs until SSX Online has its services.
 class LeaderboardScreen {
@@ -43,12 +47,24 @@ public:
   void Open();  // on the latest run, or else the first map
   void OpenAt(const std::string& courseId, EventType type, const std::string& playedAs);
 
+  // What was asked for with a run.
+  enum class Ask { None, Race, Export, Remove };
+  struct Asked {
+    Ask what = Ask::None;
+    LeaderboardRun run;
+  };
+  Asked TakeAsked() { return std::exchange(asked_, {}); }
+  void SetCanRace(bool can) { canRace_ = can; }  // not in a party
+  void ShowShared(bool shared) { shared_ = shared; }
+
   // False once the player leaves.
   bool Update(ui::Context& ui, render::Canvas& canvas);
 
   static ui::WidgetId MapsChoiceId();  // each opens a drop-down
   static ui::WidgetId EventChoiceId();
   static ui::WidgetId PlayedChoiceId();
+  static ui::WidgetId WhoseChoiceId();
+  static ui::WidgetId RunId(int place);
   static ui::WidgetId EntryId(int entry);  // of the one that is open
   static ui::WidgetId MapId(int index);
   static ui::WidgetId BackId();
@@ -62,7 +78,7 @@ public:
   std::vector<const LeaderboardRun*> Runs(const std::string& courseId, EventType type) const;
 
 private:
-  enum class Choice { None, Maps, Event, Played };
+  enum class Choice { None, Maps, Event, Played, Whose, Run };
   const std::vector<LobbyMap>& Maps() const;
   std::vector<int> PlayedGames() const;  // those that events can be played as
   void ShowTab(int tab);
@@ -80,6 +96,11 @@ private:
   int played_ = 0;  // index into content_.games
   EventType type_ = EventType::Race;
   int scroll_ = 0;
+  bool shared_ = false;  // others' runs instead of this player's
+  bool canRace_ = true;
+  Asked asked_;
+  int run_ = 0;       // the one whose menu is open
+  bool sure_ = false;  // its Remove was pressed once
   Choice open_ = Choice::None;  // the drop-down
   Rect openAt_{};               // its button, in virtual units
   bool focusMap_ = false;       // on the next frame

@@ -43,7 +43,12 @@ frame, and logs whether it was the same run.
    Against the best, a run that beats it is the ghost of the next race there, without being ridden again. The race display says
    how far off the ghost is (`OnlineView::ToRival`): the time since it was where the player is, or in a slopestyle the
    points it had there; at the finish the whole. `--online-ghost=best` does it in a test run.
-4. Ghosts on the leaderboard, and files to hand to others.
+4. **Done:** a run on the leaderboards opens a small menu: race its ghost (Single Event's lobby, set to that event), or save it as a
+   file for others, which goes into `Ghosts/Exported` of the user data with the player's name in it (the ones in the saves have
+   none). Ghosts of others are the `.ghost` files in `Ghosts` (`app::SharedGhosts`); one dropped on the window is copied there.
+   The board shows them under Runs: Others', and the lobby's Ghost row after the player's own. Such a file is only believed as
+   far as it can be ridden: the time shown in the race is the one that its replay comes to, and one with modifiers isn't raced.
+   The board shows what the file says. `--install=<file>.ghost` drops one in a test run.
 5. Later: online leaderboards that check a run by riding it again.
 
 ## Limits so far
@@ -53,5 +58,7 @@ frame, and logs whether it was the same run.
 - Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
 - Runs from before ghosts were kept are on the leaderboard without one.
 - An old ghost's points on the way aren't known, so against one of those a slopestyle shows no gap.
+- The board shows the ten best of others for each event; more files than that are there but not listed.
+- The system's file dialog isn't used for ghosts (it is for disc images only), so on a phone they have to be put in the folder.
 - The seed is always 1. It is kept, so it could differ from race to race.
 - A phone may work out the riding slightly differently from a PC. Not tried; the check would show it.

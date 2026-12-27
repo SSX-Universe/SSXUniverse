@@ -12,6 +12,7 @@
 #include "party_link.h"
 #include "ssx/net/transport.h"
 #include "screenshot.h"
+#include "shared_ghosts.h"
 #include "touch_controls.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
@@ -793,7 +794,7 @@ int Run(Options opt) {
     std::optional<online::Ghost> ghost;
     std::vector<u8> file;
     std::string error = "it isn't there";
-    if (online::Ghost read; platform::ReadFile(path, file) && online::ReadGhost(file, read, &error)) ghost = std::move(read);
+    if (online::Ghost read; platform::ReadFile(path, file) && online::ReadGhost(file, read, &error)) ghost = std::move(read), ghost->player = launcher::SanitizeUsername(ghost->player);
     else log::Error("{} can't be ridden: {}", path, error);
     return ghost;
   };
@@ -812,7 +813,13 @@ int Run(Options opt) {
   const std::string onlineSaves = platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online");
   const std::string ghostFolder = platform::JoinPath(onlineSaves, "ghosts");
   records.Load(platform::JoinPath(onlineSaves, "records.txt"));
+  app::SharedGhosts sharedGhosts(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Ghosts"));
   u32 recordsShown = ~u32{0};
+  const auto sharedRun = [&](const app::SharedGhosts::Entry& e) {
+    const auto name = characterNames.find(e.run.characterId);
+    return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, name != characterNames.end() ? name->second : e.run.characterId,
+                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player};
+  };
   const auto showRecords = [&] {
     if (records.Changes() == recordsShown) return;
     recordsShown = records.Changes();
@@ -822,6 +829,7 @@ int Run(Options opt) {
       runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
     }
+    for (const app::SharedGhosts::Entry& e : sharedGhosts.All()) runs.push_back(sharedRun(e));
     app.SetLeaderboards(std::move(runs));
   };
   // What each game module offers for events (until the host API carries this).
@@ -922,7 +930,7 @@ int Run(Options opt) {
     app.SetOnlineLooks(onlineLooks);
     app.SetOnlineControls(onlineControls);
   }
-  if (!opt.installPath.empty()) app.OnFileDropped(opt.installPath);
+  if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
   if (opt.select >= 0) {
     app.Main().Select(opt.select);
@@ -1234,6 +1242,10 @@ int Run(Options opt) {
     std::vector<std::unique_ptr<online::Content>> contents;
     contents.push_back(game->content(files[0]));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
+    if (against && online::Modified(style->Options(), against->rules.choices)) {
+      log::Warn("SSX Online: the ghost rode with modifiers, which isn't the same game");
+      against.reset();
+    }
     if (!opt.onlineCheck.empty()) {
       online::Course course;
       std::string error;
@@ -1293,6 +1305,18 @@ int Run(Options opt) {
     }
     if (!startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, rules, nullptr, best, raceBest)) return 1;
   }
+
+  // A file from somebody, dropped on the window.
+  const auto addGhost = [&](const std::string& path) {
+    if (app.DialogOpen()) return;
+    std::string error;
+    const std::optional<app::SharedGhosts::Entry> added = sharedGhosts.Add(path, &error);
+    recordsShown = ~u32{0};
+    showRecords();
+    const launcher::LeaderboardRun run = added ? sharedRun(*added) : launcher::LeaderboardRun{};
+    app.OnGhostAdded(added ? &run : nullptr, error);
+  };
+  bool ghostsWanted = false;  // a screen that lists them is open
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
   app::InputMapper input;
@@ -1916,6 +1940,11 @@ int Run(Options opt) {
     window->PollEvents(events);
     noteControllers(events);
     for (const platform::Event& e : events) touch.OnEvent(e);  // it hears of controllers and of the first touch here
+    if (frame == 30 && app::SharedGhosts::IsGhost(opt.installPath)) addGhost(opt.installPath);  // as if dropped, once all is there
+    if (const bool wanted = app.InLeaderboards() || app.LobbyOpen(); std::exchange(ghostsWanted, wanted) != wanted && wanted && sharedGhosts.Refresh()) {
+      recordsShown = ~u32{0};
+      showRecords();
+    }
     for (const platform::Event& e : events) {
       if (e.type == platform::EventType::Quit) running = false;
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
@@ -1924,6 +1953,7 @@ int Run(Options opt) {
       else if ((e.type == platform::EventType::KeyDown && e.key == platform::Key::F1 && !e.repeat) ||
                (e.type == platform::EventType::GamepadButtonDown && e.gamepadButton == platform::GamepadButton::Guide)) app.ToggleSettings(uiContext);
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::U && !e.repeat && app.ToggleUnstartedGames()) {}
+      else if (e.type == platform::EventType::FileDropped && app::SharedGhosts::IsGhost(e.path)) addGhost(e.path);
       else if (e.type == platform::EventType::FileDropped) app.OnFileDropped(e.path);
       else if (e.type == platform::EventType::FileChosen) app.OnFileChosen(e.path);
       else if (!opt.keys.empty() && (e.type == platform::EventType::MouseMove || e.type == platform::EventType::MouseButtonDown ||
@@ -2072,6 +2102,10 @@ int Run(Options opt) {
         log::Info("SSX Online: {}", result.courseId);
         if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices), nullptr, result.ghost, result.raceBest)) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
+        break;
+      case launcher::AppAction::ExportGhost: app.OnGhostExported(sharedGhosts.Export(result.ghost, result.name, app.GetSettings().online.username)); break;
+      case launcher::AppAction::RemoveGhost:
+        if (sharedGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId); break;
       case launcher::AppAction::HostParty: partyLink.Host(current.online.username); break;

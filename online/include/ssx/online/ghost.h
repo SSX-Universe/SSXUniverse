@@ -26,6 +26,7 @@ struct Ghost {
   double time = 0.0;  // at the finish, in seconds
   u32 points = 0;
   i64 when = 0;       // Unix time
+  std::string player;  // what they call themselves, in one that is handed to others; empty if it isn't said
   std::vector<std::pair<u32, std::string>> layouts;  // Riders::SetControlLayout, from which step on; the first from 0
 
   std::vector<RideInput> inputs;  // of every step from the first of the countdown; what isn't the controller's isn't kept
