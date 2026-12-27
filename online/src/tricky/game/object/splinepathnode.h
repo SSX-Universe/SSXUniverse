@@ -1,4 +1,4 @@
-// Copied from SSX Tricky's decomp (object/splinepathnode.h; the path itself, a line to find mistakes with, isn't drawn): changed only to run in SSX Online (// ONLINE:).
+// Copied from SSX Tricky's decomp (object/splinepathnode.h; the path itself is one of the course's cables, drawn by the engine): changed only to run in SSX Online (// ONLINE:).
 #ifndef OBJECT_SPLINEPATHNODE_H
 #define OBJECT_SPLINEPATHNODE_H
 

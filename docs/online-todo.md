@@ -56,6 +56,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Maps with their own game's sounds | open | Asked for by the owner (27 December): a map should sound as in the game it is from, whichever game is played on it. In some places the played game's nearest equivalent is heard instead. |
 | Settings per game for the lobby's look | open | Asked for by the owner (26 December), as "per game settings on ssx online lobby look": each game gets its own settings for how the SSX Online lobby looks when it is the one that is played. Which settings is to be asked before starting. The lobby in Tricky's style is there now (SSX Tricky, below); this belongs with it. |
 | Outfit screens and swapped buttons | open | With "Swap confirm and back buttons" on, both games' outfit screens still show cross for select and circle for back. |
 | Frame rate and hitches | partly | SSX 3's drawing code here is behind the port's in places, and its loops run on one thread (`game/port/workers.h`), which matters most on phones; nothing has been measured on Android. The debug log says every 5 seconds where a race's frames spend their time (`app/src/frame_times.h`). |
@@ -92,6 +93,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Status | Notes |
 | --- | --- | --- |
+| Landing sounds | open | Asked for by the owner (27 December): sometimes a landing isn't heard. |
 | Its options and modifiers | open | Tricky's own list of event settings and cheats. SSX 3's are the port's for SSX 3 and don't carry over. |
 | Riding, tricks and points | partly | The ride from the gate leaves the game's after about 70 steps, not yet known why, and Eddie on Alaska is further off than Mac elsewhere (`--online-check-ride`, in the plan). |
 | Riders' faces | open | They don't move while riding: Tricky's own under either game, and SSX 3's in Tricky. |
@@ -102,8 +104,8 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Characters | open | Next, in the owner's order: bodies, suits and boards, and riding with them under the other two games ([plan](plans/ssx-online-2000.md)). |
-| Playing as SSX (2000) | open | After the characters: riding, tricks, points, camera, computer riders, race display, sounds and voices. The music, and what is heard before a race, come with it. |
+| Outfit screen | open | A plain one so far; the game's own character screen comes, as the other two games' riders have. |
+| Playing as SSX (2000) | open | Next: riding, tricks, points, camera, computer riders, race display, sounds and voices. The music, and what is heard before a race, come with it. |
 | Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
 
 ### Later games
@@ -195,3 +197,5 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Item | Notes |
 | --- | --- |
 | Its eight courses | Asked for by the owner. They can be raced and ridden in slopestyle as SSX 3 or SSX Tricky, with what moves, breaks, cheers and blows on them, rails, pickups and sounds, run by the game's own code. A script finishes every one under both games. Only the starts of Snowdream and Tokyo Megaplex were compared with the game itself, the sounds not by ear, and no party has been on them. The warm-up course isn't listed. |
+| Light, flags, fences, ropes | Asked for by the owner (27 December): floodlights light the riders, flags and fences wave and bend, the gondolas on Snowdream hang on ropes, and gondolas and aircraft are on their way from the start. Signs and screens with moving pictures were found to work on every course, in the release build too: which one stood still for the owner isn't known. |
+| Its eight riders | Bodies, suits and boards, in the lobby, on the outfit screen and in races as SSX 3 or SSX Tricky. Looked at: all eight on Mesablanca under one of the two games. No party has had them. |

@@ -50,7 +50,7 @@ bool ValidCourse(const Course& course, std::string* error) {
   }
   for (const CourseLamp& l : course.lamps) {
     if (!(l.reach > 0.0f && l.reach < 1e4f) || !(l.strength >= 0.0f && l.strength < 1e6f) || !(std::abs(l.place.x) + std::abs(l.place.y) + std::abs(l.place.z) < 1e6f) ||
-        !(Length(l.direction) < 2.0f) || !(Length(l.colour) < 1e3f)) {
+        !(Length(l.direction) < 2.0f) || !(Length(l.colour) < 1e5f)) {  // the games' brightest are over 1000
       return fail("a lamp is damaged");
     }
   }

@@ -93,8 +93,13 @@ bool CourseScripts::DoesSomethingOnce(int script) const {
   bool once = false;
   Commands(scripts_.Scripts[script], [&](const game::tScriptCommand& command) {
     const auto* one = As<OneNumber>(command);
-    const bool lasts = one && (command.Type == game::kScript_MakeNode ? one->a != game::ATYPE_DEAD && one->a != game::ATYPE_DEBOUNCE
-                                                                      : command.Type == game::kScript_MakeEffect && one->a != game::kScriptEffect_SplinePath);
+    // One that goes round for good is on its way before anybody comes near: it is seen from further off than in the game.
+    const auto* along = As<game::tSplinePathData>(command);
+    const bool goesRound = along && (along->EndMode == game::kSplinePathEnd_Restart || along->EndMode == game::kSplinePathEnd_TurnBack);
+    const auto* debounce = As<game::tMakeDebounceData>(command);  // one that nothing ends keeps such a thing there
+    const bool stays = debounce && debounce->Time < 0.0f;
+    const bool lasts = one && (command.Type == game::kScript_MakeNode ? one->a != game::ATYPE_DEAD && (one->a != game::ATYPE_DEBOUNCE || stays)
+                                                                      : command.Type == game::kScript_MakeEffect && (one->a != game::kScriptEffect_SplinePath || goesRound));
     once = once || !lasts;
     return true;
   });
@@ -212,7 +217,9 @@ void CourseScripts::Follow(const game::tScriptData& first, int on, bool isLater)
       } else if (command.Type == game::kScript_AddRail && two) {
         if (now.later) Switches(two->a);
       } else if (command.Type == game::kScript_MakeEffect && one && one->a == game::kScriptEffect_SplinePath && now.instance >= 0) {
-        things_[static_cast<size_t>(now.instance)].changes = true;
+        things_[static_cast<size_t>(now.instance)].changes = things_[static_cast<size_t>(now.instance)].along = true;
+        const auto* along = As<game::tSplinePathData>(command);
+        if (along && along->ShowPath != 0) wires_.try_emplace(along->Path, std::array<float, 3>{along->PathRed, along->PathGreen, along->PathBlue});
       } else if (command.Type == game::kScript_MakeNode && one && now.instance >= 0) {
         Thing& thing = things_[static_cast<size_t>(now.instance)];
         const auto* dead = As<game::tMakeDeadData>(command);

@@ -57,12 +57,15 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
       const game::tMakeParticleData* particles = nullptr;
       bool lasts = command.Type == game::kScript_Signal || command.Type == game::kScript_SignalUnchecked;
       if (command.Type == game::kScript_MakeNode) {
-        lasts = first != game::ATYPE_DEAD && first != game::ATYPE_DEBOUNCE;
+        // One that nothing ends keeps what goes along a way there.
+        const auto* debounce = first == game::ATYPE_DEBOUNCE ? As<game::tMakeDebounceData>(command) : nullptr;
+        lasts = first == game::ATYPE_DEBOUNCE ? debounce && debounce->Time < 0.0f : first != game::ATYPE_DEAD;
         switch (first) {
-          case game::ATYPE_ANIMTEXFLIP: case game::ATYPE_TEXFLIP: case game::ATYPE_UVSCROLLTEXFLIP: thing.flips = thing.changes = true; break;
+          case game::ATYPE_ANIMTEXFLIP: case game::ATYPE_TEXFLIP: case game::ATYPE_UVSCROLLTEXFLIP: thing.flips = thing.changes = true, thing.animates |= first == game::ATYPE_ANIMTEXFLIP; break;
           case game::ATYPE_FENCE: case game::ATYPE_FLAG: thing.bends = thing.changes = true; break;
           case game::ATYPE_CROWDBOX: thing.cheers = thing.changes = true; break;
-          case game::ATYPE_ROLLER: case game::ATYPE_DEAD: case game::ATYPE_ANIMOBJECT: case game::ATYPE_ANIMDELTA: case game::ATYPE_ANIMCOMBO: case game::ATYPE_UVSCROLL: case game::ATYPE_CRACKED:
+          case game::ATYPE_ANIMOBJECT: case game::ATYPE_ANIMDELTA: case game::ATYPE_ANIMCOMBO: thing.animates = thing.changes = true; break;
+          case game::ATYPE_ROLLER: case game::ATYPE_DEAD: case game::ATYPE_UVSCROLL: case game::ATYPE_CRACKED:
           case game::ATYPE_MESHANIM: thing.changes = true; break;
           case game::ATYPE_RAIL:
             if (const auto* rail = As<game::tMakeRailData>(command)) switched_.insert(rail->Rail.Index);
@@ -75,7 +78,11 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
           particles = As<game::tMakeParticleData>(command);
           lasts = particles && particles->Duration < 0.0f;
         } else if (first == game::kScriptEffect_SplinePath) {
-          thing.changes = true;
+          thing.along = thing.changes = true;
+          const auto* along = As<game::tSplinePathData>(command);
+          // One that goes round for good is on its way before anybody comes near: it is seen from further off than in the game.
+          lasts = along && (along->EndMode == game::kSplinePathEnd_Restart || along->EndMode == game::kSplinePathEnd_TurnBack);
+          if (along && along->ShowPath != 0) wires_.try_emplace(along->Path.Index, std::array<float, 3>{along->PathRed, along->PathGreen, along->PathBlue});
         } else if (first == game::kScriptEffect_CrowdBox) {
           lasts = true;
           if (const auto* people = As<game::tMakeCrowdBoxData>(command)) {
@@ -95,7 +102,7 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
   const auto add = [&](size_t thing, int script) {
     const Thing& from = does[static_cast<size_t>(script)];
     Thing& to = things_[thing];
-    to.changes |= from.changes, to.flips |= from.flips, to.bends |= from.bends, to.cheers |= from.cheers;
+    to.changes |= from.changes, to.flips |= from.flips, to.bends |= from.bends, to.cheers |= from.cheers, to.along |= from.along, to.animates |= from.animates;
   };
   for (size_t i = 0; i < things_.size(); ++i) {
     for (int kind = game::kInstanceScript_OnGainFocus; kind <= game::kInstanceScript_OnTrigger; ++kind) {
