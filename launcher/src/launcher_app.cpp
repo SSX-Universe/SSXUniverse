@@ -526,6 +526,14 @@ void LauncherApp::OnGhostExported(const std::string& path) {
   else OpenMessage("Ghost saved", {"Send this file to whoever wants to race it:", path}, dialogReturnFocus_);
 }
 
+void LauncherApp::OnRunValidated(bool holds, std::vector<std::string> lines) {
+  OpenMessage(holds ? "This run is valid" : "This run isn't valid", std::move(lines), leaderboards_.LastRunId());
+}
+
+void LauncherApp::OnRunUnavailable(const std::string& reason) {
+  OpenMessage("This run can't be ridden", {reason}, leaderboards_.LastRunId());
+}
+
 void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& error) {
   if (!run) return OpenMessage("Can't add this ghost", {"This file is of no use: " + error + "."});
   const LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);
@@ -789,7 +797,7 @@ void LauncherApp::OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& r
     focusStart_ = true;
     return;
   }
-  result.action = asked.what == Ask::Export ? AppAction::ExportGhost : AppAction::RemoveGhost;
+  result.action = asked.what == Ask::Watch ? AppAction::WatchRun : asked.what == Ask::Validate ? AppAction::ValidateRun : asked.what == Ask::Export ? AppAction::ExportGhost : AppAction::RemoveGhost;
   result.ghost = run.ghost;
   if (asked.what != Ask::Export) return;
   std::string map = run.courseId;

@@ -125,6 +125,21 @@ public:
   // Writes a finished run as a ghost to this file, or rides by a ghost as fast as it goes and logs how far off it gets (test
   // runs). The view has to be made with the ghost's own course, riders and rules.
   void RecordGhost(const std::string& path) { ghostTo_ = path; }
+  // Shows this run again instead of a race, as its player saw it. The view has to be made with the run's own course, riders and rules.
+  void Watch(online::Ghost run);
+  bool Watching() const { return watching_; }
+  // Rides the ghost that the view was made with as fast as it goes, seen and heard by nobody, to find out whether the run is what
+  // it says. Update says Loading until there is a verdict, and nothing is raced.
+  void Validate() { validating_ = true; }
+  bool Validating() const { return validating_; }
+  struct Verdict {
+    online::Ghost run;               // as the file has it
+    std::optional<double> time;      // at the finish now; nothing if it doesn't get there
+    u32 points = 0;
+    std::optional<double> partedAt;  // by the race's clock: from when on it goes another way than the run did
+    bool Holds() const;
+  };
+  std::optional<Verdict> TakeVerdict() { return std::exchange(verdict_, std::nullopt); }
   void CheckGhost(online::Ghost ghost) { check_ = std::make_unique<online::Ghost>(std::move(ghost)); }
   // The words over the picture, into the canvas.
   void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
@@ -306,6 +321,8 @@ private:
     std::vector<i32> figures;
     std::optional<online::RiderState> pose;  // while it still went the same way
     float apart = 0.0f;                      // m: the furthest from where the run was
+    std::optional<double> partedAt;          // by the race's clock, when that got to be more than a little
+    std::optional<std::pair<double, u32>> finish;  // time and points
     bool ridden = false;
     bool old = false;                        // it can't be ridden the same way any more
     double took = 0.0;                       // seconds
@@ -335,6 +352,9 @@ private:
   std::string ghostTo_;
   std::unique_ptr<online::Ghost> check_;
   float checkApart_ = 0.0f;  // m: the furthest so far
+  bool watching_ = false;    // `check_` is shown at its own pace
+  bool validating_ = false;
+  std::optional<Verdict> verdict_;
   bool StepByStep() const;
   bool flying_ = false;  // a course that nobody rides on: the camera goes anywhere
   static constexpr int kSoundRate = 48000;

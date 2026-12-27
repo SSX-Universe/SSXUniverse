@@ -209,6 +209,7 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   host.Start();
   t.Run(0.5);
   CHECK(a.GetStage() == Party::Stage::Loading && a.Racing() && b.Racing() && a.Round() == host.Round());
+  CHECK(a.Seed() == host.Seed() && b.Seed() == host.Seed());
   host.Loaded(3.0);
   a.Loaded(4.5);
   t.Run(1.0);

@@ -199,7 +199,7 @@ bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
 
   const float y = f.H - kBottom - kBackHeight;
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, f.W - 2 * kMargin - kBackWidth - 40, theme_.textDim,
-        shared_ ? "Drop a .ghost file on this window to add it, or put it in the Ghosts folder." : "Your ten best runs on each map. Select one to race its ghost or to save it as a file for others.");
+        shared_ ? "Drop a .ghost file on this window to add it, or put it in the Ghosts folder." : "Your ten best runs on each map. Select one to race it, watch it or save it as a file.");
   bool leave = ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, y, kBackWidth, kBackHeight), "Back", false);
   leave = !choosing && (leave || ui.Input().navCancel);
   if (!Maps().empty()) {
@@ -270,7 +270,10 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
       return;
     }
     std::vector<Ask> asks;
-    if (canRace_) asks.push_back(Ask::Race), names.push_back("Race this ghost");
+    if (canRace_) {
+      asks.insert(asks.end(), {Ask::Race, Ask::Watch, Ask::Validate});
+      names.insert(names.end(), {"Race this ghost", "Watch replay", "Validate run"});
+    }
     if (!shared_) asks.push_back(Ask::Export), names.push_back("Save as a file");
     else asks.push_back(Ask::Remove), names.push_back(sure_ ? "Select again to remove it" : "Remove");
     const detail::DropDownPick pick = detail::DropDownList(f, theme_, openAt_, names, -1, &EntryId);
@@ -421,7 +424,7 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
       ui.LinkNav(RunId(i), ui::NavDirection::Down, i + 1 < std::min(static_cast<int>(runs.size()), kPlaces) ? RunId(i + 1) : BackId());
       if (ia.clicked && !runs[static_cast<size_t>(i)]->ghost.empty()) {
         // Its menu goes under it, or as low as there is room for.
-        constexpr float kMenu = 440.0f, kRoom = 180.0f;
+        constexpr float kMenu = 440.0f, kRoom = 290.0f;
         open_ = Choice::Run, run_ = i, sure_ = false;
         openAt_ = Rect(nameX - 14, std::min(y, f.H - kRoom - rowH), kMenu, rowH);
         focusNext_ = EntryId(0);

@@ -12,6 +12,7 @@
 #include <cmath>
 #include <ctime>
 #include <format>
+#include <random>
 
 namespace ssx::app {
 namespace {
@@ -29,6 +30,9 @@ float Stick(float value) {
   const float size = std::abs(value);
   return size < kDeadZone ? 0.0f : std::copysign((size - kDeadZone) / (1.0f - kDeadZone), value);
 }
+
+// A little off is still the same run. More comes of riding that has changed since, and would soon have a replay lost.
+constexpr float kStillTheirs = 0.5f;  // m
 
 std::string TimeText(double seconds) {
   const i64 hundredths = static_cast<i64>(seconds * 100.0);
@@ -276,7 +280,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
 }
 
 online::Riders::Motors OnlineView::Rumble() const {
-  const bool rides = state_ == State::Showing && !paused_ && !Halted() && !watched_ && riders_ && !(race_ && Phase() == online::RidePhase::Finished);
+  const bool rides = state_ == State::Showing && !paused_ && !Halted() && !watched_ && !watching_ && riders_ && !(race_ && Phase() == online::RidePhase::Finished);
   return rides ? riders_->Rumble() : online::Riders::Motors{};
 }
 
@@ -479,6 +483,10 @@ void OnlineView::ReadyRace() {
     const auto [at, along] = StartOf(party_ ? place(other.id) : setups_.size(), count);
     setups_.push_back({other.moves, at, along, other.Computer() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
+  // Another race each time. A scripted ride is the same every time, and an earlier run has its own.
+  if (party_) rules_.seed = party_->Seed();
+  else if (!check_ && !rehearsing_ && script_.empty()) rules_.seed = std::random_device{}();
+  log::Debug("SSX Online: the race's seed is {}", rules_.seed);
   // The last race goes first, with what was drawn and heard of it: a game may have its course open for one race at a time.
   renderer_.SetPicture(nullptr);
   othersHeard_.clear();
@@ -525,13 +533,14 @@ void OnlineView::StartRace() {
   stepsDue_ = 0.0;
   steps_ = 0;
   bestNow_ = again_ = false;
+  checkApart_ = 0.0f;
   backSince_ = -1.0;
   offTo_ = {setups_[0].start, setups_[0].direction};
   counted_ = script_.empty() || party_ || check_ || rehearsing_ || Scripted("race");
   if (coming_ && coming_->ridden) rival_ = std::move(coming_);
   coming_.reset();
   run_.reset();
-  if (!party_ && !Freeride() && !from_ && counted_ && !rehearsing_) {
+  if (!party_ && !Freeride() && !from_ && counted_ && !rehearsing_ && !watching_) {
     run_ = std::make_unique<online::Ghost>();
     run_->gameId = style_->GameId(), run_->courseId = courseId_, run_->characterId = characterId_, run_->outfit = outfit_;
     for (const Other& other : others_) run_->opponents.push_back(other.characterId);
@@ -641,7 +650,7 @@ void OnlineView::Ride(float dt) {
     time_ = clockShown_ + kBeforeStart - dt;
   } else {
     stepsDue_ = !StepByStep() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
-    if (check_ || rehearsing_) stepsDue_ = 20.0;
+    if ((check_ && !watching_) || rehearsing_) stepsDue_ = 20.0;
     // By the steps and not the clock: what moves on the course is then where it was in every other run at the same step, however
     // long the course has shown and whatever pictures took.
     time_ = kBeforeStart + (steps_ + stepsDue_) * step - dt;
@@ -697,6 +706,7 @@ void OnlineView::Ride(float dt) {
     if (rehearsing_) {
       if (const auto apart = rival_->run.Apart(static_cast<size_t>(steps_), Me())) {
         rival_->apart = std::max(rival_->apart, *apart);
+        if (*apart > kStillTheirs && !rival_->partedAt) rival_->partedAt = race_ ? std::max(race_->Clock(), 0.0) : 0.0;
         if (*apart == 0.0f && rival_->apart == 0.0f) rival_->pose = Me();
       }
       rival_->track.Keep(Me());
@@ -743,6 +753,7 @@ void OnlineView::Ride(float dt) {
     const online::RiderState& now = Me();
     if (race_) {
       race_->Step(now.board.offset, now.velocity);
+      if (rehearsing_ && !rival_->finish && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->finish = {race_->Time(), now.points};
       if (Freeride()) RideOn(now);
       else if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished && !race_->Out() && !rehearsing_) {
         bestNow_ = best_ > 0.0 && race_->Time() < best_;
@@ -853,6 +864,16 @@ void OnlineView::ShowRiders() {
   renderer_.SetThings(!StepByStep() ? thingsShown_ : Things());
 }
 
+bool OnlineView::Verdict::Holds() const {
+  return time && std::abs(*time - run.time) < 0.005 && points == run.points && !partedAt;
+}
+
+void OnlineView::Watch(online::Ghost run) {
+  best_ = run.time;  // it is no new record
+  check_ = std::make_unique<online::Ghost>(std::move(run));
+  watching_ = true;
+}
+
 void OnlineView::SwapRival() {
   std::swap(others_, rival_->others);
   std::swap(rules_, rival_->run.rules);
@@ -862,14 +883,20 @@ void OnlineView::SwapRival() {
 // In short pieces, so that the window goes on being drawn.
 void OnlineView::Rehearse() {
   constexpr double kAtOnce = 0.025, kRollsOut = 2.0;  // seconds: of each picture's time; and seen beyond the finish
-  // A little off is still their run. More comes of riding that has changed since, and would soon have them lost.
-  constexpr float kStillTheirs = 0.5f;  // m
   const size_t steps = rival_->run.inputs.size() + static_cast<size_t>(kRollsOut * rival_->run.stepsPerSecond);
   const double start = platform::NowSeconds();
-  const auto done = [&] { return static_cast<size_t>(steps_) >= steps || rival_->apart > kStillTheirs; };
+  const auto done = [&] { return static_cast<size_t>(steps_) >= steps || (rival_->apart > kStillTheirs && !validating_); };
   while (!done() && platform::NowSeconds() - start < kAtOnce) Ride(0.0f);
   rival_->took += platform::NowSeconds() - start;
   if (!done()) return;
+  if (validating_) {
+    verdict_ = Verdict{rival_->run, {}, 0, rival_->partedAt};
+    if (rival_->finish) verdict_->time = rival_->finish->first, verdict_->points = rival_->finish->second;
+    log::Info("SSX Online: the run of {} with {} points {}: ridden again it {}{}", TimeText(verdict_->run.time), verdict_->run.points, verdict_->Holds() ? "is valid" : "isn't valid",
+              verdict_->time ? std::format("finishes in {} with {}", TimeText(*verdict_->time), verdict_->points) : "doesn't finish",
+              verdict_->partedAt ? std::format(", and goes another way after {:.1f} s", *verdict_->partedAt) : "");
+    return;
+  }
   const bool same = rival_->apart <= kStillTheirs;
   if (same && race_ && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->run.time = race_->Time();  // whatever a file from somebody says
   rival_->old = !same;
@@ -982,6 +1009,11 @@ OnlineView::State OnlineView::Update(float dt) {
         } else {
           rival_.reset();
         }
+        if (validating_ && !rehearsing_) {
+          state_ = State::Failed;
+          error_ = "This run can't be ridden here.";
+          return state_;
+        }
         ReadyRace();
         if (rehearsing_) readying_ = false, StartRace();
       } else {
@@ -1069,6 +1101,7 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
     if (watched_) {
       if (!hud_->ShowsResults()) lines = {std::format("Watching {}", others_[watched_ - 1].name)};
     } else if (Phase() == online::RidePhase::Finished && !hud_->ShowsResults()) lines = {WhatNow()};
+    else if (watching_ && Phase() != online::RidePhase::Finished) lines = {checkApart_ > kStillTheirs ? "Replay: the riding has changed since, so it goes another way" : check_->player.empty() ? "Replay" : "Replay of " + check_->player};
     DrawHud(canvas, size, std::move(lines));
   } else if (racing) {
     DrawRace(canvas, theme, size);
@@ -1112,6 +1145,7 @@ std::string OnlineView::WaitsFor() const {
 
 std::string OnlineView::WhatNow() const {
   const bool pad = !pads_.empty();
+  if (watching_) return (pad ? "A to watch again  \xC2\xB7  Start for the menu" : "Enter to watch again  \xC2\xB7  Esc for the menu");
   const std::string menu = pad ? "Start for the menu" : "Esc for the menu";
   if (const std::string waits = WaitsFor(); !waits.empty()) return waits + "  \xC2\xB7  " + menu;
   return (pad ? "A to race again  \xC2\xB7  " : "Enter to race again  \xC2\xB7  ") + menu;

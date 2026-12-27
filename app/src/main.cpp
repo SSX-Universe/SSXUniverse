@@ -115,6 +115,8 @@ struct Options {
   std::string onlineSound;     // write what is heard of the ride to this WAV file (testing)
   std::string onlineGhostTo;   // write the finished run there as a ghost (testing)
   std::string onlineGhost;     // ride by that ghost, and log whether it is the same run (testing)
+  u32 onlineSeed = 1;          // of a scripted ride's chance; a player's event gets another each time
+  std::string onlineWatch, onlineValidate;  // show that run again, or find out whether it is what it says (testing)
   std::string onlineRival;     // race against that ghost (testing)
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
@@ -183,6 +185,9 @@ void PrintUsage() {
       "  --online-record-ghost=FILE  write the finished run there as a ghost\n"
       "  --online-ghost=FILE     race against that ghost, on its course and as its game; best: against the best\n"
       "                          run kept of the event, and each better one after it\n"
+      "  --online-seed=N         other chance for a scripted ride, as every event of a player's has (1)\n"
+      "  --online-watch=FILE     show that run again, as Watch replay on the leaderboards does\n"
+      "  --online-validate=FILE  find out whether that run is what it says, as Validate run does\n"
       "  --online-check-ghost=FILE  ride by that ghost, and log whether it is the same run\n"
       "  --online-check-ride=FILE  hold SSX Online's riding against one recorded with --game-option=record_ride=FILE\n"
       "  --online-rider=ID       ride as this one, by their content id (e.g. ssx3/rider/mac), and by their game's rules\n"
@@ -292,6 +297,12 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.onlineGhostTo = v;
     } else if (StartsWith(arg, "--online-ghost=", v)) {
       opt.onlineRival = v;
+    } else if (StartsWith(arg, "--online-seed=", v)) {
+      opt.onlineSeed = static_cast<u32>(std::strtoul(v.c_str(), nullptr, 10));
+    } else if (StartsWith(arg, "--online-watch=", v)) {
+      opt.onlineWatch = v;
+    } else if (StartsWith(arg, "--online-validate=", v)) {
+      opt.onlineValidate = v;
     } else if (StartsWith(arg, "--online-check-ghost=", v)) {
       opt.onlineGhost = v;
     } else if (StartsWith(arg, "--online-check-ride=", v)) {
@@ -1219,8 +1230,9 @@ int Run(Options opt) {
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
-  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr, const std::string& ghostFile = {}, bool raceBest = false) -> bool {
-    std::optional<online::Ghost> against = rival;
+  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr, const std::string& ghostFile = {}, bool raceBest = false, const online::Ghost* run = nullptr, bool watch = false) -> bool {
+    // With a `run` there is no race: that is shown again (`watch`), or ridden unseen to find out whether it is what it says.
+    std::optional<online::Ghost> against = !run ? rival : watch ? std::nullopt : std::optional(*run);
     if (!ghostFile.empty()) against = readGhost(ghostFile);  // without it if that can't be read
     const std::string gameId(online::ContentGame(courseId));
     const OnlineGame* game = FindOnlineGame(gameId);
@@ -1242,7 +1254,7 @@ int Run(Options opt) {
     std::vector<std::unique_ptr<online::Content>> contents;
     contents.push_back(game->content(files[0]));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
-    if (against && online::Modified(style->Options(), against->rules.choices)) {
+    if (against && !run && online::Modified(style->Options(), against->rules.choices)) {
       log::Warn("SSX Online: the ghost rode with modifiers, which isn't the same game");
       against.reset();
     }
@@ -1262,6 +1274,7 @@ int Run(Options opt) {
     std::vector<std::string> characters{characterId};
     for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);
     if (against) characters.push_back(against->characterId), characters.insert(characters.end(), against->opponents.begin(), against->opponents.end());
+    if (run) characters.insert(characters.end(), run->opponents.begin(), run->opponents.end());
     for (const std::string& id : characters) {
       const std::string_view of = online::ContentGame(id);
       if (of.empty() || std::any_of(contents.begin(), contents.end(), [&](const auto& c) { return of == c->GameId(); })) continue;
@@ -1276,10 +1289,18 @@ int Run(Options opt) {
     std::mt19937 chance(opt.onlineRide.empty() ? std::random_device{}() : 1u);
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
+    if (!party && !run) rules.seed = opt.onlineSeed;
+    if (run) computers = watch ? run->opponents : std::vector<std::string>{};
     if (ghost) computers = ghost->opponents, rules.seed = ghost->rules.seed;
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against));
-    onlineView->SetRecords(&records);
-    onlineView->KeepGhosts(ghostFolder, raceBest);
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against));
+    if (!run) {
+      onlineView->SetRecords(&records);
+      onlineView->KeepGhosts(ghostFolder, raceBest);
+    } else if (watch) {
+      onlineView->Watch(*run);
+    } else {
+      onlineView->Validate();
+    }
     onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
@@ -1290,6 +1311,17 @@ int Run(Options opt) {
     window->SetTextInput(false);
     return true;
   };
+  // Watch replay and Validate run, on the leaderboards.
+  const auto rideRun = [&](const std::string& file, bool watch) -> bool {
+    const std::optional<online::Ghost> run = readGhost(file);
+    if (!run) app.OnRunUnavailable("Its file is damaged, or isn't there any more.");
+    else if (startOnline(run->courseId, run->characterId, run->gameId, 0, run->rules, nullptr, {}, false, &*run, watch)) return true;
+    else app.OnRunUnavailable("Its game isn't installed, or is being installed right now.");
+    return false;
+  };
+  if (!opt.onlineWatch.empty() || !opt.onlineValidate.empty()) {
+    if (!rideRun(opt.onlineWatch.empty() ? opt.onlineValidate : opt.onlineWatch, !opt.onlineWatch.empty())) return 1;
+  }
   bool partyScripted = opt.onlineHost > 0 || !opt.onlineJoin.empty();  // until its race starts
   if (partyScripted) {
     app.OpenDirectConnect();
@@ -1759,7 +1791,7 @@ int Run(Options opt) {
         if (!onlineView || !onlineView->NextRound()) {
           close();
           const online::PartyMember* me = party->Find(party->Me());
-          if (!startOnline(party->Event().courseId, me->characterId, party->Event().playId, 0, {party->Event().kind, online::ReadChoices(party->Event().choices), party->Event().mirrored}, party)) {
+          if (!startOnline(party->Event().courseId, me->characterId, party->Event().playId, 0, {party->Event().kind, online::ReadChoices(party->Event().choices), party->Event().mirrored, party->Seed()}, party)) {
             party->LeaveRace();
             app.OnEventFailed("Its game isn't installed, or is being installed right now.");
           }
@@ -1822,12 +1854,29 @@ int Run(Options opt) {
       const app::OnlineView::State state = onlineView->Update(dt);
       onlineTimes.Spent(app::FrameTimes::Race);
       showRecords();
+      if (const auto verdict = onlineView->TakeVerdict()) {
+        const online::Ghost& run = verdict->run;
+        const bool points = run.rules.kind == online::EventKind::Slopestyle;
+        const auto result = [&](double time, u32 scored) { return points ? launcher::PointsText(scored) + " points in " + launcher::RunTimeText(time) : launcher::RunTimeText(time); };
+        std::vector<std::string> lines;
+        if (verdict->Holds()) lines = {std::format("Ridden again it finishes with the same result: {}.", result(run.time, run.points))};
+        else lines = {std::format("The run says {}.", result(run.time, run.points)), verdict->time ? std::format("Ridden again it finishes with {}.", result(*verdict->time, verdict->points)) : "Ridden again it doesn't finish."};
+        if (verdict->partedAt) lines.push_back(std::format("It goes another way from {} on, as runs do from before the riding was changed.", launcher::RunTimeText(*verdict->partedAt)));
+        app.OnRunValidated(verdict->Holds(), std::move(lines));
+        shake({});
+        onlineView.reset();
+        frame = 0;
+        continue;
+      }
       shake(look.vibration ? onlineView->Rumble() : online::Riders::Motors{});
       const bool lobbyChosen = onlineView->TakeLobbyRequest(), quitChosen = onlineView->TakeQuitRequest();
       toggleMenu = onlineView->TakeMenuRequest() || toggleMenu;
       if (toggleMenu && state == app::OnlineView::State::Showing) setMenu(!menuOpen);
       if (state == app::OnlineView::State::Failed || onlineView->LeaveRequested()) {
-        if (state == app::OnlineView::State::Failed) app.OnEventFailed(onlineView->Error());
+        if (state == app::OnlineView::State::Failed) {
+          if (onlineView->Watching() || onlineView->Validating()) app.OnRunUnavailable(onlineView->Error());
+          else app.OnEventFailed(onlineView->Error());
+        }
         if (partyLink.Get()) partyLink.Get()->LeaveRace();
         shake({});
         onlineView.reset();
@@ -1859,7 +1908,7 @@ int Run(Options opt) {
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       } else {
         waitingUi.BeginFrame({}, {view.w, view.h}, view.h / 1080.0f, dt);
-        app.DrawLoading(waitingUi, canvas, onlineView->Waiting() ? "Waiting for the others" : "Loading course");
+        app.DrawLoading(waitingUi, canvas, onlineView->Validating() ? "Validating run" : onlineView->Waiting() ? "Waiting for the others" : "Loading course");
         waitingUi.EndFrame();
       }
       ui::Cue cue = ui::Cue::None;
@@ -1907,8 +1956,13 @@ int Run(Options opt) {
         app.SaveIfChanged();
         window->SetTextInput(false);
         menuOpen = false;
+        const bool watched = onlineView->Watching();  // from the leaderboards, which are still there
         onlineView.reset();
         shake({});
+        if (watched) {
+          frame = 0;
+          continue;
+        }
         if (partyLink.Get()) partyLink.Get()->LeaveRace();
         if (quitChosen) {
           partyLink.Leave();
@@ -2102,6 +2156,10 @@ int Run(Options opt) {
         log::Info("SSX Online: {}", result.courseId);
         if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices), nullptr, result.ghost, result.raceBest)) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
+        break;
+      case launcher::AppAction::WatchRun:
+      case launcher::AppAction::ValidateRun:
+        if (rideRun(result.ghost, result.action == launcher::AppAction::WatchRun)) frame = 0;
         break;
       case launcher::AppAction::ExportGhost: app.OnGhostExported(sharedGhosts.Export(result.ghost, result.name, app.GetSettings().online.username)); break;
       case launcher::AppAction::RemoveGhost:
