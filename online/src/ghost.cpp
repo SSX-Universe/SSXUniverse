@@ -187,7 +187,7 @@ bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
   if (version >= 2) g.player = r.Text();
   if (g.player.size() > kLongestText) return Fail(error, "it makes no sense");
   const size_t layouts = r.U16();
-  if (g.stepsPerSecond == 0 || !std::isfinite(g.time) || g.time < 0.0 || layouts > kMostLayouts) return Fail(error, "it makes no sense");
+  if (g.stepsPerSecond == 0 || !std::isfinite(g.time) || g.time < 0.0 || g.time > static_cast<double>(kLongestGhost) || layouts > kMostLayouts) return Fail(error, "it makes no sense");
   for (size_t i = 0; i < layouts && r.Ok(); ++i) {
     const u32 from = r.U32();
     g.layouts.emplace_back(from, r.Text());

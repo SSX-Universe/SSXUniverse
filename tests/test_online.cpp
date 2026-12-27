@@ -1135,6 +1135,9 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   }
   CHECK(!track.At(kSteps + 1.0) && !along.At(kSteps + 1.0) && track.At(-2.0));
 
+  online::Ghost endless = run;
+  endless.time = 1e300;
+  CHECK(!online::ReadGhost(online::WriteGhost(endless), read, &why));
   // Damaged: refused, by its sum or, with that made to fit, never read past its end.
   for (size_t size = 0; size < file.size(); size += 1 + size / 40) CHECK(!online::ReadGhost(std::span(file).first(size), read, &why));
   for (size_t at = 0; at + 20 < file.size(); at += 1 + at / 60) {
