@@ -121,8 +121,10 @@ bool SliderRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
                int& value, int minValue, int maxValue, int step, std::string_view suffix) {
   const RowState st = RowBegin(ctx, c, theme, id, row, label, InteractFlags::CaptureHorizontal, true);
   const float s = ctx.Scale();
-  const float trackW = 340 * s;
   const float trackRight = row.Right() - kPad * s - 100 * s;
+  // In a narrow row the track is what gives way to the label, and to the knob beside it.
+  const float labelEnd = row.x + 2 * kPad * s + std::min(c.MeasureText(theme.fontSemiBold, kLabelPx * s, label), row.w * kLabelRoom);
+  const float trackW = std::clamp(trackRight - labelEnd, 60 * s, 340 * s);
   const float trackLeft = trackRight - trackW;
   const Rect hit(trackLeft - 16 * s, row.y, trackW + 32 * s, row.h);
 
