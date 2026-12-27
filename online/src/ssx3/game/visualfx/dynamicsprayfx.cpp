@@ -796,7 +796,7 @@ void cDynamicSprayFX::update()
     if (LOD != mRiderLOD) {
         updateLOD();
     }
-    const tARGB& colour = cRenderStateMan::m_state[getAIIndex()].m_colour;
+    const tARGB colour = thrownColour(cRenderStateMan::m_state[getAIIndex()].m_colour, SurfaceType); // ONLINE
     SprayColour = t4Vector(colour.R, colour.G, colour.B, colour.A);
     SprayColour *= 2.0f;
     SprayColour.w = 1.0f;

@@ -261,7 +261,7 @@ void cBoardWakeFX::createSeg(const tSurfData* surface, const t4Vector& pos)
     }
     mCurrentWakeLine = (mCurrentWakeLine + mWakeMaxNumLines - 1) % mWakeMaxNumLines;
 
-    tARGB colour = cRenderStateMan::m_state[getAIIndex()].m_colour;
+    tARGB colour = thrownColour(cRenderStateMan::m_state[getAIIndex()].m_colour, SurfaceType); // ONLINE
     colour.A *= 2.0f;
     colour.R *= 2.0f;
     colour.G *= 2.0f;

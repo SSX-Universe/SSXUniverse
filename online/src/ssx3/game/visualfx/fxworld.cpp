@@ -2,6 +2,7 @@
 
 #include "ai/riderhandler.h"
 #include "eamath.h"
+#include "intersect/bxnash.h"
 #include "render/particle.h"
 #include "visualfx/boardtrailfx.h"
 #include "visualfx/boardwakefx.h"
@@ -36,6 +37,17 @@ float FXRand(float range)
     return static_cast<float>(seed >> 8) / 16777216.0f * range;
 }
 float FXRand(float lo, float hi) { return lo + FXRand(1.0f) * (hi - lo); }
+
+tARGB thrownColour(const tARGB& ground, int surface)
+{
+    const int kIce = 4, kBlackIce = 14;
+    if ((surface != kIce && surface != kBlackIce) || SSXApp->getGame()->getNash()->isWorld()) {
+        return ground;
+    }
+    const float kWhite = 0.5f; // as the colours here have it
+    const auto paler = [&](float c) { return ps2_max(c, (c + kWhite) * 0.5f); };
+    return tARGB(ground.A, paler(ground.R), paler(ground.G), paler(ground.B));
+}
 
 // The game has a table of noise; smooth steps from one random value to the next do as well for how much snow flies.
 float perlinNoise(float x, int octaves)
