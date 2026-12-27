@@ -9,6 +9,7 @@
 #include "ssx/online/figure.h"
 
 #include <array>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -41,6 +42,7 @@ public:
   BoardKind kind = kBoardFreestyle;
   bool goofy = false;
   float size = 1.0f;
+  std::shared_ptr<const online::Figure> finer;  // as the game's menus have them, without the hat they race in
   std::vector<Part> parts;  // in the order in which the game keeps their matrices
   size_t bones = 0, head = 0, board = 0;
 };
@@ -50,8 +52,8 @@ online::Placement BonePlace(online::Vec3 at, online::Vec3 angles);
 
 // One part of a rider at each distance, from near to farther away: a model in one of the game's files (.mpf), unpacked.
 struct PartModels {
-  std::array<std::span<const u8>, 3> files;
-  std::array<std::string, 3> names;  // as the game has them; empty if there is none
+  std::array<std::span<const u8>, 4> files;
+  std::array<std::string, 4> names;  // as the game has them; empty if there is none
   bool placed = false;               // RiderParts::Part::placed
 };
 

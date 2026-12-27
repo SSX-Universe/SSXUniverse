@@ -51,9 +51,12 @@ shared once it is seen to be; structures read from files as they lie never are.
 3. **Characters.** Done. A rider is joined from body, head and board (`rider_model.cpp`), named, sized and dressed by what the game's
    program says (`riders.cpp`), and stands in the menus by the game's own animation code (`standing.cpp`, over `game/animation`), whose
    files are checked first. Both other games ride with them. Left: the outfit screen in this game's own look.
-4. **Gameplay.** Riding, controls, tricks, points, animation, camera, computer riders, then the race display, results, sounds, voices
-   and music, then what a party sends (raising `kCompatibility`), and last the other games' riders and courses under SSX's riding.
-   *Done when* a ride recorded in the port is the same here within a stated distance, and all mixes finish.
+4. **Gameplay.** Done but for one check. The game's own riding, controls, tricks, points, animation, camera and computer riders
+   (`online/src/ssx/ride`), race display and results (`hud`), sounds, announcer, voices and music (`racesound`), and what a party
+   sends (`kCompatibility` 23). A scripted rider finished every course of this game's alone, but for Aloha Ice Jam, where it only
+   does so among computer riders, as the script never jumps. Races on courses of SSX 3's and SSX Tricky's with riders of all three
+   games finish as well. *Still open:* a ride recorded in the port, to hold this one against step by step
+   (`--online-check-ride` is ready for it); SSX (2000)'s port has no `record_ride` yet.
 
 ## Found out about the levels
 
@@ -71,7 +74,13 @@ shared once it is seen to be; structures read from files as they lie never are.
 - Courses with laps: the lap line counts only on the way that it lies on, as others pass near it (`online/src/race.cpp`).
 - Pipedream has two bowls to do tricks in below the rails after the first tunnel. A scripted ride that falls into one takes minutes to
   come out again (under SSX Tricky's riding it does, 6:06 rather than about 2 minutes); that is the script, which only follows the line.
-- The music and what is heard before a race come with the gameplay.
+- Untracked has a bank of sounds of its own without the countdown's beep and others, so it is quieter there, as in the game.
+
+## Found out about the riders
+
+- The menus have models of their own, bare-headed and finer (`*_hi.mpf`, "5000"); races use the plainer ones in hats and helmets
+  (`*_lo.mpf`, "2500", "1200" and "750"). Ours raced with the menus' until 27 December, which made the riders look too bright. Their
+  light is the game's: held against the port at the gates of Mesablanca and Snowdream, a rider's back is within 4%.
 
 ## To be found out
 

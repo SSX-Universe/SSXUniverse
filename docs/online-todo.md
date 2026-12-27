@@ -49,6 +49,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 | The camera leaves a pipe | open | Seen on Tokyo Megaplex ridden as SSX 3: high on a pipe's side the game's camera ends up outside it for a moment, and the rider can't be seen. `--online-course=tricky/course/megaple --online-game=ssx3 --online-rider=ssx3/rider/mac --online-opponents=5 --online-ride=race@0-1,follow@0-60000,up@0-60000 --frames=2000` shows it. |
 | Riders drawn over effects | open | Found by the owner (24 December): riders show on top of effects that are in front of them. Seen with SSX 3, the only game there is so far; not looked into yet. The engine puts the riders into a picture that the game draws, so it may well meet every game. |
 | Player icons all alike | open | Asked for by the owner (23 December): the players' icons should all be of one kind, everybody's a head. |
+| Custom characters | open | Asked for by the owner (27 December): players put together a character of their own from every game's characters and outfit pieces, and pick what goes with them across the games, such as tricks and voice lines. To be planned first: how pieces of one game's body fit another's, how one is saved and sent in a party (ids only), and what a player who lacks one of the games sees. |
 | Easter egg outfits | open | Asked for by the owner (23 December). Which ones, and of which games, is to be agreed. |
 | Earning outfits | open | Everything can be worn at once, as SSX Online has no money or shop. Whether it should is to be decided, for every game alike. |
 
@@ -105,8 +106,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Item | Status | Notes |
 | --- | --- | --- |
 | Outfit screen | open | Asked for by the owner (27 December): choosing an SSX (2000) rider's outfit must be on the game's own selection screen, as SSX 3's and Tricky's riders have theirs. It is a plain one so far. |
-| Playing as SSX (2000) | open | Next: riding, tricks, points, camera, computer riders, race display, sounds and voices. The music, and what is heard before a race, come with it. |
-| How bright its riders are | open | Reported by the owner (27 December): they seem a bit brighter than they should. To be held against the game itself, on the same course and place, in races and on the menus' screens. |
+| Held against the game | open | SSX (2000)'s riding hasn't been held against a recorded ride of the game step by step, as its port can't record one yet (`record_ride`). |
 | Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
 
 ### Later games
@@ -197,6 +197,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Notes |
 | --- | --- |
+| Playing as SSX (2000) | Pick SSX (2000) as the game: riding, tricks, points, camera, computer riders, race display, results, sounds, announcer, voices and music are the game's own, alone, against computer riders and in a party, on all three games' courses. |
 | Its eight courses | Asked for by the owner. They can be raced and ridden in slopestyle as SSX 3 or SSX Tricky, with what moves, breaks, cheers and blows on them, rails, pickups and sounds, run by the game's own code. A script finishes every one under both games. Only the starts of Snowdream and Tokyo Megaplex were compared with the game itself, the sounds not by ear, and no party has been on them. The warm-up course isn't listed. |
 | Light, flags, fences, ropes | Asked for by the owner (27 December): floodlights light the riders, flags and fences wave and bend, the gondolas on Snowdream hang on ropes, and gondolas and aircraft are on their way from the start. Signs and screens with moving pictures were found to work on every course, in the release build too: which one stood still for the owner isn't known. |
 | Laps, checkpoints and scripts under Tricky | Found by the owner. Tokyo Megaplex's laps count as Tricky's own do, and every course's checkpoints show and give their seconds. Glass signs burst into pieces, under either game: the files leave off a number of that command that nothing reads, and it was refused for it. Every script command of the eight courses was held against the game's code. Riders who have fallen are taken along by Megaplex's tube too (not tried in a race). |

@@ -1,44 +1,8 @@
 #pragma once
 
-#include "ssx/core/math.h"
-#include "ssx/games/common/ea_font.h"
-#include "ssx/online/hud.h"
-
-#include <map>
-#include <span>
-#include <string>
-#include <string_view>
-#include <vector>
+#include "../ea/letters.h"
 
 namespace ssx::online::tricky {
-
-// One of the game's fonts (cFont), its letters made larger so that they are sharp on a large picture. Its sheet is added to
-// `pictures`, which it refers to by number.
-class Letters {
-public:
-  struct Extent {
-    int width = 0, height = 0;
-  };
-
-  Letters(const std::string& path, float scaleX, float scaleY, std::vector<Image>& pictures);
-  bool Good() const { return !glyphs_.empty(); }
-  float Height() const { return height_; }  // MaxCharHeight
-
-  Extent Measure(std::u16string_view text, float scale) const;  // textExtent
-  float Width(std::u16string_view text, float scale) const { return static_cast<float>(Measure(text, scale).width); }
-  // One line, without a shadow and with the game's (textShadowed).
-  void Line(std::u16string_view text, Vec2 at, float scale, Color colour, std::vector<online::HudQuad>& out, i32 layer = 0) const;
-  void Draw(std::u16string_view text, Vec2 at, float scale, Color colour, std::vector<online::HudQuad>& out) const;
-
-private:
-  static constexpr int kLarger = 4;
-  std::map<u32, games::common::EaGlyph> glyphs_;
-  float scaleX_, scaleY_, height_ = 0.0f;
-  Vec2 size_;
-  i32 picture_;
-};
-
-// A text of the game's (DATA/LANG/*.LOC) by its number, empty for one that isn't in there.
-std::u16string LanguageText(std::span<const u8> file, u32 id);
-
+using ea::LanguageText;
+using ea::Letters;
 }  // namespace ssx::online::tricky

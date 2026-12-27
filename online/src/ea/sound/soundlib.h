@@ -1,6 +1,6 @@
 #pragma once
 
-// The sound library that the copies in this folder play on (soundworld.h has its functions), over the online engine's stage.
+// The sound library that the games' own sound systems play on (sndlib.h has its functions), over the online engine's stage.
 // Only one is in use at a time: whoever calls into the copies puts theirs into `Now` first.
 #include "ssx/audio/stage.h"
 #include "ssx/core/types.h"
@@ -8,11 +8,16 @@
 #include <memory>
 #include <string>
 
-namespace ssx::online::tricky::sound {
+namespace ssx::online::ea::snd {
 
 class SoundLibrary {
 public:
-  explicit SoundLibrary(std::string filesDir);
+  // Which game's: its name, for the log, and the archives that "|name" is looked for in, the one with the banks first.
+  struct Game {
+    const char* name;
+    const char* archives[3];
+  };
+  SoundLibrary(std::string filesDir, const Game& game);
   ~SoundLibrary();
   SoundLibrary(const SoundLibrary&) = delete;
   void operator=(const SoundLibrary&) = delete;
@@ -33,4 +38,4 @@ private:
   std::unique_ptr<Inside> in_;
 };
 
-}  // namespace ssx::online::tricky::sound
+}  // namespace ssx::online::ea::snd

@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace ssx::online::tricky {
+namespace ssx::online::ea {
 
 using online::HudQuad;
 
@@ -64,4 +64,4 @@ std::u16string LanguageText(std::span<const u8> file, u32 id) {
   return out;
 }
 
-}  // namespace ssx::online::tricky
+}  // namespace ssx::online::ea

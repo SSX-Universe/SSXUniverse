@@ -52,6 +52,8 @@ public:
     Show({});
   }
 
+  std::shared_ptr<const online::Figure> Finer() const override { return rider_->finer; }
+
   void Follow(const online::Standing& before) override {
     const auto& b = static_cast<const FrontEndRider&>(before);  // the same character is the same game's
     due_ = b.due_, toBoard_ = b.toBoard_, waits_ = b.waits_, boardTurn_ = b.boardTurn_, which_ = b.which_;
@@ -161,7 +163,7 @@ int MenuBank(const online::Character& character) {
   return rider.rider >= 0 && static_cast<size_t>(rider.rider) < kMenuClips.size() ? CodeOf(kMenuClips[static_cast<size_t>(rider.rider)].does[0], rider.kind).bank() : -1;
 }
 
-bool CheckBank(std::span<const u8> bank, const std::vector<RiderParts::Part>& parts, std::string* error) {
+bool CheckBank(std::span<const u8> bank, const std::vector<RiderParts::Part>& parts, std::string* error, bool hair) {
   const auto fail = [&](const char* why) {
     if (error) *error = why;
     return false;
@@ -184,7 +186,7 @@ bool CheckBank(std::span<const u8> bank, const std::vector<RiderParts::Part>& pa
       if (part != parts.end() && part->at.size() > joints) return fail("an animation has too few joints");
       body = body || id == kPartBody;
     }
-    if (!body) return fail("an animation moves nobody");
+    if (body == hair) return fail("an animation moves nobody");
     clip += 1 + children;
   }
   return true;

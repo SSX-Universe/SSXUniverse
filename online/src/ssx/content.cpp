@@ -7,6 +7,7 @@
 
 #include "course_files.h"
 #include "course_life.h"
+#include "effect_pictures.h"
 #include "course_scripts.h"
 #include "course_split.h"
 #include "intersect/bxtree.h"
@@ -20,6 +21,7 @@
 #include "port/graphics_model.h"
 #include "render/lightrecord.h"
 #include "render/mdrmodel.h"
+#include "racesound/race_sounds.h"
 #include "riders.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx/events.h"
@@ -527,10 +529,6 @@ int EffectNamed(const std::vector<games::common::ShapeImage>& shapes, std::strin
   return named != shapes.end() ? static_cast<int>(named - shapes.begin()) : -1;
 }
 
-// visualfx/fxloader.cpp's, by the numbers that scripts use.
-constexpr const char* kParticleTextures[34] = {"part", "snfl", "clod", "spry", "halo", "brk1", "brk2", "brk3", "ndl1", "ndl2", "swd1", "swd2", "swp1", "swp2", "cnf1", "cnf2", "blb1",
-                                               "blb2", "str1", "str2", "str3", "nois", "strk", "tral", "ex06", "ex07", "ex08", "ex09", "lens", "blnk", "mip1", "mip1", "mip2", "beam"};
-
 // --- Light ---
 
 void AddLights(const CourseFiles& files, Course& course) {
@@ -828,6 +826,7 @@ public:
     return ssx1::OpenWardrobe(filesDir_, KeyOf(id), outfit, error);
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
+  std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string* error) const override { return LoadRiderVoices(filesDir_, riders, error); }
 
 private:
   static constexpr const char* kEffects = "DATA/TEXTURES/PARTICLE.SSH";
