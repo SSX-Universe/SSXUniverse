@@ -57,7 +57,7 @@ enum eHeard {
     kHeard_TimeBonus, kHeard_TookLead, kHeard_TrickGoal, kHeard_Punch, kHeard_RiderCollision, kHeard_SayBumped,
     kHeard_SayCheckpoint, kHeard_SayCombo, kHeard_SayPath, kHeard_SayPostWipeout, kHeard_SayPunch, kHeard_SayRanking,
     kHeard_SayRepeated, kHeard_SayWipeout, kHeard_SaySuccess, kHeard_SayTrick, kHeard_BoostCheck, kHeard_BoostDeny,
-    kHeard_BoostOff, kHeard_BoostOn, kHeard_Tweak, kHeard_Wall, kHeard_Num
+    kHeard_BoostOff, kHeard_BoostOn, kHeard_Tweak, kHeard_Wall, kHeard_SayTimeUp, kHeard_Takeoff, kHeard_Rail, kHeard_Num
 };
 struct tHeard {
     eHeard What;
@@ -67,9 +67,6 @@ struct tHeard {
     int Other; // another rider in it, -1 for none
     int Trick = -1; // which of the Tricks that were noted
 };
-
-// What the rail under a rider is made of, by the sounds' own numbers.
-typedef int tRailSurface;
 
 class cBXAudio {
 public:
@@ -100,6 +97,7 @@ public:
     void SayPostWipeout(cBoarder* rider) { note(kHeard_SayPostWipeout, rider); }
     void SayPunch(cBoarder* rider) { note(kHeard_SayPunch, rider); }
     void SayRankingChange(cBoarder* rider, int previous, int current) { note(kHeard_SayRanking, rider, static_cast<float>(previous), current); }
+    void SayTimeUp() { note(kHeard_SayTimeUp, 0); }
     void SayRepeatedTrick() { note(kHeard_SayRepeated, 0); }
     void SayRiderWipeout(cBoarder* rider) { note(kHeard_SayWipeout, rider); }
     void SaySuccessfulTrick(cBoarder* rider) { note(kHeard_SaySuccess, rider); }
@@ -108,12 +106,18 @@ public:
     void TurboDeny(cBoarder* rider) { note(kHeard_BoostDeny, rider); }
     void TurboOff(cBoarder* rider) { note(kHeard_BoostOff, rider); }
     void TurboOn(cBoarder* rider, int flag) { note(kHeard_BoostOn, rider, 0.0f, flag); }
+    void allowTrickSpeech() { note(kHeard_Takeoff, 0); }
+    void SetRailSurface(int surface)
+    {
+        if (RailSurface != surface) {
+            RailSurface = surface;
+            note(kHeard_Rail, 0, 0.0f, surface);
+        }
+    }
     void Tweak(cBoarder* rider) { note(kHeard_Tweak, rider); }
     void WallCollision(cBoarder* rider) { note(kHeard_Wall, rider); }
 
-    int MaySayTrickName = 0;
-    int NumTrickNamesSaid = 0;
-    tRailSurface RailSurface = -1;
+    int RailSurface = -1; // what the last rail that anybody was over is made of
     std::vector<tHeard> Heard; // since whoever listens last emptied it
     std::vector<tTrickNameDef> Tricks; // and those spoken of in it
 };

@@ -712,7 +712,11 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
     if (!s.Mine(me)) continue;
     const RideInput in = input(i);
     if (me.player) me.pad.read(PadButtons(in), in.left.x, -in.left.y, in.right.x, -in.right.y);
-    if (s.begun && in.phase == RidePhase::Finished && me.rider->FinishTime < 0) me.rider->doFinishEvent();
+    if (s.begun && in.phase == RidePhase::Finished && me.rider->FinishTime < 0) {
+      // cRaceHandler: the announcer calls the time.
+      if (i == 0 && s.race.GameData.Roster.Mode == ride::kGameModePracticeShowoff && s.race.AI.EventTimer <= 0.0f) s.race.Audio.SayTimeUp();
+      me.rider->doFinishEvent();
+    }
     me.rider->update();
     s.HelpPast(me);
     // Nothing should make a place out of nothing, but a race shouldn't end by it either.

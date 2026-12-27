@@ -428,7 +428,7 @@ void cBoarder::catchRail()
         return;
     }
     SurfaceType = info.Stype;
-    gpBXAudio->RailSurface = static_cast<tRailSurface>(info.Stype);
+    gpBXAudio->SetRailSurface(info.Stype); // ONLINE: noted, as the rest
     bool fall = false;
     bool catches = false;
     if (height < 60.0f && (along * Velocity < 0.0f || MotionState == MS_Ground)) {

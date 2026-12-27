@@ -620,8 +620,7 @@ float cRiderMetrix::evLateSpin(int isFakie)
 float cRiderMetrix::evTakeoff(int isFakie, int railslideMode, int isPipe, int isLateSpin)
 {
     if (isCommentedOn()) {
-        gpBXAudio->NumTrickNamesSaid = 0; // PORT: by name, as they lie elsewhere natively
-        gpBXAudio->MaySayTrickName = 1;
+        gpBXAudio->allowTrickSpeech(); // ONLINE: noted, as the rest
     }
     float result = 0.0f;
     if (InitTrickRailslideMode != kRSM_None) {

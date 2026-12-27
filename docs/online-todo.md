@@ -106,7 +106,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Item | Status | Notes |
 | --- | --- | --- |
 | Outfit screen | open | Asked for by the owner (27 December): choosing an SSX (2000) rider's outfit must be on the game's own selection screen, as SSX 3's and Tricky's riders have theirs. It is a plain one so far. |
-| Playing as SSX (2000) | open | Next: riding, tricks, points, camera, computer riders, race display, sounds and voices. The music, and what is heard before a race, come with it. |
+| Playing as SSX (2000) | working on it | Races ride, look and sound as in the game: riding, tricks, points, camera, computer riders, race display, results, sounds, announcer, voices and music. Still to do: a party, and holding it against a recorded ride of the game (its port can't record one yet). |
 | Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
 
 ### Later games

@@ -21,6 +21,7 @@
 #include "port/graphics_model.h"
 #include "render/lightrecord.h"
 #include "render/mdrmodel.h"
+#include "racesound/race_sounds.h"
 #include "riders.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx/events.h"
@@ -825,6 +826,7 @@ public:
     return ssx1::OpenWardrobe(filesDir_, KeyOf(id), outfit, error);
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
+  std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string* error) const override { return LoadRiderVoices(filesDir_, riders, error); }
 
 private:
   static constexpr const char* kEffects = "DATA/TEXTURES/PARTICLE.SSH";

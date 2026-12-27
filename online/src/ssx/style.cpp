@@ -4,6 +4,7 @@
 #include "guest_riders.h"
 #include "hud/hud.h"
 #include "own_course.h"
+#include "racesound/race_sounds.h"
 #include "ride/party_wire.h"
 #include "ride/camera_files.h"
 #include "ride/race_stage.h"
@@ -158,9 +159,20 @@ public:
 
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
 
-  std::unique_ptr<RideSounds> LoadSounds(std::string_view, std::string_view, const CourseDetails*, std::string* error) const override {
-    if (error) *error = "SSX (2000)'s race sounds aren't here yet";
-    return nullptr;
+  std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
+    // The game's sound lists have a section for every course, by a word that is in the name of its model there. Another game's course
+    // sounds like one of them, always the same.
+    constexpr std::pair<std::string_view, const char*> kNames[] = {{"snow", "snowdream"}, {"mesa", "mesablanca"}, {"elysium", "elysium"}, {"aloha", "aloha"},
+                                                                  {"merquery", "merquery"}, {"megaplex", "megaplex"}, {"untrack", "untracked"}, {"pipe", "pipe"}};
+    const std::vector<games::ssx::EventCourse>& all = games::ssx::EventCourses();
+    const std::string_view code = courseId.substr(courseId.rfind('/') + 1);
+    size_t pick = std::accumulate(courseId.begin(), courseId.end(), size_t{0}, [](size_t sum, char c) { return sum + static_cast<unsigned char>(c); }) % all.size();
+    int venue = -1;
+    for (size_t i = 0; i < all.size() && ContentGame(courseId) == GameId(); ++i) {
+      if (code == all[i].code) pick = i, venue = all[i].id;
+    }
+    const auto* named = std::find_if(std::begin(kNames), std::end(kNames), [&](const auto& n) { return n.first == all[pick].code; });
+    return LoadRaceSounds(filesDir_, named != std::end(kNames) ? named->second : all[pick].code, venue, error);
   }
 
   // The race alone, without what is around it. Null if somebody can't ride.
