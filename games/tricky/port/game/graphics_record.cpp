@@ -410,6 +410,12 @@ SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& made)
     return current_draw_keyed(key, d);
 }
 
+// A distance as a sort key: as cPS2GraphicsMan::CalcSortZ has it, short of the keys of what isn't sorted (sort_key).
+int distance_key(float distance)
+{
+    return (int)std::min(std::max(distance, 0.0f) * (1023.0f / 40000.0f), 1021.0f);
+}
+
 // Whether a draw is one of a model whose texture is see-through in places. The original drew such a model in one go: also
 // where it hardly shows, at the soft edges of trees and fences and all over a fence far away, it then hid whatever was
 // drawn after it, wherever that was. So it is drawn in two (split_see_through).
@@ -444,10 +450,26 @@ float ui_shift_pixels()
 }
 
 // Where a draw goes in the order: its key, and for one of is_split's its see-through half's (else 0).
-uint32_t draw_keys(const tPS2DrawState& state, const SsxGfxDraw& made, const tPS2DrawState* sortState, uint32_t* blendKey)
+//
+// The game had what it draws of its effects (spray, sparks, trails, falling snow) go last, with key 0, as the see-through
+// models before them hid what was behind. Now those don't, so effects have their place among them by how far they are:
+// distance, 1 for flat pictures and 0 for what stays where the game has it. What was drawn with the effects goes along:
+// riders that fade, and in split screen the sorted models, which the game gives key 1 there.
+uint32_t draw_keys(const tPS2DrawState& state, const SsxGfxDraw& made, const tPS2DrawState* sortState, uint32_t* blendKey,
+                   float distance = 0.0f)
 {
     *blendKey = 0;
-    if (made.texture0 < 0 || !is_split(state)) return sort_key(sortState ? *sortState : state, g.view);
+    if (made.texture0 < 0 || !is_split(state)) {
+        tPS2DrawState placed = sortState ? *sortState : state;
+        if ((int)placed.AlphaSort == 2 && g.target < 0) {
+            if (g.modelDistance >= 0) {
+                if (placed.AlphaSortKey == 1) placed.AlphaSortKey = g.modelDistance;
+            } else if (placed.AlphaSortKey == 0) {
+                placed.AlphaSortKey = effect_step(distance);
+            }
+        }
+        return sort_key(placed, g.view);
+    }
     tPS2DrawState blended = state;
     blended.AlphaSort = 2;
     blended.AlphaSortKey = g.modelDistance;
@@ -723,8 +745,13 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
         ButtonPrompts::set(made, gButtonNext.button);
         vertices = shown;
     }
+    float distance = 0.0f;
+    if (state.DepthMask) {
+        for (int i = 0; i < count; i++) distance += vertices[i].w;
+        distance /= (float)count;
+    }
     uint32_t blendKey;
-    const uint32_t key = draw_keys(state, made, sortState, &blendKey);
+    const uint32_t key = draw_keys(state, made, sortState, &blendKey, distance);
     SsxGfxDraw& d = current_draw_keyed(key, made, blendKey);
     const uint32_t first = (uint32_t)g.vertices.size();
     float tw, th;
@@ -853,12 +880,12 @@ void screen_map(const float net[4][4], const t4Vector& scale, const t4Vector& of
 }
 
 void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, const tPS2DrawState* sortState,
-               bool lightmap)
+               bool lightmap, float distance)
 {
     if (s.mesh < 0) return;
     const SsxGfxDraw d = for_target(make_draw(state, textured, lightmap));
     uint32_t blendKey;
-    const uint32_t key = draw_keys(state, d, sortState, &blendKey);
+    const uint32_t key = draw_keys(state, d, sortState, &blendKey, distance);
     // Joined to the draw before when it is the same state and its skins end here.
     if (!joins(key, d, blendKey) || g.draws.back().skin_count == 0 ||
         g.draws.back().first_skin + g.draws.back().skin_count != g.skins.size()) {
@@ -981,9 +1008,36 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight)
         sorted.clear();
         sortedGroups.clear();
         sorted.reserve(order.size());
-        for (uint32_t i : order) {
-            sorted.push_back(g.draws[i]);
-            sortedGroups.push_back(groups[i]);
+        // What comes to lie together with the same state is one draw: falling snow is hundreds of small boxes, each at a few
+        // distances. Their indices go together at the end, unless they follow each other already.
+        for (size_t at = 0; at < order.size();) {
+            SsxGfxDraw d = g.draws[order[at]];
+            const int in = groups[order[at]];
+            size_t end = at + 1;
+            bool follow = true;
+            uint32_t count = d.index_count;
+            if (d.skin_count == 0) {
+                for (; end < order.size(); end++) {
+                    const SsxGfxDraw& next = g.draws[order[end]];
+                    if (groups[order[end]] != in || next.skin_count != 0 || !same_draw(d, next)) break;
+                    follow = follow && next.first_index == d.first_index + count;
+                    count += next.index_count;
+                }
+            }
+            if (!follow) {
+                const uint32_t first = (uint32_t)g.indices.size();
+                g.indices.resize(first + count);
+                uint32_t* to = g.indices.data() + first;
+                for (size_t i = at; i < end; i++) {
+                    const SsxGfxDraw& part = g.draws[order[i]];
+                    to = std::copy_n(g.indices.data() + part.first_index, part.index_count, to);
+                }
+                d.first_index = first;
+            }
+            d.index_count = count;
+            sorted.push_back(d);
+            sortedGroups.push_back(in);
+            at = end;
         }
         g.draws.swap(sorted);
         groups.swap(sortedGroups);
@@ -1176,8 +1230,17 @@ void set_scissor(int x, int y, int width, int height)
 
 void set_model_distance(float distance)
 {
-    // As cPS2GraphicsMan::CalcSortZ has it, short of the keys of what isn't sorted (sort_key).
-    g.modelDistance = distance < 0.0f ? -1 : (int)std::min(distance * (1023.0f / 40000.0f), 1021.0f);
+    g.modelDistance = distance < 0.0f ? -1 : distance_key(distance);
+}
+
+int effect_step(float distance)
+{
+    // Steps of 4 keys (a metre and a half) up close and of up to a quarter of the distance far away, about thirty in all,
+    // so that what lies close together, such as falling snow, stays few draws.
+    const int key = distance_key(distance);
+    int width = 4;
+    while (key >= width * 8) width *= 2;
+    return key / width * width;
 }
 
 void textures_replaced()

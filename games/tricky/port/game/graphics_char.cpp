@@ -350,14 +350,16 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
         for (int c = 0; c < 4; c++) skin.colour[c] = view.flatColour[c] / 255.0f;
     }
     skin.bone_count = (uint32_t)boneCount;
+    float distance = 0.0f; // the first bone's
     float* rows = add_rows(boneCount * kBoneRows, &skin.bones);
     for (int b = 0; b < boneCount; b++, rows += kBoneRows * 4) {
         float bone[4][4], toClip[4][4];
         load(*bones[b], bone);
         multiply(bone, netScreen, toClip);
         bone_rows(toClip, bone, rows);
+        if (b == 0) distance = toClip[3][3];
     }
-    skin_draw(state, textured, skin);
+    skin_draw(state, textured, skin, nullptr, false, distance);
     if (!view.reflect || !dc->shine || state.Texture1 < 0 || state.FixAlpha1 == 0) return; // both its blends are by FixAlpha1
     // The GS's second context, over the strips just drawn.
     tPS2DrawState s = state;
@@ -377,7 +379,7 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
         sphere[r * 4 + 2] = row.z();
         sphere[r * 4 + 3] = 0.0f;
     }
-    skin_draw(s, true, skin, &state);
+    skin_draw(s, true, skin, &state, false, distance);
 }
 
 } // namespace gfx
