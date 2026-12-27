@@ -93,7 +93,7 @@ public:
       const cBoarder& r = play_.Riders[i];
       if (!r.IsHere || !r.IsKnown) continue;
       const Vec3 push = (ToVec3(r.Velocity) - ToVec3(before[i].second)) * kMetres, shift = (ToVec3(r.Position) - ToVec3(before[i].first)) * kMetres;
-      if (Finite(push) && Length(push) > 1e-5f) gifts_.push_back({.kind = LifeGift::Kind::Push, .rider = i, .by = push});
+      if (Finite(push) && Length(push) > 1e-5f) gifts_.push_back({.kind = LifeGift::Kind::Push, .rider = i, .fallenToo = r.IsCarried, .by = push});
       if (Finite(shift) && Length(shift) > 1e-4f) gifts_.push_back({.kind = LifeGift::Kind::Shift, .rider = i, .by = shift});
     }
     ShowAll();
@@ -130,6 +130,7 @@ public:
       // Only its showoffs count tricks (cBoarder::flagEventAddPoints and the like).
       switch (g.Kind) {
         case tGift::kReset: gift.kind = Kind::Reset; break;
+        case tGift::kUpright: gift.kind = Kind::Upright; break;
         case tGift::kPoints: gift.kind = Kind::Points; if (!points_) continue; break;
         case tGift::kMultiplier: gift.kind = Kind::Multiplier; if (!points_) continue; break;
         case tGift::kBoost: gift.kind = Kind::Boost; if (!points_) continue; break;
@@ -162,7 +163,7 @@ private:
   static void Take(const LifeRider& from, cBoarder& to) {
     to.IsKnown = from.known && Finite(from.board.offset) && Finite(from.velocity) && Length(from.board.offset) < 1e5f;
     if (!to.IsKnown) return;
-    to.IsHere = from.here, to.IsComputer = from.computer, to.IsInAir = from.inAir, to.IsFallen = from.fallen, to.LapsLeft = std::max(from.lapsLeft, 0);
+    to.IsHere = from.here, to.IsComputer = from.computer, to.IsInAir = from.inAir, to.IsFallen = from.fallen, to.IsCarried = false, to.LapsLeft = std::max(from.lapsLeft, 0);
     to.Points = static_cast<int>(std::min<u32>(from.points, 0x7FFFFFFF));
     to.Position = Place4(from.board.offset), to.Velocity = Way4(from.velocity, 100.0f);
     Vec3 low{1e9f, 1e9f, 1e9f}, high = low * -1.0f;

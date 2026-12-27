@@ -227,6 +227,7 @@ public:
     // Descriptive name: A seed for the random numbers, chosen when the race is set up.
     /* 0x324 */ int RandomSeed;
     /* 0x328 */ int AIRandomSeed; // another
+    /* ONLINE */ int Laps = 0; // ridden after the first line is crossed, 0 on a course without laps
     // Descriptive name: The first time in the course's records when the race is loaded, which the race's times are
     // compared with.
     /* 0x32C */ int TimeToBeat;

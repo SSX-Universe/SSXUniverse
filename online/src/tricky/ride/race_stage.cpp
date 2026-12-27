@@ -302,6 +302,9 @@ private:
         case Kind::ResetFrom: event.Type = ride::PE_ResetZoneStart; break;
         case Kind::ResetTo: event.Type = ride::PE_ResetZoneEnd; break;
         case Kind::Fork: event.Type = ride::PE_Fork; break;
+        case Kind::Checkpoint: event.Type = ride::PE_Checkpoint, event.Arg = static_cast<int>(std::lround(mark.seconds)); break;
+        case Kind::Lap: event.Type = ride::PE_Lap; break;
+        case Kind::Finish: event.Type = ride::PE_FinishLine; break;
         default: continue;
       }
       events[index].push_back(event);
@@ -444,7 +447,8 @@ struct RaceStage::Set {
       race.CourseConf = all.Configs[own->venue];
     }
     race.FXRandom.seed(rules.seed);
-    marks = MarksOf(*race.Paths, own && own->venue == ride::kVenueTokyoMegaplex ? 3 : 1);
+    const int laps = made ? route.laps.rounds : own->venue == ride::kVenueTokyoMegaplex ? 3 : 0;
+    marks = MarksOf(*race.Paths, std::max(laps, 1));
     race.Banks = &banks;
     for (const StageBank& b : data) banks.add(b.number, reinterpret_cast<const char*>(b.data.data()), b.data.size());
     if (!map.empty()) hasButtons = buttons.load(map.c_str(), static_cast<int>(map.size())) != 0;
@@ -453,6 +457,7 @@ struct RaceStage::Set {
     const size_t count = std::min(who.size(), static_cast<size_t>(ride::kMaxRiders));
     ride::tRaceRoster& roster = race.GameData.Roster;
     roster.Count = static_cast<int>(count);
+    roster.Laps = laps;
     roster.Course = static_cast<ride::tVenue>(own ? own->venue : ride::kVenueGaribaldi);
     roster.Mode = rules.kind == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : ride::kGameModePracticeRace;
     roster.RandomSeed = roster.AIRandomSeed = static_cast<int>(rules.seed);
@@ -588,7 +593,11 @@ struct RaceStage::Set {
     switch (gift.kind) {
       case Kind::Push:
         r.Velocity += Way4(gift.by, 100.0f);
+        if (gift.fallenToo && r.MotionState == ride::MS_Wipeout) riders[gift.rider]->rider->setBodyV(r.Velocity);  // cLapBoostNode::update
         if (r.MotionState == ride::MS_Air) r.AirPredictor.startLaunchIntoAir();
+        break;
+      case Kind::Upright:  // cZBoostNode::update
+        if (r.MotionState == ride::MS_Wipeout) r.putAt(t4Vector(r.Position), t4Vector(r.Velocity), 0, r.Heading, 0.0f);
         break;
       case Kind::Shift: r.Position += Way4(gift.by, 100.0f), r.moveFromCollision(Way4(gift.by, 100.0f)); break;
       case Kind::Move: r.putAt(Place4(gift.place.offset), t4Vector(0.0f, 0.0f, 0.0f, 0.0f), 0, std::atan2(gift.place.y.y, gift.place.y.x), 0.0f); break;

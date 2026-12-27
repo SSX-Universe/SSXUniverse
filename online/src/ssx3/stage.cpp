@@ -266,6 +266,7 @@ void FillPath(const online::RouteLine& line, game::cPath& path, PathParts& parts
       case Kind::Speed: event.Type = game::PE_SpeedZone, event.Arg = kmh; break;
       case Kind::Rail: event.Type = game::PE_Railslide; break;
       case Kind::Press: event.Type = game::PE_BoardPress, event.Arg = mark.back ? 1 : -1; break;
+      case Kind::Checkpoint: case Kind::Lap: case Kind::Finish: parts.events.pop_back(); continue;  // its races have none
     }
     event.ParamStart = mark.from * 100.0f, event.ParamEnd = mark.to * 100.0f;
   }
@@ -735,7 +736,8 @@ void Stage::Give(const online::LifeGift& gift) {
   // As cRider::applyBoost, but as fast as the course's own game has them. A flight goes on from where it was foreseen, so it
   // is foreseen again from wherever they are put, too: else Tokyo Megaplex's wind, whose shaft goes on elsewhere, drops them.
   const auto flies = [&] {
-    if (r.getMotionState() != game::MS_Air) return;
+    const bool falls = r.getMotionState() == game::MS_Wipeout && r.getWipeoutMotionState() != game::cWipeoutMotionState::kWMS_Ground;
+    if (r.getMotionState() != game::MS_Air && !falls) return;
     constexpr float kFastest = 120.0f * (100000.0f / 3600.0f);  // cm/s
     r.AirPredictor->startLaunchIntoAir(r.getPosition(), r.getVelocity(), std::max(kFastest, static_cast<float>(~r.Velocity)));
   };
@@ -748,6 +750,7 @@ void Stage::Give(const online::LifeGift& gift) {
       r.moveFromCollision(Four(gift.by * 100.0f));
       flies();
       break;
+    case Kind::Upright: break;  // the push takes those along who have fallen, and they get up by themselves
     case Kind::Move: StartOnTheCourse(r, Four(gift.place.offset * 100.0f, 1.0f), Four(gift.place.y)); break;
     case Kind::Reset: (void)r.checkForReset(false, game::eAR_Scripted); break;
     case Kind::Points: r.flagEventAddPoints(static_cast<int>(gift.amount)); break;

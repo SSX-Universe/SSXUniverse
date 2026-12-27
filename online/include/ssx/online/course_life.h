@@ -62,7 +62,8 @@ struct LifeAnswer {
 // What the course gives a rider, or does to them. The style they ride by makes of it what its game has for that.
 struct LifeGift {
   enum class Kind : u8 {
-    Push,        // `by`: m/s more
+    Push,        // `by`: m/s more; `fallenToo`: it takes those along who have fallen, too
+    Upright,     // they stand on their board again, should they have fallen
     Shift,       // `by`: metres further
     Move,        // to `place`, facing its y
     Reset,       // they are where nobody should be
@@ -78,6 +79,7 @@ struct LifeGift {
   size_t rider = 0;
   float amount = 0.0f;
   float seconds = 0.0f;
+  bool fallenToo = false;
   Vec3 by;
   Placement place;
 };
