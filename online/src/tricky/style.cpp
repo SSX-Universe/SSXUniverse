@@ -221,6 +221,7 @@ public:
   std::unique_ptr<RaceStage> StageFor(const Ground& ground, const CourseRoute& route, std::span<const RiderSetup> riders, const EventRules& rules, bool plain) const {
     StageRules stage = RulesFrom(rules);
     stage.plain = plain;
+    stage.levelBoards = false;  // it is held against the game
     std::vector<StageRider> all;
     for (const RiderSetup& r : riders) all.push_back({std::static_pointer_cast<const RiderJoints>(r.moves), r.start, r.direction, r.by});
     if (!ReadBanks(all)) return nullptr;

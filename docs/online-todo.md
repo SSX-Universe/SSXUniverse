@@ -35,6 +35,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 | Item | Status | Notes |
 | --- | --- | --- |
 | Ghosts | started | Asked for by the owner (27 December): race against earlier runs, kept as the player's input. Done: runs are recorded and ridden again exactly, in a file of their own. Next: drawing one beside the player, then keeping the best runs by themselves, the leaderboard and sharing. The plan is [ghosts](plans/ghosts.md). |
+| Abilities on the leaderboard | open | Best runs don't say at which level of abilities they were ridden, so one with the most is ranked with one at the least. To be agreed: show it, or rank them apart. |
 | Tournament and Speedrun | open | Not for a while: the owner had them taken off SSX Online's menu (26 December). Their names are still in the code; add them to `kOnlineMenu` (`launcher/online_screen.h`) once there is something behind them. |
 | More game modes | open | Asked for by the owner (23 December): support for several modes besides Race and Slopestyle, such as hide and seek, a running mode and hot potato. Their rules are to be agreed. |
 | Map voting | open | Asked for by the owner: players in a party vote for the next course. |
@@ -198,6 +199,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Notes |
 | --- | --- |
+| Boards of one kind are equally good | Asked for by the owner (27 December), for SSX Tricky and SSX (2000): any Freestyle, BX or Alpine board of a rider has the stats of that rider's best one of the kind, in races and on the outfit screens. So which one is a matter of looks, and only the kind counts; clothes never did. A rider's only board of a kind keeps its own stats, which in Tricky are often poor. Computer riders get nothing from their boards, as in the games. |
 | Outfit screen | Asked for by the owner: an SSX (2000) rider is dressed on the game's own screen, from the disc: icons for OK, board and outfit, their stats and ranking, and the rider and board where the game has them. The trick book is dimmed, as there is none online. The sixteen other riders have it too, with the one outfit and board they have. |
 | Speed and trick boost sounds | Pick up a speed boost or a trick boost on a course, playing as SSX (2000) and as SSX Tricky: its sound plays and the announcer says so. Neither game's did. |
 | Being put back on the course | Playing as SSX (2000) or SSX Tricky, press reset: everything fades to grey, the race display too, and the rider fades away with it, as in those games. SSX 3's stays white. |

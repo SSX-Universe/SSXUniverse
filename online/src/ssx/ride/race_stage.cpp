@@ -484,7 +484,7 @@ struct RaceStage::Set {
       const RiderParts& parts = *who[i].parts;
       (computer ? race.AI.NumberOfComputersAllocated : race.AI.NumberOfPlayersAllocated) += 1;
       if (computer || rules.plain) race.GameData.setupRacePlayer(static_cast<int>(i), &ride::gRiderRecords[parts.rider]);
-      else race.GameData.setupRacePlayer(static_cast<int>(i), &ride::gRiderRecords[parts.rider], parts.rides, std::clamp(rules.abilities, 0.0f, 1.0f));
+      else race.GameData.setupRacePlayer(static_cast<int>(i), &ride::gRiderRecords[parts.rider], parts.rides, std::clamp(rules.abilities, 0.0f, 1.0f), rules.levelBoards);
       ride::tRosterEntry& entry = roster.Players[i];
       entry.Goofy = parts.goofy ? ride::kStanceGoofy : ride::kStanceRegular;
       entry.BoardKind = static_cast<ride::tBoardKind>(parts.kind);  // which every rider here has chosen, the computer's too

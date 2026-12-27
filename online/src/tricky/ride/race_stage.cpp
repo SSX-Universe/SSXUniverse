@@ -475,7 +475,7 @@ struct RaceStage::Set {
       me.setup = who[i];
       const bool computer = who[i].by == MovedBy::Computer;
       race.AI.NumberOfPlayersAllocated += computer ? 0 : 1;
-      race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain);
+      race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain, rules.levelBoards);
       if (who[i].joints->cheat) race.GameData.setupCheatCharacter(static_cast<int>(i));
       roster.Entries[i].Scale = who[i].joints->size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {

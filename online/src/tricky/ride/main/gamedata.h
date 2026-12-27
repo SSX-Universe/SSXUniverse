@@ -288,7 +288,7 @@ public:
     tRecordTable* getRecords(int list, int course = 0) { return &Records; }
     bool hasLastOutfit(int id) { return false; }
     // ONLINE: fills an entry as cRosterFiller::setupPlayer and setupComputer do (main/riderstats.cpp).
-    void setupEntry(int index, int rider, int board, bool isGoofy, float amount, bool isPlayer);
+    void setupEntry(int index, int rider, int board, bool isGoofy, float amount, bool isPlayer, bool levelBoards);
     void setupCheatCharacter(int index);
 
     tRaceRoster Roster = {};

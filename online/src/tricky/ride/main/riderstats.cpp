@@ -40,13 +40,26 @@ void cGameData::setupCheatCharacter(int index)
     }
 }
 
+// ONLINE: the best of a rider's boards of the same kind as this one, so that among those a board is chosen for its looks.
+static const tBoardInfo* bestOfKind(const tBoardInfo (&boards)[kNumBoards], int board)
+{
+    const auto worth = [](const tBoardInfo& b) { return b.Bonuses[0] + b.Bonuses[1] + b.Bonuses[2] + b.Bonuses[3]; };
+    const tBoardInfo* best = &boards[board];
+    for (const tBoardInfo& other : boards) {
+        if (other.Kind == best->Kind && worth(other) > worth(*best)) {
+            best = &other;
+        }
+    }
+    return best;
+}
+
 // ONLINE: cRosterFiller::setupPlayer and setupComputer, without the files that the model comes from. amount is how much of what
 // the points of a player's career add to the rider's own abilities they have, 0 to 1.
-void cGameData::setupEntry(int index, int rider, int board, bool isGoofy, float amount, bool isPlayer)
+void cGameData::setupEntry(int index, int rider, int board, bool isGoofy, float amount, bool isPlayer, bool levelBoards)
 {
     tRosterEntry* entry = &Roster.Entries[index];
     const tRiderRecord* record = &riderRecord(rider);
-    const tBoardInfo* info = &riderBoard(rider, board);
+    const tBoardInfo* info = levelBoards ? bestOfKind(gBoardInfo[rider], board) : &riderBoard(rider, board); // ONLINE: levelBoards
     MEM_fill(entry, 0, sizeof(*entry));
     entry->Index = index;
     entry->Rider = record->Rider;

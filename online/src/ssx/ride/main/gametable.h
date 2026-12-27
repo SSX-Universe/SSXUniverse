@@ -275,7 +275,8 @@ public:
     // defined in main/riderstats
     // ONLINE: a rider's place in the roster, set up as for a player (with one of the rider's boards) or for the computer. rise is
     // how much of the way to 100 a player's stats have been raised, 0 to 1.
-    void setupRacePlayer(int index, const tRiderDef* rider, int board, float rise);
+    // ONLINE: with levelBoards, their board is as good as the best of theirs of its kind.
+    void setupRacePlayer(int index, const tRiderDef* rider, int board, float rise, bool levelBoards);
     void setupRacePlayer(int index, const tRiderDef* rider);
     void averageStats(unsigned char* out, const unsigned char* values);
     tRaceRoster* getRoster() { return &Roster; }
