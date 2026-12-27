@@ -766,7 +766,7 @@ void EventLobbyScreen::DrawGhost(Frame& f, int row, std::string& about) {
   about = index == 0      ? "Race without a ghost of an earlier run."
           : index > 1     ? std::string("Race against this run") + (all[static_cast<size_t>(index) - 2]->shared ? "." : " of yours.") + " It stays the ghost, whatever you do in the event."
           : !all.empty() && !all[0]->shared ? "Race against your best run here: " + all[0]->name + "."
-                          : "There is no run of yours here yet. The first one you finish is the ghost of the next race.";
+                          : "You have no ghost here yet. A run that makes your ten best is the ghost of the next race.";
 }
 
 // The game's modifiers, a page of the event settings.

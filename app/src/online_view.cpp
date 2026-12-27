@@ -862,13 +862,14 @@ void OnlineView::SwapRival() {
 // In short pieces, so that the window goes on being drawn.
 void OnlineView::Rehearse() {
   constexpr double kAtOnce = 0.025, kRollsOut = 2.0;  // seconds: of each picture's time; and seen beyond the finish
-  const size_t steps = rival_->run.inputs.size() + static_cast<size_t>(kRollsOut * rival_->run.stepsPerSecond);
-  const double start = platform::NowSeconds();
-  while (static_cast<size_t>(steps_) < steps && platform::NowSeconds() - start < kAtOnce) Ride(0.0f);
-  rival_->took += platform::NowSeconds() - start;
-  if (static_cast<size_t>(steps_) < steps) return;
   // A little off is still their run. More comes of riding that has changed since, and would soon have them lost.
   constexpr float kStillTheirs = 0.5f;  // m
+  const size_t steps = rival_->run.inputs.size() + static_cast<size_t>(kRollsOut * rival_->run.stepsPerSecond);
+  const double start = platform::NowSeconds();
+  const auto done = [&] { return static_cast<size_t>(steps_) >= steps || rival_->apart > kStillTheirs; };
+  while (!done() && platform::NowSeconds() - start < kAtOnce) Ride(0.0f);
+  rival_->took += platform::NowSeconds() - start;
+  if (!done()) return;
   const bool same = rival_->apart <= kStillTheirs;
   if (same && race_ && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->run.time = race_->Time();  // whatever a file from somebody says
   rival_->old = !same;
@@ -889,7 +890,7 @@ void OnlineView::Rehearse() {
   }
   rival_->ridden = true;
   log::Info("SSX Online: the ghost's run of {} was ridden again in {:.1f} s: {}", TimeText(rival_->run.time), rival_->took,
-            same ? "it is the same" : std::format("it goes another way now, {:.1f} m off, so it glides where it was", rival_->apart));
+            same ? "it is the same" : std::format("it goes another way after {:.1f} s, so it glides where it was", static_cast<double>(steps_) * style_->StepSeconds()));
   SwapRival();
   rehearsing_ = false;
   ReadyRace();

@@ -58,6 +58,8 @@ frame, and logs whether it was the same run.
 - Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
 - Runs from before ghosts were kept are on the leaderboard without one.
 - An old ghost's points on the way aren't known, so against one of those a slopestyle shows no gap.
+- A ghost is ridden again only until it is half a metre off; from there on it glides where it was. What is kept of its poses
+  is thinned out beyond 15 minutes, so a file that claims an hour can't fill the memory, though it may take long to load.
 - The board shows the ten best of others for each event; more files than that are there but not listed.
 - The system's file dialog isn't used for ghosts (it is for disc images only), so on a phone they have to be put in the folder.
 - The seed is always 1. It is kept, so it could differ from race to race.

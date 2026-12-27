@@ -1138,6 +1138,17 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   online::Ghost endless = run;
   endless.time = 1e300;
   CHECK(!online::ReadGhost(online::WriteGhost(endless), read, &why));
+  // A very long one is thinned out, and is where it was all the same.
+  online::GhostTrack longest;
+  online::RiderState there;
+  constexpr size_t kLong = online::GhostTrack::kMost * 5 / 2;
+  for (size_t i = 0; i < kLong; ++i) {
+    there.board.offset.x = static_cast<float>(i);
+    longest.Keep(there);
+  }
+  CHECK(longest.Steps() == kLong);
+  for (const size_t i : {size_t{0}, size_t{7}, kLong / 2, kLong - 8}) CHECK(Near(longest.At(static_cast<double>(i))->board.offset.x, static_cast<float>(i), 0.1f));
+
   // Damaged: refused, by its sum or, with that made to fit, never read past its end.
   for (size_t size = 0; size < file.size(); size += 1 + size / 40) CHECK(!online::ReadGhost(std::span(file).first(size), read, &why));
   for (size_t at = 0; at + 20 < file.size(); at += 1 + at / 60) {

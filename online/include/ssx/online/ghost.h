@@ -48,6 +48,9 @@ struct Ghost {
 // How a ghost's rider moved, to be shown beside a race: what is to be seen of them after each step.
 class GhostTrack {
 public:
+  // More steps than this (15 minutes) and only every second one is kept, then every fourth, so that no file can ask for more
+  // memory than a long run needs.
+  static constexpr size_t kMost = 15 * 60 * 60;
   // After each step of the run, in order.
   void Keep(const RiderState& after);
   // From where the run is known to have been, for one that can't be ridden again: they glide along in this pose.
