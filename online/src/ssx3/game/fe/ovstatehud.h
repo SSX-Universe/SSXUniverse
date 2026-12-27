@@ -349,6 +349,8 @@ public:
     /* 0x3C8 */ int mEventStateData;
     /* 0x3CC */ unsigned int mRenderFlags; // 0x10000: a song title is showing, 0x20000: mMessage, 0x40000: mNetStatusMessage
     /* 0x3D0 */ float mTimeAlertAnimFrame;
+    t2Vector mTimeEnd; // ONLINE: where the time drawn last ends, at its top right
+    bool mClockShown = false; // ONLINE: whether that is the race's clock, in this picture
     /* 0x3D4 */ int mbHideHUD; // bool in the PSP build
     /* 0x3D8 */ int mHideHUDOV;
     /* 0x3DC */ tSSPlaceInfo mSlopeStylePlaceInfo[3]; // PSP name

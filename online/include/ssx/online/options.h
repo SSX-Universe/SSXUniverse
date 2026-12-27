@@ -65,8 +65,8 @@ struct EventRules {
   // The course left for right. What is seen and heard of it is turned round once it is made, so all that a style has to do is
   // to take left on the controller for its rider's right.
   bool mirrored = false;
-  // Where all chance in the riding comes from, for computer riders and the course's things: the same one gives the same race. A
-  // party's is the usual one, which isn't sent.
+  // Where all chance in the riding comes from, for computer riders and the course's things: the same one gives the same race. Each
+  // race gets another; a party's is the host's (Party::Seed).
   u32 seed = 1;
 };
 

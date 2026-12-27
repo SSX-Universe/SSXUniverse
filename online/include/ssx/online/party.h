@@ -81,6 +81,7 @@ public:
 
   // --- The race ---
   u32 Round() const { return round_; }  // another one for each race
+  u32 Seed() const { return seed_; }    // EventRules::seed of this race, the same for everybody
   bool RaceOn() const;                  // one is, with or without this machine's player
   bool Racing() const;                  // this machine's player is in the race that loads or is on
   void Loaded(double waits);            // ready to go, with a wait of this many seconds at the start
@@ -117,7 +118,7 @@ private:
   void SendEvent(net::PlayerId to);
   void SendMine(net::PlayerId to);
   void SendRound(net::PlayerId to);
-  void BeginRound(u32 round, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers);
+  void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers);
   bool IsComputer(net::PlayerId id) const;
   void Go(double at);
   PartyMember* Get(net::PlayerId id);
@@ -133,6 +134,7 @@ private:
   std::vector<std::string> computers_;
   std::optional<double> limit_;
   bool ready_ = false, canPlay_ = false;
+  u32 seed_ = 1;
   u32 round_ = 0;
   double now_ = 0.0;
   // How far the host's clock is ahead of this one, from the quickest answer of the last few.

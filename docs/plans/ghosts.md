@@ -23,7 +23,8 @@ What moves on a course goes by the count of steps as well now, where it went by 
 
 - Nothing that reaches a rider may go by the frame rate, the clock, the settings for how races look, or what is heard. Another
   game's course is now told of the camera as it was after the last step, and not of the one the picture was drawn from.
-- A new random number in the riding comes from the race's seed (`EventRules::seed`).
+- A new random number in the riding comes from the event's seed (`EventRules::seed`). Every event gets another one each time it
+  starts, also after Restart; a party's is the host's. Scripted rides have 1, or `--online-seed=<n>`.
 - After changing the riding, old ghosts go another way. That is found by itself and needs no version to be raised.
 
 `--online-record-ghost=<file>` writes a finished run of a test ride, `--online-check-ghost=<file>` rides by it, 20 steps a
@@ -42,13 +43,15 @@ frame, and logs whether it was the same run.
    settings have a Ghost row: off, my best, or one of those ten; Settings > Games > SSX Online turns it on and off during an event.
    Against the best, a run that beats it is the ghost of the next race there, without being ridden again. The race display says
    how far off the ghost is (`OnlineView::ToRival`): the time since it was where the player is, or in a slopestyle the
-   points it had there; at the finish the whole. `--online-ghost=best` does it in a test run.
+   points it had there, right of the clock; at the finish the whole, until the results come up. `--online-ghost=best` does it in a test run.
 4. **Done:** a run on the leaderboards opens a small menu: race its ghost (Single Event's lobby, set to that event), or save it as a
    file for others, which goes into `Ghosts/Exported` of the user data with the player's name in it (the ones in the saves have
    none). Ghosts of others are the `.ghost` files in `Ghosts` (`app::SharedGhosts`); one dropped on the window is copied there.
    The board shows them under Runs: Others', and the lobby's Ghost row after the player's own. Such a file is only believed as
    far as it can be ridden: the time shown in the race is the one that its replay comes to, and one with modifiers isn't raced.
-   The board shows what the file says. `--install=<file>.ghost` drops one in a test run.
+   The board shows what the file says. The menu also has Watch replay, which shows the run as its player saw it, with the
+   race display and the sound (`OnlineView::Watch`; `--online-watch=<file>`), and Validate run, which rides it unseen and says
+   whether it finishes with the same result (`OnlineView::Validate`; `--online-validate=<file>`). `--install=<file>.ghost` drops one in a test run.
 5. Later: online leaderboards that check a run by riding it again.
 
 ## Limits so far
@@ -62,5 +65,4 @@ frame, and logs whether it was the same run.
   is thinned out beyond 15 minutes, so a file that claims an hour can't fill the memory, though it may take long to load.
 - The board shows the ten best of others for each event; more files than that are there but not listed.
 - The system's file dialog isn't used for ghosts (it is for disc images only), so on a phone they have to be put in the folder.
-- The seed is always 1. It is kept, so it could differ from race to race.
 - A phone may work out the riding slightly differently from a PC. Not tried; the check would show it.

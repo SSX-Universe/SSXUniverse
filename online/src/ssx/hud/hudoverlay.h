@@ -145,6 +145,9 @@ struct tHUDTable {
 
 class cHUDOverlay : public cScreenOverlay {
 public:
+    // ONLINE: where the race's time ends and at what size it is, for what is said beside it; 0 while it isn't shown.
+    float TimeEnd = 0.0f, TimeTop = 0.0f, TimeScale = 0.0f;
+
     cHUDOverlay();
     virtual void renderBack(); // draws
     virtual void renderFront(); // draws the second layer

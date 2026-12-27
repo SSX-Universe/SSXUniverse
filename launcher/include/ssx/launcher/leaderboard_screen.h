@@ -33,7 +33,7 @@ std::string PointsText(u32 points);       // 1234567 as "1,234,567"
 //   top      drop-downs: whose maps, the kind of event, and the game the runs were played as
 //   left     that game's maps, each with the best run in the kind of event it is for
 //   right    the map that has the focus: its picture and its runs, this player's or those in files from others. One with a
-//            ghost can be raced against, handed on as a file or, if it is somebody else's, removed
+//            ghost can be raced against, watched, checked, handed on as a file or, if it is somebody else's, removed
 //   bottom   Back
 // They hold this machine's runs until SSX Online has its services.
 class LeaderboardScreen {
@@ -48,13 +48,14 @@ public:
   void OpenAt(const std::string& courseId, EventType type, const std::string& playedAs);
 
   // What was asked for with a run.
-  enum class Ask { None, Race, Export, Remove };
+  enum class Ask { None, Race, Watch, Validate, Export, Remove };
   struct Asked {
     Ask what = Ask::None;
     LeaderboardRun run;
   };
   Asked TakeAsked() { return std::exchange(asked_, {}); }
-  void SetCanRace(bool can) { canRace_ = can; }  // not in a party
+  void SetCanRace(bool can) { canRace_ = can; }  // or watch; not in a party
+  ui::WidgetId LastRunId() const { return RunId(run_); }  // of the one whose menu was open last
   void ShowShared(bool shared) { shared_ = shared; }
 
   // False once the player leaves.

@@ -26,7 +26,7 @@ namespace ssx::launcher {
 // HostParty, JoinParty (at the settings' joinAddress), LeaveParty: an online party, which the app tells of through SetParty.
 // StartParty: the host's, for everybody in it.
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
-enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord, OpenLink, ExportGhost, RemoveGhost };
+enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -59,7 +59,7 @@ struct AppResult {
   int opponents = 0;             // StartEvent: computer riders
   EventType eventType = EventType::Race;  // StartEvent
   std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
-  std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none. ExportGhost, RemoveGhost: which
+  std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none. WatchRun, ValidateRun, ExportGhost, RemoveGhost: which
   std::string name = {};     // ExportGhost: what to call the file
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   std::string link = {};  // OpenLink: a page for the system's browser
@@ -180,6 +180,8 @@ public:
   void SetLeaderboards(std::vector<LeaderboardRun> runs);
   // What became of a ghost that the leaderboards asked to export, and of a file that was dropped on the window. Empty: it failed.
   void OnGhostExported(const std::string& path);
+  void OnRunValidated(bool holds, std::vector<std::string> lines);  // what came of ValidateRun
+  void OnRunUnavailable(const std::string& reason);  // WatchRun, ValidateRun
   void OnGhostAdded(const LeaderboardRun* run, const std::string& error);  // null: it isn't one
   // The leaderboards, from SSX Online's menu, or over the lobby, there on its map and event.
   void OpenLeaderboards();

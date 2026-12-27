@@ -18,6 +18,7 @@
 #include "ssx/net/wire.h"
 
 #include <algorithm>
+#include <random>
 #include <cmath>
 
 namespace ssx::online {
@@ -190,14 +191,14 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       break;
     }
     case kBegin: {
-      const u32 round = r.U32();
+      const u32 round = r.U32(), seed = r.U32();
       std::vector<net::PlayerId> ids;
       for (int count = r.U8(); count > 0; --count) ids.push_back(r.U8());
       std::vector<std::string> computers;
       for (int count = r.U8(); count > 0 && computers.size() <= kMostComputers; --count) computers.push_back(r.Text());
       if (!fromHost || !r.Ok() || computers.size() > kMostComputers ||
           std::any_of(computers.begin(), computers.end(), [](const std::string& c) { return c.size() > kLongestId; })) return;
-      BeginRound(round, ids, computers);
+      BeginRound(round, seed, ids, computers);
       break;
     }
     case kLoaded: {
@@ -320,7 +321,7 @@ void Party::Start() {
   std::vector<std::string> computers = computers_;
   computers.resize(std::min<size_t>(computers.size(), std::min<size_t>(event_.opponents, kMostComputers)));
   std::erase_if(computers, [](const std::string& c) { return c.size() > kLongestId; });
-  BeginRound(round_ + 1, ids, computers);
+  BeginRound(round_ + 1, std::random_device{}(), ids, computers);
   SendRound(net::kEveryone);
 }
 
@@ -335,6 +336,7 @@ void Party::SendRound(net::PlayerId to) {
   net::Writer w(out);
   w.U8(kBegin);
   w.U32(round_);
+  w.U32(seed_);
   w.U8(static_cast<u8>(ids.size()));
   w.Bytes(ids);
   w.U8(static_cast<u8>(computers.size()));
@@ -347,8 +349,9 @@ bool Party::IsComputer(net::PlayerId id) const {
   return m && m->computer;
 }
 
-void Party::BeginRound(u32 round, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers) {
+void Party::BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers) {
   round_ = round;
+  seed_ = seed;
   stage_ = Stage::Loading;
   startsAt_.reset();
   waits_ = 0.0;
