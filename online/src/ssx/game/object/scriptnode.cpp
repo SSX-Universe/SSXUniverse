@@ -36,7 +36,7 @@ static int sizeOf(const tScriptArgCommand& command)
         case ATYPE_PARTICLE: return sizeof(tMakeParticleData);
         case ATYPE_CRACKED: return sizeof(tMakeCrackedData);
         case ATYPE_ZBOOST: return sizeof(tMakeZBoostData);
-        case ATYPE_MESHANIM: return sizeof(tMakeMeshAnimData);
+        case ATYPE_MESHANIM: return offsetof(tMakeMeshAnimData, VelScale); // the files end there, and nothing reads it
         case ATYPE_TRICKTRIGGER: return sizeof(tMakeTrickTriggerData);
         case ATYPE_ANIMOBJECT: case ATYPE_ANIMDELTA: return sizeof(tAnimObjectData);
         case ATYPE_ANIMTEXFLIP: return sizeof(tAnimTexFlipData);

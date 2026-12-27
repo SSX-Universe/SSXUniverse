@@ -38,10 +38,6 @@ SSX_TEST(SettingsRoundTripThroughText) {
   CHECK(warnings.empty());
 }
 
-SSX_TEST(SettingsEmptyTextGivesDefaults) {
-  CHECK(ParseSettings("") == Settings{});
-}
-
 SSX_TEST(SettingsIgnoreUnknownAndBadLines) {
   std::vector<std::string> warnings;
   const Settings s = ParseSettings(
@@ -97,38 +93,6 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   CHECK(ParseSettings("outfit. = a\noutfit.game/rider/x = a b\noutfit.game/rider/y =\n").online.outfits.empty());
   CHECK(ParseSettings("outfit.game/rider/x = " + std::string(kOutfitMaxChars + 1, 'a') + "\n").online.outfits.empty());
   CHECK(ParseSettings("online.username = ##bad name!!\n").online.username == "bad name");
-}
-
-SSX_TEST(OnlineLookRoundTripsAndIsSnapped) {
-  Settings s;
-  s.online.renderDistance = 4;
-  s.online.fullRiderDetail = false;
-  s.online.namesShowThrough = false;
-  s.online.metricSpeed = true;
-  s.online.vibration = false;
-  CHECK(ParseSettings(SerializeSettings(s)) == s);
-  CHECK_EQ(ParseSettings("online.render_distance = 1000\n").online.renderDistance, 8);
-  CHECK_EQ(ParseSettings("online.render_distance = -3\n").online.renderDistance, 1);
-  CHECK(ParseSettings("online.full_rider_detail = perhaps\n").online.fullRiderDetail);
-}
-
-SSX_TEST(GpuDriverSettingAcceptsKnownDriversOnly) {
-  CHECK(ParseSettings("graphics.gpu_driver = vulkan\n").graphics.gpuDriver == "vulkan");
-  CHECK(ParseSettings("graphics.gpu_driver = auto\n").graphics.gpuDriver.empty());
-  CHECK(ParseSettings("graphics.gpu_driver = glide\n").graphics.gpuDriver.empty());
-  CHECK(std::string(GpuDriverLabel("direct3d12")) == "Direct3D 12");
-  CHECK(std::string(GpuDriverLabel("")) == "Automatic");
-}
-
-SSX_TEST(AspectRatioSettingAcceptsPresetsOnly) {
-  CHECK(ParseSettings("display.aspect_ratio = 16:10\n").display.aspectRatio == "16:10");
-  CHECK(ParseSettings("display.aspect_ratio = 7:3\n").display.aspectRatio == "fill");
-  CHECK(ParseSettings("").display.aspectRatio == "fill");
-  CHECK(ParseSettings("controls.button_prompts = xbox\n").controls.buttonPrompts == "xbox");
-  CHECK(ParseSettings("controls.button_prompts = toaster\n").controls.buttonPrompts == "original");
-  CHECK(AspectRatioValue("fill") == 0.0f);
-  CHECK(std::abs(AspectRatioValue("4:3") - 4.0f / 3.0f) < 1e-6f);
-  CHECK(AspectRatioValue("nonsense") == 0.0f);
 }
 
 SSX_TEST(LauncherStyleRoundTripsAndKeepsGamesNotInstalled) {

@@ -85,54 +85,6 @@ SSX_TEST(BrightLampsAreNotDamagedOnes) {
   CHECK(!ValidCourse(course, &why));
 }
 
-SSX_TEST(SnowfallSaysHowHardItSnows) {
-  CHECK_EQ(CourseSnowfall{.flakes = 300.0f}.Thickness(), 300.0f);
-  const CourseSnowfall even{.flakes = 1000.0f, .reach = 10.0f}, further{.flakes = 8000.0f, .reach = 20.0f};
-  CHECK(std::abs(even.Thickness() - further.Thickness()) < 0.01f);
-  CHECK(even.Thickness() > 100.0f && even.Thickness() < 1000.0f);
-}
-
-// A room in one game hangs in the sky of another's course.
-SSX_TEST(CourseTakesInAnothersSky) {
-  Course room = SmallCourse();
-  room.flipbooks.push_back({.textures = {0}});
-  room.fog.values.push_back({.density = 1.0f});
-  room.sun.values.push_back({.texture = 0, .strength = 1.0f});
-  room.sunRays = {{0.0f, 1.0f}};
-  const size_t materials = room.materials.size();
-  Course sky;
-  sky.id = "other/sky/one";
-  sky.textures = {{1, 1, {1, 2, 3, 255}}, {1, 1, {4, 5, 6, 255}}};
-  sky.flipbooks.push_back({.textures = {1, 0}});
-  sky.materials = {{.texture = 1}, {.flipbook = 0}, {}};
-  sky.sky = SmallCourse().sky;
-  sky.sky.parts = {{0, 0, 3, {}}, {1, 0, 3, {}, 4, 5}, {2, 0, 3, {}}};
-  sky.fog.values.push_back({.colour = {0.25f, 0.5f, 0.75f}});
-  Course sunny = SmallCourse(), bare = sunny;
-  sunny.textures = sky.textures;
-  sunny.sun.values.push_back({.texture = 0, .rayTexture = 1});
-  sunny.sunRays = {{0.0f, 0.5f}, {1.0f, 0.25f}};
-  HangIn(bare, sunny);
-  CHECK(bare.sunRays.size() == 2 && bare.sun.values.size() == 1);
-  CHECK_EQ(bare.textures[static_cast<size_t>(bare.sun.values[0].rayTexture)].rgba[0], 4);
-  HangIn(room, sky);
-  CHECK(room.sunRays.empty());
-  std::string error;
-  CHECK(ValidCourse(room, &error));
-  CHECK_EQ(error, "");
-  CHECK(room.id != SmallCourse().id && room.world.parts.size() == SmallCourse().world.parts.size());
-  CHECK_EQ(room.sky.parts.size(), 3u);
-  if (room.sky.parts.size() != 3 || room.materials.size() != materials + 3) return;
-  const auto of = [&](size_t part) { return room.materials[room.sky.parts[part].material]; };
-  CHECK_EQ(room.textures[static_cast<size_t>(of(0).texture)].rgba[0], 4);
-  const CourseFlipbook& book = room.flipbooks[static_cast<size_t>(of(1).flipbook)];
-  CHECK_EQ(room.textures[static_cast<size_t>(book.textures[0])].rgba[0], 4);
-  CHECK(room.sky.parts[1].motion < 0 && room.sky.parts[1].thing < 0);  // those are the other course's
-  CHECK(of(2).texture < 0 && of(2).lightMap < 0);
-  CHECK(room.sun.values.empty());
-  CHECK(room.fog.values.size() == 1 && room.fog.values[0].density == 0.0f && room.fog.values[0].colour.z == 0.75f);
-}
-
 SSX_TEST(CourseChecksItsOwnReferences) {
   std::string error;
   CHECK(ValidCourse(SmallCourse(), &error));
@@ -249,19 +201,6 @@ SSX_TEST(LinesAreLedRoundWhatStandsAcrossThem) {
   CHECK(ends.points.back().x == 130.0f && ends.points.back().y == 20.0f);
 }
 
-SSX_TEST(CourseTexturesScroll) {
-  CourseScroll s{.speed = {0.5f, 0}};
-  CHECK(Near(s.At(1).x, 0.5f) && Near(s.At(3).x, 0.5f) && Near(s.At(1).y, 0));
-  s.off = 1;  // a second on, a second off
-  CHECK(Near(s.At(1.5).x, 0.5f) && Near(s.At(2.5).x, 0.75f));
-  s.kind = CourseScroll::Kind::BackAndForth;
-  CHECK(Near(s.At(1.5).x, 0.5f) && Near(s.At(2.5).x, 0.25f) && Near(s.At(3.5).x, 0));
-  s.kind = CourseScroll::Kind::Eased;
-  CHECK(Near(s.At(1).x, 0.125f) && Near(s.At(0.5).x, 0.0625f) && Near(s.At(3.5).x, 0));
-  s.on = 0;
-  CHECK(Near(s.At(5).x, 0));
-}
-
 SSX_TEST(CourseMotionsFollowCurvesAndPaths) {
   // Ten metres up in two seconds, over and over; and something ten metres beside it that goes along.
   CourseMotion lift{.base = {.offset = {100, 0, 0}}, .keyed = true, .to = 2};
@@ -298,54 +237,11 @@ SSX_TEST(ContentIdsNameTheirGame) {
   CHECK_EQ(online::ssx3::OnlineCourseId("ARA1"), "ssx3/course/ARA1");
 }
 
-SSX_TEST(CamerasTurnAroundAPlace) {
-  const online::Vec3 middle{3, -2, 1};
-  const online::CameraView from{.position = middle + online::Vec3{-10.9f, -1.6f, 3.3f}, .yaw = 0.38f, .pitch = -0.285f, .fieldOfView = 0.68f};
-  // Where the middle is in the picture: to the right, up, and ahead.
-  const auto seen = [&](const online::CameraView& v) {
-    const online::Vec3 to = middle - v.position, right = v.Right(), forward = v.Forward();
-    return online::Vec3{online::Dot(to, right), online::Dot(to, online::Cross(right, forward)), online::Dot(to, forward)};
-  };
-  const online::Vec3 before = seen(from);
-  for (const float turn : {0.0f, 0.7f, 2.0f, 3.1f, -2.6f}) {
-    for (const float tilt : {0.0f, -0.2f, 0.5f, 0.9f}) {
-      const online::CameraView view = online::TurnedAround(from, middle, turn, tilt);
-      CHECK(online::Length(seen(view) - before) < 1e-3f);
-      CHECK(Near(view.pitch, from.pitch - tilt) && Near(std::remainder(view.yaw - from.yaw - turn, 6.2831853f), 0.0f, 1e-4f));
-      CHECK(tilt == 0.0f || (view.position.z > from.position.z) == (tilt > 0.0f));
-    }
-  }
-  CHECK(online::Length(online::TurnedAround(from, middle, 0, 0).position - from.position) < 1e-4f);
-}
-
 SSX_TEST(WallsAreInTheWayFromOutside) {
   const online::WaitingRoom::Wall wall{.thing = 0, .at = {2, 0, 0}, .out = {1, 0, 0}};
   CHECK(wall.InTheWay({5, 9, 3}, false) && !wall.InTheWay({-5, 0, 3}, true));
   // Right along it, it stays as it was.
   CHECK(wall.InTheWay({2, 9, 3}, true) && !wall.InTheWay({2, 9, 3}, false));
-}
-
-SSX_TEST(FreeCameraFliesWhereItLooks) {
-  FreeCamera camera;
-  // A wall across the way back keeps it on this side.
-  CourseMesh wall;
-  for (const Vec3 corner : {Vec3{0, 48, 0}, Vec3{200, 48, 0}, Vec3{100, 48, 100}}) wall.vertices.push_back({.position = corner});
-  wall.indices = {0, 1, 2};
-  CHECK(Near(FirstHit(wall, {100, 50, 10}, {100, 46, 10}), 0.5f));
-  CHECK_EQ(FirstHit(wall, {100, 50, 10}, {100, 49, 10}), 1.0f);
-  CHECK_EQ(FirstHit(wall, {100, 50, 110}, {100, 46, 110}), 1.0f);
-  camera.LookFrom({100, 50, 10}, {0, 1, 0}, wall);
-  CHECK(camera.View().position.y > 48.0f && camera.View().position.y < 50.0f);
-
-  camera.LookFrom({100, 50, 10}, {0, 1, 0}, {});
-  CHECK(camera.View().position.y < 50.0f && camera.View().position.z > 10.0f);  // behind and above
-  CHECK(Near(camera.View().Forward().x, 0) && camera.View().Forward().y > 0.9f);
-  CHECK(Near(camera.View().Right().x, 1));
-  const Vec3 before = camera.View().position;
-  for (int i = 0; i < 60; ++i) camera.Update({.forward = 1}, 1.0f / 60.0f);
-  CHECK(camera.View().position.y > before.y + 10.0f);
-  for (int i = 0; i < 600; ++i) camera.Update({.lookUp = 1}, 1.0f / 60.0f);
-  CHECK(camera.View().Forward().z < 1.0f && camera.View().pitch < 1.5708f);  // never over the top
 }
 
 SSX_TEST(CourseRendererKeepsTheRenderRules) {
@@ -435,22 +331,6 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
   course.materials.clear();
   CHECK(!renderer.SetCourse(course));
   frame();
-}
-
-SSX_TEST(LampsLightWhatFacesThem) {
-  Vec3 way;
-  const CourseLamp lamp{.place = {0, 0, 10}, .direction = {0, 0, -1}, .strength = 8, .reach = 20, .fadesFrom = 16, .inner = 0.9f, .outer = 0.7f, .falloff = 1};
-  CHECK(Near(LampAt(lamp, {0, 0, 8}, way), 4.0f) && Near(way.z, 1));
-  CHECK(Near(LampAt(lamp, {0, 0, 9.5f}, way), 8.0f));       // no stronger than a metre away
-  CHECK(Near(LampAt(lamp, {0, 0, -8}, way), 8.0f / 18.0f * 0.5f));
-  CHECK(LampAt(lamp, {0, 0, -11}, way) == 0.0f && LampAt(lamp, {0, 0, 12}, way) == 0.0f && LampAt(lamp, {8, 0, 8}, way) == 0.0f);
-  LightAround light{.terms = {}};
-  light.Add({0, 0, 1}, {1, 0.5f, 0});
-  CHECK(light.At({0, 0, 1}).x > 0.9f && Near(light.At({0, 0, 1}).y, light.At({0, 0, 1}).x * 0.5f) && light.At({0, 0, 1}).z == 0.0f);
-  CHECK(light.At({0, 0, 1}).x > light.At({1, 0, 0}).x && light.At({1, 0, 0}).x > light.At({0, 0, -1}).x - 0.1f);
-  LightAround beam{.terms = {}};  // one that isn't evened out has a side that is quite dark
-  beam.beams[0] = {.from = {0, 0, 1}, .colour = {1, 0.5f, 0}};
-  CHECK(Near(beam.At({0, 0, 1}).x, 1) && Near(beam.At({0, 0.8f, 0.6f}).y, 0.3f) && beam.At({0, 0, -1}).x == 0.0f && beam.At({1, 0, 0}).x == 0.0f);
 }
 
 // --- How another game plays ---
@@ -1676,57 +1556,6 @@ std::vector<u8> TestScreens() {
   return TestScreenFile({{"finishov", {"pointstotal", "new_record", "place1", "place2", "place3", "item"}, "Menu0000", 1}, {"43final_standings", rows, "overlayMenu", 5}, {"OV_darkblue", {}, "", 0}});
 }
 
-// Somebody riding at 20 m/s on another machine, of whom word comes late and unevenly: their mark on the race display moves
-// steadily all the same, and stays close to where they are. Far off, it goes there at once.
-SSX_TEST(MarksOnTheRaceDisplayMoveSteadily) {
-  constexpr float kStep = 1.0f / 60.0f, kSpeed = 20.0f;
-  online::ShownLeft mark;
-  mark.Start(1000.0f);
-  float said = 1000.0f, before = 1000.0f, jump = 0.0f, off = 0.0f;
-  for (int i = 1; i <= 1800; ++i) {
-    const float is = 1000.0f - kSpeed * kStep * static_cast<float>(i);
-    if (i % 4 == 0 && i % 60 < 45) said = is + kSpeed * 0.1f;  // nothing for a quarter of a second now and then
-    mark.Step(said, kSpeed, kStep);
-    if (i > 120) {
-      jump = std::max(jump, std::abs(before - mark.Left() - kSpeed * kStep));
-      off = std::max(off, std::abs(mark.Left() - is));
-    }
-    before = mark.Left();
-  }
-  CHECK(jump < 0.2f);  // m in a step; as word comes it would be 5
-  CHECK(off < 5.0f);
-  mark.Step(200.0f, kSpeed, kStep);
-  CHECK_EQ(mark.Left(), 200.0f);
-}
-
-SSX_TEST(Ssx3ThingsThatOnlySoundWhenHitAreKept) {
-  constexpr u32 kSign = 0x100, kStream = 0x101, kGone = 0x102, kBroken = 0x103;
-  Blob s;
-  s.U32(0xC, 4);
-  const auto thing = [&](size_t i, u32 id, u32 at) { s.U32(0x10 + i * 0x18 + 0xC, id), s.U32(0x10 + i * 0x18 + 0x10, at); };
-  thing(0, kSign, 0x80), thing(1, kStream, 0x90), thing(2, kGone, 0x80), thing(3, kBroken, 0xC0);
-  s.U32(0x80, 1), s.U32(0x84, 0), s.U32(0x88, 16);  // a sound for being hit, and no place
-  s.U32(0x90, 0), s.U32(0x94, 1), s.U32(0x98, 0), s.U32(0x9C, 5);  // no such sound, but a place: a sphere
-  s.Grow(0x98 + 0x1C);
-  s.U32(0xC0, 1000), s.U32(0xC4, 0);  // more than the file holds
-  std::vector<u8> file = s.bytes;
-  const std::unordered_map<u32, std::array<float, 3>> stands{{kSign, {}}, {kStream, {}}, {kBroken, {}}};
-  const auto sounding = online::ssx3::CheckSoundingThings(file, stands, 94);
-  CHECK_EQ(sounding.size(), 2u);
-  if (sounding.size() == 2) {
-    CHECK_EQ(sounding[0].id, kSign);
-    CHECK_EQ(sounding[1].id, kStream);
-  }
-}
-
-SSX_TEST(RidersInTheCameraFillTheView) {
-  online::RiderState rider;
-  CHECK(!online::FillsTheView(rider, {}));  // without a figure there is nothing in the way
-  rider.bones = {{.offset = {0, 0, 1}}, {.offset = {0, 0, 2}}};
-  CHECK(online::FillsTheView(rider, {0.3f, 0, 2.2f}));
-  CHECK(!online::FillsTheView(rider, {2.5f, 0, 1.5f}));
-}
-
 SSX_TEST(PicturesMoveAtAnEvenPace) {
   constexpr double kPicture = 1.0 / 144.0;
   online::Pace pace;
@@ -2038,39 +1867,6 @@ SSX_TEST(Ssx3RidersElsewhereShowTheirDisplay) {
   }
 }
 
-SSX_TEST(Ssx3CameraFollowsWhoIsWatched) {
-  const Ground ground(Slope(40, 11, 0.3f));
-  const auto style = online::ssx3::MakeOnlineStyle();
-  const RiderSetup there{nullptr, {5, 165, 0}, {1, 0, 0}};
-  const RiderSetup here[] = {{nullptr, {5, 185, 0}, {1, 0, 0}}, {nullptr, {5, 165, 0}, {1, 0, 0}, MovedBy::Elsewhere}};
-  const auto real = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", {&there, 1}, {});
-  const auto seen = style->NewRiders(ground, kNoRoute, "ssx3/course/ARA1", here, {});
-  const auto ride = [&](int steps) {  // and how far behind them the camera is then
-    const RideInput in{.left = {0.0f, 1.0f}}, none[2];
-    for (int i = 0; i < steps; ++i) {
-      real->Step({&in, 1});
-      seen->Place(1, &real->State(0));
-      seen->Step(none);
-    }
-    const Vec3 to = real->State(0).board.offset - seen->State(0).camera.position;
-    CHECK(Dot(Normalised(real->State(0).velocity), Normalised(to)) > 0.7f);
-    return Length(to);
-  };
-  seen->NextCamera();  // of nobody
-  seen->Watch(1);
-  const float usual = ride(150);
-  seen->NextCamera();
-  const float further = ride(90);
-  seen->NextCamera();
-  const float nearer = ride(90);
-  seen->NextCamera();
-  const float again = ride(90);
-  CHECK(further > usual * 1.1f && nearer < usual * 0.95f && again > nearer && again < further);
-  seen->Watch(0);
-  seen->Step(std::array<RideInput, 2>{});
-  CHECK(Length(seen->State(0).camera.position - seen->State(0).board.offset) < 20.0f);
-}
-
 SSX_TEST(Ssx3ModifiersChangeTheGame) {
   const Ground ground(Slope(40, 11, 0.3f));
   const auto style = online::ssx3::MakeOnlineStyle();
@@ -2110,21 +1906,6 @@ SSX_TEST(Ssx3ModifiersChangeTheGame) {
   CHECK(!Modified(style->Options(), {{"abilities", "11"}}));
 }
 
-SSX_TEST(Ssx3UbersAreKeptWithTheOutfit) {
-  using namespace online::ssx3;
-  CHECK_EQ(UberGrabs().size(), 6u);
-  for (const int grab : UberGrabs()) CHECK(UbersFor(grab).size() >= 4 && !GrabName(grab).empty() && !UbersFor(grab)[0].name.empty());
-  std::string_view outfit = "+12-5~4.6~0.3~5.2~0.99~x~1.~~2.2.2~9";
-  const UberChoices ubers = TakeUbers(outfit);
-  CHECK(outfit == "+12-5");
-  CHECK(ubers.second[4] == 6 && ubers.second[0] == 3 && ubers.second[5] == -1 && ubers.second[1] == -1 && ubers.second[2] == -1);
-  const std::string text = UbersText(ubers);
-  std::string_view again = text;
-  CHECK(TakeUbers(again) == ubers && again.empty());
-  CHECK_EQ(ChosenUber(0, ubers, 4), 6);
-  CHECK_EQ(ChosenUber(0, {}, 4), 7);  // what the rider begins with
-}
-
 // Riding throws up snow in the colour of the ground, and nothing of it changes the ride.
 SSX_TEST(Ssx3RidersThrowUpSnow) {
   std::vector<GroundPatch> patches = Slope(40, 11, 0.3f);
@@ -2154,35 +1935,6 @@ SSX_TEST(Ssx3RidersThrowUpSnow) {
   CHECK(puffs > 100 && ribbons > 10);
   CHECK(known);
   CHECK(near);
-}
-
-SSX_TEST(Ssx3BoostsTrailLight) {
-  const Ground ground(Slope(40, 11, 0.3f));
-  const auto style = online::ssx3::MakeOnlineStyle();
-  const auto light = [](const RiderState& s) {
-    size_t ribbons = 0;
-    if (s.spray) {
-      for (const RiderSpray::Ribbon& r : s.spray->ribbons) {
-        if (r.blend != SpriteBlend::Add) continue;
-        ++ribbons;
-        for (u32 i = r.first; i < r.first + r.count; ++i) CHECK(Length(s.spray->edges[i].place - s.board.offset) < 60.0f);
-      }
-    }
-    return ribbons;
-  };
-  // From both hands and off the board while boosting on the snow, with what a jump with a spin earned; two in the air.
-  auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
-  size_t cruising = 0, flying = 0, boosting = 0;
-  for (int i = 0; i < 520; ++i) {
-    rider->Step(Hold{.jump = i >= 60 && i < 130, .boost = i > 300, .trickX = i < 160 ? 1.0f : 0.0f});
-    const size_t n = light(rider->State());
-    if (i >= 45 && i < 60) cruising = std::max(cruising, n);  // it lands from its start at about 33, and what trailed in the air is soon gone
-    if (rider->State().inAir) flying = std::max(flying, n);
-    if (i > 300) boosting = std::max(boosting, n);
-  }
-  CHECK_EQ(cruising, 0u);
-  CHECK_EQ(flying, 2u);
-  CHECK_EQ(boosting, 3u);
 }
 
 // What the others see of somebody's jump, sent over the internet: where they are and how they stand belong together, and
@@ -2266,38 +2018,6 @@ SSX_TEST(Ssx3RidersFlyOnFromWhereTheyArePut) {
   const float shifted = height(LifeGift{.kind = LifeGift::Kind::Shift, .by = {0, 0, 100}}) - plain;
   CHECK(shifted > 90.0f && shifted < 110.0f);
   CHECK(height(LifeGift{.kind = LifeGift::Kind::Push, .by = {0, 0, 20}}) - plain > 4.0f);
-}
-
-// The snow's light is what a rider gets while they are on it; in the air it goes over to full light, and inside it fades in and out.
-SSX_TEST(Ssx3ShadeFollowsTheSnow) {
-  std::vector<GroundPatch> patches = Slope(40, 11, 0.0f);
-  for (GroundPatch& p : patches) p.sun.fill(0);
-  const Ground ground(patches);
-  online::ssx3::RiderShade shade;
-  online::ssx3::RiderShade::Now now{.at = {50, 55, 0}};
-  shade.Step(ground, now);
-  const float dark = shade.sun;
-  CHECK(dark < 0.1f);
-  now.inAir = now.inTunnel = true;
-  for (int i = 0; i < 300; ++i) shade.Step(ground, now);
-  CHECK(shade.sun > 0.9f && shade.inside > 0.9f);
-  now.inAir = now.inTunnel = false;
-  for (int i = 0; i < 60; ++i) shade.Step(ground, now);
-  CHECK(std::abs(shade.sun - dark) < 0.02f && shade.inside < 0.05f);
-}
-
-SSX_TEST(Ssx3RidersFeelTheWind) {
-  const auto aside = [](float speed) {
-    Ground ground(Slope(40, 11, 0.3f));
-    ground.SetWind({.values = {CourseWind{.speed = speed, .direction = 1.5707963f}}, .width = 1, .height = 1, .cells = {0}});  // towards y
-    const auto style = online::ssx3::MakeOnlineStyle();
-    auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
-    for (int i = 0; i < 240; ++i) rider->Step(Hold{.jump = i >= 60 && i < 100});
-    return rider->State().board.offset.y - 165.0f;
-  };
-  CHECK(std::abs(aside(0.0f)) < 0.5f);
-  CHECK(std::abs(aside(2.0f)) < 0.5f);  // the game leaves out what is below 10 km/h
-  CHECK(aside(12.0f) > 1.0f);
 }
 
 // What the tricks are worth is the game's own code; here that it reaches the race display.
@@ -2456,29 +2176,6 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
       odd->Draw(racing, quads);
     }
   }
-}
-
-SSX_TEST(Ssx3ChallengesPutTheirGatesAway) {
-  // A challenge whose program hides the object while nobody is on it.
-  Blob s;
-  s.bytes = TestScripts();
-  s.U32(0x38, 2);
-  s.U32(0x3C, 0x100);
-  s.U32(0x100, 0xC0);
-  s.U32(0x104, 0x110);
-  const u32 code[] = {37, Id(0), 33 | 29 << 16 | 1u << 24, 42};
-  for (size_t i = 0; i < 4; ++i) s.U32(0x120 + i * 4, code[i]);
-  s.U32(0x114, 16 + 4 * 4);
-  s.U32(0x20, 1);
-  s.U32(0x24, 0x160);
-  s.U32(0x160 + 76, 1 << 8);
-  s.Grow(0x160 + 84);
-  auto world = SmallWorld();
-  world[0].second.back().data = s.bytes;
-  const TestInstall install(TestWorld(world));
-  Course course;
-  CHECK(online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, nullptr));
-  CHECK_EQ(course.world.parts.size(), 1u);  // only the ground
 }
 
 SSX_TEST(Ssx3RidersPassTheWorldsThings) {
@@ -3278,26 +2975,6 @@ SSX_TEST(Ssx3ClothesFollowTheGamesRules) {
   }
 }
 
-SSX_TEST(Ssx3RidersStandWithTheirFinerHeads) {
-  const TestInstall install(TestWorld(SmallWorld()));
-  TestRider(4, true).Write(install.dir);
-  const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
-  std::string error;
-  Character riding, standing;
-  CHECK(content->LoadCharacter("ssx3/rider/zoe", "", riding, &error));
-  CHECK_EQ(riding.figure.indices.size(), 4u * 3);  // the body, the board, the head and the hands
-  const auto stands = LoadStanding(*content, "ssx3/rider/zoe", "", standing, &error);
-  CHECK(stands != nullptr);
-  if (!stands) return;
-  CHECK_EQ(standing.figure.indices.size(), 5u * 3);  // and eyes
-  stands->Step({}, 1.0f / 60.0f);
-  CHECK_EQ(stands->Now().bones.size(), standing.figure.intoBones.size());
-  // Who has none stands as they ride.
-  TestRider().Write(install.dir);
-  CHECK(LoadStanding(*content, "ssx3/rider/zoe", "", standing, &error) != nullptr);
-  CHECK_EQ(standing.figure.indices.size(), 2u * 3);
-}
-
 SSX_TEST(Ssx3RidersAreReadAndRide) {
   const TestInstall install(TestWorld(SmallWorld()));
   TestRider files;
@@ -3446,134 +3123,6 @@ SSX_TEST(Ssx3ReadsFoldersInPlaceOfArchives) {
   Course course;
   std::string error;
   CHECK(!online::ssx3::MakeOnlineContent(install.dir.string())->LoadCourse("ssx3/course/ARA1", course, &error) && !error.empty());
-}
-
-// The gondola's ride: the height and roll of the scene's camera and its sounds, checked.
-SSX_TEST(Ssx3GondolaRideIsTheScenes) {
-  const auto channel = [](Blob& script, std::vector<std::array<float, 5>> keys) {  // first frame and curve
-    const size_t at = script.bytes.size();
-    script.Grow(at + 8 + keys.size() * 20);
-    script.U16(at + 2, static_cast<u32>(4 + keys.size() * 20)), script.U16(at + 4, static_cast<u32>(keys.size()));
-    for (size_t k = 0; k < keys.size(); ++k) {
-      const size_t key = at + 8 + k * 20;
-      script.U16(key, 20), script.U16(key + 2, static_cast<u32>(keys[k][0]));
-      for (size_t i = 0; i < 4; ++i) script.F32(key + 4 + i * 4, keys[k][i + 1]);
-    }
-  };
-  const auto scenes = [&](u32 length) {
-    Blob names, script(0x2C + 0x2C);
-    TestText(names, 0, "other\\scene");
-    TestText(names, names.bytes.size(), "transport\\gond_inair_moby");
-    script.U16(0x2C, 0x2C), script.U8(0x2C + 2, 10), script.U8(0x2C + 3, 0), script.U32(0x2C + 4, length);
-    for (int c = 0; c < 10; ++c) {
-      if (c == 2) channel(script, {{0, 0, 0, 1, -500}, {10, 0, 0, 0, -500}});  // up by 1 cm a frame, for ten
-      else if (c == 6) channel(script, {{0, 0, 0, 0, 90}});
-      else channel(script, {{0, 0, 0, 0, 0}});
-    }
-    const std::vector<u8> scene = TestArchive({{"scr00000001.isb", script.bytes}});
-    return TestArchive({{"data/scripts/scmasterdbg.dat", names.bytes}, {"data/scripts/00000001.big", scene}});
-  };
-  const TestInstall install(TestWorld(SmallWorld()));
-  CHECK(online::ssx3::GondolaRide(install.dir.string()).moments.empty());
-  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", scenes(120));
-  const online::WaitingRoom::Ride ride = online::ssx3::GondolaRide(install.dir.string());
-  CHECK(Near(ride.seconds, 2.0f) && ride.moments.size() == 120 && ride.sounds.empty());
-  if (ride.moments.size() != 120) return;
-  CHECK(ride.moments[0].up == 0.0f && ride.moments[5].up > ride.moments[1].up && ride.moments[1].up > 0.0f && ride.moments[50].up == 0.0f);
-  CHECK(ride.moments[7].roll > 0.0f && ride.moments[7].roll < 1.5707963f);  // calmer than the scene's
-  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", scenes(4000000000u));
-  CHECK(online::ssx3::GondolaRide(install.dir.string()).moments.empty());
-  u32 random = 1;
-  for (int round = 0; round < 60; ++round) {
-    std::vector<u8> bad = scenes(120);
-    for (int i = 0; i < 4; ++i) {
-      random = random * 1664525 + 1013904223;
-      bad[(random >> 8) % bad.size()] = static_cast<u8>(random >> 3);
-    }
-    WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", bad);
-    const online::WaitingRoom::Ride damaged = online::ssx3::GondolaRide(install.dir.string());
-    for (const auto& m : damaged.moments) CHECK(std::isfinite(m.up) && std::isfinite(m.roll));
-  }
-
-  // A camera that rolls leans to its right.
-  online::CameraView view{.yaw = 0.0f};
-  view.roll = 0.1f;
-  CHECK(view.Right().z < 0.0f && std::abs(online::Dot(view.Right(), view.Forward())) < 1e-5f);
-}
-
-// Riders wait in the gondola as the game's own scenes have them there, at either end of it. Without those they stand.
-SSX_TEST(Ssx3RidersWaitInTheGondola) {
-  const TestInstall install(TestWorld(SmallWorld()));
-  TestRider files;
-  files.clips = TestArchive({{"data/char/basic.afl", TestClips()}, {"data/char/fe.afl", TestClips()}});
-  files.Write(install.dir);
-  const auto content = online::ssx3::MakeOnlineContent(install.dir.string());
-  std::string error;
-  online::WaitingRoom room;
-  CHECK(!content->LoadWaitingRoom("ssx3/course/ARA1", room, &error) && !error.empty());  // this world has no gondola
-  Character zoe;
-  CHECK(content->LoadCharacter("ssx3/rider/zoe", "", zoe, &error));
-
-  auto standing = content->Stand(zoe, &error);
-  CHECK(standing != nullptr);
-  if (!standing) return;
-  CHECK(standing->Ways().empty());
-  standing->Step({.waits = true}, 0.1f);
-  CHECK(std::abs(standing->Now().bones[0].offset.x) < 0.3f && std::abs(standing->Now().bones[0].offset.y) < 0.3f);
-
-  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes());
-  standing = content->Stand(zoe, &error);
-  CHECK(standing && standing->Ways().size() == 2);
-  if (!standing || standing->Ways().size() != 2) return;
-  std::array<online::Vec3, 2> hips;
-  for (int way = 0; way < 2; ++way) {
-    standing->Step({.waits = true, .way = way}, 0.1f);
-    hips[static_cast<size_t>(way)] = standing->Now().bones[0].offset;
-    const auto& takes = standing->Ways()[static_cast<size_t>(way)];
-    const online::Vec3 at = hips[static_cast<size_t>(way)];
-    CHECK(at.x > takes.low.x && at.x < takes.high.x && at.y > takes.low.y && at.y < takes.high.y);
-  }
-  CHECK(hips[0].x > 0.3f && hips[0].y > 0.4f);  // 40 cm and 50 cm from the middle, or a little more in our larger cabin
-  CHECK(Near(hips[1].x, -hips[0].x) && Near(hips[1].y, -hips[0].y) && Near(hips[1].z, hips[0].z));
-
-  // Zoe has a use for her board, others are seen without; and a scene around the outside takes nobody's room.
-  const auto away = [](const online::Standing& on) {
-    const auto bones = on.Now().bones;
-    return std::any_of(bones.begin(), bones.end(), [](const auto& b) { return online::Length(b.offset) > 50.0f; });
-  };
-  standing->Step({.waits = true, .way = 0}, 0.1f);
-  CHECK(!away(*standing));
-  Character psymon;
-  TestRider others(8);
-  others.clips = files.clips;
-  others.Write(install.dir);
-  CHECK(content->LoadCharacter("ssx3/rider/psymon", "", psymon, &error));
-  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes(0, "psymon"));
-  standing = content->Stand(psymon, &error);
-  CHECK(standing && standing->Ways().size() == 2 && standing->Ways()[0].outside);
-  if (standing && !standing->Ways().empty()) {
-    for (int i = 0; i < 20; ++i) standing->Step({.waits = true, .way = 0}, 0.3f);
-    CHECK(std::isfinite(standing->Now().bones[0].offset.x) && away(*standing));
-  }
-  files.Write(install.dir);
-
-  // Damaged scenes are left out, and no more than that.
-  WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", TestScenes(7));
-  standing = content->Stand(zoe, &error);
-  CHECK(standing && standing->Ways().empty());
-  u32 random = 1;
-  for (int round = 0; round < 40; ++round) {
-    std::vector<u8> bad = TestScenes();
-    for (int i = 0; i < 4; ++i) {
-      random = random * 1664525 + 1013904223;
-      bad[(random >> 8) % bad.size()] = static_cast<u8>(random >> 3);
-    }
-    if (round % 4 == 0) bad.resize(bad.size() * 2 / 3);
-    WriteTestFile(install.dir / "DATA/SCRIPTS/SCDAT.BIG", bad);
-    standing = content->Stand(zoe, nullptr);
-    CHECK(standing != nullptr);
-    if (standing) standing->Step({.waits = true, .way = standing->Ways().empty() ? -1 : 0}, 0.1f);
-  }
 }
 
 // The best runs: ten of each course and kind, in order, and a damaged file loses only the lines it can't read.

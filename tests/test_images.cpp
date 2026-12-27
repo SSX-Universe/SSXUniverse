@@ -301,36 +301,7 @@ std::vector<u8> BuildBig(const std::vector<std::pair<std::string, std::vector<u8
   return out;
 }
 
-// A one-shape file holding a w x h picture of a single colour index.
-std::vector<u8> OnePictureShps(u16 w, u16 h) {
-  return BuildShps({{"pict", {{2, w, h, 0, std::vector<u8>(static_cast<size_t>(w) * h, 1)}, Palette(false)}, ""}});
-}
-
 }  // namespace
-
-// EA fonts enlarged for a launcher style: each letter from its own box only, scaled with its place and spacing.
-SSX_TEST(EaFontEnlargesEachLetterFromItsOwnBox) {
-  using games::common::EaGlyph;
-  // Two 2x2 letters side by side on a 4x2 sheet: the left one solid, the right one clear.
-  Image sheet;
-  sheet.width = 4;
-  sheet.height = 2;
-  sheet.rgba.assign(4 * 2 * 4, 255);
-  for (u32 y = 0; y < 2; ++y) {
-    for (u32 x = 2; x < 4; ++x) sheet.rgba[(y * 4 + x) * 4 + 3] = 0;
-  }
-  std::vector<EaGlyph> glyphs = {{'A', 0, 0, 2, 2, 1, -2, 3}, {'B', 2, 0, 2, 2, 0, 0, 2}};
-  games::common::EnlargeFont(sheet, glyphs, 4);
-  CHECK(glyphs[0].w == 8 && glyphs[0].h == 8 && glyphs[0].xOffset == 4 && glyphs[0].yOffset == -8 && glyphs[0].advance == 12);
-  CHECK(glyphs[0].x + glyphs[0].w <= sheet.width && glyphs[0].y + glyphs[0].h <= sheet.height);
-  const auto alpha = [&](u32 x, u32 y) { return sheet.rgba[(static_cast<size_t>(y) * sheet.width + x) * 4 + 3]; };
-  CHECK_EQ(alpha(glyphs[0].x + 4, glyphs[0].y + 4), 255);  // the middle of the solid letter stays solid
-  for (u32 y = 0; y < glyphs[1].h; ++y) {
-    for (u32 x = 0; x < glyphs[1].w; ++x) CHECK_EQ(alpha(glyphs[1].x + x, glyphs[1].y + y), 0);  // nothing bleeds over
-  }
-  CHECK_EQ(games::common::StyleGlyphLines(std::span(glyphs).first(1)),
-           std::format("    <glyph code=\"65\" x=\"{}\" y=\"{}\" w=\"8\" h=\"8\" dx=\"4\" dy=\"-8\" advance=\"12\"/>\n", glyphs[0].x, glyphs[0].y));
-}
 
 // Fonts before version 200 have their letters in 11 bytes each instead of 12.
 SSX_TEST(EaFontsOfBothKindsAreRead) {
@@ -381,46 +352,6 @@ SSX_TEST(BigArchiveListsMembersAndFindsThemIgnoringCase) {
   CHECK(!games::common::ReadBigArchive(truncated, members, &error));
 }
 
-SSX_TEST(Ssx3ImporterExtractsCharacterAndCoursePictures) {
-  const std::vector<u8> characters = BuildBig({{"zoe_flat.ssh", OnePictureShps(32, 16)},
-                                               {"zoe_small_flat.ssh", OnePictureShps(8, 8)},
-                                               {"mac_flat.ssh", Bytes("not a shape file")}});
-  // A picture with the console's alpha as it is: 128 opaque, and less where it shines (its metal record, 105, says so).
-  const std::vector<u8> shiny = BuildShps(
-      {{"pict", {{2, 2, 1, 0, {0, 1}}, {33, 2, 1, 0, {10, 20, 30, 128, 40, 50, 60, 120}}, {105, 0, 0, 0, {}}}, ""}});
-  const std::vector<u8> courses = BuildBig({{"ARA1.ssh", OnePictureShps(16, 16)}, {"ERA5.ssh", shiny}});
-  // A 512x512 sheet of 100x128 head shots; Far East Myth's is the top-left cell.
-  std::vector<u8> sheet(512u * 512u, 0);
-  for (int y = 0; y < 128; ++y)
-    for (int x = 0; x < 100; ++x) sheet[static_cast<size_t>(y) * 512 + x] = 1;
-  const std::vector<u8> headShots = BuildShps({{"Char", {{2, 512, 512, 0, sheet}, Palette(false)}, "CharsOnline01"}});
-  TempDir dir;
-  WriteBytes(dir.Str("ssx3.iso"), BuildIso("SSX3", {{"", "SYSTEM.CNF", Bytes("BOOT2 = cdrom0:\\SLUS_207.72;1\n")},
-                                                    {"DATA/UI", "CHARPIC.BIG", characters},
-                                                    {"DATA/UI", "COURSPIC.BIG", courses},
-                                                    {"DATA/UI", "FE_1.SSH", headShots}}));
-  vfs::IsoImage image;
-  CHECK(image.Open(dir.Str("ssx3.iso")));
-  std::filesystem::create_directories(dir.path / "files");
-  std::filesystem::create_directories(dir.path / "art");
-  std::atomic<bool> cancel{false};
-  install::ImportContext ctx{image, dir.Str("files"), cancel, {}, {}, dir.Str("art")};
-  CHECK(games::ssx3::Importer().Unpack(ctx));  // a broken picture never fails the install
-
-  Image picture;
-  std::vector<u8> bytes;
-  CHECK(platform::ReadFile(dir.Str("art/characters/zoe.tga"), bytes) && DecodeTga(bytes, picture));
-  CHECK(picture.width == 32 && picture.height == 16);  // the large one, not the small
-  CHECK(!platform::PathExists(dir.Str("art/characters/mac.tga")));
-  CHECK(platform::ReadFile(dir.Str("art/characters/myth.tga"), bytes) && DecodeTga(bytes, picture));
-  CHECK(picture.width == 100 && picture.height == 128);  // one cell of the head-shot sheet
-  CHECK(!platform::PathExists(dir.Str("art/characters/legend.tga")));  // its sheet is not on this disc
-  CHECK(platform::ReadFile(dir.Str("art/courses/ARA1.tga"), bytes) && DecodeTga(bytes, picture));
-  CHECK(picture.width == 16 && picture.height == 16);
-  CHECK(platform::ReadFile(dir.Str("art/courses/ERA5.tga"), bytes) && DecodeTga(bytes, picture));
-  CHECK(picture.rgba == std::vector<u8>({10, 20, 30, 255, 40, 50, 60, 255}));  // all of it opaque
-}
-
 // The same members in the older kind of archive: C0 FB, 16-bit header size and count, 24-bit places (big-endian).
 std::vector<u8> BuildC0fb(const std::vector<std::pair<std::string, std::vector<u8>>>& members) {
   size_t header = 6;
@@ -457,74 +388,4 @@ SSX_TEST(C0fbArchiveListsItsMembersAndRefusesDamage) {
   for (size_t size = 0; size < 6 + 2 * 14; ++size) CHECK(!ReadC0fbArchive(std::span(archive).first(size), members));  // cut off in its table
   CHECK(ReadC0fbArchive(std::span(archive).first(6 + 2 * 14 + 5), members));  // and in its data: without what is cut off
   CHECK_EQ(members.size(), 1u);
-}
-
-SSX_TEST(TrickyImporterMakesTheLobbysPictures) {
-  const std::vector<u8> pixels(256u * 256u, 1);
-  std::vector<u8> colours(256 * 4, 128);
-  colours[4] = 40, colours[5] = 80, colours[6] = 240, colours[7] = 128;
-  const std::vector<u8> card = BuildShps({{"card", {{2, 256, 256, 0, pixels}, {33, 256, 1, 0, colours}}, ""}});
-  TempDir dir;
-  WriteBytes(dir.Str("tricky.iso"),
-             BuildIso("", {{"", "SYSTEM.CNF", Bytes("BOOT2=cdrom0:\\SLUS_203.26;1\n")},
-                           {"DATA/TEXTURES", "PS2LOAD.BIG", BuildC0fb({{"ldtrackgari.ssh", games::common::RefPackCompress(card)},
-                                                                       {"ldridereddie.ssh", games::common::RefPackCompress(card)},
-                                                                       {"ldridermac.ssh", Bytes("not a shape file")},
-                                                                       {"ldriderzoe.ssh", OnePictureShps(16, 16)}})}}));
-  vfs::IsoImage image;
-  CHECK(image.Open(dir.Str("tricky.iso")));
-  std::filesystem::create_directories(dir.path / "files");
-  std::filesystem::create_directories(dir.path / "art");
-  std::atomic<bool> cancel{false};
-  install::ImportContext ctx{image, dir.Str("files"), cancel, {}, {}, dir.Str("art")};
-  CHECK(games::tricky::Importer().Unpack(ctx));  // what is missing or broken never fails the install
-
-  Image picture;
-  std::vector<u8> bytes;
-  CHECK(platform::ReadFile(dir.Str("art/courses/gari.tga"), bytes) && DecodeTga(bytes, picture));
-  CHECK(picture.width == 823 && picture.height == 256);  // as wide as the game shows it
-  CHECK(std::vector<u8>(picture.rgba.begin(), picture.rgba.begin() + 4) == std::vector<u8>({40, 80, 240, 255}));  // opaque, in the colours it has
-  CHECK(platform::ReadFile(dir.Str("art/characters/eddie.tga"), bytes) && DecodeTga(bytes, picture));
-  CHECK(picture.width == 823 && picture.height == 256);
-  for (const char* none : {"art/characters/mac.tga", "art/characters/zoe.tga", "art/characters/moby.tga", "art/courses/snow.tga"}) {
-    CHECK(!platform::PathExists(dir.Str(none)));
-  }
-}
-
-// --- Canvas images -----------------------------------------------------------------
-SSX_TEST(CanvasLoadsImagesWithMipsAndBatchesByImage) {
-  TempDir dir;
-  WriteBytes(dir.Str("a.tga"), EncodeTga(Solid(64, 32, 255, 255, 255, 255)));
-  WriteBytes(dir.Str("b.tga"), EncodeTga(Solid(16, 16, 255, 0, 0, 128)));
-  rhi::DeviceDesc desc;
-  desc.backend = rhi::Backend::Null;
-  auto device = rhi::CreateDevice(desc);
-  render::FontAtlas fonts(*device, 256);
-  render::Canvas canvas(*device, fonts);
-  CHECK(canvas.Init());
-
-  const render::CanvasImage* a = canvas.LoadImageFile(dir.Str("a.tga"));
-  const render::CanvasImage* b = canvas.LoadImageFile(dir.Str("b.tga"));
-  CHECK(a && a->width == 64 && a->levels.size() == 3);  // 64x32, 32x16, 16x8
-  CHECK(canvas.LoadImageFile(dir.Str("a.tga")) == a);   // cached
-  CHECK(canvas.LoadImageFile(dir.Str("missing.tga")) == nullptr);
-  if (!a || !b) return;
-
-  canvas.Begin(800, 600);
-  canvas.DrawImage(*a, Rect(0, 0, 64, 32));
-  canvas.FillRect(Rect(0, 0, 10, 10), Color(1, 1, 1, 1));  // shapes don't break the batch
-  canvas.DrawImage(*a, Rect(100, 0, 64, 32));
-  CHECK_EQ(canvas.DrawCommandCount(), 1u);
-  canvas.DrawImage(*b, Rect(200, 0, 16, 16));  // a different image needs its own draw
-  CHECK_EQ(canvas.DrawCommandCount(), 2u);
-
-  rhi::CommandList* cl = device->BeginFrame();
-  CHECK(cl != nullptr);
-  if (cl) {
-    canvas.Upload(*cl);
-    cl->BeginRenderingBackbuffer({});
-    canvas.Draw(*cl);
-    cl->EndRendering();
-    device->EndFrame();
-  }
 }

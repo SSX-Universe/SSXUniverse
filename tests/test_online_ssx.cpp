@@ -43,7 +43,7 @@ constexpr size_t kThings = 0x70, kThing = 0x110, kSegments = kThings + 3 * kThin
 // One square of 100 m with three things of a model with one mesh, of which races are without the third, and a way of
 // two pieces, 20 m along x, that is a ring in the file.
 struct Small {
-  enum class Second { Way, Ring, Flag, Slide };  // what the second thing does once somebody comes near
+  enum class Second { Way, Ring, Flag, Slide, Burst };  // what the second thing does once somebody comes near
 
   File wdx{0x48 + 8 + 8 + 0xC + 0x34}, wdf{kSegments + 2 * 0x80}, wdr{0x80 + 400}, wfx{0x400};
 
@@ -110,6 +110,14 @@ struct Small {
       i32 slide, on;
       std::memcpy(&slide, &some, 4), std::memcpy(&on, &long_, 4);
       script(11, 1), command(game::kScript_MakeNode, {game::ATYPE_UVSCROLL, 0, slide, 0, on, 0, 0});
+      return;
+    }
+    if (second == Second::Burst) {
+      float heavy = 1.0f, half = 0.5f;
+      i32 drag, life;
+      std::memcpy(&drag, &heavy, 4), std::memcpy(&life, &half, 4);
+      // The files end this one before the last number that the game's record has: 44 bytes.
+      script(11, 1), command(game::kScript_MakeNode, {game::ATYPE_MESHANIM, 0, drag, life, 0, 0, 0, 0, 0, 0});
       return;
     }
     script(11, 2);
@@ -284,6 +292,24 @@ SSX_TEST(SsxCopiesSlideAlong) {
     CHECK_EQ(life->Things().things[0].scroll.value_or(Vec2(-2, -2)).x, s);
   }
   CHECK(slid[0] != slid[1]);
+}
+
+// What breaks flies apart for as long as its script says, and is gone after that.
+SSX_TEST(SsxSignsFlyApart) {
+  Lively it{Small(Small::Second::Burst)};
+  CHECK(it.good);
+  if (!it.good) return;
+  const auto life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
+  const LifeRider me{.known = true, .here = true, .board = {.offset = {50, 50, 40}}, .velocity = {5, 0, 0}};
+  const ThingNow& sign = life->Things().things[0];
+  for (int i = 0; i < 2; ++i) life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  CHECK(sign.shown && sign.pieces.size() == 1);
+  if (sign.pieces.size() != 1) return;
+  const float before = sign.pieces[0].offset.z;
+  for (int i = 0; i < 15; ++i) life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  CHECK(sign.shown && sign.pieces.size() == 1 && sign.pieces[0].offset.z < before);
+  for (int i = 0; i < 20; ++i) life->Step({&me, 1}, RidePhase::Riding, 0.0f);
+  CHECK(!sign.shown);
 }
 
 // A flag is a sheet whose wave grows evenly towards its free end.

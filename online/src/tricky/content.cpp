@@ -876,6 +876,9 @@ online::RouteLine LineOf(const game::cPath& path) {
       case game::PE_ResetZoneStart: mark.kind = Kind::ResetFrom; break;
       case game::PE_ResetZoneEnd: mark.kind = Kind::ResetTo; break;
       case game::PE_Fork: mark.kind = Kind::Fork; break;
+      case game::PE_Checkpoint: mark.kind = Kind::Checkpoint, mark.seconds = std::clamp(static_cast<float>(event.Arg), 0.0f, 3600.0f); break;
+      case game::PE_Lap: mark.kind = Kind::Lap; break;
+      case game::PE_FinishLine: mark.kind = Kind::Finish; break;
       default: continue;
     }
     line.marks.push_back(mark);
