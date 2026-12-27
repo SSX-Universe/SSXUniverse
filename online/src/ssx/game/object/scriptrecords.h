@@ -1,8 +1,8 @@
 // Copied from SSX (2000)'s decomp (object/scriptnode.h): changed only to run in SSX Online (// ONLINE:); what a script is made of.
 // Started from the SSX Tricky decomp (GlitcherOG/SSXTrickyDecomp, commit 14b0829). This game's matching functions check
 // the members that they use; the others may still be Tricky's.
-#ifndef OBJECT_SCRIPTNODE_H
-#define OBJECT_SCRIPTNODE_H
+#ifndef OBJECT_SCRIPTRECORDS_H
+#define OBJECT_SCRIPTRECORDS_H
 
 #include "common.h"
 
@@ -88,4 +88,4 @@ struct tScriptData {
 };
 } // namespace ssx::online::ssx1::game
 
-#endif /* OBJECT_SCRIPTNODE_H */
+#endif /* OBJECT_SCRIPTRECORDS_H */

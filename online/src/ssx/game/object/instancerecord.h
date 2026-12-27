@@ -4,8 +4,8 @@
 // tMakeCounterData that object/counternode uses are checked against its code here. The other records
 // (tScriptRider, tScriptPose, tModelMesh, tModelRecord, the rest of tInstanceRecord) are Tricky's and unchecked.
 // Placeholder names carry this game's addresses.
-#ifndef OBJECT_COUNTERNODE_H
-#define OBJECT_COUNTERNODE_H
+#ifndef OBJECT_INSTANCERECORD_H
+#define OBJECT_INSTANCERECORD_H
 
 #include "common.h"
 #include "math/vector.h"
@@ -73,7 +73,7 @@ struct tInstanceRecord {
     // Bit fields: retail tests the surface with nor.
     /* 0xFC */ int ScriptSet : 16; // the index of its scripts in the course's (getWScriptHeaderId), or negative
     /* 0xFE */ int SurfaceType : 16; // an eSurfaceType when riders can ride on it, or -1
-    /* 0x100 */ ps2::ptr32<cControllerNode> m_pActiveNode; // the node driving the instance
+    /* 0x100 */ int Number; // ONLINE: which of the course's things it is, in place of m_pActiveNode, which a cCoursePlay has
 
     // Descriptive name: where the transform puts the origin.
     t4Vector getPosition() const
@@ -85,4 +85,4 @@ struct tInstanceRecord {
 
 } // namespace ssx::online::ssx1::game
 
-#endif /* OBJECT_COUNTERNODE_H */
+#endif /* OBJECT_INSTANCERECORD_H */

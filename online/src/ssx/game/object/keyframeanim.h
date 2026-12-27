@@ -52,7 +52,7 @@ class cMeshAnimFrame {
 public:
     cMeshAnimFrame() { init(); }
     cMeshAnimFrame(const tAnimRecord* record, float time);
-    ~cMeshAnimFrame(); // inline in retail: every file that deletes frames has a copy (fe/fe3dobject's is the first)
+    ~cMeshAnimFrame() {} // ONLINE: here
     void init(); // clears the segment numbers
     void evaluate(const tAnimRecord* record, float time); // moves it to a time of the animation
     void transform(const tFrameMatrix* matrix);

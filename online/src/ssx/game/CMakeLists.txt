@@ -1,13 +1,23 @@
 # Code copied from SSX (2000) with as few changes as it takes to run here (README.md): it keeps the game's own style, so it
 # is built without this project's stricter warnings.
 add_library(ssx_online_ssx_game STATIC
+  bx/bxobjnode.cpp
+  bx/math3d.cpp
+  bx/random.cpp
   core/arena.cpp
   elsewhere.cpp
   intersect/bxtree.cpp
   intersect/tree.cpp
   intersect/worldconf.cpp
+  object/animobject.cpp
+  object/counternode.cpp
+  object/courseplay.cpp
   object/keyframeanim.cpp
+  object/railmannode.cpp
+  object/rollermodifier.cpp
+  object/scriptnode.cpp
   object/spline3d.cpp
+  object/splinepathnode.cpp
   path/basepath.cpp
   path/pathsys.cpp
   port/graphics_model.cpp

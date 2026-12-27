@@ -1,7 +1,8 @@
-// Copied from SSX (2000)'s decomp (object/spline3d.cpp): changed only to run in SSX Online (// ONLINE:); a segment only.
+// Copied from SSX (2000)'s decomp (object/spline3d.cpp): changed only to run in SSX Online (// ONLINE:); without what is drawn.
 #include "common.h"
 #include "object/spline3d.h"
 #include "math/matrix.h"
+#include "object/courseplay.h"
 
 namespace ssx::online::ssx1::game {
 
@@ -28,6 +29,93 @@ void cSplineSegment::getPos(float distance, t4vect* position, t4vect* direction)
     derivative.Vector.W = 0.0f;
     *direction = Curve * derivative;
     *direction = !static_cast<t4Vector&>(*direction);
+}
+
+bool cSplineCursor::init(int index)
+{
+    Index = index;
+    Segment = 0;
+    Length = 0.0f;
+    if (index < 0 || index >= cCoursePlay::Playing->NumRails) {
+        return false;
+    }
+    const tSplineRecord* spline = getRailResource(&gCourseData, Index);
+    SplineFlags = spline->Flags;
+    // ONLINE: every way from piece to piece that is gone later is gone here first.
+    cSplineSegment* segment = getFirstSegment();
+    if (!segment || spline->NumSegments < 1 || !segment->isFirst() || segment->Start != 0.0f) {
+        return false;
+    }
+    const cSplineSegment* before = 0;
+    for (int i = 0; i < spline->NumSegments; i++) {
+        if (!segment || !(segment->Length > 0.0f) || (i > 0 && (segment->isFirst() || getSplineSegment(&gCourseData, &segment->Previous) != before))) {
+            return false;
+        }
+        before = segment;
+        if (segment->isLast()) {
+            if (i != spline->NumSegments - 1) {
+                return false;
+            }
+        } else {
+            segment = getSplineSegment(&gCourseData, &segment->Next);
+        }
+    }
+    if (!before->isLast()) {
+        return false;
+    }
+    Length = calcLength();
+    Segment = getFirstSegment();
+    return true;
+}
+
+cSplineSegment* cSplineCursor::getFirstSegment()
+{
+    return getSplineSegment(&gCourseData, &getRailResource(&gCourseData, Index)->Segment);
+}
+
+// Goes forward to the segment that holds the distance.
+cSplineSegment* cSplineCursor::findSegmentForward(float distance)
+{
+    while (!(distance < Segment->Start + Segment->Length) && !Segment->isLast()) { // ONLINE: stays at the last one
+        Segment = getSplineSegment(&gCourseData, &Segment->Next);
+    }
+    return Segment;
+}
+
+// Goes back to it.
+cSplineSegment* cSplineCursor::findSegmentBackward(float distance)
+{
+    while (distance < Segment->Start && !Segment->isFirst()) { // ONLINE: stays at the first one
+        Segment = getSplineSegment(&gCourseData, &Segment->Previous);
+    }
+    return Segment;
+}
+
+void cSplineCursor::getPos(t4vect* position, t4vect* direction, float distance)
+{
+    while (Length <= distance) {
+        distance -= Length;
+    }
+    if (distance < Segment->Start) {
+        findSegmentBackward(distance);
+    } else if (Segment->Start + Segment->Length < distance) {
+        findSegmentForward(distance);
+    }
+    Segment->getPos(distance, position, direction);
+}
+
+float cSplineCursor::calcLength()
+{
+    float length = 0.0f;
+    cSplineSegment* segment = getFirstSegment();
+    int count = getRailResource(&gCourseData, Index)->NumSegments;
+    for (int i = 0; i < count; i++) {
+        length += segment->Length;
+        if (i + 1 < count) { // ONLINE: the game looks past the last one
+            segment = getSplineSegment(&gCourseData, &segment->Next);
+        }
+    }
+    return length;
 }
 
 } // namespace ssx::online::ssx1::game

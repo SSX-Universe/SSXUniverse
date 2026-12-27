@@ -172,6 +172,12 @@ struct tPolyModelMeshList {
     /* 0x4 */ int Count;
 };
 
+// A flip as the nodes know it: a tWorldTexFlip.
+struct tTexFlipRecord {
+    /* 0x0 */ int NumTextures;
+    /* 0x4 */ short Textures[8];
+};
+
 // The course data the world nodes read (unnamed). 0xAEC bytes or more (the purge reads 0xAE8).
 class cCourseData {
 public:

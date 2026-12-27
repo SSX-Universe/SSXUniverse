@@ -6,6 +6,8 @@
 #include "ssx/online/ssx/content.h"
 
 #include "course_files.h"
+#include "course_life.h"
+#include "course_scripts.h"
 #include "course_split.h"
 #include "intersect/bxtree.h"
 #include "intersect/patchrecord.h"
@@ -156,10 +158,12 @@ std::vector<Spot> StillSpots(const game::tMdrModelFile& model, const t4Matrix& t
 
 class Models {
 public:
-  Models(std::string of, Textures& textures, Course& course) : of_(std::move(of)), textures_(textures), course_(course) {}
+  // `files`: the course that the materials are of, or null for a model with materials of its own.
+  Models(std::string of, const game::cCourseData* files, Textures& textures, Course& course) : of_(std::move(of)), files_(files), textures_(textures), course_(course) {}
 
   // `lights`: the matrices of the light at its place, or null for a model that shines by itself, as `bright` as that.
-  void Add(const game::tMdrModelFile& model, const game::tWorldMaterial* materials, const std::vector<Spot>& spots, const t4Matrix* lights, u8 bright, bool sky, CourseMesh& mesh) {
+  // `flips`: its materials' pictures can change (cTexFlip).
+  void Add(const game::tMdrModelFile& model, const game::tWorldMaterial* materials, const std::vector<Spot>& spots, const t4Matrix* lights, u8 bright, bool sky, CourseMesh& mesh, bool flips = false) {
     namespace gfx = game::port::gfx;
     // One thing on Mesablanca has nonsense for its light.
     const float* const lit = lights ? &lights[0].Rows[0].Vector.X : nullptr;
@@ -172,8 +176,24 @@ public:
       if (shape.batches.empty()) continue;
       t4Matrix place = spots[i].place;
       for (size_t k = 0; k < 4; ++k) place.Rows[k] = place.Rows[k] * (&scale.Vector.X)[k];
-      AddContext(shape, MaterialOf(materials[part.Material], sky), place, spots[i], lights ? &rig : nullptr, bright, mesh);
+      AddContext(shape, MaterialOf(materials[part.Material], sky, flips), place, spots[i], lights ? &rig : nullptr, bright, mesh);
     }
+  }
+
+  // What a fence or a flag is drawn as while it is bent.
+  std::optional<online::CourseSheet> SheetOf(const game::tMdrModelFile& model, const game::tWorldMaterial* materials, const t4Matrix* lights, u32 number) {
+    namespace gfx = game::port::gfx;
+    const std::optional<FencePatch> patch = PatchOf(model);
+    if (!patch) return std::nullopt;
+    online::CourseSheet sheet{.material = MaterialOf(materials[model.Meshes[0]->Material], false, false), .number = number, .points = {}, .uv = patch->uv};
+    const gfx::LightRig rig = gfx::model_light_rig(lights[0], lights[1]);
+    constexpr float kPart = 1.0f / 32767.0f;
+    const float n[3] = {patch->normal[0] * kPart, patch->normal[1] * kPart, patch->normal[2] * kPart};
+    for (std::array<u8, 4>& colour : sheet.colours) {
+      colour[3] = 128;
+      gfx::light_colour(rig, n, colour.data());
+    }
+    return sheet;
   }
 
 private:
@@ -188,11 +208,12 @@ private:
     return found->second;
   }
 
-  u32 MaterialOf(const game::tWorldMaterial& record, bool sky) {
+  u32 MaterialOf(const game::tWorldMaterial& record, bool sky, bool flips) {
     // Sorted by its distance (0x20), or just after everything else (0x10); both are blended by their alpha.
     constexpr int kBlended = 1, kFirst = 0x10, kSorted = 0x20;
     CourseMaterial material;
     material.texture = textures_.Find(record.Texture);
+    if (flips && record.TexFlip >= 0) material.flipbook = FlipbookOf(files_->TexFlips[record.TexFlip]);
     if ((record.Flags & kBlended) != 0 && (record.Flags & (kFirst | kSorted)) != 0) {
       material.blend = CourseBlend::Alpha;
       material.hides = (record.Flags & kSorted) != 0;
@@ -200,6 +221,19 @@ private:
     material.alphaCutoff = sky ? 1.0f / 255.0f : 0.08f;
     material.clampU = material.clampV = sky;  // or its seams show
     return online::MaterialIndex(course_, material);
+  }
+
+  i32 FlipbookOf(const game::tWorldTexFlip& flip) {
+    online::CourseFlipbook book{.perSecond = 0.0f};
+    for (int i = 0; i < flip.Count; ++i) {
+      book.textures.push_back(textures_.Find(flip.Textures[i]));
+      if (book.textures.back() < 0) return -1;
+    }
+    if (book.textures.empty()) return -1;
+    const auto same = std::find_if(course_.flipbooks.begin(), course_.flipbooks.end(), [&](const online::CourseFlipbook& b) { return b.textures == book.textures; });
+    if (same != course_.flipbooks.end()) return static_cast<i32>(same - course_.flipbooks.begin());
+    course_.flipbooks.push_back(std::move(book));
+    return static_cast<i32>(course_.flipbooks.size() - 1);
   }
 
   void AddContext(const game::port::gfx::Context& shape, u32 material, const t4Matrix& place, const Spot& spot, const game::port::gfx::LightRig* rig, u8 bright, CourseMesh& mesh) {
@@ -232,13 +266,13 @@ private:
       mesh.vertices.resize(firstVertex), mesh.indices.resize(firstIndex);
       return;
     }
-    mesh.parts.push_back({material, static_cast<u32>(firstIndex), static_cast<u32>(mesh.indices.size() - firstIndex), online::PartCentre(mesh, firstVertex), spot.motion, spot.thing, spot.piece, look_});
+    mesh.parts.push_back({material, static_cast<u32>(firstIndex), static_cast<u32>(mesh.indices.size() - firstIndex), online::PartCentre(mesh, firstVertex), spot.motion, spot.thing, spot.piece});
   }
 
   std::string of_;  // for the log
+  const game::cCourseData* files_;
   Textures& textures_;
   Course& course_;
-  u8 look_ = 0;  // of what is being added
   std::map<const game::tMdrMesh*, game::port::gfx::Context> decoded_;
 };
 
@@ -372,15 +406,74 @@ private:
   std::map<Key, i32> shapes_;
 };
 
+// --- Crowds ---
+
+// The people of a crowd are put together anew twelve times a second from the few things that they can be drawn as
+// (cCrowdBoxNode). Each of those is here once for every way in which crowds are lit.
+LifeCrowds AddCrowds(const CourseFiles& files, const CourseScripts& scripts, Models& models, Course& course) {
+  constexpr size_t kMostLooks = 8;  // beyond that a crowd gets the nearest
+  struct Look {
+    std::array<t4Matrix, 2> lights;
+    std::array<Vec3, 3> rest;
+    std::array<float, 3> colour;
+  };
+  std::vector<Look> looks;
+  LifeCrowds crowds;
+  if (scripts.People().empty()) return crowds;
+  for (size_t i = 0; i < files.things.size(); ++i) {
+    if (!scripts.Of(i).cheers) continue;
+    const game::tInstanceRecord& thing = *files.things[i];
+    const Split at(CrowdTransform(thing));
+    if (!at.good) continue;
+    Look look{.lights = {thing.LightMats, thing.LightColours}, .rest = at.rest, .colour = {}};
+    // They stand the other way round.
+    for (size_t row = 0; row < 3; ++row) look.lights[0].Rows[row].Vector.X *= -1.0f, look.lights[0].Rows[row].Vector.Z *= -1.0f;
+    const float* const lit = &look.lights[0].Rows[0].Vector.X;
+    if (std::all_of(lit, lit + 32, [](float v) { return std::isfinite(v); })) {
+      u8 colour[4] = {};
+      const float ahead[3] = {0.0f, 0.0f, 1.0f};
+      game::port::gfx::light_colour(game::port::gfx::model_light_rig(look.lights[0], look.lights[1]), ahead, colour);
+      look.colour = {static_cast<float>(colour[0]), static_cast<float>(colour[1]), static_cast<float>(colour[2])};
+    }
+    size_t best = looks.size();
+    float least = 1e9f;
+    for (size_t k = 0; k < looks.size(); ++k) {
+      float apart = 0.0f;
+      for (size_t c = 0; c < 3; ++c) apart = std::max({apart, std::abs(looks[k].colour[c] - look.colour[c]), online::Length(looks[k].rest[c] - look.rest[c]) * 1000.0f});
+      if (apart < least) least = apart, best = k;
+    }
+    constexpr float kSame = 12.0f;  // of 255
+    if (least > kSame && looks.size() < kMostLooks) best = looks.size(), looks.push_back(look);
+    crowds.looks[static_cast<int>(i)] = best;
+  }
+  for (size_t k = 0; k < looks.size(); ++k) {
+    for (const int person : scripts.People()) {
+      const game::tMdrModelFile& model = files.ModelOf(*files.things[static_cast<size_t>(person)]);
+      std::vector<Spot> spots(static_cast<size_t>(model.NumMeshes));
+      online::CourseThing thing{.pieces = std::vector<Placement>(spots.size()), .shown = false};
+      for (size_t m = 0; m < spots.size(); ++m) {
+        for (size_t row = 0; row < 3; ++row) spots[m].place.Rows[row] = t4Vector(looks[k].rest[row].x, looks[k].rest[row].y, looks[k].rest[row].z, 0.0f);
+        spots[m].place.Rows[3] = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+        spots[m].thing = static_cast<i32>(course.things.size()), spots[m].piece = static_cast<u32>(m);
+      }
+      if (spots.empty()) continue;
+      crowds.people[{k, person}] = course.things.size();
+      models.Add(model, files.data.Materials, spots, looks[k].lights.data(), 0, false, course.world, true);
+      course.things.push_back(std::move(thing));
+    }
+  }
+  return crowds;
+}
+
 // --- Rails ---
 
-void AddRails(CourseFiles& files, Course& course) {
+void AddRails(CourseFiles& files, const CourseScripts& scripts, Course& course) {
   size_t most = 1;  // so that a ring ends too
   for (int g = 0; g < files.data.NumGroups; ++g) most += files.data.getGroup(g) ? static_cast<size_t>(files.data.getGroup(g)->Header->NumSegments) : 0;
   for (size_t i = 0; i < files.rails.size(); ++i) {
     const game::tSplineRecord& spline = *files.rails[i];
     const int surface = static_cast<i16>(spline.SurfaceType);
-    if (surface == game::eST_Undefined || spline.NumSegments <= 0 || (spline.Flags & 1) == 0) continue;
+    if (surface == game::eST_Undefined || spline.NumSegments <= 0 || ((spline.Flags & game::RAIL_ON) == 0 && !scripts.RailSwitches(static_cast<int>(i)))) continue;
     online::CoursePath path;
     const auto at = [&](int ref) { return static_cast<u32>(ref & 0xFFFF) == 0xFFFFu ? nullptr : game::getSplineSegment(&files.data, &ref); };
     const game::cSplineSegment* const first = at(spline.Segment);
@@ -412,6 +505,10 @@ int EffectNamed(const std::vector<games::common::ShapeImage>& shapes, std::strin
   const auto named = std::find_if(shapes.begin(), shapes.end(), [&](const games::common::ShapeImage& s) { return s.shortName == name; });
   return named != shapes.end() ? static_cast<int>(named - shapes.begin()) : -1;
 }
+
+// visualfx/fxloader.cpp's, by the numbers that scripts use.
+constexpr const char* kParticleTextures[34] = {"part", "snfl", "clod", "spry", "halo", "brk1", "brk2", "brk3", "ndl1", "ndl2", "swd1", "swd2", "swp1", "swp2", "cnf1", "cnf2", "blb1",
+                                               "blb2", "str1", "str2", "str3", "nois", "strk", "tral", "ex06", "ex07", "ex08", "ex09", "lens", "blnk", "mip1", "mip1", "mip2", "beam"};
 
 // --- Light ---
 
@@ -545,7 +642,7 @@ void AddSky(const CourseFiles& files, Course& course) {
   if (!files.sky.Model()) return;
   constexpr u8 kAsItIs = 128;  // clearLightMats
   Textures textures(files.skyTextures, false, course.textures);
-  Models(files.code + "'s sky", textures, course).Add(*files.sky.Model(), files.sky.Materials(), StillSpots(*files.sky.Model(), t4Matrix::Identity), nullptr, kAsItIs, true, course.sky);
+  Models(files.code + "'s sky", nullptr, textures, course).Add(*files.sky.Model(), files.sky.Materials(), StillSpots(*files.sky.Model(), t4Matrix::Identity), nullptr, kAsItIs, true, course.sky);
 }
 
 // --- The way down ---
@@ -632,19 +729,29 @@ public:
     out.name = known->name;
     Textures textures(files.textures, false, out.textures), lightMaps(files.lightMaps, true, out.lightMaps);
     for (size_t i = 0; i < files.patches.size(); ++i) AddPatch(*files.patches[i], static_cast<int>(i), files.data.Materials[files.patches[i]->Material], textures, lightMaps, out);
-    Models models(files.code, textures, out);
+    Models models(files.code, &files.data, textures, out);
+    const CourseScripts scripts(files);
+    std::vector<LifeThing> changing;
     Solids solids(files, out);
     for (size_t i = 0; i < files.things.size(); ++i) {
       const game::tInstanceRecord& thing = *files.things[i];
       if (files.onlyInShowoffs[i] && !points) continue;
       const game::tMdrModelFile& model = files.ModelOf(thing);
-      const std::vector<Spot> spots = StillSpots(model, thing.m_fmTransform);
+      const CourseScripts::Thing& does = scripts.Of(i);
+      std::vector<Spot> spots = StillSpots(model, thing.m_fmTransform);
       const u32 flags = static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT;
       constexpr int kDrawnByNode = 1;  // tMdrModelFile::Flags
-      if ((flags & game::INST_VISIBLE) != 0 && (model.Flags & kDrawnByNode) == 0) models.Add(model, files.data.Materials, spots, &thing.LightMats, 0, false, out.world);
-      solids.Add(thing, static_cast<int>(i), false, spots);
+      const bool shown = (flags & game::INST_VISIBLE) != 0 && (model.Flags & kDrawnByNode) == 0;
+      if (does.changes) {
+        LifeThing& change = changing.emplace_back(LifeThing{.number = static_cast<int>(i), .thing = out.things.size(), .bends = std::nullopt});
+        spots = ThingSpots(std::move(spots), shown, out);
+        if (does.bends) change.bends = models.SheetOf(model, files.data.Materials, &thing.LightMats, static_cast<u32>(change.thing));
+      }
+      if (does.changes || shown) models.Add(model, files.data.Materials, spots, &thing.LightMats, 0, false, out.world, does.flips);
+      solids.Add(thing, static_cast<int>(i), does.hit, spots);
     }
-    AddRails(files, out);
+    LifeCrowds crowds = AddCrowds(files, scripts, models, out);
+    AddRails(files, scripts, out);
     const auto effectShapes = PicturesOf(filesDir_, kEffects);
     Textures effectTextures(effectShapes, false, out.textures);
     const i32 lens = effectTextures.Find(EffectNamed(effectShapes, "lens"));
@@ -658,7 +765,12 @@ public:
     }
     out.start = out.starts[0].place, out.startDirection = out.starts[0].direction;
     AddSky(files, out);
-    log::Debug("SSX (2000): {}: {} patches, {} things, {} solid shapes, {} rails, {} lamps, {} glows, {} ways, {} lines", out.id, files.patches.size(), files.things.size(), out.solidShapes.size(),
+    std::vector<i32> effects(std::size(kParticleTextures), -1);
+    for (const int e : scripts.Effects()) {
+      if (e >= 0 && static_cast<size_t>(e) < effects.size()) effects[static_cast<size_t>(e)] = effectTextures.Find(EffectNamed(effectShapes, kParticleTextures[e]));
+    }
+    out.details = MakeCourseDetails(kept, std::move(changing), std::move(crowds), std::move(effects), scripts.WhenNear());
+    log::Debug("SSX (2000): {}: {} patches, {} things of which {} change, {} solid shapes, {} rails, {} lamps, {} glows, {} ways, {} lines", out.id, files.patches.size(), files.things.size(), out.things.size(), out.solidShapes.size(),
                out.rails.size(), out.lamps.size(), out.halos.size() / 3, out.route.ways.size(), out.route.lines.size());
     return true;
   }

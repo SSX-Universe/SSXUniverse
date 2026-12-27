@@ -243,12 +243,15 @@ int getWScriptHeaderId(cCourseData* table, tInstanceRecord* inst, int kind)
     if (set < 0) {
         return -1;
     }
-    return scripts->Sets[set].Scripts[kind];
+    return set < scripts->NumSets ? scripts->Sets[set].Scripts[kind] : -1; // ONLINE
 }
 
 // A script by its number.
 tScriptData* getWScriptScript(cCourseData* table, int script)
 {
+    if (!table->Scripts || script < 0 || script >= table->Scripts->NumScripts) { // ONLINE
+        return 0;
+    }
     return &table->Scripts->Scripts[script];
 }
 
@@ -322,6 +325,9 @@ tPatchRecord* getPatch(cCourseData* table, int section, int node, int patch)
 // An instance by its group and its place there, or 0.
 tInstanceRecord* findCourseInstance(cCourseData* table, tInstanceId id)
 {
+    if (id.Section >= table->NumGroups) { // ONLINE: one that a script names
+        return 0;
+    }
     tPS2TGroup* group = table->getSection(id.Section);
     if (group && id.Index < group->Header->NumInstances) {
         return &group->Instances[id.Index];
@@ -341,6 +347,9 @@ cSplineSegment* getSplineSegment(cCourseData* table, int* ref)
 {
     const tInstanceId* id = ps2_ptr_cast<const tInstanceId*>(ref);
     tPS2TGroup* group = table->getSection(id->Section);
+    if (!group) { // ONLINE
+        return 0;
+    }
     return ps2_ptr_cast<cSplineSegment*>(ps2_ptr_cast<char*>(group->Segments) + id->Index * 0x80);
 }
 

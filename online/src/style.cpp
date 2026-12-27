@@ -33,7 +33,7 @@ void Between(const ThingsNow& from, const ThingsNow& to, float part, ThingsNow& 
   const auto mix = [&](Vec3 a, Vec3 b) { return a + (b - a) * part; };
   for (size_t i = 0; i < std::min(from.things.size(), to.things.size()); ++i) {
     const ThingNow& before = from.things[i];
-    if (!before.shown || !to.things[i].shown || before.pieces.size() != to.things[i].pieces.size()) continue;
+    if (!before.shown || !to.things[i].shown || to.things[i].jumps || before.pieces.size() != to.things[i].pieces.size()) continue;
     at.things[i].strength = before.strength + (to.things[i].strength - before.strength) * part;
     for (size_t k = 0; k < before.pieces.size(); ++k) {
       const Placement &a = before.pieces[k], &b = to.things[i].pieces[k];
@@ -49,7 +49,7 @@ void Between(const ThingsNow& from, const ThingsNow& to, float part, ThingsNow& 
   }
   for (CourseSheet& sheet : at.sheets) {
     const auto before = std::find_if(from.sheets.begin(), from.sheets.end(), [&](const CourseSheet& s) { return s.number == sheet.number; });
-    if (before == from.sheets.end()) continue;
+    if (before == from.sheets.end() || before->points.size() != sheet.points.size()) continue;
     for (size_t i = 0; i < sheet.points.size(); ++i) sheet.points[i] = mix(before->points[i], sheet.points[i]);
   }
 }

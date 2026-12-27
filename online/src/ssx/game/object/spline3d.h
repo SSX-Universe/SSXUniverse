@@ -1,4 +1,4 @@
-// Copied from SSX (2000)'s decomp (object/spline3d.h): changed only to run in SSX Online (// ONLINE:); the records only.
+// Copied from SSX (2000)'s decomp (object/spline3d.h): changed only to run in SSX Online (// ONLINE:); without what is drawn.
 #ifndef OBJECT_SPLINE3D_H
 #define OBJECT_SPLINE3D_H
 
@@ -41,6 +41,24 @@ struct cSplineSegment {
     /* 0x68 */ t3Vector BoundMax;
     /* 0x74 */ float Length;
     /* 0x78 */ float Start; // the distance along the spline where the segment starts
+};
+
+// Descriptive name: a place on one of the course's splines.
+class cSplineCursor {
+public:
+    cSplineCursor() { Segment = 0; }
+    bool init(int index); // ONLINE: false for a spline that isn't there or whose pieces don't hang together
+    cSplineSegment* findSegmentForward(float distance);
+    cSplineSegment* findSegmentBackward(float distance);
+    void getPos(t4vect* position, t4vect* direction, float distance);
+    float calcLength(); // the length of the whole spline
+    cSplineSegment* getFirstSegment();
+    float getLength() const { return Length; }
+
+    /* 0x08 */ int Index;
+    /* 0x0C */ cSplineSegment* Segment; // the one last used
+    /* 0x10 */ int SplineFlags;
+    /* 0x14 */ float Length;
 };
 
 } // namespace ssx::online::ssx1::game
