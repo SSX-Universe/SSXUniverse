@@ -124,7 +124,7 @@ void OutfitRoom::Update(float dt) {
   look_.turn = std::remainder(look_.turn + std::clamp(turn, -1.0f, 1.0f) * kTurn * dt, 6.2831853f);
   look_.closer = std::clamp(look_.closer + std::clamp(closer, -1.0f, 1.0f) * kCloser * dt, 0.0f, 1.0f);
   look_.up = std::clamp(look_.up + std::clamp(up, -1.0f, 1.0f) * kCloser * dt, -1.0f, 1.0f);
-  look_.staged = HasStage();
+  look_.staged = dressed_ != nullptr;
   if (standing_) standing_->Step(look_, dt);
   if (dressed_) dressed_->Update(standing_.get(), look_, Changing(), dt);
 }
@@ -165,7 +165,7 @@ const std::vector<launcher::OutfitSource::Spot>& OutfitRoom::DrawOwn(render::Can
   if (HasStage()) stageAsked_ = true;
   else person = Picture(screen, Rect(0.0f, 0.0f, screen.x, screen.y), openList, row);
   stage_ = Rect(left, 0.0f, screen.x - left, screen.y);
-  return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList), person, buttons_);
+  return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList), worn_, person, buttons_);
 }
 
 void OutfitRoom::Draw(rhi::CommandList& cl, const Rect& screen) {

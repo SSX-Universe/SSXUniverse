@@ -29,11 +29,13 @@ public:
     i32 list = Wardrobe::kTop;  // the one that is open
     i32 entry = Wardrobe::kTop;  // the one in it that is chosen
     std::span<const Wardrobe::Entry> entries;  // all of it
+    std::string_view outfit;  // what they wear, as their Wardrobe has it
     bool changing = false;  // whether what was put on last isn't seen on them yet
   };
+  static constexpr i32 kLeave = -2;  // as View::entry: the menu's own entry for being done, if it has one (Spot::Does::Leave)
   // Where on the screen something can be pressed, in the units of `width`.
   struct Spot {
-    enum class Does : u8 { Entry, Previous, Next, Accept, Back };
+    enum class Does : u8 { Entry, Previous, Next, Accept, Back, Leave };
     Does does = Does::Entry;
     i32 entry = Wardrobe::kTop;  // for Entry
     Vec2 at, size;

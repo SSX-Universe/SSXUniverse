@@ -349,6 +349,21 @@ void Canvas::DrawImagePart(const CanvasImage& image, const Rect& part, const Rec
   AddImageQuad(image.levels.front().texture, part, dst, tint, angle);
 }
 
+void Canvas::DrawImageTriangle(const CanvasImage& image, const Vec2 (&corners)[3], const Vec2 (&uv)[3], Color tint) {
+  if (image.levels.empty() || tint.a <= 0.0f) return;
+  const u32 base = static_cast<u32>(vertices_.size());
+  for (u32 k = 0; k < 3; ++k) {
+    CanvasVertex v{};
+    v.x = corners[k].x, v.y = corners[k].y;
+    v.u = uv[k].x, v.v = uv[k].y;
+    v.kind = 2.0f;
+    v.color = tint.Pack();
+    vertices_.push_back(v);
+    indices_.push_back(base + k);
+  }
+  NoteIndices(3, image.levels.front().texture);
+}
+
 void Canvas::AddImageQuad(rhi::TextureHandle texture, const Rect& part, const Rect& dst, Color tint, float angle) {
   const u32 base = static_cast<u32>(vertices_.size());
   float xs[4] = {dst.x, dst.Right(), dst.Right(), dst.x};

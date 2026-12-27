@@ -20,7 +20,7 @@ namespace ssx::online {
 // The buttons of a controller that a display can have pictures of, by where they are.
 enum class HudButton : u8 { South, East, West, North, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, DPad };
 
-// A part of a picture somewhere on the screen, or a plain triangle or line.
+// A part of a picture somewhere on the screen, or a triangle (of a picture or plain) or a plain line.
 struct HudQuad {
   enum class Shape : u8 { Picture, Triangle, Line };
   i32 picture = -1;  // of Hud::Pictures; -1 for a plain one
@@ -30,9 +30,11 @@ struct HudQuad {
   i32 layer = 0;
   Shape shape = Shape::Picture;
   float angle = 0.0f;  // of a picture, turned about its middle, radians (towards +y)
-  // Of a triangle or a line, in place of all the above but the layer: its corners or ends, and the colour at each.
+  // Of a triangle or a line, in place of all the above but the layer: its corners or ends, and the colour at each. A triangle
+  // of a picture has `colour` instead, and at each corner this place of the picture, 0 to 1.
   Vec2 points[3];
   Color colours[3];
+  Vec2 uv[3];
   // The button that the picture shows, if it shows one: the player may have chosen to see another controller's.
   std::optional<HudButton> button = {};
 };

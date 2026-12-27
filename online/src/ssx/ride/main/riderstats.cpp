@@ -1,5 +1,6 @@
 // Copied from SSX (2000)'s decomp (main/riderstats.cpp): changed only to run in SSX Online (// ONLINE:); the abilities of a rider in a race.
 #include "main/gametable.h"
+#include "../rider_stats.h"
 
 namespace ssx::online::ssx1::ride {
 #include "main/riderstats_data.inc"
@@ -16,6 +17,8 @@ void cGameData::averageStats(unsigned char* out, const unsigned char* values)
         out[i] = sum / count;
     }
 }
+
+void averageRiderStats(unsigned char* out, const unsigned char* values) { static_assert(kRiderAbilities == kNumAbilities); cGameData().averageStats(out, values); } // ONLINE: for the menus
 
 // Sets up a player's place in a race. ONLINE: without a circuit's special board and what is loaded from which file, and the
 // stats a player has won (tRiderProgress::ScaledStats) are a share of what there is to win.

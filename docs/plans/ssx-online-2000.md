@@ -50,7 +50,8 @@ shared once it is seen to be; structures read from files as they lie never are.
    both drivers. The sounds were checked by the log, not by ear.
 3. **Characters.** Done. A rider is joined from body, head and board (`rider_model.cpp`), named, sized and dressed by what the game's
    program says (`riders.cpp`), and stands in the menus by the game's own animation code (`standing.cpp`, over `game/animation`), whose
-   files are checked first. Both other games ride with them. Left: the outfit screen in this game's own look.
+   files are checked first. Both other games ride with them. They are dressed on
+   the game's own screen (`dressing.cpp`, `menu_scene.cpp`, `hud/charcust.cpp`).
 4. **Gameplay.** Done but for one check. The game's own riding, controls, tricks, points, animation, camera and computer riders
    (`online/src/ssx/ride`), race display and results (`hud`), sounds, announcer, voices and music (`racesound`), and what a party
    sends (`kCompatibility` 23). A scripted rider finished every course of this game's alone, but for Aloha Ice Jam, where it only

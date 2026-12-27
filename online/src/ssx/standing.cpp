@@ -18,6 +18,7 @@ namespace {
 using online::Placement;
 using online::Vec3;
 
+constexpr float kPi = 3.1415927f;
 constexpr size_t kRecord = sizeof(game::tSequenceFrames), kFileHeader = sizeof(game::tAnimFileHeader);
 static_assert(kRecord == 0x2C && kFileHeader == 16 && std::size(game::kPlayerClipCodes) == 513);
 constexpr size_t kMostParts = 17, kMostJoints = 22, kMostChildren = 8;  // cBoarderModel::Poses, tBlendedPose, tSequenceAnim
@@ -40,17 +41,15 @@ constexpr std::array<MenuClips, 8> kMenuClips{{{{385, 387, 389}, {386, 388, 390}
 // them (by gRiderRecords' place, from the ninth on).
 constexpr std::array<u8, 16> kStandsLike{3, 0, 6, 3, 6, 4, 3, 2, 4, 2, 1, 5, 5, 7, 5, 7};
 
-bool HasClips(int rider) { return rider >= 0 && static_cast<size_t>(rider) < kMenuClips.size() + kStandsLike.size(); }
-const MenuClips& ClipsOf(int rider) {
-  const size_t who = static_cast<size_t>(rider);
-  return kMenuClips[who < kMenuClips.size() ? who : kStandsLike[who - kMenuClips.size()]];
-}
+bool HasClips(int rider) { return StandsLike(rider) >= 0; }
+const MenuClips& ClipsOf(int rider) { return kMenuClips[static_cast<size_t>(StandsLike(rider))]; }
 
 game::tClipCode CodeOf(int clip, BoardKind kind) { return {game::kPlayerClipCodes[clip][kind]}; }
 
 class FrontEndRider final : public online::Standing {
 public:
-  FrontEndRider(std::shared_ptr<const RiderParts> rider, std::vector<u8> clips) : rider_(std::move(rider)), clips_(std::move(clips)), sequence_(&banks_, rider_->kind) {
+  FrontEndRider(std::shared_ptr<const RiderParts> rider, std::vector<u8> clips, const RiderPreview& preview)
+      : rider_(std::move(rider)), clips_(std::move(clips)), preview_(preview), sequence_(&banks_, rider_->kind) {
     const int bank = CodeOf(ClipsOf(rider_->rider).does[0], rider_->kind).bank();
     banks_.Entries[bank].setFile(reinterpret_cast<game::tAnimFileHeader*>(clips_.data()));
     for (const RiderParts::Part& part : rider_->parts) poses_[part.id] = &pose_[part.id];
@@ -67,6 +66,7 @@ public:
   void Follow(const online::Standing& before) override {
     const auto& b = static_cast<const FrontEndRider&>(before);  // the same character is the same game's
     due_ = b.due_, toBoard_ = b.toBoard_, waits_ = b.waits_, boardTurn_ = b.boardTurn_, which_ = b.which_;
+    riderPlace_ = b.riderPlace_, boardPlace_ = b.boardPlace_, boardAngle_ = b.boardAngle_, riderTurn_ = b.riderTurn_, lastTurn_ = b.lastTurn_;
     Play(b.does_, b.sequence_.Frames[0]);
   }
 
@@ -84,6 +84,16 @@ public:
       const float to = look.list == kBoardList ? 1.0f : 0.0f;
       toBoard_ += std::clamp(to - toBoard_, -kStep * 2.0f, kStep * 2.0f);
       if (to > 0.0f) boardTurn_ = std::fmod(boardTurn_ + kStep, 6.2831855f);  // slowly around, to be seen from both sides
+      // cFE3DBoardObject::draw: what is chosen comes nearer, and a board keeps turning.
+      riderPlace_ = riderPlace_ + (Vec3{-100.0f, look.list == kSuitList ? 200.0f : 250.0f, -100.0f} - riderPlace_) * (1.0f / 20.0f);
+      boardPlace_ = boardPlace_ + (Vec3{-30.0f, to > 0.0f ? 200.0f : 250.0f, -100.0f} - boardPlace_) * (1.0f / 20.0f);
+      // The player turns what is chosen.
+      const float turned = std::remainder(look.turn - lastTurn_, 2.0f * kPi);
+      lastTurn_ = look.turn;
+      (to > 0.0f ? boardAngle_ : riderTurn_) += turned;
+      if (to > 0.0f) boardAngle_ += kPi / 60.0f;
+      else boardAngle_ += std::remainder(kPi - boardAngle_, 2.0f * kPi) / 10.0f;
+      boardAngle_ = std::remainder(boardAngle_, 2.0f * kPi);
     }
     game::setupAnimation(&sequence_, poses_);
     Show(look);
@@ -111,9 +121,9 @@ private:
   // cFE3DBoardObject::draw, with a camera of our own: the game's looks past its own menu.
   void Show(const Look& look) {
     // The animations have them face along x (as in SSX Tricky's). Here they face whoever dresses them.
-    const float turn = look.turn + (look.waits ? 0.0f : std::lerp(-1.25f, -0.35f, toBoard_)), s = std::sin(turn), c = std::cos(turn), size = rider_->size;
+    const float turn = look.staged ? riderTurn_ - 0.5f * kPi : look.turn + (look.waits ? 0.0f : std::lerp(-1.25f, -0.35f, toBoard_)), s = std::sin(turn), c = std::cos(turn), size = rider_->size;
     Placement stands{{c * size, s * size, 0.0f}, {-s * size, c * size, 0.0f}, {0.0f, 0.0f, size}, {}};
-    stands.offset = stands.Direction(at_) * (-1.0f / size);
+    stands.offset = look.staged ? riderPlace_ * 0.01f : stands.Direction(at_) * (-1.0f / size);
     for (const RiderParts::Part& part : rider_->parts) {
       const game::tBlendedPose& pose = pose_[part.id];
       for (size_t i = 0; i < part.at.size(); ++i) {
@@ -131,8 +141,8 @@ private:
 
     // The board floats beside them, upright (BoardPlace, BoardAngle).
     const float small = rider_->kind == kBoardAlpine ? size * 0.8f : size;  // kLoad_SmallAlpineBoard
-    const float t = 3.1415927f + boardTurn_, bs = std::sin(t) * small, bc = std::cos(t) * small;
-    state_.bones[rider_->board] = {{0.0f, 0.0f, small}, {-bc, -bs, 0.0f}, {bs, -bc, 0.0f}, look.waits ? Vec3{0.0f, 100.0f, 0.0f} : Vec3{0.95f * size, 0.0f, 1.0f * size}};
+    const float t = look.staged ? boardAngle_ - 0.5f * kPi : kPi + boardTurn_, bs = std::sin(t) * small, bc = std::cos(t) * small;
+    state_.bones[rider_->board] = {{0.0f, 0.0f, small}, {-bc, -bs, 0.0f}, {bs, -bc, 0.0f}, look.waits ? Vec3{0.0f, 100.0f, 0.0f} : look.staged ? (boardPlace_ + Vec3{preview_.boardX, 0.0f, preview_.boardZ}) * 0.01f : Vec3{0.95f * size, 0.0f, 1.0f * size}};
 
     // drawRider's light: half of it from everywhere, and one lamp behind the camera to its left.
     state_.light.terms.fill({});
@@ -140,6 +150,15 @@ private:
     constexpr float kFull = online::kLightOne / 255.0f;
     state_.light.terms[0] = Vec3{1, 1, 1} * (0.4f * kFull);
     state_.light.beams[0] = {{0.70710677f, -0.70710677f, 0.0f}, Vec3{1, 1, 1} * kFull};
+
+    if (look.staged) {
+      // The game's own (lessonManSetViewportPerspective, setViewFromAngles), whose angle is half of what a 4:3 picture shows
+      // from side to side. It goes towards them as far as the player likes, from their feet to their head.
+      constexpr float kNearest = 0.6f;  // of the way
+      const Vec3 eye{-1.0f, -3.4f, 0.288f}, to = stands.offset + Vec3{0.0f, 0.0f, 0.288f + 0.75f * look.up * size};
+      state_.camera = {.position = eye + (to - eye) * (look.closer * kNearest), .yaw = 0.5f * kPi - preview_.yaw, .pitch = -preview_.pitch, .fieldOfView = 2.0f * std::atan(std::tan(0.3926991f) * 0.75f)};
+      return;
+    }
 
     // They stand to the right of the menu, closer from their feet to their head as the player asks for it.
     constexpr float kHalfView = 0.36f;  // of the picture's height, as an angle's tangent
@@ -153,6 +172,7 @@ private:
 
   std::shared_ptr<const RiderParts> rider_;
   std::vector<u8> clips_;
+  RiderPreview preview_;
   game::cAnimBankMan banks_;
   game::cBoarderSequence sequence_;
   std::array<game::tBlendedPose, kMostParts> pose_;
@@ -160,12 +180,20 @@ private:
   bool does_ = false, waits_ = false;
   int which_ = 0;  // of their three
   float due_ = 0.0f, toBoard_ = 0.0f, boardTurn_ = 0.0f;
+  Vec3 riderPlace_{-100.0f, 250.0f, -100.0f}, boardPlace_{-30.0f, 250.0f, -100.0f};  // cm: on the game's own screen
+  float boardAngle_ = kPi, riderTurn_ = 0.0f, lastTurn_ = 0.0f;
   Vec3 at_;  // m, where they stand in the animations
   std::vector<Image> none_;
   State state_;
 };
 
 }  // namespace
+
+int StandsLike(int rider) {
+  if (rider < 0) return -1;
+  const size_t who = static_cast<size_t>(rider);
+  return who < kMenuClips.size() ? rider : who - kMenuClips.size() < kStandsLike.size() ? kStandsLike[who - kMenuClips.size()] : -1;
+}
 
 int MenuBank(const online::Character& character) {
   if (!character.moves || std::string_view(character.moves->GameId()) != "ssx") return -1;
@@ -202,7 +230,7 @@ bool CheckBank(std::span<const u8> bank, const std::vector<RiderParts::Part>& pa
   return true;
 }
 
-std::unique_ptr<online::Standing> MakeStanding(const online::Character& character, std::vector<u8> clips, std::string* error) {
+std::unique_ptr<online::Standing> MakeStanding(const online::Character& character, std::vector<u8> clips, const RiderPreview& preview, std::string* error) {
   const auto fail = [&](const char* why) {
     if (error) *error = why;
     return nullptr;
@@ -219,7 +247,7 @@ std::unique_ptr<online::Standing> MakeStanding(const online::Character& characte
       if (code.bank() != MenuBank(character) || static_cast<u32>(code.clip()) >= d.U16(12) || (d.U32(d.U32(4) + static_cast<size_t>(code.clip()) * kRecord + 12) >> 15 & 15) == 0) return fail("an animation is missing");
     }
   }
-  return std::make_unique<FrontEndRider>(std::move(rider), std::move(clips));
+  return std::make_unique<FrontEndRider>(std::move(rider), std::move(clips), preview);
 }
 
 }  // namespace ssx::online::ssx1

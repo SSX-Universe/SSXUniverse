@@ -105,7 +105,6 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Outfit screen | open | Asked for by the owner (27 December): choosing an SSX (2000) rider's outfit must be on the game's own selection screen, as SSX 3's and Tricky's riders have theirs. It is a plain one so far. |
 | Held against the game | open | SSX (2000)'s riding hasn't been held against a recorded ride of the game step by step, as its port can't record one yet (`record_ride`). |
 | Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
 
@@ -197,6 +196,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Notes |
 | --- | --- |
+| Outfit screen | Asked for by the owner: an SSX (2000) rider is dressed on the game's own screen, from the disc: icons for OK, board and outfit, their stats and ranking, and the rider and board where the game has them. The trick book is dimmed, as there is none online. The sixteen other riders have it too, with the one outfit and board they have. |
 | Speed and trick boost sounds | Pick up a speed boost or a trick boost on a course, playing as SSX (2000) and as SSX Tricky: its sound plays and the announcer says so. Neither game's did. |
 | Being put back on the course | Playing as SSX (2000) or SSX Tricky, press reset: everything fades to grey, the race display too, and the rider fades away with it, as in those games. SSX 3's stays white. |
 | The board turning round | Playing as SSX (2000), ride backwards, slow down and turn forwards again: the board no longer jumps round for a moment. The game does this itself; SSX Tricky's own fix was taken over. |

@@ -29,7 +29,7 @@ public:
   // `changing`: what was put on last isn't on them yet.
   void Update(const online::Standing* dressed, const online::Standing::Look& look, bool changing, float dt);
   // `person` is them as a picture of the whole screen, which goes into the menu when there is no stage; may be null.
-  const std::vector<launcher::OutfitSource::Spot>& DrawMenu(render::Canvas& canvas, Vec2 screen, int list, int entry, std::vector<online::Wardrobe::Entry> entries,
+  const std::vector<launcher::OutfitSource::Spot>& DrawMenu(render::Canvas& canvas, Vec2 screen, int list, int entry, std::vector<online::Wardrobe::Entry> entries, std::string outfit,
                                                                 const render::CanvasImage* person, render::ButtonImages* buttons);
   bool OneByOne(int list) const { return room_->OneByOne(list); }
   // The stage, outside any render pass and before the canvas's.
@@ -53,6 +53,7 @@ private:
   float width_ = 640.0f;
   int list_ = online::Wardrobe::kTop, entry_ = online::Wardrobe::kTop;
   std::vector<online::Wardrobe::Entry> entries_;
+  std::string outfit_;
   std::vector<online::HudQuad> quads_;
   std::vector<online::DressingRoom::Spot> places_;
   std::vector<launcher::OutfitSource::Spot> spots_;

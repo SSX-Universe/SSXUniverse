@@ -827,6 +827,8 @@ public:
     return ssx1::OpenWardrobe(filesDir_, KeyOf(id), outfit, error);
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
+  bool HasDressingRoom() const override { return true; }
+  std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override { return OpenDressingRoom(filesDir_, KeyOf(id), error); }
   std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string* error) const override { return LoadRiderVoices(filesDir_, riders, error); }
 
 private:

@@ -9,8 +9,11 @@
 #include "ssx/online/bytes.h"
 #include "ssx/platform/file.h"
 
+#include "ride/rider_stats.h"
+
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <iterator>
 #include <utility>
@@ -100,6 +103,12 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
   facts.goofy = d.U32(record + 0x24) != 0;
   constexpr float kShownShare = 0.3f;  // as the rider's screen has them
   for (size_t i = 0; i < facts.stats.size(); ++i) facts.stats[i] = static_cast<int>(static_cast<float>(d.U8(record + 0x18 + i)) * kShownShare + 0.5f);
+  facts.blood = static_cast<int>(std::min<u32>(d.U32(record + 0x34), 7));
+  std::array<u8, ride::kRiderAbilities> abilities{};
+  std::array<u8, kStats> averages{};
+  for (size_t i = 0; i < abilities.size(); ++i) abilities[i] = d.U8(record + 8 + i);
+  ride::averageRiderStats(averages.data(), abilities.data());
+  for (size_t i = 0; i < facts.begins.size(); ++i) facts.begins[i] = static_cast<int>(static_cast<float>(averages[i]) * kShownShare + 0.5f);
   if (shared) {  // the tables of outfits and boards are the others'
     constexpr const char* kKinds[] = {"BX", "Freestyle", "Alpine"};
     facts.boards[0].kind = static_cast<BoardKind>(std::min<u32>(d.U32(record + 0x28), kBoardAlpine));
@@ -117,6 +126,25 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
     if (const size_t at = games::common::OffsetInProgram(program, kOutfits + (id * kSuits + i) * kOutfit, kOutfit); at != 0) text(at, facts.suits[i]);
   }
   return facts;
+}
+
+RiderPreview PreviewOf(const std::string& filesDir, int rider) {
+  RiderPreview preview;
+  // By where they are on the screen on which they are chosen (gCharSelCursor), from gRiderRecords' order; where the American version has them.
+  constexpr int kPlaces[games::ssx::kOwnRiders] = {7, 3, 4, 0, 1, 6, 5, 2};
+  constexpr u32 kCameras = 0x283D60, kCamera = 20, kPreviews = 0x283E00, kPreview = 12;
+  const int like = StandsLike(rider);
+  if (like < 0) return preview;
+  const u32 place = static_cast<u32>(kPlaces[like]);
+  std::vector<u8> program;
+  (void)platform::ReadFile(platform::JoinPath(filesDir, "SLUS_200.95"), program);
+  const online::Bytes d(program);
+  const size_t camera = games::common::OffsetInProgram(program, kCameras + place * kCamera, kCamera), beside = games::common::OffsetInProgram(program, kPreviews + place * kPreview, kPreview);
+  if (camera == 0 || beside == 0) return preview;
+  const RiderPreview read{d.F32(camera + 12), d.F32(camera + 16), d.F32(beside), d.F32(beside + 4), d.F32(beside + 8)};
+  const auto near = [](float v, float to, float by) { return std::abs(v - to) <= by; };  // false for no number
+  if (near(read.yaw, 0.28f, 0.2f) && near(read.pitch, 0.06f, 0.2f) && near(read.boardX, 0.0f, 50.0f) && near(read.boardZ, 80.0f, 60.0f) && near(read.arrows, 110.0f, 90.0f)) preview = read;
+  return preview;
 }
 
 bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error) {
@@ -211,7 +239,7 @@ std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const 
     if (error) *error = "the menus' animations can't be read";
     return nullptr;
   }
-  return MakeStanding(character, std::move(clips), error);
+  return MakeStanding(character, std::move(clips), PreviewOf(filesDir, static_cast<const RiderParts&>(*character.moves).rider), error);
 }
 
 namespace {
