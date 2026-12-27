@@ -2,12 +2,25 @@
 
 #include "launcher_style.h"
 #include "lobby_pictures.h"
+#include "ssx/games/common/vector_font.h"
 
 #include <utility>
 #include <vector>
 
 namespace ssx::games::ssx {
 namespace {
+
+// The fonts that are made into outlines (vector_font.h), and the letters of them that are best traced in a way picked by eye.
+// SMLFONT is too small to be traced: a letter of it is six pixels high.
+// Tried out with every way of each; do so again after a change to letter_trace.cpp.
+constexpr common::FontToTrace kFonts[] = {
+    {"DATA/FONTS/HEMI",
+     "!:11 $:16 &:16 3:17 5:10 6:11 9:4 ?:17 @:16 A:0 F:4 X:0 f:16 x:0 Z:12 *:9"},
+    {"DATA/FONTS/FEHEMI",
+     "!:11 $:16 &:16 3:17 5:10 6:11 9:4 ?:17 @:16 A:0 F:4 X:0 f:16 x:0 Z:12 *:9"},
+    {"DATA/FONTS/LOCALE",
+     "3:10 5:12 8:27 9:0 ?:4 A:12 B:18 M:10 Q:4 W:0 X:0 b:3 e:7 f:15 h:1 i:12 m:8 p:27 q:2 w:8 x:9"},
+};
 
 class SsxImporter final : public install::GameImporter {
 public:
@@ -32,10 +45,12 @@ public:
   //   3: a new launcher style, after the menus, with their letters, sounds and music; the logo as bright as it should be.
   //   4: the menus' own sound for a pressed button in that style.
   //   5: pictures of the riders and courses for SSX Online's lobby, from the loading screens.
-  int ImporterVersion() const override { return 5; }
+  //   6: outlines of the fonts (vector_font.h), which the launcher style's letters are drawn from too.
+  int ImporterVersion() const override { return 6; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;
+    common::WriteVectorFonts(ctx.outputDir, kFonts);
     if (!ctx.artDir.empty()) {
       MakeLauncherArt(ctx);
       MakeLobbyPictures(ctx);

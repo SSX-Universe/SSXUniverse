@@ -149,13 +149,13 @@ public:
   }
 
   void SetLook(std::span<const std::string> on) override {
-    sharp_ = std::ranges::find(on, "sharpen_fonts") != on.end();
+    fonts_ = ea::ChosenFonts(on);
   }
   void Draw(const HudView&, std::vector<HudQuad>& out) const override {
     for (const HudQuad& quad : quads_) {
       HudQuad& q = out.emplace_back(quad);
       for (const Letters* l : {&title_, &menu_}) {
-        if (!sharp_ && quad.picture == l->Picture()) q.picture = l->Plain();
+        if (quad.picture == l->Picture()) q.picture = l->Picture(fonts_);
       }
     }
   }
@@ -406,7 +406,7 @@ private:
   unsigned pressed_ = 0;
   HudChoice choice_ = HudChoice::None;
   std::vector<HudQuad> quads_;
-  bool sharp_ = true;
+  ea::Fonts fonts_ = ea::Fonts::Vectorized;
 };
 
 }  // namespace

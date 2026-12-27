@@ -106,7 +106,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Settings | The brightness bar | Its fill was a little higher than its frame, which showed as a red and white line below it. The slanted shape is the game's own. Tell if something else was meant. |
 | Race | The demo crashed on some courses | Left alone, the menus start a race of computer riders. Something that keeps ahead of the player (Tokyo's course has one) looked for a player who isn't there. |
 | Decomp | The decomp's newer version, with its new names | We build from 868c23c9. Riding is the same as before; what changed: a rider alone on the course no longer looks back at riders who aren't there, and the two grabs that were swapped are right. A replay's pieces of 1 KB or more could be read four bytes off; they no longer are. |
-| Settings | Sharpen fonts | On by default; all letters, in the menus and in races. The pictures with writing on them stay as they are. |
+| Settings | Fonts | Original, Scaled or Vectorized (at first), in the menus and in races. The tiny SMLFONT stays Scaled, and the pictures with writing on them stay as they are. |
 | Settings | Rider detail, terrain detail | High by default: riders at their full detail from any distance, and finer snow; Original is the game's. |
 | Settings | Render distance | Original by default, or 2, 4 or 8 times as far. |
 | Settings | Racer difficulty | Easy, medium or hard in any event, with the game's own numbers for them. Original leaves it to the event. Can change during a race. |

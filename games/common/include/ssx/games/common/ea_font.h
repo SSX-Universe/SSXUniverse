@@ -27,7 +27,9 @@ bool ReadEaFont(std::span<const u8> sfn, Image& sheet, std::vector<EaGlyph>& gly
 // The letters `factor` times as large, each enlarged from its own box alone (so neighbours never bleed in) and
 // smoothed, with their edges kept sharp: low-resolution fonts drawn large stay crisp. Boxes, offsets and advances are
 // scaled to match. Without `sharp` they are only drawn larger, as a screen would show them, and lie in the same places.
-void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor, bool sharp = true);
+// With `outlines`, the font made of them when the game was installed (vector_font.h), sharp letters are drawn from that where it
+// has them.
+void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor, bool sharp = true, std::span<const u8> outlines = {});
 
 // The launcher style's lines for the letters ("glyph = ...", ssx/launcher/style.h).
 std::string StyleGlyphLines(std::span<const EaGlyph> glyphs);

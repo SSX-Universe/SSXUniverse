@@ -149,7 +149,7 @@ public:
   }
 
   void SetLook(std::span<const std::string> on) override {
-    sharp_ = std::ranges::find(on, "sharpen_fonts") != on.end();
+    fonts_ = ea::ChosenFonts(on);
     bright_ = std::ranges::find(on, "bright_hud") != on.end();
   }
   void Draw(const HudView&, std::vector<HudQuad>& out) const override {
@@ -159,7 +159,7 @@ public:
       for (const ea::Letters* l : {&title_, &menu_}) {
         if (quad.picture != l->Picture()) continue;
         letter = true;
-        if (!sharp_) q.picture = l->Plain();
+        q.picture = l->Picture(fonts_);
       }
       if (!bright_ || quad.picture < 0 || quad.shape != HudQuad::Shape::Picture) continue;
       // portBrighten (render/2drender.cpp): twice as bright. Letters are white and drawn at half of that; a picture has a copy
@@ -422,7 +422,8 @@ private:
   unsigned pressed_ = 0;
   HudChoice choice_ = HudChoice::None;
   std::vector<HudQuad> quads_;
-  bool sharp_ = true, bright_ = false;
+  ea::Fonts fonts_ = ea::Fonts::Vectorized;
+  bool bright_ = false;
   size_t sheets_ = 0;  // how many pictures there are; as many brighter ones come after them
 };
 

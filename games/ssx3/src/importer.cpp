@@ -7,6 +7,7 @@
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/vector_font.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ssx3/lui.h"
 #include "ssx/platform/file.h"
@@ -236,6 +237,17 @@ bool AnchorLayouts(install::ImportContext& ctx) {
   return true;
 }
 
+// The fonts that are made into outlines (vector_font.h), and the letters of them that are best traced in a way picked by eye.
+// Tried out with every way of each; do so again after a change to letter_trace.cpp.
+constexpr common::FontToTrace kFonts[] = {
+    {"DATA/FONTS/FEFONT",
+     "2:0 #:16 $:4 &:13 *:26 ;:17 3:0 8:26 ?:0 A:16 B:0 K:13 W:3 X:5 i:39 j:4 m:1 s:2 t:52 ^:13 /:28"},
+    {"DATA/FONTS/HUDFONT",
+     "3:72 7:5 8:26 9:5 K:16 k:16 M:12 m:12 Q:28 q:28 T:1 t:1 Y:27 y:27 &:5 #:12 <:4 >:3"},
+    {"DATA/FONTS/DEBUGFNT",
+     "#:12 $:16 &:0 1:16 3:11 8:22 ?:7 A:3 B:12 C:12 M:4 S:18 X:0 a:2 b:0 g:17 m:3 s:0 v:0 w:0 x:3 y:1 z:0"},
+};
+
 class Ssx3Importer final : public install::GameImporter {
 public:
   Ssx3Importer() {
@@ -275,13 +287,15 @@ public:
   //   12: the launcher style has the menus' sounds and music.
   //   14: Gravitude's and Kick Doubt's lobby pictures are opaque.
   //   16: the BIG archives are folders with their files in them (unpack.h).
-  int ImporterVersion() const override { return 17; }
+  //   18: outlines of the fonts (vector_font.h), which the launcher style's letters are drawn from too.
+  int ImporterVersion() const override { return 18; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!UnpackDisc(ctx, [](const vfs::IsoEntry& e) { return e.path != "PAD0.000" && e.path != "PAD1.000"; })) {
       return false;
     }
     if (!AnchorLayouts(ctx)) return false;
+    common::WriteVectorFonts(ctx.outputDir, kFonts);
     if (!ctx.artDir.empty()) {
       ExtractLogos(ctx);
       ExtractPictures(ctx);

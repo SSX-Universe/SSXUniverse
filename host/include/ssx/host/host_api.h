@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 19u
+#define SSX_HOST_API_VERSION 20u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -398,6 +398,10 @@ typedef struct SsxHostApi {
      * alpha not multiplied in. It keeps its shape and is centred, with nothing at the edges. Returns 0, and draws nothing,
      * when there is none: the game then shows its own. */
     int (*button_picture)(void* host, int button, uint32_t width, uint32_t height, uint8_t* rgba);
+
+    /* How many pixels wide and high the host draws each pixel of a frame (the launcher's Graphics > Game resolution), for
+     * what a game makes finer than its own: letters, say. It can change at any time. */
+    int (*render_scale)(void* host);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

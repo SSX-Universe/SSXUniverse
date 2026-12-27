@@ -30,9 +30,10 @@ const std::vector<Option>& Options() {
       // Riders' shadows on boxes, rails, roofs and other things of the course; the PS2 drew them on the snow only.
       {"prop_shadows", "Rider shadows on objects", true, {}, "", kGraphics,
        "Riders' shadows also fall on boxes, rails and roofs. The PS2 showed them on the snow only."},
-      // The game's letters enlarged with sharp edges (port/game/font_letters.h), or as they are on the disc.
-      {"sharpen_fonts", "Sharpen fonts", true, {}, "", kGraphics,
-       "Makes the game's letters sharp at today's resolutions. Off shows them as they are on the disc."},
+      // The game's letters as they are on the disc, enlarged with sharp edges, or drawn from the outlines traced from them when
+      // the game was installed (games/common/port/font_letters.h).
+      {"fonts", "Fonts", false, {{"original", "Original"}, {"scaled", "Scaled"}, {"vectorized", "Vectorized"}}, "vectorized", kGraphics,
+       "Original shows the letters as they are on the disc. Scaled enlarges and sharpens them; Vectorized redraws them with smooth outlines."},
       // Riders in a single event race, the player included; career, two-player and other events keep theirs.
       // Read as each event is set up.
       {"race_riders", "Race riders", false,

@@ -2058,15 +2058,15 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   const auto hud = style->LoadHud(&error);
   CHECK(hud != nullptr);
   if (!hud) return;
-  CHECK_EQ(hud->Pictures().size(), 5u);  // two fonts, both of them sharpened too, and the sheet
-  CHECK_EQ(hud->Pictures()[4].rgba[3], 255);
-  hud->SetLook({});  // with the letters as they are on the disc
+  CHECK_EQ(hud->Pictures().size(), 7u);  // two fonts, both of them sharpened and with room for outlines, and the sheet
+  CHECK_EQ(hud->Pictures()[6].rgba[3], 255);
+  hud->SetLook(std::vector<std::string>{"fonts=original"});
 
   const auto draw = [&](const HudView& view) {
     std::vector<HudQuad> quads;
     hud->Draw(view, quads);
     for (const HudQuad& q : quads) {
-      CHECK(q.picture < 5 && q.size.x >= 0.0f && q.size.y >= 0.0f && std::isfinite(q.at.x) && std::isfinite(q.at.y));
+      CHECK(q.picture < 7 && q.size.x >= 0.0f && q.size.y >= 0.0f && std::isfinite(q.at.x) && std::isfinite(q.at.y));
       CHECK(q.colour.a >= 0.0f && q.colour.a <= 1.0f && q.colour.r >= 0.0f && q.colour.r <= 1.0f);
     }
     return quads;
@@ -2086,7 +2086,7 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   const auto topOf = [](const std::vector<HudQuad>& quads, i32 layer) {
     float top = 480.0f;
     for (const HudQuad& q : quads) {
-      if (q.layer == layer && q.at.x > 500.0f && q.at.x < 600.0f && q.picture == 4) top = std::min(top, q.at.y);
+      if (q.layer == layer && q.at.x > 500.0f && q.at.x < 600.0f && q.picture == 6) top = std::min(top, q.at.y);
     }
     return top;
   };
@@ -2110,7 +2110,7 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
     v.clock = i / 60.0, v.time = std::max(v.clock, 0.0);
     hud->Step(v);
     const auto quads = draw(v);
-    const auto middle = std::count_if(quads.begin(), quads.end(), [](const HudQuad& q) { return q.layer == 15 && q.picture == 4; });
+    const auto middle = std::count_if(quads.begin(), quads.end(), [](const HudQuad& q) { return q.layer == 15 && q.picture == 6; });
     if (std::abs(i % 60) > 2 && std::abs(i % 60) < 58) CHECK_EQ(middle, i > -180 && i < 60 ? 1 : 0);
   }
   // A song is said for eight seconds when it begins, and not again.

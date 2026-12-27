@@ -25,9 +25,10 @@ const std::vector<Option>& Options() {
       // Riders keep their full model at any distance.
       {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics,
        "High keeps riders at their best model however far away they are. Original swaps in simpler ones, as the PS2 did."},
-      // The game's letters enlarged with sharp edges (port/game/font_letters.h), or as they are on the disc.
-      {"sharpen_fonts", "Sharpen fonts", true, {}, "", kGraphics,
-       "Makes the game's letters sharp at today's resolutions. Off shows them as they are on the disc."},
+      // The game's letters as they are on the disc, enlarged with sharp edges, or drawn from the outlines traced from them when
+      // the game was installed (games/common/port/font_letters.h).
+      {"fonts", "Fonts", false, {{"original", "Original"}, {"scaled", "Scaled"}, {"vectorized", "Vectorized"}}, "vectorized", kGraphics,
+       "Original shows the letters as they are on the disc. Scaled enlarges and sharpens them; Vectorized redraws them with smooth outlines."},
       // The options from here on that the original has too stand in for its own option menus, which are the launcher's now.
       // Its volumes follow Settings > Audio and its screen shape Settings > Display.
       // Riders in a single race or showoff, the player included. Read as the menus set each event up.

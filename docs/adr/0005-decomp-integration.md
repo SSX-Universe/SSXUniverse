@@ -124,6 +124,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - Since version 19 a mesh's vertices can be shared between bones (`SsxGfxSkin::blended`), as SSX (2000)'s riders are: the
   mesh's morph rows then hold each vertex's place in each of its bones' spaces with that bone's weight. A CPU rasteriser
   does the same sum per vertex.
+- Since version 20 a game can ask how many times its own size a frame is drawn (`render_scale`), for what it makes finer itself,
+  such as letters.
 - A mesh kept by the host can bring its own colours, for models whose light was worked out beforehand
   (`SsxGfxSkin::vertex_colours`, in what was unused before, so 0 is as before). They take the place of the light map's
   coordinates, so SDL_GPU needs no other vertex layout or pipeline, and a CPU rasteriser multiplies one more colour. The

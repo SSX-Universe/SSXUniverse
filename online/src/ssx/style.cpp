@@ -1,5 +1,6 @@
 #include "ssx/online/ssx/style.h"
 
+#include "../ea/fonts.h"
 #include "effect_pictures.h"
 #include "guest_riders.h"
 #include "hud/hud.h"
@@ -160,7 +161,7 @@ public:
   // cGame draws a plain rectangle over everything, the race display too: 1.0 is the console's 128, half as bright as white.
   Fade FadesTo() const override { return {{128.0f / 255.0f, 128.0f / 255.0f, 128.0f / 255.0f}, true}; }
   std::vector<LookOption> LookOptions() const override {
-    return {{"sharpen_fonts", "Sharpen fonts", "Makes the letters of its race display sharp at today's resolutions. Off shows them as they are on the disc.", true},
+    return {ea::FontsOption(),
             {"bright_hud", "Brighter HUD", "Shows its race display twice as bright. The original shows it quite dim.", false}};
   }
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }

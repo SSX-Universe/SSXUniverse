@@ -22,6 +22,9 @@ bool quit_requested();
 // The shape the picture is shown at (the launcher's Display > Aspect ratio), width over height; 4:3 when not known.
 float display_aspect();
 
+// How many pixels wide and high the host draws each of a frame's (Settings > Graphics > Game resolution).
+int render_scale();
+
 // The course a test run wants (--game-option=test_course=<n>, a tVenue: 0 Garibaldi, 1 Snowdream, 2 Elysium Alps,
 // 3 Mesablanca, 4 Merqury City, 5 Aloha Ice Jam, 6 Pipedream, 7 Untracked, 8 Tokyo Megaplex, 11 Alaska), whichever the
 // menu chose and whether it is open yet; -1 for the menu's.

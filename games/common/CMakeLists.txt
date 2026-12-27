@@ -9,10 +9,16 @@ add_library(ssx_game_common STATIC
   src/ea_shape.cpp
   src/ea_microtalk.cpp
   src/ea_sound.cpp
+  src/letter_trace.cpp
   src/ps2_save.cpp
   src/ps2_skin.cpp
   src/style_sound.cpp
+  src/vector_font.cpp
 )
 target_include_directories(ssx_game_common PUBLIC include)
 target_link_libraries(ssx_game_common PUBLIC ssx_core ssx_vfs PRIVATE ssx_platform)
 ssx_target_defaults(ssx_game_common)
+# Which way of tracing suits a letter was picked by eye, so every compiler has to come to the same outlines.
+if(NOT MSVC OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  set_source_files_properties(src/letter_trace.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+endif()

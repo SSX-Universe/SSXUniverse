@@ -91,7 +91,7 @@ public:
     bool fullRiderDetail = true;
     bool namesShowThrough = true;
     bool metricSpeed = false;
-    std::vector<std::string> hud;  // which of the played game's Style::LookOptions are on
+    std::vector<std::string> hud;  // what is chosen of the played game's Style::LookOptions, as online::Hud::SetLook has it
   };
   void SetLook(const Look& look);
   const char* GameId() const { return style_ ? style_->GameId() : ""; }  // whose style is played

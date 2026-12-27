@@ -854,6 +854,8 @@ int Run(Options opt) {
       for (online::LookOption& o : game.style({})->LookOptions()) {
         launcher::GameOption& option = list.options.emplace_back();
         option.key = std::move(o.key), option.label = std::move(o.name), option.about = std::move(o.about), option.defaultValue = o.standard;
+        for (online::LookOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name)});
+        option.defaultChoice = std::move(o.standardChoice);
       }
     }
     app.SetOnlineLooks(onlineLooks);
@@ -1058,6 +1060,7 @@ int Run(Options opt) {
     }
     gamePlayer->SetRenderScale(renderScale());
     game = std::make_unique<host::GameSession>(*gamePlayer);
+    game->SetRenderScale(renderScale());
     game->SetFrameRate(wantedRate());
     game->SetFrameRateUnlimited(unlimited());
     setGameVolumes();
@@ -1209,6 +1212,7 @@ int Run(Options opt) {
       window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
     }
     if (gamePlayer) gamePlayer->SetRenderScale(renderScale());
+    if (game) game->SetRenderScale(renderScale());
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
     if (game && current.gameOptions != applied.gameOptions) {
@@ -1633,7 +1637,9 @@ int Run(Options opt) {
       for (const launcher::GameOptionList& list : onlineLooks) {
         if (list.gameId != onlineView->GameId()) continue;
         for (const launcher::GameOption& o : list.options) {
-          if (launcher::GameOptionValue(app.GetSettings().gameOptions, list.gameId, launcher::SettingsScreen::OnlineLookKey(o.key), o.defaultValue)) seen.hud.push_back(o.key);
+          const std::string key = launcher::SettingsScreen::OnlineLookKey(o.key);
+          if (!o.choices.empty()) seen.hud.push_back(o.key + "=" + launcher::GameOptionText(app.GetSettings().gameOptions, list.gameId, key, o.defaultChoice));
+          else if (launcher::GameOptionValue(app.GetSettings().gameOptions, list.gameId, key, o.defaultValue)) seen.hud.push_back(o.key);
         }
       }
       onlineView->SetLook(seen);

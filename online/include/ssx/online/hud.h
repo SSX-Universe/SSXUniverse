@@ -93,8 +93,9 @@ class Hud {
 public:
   virtual ~Hud() = default;
   virtual const std::vector<Image>& Pictures() const = 0;
-  // Which of its game's look options are on (Style::LookOptions), by their keys. Can change at any time.
-  virtual void SetLook(std::span<const std::string> on) { (void)on; }
+  // What is chosen of its game's look options (Style::LookOptions): the keys of those that are on, and "key=choice" for those
+  // that are a choice. Can change at any time.
+  virtual void SetLook(std::span<const std::string> chosen) { (void)chosen; }
   // A race is about to begin, or begins again.
   virtual void Begin() {}
   // How things are after each step of the rider (Style::StepSeconds), for what moves on it.

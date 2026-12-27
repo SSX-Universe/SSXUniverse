@@ -188,7 +188,9 @@ std::string Letters(install::ImportContext& ctx, const std::string& dir) {
     log::Warn("SSX: launcher style: DATA/FONTS/FEHEMI.SFN could not be read; it keeps the launcher's lettering");
     return {};
   }
-  common::EnlargeFont(sheet, glyphs, 4);
+  std::vector<u8> outlines;
+  (void)platform::ReadFile(platform::JoinPath(ctx.outputDir, "DATA/FONTS/FEHEMI.TTF"), outlines);  // made before this
+  common::EnlargeFont(sheet, glyphs, 4, true, outlines);
   const auto capital = std::ranges::find(glyphs, u32{'H'}, &common::EaGlyph::code);
   if (capital == glyphs.end() || !WriteTga(platform::JoinPath(dir, "font.tga"), sheet)) return {};
   return std::format("  <font file=\"font.tga\" cap-height=\"{}\" baseline=\"{}\" size=\"0.92\" width=\"1.04\">\n", capital->h,

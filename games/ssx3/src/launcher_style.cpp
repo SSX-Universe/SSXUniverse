@@ -147,14 +147,6 @@ std::string ExtractSounds(install::ImportContext& ctx, const std::string& dir) {
 
 }  // namespace
 
-// The game's fonts are EA's (games/common/ea_font.h).
-bool ReadStyleFont(std::span<const u8> sfn, Image& sheet, std::string& glyphLines) {
-  std::vector<common::EaGlyph> glyphs;
-  if (!common::ReadEaFont(sfn, sheet, glyphs)) return false;
-  glyphLines = common::StyleGlyphLines(glyphs);
-  return true;
-}
-
 void ExtractStyle(install::ImportContext& ctx) {
   std::vector<u8> bytes;
   std::vector<common::ShapeImage> shapes;
@@ -176,11 +168,17 @@ void ExtractStyle(install::ImportContext& ctx) {
 
   std::string style = kStyle + ExtractSounds(ctx, dir);
   Image sheet;
-  std::string glyphs;
-  if (ReadDiscFile(ctx, "DATA/FONTS/FEFONT.SFN", bytes) && ReadStyleFont(bytes, sheet, glyphs) && WritePicture(dir, "font.tga", sheet)) {
-    // Its capitals are 18 pixels tall and stand 22 below the top of the line. Its letters are much wider than the
-    // launcher's own, so they are drawn a little smaller and narrower to fit the same places.
-    style += "  <font file=\"font.tga\" cap-height=\"18\" baseline=\"22\" size=\"0.84\" width=\"0.86\">\n" + glyphs + "  </font>\n";
+  std::vector<common::EaGlyph> glyphs;
+  std::vector<u8> outlines;
+  (void)platform::ReadFile(platform::JoinPath(ctx.outputDir, "DATA/FONTS/FEFONT.TTF"), outlines);  // made before this
+  if (ReadDiscFile(ctx, "DATA/FONTS/FEFONT.SFN", bytes) && common::ReadEaFont(bytes, sheet, glyphs)) {
+    // Its capitals are 18 pixels tall and stand 22 below the top of the line (both times four). Its letters are much wider than
+    // the launcher's own, so they are drawn a little smaller and narrower to fit the same places.
+    std::erase_if(glyphs, [](const common::EaGlyph& g) { return g.h > 40; });  // pictures of buttons
+    common::EnlargeFont(sheet, glyphs, 4, true, outlines);
+    if (WritePicture(dir, "font.tga", sheet)) {
+      style += "  <font file=\"font.tga\" cap-height=\"72\" baseline=\"88\" size=\"0.84\" width=\"0.86\">\n" + common::StyleGlyphLines(glyphs) + "  </font>\n";
+    }
   } else {
     log::Warn("SSX 3: launcher style: DATA/FONTS/FEFONT.SFN could not be read; it keeps the launcher's lettering");
   }

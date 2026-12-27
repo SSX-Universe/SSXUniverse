@@ -1,19 +1,29 @@
-// Sharper letters: the game's fonts are drawn from sheets of 128 or 256 pixels, soft on today's screens.
+// Sharper letters: larger sheets for each of the game's fonts, which Settings > Games' Fonts picks from
+// (games/common/port/font_letters.h).
 #pragma once
 
 #include <vector>
+
+#include "core/sys_alloc.h"
 
 struct tGlyph;
 
 namespace port {
 
-// How many times larger the sheets are made. Letters are about 16 pixels high for a screen of 480 lines, so this is
-// about one for one at 1920 lines.
-constexpr int kLetterScale = 4;
+// The font file that the calling thread is loading, whose outlines the next sheets are made from. Kept by its address.
+void letters_from(const char* file);
 
-// The sheet (width x height, a value of 0 to 15 a pixel for how solid it is) kLetterScale times as large, 0 to 255 a
-// pixel, everything at the same place in proportion, so the glyphs' measures stay as they are. Each letter is enlarged
-// from its own box alone and its edges are sharpened, as games/common's EnlargeFont does for the launcher.
-std::vector<char> enlarge_letters(const char* sheet, int width, int height, const tGlyph* glyphs, int numGlyphs);
+struct LetterSheet {
+    raw_vector<char> pixels; // 0 to 255 a pixel; with none, there are no outlines of this font
+    int scale = 0;           // how many times as large as the game's
+};
+
+// From the game's sheet (width x height, a value of 0 to 15 a pixel for how solid it is): its letters enlarged, or drawn from
+// their outlines.
+LetterSheet scaled_letters(const char* sheet, int width, int height, const tGlyph* glyphs, int numGlyphs);
+LetterSheet outlined_letters(const char* sheet, int width, int height, const tGlyph* glyphs, int numGlyphs);
+
+// The sheet to draw with now.
+int letters_texture(int original, int scaled, int outlined);
 
 } // namespace port

@@ -222,8 +222,8 @@ public:
     bool overHud = false;
   };
   virtual Fade FadesTo() const { return {}; }
-  // What players can choose about its look on their own machine, whoever they play with: each is on or off, and those that
-  // are on are told to its display by their keys (Hud::SetLook). Asked before the game's files are known, as Options is.
+  // What players can choose about its look on their own machine, whoever they play with: what is chosen is told
+  // to its display (Hud::SetLook). Asked before the game's files are known, as Options is.
   virtual std::vector<LookOption> LookOptions() const { return {}; }
   // The pictures of what its riders throw up (RiderSpray).
   virtual std::vector<Image> LoadPictures() const { return {}; }

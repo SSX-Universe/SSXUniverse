@@ -220,6 +220,11 @@ int test_seed()
     return atoi(value.c_str());
 }
 
+int render_scale()
+{
+    return (g_host && g_host->render_scale) ? g_host->render_scale(g_host->host) : 1;
+}
+
 int frame_rate()
 {
     const std::string value = option_text("frame_rate");

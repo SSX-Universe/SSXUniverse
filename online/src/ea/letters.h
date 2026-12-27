@@ -1,5 +1,6 @@
 #pragma once
 
+#include "fonts.h"
 #include "ssx/core/math.h"
 #include "ssx/games/common/ea_font.h"
 #include "ssx/online/hud.h"
@@ -14,8 +15,9 @@ namespace ssx::online::ea {
 
 // For the games whose race displays use EA's fonts (*.SFN) and texts (*.LOC) as they are: SSX (2000) and SSX Tricky.
 
-// One of the game's fonts (cFont), its letters made larger so that they are sharp on a large picture. Its sheet is added to
-// `pictures`, which it refers to by number, and behind it the same letters as they are on the disc.
+// One of the game's fonts (cFont), with the choice of its letters that the ports have: drawn from their outlines
+// (vector_font.h), enlarged and sharpened, or as they are on the disc. The three sheets are added to `pictures`, which it
+// refers to by number; everything is in the same places of each.
 class Letters {
 public:
   struct Extent {
@@ -24,8 +26,8 @@ public:
 
   Letters(const std::string& path, float scaleX, float scaleY, std::vector<Image>& pictures);
   bool Good() const { return !glyphs_.empty(); }
-  i32 Picture() const { return picture_; }      // what is drawn refers to this one;
-  i32 Plain() const { return picture_ + 1; }    // the unsharpened letters are in the same places of this
+  i32 Picture() const { return picture_; }  // what is drawn refers to this one
+  i32 Picture(Fonts fonts) const { return picture_ + 2 - static_cast<i32>(fonts); }
   float Height() const { return height_; }  // MaxCharHeight
 
   Extent Measure(std::u16string_view text, float scale) const;  // textExtent

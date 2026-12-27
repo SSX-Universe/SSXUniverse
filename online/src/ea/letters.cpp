@@ -1,5 +1,6 @@
 #include "letters.h"
 
+#include "ssx/games/common/vector_font.h"
 #include "ssx/online/bytes.h"
 #include "ssx/platform/filesystem.h"
 
@@ -15,12 +16,16 @@ Letters::Letters(const std::string& path, float scaleX, float scaleY, std::vecto
   Image sheet;
   std::vector<games::common::EaGlyph> glyphs;
   if (!platform::ReadFile(path, bytes) || !games::common::ReadEaFont(bytes, sheet, glyphs)) return;
-  Image plain = sheet;
-  std::vector<games::common::EaGlyph> same = glyphs;
+  std::vector<u8> outlines;
+  (void)platform::ReadFile(games::common::VectorFontPath(path), outlines);  // the same as the enlarged ones without
+  Image plain = sheet, outlined = sheet;
+  std::vector<games::common::EaGlyph> same = glyphs, finer = glyphs;
   games::common::EnlargeFont(plain, same, kLarger, false);
+  games::common::EnlargeFont(outlined, finer, outlines.empty() ? kLarger : kLarger * 2, true, outlines);
   games::common::EnlargeFont(sheet, glyphs, kLarger);
   for (const games::common::EaGlyph& g : glyphs) glyphs_.emplace(g.code, g), height_ = std::max(height_, static_cast<float>(g.yOffset + static_cast<int>(g.h)) / kLarger);
   size_ = Vec2(static_cast<float>(sheet.width), static_cast<float>(sheet.height));
+  pictures.push_back(std::move(outlined));
   pictures.push_back(std::move(sheet));
   pictures.push_back(std::move(plain));
 }

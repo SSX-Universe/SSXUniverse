@@ -54,6 +54,7 @@ struct GameSession::Impl {
   std::atomic<float> displayAspect{4.0f / 3.0f};  // set by the main thread, read by the game's
   std::atomic<int> frameRate{60};                 // the same
   std::atomic<bool> unlimited{false};             // the same
+  std::atomic<int> renderScale{1};                // the same
   std::atomic<float> soundVolumes[3]{1.0f, 1.0f, 1.0f};  // the same, by SsxSoundKind
   std::atomic<bool> menuRequest{false};           // set by the game's thread, taken by the main one
   std::atomic<bool> pictureRequest{false};        // the game's thread: the next frame it hands over is a picture
@@ -116,6 +117,8 @@ struct GameSession::Impl {
   static int FrameRate(void* host) { return static_cast<Impl*>(host)->frameRate.load(std::memory_order_relaxed); }
 
   static int FrameRateUnlimited(void* host) { return From(host).unlimited.load(std::memory_order_relaxed) ? 1 : 0; }
+
+  static int RenderScale(void* host) { return From(host).renderScale.load(std::memory_order_relaxed); }
 
   static uint32_t ButtonPictures(void* host) { return From(host).buttonRevision.load(std::memory_order_acquire); }
 
@@ -210,6 +213,7 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.sound_volume = &Impl::SoundVolume;
   api.button_pictures = &Impl::ButtonPictures;
   api.button_picture = &Impl::ButtonPicture;
+  api.render_scale = &Impl::RenderScale;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
   s.thread = std::thread([&s] {
@@ -301,6 +305,8 @@ void GameSession::SetFrameRate(int rate) {
 }
 
 void GameSession::SetFrameRateUnlimited(bool unlimited) { impl_->unlimited.store(unlimited, std::memory_order_relaxed); }
+
+void GameSession::SetRenderScale(int scale) { impl_->renderScale.store(std::max(scale, 1), std::memory_order_relaxed); }
 
 void GameSession::SetButtonPainter(ButtonPainter painter) {
   Impl& s = *impl_;

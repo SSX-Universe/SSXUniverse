@@ -4,6 +4,8 @@
 // what can be done next (game/fe/ovstateeventresults.cpp, shown by the game's ui/). Without those, a few words of ours say it.
 #include "hud.h"
 
+#include "../ea/fonts.h"
+
 #include "bytes.h"
 #include "program.h"
 #include "screens.h"
@@ -102,6 +104,8 @@ public:
     game::cHUDWorld& w = *world_;
     if (!ReadFont(files.hudFont, numbers_, pictures_) || !ReadFont(files.textFont, text_, pictures_)) return fail("a font of its HUD can't be read");
     for (const auto* font : {&files.hudFont, &files.textFont}) pictures_.push_back(SharpLetters(*font));
+    pictures_.push_back(files.hudOutlines.empty() ? Image() : SharpLetters(files.hudFont, files.hudOutlines));
+    pictures_.push_back(files.textOutlines.empty() ? Image() : SharpLetters(files.textFont, files.textOutlines));
     if (!ReadLayout(files.program, *layout_)) return fail("where its HUD goes can't be read from the game's program");
     w.HUDFont = &numbers_, w.FEFont = &text_, w.Layout = layout_.get();
 
@@ -247,7 +251,7 @@ public:
   }
 
   void SetLook(std::span<const std::string> on) override {
-    sharp_ = std::ranges::find(on, "sharpen_fonts") != on.end();
+    letters_ = ea::ChosenFonts(on);
   }
   void Draw(const HudView& v, std::vector<HudQuad>& out) const override {
     const size_t first = out.size();
@@ -263,10 +267,13 @@ public:
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
     Lines(v);
     TakeQuads(w, out);
-    constexpr i32 kFonts = 2;  // the first pictures; the same with sharp letters come right after them
+    constexpr i32 kFonts = 2;  // the first pictures; the same with enlarged letters and with outlined ones come right after them
     for (size_t i = first; i < out.size(); ++i) {
       i32& picture = out[i].picture;
-      if (sharp_ && picture >= 0 && picture < kFonts && !pictures_[static_cast<size_t>(picture + kFonts)].Empty()) picture += kFonts;
+      if (picture < 0 || picture >= kFonts) continue;
+      i32 kind = static_cast<i32>(letters_);
+      while (kind > 0 && pictures_[static_cast<size_t>(picture + kFonts * kind)].Empty()) --kind;
+      picture += kFonts * kind;
     }
   }
 
@@ -524,7 +531,7 @@ private:
   }
 
   std::vector<Image> pictures_;
-  bool sharp_ = true;
+  ea::Fonts letters_ = ea::Fonts::Vectorized;
   mutable game::cFont numbers_, text_;  // writing sets their size and colour
   std::unique_ptr<game::tHUDLayout> layout_ = std::make_unique<game::tHUDLayout>();
   // The overlays' ways out, which the world below refers to.

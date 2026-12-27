@@ -198,11 +198,18 @@ const GlyphInfo* FontAtlas::GetGlyph(FontId font, float pixelSize, char32_t code
       if (u8* dst = Place(x1 - x0, y1 - y0, g)) {
         // Enlarged, an edge would be as many pixels soft as the sheet's pixels are large: steepen it back to about one.
         const float sharpen = std::max(1.0f, std::min(kx, ky));
+        // Made smaller, a pixel is the average of all of the sheet that lies under it, or thin strokes would break up.
+        const int across = std::max(1, static_cast<int>(std::ceil(1.0f / kx))), down = std::max(1, static_cast<int>(std::ceil(1.0f / ky)));
         for (int y = y0; y < y1; ++y) {
           for (int x = x0; x < x1; ++x) {
-            const float sx = (static_cast<float>(x) + 0.5f) / kx - src.xOffset - 0.5f;
-            const float sy = (static_cast<float>(y) + 0.5f) / ky + f.baseline - src.yOffset - 0.5f;
-            const float v = std::clamp((SampleSheet(f, src, sx, sy) - 0.5f) * sharpen + 0.5f, 0.0f, 1.0f);
+            float sum = 0.0f;
+            for (int j = 0; j < down; ++j) {
+              const float sy = (static_cast<float>(y) + (static_cast<float>(j) + 0.5f) / static_cast<float>(down)) / ky + f.baseline - src.yOffset - 0.5f;
+              for (int i = 0; i < across; ++i) {
+                sum += SampleSheet(f, src, (static_cast<float>(x) + (static_cast<float>(i) + 0.5f) / static_cast<float>(across)) / kx - src.xOffset - 0.5f, sy);
+              }
+            }
+            const float v = std::clamp((sum / static_cast<float>(across * down) - 0.5f) * sharpen + 0.5f, 0.0f, 1.0f);
             dst[static_cast<size_t>(y - y0) * size_ + static_cast<size_t>(x - x0)] = static_cast<u8>(v * 255.0f + 0.5f);
           }
         }

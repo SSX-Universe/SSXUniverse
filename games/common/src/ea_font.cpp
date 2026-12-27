@@ -1,5 +1,7 @@
 #include "ssx/games/common/ea_font.h"
 
+#include "../port/letter_outlines.h"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -62,9 +64,11 @@ float CubicWeight(float t) {
 
 }  // namespace
 
-void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor, bool sharp) {
+void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor, bool sharp, std::span<const u8> outlines) {
   if (factor < 2 || sheet.Empty() || glyphs.empty()) return;
-  constexpr u32 kPad = 2;  // clear pixels round each letter on the new sheet, for the launcher's filtering
+  // Clear pixels round each letter on the new sheet, for filtering; in proportion, so that a letter is in the same place of
+  // every such sheet.
+  const u32 kPad = std::max(static_cast<u32>(factor) / 2, 1u);
   // Letters in rows on a sheet of about the same shape as the old one.
   const u32 rowWidth = std::max<u32>(sheet.width * factor, 64);
   std::vector<std::pair<u32, u32>> places(glyphs.size());
@@ -91,10 +95,16 @@ void EnlargeFont(Image& sheet, std::vector<EaGlyph>& glyphs, int factor, bool sh
     return sheet.rgba[(static_cast<size_t>(g.y + sy) * sheet.width + g.x + sx) * 4 + 3] / 255.0f;
   };
   const auto weight = [sharp](float t) { return sharp ? CubicWeight(t) : std::max(1.0f - std::fabs(t), 0.0f); };
+  const ssx_letters::LetterOutlines traced(outlines.data(), sharp ? outlines.size() : 0);
+  std::vector<u8> letter;
   for (size_t i = 0; i < glyphs.size(); ++i) {
     EaGlyph& g = glyphs[i];
     const u32 ox = places[i].first + kPad, oy = places[i].second + kPad;
-    for (u32 ty = 0; ty < g.h * factor; ++ty) {
+    const u32 wide = g.w * factor, high = g.h * factor;
+    letter.assign(static_cast<size_t>(wide) * high, 0);
+    const bool drawn = traced.draw(static_cast<int>(g.code), static_cast<int>(g.w), static_cast<int>(g.h), g.xOffset, g.yOffset, factor, letter.data(), wide);
+    for (size_t p = 0; drawn && p < letter.size(); ++p) out.rgba[((oy + p / wide) * out.width + ox + p % wide) * 4 + 3] = letter[p];
+    for (u32 ty = 0; !drawn && ty < high; ++ty) {
       for (u32 tx = 0; tx < g.w * factor; ++tx) {
         // The middle of this pixel in the old letter's pixels.
         const float fx = (tx + 0.5f) / factor - 0.5f, fy = (ty + 0.5f) / factor - 0.5f;

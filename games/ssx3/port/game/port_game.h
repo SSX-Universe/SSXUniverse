@@ -42,6 +42,9 @@ bool quit_requested();
 // The shape the host shows the picture in (width / height).
 float display_aspect();
 
+// How many pixels wide and high the host draws each of a frame's (Settings > Graphics > Game resolution).
+int render_scale();
+
 // Controller state for pad port 0..1 in the PS2 pad's own format, so the game's pad code reads it unchanged:
 // buttons active-low (bit set = released) in the DualShock order (bit 0 Select, 3 Start, 4 Up, 5 Right, 6 Down,
 // 7 Left, 8 L2, 9 R2, 10 L1, 11 R1, 12 Triangle, 13 Circle, 14 Cross, 15 Square), sticks 0..255 centred on 0x80,

@@ -100,6 +100,8 @@ public:
   void SetFrameRate(int rate);
   // Whether the game should draw as often as it can as well, for its frame_rate_unlimited.
   void SetFrameRateUnlimited(bool unlimited);
+  // How many times its own size a frame is drawn (GfxPlayer::SetRenderScale), for the game's render_scale.
+  void SetRenderScale(int scale);
 
   // Draws a button's picture (SsxPromptButton) for the game's button_picture; false when there is none. Called on the
   // game's threads, so it may only use what is its own. None at all: the game shows its own pictures.

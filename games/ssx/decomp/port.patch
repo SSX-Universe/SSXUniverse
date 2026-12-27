@@ -6671,7 +6671,7 @@ index 3b18c44..0e7bc43 100644
 +#endif
  }
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index 1adf4a2..81c5b94 100644
+index 1adf4a2..a5c9566 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
 @@ -12,6 +12,11 @@
@@ -6686,38 +6686,45 @@ index 1adf4a2..81c5b94 100644
  
  // The rest of cFont (the constructors, loadFont and purge are the unit before). SSX Tricky's render/font has the
  // same start (linkFont, findChar, textExtent, charAdvance); from there this game's differs: the text functions are
-@@ -202,6 +207,18 @@ void cFont::downloadTexture(const SHAPE* shape)
+@@ -202,6 +207,23 @@ void cFont::downloadTexture(const SHAPE* shape)
          dest += TextureWidth - shape->width;
      }
  
-+#ifdef SSX1_PORT // PORT: a second, larger sheet with sharp letters; TextureWidth and Height stay the glyphs' measures
++#ifdef SSX1_PORT // PORT: two larger sheets with sharp letters; TextureWidth and Height stay the glyphs' measures
 +    {
-+        std::vector<char> large = port::enlarge_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
++        port::LetterSheet scaled = port::scaled_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
++        port::LetterSheet outlined = port::outlined_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
 +        for (int i = 0; i < 256; i++) {
 +            palette[i * 4 + 0] = palette[i * 4 + 1] = palette[i * 4 + 2] = static_cast<char>(0x80);
 +            palette[i * 4 + 3] = static_cast<char>((i * 128 + 127) / 255);
 +        }
-+        SharpTextureID = gGraphicsMan.AddTexture(large.data(), TextureWidth * port::kLetterScale,
-+                                                 TextureHeight * port::kLetterScale, 0, 4, "font", palette, 1, 0);
++        SharpTextureID = gGraphicsMan.AddTexture(scaled.pixels.data(), TextureWidth * scaled.scale,
++                                                 TextureHeight * scaled.scale, 0, 4, "font", palette, 1, 0);
++        OutlinedTextureID = outlined.pixels.empty()
++                                ? SharpTextureID
++                                : gGraphicsMan.AddTexture(outlined.pixels.data(), TextureWidth * outlined.scale,
++                                                          TextureHeight * outlined.scale, 0, 4, "font", palette, 1, 0);
 +        MEM_fill(palette, 0, 1024);
 +    }
 +#endif
      for (int i = 0; i < 16; i++) {
          palette[i * 4 + 1] = 0x80;
          palette[i * 4 + 2] = 0x80;
-@@ -210,6 +227,11 @@ void cFont::downloadTexture(const SHAPE* shape)
+@@ -210,6 +232,13 @@ void cFont::downloadTexture(const SHAPE* shape)
      }
  
      TextureID = gGraphicsMan.AddTexture(pixels, TextureWidth, TextureHeight, 0, 4, "font", palette, 1, 0);
 +#ifdef SSX1_PORT
-+    // PORT: the texture manager still shares out the PS2's video memory, by this size alone. The larger sheet has to count as
++    // PORT: the texture manager still shares out the PS2's video memory, by this size alone. The larger sheets have to count as
 +    // no more than the small one: four megabytes of one texture would leave nothing for the others there.
-+    gPS2GraphicsMan.mTexMan->LoadTextures[SharpTextureID].Size = gPS2GraphicsMan.mTexMan->LoadTextures[TextureID].Size;
++    for (const int sheet : {SharpTextureID, OutlinedTextureID}) {
++        gPS2GraphicsMan.mTexMan->LoadTextures[sheet].Size = gPS2GraphicsMan.mTexMan->LoadTextures[TextureID].Size;
++    }
 +#endif
      delete[] pixels;
      delete[] palette;
  }
-@@ -366,6 +388,31 @@ void cFont::vtextf(float scale, float x, float y, const unsigned short* format,
+@@ -366,6 +395,31 @@ void cFont::vtextf(float scale, float x, float y, const unsigned short* format,
      text(x, y, buffer, scale);
  }
  
@@ -6749,19 +6756,19 @@ index 1adf4a2..81c5b94 100644
  // Differing rows checked against the assembly; the behaviour is the same; register allocation, how the matrix product is read
  // back and copied, and the order the packet header is built in
  // math/matrix.h's operator* is Tricky's; this game's may be written differently.
-@@ -376,7 +423,11 @@ void cFont::text(float x, float y, const char* str, float scale)
+@@ -376,7 +430,11 @@ void cFont::text(float x, float y, const char* str, float scale)
      float scaleX = scale * ScaleX;
      float scaleY = scale * ScaleY;
      gGraphicsMan.SetBlendMode(GM_BLEND_ALPHA);
 +#ifdef SSX1_PORT
-+    gGraphicsMan.BoarderRenderSetTexture(port::option_on("sharpen_fonts") ? SharpTextureID : TextureID, 1);
++    gGraphicsMan.BoarderRenderSetTexture(port::letters_texture(TextureID, SharpTextureID, OutlinedTextureID), 1);
 +#else
      gGraphicsMan.BoarderRenderSetTexture(TextureID, 1);
 +#endif
      x += OffsetX * scaleX;
      y += OffsetY * scaleY;
      float scaleU = 1.0f / TextureHeight;
-@@ -403,15 +454,22 @@ void cFont::text(float x, float y, const char* str, float scale)
+@@ -403,15 +461,22 @@ void cFont::text(float x, float y, const char* str, float scale)
                              gPS2GraphicsMan.ScreenMatrix.M[1][1] * half.Vector.Y * inverseW, 0.0f, 0.0f);
              t4Vector topLeft = projected - extent;
              t4Vector bottomRight = projected + extent;
@@ -6784,19 +6791,19 @@ index 1adf4a2..81c5b94 100644
      ASSERT(count < 0x7FF);
      int red = static_cast<int>(gShapeRenderer.Colour.R * 128.0f);
      int green = static_cast<int>(gShapeRenderer.Colour.G * 128.0f);
-@@ -439,7 +497,11 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
+@@ -439,7 +504,11 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
      float scaleX = scale * ScaleX;
      float scaleY = scale * ScaleY;
      gGraphicsMan.SetBlendMode(GM_BLEND_ALPHA);
 +#ifdef SSX1_PORT
-+    gGraphicsMan.BoarderRenderSetTexture(port::option_on("sharpen_fonts") ? SharpTextureID : TextureID, 1);
++    gGraphicsMan.BoarderRenderSetTexture(port::letters_texture(TextureID, SharpTextureID, OutlinedTextureID), 1);
 +#else
      gGraphicsMan.BoarderRenderSetTexture(TextureID, 1);
 +#endif
      x += OffsetX * scaleX;
      y += OffsetY * scaleY;
      float scaleU = 1.0f / TextureHeight;
-@@ -466,15 +528,22 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
+@@ -466,15 +535,22 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
                              gPS2GraphicsMan.ScreenMatrix.M[1][1] * half.Vector.Y * inverseW, 0.0f, 0.0f);
              t4Vector topLeft = projected - extent;
              t4Vector bottomRight = projected + extent;
@@ -6820,7 +6827,7 @@ index 1adf4a2..81c5b94 100644
      int red = static_cast<int>(gShapeRenderer.Colour.R * 128.0f);
      int green = static_cast<int>(gShapeRenderer.Colour.G * 128.0f);
 diff --git a/src/render/font.h b/src/render/font.h
-index d239648..203e0a7 100644
+index d239648..b4fdcd9 100644
 --- a/src/render/font.h
 +++ b/src/render/font.h
 @@ -116,6 +116,9 @@ public:
@@ -6828,11 +6835,35 @@ index d239648..203e0a7 100644
      /* 0x2C */ int TextureHeight;
      /* 0x30 */ int TextureID;
 +#ifdef SSX1_PORT
-+    int SharpTextureID; // PORT: the larger sheet with sharp letters (game/font_letters.h)
++    int SharpTextureID, OutlinedTextureID; // PORT: the larger sheets with sharp letters (game/font_letters.h)
 +#endif
  };
  
  unsigned short* widenText(unsigned short* out, const char* text); // widens a string
+diff --git a/src/render/fontload.cpp b/src/render/fontload.cpp
+index 431bc75..55c59df 100644
+--- a/src/render/fontload.cpp
++++ b/src/render/fontload.cpp
+@@ -2,6 +2,9 @@
+ #include "filesys.h"
+ #include "realmem.h"
+ #include "render/font.h"
++#ifdef SSX1_PORT
++#include "game/font_letters.h"
++#endif
+ 
+ // cFont's constructors, loader and purge (SSX Tricky's _Unknown/tu_0019C788); the rest of the class is render/font,
+ // which follows.
+@@ -31,6 +34,9 @@ void cFont::loadFont(const char* fileName, int memFlags)
+ {
+     MemFlags = memFlags;
+     char* data = static_cast<char*>(REAL__loadfileadr_(fileName, memFlags ? 0 : MEMF_FROMTOP));
++#ifdef SSX1_PORT
++    port::letters_from(fileName);
++#endif
+     linkFont(data, 0, 0);
+     delete[] data;
+     ScaleY = ScaleX = 1.0f;
 diff --git a/src/render/graphicsman.cpp b/src/render/graphicsman.cpp
 index ae8a90c..8626dd8 100644
 --- a/src/render/graphicsman.cpp

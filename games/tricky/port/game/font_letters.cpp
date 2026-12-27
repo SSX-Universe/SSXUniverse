@@ -1,57 +1,60 @@
 #include "game/font_letters.h"
 
-#include <algorithm>
-#include <cmath>
-
+#include "../../../common/port/font_letters.h"
+#include "game/port_game.h"
 #include "render/font.h"
+#include "vfs/game_files.h"
 
 namespace port {
 namespace {
 
-// Catmull-Rom.
-float cubic_weight(float d)
+thread_local const char* g_font_file = nullptr;
+
+// The outlines made of that font when the game was installed, or nothing.
+raw_vector<unsigned char> read_outlines()
 {
-    d = std::fabs(d);
-    if (d < 1.0f) return (1.5f * d - 2.5f) * d * d + 1.0f;
-    if (d < 2.0f) return ((-0.5f * d + 2.5f) * d - 4.0f) * d + 2.0f;
-    return 0.0f;
+    raw_vector<unsigned char> bytes;
+    GameFile* file = game_files().find(outlines_path(g_font_file).c_str());
+    if (!file) return bytes;
+    bytes.resize(file->size);
+    if (game_files().read(*file, 0, bytes.data(), bytes.size()) != bytes.size()) bytes.clear();
+    return bytes;
+}
+
+LetterSheet make_sheet(const char* sheet, int width, int height, const tGlyph* glyphs, int numGlyphs, int scale,
+                       const ssx_letters::LetterOutlines* outlines)
+{
+    LetterSheet out;
+    out.scale = scale;
+    out.pixels.assign((size_t)width * scale * height * scale, 0);
+    enlarge_letters(reinterpret_cast<unsigned char*>(out.pixels.data()), width, height, glyphs, numGlyphs, scale,
+                    [&](int x, int y) { return sheet[(size_t)y * width + x] / 15.0f; }, outlines);
+    return out;
 }
 
 } // namespace
 
-std::vector<char> enlarge_letters(const char* sheet, int width, int height, const tGlyph* glyphs, int numGlyphs)
+void letters_from(const char* file)
 {
-    constexpr int s = kLetterScale;
-    std::vector<char> out((size_t)width * s * height * s, 0);
-    // The four weights of a step are the same for every pixel of the sheet.
-    float weights[s][4];
-    int first[s]; // the first pixel they are for, counted from the one enlarged
-    for (int i = 0; i < s; i++) {
-        const float f = (i + 0.5f) / s - 0.5f;
-        first[i] = (int)std::floor(f) - 1;
-        for (int k = 0; k < 4; k++) weights[i][k] = cubic_weight(f - (first[i] + k));
-    }
-    for (int n = 0; n < numGlyphs; n++) {
-        const tGlyph& g = glyphs[n];
-        if (g.u + g.width > width || g.v + g.height > height) continue;
-        const auto at = [&](int x, int y) -> float { // outside its own box is clear, so that neighbours don't bleed in
-            if (x < 0 || y < 0 || x >= g.width || y >= g.height) return 0.0f;
-            return sheet[(size_t)(g.v + y) * width + g.u + x] / 15.0f;
-        };
-        for (int ty = 0; ty < g.height * s; ty++) {
-            for (int tx = 0; tx < g.width * s; tx++) {
-                const int x = tx / s + first[tx % s], y = ty / s + first[ty % s];
-                float a = 0.0f;
-                for (int j = 0; j < 4; j++)
-                    for (int k = 0; k < 4; k++) a += weights[ty % s][j] * weights[tx % s][k] * at(x + k, y + j);
-                // Mostly ink becomes solid and mostly clear clear, with a short, smooth ramp between.
-                a = std::clamp((a - 0.3f) / 0.4f, 0.0f, 1.0f);
-                a = a * a * (3.0f - 2.0f * a);
-                out[((size_t)g.v * s + ty) * width * s + g.u * s + tx] = (char)(unsigned char)std::lround(a * 255.0f);
-            }
-        }
-    }
-    return out;
+    g_font_file = file;
+}
+
+LetterSheet scaled_letters(const char* sheet, int width, int height, const tGlyph* glyphs, int numGlyphs)
+{
+    return make_sheet(sheet, width, height, glyphs, numGlyphs, kLetterScale, nullptr);
+}
+
+LetterSheet outlined_letters(const char* sheet, int width, int height, const tGlyph* glyphs, int numGlyphs)
+{
+    const raw_vector<unsigned char> font = read_outlines();
+    if (font.empty()) return {};
+    const ssx_letters::LetterOutlines outlines(font.data(), font.size());
+    return make_sheet(sheet, width, height, glyphs, numGlyphs, outline_scale(width, render_scale()), &outlines);
+}
+
+int letters_texture(int original, int scaled, int outlined)
+{
+    return letters_sheet(option_text("fonts").c_str(), original, scaled, outlined);
 }
 
 } // namespace port

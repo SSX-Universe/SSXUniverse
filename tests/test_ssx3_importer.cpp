@@ -1,7 +1,9 @@
-#include "../games/ssx3/src/launcher_style.h"
+#include "ssx/core/image.h"
 #include "iso_builder.h"
 #include "ssx/games/common/ea_archive.h"
+#include "ssx/games/common/ea_font.h"
 #include "ssx/games/common/ea_refpack.h"
+#include "ssx/games/common/vector_font.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/install/identify.h"
 #include "ssx/platform/filesystem.h"
@@ -156,9 +158,9 @@ SSX_TEST(Ssx3ImporterRefusesNamesThatCantBeFiles) {
   CHECK(!both.ok && !both.error.empty());
 }
 
-// The game's fonts, for the launcher style: a made-up one with a 2x2 letter at (1, 0) on a 4x2 sheet.
-SSX_TEST(Ssx3StyleFontReadsLettersAndRefusesDamage) {
-  using games::ssx3::ReadStyleFont;
+// The games' fonts: a made-up one with a 2x2 letter at (1, 0) on a 4x2 sheet.
+SSX_TEST(FontsAreReadAndDamagedOnesRefused) {
+  using games::common::ReadEaFont;
   std::vector<u8> f(0x20 + 12 + 16 + 4, 0);
   f[0x0A] = 1;
   f[0x14] = 0x20;
@@ -169,12 +171,45 @@ SSX_TEST(Ssx3StyleFontReadsLettersAndRefusesDamage) {
   f[0x2C + 6] = 2;
   f[0x2C + 16] = 0xF0;  // the second pixel solid: the high half is the right one of a pair
   Image sheet;
-  std::string lines;
-  CHECK(ReadStyleFont(f, sheet, lines));
+  std::vector<games::common::EaGlyph> glyphs;
+  CHECK(ReadEaFont(f, sheet, glyphs));
   CHECK_EQ(sheet.width, 4u);
   CHECK(sheet.rgba[3] == 0 && sheet.rgba[7] == 255);
-  CHECK_EQ(lines, std::string("    <glyph code=\"65\" x=\"1\" y=\"0\" w=\"2\" h=\"2\" dx=\"-1\" dy=\"5\" advance=\"3\"/>\n"));
-  for (size_t n = 0; n < f.size(); ++n) CHECK(!ReadStyleFont(std::span(f).first(n), sheet, lines));  // cut short
+  CHECK_EQ(games::common::StyleGlyphLines(glyphs), std::string("    <glyph code=\"65\" x=\"1\" y=\"0\" w=\"2\" h=\"2\" dx=\"-1\" dy=\"5\" advance=\"3\"/>\n"));
+  for (size_t n = 0; n < f.size(); ++n) CHECK(!ReadEaFont(std::span(f).first(n), sheet, glyphs));  // cut short
   f[0x20 + 4] = 3;  // the letter runs off the sheet
-  CHECK(!ReadStyleFont(f, sheet, lines));
+  CHECK(!ReadEaFont(f, sheet, glyphs));
+}
+
+// A made-up font of one letter, an L of solid pixels, made into outlines: drawn from them it is the same letter in the same place.
+SSX_TEST(FontsMadeIntoOutlinesKeepTheirLetters) {
+  constexpr u32 kSide = 16, kWide = 10, kHigh = 12;
+  const auto ink = [](u32 x, u32 y) { return x >= 1 && x < 9 && y >= 1 && y < 11 && (x < 4 || y >= 8); };
+  std::vector<u8> f(0x20 + 12 + 16 + kSide * kSide / 2, 0);
+  f[0x08] = 200, f[0x0A] = 1, f[0x14] = 0x20, f[0x1C] = 0x2C;
+  const u8 glyph[12] = {'L', 0, kWide, kHigh, 2, 0, 3, 0, 11, 0xFF, 2, 0};
+  std::copy(std::begin(glyph), std::end(glyph), f.begin() + 0x20);
+  f[0x2C + 4] = f[0x2C + 6] = kSide;
+  for (u32 y = 0; y < kHigh; ++y) {
+    for (u32 x = 0; x < kWide; ++x) {
+      if (const u32 at = (y + 3) * kSide + x + 2; ink(x, y)) f[0x2C + 16 + at / 2] |= at & 1 ? 0xF0 : 0x0F;
+    }
+  }
+  const std::vector<u8> ttf = games::common::MakeVectorFont(f, "TEST");
+  CHECK(!ttf.empty());
+  Image sheet;
+  std::vector<games::common::EaGlyph> glyphs;
+  CHECK(games::common::ReadEaFont(f, sheet, glyphs));
+  games::common::EnlargeFont(sheet, glyphs, 4, true, ttf);
+  CHECK_EQ(glyphs.size(), size_t{1});
+  if (glyphs.size() != 1) return;
+  int wrong = 0;
+  for (u32 y = 0; y < kHigh; ++y) {
+    for (u32 x = 0; x < kWide; ++x) {
+      const u8 middle = sheet.rgba[((glyphs[0].y + y * 4 + 2) * size_t{sheet.width} + glyphs[0].x + x * 4 + 2) * 4 + 3];
+      if (middle != (ink(x, y) ? 255 : 0)) ++wrong;
+    }
+  }
+  CHECK_EQ(wrong, 0);
+  CHECK(games::common::MakeVectorFont(std::span(f).first(40), "TEST").empty());  // cut short
 }

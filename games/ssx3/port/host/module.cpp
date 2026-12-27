@@ -233,6 +233,11 @@ bool host_holding()
     return start != 0 && Clock::now() - Clock::time_point(Clock::duration(start)) > std::chrono::milliseconds(150);
 }
 
+int render_scale()
+{
+    return (g_host && g_host->render_scale) ? g_host->render_scale(g_host->host) : 1;
+}
+
 int frame_rate()
 {
     const int rate = (g_host && g_host->frame_rate) ? g_host->frame_rate(g_host->host) : 60;

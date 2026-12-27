@@ -7,6 +7,7 @@
 #include "ssx/games/common/ea_font.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/vector_font.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
@@ -204,7 +205,9 @@ void ExtractArt(install::ImportContext& ctx) {
   if (fontFile && fontFile->size <= (1u << 20) && ctx.image.ReadFile(*fontFile, sfn) && common::ReadEaFont(sfn, sheet, glyphs)) {
     // The menus' bold italic, made four times as large so that it stays sharp in the launcher. Its capitals are 16
     // pixels tall and stand 19 below the top of the line (both times four).
-    common::EnlargeFont(sheet, glyphs, 4);
+    std::vector<u8> outlines;
+    (void)platform::ReadFile(platform::JoinPath(ctx.outputDir, "DATA/FONTS/TITLE.TTF"), outlines);  // made before this
+    common::EnlargeFont(sheet, glyphs, 4, true, outlines);
     if (WriteTga(platform::JoinPath(styleDir, "font.tga"), sheet)) {
       style += "  <font file=\"font.tga\" cap-height=\"64\" baseline=\"76\" size=\"0.92\" width=\"0.92\">\n" + common::StyleGlyphLines(glyphs) + "  </font>\n";
     }
@@ -282,6 +285,17 @@ void ExtractCards(install::ImportContext& ctx) {
   log::Info("SSX Tricky: made {} pictures of riders and courses", written);
 }
 
+// The fonts that are made into outlines (vector_font.h), and the letters of them that are best traced in a way picked by eye.
+// SMLFONT is too small to be traced: a letter of it is six pixels high.
+// MENU's accented letters don't come out well either.
+// Tried out with every way of each; do so again after a change to letter_trace.cpp.
+constexpr common::FontToTrace kFonts[] = {
+    {"DATA/FONTS/TITLE",
+     "&:17 ,:12 3:1 7:28 8:4 A:16 B:97 K:6 R:1 X:1 Z:6 w:3 x:2 z:6"},
+    {"DATA/FONTS/MENU",
+     "1:30 3:80 Q:6 X:17 K:20 a:10 g:4 t:10 5:2 J:0 N:0 V:0 S:0 f:28 v:6 x:4 y:12 ,:12 $:0 &:6", 125},
+};
+
 class TrickyImporter final : public install::GameImporter {
 public:
   TrickyImporter() {
@@ -308,10 +322,12 @@ public:
   //   9: the menus' sounds and music in the launcher style.
   //   10: the launcher style as XML, after the loading screens.
   //   11: its lower black strip higher, behind the whole Play button, and its riders further left.
-  int ImporterVersion() const override { return 11; }
+  //   12: outlines of the fonts (vector_font.h), which the launcher style's letters are drawn from too.
+  int ImporterVersion() const override { return 12; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;
+    common::WriteVectorFonts(ctx.outputDir, kFonts);
     if (!ctx.artDir.empty()) {
       ExtractArt(ctx);
       ExtractCards(ctx);

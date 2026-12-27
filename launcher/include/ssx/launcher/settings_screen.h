@@ -166,6 +166,7 @@ private:
   void DrawLines(Frame& f, const PageRows& page);
   void DrawAbout(Frame& f, std::string_view text);
   // A game's options, under the headings it gives: those for its controls, or all the others.
+  static void AddGameOption(PageRows& page, const std::string& gameId, const GameOption& option, const std::string& key, GameOptionValues& values);
   void AddLayout(PageRows& page, const GameOptionList& list, const GameOption& option, GameOptionValues& values);
   void AddPadWindow(PageRows& page, const GameEntry& game, const GameOptionList& list, const GameOptionValues& values, int player);
   void AddOptions(PageRows& page, const GameEntry& game, GameOptionValues& values, bool controls);

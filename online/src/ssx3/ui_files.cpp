@@ -42,14 +42,14 @@ bool ReadFont(std::span<const u8> file, game::cFont& font, std::vector<Image>& p
   return true;
 }
 
-Image SharpLetters(std::span<const u8> file) {
-  constexpr u32 kLarger = 4;
+Image SharpLetters(std::span<const u8> file, std::span<const u8> outlines) {
   Image sheet;
   std::vector<games::common::EaGlyph> glyphs;
   if (!games::common::ReadEaFont(file, sheet, glyphs)) return {};
+  const u32 kLarger = !outlines.empty() && sheet.width <= 256 ? 8 : 4;
   const std::vector<games::common::EaGlyph> small = glyphs;
   Image out{.width = sheet.width * kLarger, .height = sheet.height * kLarger};
-  games::common::EnlargeFont(sheet, glyphs, static_cast<int>(kLarger));
+  games::common::EnlargeFont(sheet, glyphs, static_cast<int>(kLarger), true, outlines);
   out.rgba.assign(size_t{out.width} * out.height * 4, 255);
   for (size_t i = 3; i < out.rgba.size(); i += 4) out.rgba[i] = 0;
   for (size_t g = 0; g < glyphs.size(); ++g) {

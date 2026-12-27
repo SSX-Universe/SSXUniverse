@@ -2,6 +2,7 @@
 // is what the online engine wants to know of them.
 #include "ssx/online/ssx3/style.h"
 
+#include "../ea/fonts.h"
 #include "display_wire.h"
 #include "guests.h"
 #include "heard.h"
@@ -22,6 +23,7 @@
 #include "visualfx/avalanche.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/vector_font.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/online/content.h"
 #include "ssx/net/wire.h"
@@ -360,7 +362,7 @@ public:
     return MakeSounds(filesDir_, courseId, characterId, details, error);
   }
 
-  std::vector<LookOption> LookOptions() const override { return {{"sharpen_fonts", "Sharpen fonts", "Makes the letters of its race display sharp at today's resolutions. Off shows them as they are on the disc.", true}}; }
+  std::vector<LookOption> LookOptions() const override { return {ea::FontsOption()}; }
   std::unique_ptr<online::Hud> LoadHud(std::string* error) const override {
     std::array<std::vector<u8>, 5> files;
     constexpr std::array<const char*, 5> kPaths{"DATA/UI/OV.LUI", "DATA/UI/OV_1.SSH", "DATA/FONTS/HUDFONT.SFN", "DATA/FONTS/FEFONT.SFN", kProgram};
@@ -373,8 +375,10 @@ public:
     (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/PARTICLE.SSH"), effects);
     std::vector<u8> lens;
     (void)platform::ReadFile(platform::JoinPath(filesDir_, "DATA/TEXTURES/EFFECTS.SSH"), lens);
+    std::vector<u8> outlines[2];
+    for (size_t i = 0; i < 2; ++i) (void)platform::ReadFile(games::common::VectorFontPath(platform::JoinPath(filesDir_, kPaths[2 + i])), outlines[i]);
     const Words words(filesDir_);
-    return MakeHud({files[0], files[1], files[2], files[3], files[4], &words, effects, lens}, error);
+    return MakeHud({files[0], files[1], files[2], files[3], files[4], &words, effects, lens, outlines[0], outlines[1]}, error);
   }
 
   void AdaptCourse(online::Course& course) const override { AdaptGuestCourse(filesDir_, course); }

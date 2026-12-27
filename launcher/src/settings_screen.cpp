@@ -809,11 +809,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
       const auto named = std::find_if(entries_.begin(), entries_.end(), [&](const GameEntry& e) { return e.id == list.gameId; });
       if (list.options.empty() || named == entries_.end()) continue;
       page.Heading(std::format("When {} is played", named->name));
-      for (const GameOption& o : list.options) {
-        const std::string key = OnlineLookKey(o.key);
-        page.Toggle(GameOptionId(list.gameId, key), o.label, GameOptionValue(values, list.gameId, key, o.defaultValue), o.defaultValue, o.about,
-                    [&values, id = list.gameId, key](bool on) { SetGameOptionValue(values, id, key, on); });
-      }
+      for (const GameOption& o : list.options) AddGameOption(page, list.gameId, o, OnlineLookKey(o.key), values);
     }
     page.Reset("Reset SSX Online's settings", "Puts everything on this tab back to how it was at first. Your name, characters and outfits stay.", [this, &values, &online, first] {
       for (const GameOptionList& list : onlineLooks_) {
@@ -926,24 +922,28 @@ void SettingsScreen::AddOptions(PageRows& page, const GameEntry& game, GameOptio
       AddPadWindow(page, game, *options, values, o.layoutOf);
       continue;
     }
-    // Saved now, installed or not, and read by the game when it runs.
-    if (o.choices.empty()) {
-      page.Toggle(id, o.label, GameOptionValue(values, game.id, o.key, o.defaultValue), o.defaultValue, o.about,
-                  [&values, game = game.id, key = o.key](bool on) { SetGameOptionValue(values, game, key, on); });
-      continue;
-    }
-    // A stored choice the game no longer offers shows (and plays) as the default.
-    const std::string current = GameOptionText(values, game.id, o.key, o.defaultChoice);
-    std::vector<std::string> labels;
-    int index = -1, first = 0;
-    for (size_t i = 0; i < o.choices.size(); ++i) {
-      labels.push_back(o.choices[i].label);
-      if (o.choices[i].id == current) index = static_cast<int>(i);
-      if (o.choices[i].id == o.defaultChoice) first = static_cast<int>(i);
-    }
-    page.Choice(id, o.label, std::move(labels), index < 0 ? first : index, first, o.about,
-                [&values, game = game.id, key = o.key, choices = o.choices](int i) { SetGameOptionText(values, game, key, choices[static_cast<size_t>(i)].id); });
+    AddGameOption(page, game.id, o, o.key, values);  // saved now, installed or not, and read by the game when it runs
   }
+}
+
+// One of a game's options, on or off or one of its choices, saved under `key`.
+void SettingsScreen::AddGameOption(PageRows& page, const std::string& gameId, const GameOption& o, const std::string& key, GameOptionValues& values) {
+  const ui::WidgetId id = GameOptionId(gameId, key);
+  if (o.choices.empty()) {
+    page.Toggle(id, o.label, GameOptionValue(values, gameId, key, o.defaultValue), o.defaultValue, o.about, [&values, gameId, key](bool on) { SetGameOptionValue(values, gameId, key, on); });
+    return;
+  }
+  // A stored choice the game no longer offers shows (and plays) as the default.
+  const std::string current = GameOptionText(values, gameId, key, o.defaultChoice);
+  std::vector<std::string> labels;
+  int index = -1, first = 0;
+  for (size_t i = 0; i < o.choices.size(); ++i) {
+    labels.push_back(o.choices[i].label);
+    if (o.choices[i].id == current) index = static_cast<int>(i);
+    if (o.choices[i].id == o.defaultChoice) first = static_cast<int>(i);
+  }
+  page.Choice(id, o.label, std::move(labels), index < 0 ? first : index, first, o.about,
+              [&values, gameId, key, choices = o.choices](int i) { SetGameOptionText(values, gameId, key, choices[static_cast<size_t>(i)].id); });
 }
 
 // In words of up to three lines, below the page's rows.

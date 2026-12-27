@@ -3016,10 +3016,40 @@ index 9504843..e1b50e6 100644
      float centres[kPicturesPerPage] = {0.166f, 0.333f, 0.5f, 0.666f, 0.833f};
      float widths[kPicturesPerPage] = {90.0f, 90.0f, 90.0f, 90.0f, 90.0f};
 diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
-index 0268d78..6dc47e8 100644
+index 0268d78..e123177 100644
 --- a/src/main/loadmodules.cpp
 +++ b/src/main/loadmodules.cpp
-@@ -436,8 +436,15 @@ void cFlakeSpinnerLoad::render()
+@@ -26,6 +26,9 @@
+ #include "ui/overlaydefaults.h"
+ #include "ui/overlaycolours.h"
+ #include "render/2drender.h"
++#ifdef TRICKY_PORT
++#include "game/font_letters.h"
++#endif
+ 
+ 
+ // Descriptive name: the table that LOCALE_getstr takes a text from. For ids that a call gives.
+@@ -202,6 +205,9 @@ int cFlakeSpinnerLoad::continueLoad()
+         void* fontFile;
+         cFont& font = TitleFont;
+         ASYNCFILE_release(LoadHandle, &fontFile, 0);
++#ifdef TRICKY_PORT
++        port::letters_from("data/fonts/title.sfn");
++#endif
+         font.linkFont(ps2_ptr_cast<const char*>(fontFile), 0, 0);
+         font.ScaleX = 1.25f;
+         font.ScaleY = 1.0f;
+@@ -217,6 +223,9 @@ int cFlakeSpinnerLoad::continueLoad()
+         void* fontFile;
+         cFont& font = MenuFont;
+         ASYNCFILE_release(LoadHandle, &fontFile, 0);
++#ifdef TRICKY_PORT
++        port::letters_from("data/fonts/menu.sfn");
++#endif
+         font.linkFont(ps2_ptr_cast<const char*>(fontFile), 0, 0);
+         font.ScaleX = 1.25f;
+         font.ScaleY = 1.0f;
+@@ -436,8 +445,15 @@ void cFlakeSpinnerLoad::render()
          graphics->IdentityView();
          graphics->SetDrawLayer(LOAD_LAYER_BACKDROP);
          static_cast<cPS2GraphicsMan*>(cAppMan::TheAppMan->GraphicsMan)->SetLastPictureWeight(0.0f);
@@ -3035,7 +3065,7 @@ index 0268d78..6dc47e8 100644
          graphics->SetDrawLayer(LOAD_LAYER_LOADING_TEXT);
          gShapeRenderer.setColour(tARGB(1.0f, 1.0f, 1.0f, 1.0f));
          if (LoadStage == kFlakeLoad_Finish) {
-@@ -488,8 +495,14 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+@@ -488,8 +504,14 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
      float y = 0.0f;
      for (int i = 0; i < 2; i++) {
          graphics->SetTexture(-1, 0);
@@ -3050,7 +3080,7 @@ index 0268d78..6dc47e8 100644
          drawPictureScaled(&slots[kSlot_BackdropStep], x + 120.0f, y + 80.0f - height, PICTURE_UPSIDE_DOWN, 1.0f, 1.0f);
          graphics->SetTexture(-1, 0);
          gShapeRenderer.drawRect(x + 120.0f + width, y + 80.0f - height, 400.0f - width, height);
-@@ -507,7 +520,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+@@ -507,7 +529,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
      gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
      for (int i = 0; i < 2; i++) {
          graphics->SetTexture(-1, 0);
@@ -3062,7 +3092,7 @@ index 0268d78..6dc47e8 100644
          drawPictureScaled(&slots[kSlot_BackdropStep], x + 120.0f, y + 400.0f, 0, 1.0f, 1.0f);
          graphics->SetTexture(-1, 0);
          gShapeRenderer.drawRect(x + 120.0f + width, y + 400.0f, 400.0f - width, height);
-@@ -516,7 +533,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+@@ -516,7 +542,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
          gShapeRenderer.drawRect(x + 520.0f + width, y + 400.0f, right - 520.0f - width, height);
          drawPictureScaled(&slots[kSlot_BackdropLast], x + right, y + 400.0f, 0, 1.0f, 1.0f);
          graphics->SetTexture(-1, 0);
@@ -5557,7 +5587,7 @@ index a8527d5..807778b 100644
          unsigned long long* start = graphics->VifPtr;
          float topLeftST[2];
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index 04366f3..5bcad01 100644
+index 04366f3..781e1ed 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
 @@ -14,6 +14,10 @@
@@ -5571,51 +5601,57 @@ index 04366f3..5bcad01 100644
  
  // Descriptive name: the frames until the text cursor appears or disappears.
  extern int gTextCursorTimer;
-@@ -125,6 +129,19 @@ void cFont::downloadTexture(const SHAPE* shape)
+@@ -125,6 +129,25 @@ void cFont::downloadTexture(const SHAPE* shape)
          dest += TextureWidth - shape->width;
      }
  
-+#ifdef TRICKY_PORT // PORT: a second, larger sheet with sharp letters; TextureWidth and Height stay the glyphs' measures
++#ifdef TRICKY_PORT // PORT: two larger sheets with sharp letters; TextureWidth and Height stay the glyphs' measures
 +    {
-+        const std::vector<char> large = port::enlarge_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
++        const port::LetterSheet scaled = port::scaled_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
++        const port::LetterSheet outlined = port::outlined_letters(pixels, TextureWidth, TextureHeight, Glyphs, NumGlyphs);
 +        for (int i = 0; i < 256; i++) {
 +            palette[i * 4 + 0] = palette[i * 4 + 1] = palette[i * 4 + 2] = static_cast<char>(128);
 +            palette[i * 4 + 3] = static_cast<char>((i * 128 + 127) / 255);
 +        }
 +        SharpTextureID = cAppMan::TheAppMan->GraphicsMan->AddTexture(
-+            large.data(), "font", TextureWidth * port::kLetterScale, TextureHeight * port::kLetterScale, 0,
-+            GM_TEXEL_INDEX8, GM_CLUT_ARGB8888, palette, GM_TEXTYPE_DYNAMIC);
++            scaled.pixels.data(), "font", TextureWidth * scaled.scale, TextureHeight * scaled.scale, 0, GM_TEXEL_INDEX8,
++            GM_CLUT_ARGB8888, palette, GM_TEXTYPE_DYNAMIC);
++        OutlinedTextureID = outlined.pixels.empty() ? SharpTextureID
++                                                    : cAppMan::TheAppMan->GraphicsMan->AddTexture(
++                                                          outlined.pixels.data(), "font", TextureWidth * outlined.scale,
++                                                          TextureHeight * outlined.scale, 0, GM_TEXEL_INDEX8,
++                                                          GM_CLUT_ARGB8888, palette, GM_TEXTYPE_DYNAMIC);
 +        MEM_fill(palette, 0, 1024);
 +    }
 +#endif
      for (int i = 0; i < 16; i++) {
          palette[i * 4 + 1] = 128;
          palette[i * 4 + 2] = 128;
-@@ -147,7 +164,11 @@ void cFont::text(float x, float y, const char* str, float scale)
+@@ -147,7 +170,11 @@ void cFont::text(float x, float y, const char* str, float scale)
      float scaleY = scale * ScaleY;
      graphics->SetBlendMode(GM_BLEND_ALPHA);
      graphics->SetTextureClamp(GM_CLAMP_EDGE, 0);
 +#ifdef TRICKY_PORT
-+    graphics->SetTexture(port::option_on("sharpen_fonts") ? SharpTextureID : TextureID, 0);
++    graphics->SetTexture(port::letters_texture(TextureID, SharpTextureID, OutlinedTextureID), 0);
 +#else
      graphics->SetTexture(TextureID, 0);
 +#endif
      x += OffsetX * scaleX;
      y += OffsetY * scaleY;
      graphics->DrawString3D(*this, x + ShiftX, y + ShiftY, str, scaleX, scaleY, 1.0f / TextureWidth,
-@@ -161,7 +182,11 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
+@@ -161,7 +188,11 @@ void cFont::text(float x, float y, const unsigned short* str, float scale)
      float scaleY = scale * ScaleY;
      graphics->SetBlendMode(GM_BLEND_ALPHA);
      graphics->SetTextureClamp(GM_CLAMP_EDGE, 0);
 +#ifdef TRICKY_PORT
-+    graphics->SetTexture(port::option_on("sharpen_fonts") ? SharpTextureID : TextureID, 0);
++    graphics->SetTexture(port::letters_texture(TextureID, SharpTextureID, OutlinedTextureID), 0);
 +#else
      graphics->SetTexture(TextureID, 0);
 +#endif
      x += OffsetX * scaleX;
      y += OffsetY * scaleY;
      graphics->DrawString3D(*this, x + ShiftX, y + ShiftY, str, scaleX, scaleY, 1.0f / TextureWidth,
-@@ -487,7 +512,11 @@ void cCursorTextPrinter::drawTypedWithCursor(int align, float scale, float x, fl
+@@ -487,7 +518,11 @@ void cCursorTextPrinter::drawTypedWithCursor(int align, float scale, float x, fl
      strcpy(typed, "");
      narrowTextPart(typed, text, count);
      drawTyped(align, scale, x, y, text, count, shadow, 0);
@@ -5628,7 +5664,7 @@ index 04366f3..5bcad01 100644
          gTextCursorVisible ^= 1;
      }
 diff --git a/src/render/font.h b/src/render/font.h
-index 9a67093..7ee909d 100644
+index 9a67093..c7faa95 100644
 --- a/src/render/font.h
 +++ b/src/render/font.h
 @@ -98,6 +98,9 @@ public:
@@ -5636,35 +5672,53 @@ index 9a67093..7ee909d 100644
      /* 0x34 */ int TextureHeight;
      /* 0x38 */ int TextureID;
 +#ifdef TRICKY_PORT
-+    int SharpTextureID; // PORT: the larger sheet with sharp letters (game/font_letters.h)
++    int SharpTextureID, OutlinedTextureID; // PORT: the larger sheets with sharp letters (game/font_letters.h)
 +#endif
  };
  
  // Where a line of text stands to its x position (our names).
 diff --git a/src/render/fontload.cpp b/src/render/fontload.cpp
-index f0d2d1b..b9ec7eb 100644
+index f0d2d1b..cff2289 100644
 --- a/src/render/fontload.cpp
 +++ b/src/render/fontload.cpp
-@@ -6,6 +6,9 @@ cFont::cFont(int memFlags)
+@@ -1,11 +1,17 @@
+ #include "common.h"
+ #include "filesys.h"
+ #include "render/font.h"
++#ifdef TRICKY_PORT
++#include "game/font_letters.h"
++#endif
+ 
+ cFont::cFont(int memFlags)
  {
      MemFlags = memFlags;
      TextureID = -1;
 +#ifdef TRICKY_PORT
-+    SharpTextureID = -1;
++    SharpTextureID = OutlinedTextureID = -1;
 +#endif
      Glyphs = 0;
      ScaleY = ScaleX = 1.0f;
      ShiftX = 0;
-@@ -18,6 +21,9 @@ cFont::cFont(const char* fileName, int memFlags)
+@@ -18,6 +24,9 @@ cFont::cFont(const char* fileName, int memFlags)
      ShiftX = 0;
      ShiftY = 0;
      TextureID = -1;
 +#ifdef TRICKY_PORT
-+    SharpTextureID = -1;
++    SharpTextureID = OutlinedTextureID = -1;
 +#endif
      ScaleY = ScaleX = 1.0f;
      loadFont(fileName, 0);
  }
+@@ -31,6 +40,9 @@ void cFont::loadFont(const char* fileName, int memFlags)
+ {
+     MemFlags = memFlags;
+     char* data = static_cast<char*>(REAL__loadfileadr_(fileName, memFlags ? 0 : MEMF_FROMTOP));
++#ifdef TRICKY_PORT
++    port::letters_from(fileName);
++#endif
+     linkFont(data, 0, 0);
+     delete[] data;
+     ScaleY = ScaleX = 1.0f;
 diff --git a/src/render/graphicstypes.h b/src/render/graphicstypes.h
 index f4cd7bd..edf1fde 100644
 --- a/src/render/graphicstypes.h
