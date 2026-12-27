@@ -450,14 +450,15 @@ constexpr int kSolidHalf = 1022;
 
 // Where a draw goes in the order: its key, and for one of is_split's its see-through half's (else 0). The game had what it
 // draws of its effects (spray, sparks, trails) go last, as the see-through models before them hid what was behind. Now
-// those don't, so effects have their place among them by how far they are (distance; 1 for flat pictures: last).
+// those don't, so effects have their place among them by how far they are (distance; 1 for flat pictures, 0 for what stays
+// last), and so do the riders that fade out, which shared their place.
 uint32_t draw_keys(const tPS2DrawState& state, const SsxGfxDraw& made, const tPS2DrawState* sortState, uint32_t* blendKey,
                    float distance = 0.0f)
 {
     *blendKey = 0;
     if (made.texture0 < 0 || !is_split(state)) {
         tPS2DrawState placed = sortState ? *sortState : state;
-        if ((int)placed.AlphaSort == 2 && placed.AlphaSortKey == 0 && placed.DepthMask && g.modelDistance < 0 && g.target < 0)
+        if ((int)placed.AlphaSort == 2 && placed.AlphaSortKey == 0 && g.modelDistance < 0 && g.target < 0)
             placed.AlphaSortKey = effect_step(distance);
         return sort_key(placed, g.view);
     }
@@ -763,9 +764,12 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
         vertices = shown;
     }
     float distance = 0.0f;
-    for (int i = 0; i < count; i++) distance += vertices[i].w;
+    if (state.DepthMask) {
+        for (int i = 0; i < count; i++) distance += vertices[i].w;
+        distance /= (float)count;
+    }
     uint32_t blendKey;
-    const uint32_t key = draw_keys(state, made, sortState, &blendKey, distance / (float)count);
+    const uint32_t key = draw_keys(state, made, sortState, &blendKey, distance);
     SsxGfxDraw& d = current_draw_keyed(key, made, blendKey);
     const uint32_t first = (uint32_t)g.vertices.size();
     float tw, th;
@@ -914,12 +918,12 @@ void screen_map(const float net[4][4], const t4Vector& scale, const t4Vector& of
 }
 
 void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, const tPS2DrawState* sortState,
-               bool lightmap)
+               bool lightmap, float distance)
 {
     if (s.mesh < 0) return;
     const SsxGfxDraw d = for_target(make_draw(state, textured, lightmap));
     uint32_t blendKey;
-    const uint32_t key = draw_keys(state, d, sortState, &blendKey);
+    const uint32_t key = draw_keys(state, d, sortState, &blendKey, distance);
     // Joined to the draw before when it is the same state and its skins end here.
     if (!joins(key, d, blendKey) || g.draws.back().skin_count == 0 ||
         g.draws.back().first_skin + g.draws.back().skin_count != g.skins.size()) {

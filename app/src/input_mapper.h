@@ -4,6 +4,7 @@
 #include "ssx/platform/event.h"
 #include "ssx/ui/context.h"
 
+#include <array>
 #include <unordered_map>
 #include <vector>
 
@@ -55,6 +56,8 @@ private:
     float repeatTimer = 0.0f;
   };
   std::unordered_map<ui::InputSource, Stick> sticks_;
+  // Each controller's axes that are pushed, by GamepadAxis, and which way.
+  std::unordered_map<ui::InputSource, std::array<platform::PadInput, 8>> pushed_;
   std::vector<ui::InputSource> claimed_;
 };
 

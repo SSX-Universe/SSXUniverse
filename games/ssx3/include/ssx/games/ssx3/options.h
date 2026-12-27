@@ -20,10 +20,15 @@ struct Option {
   std::vector<OptionChoice> choices;  // non-empty: a choice instead of on/off
   const char* defaultChoice = "";
   const char* category = "";          // the heading it is listed under
+  const char* about = "";             // what it does, shown while it is chosen; keys say it in their label
   // Not empty: a key of the keyboard (defaultChoice names it, as platform::KeyId does) that stands for this input of a
   // controller, one of the names of app::PadTracker::SetKeys.
   const char* input = "";
   bool controls = false;  // listed on Settings > Controls instead, as every key is
+  // The choice of how the controls are laid out for player 1 or 2. The launcher adds Custom to it, the player's own buttons,
+  // and gives the game the layout those are built on.
+  int layoutOf = 0;
+  std::vector<OptionChoice> labels = {};  // of an input: what it does under another layout, by the layout's id
 };
 const std::vector<Option>& Options();
 

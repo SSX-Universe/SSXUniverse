@@ -29,7 +29,10 @@ constexpr float kPageRowGap = 8.0f;
 constexpr float kRowStep = kPageRowHeight + kPageRowGap;
 constexpr float kPageHeadingHeight = detail::kHeadingHeight;
 
-constexpr const char* kPageNames[] = {"Graphics", "Display", "Audio", "Controls", "Games", "Mods"};
+constexpr float kAboutHeight = 140.0f;  // under the rows, for what the chosen one is about
+constexpr double kListenSeconds = 6.0;  // for a controller's button: with nothing else at hand, waiting is how to call it off
+
+constexpr const char* kPageNames[] = {"Games", "Display", "Graphics", "Audio", "Controls", "Launcher"};
 static_assert(std::size(kPageNames) == static_cast<size_t>(SettingsPage::Count));
 
 std::string Upper(std::string s) {
@@ -47,6 +50,34 @@ int IndexOf(const std::array<int, N>& values, int v) {
   return it == values.end() ? 0 : static_cast<int>(it - values.begin());
 }
 
+std::string PercentText(int v) { return std::format("{}%", v); }
+
+const char* OnOff(bool on) { return on ? "On" : "Off"; }
+
+// Where it is kept which of a game's layouts the Custom one is built on.
+std::string LayoutBaseKey(const GameOption& layout) { return layout.key + "_base"; }
+
+// What a control does under one of the game's layouts.
+const std::string& LabelUnder(const GameOption& control, std::string_view layout) {
+  for (const GameOptionChoice& c : control.labels) {
+    if (c.id == layout) return c.label;
+  }
+  return control.label;
+}
+
+// Whether a player has buttons of their own, chosen or not, and the end of them.
+bool HasOwnButtons(const GameOptionValues& values, const GameOptionList& list, int player) {
+  return std::any_of(list.options.begin(), list.options.end(), [&](const GameOption& o) {
+    return o.isKey && values.contains(std::format("{}.{}", list.gameId, PadOptionKey(o, player)));
+  });
+}
+
+void ForgetButtons(GameOptionValues& values, const GameOptionList& list, int player) {
+  for (const GameOption& o : list.options) {
+    if (o.isKey) values.erase(std::format("{}.{}", list.gameId, PadOptionKey(o, player)));
+  }
+}
+
 }  // namespace
 
 struct SettingsScreen::Frame : detail::ScreenFrame {
@@ -57,8 +88,62 @@ struct SettingsScreen::Frame : detail::ScreenFrame {
   Rect Row(int i) const {
     return R(contentLeft, kFirstRowY + static_cast<float>(i) * (kPageRowHeight + kPageRowGap), contentWidth, kPageRowHeight);
   }
-  // Virtual y just below row i, for notes.
-  float BelowRow(int i) const { return kFirstRowY + static_cast<float>(i) * (kPageRowHeight + kPageRowGap) + 28.0f; }
+};
+
+// A page's rows. Each says what it is about, and what it is at first once it was changed. What is given by reference has
+// to stay until the page is drawn.
+struct SettingsScreen::PageRows {
+  SettingsScreen& screen;
+  Frame& f;
+  std::string about;  // of the page, while none of its rows has the focus
+  std::vector<Line> lines = {};
+
+  using Row = std::function<void(const Rect& row)>;
+  void Add(ui::WidgetId id, std::string what, bool changed, const std::string& first, Row draw) {
+    if (changed && !first.empty()) what += std::format(" Default: {}.", first);
+    lines.push_back({kRowStep, id, [draw = std::move(draw)](const Rect& row, float) { draw(row); }, false, std::move(what), changed});
+  }
+  void Heading(std::string_view text) {
+    lines.push_back({kPageHeadingHeight, ui::kNoWidget, [&frame = f, theme = &screen.theme_, text = std::string(text)](const Rect&, float y) {
+      detail::DrawHeading(frame, *theme, frame.contentLeft, y, frame.contentWidth, text);
+    }, true});
+  }
+  void Info(std::string label, std::string value) {
+    lines.push_back({kRowStep, ui::kNoWidget, [this, label = std::move(label), value = std::move(value)](const Rect& row, float) {
+      ui::InfoRow(f.ui, f.canvas, screen.theme_, row, label, value);
+    }});
+  }
+  void Toggle(ui::WidgetId id, std::string label, bool on, bool first, std::string what, std::function<void(bool)> set) {
+    Add(id, std::move(what), on != first, OnOff(first), [this, id, label = std::move(label), on, set = std::move(set)](const Rect& row) {
+      bool now = on;
+      if (ui::ToggleRow(f.ui, f.canvas, screen.theme_, id, row, label, now)) set(now);
+    });
+  }
+  void Slider(ui::WidgetId id, std::string label, int& value, int first, int most, std::string what) {
+    Add(id, std::move(what), value != first, PercentText(first), [this, id, label = std::move(label), &value, most](const Rect& row) {
+      ui::SliderRow(f.ui, f.canvas, screen.theme_, id, row, label, value, 0, most, 5, "%");
+    });
+  }
+  // `first` is the choice it has at first; -1 where that depends on the machine.
+  void Choice(ui::WidgetId id, std::string label, std::vector<std::string> choices, int index, int first, std::string what, std::function<void(int)> set) {
+    const std::string firstName = first >= 0 && first < static_cast<int>(choices.size()) ? choices[static_cast<size_t>(first)] : std::string();
+    Add(id, std::move(what), first >= 0 && index != first, firstName, [this, id, label = std::move(label), choices = std::move(choices), index, set = std::move(set)](const Rect& row) {
+      int now = index;
+      if (ui::OptionRow(f.ui, f.canvas, screen.theme_, id, row, label, now, choices)) set(now);
+    });
+  }
+  // `hint` is what it says at its end.
+  void Button(ui::WidgetId id, std::string label, std::string hint, std::string what, std::function<void()> press, bool changed = false) {
+    Add(id, std::move(what), changed, {}, [this, id, label = std::move(label), hint = std::move(hint), press = std::move(press)](const Rect& row) {
+      if (ui::ButtonRow(f.ui, f.canvas, screen.theme_, id, row, label, hint)) press();
+    });
+  }
+  void Reset(std::string label, std::string what, std::function<void()> reset) {
+    Add(ResetId(), std::move(what), false, {}, [this, label = std::move(label), reset = std::move(reset)](const Rect& row) {
+      const bool pressed = ui::ButtonRow(f.ui, f.canvas, screen.theme_, ResetId(), row, label, screen.asked_ == ResetId() ? "Press again to reset" : "Reset");
+      if (screen.Sure(f.ui, ResetId(), pressed)) reset();
+    });
+  }
 };
 
 SettingsScreen::SettingsScreen(ui::Theme theme, SettingsEnvironment env) : theme_(theme), env_(std::move(env)) {}
@@ -80,12 +165,12 @@ void SettingsScreen::ListTabs() {
     games_.push_back(std::move(launcher));
   }
   for (const GameEntry& e : entries_) {
-    if (controls) {
+    if (controls && e.kind == EntryKind::Game) {
       const GameOptionList* options = OptionsOf(e.id);
       if (options && std::any_of(options->options.begin(), options->options.end(), [](const GameOption& o) { return o.controls; })) games_.push_back(e);
-      continue;
+    } else if (e.kind == EntryKind::Game || e.kind == EntryKind::Online) {
+      games_.push_back(e);
     }
-    if (e.kind == EntryKind::Game || (e.kind == EntryKind::Online && page_ != SettingsPage::Mods)) games_.push_back(e);
   }
   const bool known = std::any_of(games_.begin(), games_.end(), [&](const GameEntry& g) { return g.id == ShownTab(); });
   if (!known) ShownTab() = games_.empty() ? std::string() : games_.front().id;
@@ -117,12 +202,12 @@ bool SettingsScreen::IsSideBarId(ui::WidgetId id) const {
 
 ui::WidgetId SettingsScreen::FirstRowId(SettingsPage page) const {
   switch (page) {
-    case SettingsPage::Graphics: return ui::HashId("gfx_api");
+    case SettingsPage::Games: return GameTabId(gameId_);  // the selected game's tab
     case SettingsPage::Display: return ui::HashId("disp_mode");
+    case SettingsPage::Graphics: return ui::HashId("gfx_scale");
     case SettingsPage::Audio: return ui::HashId("aud_master");
     case SettingsPage::Controls: return GameTabId(controlsTab_);
-    case SettingsPage::Games:
-    case SettingsPage::Mods: return GameTabId(gameId_);  // the selected game's tab
+    case SettingsPage::Launcher: return ui::HashId("launcher_style");
     case SettingsPage::Count: break;
   }
   return ui::kNoWidget;
@@ -152,11 +237,18 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
   f.contentLeft = kBarWidth + kContentLeftGap;
   f.contentWidth = std::min(kContentMaxWidth, f.W - f.contentLeft - kContentRightMargin);
 
+  // A window has everything to itself: the page is only drawn behind it. One that was open as the settings were left, or
+  // whose page or tab was changed from outside, is gone.
+  if (window_ != Window::None && page_ != SettingsPage::Controls) window_ = Window::None;
+  const bool enabled = ui.InteractionEnabled();
+  const bool window = window_ != Window::None;
+  if (window) ui.SetInteractionEnabled(false);
+
   // Moving between the side bar and the page with a controller should be predictable,
   // not whatever happens to be level: entering a page lands on its first row, and
   // leaving it returns to the current page's tab (never switching pages by accident).
   const ui::WidgetId focus = ui.FocusedId();
-  if (ui.UsingNav() && focus != lastFocus_ && lastFocus_ != ui::kNoWidget && focus != ui::kNoWidget) {
+  if (!window && ui.UsingNav() && focus != lastFocus_ && lastFocus_ != ui::kNoWidget && focus != ui::kNoWidget) {
     const bool wasSideBar = IsSideBarId(lastFocus_);
     const bool isSideBar = IsSideBarId(focus);
     if (wasSideBar && !isSideBar) ui.SetFocus(FirstRowId(page_));
@@ -185,8 +277,8 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
   y += 20.0f;
   if (detail::SideBarRow(f, theme_, ui::HashId("settings_back"), y, "Back", false).clicked) leave = true;
   listBottom_ = y + kRowHeight;
-  ui.LinkWrap(TabId(SettingsPage::Graphics), ui::NavDirection::Up, ui::HashId("settings_back"));
-  ui.LinkWrap(ui::HashId("settings_back"), ui::NavDirection::Down, TabId(SettingsPage::Graphics));
+  ui.LinkWrap(TabId(SettingsPage{}), ui::NavDirection::Up, ui::HashId("settings_back"));
+  ui.LinkWrap(ui::HashId("settings_back"), ui::NavDirection::Down, TabId(SettingsPage{}));
 
   // Back on keyboard or gamepad. Input() withholds it while a key is being captured.
   // From a page's rows it goes back to the list of pages, as Accept there came to them.
@@ -203,14 +295,19 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
                           theme_.textPrimary, title);
 
   switch (page_) {
+    case SettingsPage::Games: DrawGames(f, settings); break;
+    case SettingsPage::Display: DrawDisplay(f, settings); break;
     case SettingsPage::Graphics: DrawGraphics(f, settings.graphics); break;
-    case SettingsPage::Display: DrawDisplay(f, settings.display, settings.launcherStyle); break;
     case SettingsPage::Audio: DrawAudio(f, settings.audio); break;
-    case SettingsPage::Controls: DrawControls(f, settings.controls, settings.gameOptions); break;
-    case SettingsPage::Games: DrawGames(f, settings.gameOptions, settings.online); break;
-    case SettingsPage::Mods: DrawMods(f); break;
+    case SettingsPage::Controls: DrawControls(f, settings); break;
+    case SettingsPage::Launcher: DrawLauncher(f, settings); break;
     case SettingsPage::Count: break;
   }
+  if (window) {
+    ui.SetInteractionEnabled(enabled);
+    DrawWindow(f, settings);
+  }
+  if (asked_ != ui.FocusedId()) asked_ = ui::kNoWidget;
 
   if (leave && capturing_ != ui::kNoWidget) {
     capturing_ = ui::kNoWidget;
@@ -220,187 +317,392 @@ bool SettingsScreen::Update(ui::Context& ui, render::Canvas& canvas, Settings& s
   return leave;
 }
 
-void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
-  ui::Context& ui = f.ui;
-  render::Canvas& c = f.canvas;
-
-  ui::InfoRow(ui, c, theme_, f.Row(0), "Renderer", env_.renderer);
-
-  // Graphics API (SDL_GPU driver). Takes effect at the next start.
-  std::vector<std::string> apiIds = {""};
-  for (const std::string& d : env_.gpuDrivers) apiIds.push_back(d);
-  std::vector<std::string> apiLabels;
-  for (const std::string& id : apiIds) apiLabels.push_back(GpuDriverLabel(id));
-  int api = static_cast<int>(std::find(apiIds.begin(), apiIds.end(), g.gpuDriver) - apiIds.begin());
-  if (api >= static_cast<int>(apiIds.size())) api = 0;
-  if (ui::OptionRow(ui, c, theme_, ui::HashId("gfx_api"), f.Row(1), "Graphics API", api, apiLabels)) {
-    g.gpuDriver = apiIds[static_cast<size_t>(api)];
-  }
-
-  ui::ToggleRow(ui, c, theme_, ui::HashId("gfx_vsync"), f.Row(2), "VSync", g.vsync);
-
-  static const std::vector<std::string> kLimitLabels = [] {
-    std::vector<std::string> v;
-    for (int fps : kFrameLimits) {
-      v.push_back(fps == 0                     ? std::string("Match display")
-                  : fps == kUnlimitedFrameRate ? std::string("Unlimited (Not recommended)")
-                                               : std::format("{} FPS", fps));
-    }
-    return v;
-  }();
-  int limit = IndexOf(kFrameLimits, g.frameLimit);
-  if (ui::OptionRow(ui, c, theme_, ui::HashId("gfx_limit"), f.Row(3), "Frame rate", limit, kLimitLabels)) {
-    g.frameLimit = kFrameLimits[static_cast<size_t>(limit)];
-  }
-
-  static const std::vector<std::string> kScaleLabels = [] {
-    std::vector<std::string> v;
-    for (int pct : kUiScales) v.push_back(std::format("{}%", pct));
-    return v;
-  }();
-  int scale = IndexOf(kUiScales, g.uiScale);
-  if (ui::OptionRow(ui, c, theme_, ui::HashId("gfx_scale"), f.Row(4), "UI scale", scale, kScaleLabels)) {
-    g.uiScale = kUiScales[static_cast<size_t>(scale)];
-  }
-
-  ui::ToggleRow(ui, c, theme_, ui::HashId("gfx_fps"), f.Row(5), "Show FPS counter", g.showFps);
-  if (ui::ButtonRow(ui, c, theme_, ui::HashId("gfx_reset"), f.Row(6), "Reset graphics settings", "Reset")) g = GraphicsSettings{};
-
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(7),
-                   "Graphics API changes apply the next time SSX Universe starts. The software renderer is not built yet.");
+bool SettingsScreen::Sure(ui::Context& ui, ui::WidgetId id, bool pressed) {
+  if (!pressed) return false;
+  const bool sure = asked_ == id;
+  asked_ = sure ? ui::kNoWidget : id;
+  ui.SetFocus(id);
+  return sure;
 }
 
-void SettingsScreen::DrawDisplay(Frame& f, DisplaySettings& d, std::string& launcherStyle) {
-  ui::Context& ui = f.ui;
-  render::Canvas& c = f.canvas;
+void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
+  PageRows page{*this, f, "How games are drawn."};
+  const GraphicsSettings first;
 
-  static const std::vector<std::string> kModeLabels = {"Windowed", "Borderless", "Fullscreen"};
-  int mode = static_cast<int>(d.mode);
-  if (ui::OptionRow(ui, c, theme_, ui::HashId("disp_mode"), f.Row(0), "Window mode", mode, kModeLabels)) {
-    d.mode = static_cast<platform::WindowMode>(mode);
-  }
+  std::vector<std::string> scales;
+  for (const int n : kRenderScales) scales.push_back(n == 1 ? std::string("1x (original)") : std::format("{}x", n));
+  page.Choice(ui::HashId("gfx_scale"), "Game resolution", std::move(scales), IndexOf(kRenderScales, g.renderScale), IndexOf(kRenderScales, first.renderScale),
+              "How finely games are drawn, as so many times their own resolution. Higher is sharper and needs a faster graphics card. SSX Online isn't changed by it.",
+              [&g](int i) { g.renderScale = kRenderScales[static_cast<size_t>(i)]; });
+
+  // Graphics API (SDL_GPU driver). Takes effect at the next start.
+  std::vector<std::string> ids = {""}, names;
+  for (const std::string& d : env_.gpuDrivers) ids.push_back(d);
+  for (const std::string& id : ids) names.push_back(GpuDriverLabel(id));
+  const auto at = std::find(ids.begin(), ids.end(), g.gpuDriver);
+  page.Choice(ui::HashId("gfx_api"), "Graphics API", std::move(names), at == ids.end() ? 0 : static_cast<int>(at - ids.begin()), 0,
+              "What SSX Universe talks to the graphics card with. Try another one if the picture has faults. Takes effect the next time it starts.",
+              [&g, ids](int i) { g.gpuDriver = ids[static_cast<size_t>(i)]; });
+  page.Info("Renderer in use", env_.renderer);
+  page.Reset("Reset graphics settings", "Puts everything on this page back to how it was at first.", [&g, first] {
+    g.renderScale = first.renderScale;
+    g.gpuDriver = first.gpuDriver;
+  });
+  DrawLines(f, page);
+}
+
+void SettingsScreen::DrawDisplay(Frame& f, Settings& settings) {
+  DisplaySettings& d = settings.display;
+  GraphicsSettings& g = settings.graphics;
+  const DisplaySettings first;
+  const GraphicsSettings firstG;
+  PageRows page{*this, f, "The window and what is shown in it. Everything here takes effect at once, also while a game runs."};
+
+  page.Choice(ui::HashId("disp_mode"), "Window mode", {"Windowed", "Borderless", "Fullscreen"}, static_cast<int>(d.mode), static_cast<int>(first.mode),
+              "Borderless covers the screen and lets you switch to other programs quickly. F11 changes between a window and the full screen.",
+              [&d](int i) { d.mode = static_cast<platform::WindowMode>(i); });
 
   if (d.mode == platform::WindowMode::Borderless) {
     // Borderless always covers the desktop, so there is nothing to choose.
-    int zero = 0;
-    const std::vector<std::string> desktop = {Resolution(env_.desktopWidth, env_.desktopHeight) + "  (desktop)"};
-    ui::OptionRow(ui, c, theme_, ui::HashId("disp_res"), f.Row(1), "Resolution", zero, desktop, false);
+    page.lines.push_back({kRowStep, ui::kNoWidget, [&](const Rect& row, float) {
+      int zero = 0;
+      ui::OptionRow(f.ui, f.canvas, theme_, ui::HashId("disp_res"), row, "Resolution", zero, {Resolution(env_.desktopWidth, env_.desktopHeight) + "  (desktop)"}, false);
+    }});
   } else {
-    std::vector<std::pair<int, int>> sizes;
+    std::vector<std::pair<int, int>> sizes = {{d.width, d.height}};  // a size of the player's own stays selectable
     for (const platform::DisplayMode& m : env_.displayModes) {
       if (m.width >= 640 && m.height >= 360) sizes.emplace_back(m.width, m.height);
     }
-    if (std::find(sizes.begin(), sizes.end(), std::make_pair(d.width, d.height)) == sizes.end()) {
-      sizes.emplace_back(d.width, d.height);  // keep a custom size selectable
-      std::sort(sizes.begin(), sizes.end(), std::greater<>());
-    }
+    std::sort(sizes.begin(), sizes.end());  // smallest on the left
+    sizes.erase(std::unique(sizes.begin(), sizes.end()), sizes.end());
     std::vector<std::string> labels;
     for (const auto& [w, h] : sizes) labels.push_back(Resolution(w, h));
-    int index = static_cast<int>(std::find(sizes.begin(), sizes.end(), std::make_pair(d.width, d.height)) - sizes.begin());
-    if (ui::OptionRow(ui, c, theme_, ui::HashId("disp_res"), f.Row(1), "Resolution", index, labels)) {
-      d.width = sizes[static_cast<size_t>(index)].first;
-      d.height = sizes[static_cast<size_t>(index)].second;
-    }
+    const int index = static_cast<int>(std::find(sizes.begin(), sizes.end(), std::make_pair(d.width, d.height)) - sizes.begin());
+    page.Choice(ui::HashId("disp_res"), "Resolution", std::move(labels), index, -1,
+                d.mode == platform::WindowMode::Fullscreen ? "The resolution of the screen in full screen." : "The size of the window.", [&d, sizes](int i) {
+      d.width = sizes[static_cast<size_t>(i)].first;
+      d.height = sizes[static_cast<size_t>(i)].second;
+    });
   }
 
-  static const std::vector<std::string> kAspectLabels = [] {
-    std::vector<std::string> v;
-    for (const AspectRatioPreset& p : kAspectRatios) v.push_back(p.label);
-    return v;
-  }();
+  std::vector<std::string> aspects;
   int aspect = 0;
   for (size_t i = 0; i < kAspectRatios.size(); ++i) {
+    aspects.push_back(kAspectRatios[i].label);
     if (d.aspectRatio == kAspectRatios[i].id) aspect = static_cast<int>(i);
   }
-  if (ui::OptionRow(ui, c, theme_, ui::HashId("disp_aspect"), f.Row(2), "Aspect ratio", aspect, kAspectLabels)) {
-    d.aspectRatio = kAspectRatios[static_cast<size_t>(aspect)].id;
-  }
+  page.Choice(ui::HashId("disp_aspect"), "Aspect ratio", std::move(aspects), aspect, 0,
+              "The shape of the picture, with black bars beside it where the window has another. 4:3 is how these games looked on the TVs of their time.",
+              [&d](int i) { d.aspectRatio = kAspectRatios[static_cast<size_t>(i)].id; });
 
-  // The launcher's look: its own, that of the game launched last, one from an installed game, or one the
-  // player made. The choice is kept while its game isn't installed.
-  std::vector<std::string> styleLabels = {"SSX Universe", "Last game played"};
-  const int firstListed = static_cast<int>(styleLabels.size());
-  int style = launcherStyle == kLastGameStyle ? 1 : 0;
-  for (const StyleChoice& choice : styles_) {
-    if (choice.id == launcherStyle) style = static_cast<int>(styleLabels.size());
-    styleLabels.push_back(choice.name);
+  std::vector<std::string> limits;
+  for (const int fps : kFrameLimits) {
+    limits.push_back(fps == 0 ? std::string("Match display") : fps == kUnlimitedFrameRate ? std::string("Unlimited (Not recommended)") : std::format("{} FPS", fps));
   }
-  if (ui::OptionRow(ui, c, theme_, ui::HashId("disp_style"), f.Row(3), "Launcher style", style, styleLabels)) {
-    launcherStyle = style == 0 ? kDefaultStyle : style == 1 ? kLastGameStyle : styles_[static_cast<size_t>(style - firstListed)].id;
-  }
-
-  if (ui::ButtonRow(ui, c, theme_, ui::HashId("disp_reset"), f.Row(4), "Reset display settings", "Reset")) d = DisplaySettings{};
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5), "Display changes apply immediately.");
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 40,
-                   "Aspect ratio draws the picture in that shape with black bars around it. 4:3 is how these games looked on");
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 76, "the TVs of the PS2 and GameCube era.");
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 116, "Launcher style: games bring their own, made from your copy. \"Last game played\" follows the game you started last,");
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 152, "and on the main screen shows the look of the game you are on.");
-  if (!ownStylesDir_.empty()) {
-    detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 192, "Your own styles go here, a folder for each (docs/launcher-styles.md says how):");
-    detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(5) + 228, ownStylesDir_);
-  }
+  page.Choice(ui::HashId("gfx_limit"), "Frame rate", std::move(limits), IndexOf(kFrameLimits, g.frameLimit), IndexOf(kFrameLimits, firstG.frameLimit),
+              "How many pictures a second the launcher and its games show at most. Unlimited turns VSync off for games.",
+              [&g](int i) { g.frameLimit = kFrameLimits[static_cast<size_t>(i)]; });
+  page.Toggle(ui::HashId("gfx_vsync"), "VSync", g.vsync, firstG.vsync, "Shows each picture whole, in time with the screen. Off can feel quicker, but pictures may tear.", [&g](bool on) { g.vsync = on; });
+  page.Toggle(ui::HashId("gfx_fps"), "Show FPS counter", g.showFps, firstG.showFps, "Frames a second, in the corner of the picture. F3 switches it as well.", [&g](bool on) { g.showFps = on; });
+  page.Reset("Reset display settings", "Puts everything on this page back to how it was at first, the window's size and mode too.", [&d, &g, first, firstG] {
+    d = first;
+    g.vsync = firstG.vsync;
+    g.frameLimit = firstG.frameLimit;
+    g.showFps = firstG.showFps;
+  });
+  DrawLines(f, page);
 }
 
 void SettingsScreen::DrawAudio(Frame& f, AudioSettings& a) {
-  ui::Context& ui = f.ui;
-  render::Canvas& c = f.canvas;
-
-  ui::SliderRow(ui, c, theme_, ui::HashId("aud_master"), f.Row(0), "Master volume", a.master, 0, 100, 5, "%");
-  ui::SliderRow(ui, c, theme_, ui::HashId("aud_music"), f.Row(1), "Music", a.music, 0, 100, 5, "%");
-  ui::SliderRow(ui, c, theme_, ui::HashId("aud_effects"), f.Row(2), "Sound effects", a.effects, 0, 100, 5, "%");
-  ui::SliderRow(ui, c, theme_, ui::HashId("aud_voice"), f.Row(3), "Voice", a.voice, 0, 100, 5, "%");
-  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_launcher_music"), f.Row(4), "Mute launcher background music", a.muteLauncherMusic);
-  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_lobby"), f.Row(5), "Mute online lobby sounds", a.muteLobby);
-  ui::ToggleRow(ui, c, theme_, ui::HashId("aud_bg"), f.Row(6), "Mute when in background", a.muteInBackground);
-  if (ui::ButtonRow(ui, c, theme_, ui::HashId("aud_reset"), f.Row(7), "Reset audio settings", "Reset")) a = AudioSettings{};
-
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(8),
-                   "Master is for everything. The others are for the launcher's menus and for games that keep their sounds apart.");
+  PageRows page{*this, f, "How loud everything is, in the launcher and in games."};
+  const AudioSettings first;
+  page.Slider(ui::HashId("aud_master"), "Master volume", a.master, first.master, 100, "How loud everything is.");
+  page.Slider(ui::HashId("aud_music"), "Music", a.music, first.music, 100, "The music in games and behind the launcher's screens.");
+  page.Slider(ui::HashId("aud_effects"), "Sound effects", a.effects, first.effects, 100, "Everything in games but music and voices, and the launcher's menu sounds.");
+  page.Slider(ui::HashId("aud_voice"), "Voice", a.voice, first.voice, 100, "Announcers, and what riders say.");
+  page.Toggle(ui::HashId("aud_bg"), "Sound in the background", !a.muteInBackground, !first.muteInBackground, "Keeps the sound on while you are in another window.",
+              [&a](bool on) { a.muteInBackground = !on; });
+  page.Toggle(ui::HashId("aud_lobby"), "Online lobby sounds", !a.muteLobby, !first.muteLobby, "What is heard of the place where an SSX Online party waits.",
+              [&a](bool on) { a.muteLobby = !on; });
+  page.Reset("Reset audio settings", "Puts everything on this page back to how it was at first.", [&a, first] {
+    const bool launcherMusic = a.muteLauncherMusic;  // on the Launcher page
+    a = first;
+    a.muteLauncherMusic = launcherMusic;
+  });
+  DrawLines(f, page);
 }
 
-void SettingsScreen::DrawControls(Frame& f, ControlSettings& ctl, GameOptionValues& values) {
-  ui::Context& ui = f.ui;
-  render::Canvas& c = f.canvas;
+// The launcher's own looks and sounds.
+void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
+  PageRows page{*this, f, "How the launcher itself looks and sounds."};
+  const Settings first;
 
+  // Its own look, that of the game launched last, one from an installed game, or one the player made. The choice is kept
+  // while its game isn't installed.
+  std::vector<std::string> names = {"SSX Universe", "Last game played"};
+  const int firstListed = static_cast<int>(names.size());
+  int style = settings.launcherStyle == kLastGameStyle ? 1 : 0;
+  for (const StyleChoice& choice : styles_) {
+    if (choice.id == settings.launcherStyle) style = static_cast<int>(names.size());
+    names.push_back(choice.name);
+  }
+  std::string about = style == 1 ? "Follows the game you started last, and on the main screen the one you are on."
+                                 : "The launcher's look. Games bring their own, made from your copy.";
+  if (!ownStylesDir_.empty()) about += std::format(" Your own styles go in {}", ownStylesDir_);
+  page.Choice(ui::HashId("launcher_style"), "Launcher style", std::move(names), style, 0, std::move(about), [&settings, this, firstListed](int i) {
+    settings.launcherStyle = i == 0 ? kDefaultStyle : i == 1 ? kLastGameStyle : styles_[static_cast<size_t>(i - firstListed)].id;
+  });
+
+  std::vector<std::string> scales;
+  for (const int percent : kUiScales) scales.push_back(PercentText(percent));
+  page.Choice(ui::HashId("launcher_scale"), "UI scale", std::move(scales), IndexOf(kUiScales, settings.graphics.uiScale), IndexOf(kUiScales, first.graphics.uiScale),
+              "How large the launcher's menus are, those over a game too.", [&settings](int i) { settings.graphics.uiScale = kUiScales[static_cast<size_t>(i)]; });
+  page.Toggle(ui::HashId("launcher_music"), "Launcher music", !settings.audio.muteLauncherMusic, !first.audio.muteLauncherMusic,
+              "Music behind the launcher's own screens, for styles that have some. Games keep theirs.", [&settings](bool on) { settings.audio.muteLauncherMusic = !on; });
+  page.Toggle(ui::HashId("launcher_version"), "Show version", settings.showVersion, first.showVersion,
+              "The version of SSX Universe, in the bottom right corner. Useful when you report a fault.", [&settings](bool on) { settings.showVersion = on; });
+  page.Reset("Reset launcher settings", "Puts everything on this page back to how it was at first.", [&settings, first] {
+    settings.launcherStyle = first.launcherStyle;
+    settings.graphics.uiScale = first.graphics.uiScale;
+    settings.audio.muteLauncherMusic = first.audio.muteLauncherMusic;
+    settings.showVersion = first.showVersion;
+  });
+  DrawLines(f, page);
+}
+
+void SettingsScreen::DrawControls(Frame& f, Settings& settings) {
   // The launcher's own, and a tab for each game that has controls to set.
-  const GameEntry& tab = DrawGameTabs(f);
-  std::vector<Line> lines;
+  const GameEntry tab = DrawGameTabs(f);
+  if (tab.kind == EntryKind::Online) {
+    PageRows page{*this, f, "Controls in SSX Online's races. Its buttons and keys can't be changed yet."};
+    page.Toggle(OnlineRowId(OnlineRow::Vibration), "Vibration", settings.online.vibration, OnlineSettings{}.vibration,
+                "Shakes the controller for landings, hits and falls.", [&settings](bool on) { settings.online.vibration = on; });
+    DrawLines(f, page);
+    return;
+  }
   if (tab.id != kLauncherTab) {
-    AddOptions(f, lines, tab, values, true);
-    DrawLines(f, lines);
+    PageRows page{*this, f, std::format("Controls in {}.", tab.name)};
+    AddOptions(page, tab, settings.gameOptions, true);
+    page.Reset(std::format("Reset {}'s controls", tab.name), "Puts all its controls back to how they were at first, the buttons and keys too.", [this, id = tab.id, &settings] {
+      const GameOptionList* options = OptionsOf(id);
+      for (const GameOption& o : options ? options->options : std::vector<GameOption>{}) {
+        if (!o.controls) continue;
+        settings.gameOptions.erase(std::format("{}.{}", id, o.key));
+        for (const int player : {1, 2}) {
+          if (o.isKey) settings.gameOptions.erase(std::format("{}.{}", id, PadOptionKey(o, player)));
+        }
+        if (o.layoutOf) settings.gameOptions.erase(std::format("{}.{}", id, LayoutBaseKey(o)));
+      }
+    });
+    DrawLines(f, page);
     return;
   }
 
-  const ui::WidgetId deadzone = ui::HashId("ctl_deadzone"), swap = ui::HashId("ctl_swap"), prompts = ui::HashId("ctl_prompts"), touch = ui::HashId("ctl_touch"), reset = ui::HashId("ctl_reset");
-  lines.push_back({kRowStep, deadzone, [&](const Rect& row, float) { ui::SliderRow(ui, c, theme_, deadzone, row, "Stick deadzone", ctl.stickDeadzone, 0, 50, 5, "%"); }});
-  lines.push_back({kRowStep, swap, [&](const Rect& row, float) { ui::ToggleRow(ui, c, theme_, swap, row, "Swap confirm and back buttons", ctl.swapConfirmBack); }});
-  lines.push_back({kRowStep, prompts, [&](const Rect& row, float) {
-    static const std::vector<std::string> kLabels = [] {
-      std::vector<std::string> v;
-      for (const ButtonPromptPreset& p : kButtonPrompts) v.push_back(p.label);
-      return v;
-    }();
-    int index = ButtonPromptIndex(ctl.buttonPrompts);
-    if (ui::OptionRow(ui, c, theme_, prompts, row, "Button prompts", index, kLabels)) ctl.buttonPrompts = kButtonPrompts[static_cast<size_t>(index)].id;
-  }});
-  lines.push_back({kRowStep, touch, [&](const Rect& row, float) { ui::ToggleRow(ui, c, theme_, touch, row, "Touch screen controls in games", ctl.touchControls); }});
-  for (int i = 0; i < kMenuActionCount; ++i) {
-    const ui::WidgetId id = ui::HashId("ctl_key", i);
-    lines.push_back({kRowStep, id, [&, i, id](const Rect& row, float) {
-      platform::Key& key = ctl.menuKeys[static_cast<size_t>(i)];
-      const platform::Key before = key;
-      if (!ui::KeyBindRow(ui, c, theme_, id, row, MenuActionLabel(static_cast<MenuAction>(i)), key, capturing_)) return;
-      // A key can only do one thing: the action that had it gets the old key.
-      for (int j = 0; j < kMenuActionCount; ++j) {
-        if (j != i && ctl.menuKeys[static_cast<size_t>(j)] == key) ctl.menuKeys[static_cast<size_t>(j)] = before;
-      }
-    }});
+  ControlSettings& ctl = settings.controls;
+  const ControlSettings first;
+  PageRows page{*this, f, "The launcher's menus, and what holds for every game. Each game's own controls are on its tab."};
+  page.Heading("Controller");
+  std::vector<std::string> prompts;
+  for (const ButtonPromptPreset& p : kButtonPrompts) prompts.push_back(p.label);
+  page.Choice(ui::HashId("ctl_prompts"), "Button prompts", std::move(prompts), ButtonPromptIndex(ctl.buttonPrompts), ButtonPromptIndex(first.buttonPrompts),
+              "Whose buttons the launcher and the games show. Original is each game's own pictures.", [&ctl](int i) { ctl.buttonPrompts = kButtonPrompts[static_cast<size_t>(i)].id; });
+  page.Toggle(ui::HashId("ctl_swap"), "Swap confirm and back buttons", ctl.swapConfirmBack, first.swapConfirmBack,
+              "In the launcher's menus: the right button confirms and the bottom one goes back, as on Nintendo's controllers.", [&ctl](bool on) { ctl.swapConfirmBack = on; });
+  page.Slider(ui::HashId("ctl_deadzone"), "Stick deadzone", ctl.stickDeadzone, first.stickDeadzone, 50,
+              "In the launcher's menus: how far a stick has to move before it counts. Raise it if the menus move by themselves.");
+  if (env_.touchScreen) {
+    page.Heading("Touch screen");
+    page.Toggle(ui::HashId("ctl_touch"), "Touch screen controls in games", ctl.touchControls, first.touchControls,
+                "Shows a controller on the touch screen while no real one is connected.", [&ctl](bool on) { ctl.touchControls = on; });
   }
-  lines.push_back({kRowStep, reset, [&](const Rect& row, float) {
-    if (ui::ButtonRow(ui, c, theme_, reset, row, "Reset control settings", "Reset")) ctl = ControlSettings{};
-  }});
-  DrawLines(f, lines);
+  page.Heading("Keyboard");
+  page.Button(KeyWindowId(), "Menu keys", "Open\xE2\x80\xA6", "The keys that move through the launcher's menus.",
+              [this, &f] { OpenWindow(f.ui, Window::MenuKeys, KeyWindowId(), ui::HashId("ctl_key", 0)); }, ctl.menuKeys != first.menuKeys);
+  page.Reset("Reset launcher controls", "Puts everything on this tab back to how it was at first, the keys too.", [&ctl, first] { ctl = first; });
+  DrawLines(f, page);
+}
+
+void SettingsScreen::OpenWindow(ui::Context& ui, Window window, ui::WidgetId from, ui::WidgetId first) {
+  window_ = window;
+  windowFrom_ = from;
+  ui.SetFocus(first);
+}
+
+void SettingsScreen::BindPad(Frame& f, const Rect& row, GameOptionValues& values, const GameOptionList& list, const GameOption& option) {
+  const int player = windowPlayer_;
+  const ui::WidgetId id = GameOptionId(list.gameId, PadOptionKey(option, player)), listening = capturing_;
+  const platform::PadInput before = GamePadInput(values, list, option, player);
+  const ControlLayout layout = GameLayout(values, list, player);
+  platform::PadInput now = before;
+  const render::PromptButton button = render::PromptButtonOf(before);
+  const bool wide = button >= render::PromptButton::LeftShoulder && button <= render::PromptButton::RightTrigger;
+  const bool none = !padPictures_ || (padSet_ == render::ButtonSet::GameCube && button == render::PromptButton::Back);
+  const bool changed = ui::PadBindRow(f.ui, f.canvas, theme_, id, row, LabelUnder(option, layout.own), now, capturing_, render::PadInputName(padSet_, before), wide ? 50.0f : 34.0f,
+                                      none ? std::function<void(const Rect&)>() : [&](const Rect& at) { padPictures_->Draw(f.canvas, button, at); });
+  if (capturing_ == id && listening != id) {
+    captureStart_ = f.ui.Time();
+    // Changing one of the game's own layouts makes it the Custom one. If there is one already, that is asked first.
+    if (!layout.custom && HasOwnButtons(values, list, player) && !Sure(f.ui, id, true)) {
+      capturing_ = ui::kNoWidget;
+      f.ui.SetKeyCapture(false);
+    }
+  }
+  if (!changed) return;
+  if (!layout.custom) {
+    ForgetButtons(values, list, player);
+    for (const GameOption& o : list.options) {
+      if (o.layoutOf != player) continue;
+      SetGameOptionText(values, list.gameId, o.key, kCustomLayout);
+      SetGameOptionText(values, list.gameId, LayoutBaseKey(o), layout.own);
+    }
+  }
+  // A button can only do one thing: what had it gets the old one.
+  for (const GameOption& other : list.options) {
+    if (other.isKey && other.key != option.key && GamePadInput(values, list, other, player) == now) SetGameOptionText(values, list.gameId, PadOptionKey(other, player), platform::PadInputId(before));
+  }
+  SetGameOptionText(values, list.gameId, PadOptionKey(option, player), platform::PadInputId(now));
+}
+
+void SettingsScreen::BindKey(Frame& f, const Rect& row, GameOptionValues& values, const GameOptionList& list, const GameOption& option) {
+  const platform::Key before = GameOptionKey(values, list.gameId, option);
+  platform::Key key = before;
+  if (!ui::KeyBindRow(f.ui, f.canvas, theme_, GameOptionId(list.gameId, option.key), row, LabelUnder(option, GameLayout(values, list, 1).own), key, capturing_, true)) return;
+  // A key can only do one thing: what had it gets the old key.
+  for (const GameOption& other : list.options) {
+    if (other.isKey && other.key != option.key && GameOptionKey(values, list.gameId, other) == key) SetGameOptionText(values, list.gameId, other.key, platform::KeyId(before));
+  }
+  SetGameOptionText(values, list.gameId, option.key, platform::KeyId(key));
+}
+
+void SettingsScreen::BindMenuKey(Frame& f, const Rect& row, ControlSettings& ctl, int action) {
+  platform::Key& key = ctl.menuKeys[static_cast<size_t>(action)];
+  const platform::Key before = key;
+  if (!ui::KeyBindRow(f.ui, f.canvas, theme_, ui::HashId("ctl_key", action), row, MenuActionLabel(static_cast<MenuAction>(action)), key, capturing_)) return;
+  // A key can only do one thing: the action that had it gets the old key.
+  for (int j = 0; j < kMenuActionCount; ++j) {
+    if (j != action && ctl.menuKeys[static_cast<size_t>(j)] == key) ctl.menuKeys[static_cast<size_t>(j)] = before;
+  }
+}
+
+void SettingsScreen::DrawWindow(Frame& f, Settings& settings) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  GameOptionValues& values = settings.gameOptions;
+  const float s = f.s;
+
+  // What is in it: the rows, whether each was changed, and what puts them back.
+  struct Item {
+    ui::WidgetId id;
+    bool changed;
+    std::function<void(const Rect&)> draw;
+  };
+  std::vector<Item> items;
+  std::string title, about;
+  std::function<void()> reset;
+  if (window_ == Window::MenuKeys) {
+    title = "Menu keys";
+    about = "Choose one, then press the key for it. Esc keeps the one it has.";
+    const ControlSettings first;
+    for (int i = 0; i < kMenuActionCount; ++i) {
+      items.push_back({ui::HashId("ctl_key", i), settings.controls.menuKeys[static_cast<size_t>(i)] != first.menuKeys[static_cast<size_t>(i)],
+                       [&, i](const Rect& row) { BindMenuKey(f, row, settings.controls, i); }});
+    }
+    reset = [&settings] { settings.controls.menuKeys = ControlSettings::DefaultMenuKeys(); };
+  } else if (const GameOptionList* list = OptionsOf(controlsTab_)) {
+    const bool pad = window_ == Window::Pad;
+    const auto game = std::find_if(games_.begin(), games_.end(), [&](const GameEntry& g) { return g.id == controlsTab_; });
+    const int player = windowPlayer_;
+    const ControlLayout layout = GameLayout(values, *list, player);
+    title = std::format("{}: {}", game == games_.end() ? controlsTab_ : game->name, pad ? "controller buttons" : "keyboard and mouse");
+    about = pad ? "Choose one, then press the button for it, or push a stick or trigger. To keep the one it has, press Esc or wait."
+                : "Choose one, then press the key or mouse button for it, or turn the wheel. Esc keeps the one it has.";
+    const auto choice = std::find_if(list->options.begin(), list->options.end(), [&](const GameOption& o) { return o.layoutOf == player; });
+    if (pad && choice != list->options.end()) {
+      std::string own;
+      for (const GameOptionChoice& c : choice->choices) {
+        if (c.id == layout.own) own = c.label;
+      }
+      title += std::format(", {}{}", layout.custom ? "Custom" : own, player == 2 ? " (player 2)" : "");
+      const bool asking = asked_ != ui::kNoWidget && asked_ == ui.FocusedId() && asked_ != WindowResetId();
+      if (asking) about = std::format("This replaces your Custom layout with one that starts from {}. Press again to go on.", own);
+      else if (layout.custom) about += std::format(" The rest is as in {}.", own);
+      else about = std::format("This is the game's {} layout. Change a button and it becomes your Custom one: choose it, then press the new button. Esc or waiting keeps it.", own);
+    }
+    for (const GameOption& o : list->options) {
+      if (!o.isKey) continue;
+      const ui::WidgetId id = GameOptionId(list->gameId, pad ? PadOptionKey(o, player) : o.key);
+      const bool changed = pad ? GamePadInput(values, *list, o, player) != o.plays : GameOptionKey(values, list->gameId, o) != platform::KeyFromId(o.defaultChoice);
+      items.push_back({id, changed, [this, &f, &values, list, &o, pad](const Rect& row) { pad ? BindPad(f, row, values, *list, o) : BindKey(f, row, values, *list, o); }});
+    }
+    if (pad && layout.custom) reset = [&values, list, player] { ForgetButtons(values, *list, player); };
+    if (!pad) {
+      reset = [&values, list] {
+        for (const GameOption& o : list->options) {
+          if (o.isKey) values.erase(std::format("{}.{}", list->gameId, o.key));
+        }
+      };
+    }
+  }
+
+  // The focus stays in it, whatever was pressed just as it opened.
+  const ui::WidgetId at = ui.FocusedId();
+  const bool inside = at == WindowResetId() || at == WindowDoneId() || std::any_of(items.begin(), items.end(), [&](const Item& i) { return i.id == at; });
+  if (!inside && !items.empty()) ui.SetFocus(items.front().id);
+
+  // Everything has to fit, so rows get lower where the screen is (a large UI scale).
+  const int half = static_cast<int>(items.size() + 1) / 2;
+  const float wide = std::min(1500.0f, f.W - 60.0f), pad = 48.0f, buttonH = 64.0f, top = 142.0f, under = 24.0f;
+  const float most = f.H - 24.0f - 70.0f;  // the hints go below
+  const float step = std::clamp((most - top - under - buttonH - 32.0f) / static_cast<float>(std::max(half, 1)), 30.0f, 66.0f);
+  const float high = top + step * static_cast<float>(half) + under + buttonH + 32.0f;
+  const float x = (f.W - wide) * 0.5f, y = 24.0f + (most - high) * 0.5f;
+  windowHints_ = Vec2(x + 8.0f, y + high + 36.0f);
+
+  c.FillRect(Rect(0, 0, f.W * s, f.H * s), Color(0, 0, 0, 0.6f));
+  c.FillRect(f.R(x, y, wide, high), theme_.panel, theme_.Round(18 * s));
+  c.StrokeRect(f.R(x, y, wide, high), theme_.Ink(0.10f), 1.5f * s, theme_.Round(18 * s));
+  float titlePx = 48 * s;
+  if (const float w = c.MeasureText(theme_.fontBold, titlePx, title); w > (wide - 2 * pad) * s) titlePx *= (wide - 2 * pad) * s / w;
+  c.DrawTextBaseline(theme_.fontBold, titlePx, Vec2((x + pad) * s, f.CapBaseline(theme_.fontBold, titlePx, (y + 54) * s)), theme_.textPrimary, title);
+  float aboutPx = 26 * s;
+  if (const float w = c.MeasureText(theme_.fontRegular, aboutPx, about); w > (wide - 2 * pad) * s) aboutPx *= (wide - 2 * pad) * s / w;
+  c.DrawTextBaseline(theme_.fontRegular, aboutPx, Vec2((x + pad) * s, f.CapBaseline(theme_.fontRegular, aboutPx, (y + 106) * s)), theme_.textDim, about);
+
+  // Waiting for a button ends by itself, as a controller has no other way to call it off.
+  if (window_ == Window::Pad && capturing_ != ui::kNoWidget && ui.Time() - captureStart_ > kListenSeconds) {
+    capturing_ = ui::kNoWidget;
+    ui.SetKeyCapture(false);
+  }
+  const float gap = 28.0f, column = (wide - 2 * pad - gap) * 0.5f;
+  for (int i = 0; i < static_cast<int>(items.size()); ++i) {
+    const Item& item = items[static_cast<size_t>(i)];
+    const bool second = i >= half;
+    const Rect row = f.R(x + pad + (second ? column + gap : 0.0f), y + top + step * static_cast<float>(i % half), column, step - 6.0f);
+    item.draw(row);
+    if (item.changed) c.FillCircle(Vec2(row.x + 14 * s, row.Center().y), 4 * s, theme_.OnRow(theme_.accent, ui.FocusedId() == item.id ? 1.0f : 0.0f));
+  }
+
+  const float by = y + high - 32.0f - buttonH, bw = 340.0f;
+  const bool asked = asked_ == WindowResetId();
+  const bool resetPressed = reset && ui::Button(ui, c, theme_, WindowResetId(), f.R(x + pad, by, bw, buttonH), asked ? "Press again to reset" : "Reset", false);
+  const bool done = ui::Button(ui, c, theme_, WindowDoneId(), f.R(x + wide - pad - bw, by, bw, buttonH), "Done", true);
+  if (Sure(ui, WindowResetId(), resetPressed)) reset();
+  if (!items.empty()) {
+    // They are too far to the side of the columns' ends to be found by themselves.
+    const ui::WidgetId left = items[static_cast<size_t>(half - 1)].id, right = items.back().id;
+    ui.LinkNav(left, ui::NavDirection::Down, reset ? WindowResetId() : WindowDoneId());  // one of the game's own has nothing to reset
+    ui.LinkNav(WindowResetId(), ui::NavDirection::Up, left);
+    ui.LinkNav(right, ui::NavDirection::Down, WindowDoneId());
+    ui.LinkNav(WindowDoneId(), ui::NavDirection::Up, right);
+    ui.LinkNav(WindowResetId(), ui::NavDirection::Right, WindowDoneId());
+    if (reset) ui.LinkNav(WindowDoneId(), ui::NavDirection::Left, WindowResetId());
+  }
+  if (items.empty() || done || (ui.Input().navCancel && ui.InteractionEnabled())) {
+    window_ = Window::None;
+    capturing_ = ui::kNoWidget;
+    ui.SetKeyCapture(false);
+    ui.SetFocus(windowFrom_);
+  }
 }
 
 ui::Interaction SettingsScreen::GameTab(Frame& f, const GameEntry& game, const Rect& rect, bool selected) {
@@ -453,150 +755,208 @@ const GameEntry& SettingsScreen::DrawGameTabs(Frame& f) {
   return games_[static_cast<size_t>(index)];
 }
 
-// SSX Online's own settings, which have nothing to do with those of the games beside it.
-void SettingsScreen::DrawOnline(Frame& f, OnlineSettings& online) {
-  ui::Context& ui = f.ui;
-  render::Canvas& c = f.canvas;
-  const auto row = [&](OnlineRow r) { return f.Row(1 + static_cast<int>(r)); };
-  int distance = 0;
-  for (size_t i = 0; i < kRenderDistances.size(); ++i) {
-    if (kRenderDistances[i] == online.renderDistance) distance = static_cast<int>(i);
-  }
-  if (ui::OptionRow(ui, c, theme_, OnlineRowId(OnlineRow::RenderDistance), row(OnlineRow::RenderDistance), "Render distance", distance,
-                    {"Original", "Far", "Very far", "Maximum"})) {
-    online.renderDistance = kRenderDistances[static_cast<size_t>(distance)];
-  }
-  int detail = online.fullRiderDetail ? 1 : 0;
-  if (ui::OptionRow(ui, c, theme_, OnlineRowId(OnlineRow::RiderDetail), row(OnlineRow::RiderDetail), "Rider detail", detail, {"Original", "High"})) {
-    online.fullRiderDetail = detail == 1;
-  }
-  ui::ToggleRow(ui, c, theme_, OnlineRowId(OnlineRow::Names), row(OnlineRow::Names), "Show riders' names through things in front of them", online.namesShowThrough);
-  int speed = online.metricSpeed ? 1 : 0;
-  if (ui::OptionRow(ui, c, theme_, OnlineRowId(OnlineRow::Speed), row(OnlineRow::Speed), "Speed units", speed, {"mph", "km/h"})) {
-    online.metricSpeed = speed == 1;
-  }
-  ui::ToggleRow(ui, c, theme_, OnlineRowId(OnlineRow::Vibration), row(OnlineRow::Vibration), "Vibration", online.vibration);
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(6), "These change only SSX Online's races, and take effect at once.");
-  const ui::WidgetId first = OnlineRowId(OnlineRow::RenderDistance);
-  for (const GameEntry& g : games_) ui.LinkNav(GameTabId(g.id), ui::NavDirection::Down, first);
-  ui.LinkNav(first, ui::NavDirection::Up, GameTabId(gameId_));
-}
-
 platform::Key GameOptionKey(const GameOptionValues& values, std::string_view gameId, const GameOption& option) {
   const platform::Key key = platform::KeyFromId(GameOptionText(values, gameId, option.key, option.defaultChoice));
   return key != platform::Key::Unknown ? key : platform::KeyFromId(option.defaultChoice);
 }
 
-void SettingsScreen::DrawGames(Frame& f, GameOptionValues& values, OnlineSettings& online) {
-  ui::Context& ui = f.ui;
-  render::Canvas& c = f.canvas;
+std::string PadOptionKey(const GameOption& option, int player) {
+  const std::string_view key = option.key;
+  return (player == 2 ? "pad2_" : "pad_") + std::string(key.starts_with("key_") ? key.substr(4) : key);
+}
 
+ControlLayout GameLayout(const GameOptionValues& values, const GameOptionList& list, int player) {
+  const auto option = std::find_if(list.options.begin(), list.options.end(), [&](const GameOption& o) { return o.layoutOf == player; });
+  if (option == list.options.end()) return {"", true};  // a game with one layout, which can be changed as it is
+  const auto known = [&](const std::string& id) {
+    return std::any_of(option->choices.begin(), option->choices.end(), [&](const GameOptionChoice& c) { return c.id == id; }) ? id : option->defaultChoice;
+  };
+  const std::string chosen = GameOptionText(values, list.gameId, option->key, option->defaultChoice);
+  if (chosen != kCustomLayout) return {known(chosen), false};
+  return {known(GameOptionText(values, list.gameId, LayoutBaseKey(*option), option->defaultChoice)), true};
+}
+
+platform::PadInput GamePadInput(const GameOptionValues& values, const GameOptionList& list, const GameOption& option, int player) {
+  if (!GameLayout(values, list, player).custom) return option.plays;
+  const platform::PadInput input = platform::PadInputFromId(GameOptionText(values, list.gameId, PadOptionKey(option, player), ""));
+  return input != platform::PadInput::Unknown ? input : option.plays;
+}
+
+void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
   if (games_.empty()) {
-    detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(0), "No games are available.");
+    DrawAbout(f, "No games are available.");
     return;
   }
-  const GameEntry& game = DrawGameTabs(f);
-  if (game.kind == EntryKind::Online) {
-    scrolledTab_.clear();
-    DrawOnline(f, online);
+  const GameEntry game = DrawGameTabs(f);
+  if (game.kind == EntryKind::Online) {  // its own, which have nothing to do with those of the games beside it
+    OnlineSettings& online = settings.online;
+    const OnlineSettings first;
+    PageRows page{*this, f, "These change only SSX Online's races, and take effect at once."};
+    page.Heading("Graphics");
+    page.Choice(OnlineRowId(OnlineRow::RenderDistance), "Render distance", {"Original", "Far", "Very far", "Maximum"}, IndexOf(kRenderDistances, online.renderDistance), 0,
+                "How far away the course is drawn. Original is as far as its own game does; the others are 2, 4 and 8 times as far.",
+                [&online](int i) { online.renderDistance = kRenderDistances[static_cast<size_t>(i)]; });
+    page.Choice(OnlineRowId(OnlineRow::RiderDetail), "Rider detail", {"Original", "High"}, online.fullRiderDetail ? 1 : 0, first.fullRiderDetail ? 1 : 0,
+                "High keeps riders at their best model however far away they are. Original swaps in simpler ones, as their game did.",
+                [&online](int i) { online.fullRiderDetail = i == 1; });
+    page.Heading("HUD and camera");
+    page.Choice(OnlineRowId(OnlineRow::Speed), "Speed units", {"mph", "km/h"}, online.metricSpeed ? 1 : 0, first.metricSpeed ? 1 : 0, "What the speed in the HUD is shown in.",
+                [&online](int i) { online.metricSpeed = i == 1; });
+    page.Toggle(OnlineRowId(OnlineRow::Names), "Names show through things", online.namesShowThrough, first.namesShowThrough,
+                "Riders' names can be seen through whatever is in front of them.", [&online](bool on) { online.namesShowThrough = on; });
+    page.Reset("Reset SSX Online's settings", "Puts everything on this tab back to how it was at first. Your name, characters and outfits stay.", [&online, first] {
+      online.renderDistance = first.renderDistance;
+      online.fullRiderDetail = first.fullRiderDetail;
+      online.namesShowThrough = first.namesShowThrough;
+      online.metricSpeed = first.metricSpeed;
+    });
+    DrawLines(f, page);
     return;
   }
 
   // The installed version, the game's own options (from its module) and Uninstall.
-  const bool installed = game.state == InstallState::Installed;
-  std::vector<Line> lines;
-  lines.push_back({kRowStep, ui::kNoWidget, [&](const Rect& row, float) {
-    std::string version = "Not installed";
-    switch (game.state) {
-      case InstallState::Installed: version = game.versionLabel.empty() ? std::string("Installed") : game.versionLabel; break;
-      case InstallState::Copying:
-      case InstallState::Unpacking: version = "Installing"; break;
-      case InstallState::Removing: version = "Uninstalling"; break;
-      case InstallState::NotInstalled: break;
-    }
-    ui::InfoRow(ui, c, theme_, row, "Installed version", version);
-  }});
-  const size_t before = lines.size();
-  AddOptions(f, lines, game, values, false);
-  const bool headings = std::any_of(lines.begin() + static_cast<std::ptrdiff_t>(before), lines.end(), [](const Line& l) { return l.heading; });
-  if (installed) {
-    if (headings) AddHeading(f, lines, "Installed game");
-    lines.push_back({kRowStep, UninstallId(), [&](const Rect& row, float) {
-      if (ui::ButtonRow(ui, c, theme_, UninstallId(), row, std::format("Uninstall {}", game.name), "Uninstall")) uninstallRequest_ = game.id;
-    }});
+  const GameOptionList* options = OptionsOf(game.id);
+  PageRows page{*this, f, options ? std::format("{}'s own settings. They take effect at once unless they say otherwise.", game.name)
+                              : std::string("Settings for this game will appear here once it can be played.")};
+  const char* state = "Not installed";
+  switch (game.state) {
+    case InstallState::Installed: state = game.versionLabel.empty() ? "Installed" : game.versionLabel.c_str(); break;
+    case InstallState::Copying:
+    case InstallState::Unpacking: state = "Installing"; break;
+    case InstallState::Removing: state = "Uninstalling"; break;
+    case InstallState::NotInstalled: break;
   }
-  lines.push_back({44.0f, ui::kNoWidget, [&](const Rect&, float y) {
-    detail::DrawNote(f, theme_, f.contentLeft, y + 22,
-                     OptionsOf(game.id) ? "Some of these take effect when the next race loads, or the next time the game starts."
-                                        : "Settings for this game will appear here once its module offers them.");
-  }});
-  DrawLines(f, lines);
+  page.Info("Installed version", state);
+  const size_t before = page.lines.size();
+  AddOptions(page, game, settings.gameOptions, false);
+  const bool any = page.lines.size() > before, installed = game.state == InstallState::Installed;
+  if (any) {
+    page.Heading("This game");
+    page.Reset(std::format("Reset {}'s settings", game.name), "Puts everything on this tab back to how it was at first. Saves and controls stay.", [this, id = game.id, &settings] {
+      const GameOptionList* list = OptionsOf(id);
+      for (const GameOption& o : list ? list->options : std::vector<GameOption>{}) {
+        if (!o.controls) settings.gameOptions.erase(std::format("{}.{}", id, o.key));
+      }
+    });
+  }
+  if (installed) {
+    page.Button(UninstallId(), std::format("Uninstall {}", game.name), "Uninstall", "Deletes the game from the library, after asking. Your own disc or image is not touched, and saves stay.",
+                [this, id = game.id] { uninstallRequest_ = id; });
+  }
+  DrawLines(f, page);
 }
 
-void SettingsScreen::AddHeading(Frame& f, std::vector<Line>& lines, std::string_view text) {
-  lines.push_back({kPageHeadingHeight, ui::kNoWidget,
-                   [this, &f, text = std::string(text)](const Rect&, float y) { detail::DrawHeading(f, theme_, f.contentLeft, y, f.contentWidth, text); }, true});
+// How the controls are laid out: the game's ways and the player's own, and which of the game's that one starts from.
+void SettingsScreen::AddLayout(PageRows& page, const GameOptionList& list, const GameOption& o, GameOptionValues& values) {
+  const ControlLayout layout = GameLayout(values, list, o.layoutOf);
+  std::vector<std::string> labels;
+  int own = 0, first = 0;
+  for (size_t i = 0; i < o.choices.size(); ++i) {
+    labels.push_back(o.choices[i].label);
+    if (o.choices[i].id == layout.own) own = static_cast<int>(i);
+    if (o.choices[i].id == o.defaultChoice) first = static_cast<int>(i);
+  }
+  std::vector<std::string> all = labels;
+  all.push_back("Custom");
+  page.Choice(GameOptionId(list.gameId, o.key), o.label, std::move(all), layout.custom ? static_cast<int>(labels.size()) : own, first, o.about,
+              [&values, game = list.gameId, key = o.key, choices = o.choices](int i) {
+                SetGameOptionText(values, game, key, static_cast<size_t>(i) < choices.size() ? choices[static_cast<size_t>(i)].id : std::string(kCustomLayout));
+              });
+  if (!layout.custom) return;
+  page.Choice(GameOptionId(list.gameId, LayoutBaseKey(o)), "Custom starts from", std::move(labels), own, first,
+              "The game's layout that your Custom one is built on. It decides what the stick and the d-pad do. Your changed buttons stay.",
+              [&values, game = list.gameId, key = LayoutBaseKey(o), choices = o.choices](int i) { SetGameOptionText(values, game, key, choices[static_cast<size_t>(i)].id); });
 }
 
-void SettingsScreen::AddOptions(Frame& f, std::vector<Line>& lines, const GameEntry& game, GameOptionValues& values, bool controls) {
+// The row that opens the window with a player's buttons.
+void SettingsScreen::AddPadWindow(PageRows& page, const GameEntry& game, const GameOptionList& list, const GameOptionValues& values, int player) {
+  const auto first = std::find_if(list.options.begin(), list.options.end(), [](const GameOption& o) { return o.isKey; });
+  if (first == list.options.end()) return;
+  const bool changed = std::any_of(first, list.options.end(), [&](const GameOption& o) { return o.isKey && GamePadInput(values, list, o, player) != o.plays; });
+  page.Button(PadWindowId(player), "Controller buttons", "Open\xE2\x80\xA6",
+              std::format("What each button, stick and trigger does in {}{}. Changing one makes the layout Custom.", game.name, player == 2 ? " for player 2" : ""),
+              [this, &ui = page.f.ui, player, id = GameOptionId(list.gameId, PadOptionKey(*first, player))] {
+                windowPlayer_ = player;
+                OpenWindow(ui, Window::Pad, PadWindowId(player), id);
+              }, changed);
+}
+
+void SettingsScreen::AddOptions(PageRows& page, const GameEntry& game, GameOptionValues& values, bool controls) {
   const GameOptionList* options = OptionsOf(game.id);
   if (!options) return;
-  ui::Context& ui = f.ui;
-  render::Canvas& c = f.canvas;
-  const auto addReset = [&] {
-    lines.push_back({kRowStep, ResetKeysId(), [&, options](const Rect& row, float) {
-      if (!ui::ButtonRow(ui, c, theme_, ResetKeysId(), row, "Reset keys", "Reset")) return;
-      for (const GameOption& o : options->options) {
-        if (o.isKey) values.erase(std::format("{}.{}", game.id, o.key));
-      }
-    }});
-  };
+  Frame& f = page.f;
+  const auto& all = options->options;
   std::string_view category;
-  bool keysBefore = false;
-  for (const GameOption& o : options->options) {
-    if (o.controls != controls) continue;
-    if (keysBefore && !o.isKey) addReset();
-    keysBefore = o.isKey;
-    if (o.category != category) AddHeading(f, lines, o.category);
-    category = o.category;
-    const ui::WidgetId id = GameOptionId(game.id, o.key);
-    // Saved now, installed or not, and read by the game when it runs.
-    lines.push_back({kRowStep, id, [&, options, id](const Rect& row, float) {
-      if (o.isKey) {
-        const platform::Key before = GameOptionKey(values, game.id, o);
-        platform::Key key = before;
-        if (!ui::KeyBindRow(ui, c, theme_, id, row, o.label, key, capturing_, true)) return;
-        // A key can only do one thing: what had it gets the old key.
-        for (const GameOption& other : options->options) {
-          if (other.isKey && other.key != o.key && GameOptionKey(values, game.id, other) == key) SetGameOptionText(values, game.id, other.key, platform::KeyId(before));
-        }
-        SetGameOptionText(values, game.id, o.key, platform::KeyId(key));
-        return;
-      }
-      if (o.choices.empty()) {
-        bool on = GameOptionValue(values, game.id, o.key, o.defaultValue);
-        if (ui::ToggleRow(ui, c, theme_, id, row, o.label, on)) SetGameOptionValue(values, game.id, o.key, on);
-        return;
-      }
-      // A stored choice the game no longer offers shows (and plays) as the default.
-      const std::string current = GameOptionText(values, game.id, o.key, o.defaultChoice);
-      std::vector<std::string> labels;
-      int index = -1, fallback = 0;
-      for (size_t i = 0; i < o.choices.size(); ++i) {
-        labels.push_back(o.choices[i].label);
-        if (o.choices[i].id == current) index = static_cast<int>(i);
-        if (o.choices[i].id == o.defaultChoice) fallback = static_cast<int>(i);
-      }
-      if (index < 0) index = fallback;
-      if (ui::OptionRow(ui, c, theme_, id, row, o.label, index, labels)) {
-        SetGameOptionText(values, game.id, o.key, o.choices[static_cast<size_t>(index)].id);
-      }
-    }});
+  bool keys = false;
+  // The buttons are the launcher's doing, so a game doesn't list them: they come after its choice of layout, or first.
+  if (controls && std::none_of(all.begin(), all.end(), [](const GameOption& o) { return o.layoutOf == 1; }) &&
+      std::any_of(all.begin(), all.end(), [](const GameOption& o) { return o.isKey; })) {
+    category = "Controller";
+    page.Heading(category);
+    AddPadWindow(page, game, *options, values, 1);
   }
-  if (keysBefore) addReset();
+  for (const GameOption& o : all) {
+    if (o.controls != controls || (o.isKey && keys)) continue;
+    if (o.category != category) page.Heading(o.category);
+    category = o.category;
+    if (o.isKey) {  // all of them in a window
+      keys = true;
+      const bool changed = std::any_of(all.begin(), all.end(), [&](const GameOption& k) { return k.isKey && GameOptionKey(values, game.id, k) != platform::KeyFromId(k.defaultChoice); });
+      page.Button(KeyWindowId(), "Keys and mouse buttons", "Open\xE2\x80\xA6", std::format("What each key and mouse button does in {}, for player 1. They follow player 1's layout.", game.name),
+                  [this, &f, id = GameOptionId(game.id, o.key)] { OpenWindow(f.ui, Window::Keys, KeyWindowId(), id); }, changed);
+      continue;
+    }
+    const ui::WidgetId id = GameOptionId(game.id, o.key);
+    if (o.layoutOf) {
+      AddLayout(page, *options, o, values);
+      AddPadWindow(page, game, *options, values, o.layoutOf);
+      continue;
+    }
+    // Saved now, installed or not, and read by the game when it runs.
+    if (o.choices.empty()) {
+      page.Toggle(id, o.label, GameOptionValue(values, game.id, o.key, o.defaultValue), o.defaultValue, o.about,
+                  [&values, game = game.id, key = o.key](bool on) { SetGameOptionValue(values, game, key, on); });
+      continue;
+    }
+    // A stored choice the game no longer offers shows (and plays) as the default.
+    const std::string current = GameOptionText(values, game.id, o.key, o.defaultChoice);
+    std::vector<std::string> labels;
+    int index = -1, first = 0;
+    for (size_t i = 0; i < o.choices.size(); ++i) {
+      labels.push_back(o.choices[i].label);
+      if (o.choices[i].id == current) index = static_cast<int>(i);
+      if (o.choices[i].id == o.defaultChoice) first = static_cast<int>(i);
+    }
+    page.Choice(id, o.label, std::move(labels), index < 0 ? first : index, first, o.about,
+                [&values, game = game.id, key = o.key, choices = o.choices](int i) { SetGameOptionText(values, game, key, choices[static_cast<size_t>(i)].id); });
+  }
 }
 
-void SettingsScreen::DrawLines(Frame& f, const std::vector<Line>& lines) {
+// In words of up to three lines, below the page's rows.
+void SettingsScreen::DrawAbout(Frame& f, std::string_view text) {
+  const float top = f.H - kAboutHeight + 20.0f, px = 27 * f.s, room = f.contentWidth * f.s;
+  f.canvas.FillRect(f.R(f.contentLeft, top - 14.0f, f.contentWidth, 2.0f), theme_.Ink(0.12f));
+  std::vector<std::string> lines(1);
+  while (!text.empty()) {
+    const size_t end = std::min(text.find(' '), text.size());
+    const std::string word(text.substr(0, end));
+    text.remove_prefix(std::min(end + 1, text.size()));
+    const std::string longer = lines.back().empty() ? word : lines.back() + " " + word;
+    if (lines.back().empty() || f.canvas.MeasureText(theme_.fontRegular, px, longer) <= room) lines.back() = longer;
+    else lines.push_back(word);
+  }
+  // More than three lines (a long folder name on a narrow screen) are made smaller together.
+  const float step = lines.size() <= 3 ? 34.0f : 102.0f / static_cast<float>(lines.size());
+  for (size_t i = 0; i < lines.size(); ++i) {
+    float size = std::min(px, step * 0.8f * f.s);
+    if (const float w = f.canvas.MeasureText(theme_.fontRegular, size, lines[i]); w > room && w > 0.0f) size *= room / w;
+    const float y = top + 16.0f + step * static_cast<float>(i);
+    f.canvas.DrawTextBaseline(theme_.fontRegular, size, Vec2(f.contentLeft * f.s, f.CapBaseline(theme_.fontRegular, size, y * f.s)), theme_.textPrimary.MulAlpha(0.85f), lines[i]);
+  }
+}
+
+void SettingsScreen::DrawLines(Frame& f, const PageRows& page) {
+  const std::vector<Line>& lines = page.lines;
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   if (const std::string tab = std::format("{}:{}", static_cast<int>(page_), ShownTab()); tab != scrolledTab_) {
@@ -612,8 +972,8 @@ void SettingsScreen::DrawLines(Frame& f, const std::vector<Line>& lines) {
     if (lines[i].id != ui::kNoWidget) lastRow = i;
   }
 
-  const float top = kFirstRowY + kRowStep;
-  const float viewH = f.H - top - 24.0f;
+  const float top = kFirstRowY + (HasTabStrip() ? kRowStep : 0.0f);
+  const float viewH = f.H - top - kAboutHeight;
   const int maxScroll = std::max(0, static_cast<int>(std::ceil(end - viewH)));
   const Rect view = f.R(f.contentLeft - 8, top, f.contentWidth + 40, viewH);
   if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && view.Contains(in.mousePos)) {
@@ -653,29 +1013,24 @@ void SettingsScreen::DrawLines(Frame& f, const std::vector<Line>& lines) {
       }
       last = id;
     }
-    lines[i].draw(f.R(f.contentLeft, y, f.contentWidth, kPageRowHeight), y);
+    const Rect row = f.R(f.contentLeft, y, f.contentWidth, kPageRowHeight);
+    lines[i].draw(row, y);
+    if (lines[i].changed) c.FillCircle(Vec2(row.x + 14 * f.s, row.Center().y), 4 * f.s, theme_.OnRow(theme_.accent, ui.FocusedId() == id ? 1.0f : 0.0f));
   }
   ui.ClearPointerArea();
   c.PopClip();
 
-  // Straight down from any tab, and back up to the selected game's tab rather than whichever tab happens to be nearest.
-  // With nothing below the tabs, Down stays put instead of sliding diagonally into the side bar.
-  for (const GameEntry& g : games_) ui.LinkNav(GameTabId(g.id), ui::NavDirection::Down, first != ui::kNoWidget ? first : GameTabId(g.id));
-  if (first != ui::kNoWidget) ui.LinkNav(first, ui::NavDirection::Up, GameTabId(ShownTab()));
-}
-
-void SettingsScreen::DrawMods(Frame& f) {
-  ui::Context& ui = f.ui;
-  if (games_.empty()) {
-    detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(0), "No games are available.");
-    return;
+  if (last != ui::kNoWidget) ui.LinkNav(last, ui::NavDirection::Down, last);  // not into the side bar
+  if (HasTabStrip()) {
+    // Straight down from any tab, and back up to the selected game's tab rather than whichever tab happens to be nearest.
+    // With nothing below the tabs, Down stays put instead of sliding diagonally into the side bar.
+    for (const GameEntry& g : games_) ui.LinkNav(GameTabId(g.id), ui::NavDirection::Down, first != ui::kNoWidget ? first : GameTabId(g.id));
+    if (first != ui::kNoWidget) ui.LinkNav(first, ui::NavDirection::Up, GameTabId(ShownTab()));
   }
-  const GameEntry& game = DrawGameTabs(f);
-  ui::InfoRow(ui, f.canvas, theme_, f.Row(1), "Installed mods", "None");
-  // Nothing focusable below the tabs yet: Down stays put.
-  for (const GameEntry& g : games_) ui.LinkNav(GameTabId(g.id), ui::NavDirection::Down, GameTabId(g.id));
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(2), std::format("Mods for {} will be listed here, to turn on and off per game.", game.name));
-  detail::DrawNote(f, theme_, f.contentLeft, f.BelowRow(2) + 36, "Mod support is not built yet.");
+
+  // What the focus is on, or the page.
+  const auto chosen = std::find_if(lines.begin(), lines.end(), [&](const Line& l) { return l.id != ui::kNoWidget && l.id == ui.FocusedId(); });
+  DrawAbout(f, chosen == lines.end() ? page.about : chosen->about);
 }
 
 }  // namespace ssx::launcher

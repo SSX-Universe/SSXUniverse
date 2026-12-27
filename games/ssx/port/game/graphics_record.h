@@ -65,9 +65,9 @@ float* add_rows(int count, uint32_t* first);
 
 // A mesh drawn with its bones this frame, with state; textured with state's first texture when textured.
 // With sortState, the draw takes its place in the order by that state instead (a second pass over the one before).
-// lightmap as strip's.
+// lightmap as strip's. distance is how far it is, for one that may go among the effects (AlphaSortKey 0).
 void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& skin,
-               const tPS2DrawState* sortState = nullptr, bool lightmap = false);
+               const tPS2DrawState* sortState = nullptr, bool lightmap = false, float distance = 0.0f);
 
 // The map from what the game's net matrix gives (c) to the host's clip space in the current target, as the VU1 programs
 // and the GS did it: x and y to GS pixels by the screen's scale and offset, then around the window's centre (2048, 2048)

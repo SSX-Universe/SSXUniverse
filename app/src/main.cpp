@@ -147,7 +147,7 @@ struct Options {
   bool label = false;          // the picture says what is running, to tell screenshots apart (testing)
   bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
-  int renderScale = 3;         // a running game's frame is drawn this many times its own size
+  int renderScale = 0;         // a running game's frame is drawn this many times its own size, whatever the settings say
   std::vector<std::string> args;  // the command line, for starting the launcher again after a game
 };
 
@@ -198,7 +198,7 @@ void PrintUsage() {
       "                          --keys name K in it) at game frame F (testing); with --screenshot, --frames counts\n"
       "                          game frames, and frames with the menu open; key-K@F-G holds key K of the keyboard\n"
       "                          (Space, A, Left, ...) from frame F to G\n"
-      "  --render-scale=N        draw a running game at N times its own resolution (1-8, default 3)\n"
+      "  --render-scale=N        draw a running game at N times its own resolution (1-8), whatever the settings say\n"
       "  --log                   also write the log to a file: a new one for each run in Logs, in the user data folder\n"
       "  --log=PATH              or to this one\n"
       "  --log-details           log the play-by-play too: each time a controller shakes, what a course sounds like, ...\n"
@@ -316,12 +316,12 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (arg == "--no-disc-watch") {
       opt.watchDiscs = false;
     } else if (StartsWith(arg, "--settings=", v)) {
-      if (v == "graphics") opt.settingsPage = launcher::SettingsPage::Graphics;
+      if (v == "launcher") opt.settingsPage = launcher::SettingsPage::Launcher;
+      else if (v == "graphics") opt.settingsPage = launcher::SettingsPage::Graphics;
       else if (v == "display") opt.settingsPage = launcher::SettingsPage::Display;
       else if (v == "audio") opt.settingsPage = launcher::SettingsPage::Audio;
       else if (v == "controls") opt.settingsPage = launcher::SettingsPage::Controls;
       else if (v == "games") opt.settingsPage = launcher::SettingsPage::Games;
-      else if (v == "mods") opt.settingsPage = launcher::SettingsPage::Mods;
       else {
         std::fprintf(stderr, "Unknown settings page '%s'\n", v.c_str());
         return false;
@@ -481,7 +481,7 @@ void DrawLabel(render::Canvas& canvas, render::FontId font, Vec2 size, const std
   canvas.DrawTextBaseline(font, px, Vec2(x, y + px * 0.97f), Color(1.0f, 0.85f, 0.3f, 1.0f), text);
 }
 
-// The build's version and commit, bottom right, small and dim: in the launcher always, over a game with --label or the
+// The build's version and commit, bottom right, small and dim: in the launcher unless Launcher > Show version is off, over a game with --label or the
 // frame counter, so every screenshot says what built it. Not localised, like the label.
 void DrawVersion(render::Canvas& canvas, render::FontId font, Vec2 size) {
   if (font == render::kInvalidFont) return;
@@ -726,7 +726,8 @@ int Run(Options opt) {
 
   render::Canvas canvas(*device, fonts);
   // Settings > Controls > Button prompts, for the launcher's menus and for SSX Online's races.
-  render::ButtonImages menuButtons(*device, {kFontBold, kFontBoldSize}), outfitButtons(*device, {kFontBold, kFontBoldSize}), raceButtons(*device, {kFontBold, kFontBoldSize});
+  render::ButtonImages menuButtons(*device, {kFontBold, kFontBoldSize}), outfitButtons(*device, {kFontBold, kFontBoldSize}), raceButtons(*device, {kFontBold, kFontBoldSize}),
+      padButtons(*device, {kFontBold, kFontBoldSize});
   if (!canvas.Init()) return CantStart(opt, "The graphics card doesn't take the launcher's shaders.");
 
   launcher::SettingsEnvironment env;
@@ -738,6 +739,7 @@ int Run(Options opt) {
   }
   env.displayModes = window->GetDisplayModes();
   window->GetDesktopSize(env.desktopWidth, env.desktopHeight);
+  env.touchScreen = platform::HasTouchScreen();
 
   log::Debug("Startup: the game library");
   // Game library and installs. Each hosted game contributes its importer.
@@ -833,7 +835,8 @@ int Run(Options opt) {
     const auto addGameOptions = [&](const char* gameId, const auto& options) {
       launcher::GameOptionList list{gameId, {}};
       for (const auto& o : options) {
-        launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0'};
+        launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0', o.about, platform::PadInputFromId(o.input), o.layoutOf};
+        for (const auto& label : o.labels) option.labels.push_back({label.id, label.label});
         if (option.isKey) keyInputs[gameId].emplace_back(o.key, o.input);
         for (const auto& choice : o.choices) option.choices.push_back({choice.id, choice.label});
         list.options.push_back(std::move(option));
@@ -870,7 +873,7 @@ int Run(Options opt) {
   int gameEntry = -1;
   int gameFrames = 0;  // frames the game has handed over
   FpsCounter fps;
-  // Graphics > Show FPS counter, which F3 also switches. --fps shows it for this run without touching the setting.
+  // Display > Show FPS counter, which F3 also switches. --fps shows it for this run without touching the setting.
   bool forceFps = opt.showFps;
   fps.shown = forceFps || settings.graphics.showFps;
   const auto toggleFps = [&] {
@@ -884,7 +887,7 @@ int Run(Options opt) {
   const auto vsyncFor = [](const launcher::Settings& s) {
     return s.graphics.vsync && s.graphics.frameLimit != launcher::kUnlimitedFrameRate;
   };
-  // Graphics > Frame rate in frames a second; Match display asks the window's display, which it can be moved off.
+  // Display > Frame rate in frames a second; Match display asks the window's display, which it can be moved off.
   const auto wantedRate = [&]() -> int {
     const int chosen = app.GetSettings().graphics.frameLimit;
     if (chosen > 0) return chosen;
@@ -909,7 +912,8 @@ int Run(Options opt) {
       if (list.gameId != gameId) continue;
       for (const launcher::GameOption& o : list.options) {
         const std::string fallback = o.choices.empty() && !o.isKey ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
-        options.emplace_back(o.key, launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
+        options.emplace_back(o.key, o.layoutOf ? launcher::GameLayout(app.GetSettings().gameOptions, list, o.layoutOf).own
+                                               : launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
       }
     }
     for (const auto& [key, value] : opt.gameOptions) {
@@ -928,7 +932,8 @@ int Run(Options opt) {
   render::ButtonSet shownButtons = render::ButtonSet::Original;
   static_assert(launcher::kButtonPrompts.size() == static_cast<size_t>(render::ButtonSet::Count) &&
                 render::kPromptButtonCount == SSX_BUTTON_COUNT);
-  // The keyboard as the game in `options` has it.
+  app::PadPictures padPictures = app::PicturesOf({}), shownPadPictures = padPictures;  // the same for a controller whose buttons were moved
+  // The keyboard and the controllers as the game in `options` has them.
   const auto setGameKeys = [&](const std::string& gameId, const std::vector<std::pair<std::string, std::string>>& options) {
     std::vector<std::pair<platform::Key, std::string>> keys;
     for (const auto& [option, inputName] : keyInputs[gameId]) {
@@ -938,25 +943,39 @@ int Run(Options opt) {
     }
     keyLabels = app::LabelKeys(keys);
     pads.SetKeys(std::move(keys));
+    for (const int player : {1, 2}) {
+      std::vector<std::pair<platform::PadInput, platform::PadInput>> played;
+      for (const launcher::GameOptionList& list : gameOptionLists) {
+        if (list.gameId != gameId) continue;
+        for (const launcher::GameOption& o : list.options) {
+          if (o.isKey) played.emplace_back(launcher::GamePadInput(app.GetSettings().gameOptions, list, o, player), o.plays);
+        }
+      }
+      if (player == 1) padPictures = app::PicturesOf(played);  // the games show one set of buttons for everybody
+      pads.SetPadBindings(player - 1, std::move(played));
+    }
   };
   // Settings > Controls > Button prompts, for the game in `game`: told only when something about them changed.
   const auto setGameButtons = [&](bool started) {
     const auto set = static_cast<render::ButtonSet>(launcher::ButtonPromptIndex(app.GetSettings().controls.buttonPrompts));
-    if (!started && set == shownButtons && keyLabels == shownKeyLabels) return;
+    if (!started && set == shownButtons && keyLabels == shownKeyLabels && padPictures == shownPadPictures) return;
     shownButtons = set;
     shownKeyLabels = keyLabels;
+    shownPadPictures = padPictures;
     if (set == render::ButtonSet::Original) {
       game->SetButtonPainter({});
       return;
     }
-    game->SetButtonPainter([set, labels = keyLabels](int button, u32 width, u32 height, u8* rgba) {
-      const auto which = static_cast<render::PromptButton>(button);
+    game->SetButtonPainter([set, labels = keyLabels, moved = padPictures](int button, u32 width, u32 height, u8* rgba) {
+      const auto which = set == render::ButtonSet::Keyboard ? static_cast<render::PromptButton>(button) : moved[static_cast<size_t>(button)];
       const Image image = render::DrawButtonPicture(set, which, width, height, {kFontBold, kFontBoldSize}, labels[static_cast<size_t>(button)]);
       if (image.rgba.empty()) return false;
       std::copy(image.rgba.begin(), image.rgba.end(), rgba);
       return true;
     });
   };
+  // Settings > Graphics > Game resolution, which --render-scale goes over.
+  const auto renderScale = [&] { return opt.renderScale > 0 ? opt.renderScale : app.GetSettings().graphics.renderScale; };
   // Settings > Audio: the master volume, silent in the background if the player wants that.
   const auto masterVolume = [&]() -> float {
     const launcher::AudioSettings& a = app.GetSettings().audio;
@@ -1026,8 +1045,8 @@ int Run(Options opt) {
         gamePlayer.reset();
         return false;
       }
-      gamePlayer->SetRenderScale(opt.renderScale);
     }
+    gamePlayer->SetRenderScale(renderScale());
     game = std::make_unique<host::GameSession>(*gamePlayer);
     game->SetFrameRate(wantedRate());
     game->SetFrameRateUnlimited(unlimited());
@@ -1179,6 +1198,7 @@ int Run(Options opt) {
     if (!(current.display == applied.display)) {
       window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
     }
+    if (gamePlayer) gamePlayer->SetRenderScale(renderScale());
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
     if (game && current.gameOptions != applied.gameOptions) {
@@ -1310,6 +1330,10 @@ int Run(Options opt) {
       // The launcher has no buttons of its own: with Original it shows the PS2's, or the keys to whoever uses those.
       menuButtons.Set(set != render::ButtonSet::Original ? set : lastUsed == LastUsed::Pad ? render::ButtonSet::PlayStation : render::ButtonSet::Keyboard, keys, controls.swapConfirmBack);
       app.SetHintButtons(lastUsed == LastUsed::Touch ? nullptr : &menuButtons);
+      const auto padSet = set == render::ButtonSet::Original || set == render::ButtonSet::Keyboard ? render::ButtonSet::PlayStation : set;
+      padButtons.Set(padSet, {});
+      app.SettingsUi().SetPadPictures(&padButtons, padSet);
+      if (lastUsed == LastUsed::Touch) app.SettingsUi().SetTouchScreen();
       outfitButtons.Set(set, keys, controls.swapConfirmBack);  // a game's own screen, so its own with Original
       raceButtons.Set(set, app::OnlineView::KeyLabels());
     }
@@ -1645,7 +1669,7 @@ int Run(Options opt) {
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
       app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
-      if (opt.label || fps.shown || !showing) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
+      if (opt.label || fps.shown || (!showing && app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       updateSound(cue);
       canvas.Upload(*cl);
       if (showing || onlineView->Readying()) {
@@ -1813,7 +1837,7 @@ int Run(Options opt) {
     fps.Draw(canvas, theme.fontSemiBold, scale);
     app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
-    DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
+    if (opt.label || app.GetSettings().showVersion) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     window->SetTextInput(uiContext.TextInputActive());
 
     canvas.Upload(*cl);  // uploads must come before the render pass

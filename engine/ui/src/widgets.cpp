@@ -366,7 +366,8 @@ bool KeyBindRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id
   const std::string_view text = listening ? std::string_view(mouse ? "Press a key or mouse button" : "Press a key") : std::string_view(platform::KeyLabel(key));
   const float px = kValuePx * s * 0.9f;
   const float w = std::max(170 * s, c.MeasureText(theme.fontSemiBold, px, text) + 40 * s);
-  const Rect pill(row.Right() - kPad * s - w, row.Center().y - 22 * s, w, 44 * s);
+  const float h = std::min(44 * s, row.h - 6 * s);
+  const Rect pill(row.Right() - kPad * s - w, row.Center().y - h * 0.5f, w, h);
   if (listening) {
     c.FillRect(pill, theme.OnRow(theme.accent.WithAlpha(0.18f), st.hot), theme.Round(10 * s));
     c.StrokeRect(pill, theme.OnRow(theme.accent, st.hot), 2 * s, theme.Round(10 * s));
@@ -375,6 +376,57 @@ bool KeyBindRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id
   }
   DrawTextCentered(c, theme.fontSemiBold, px, pill.Center().x, pill.Center().y, theme.OnRow(listening ? theme.accent : theme.textPrimary, st.hot),
                    text);
+  return changed;
+}
+
+bool PadBindRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id, const Rect& row, std::string_view label,
+                platform::PadInput& input, WidgetId& capturing, std::string_view name, float pictureWidth,
+                const std::function<void(const Rect&)>& picture) {
+  const RowState st = RowBegin(ctx, c, theme, id, row, label, InteractFlags::None, true);
+  bool changed = false;
+  if (capturing == id) {
+    const InputFrame& raw = ctx.RawInput();
+    const bool cancel = raw.keyPressed == platform::Key::Escape || (raw.mousePressed && !row.Contains(raw.mousePos));
+    if (!cancel && raw.padPressed != platform::PadInput::Unknown) {
+      changed = raw.padPressed != input;
+      input = raw.padPressed;
+    }
+    if (cancel || raw.padPressed != platform::PadInput::Unknown) {
+      capturing = kNoWidget;
+      ctx.SetKeyCapture(false);
+    }
+  } else if (st.ia.clicked && capturing == kNoWidget) {
+    capturing = id;
+    ctx.SetKeyCapture(true);
+  }
+
+  const float s = ctx.Scale();
+  const bool listening = capturing == id;
+  const std::string_view text = listening ? std::string_view("Press a button") : name;
+  float px = kValuePx * s * 0.9f;
+  const float h = std::min(44 * s, row.h - 6 * s);
+  const float before = listening || !picture ? 0.0f : pictureWidth * s + 10 * s;
+  const float most = row.w * (1.0f - kLabelRoom) - kPad * s;
+  float textWidth = c.MeasureText(theme.fontSemiBold, px, text);
+  if (const float room = most - before - 32 * s; textWidth > room && room > 0.0f) {
+    px *= room / textWidth;
+    textWidth = room;
+  }
+  const float w = std::min(std::max(150 * s, before + textWidth + 32 * s), most);
+  const Rect pill(row.Right() - kPad * s - w, row.Center().y - h * 0.5f, w, h);
+  if (listening) {
+    c.FillRect(pill, theme.OnRow(theme.accent.WithAlpha(0.18f), st.hot), theme.Round(10 * s));
+    c.StrokeRect(pill, theme.OnRow(theme.accent, st.hot), 2 * s, theme.Round(10 * s));
+  } else {
+    c.FillRect(pill, theme.OnRow(theme.Ink(0.10f + 0.06f * st.hot), st.hot), theme.Round(10 * s));
+  }
+  const float x = pill.Center().x - (before + textWidth) * 0.5f;
+  if (before > 0.0f) {
+    const float size = std::min(34 * s, h - 4 * s);
+    picture(Rect(x, pill.Center().y - size * 0.5f, pictureWidth * s, size));
+  }
+  c.DrawTextBaseline(theme.fontSemiBold, px, Vec2(x + before, CapBaseline(c, theme.fontSemiBold, px, pill.Center().y)),
+                     theme.OnRow(listening ? theme.accent : theme.textPrimary, st.hot), text);
   return changed;
 }
 

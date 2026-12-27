@@ -67,4 +67,26 @@ enum class GamepadButton : u8 {
 
 enum class GamepadAxis : u8 { Unknown, LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger };
 
+// Everything on a controller that a game's control can be bound to, each way of a stick by itself.
+enum class PadInput : u8 {
+  Unknown,
+  South, East, West, North,
+  LeftShoulder, RightShoulder, LeftTrigger, RightTrigger,
+  Back, Start,
+  LeftStickPress, RightStickPress,
+  Up, Down, Left, Right,  // the d-pad
+  LeftStickUp, LeftStickDown, LeftStickLeft, LeftStickRight,
+  RightStickUp, RightStickDown, RightStickLeft, RightStickRight,
+  Count
+};
+
+// Stable identifier used in settings files and for the inputs of games' controls ("south", "left_stick_up").
+const char* PadInputId(PadInput input);
+// Parses a PadInputId. Returns PadInput::Unknown for anything unrecognised.
+PadInput PadInputFromId(std::string_view id);
+// Which one a button is; Unknown for one that can't be bound (Guide).
+PadInput PadInputOf(GamepadButton button);
+// Which one an axis is when it is pushed to `value`.
+PadInput PadInputOf(GamepadAxis axis, float value);
+
 }  // namespace ssx::platform

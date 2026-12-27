@@ -164,7 +164,7 @@ chose the middle of the map selection area instead, with the camera turning as i
 - **The sky:** `WaitingRoom::underCourseSky` says whether a room hangs in the chosen course's sky, as the gondola does. This
   one is a world of its own.
 - **In Single Event:** it has no room for SSX 3 either. Not asked for so far.
-- **The look of the menu itself** (letters, colours, sounds) follows Settings > Display > Launcher style today, but for the
+- **The look of the menu itself** (letters, colours, sounds) follows Settings > Launcher > Launcher style today, but for the
   outfit screen, which is the rider's own game's (owner, 2026-12-25); never the
   event's game, which was the owner's decision. Tricky's importer already makes such a style (`art/style`), so the lobby could
   take it on while the game is Tricky. To be asked when this is started, since it changes that decision.

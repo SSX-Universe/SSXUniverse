@@ -11,6 +11,16 @@
 #include <mutex>
 #include <unordered_map>
 
+#if defined(_WIN32)
+#if !defined(NOMINMAX)
+#define NOMINMAX
+#endif
+#if !defined(WIN32_LEAN_AND_MEAN)
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace ssx::platform {
 namespace {
 
@@ -485,6 +495,17 @@ void Shutdown() {
   if (!g_initialised) return;
   SDL_Quit();
   g_initialised = false;
+}
+
+bool HasTouchScreen() {
+#if defined(_WIN32)
+  // SDL knows of one only once it was touched. A pen tablet counts as a touch point, but not as one of these.
+  if (GetSystemMetrics(SM_DIGITIZER) & (NID_INTEGRATED_TOUCH | NID_EXTERNAL_TOUCH)) return true;
+#endif
+  int count = 0;
+  SDL_TouchID* ids = SDL_GetTouchDevices(&count);
+  SDL_free(ids);
+  return ids && count > 0;
 }
 
 std::unique_ptr<Window> Window::Create(const WindowDesc& desc) {

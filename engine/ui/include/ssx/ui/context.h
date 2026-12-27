@@ -83,6 +83,8 @@ struct InputFrame {
   platform::Key keyPressed = platform::Key::Unknown;
   // The mouse's button pressed or the way its wheel turned this frame, for the same (never a finger).
   platform::Key mouseKey = platform::Key::Unknown;
+  // What was pressed on a controller this frame, or pushed most of the way (first one), for the same.
+  platform::PadInput padPressed = platform::PadInput::Unknown;
   // Text typed this frame (UTF-8) while text input is on, and Backspace presses including
   // auto-repeat, for text fields.
   std::string text;

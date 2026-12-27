@@ -5,6 +5,7 @@
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,5 +59,12 @@ void InfoRow(Context& ctx, render::Canvas& canvas, const Theme& theme, const Rec
 // gamepad Back cancel.
 bool KeyBindRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetId id, const Rect& row,
                 std::string_view label, platform::Key& key, WidgetId& capturing, bool mouse = false);
+
+// The same for something on a controller. While it waits, nothing on a controller cancels, as all of it can be chosen:
+// Esc or a click elsewhere does, and the screen may after a while. `name` is what `input` is called, and `picture` draws
+// it, `pictureWidth` virtual units wide, into the rectangle it is given.
+bool PadBindRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetId id, const Rect& row,
+                std::string_view label, platform::PadInput& input, WidgetId& capturing, std::string_view name,
+                float pictureWidth, const std::function<void(const Rect&)>& picture);
 
 }  // namespace ssx::ui

@@ -70,4 +70,54 @@ Key KeyFromId(std::string_view id) {
   return Key::Unknown;
 }
 
+namespace {
+constexpr std::array<const char*, static_cast<size_t>(PadInput::Count)> kPadInputIds = {
+    "", "south", "east", "west", "north", "left_shoulder", "right_shoulder", "left_trigger", "right_trigger", "back", "start",
+    "left_stick_press", "right_stick_press", "up", "down", "left", "right",
+    "left_stick_up", "left_stick_down", "left_stick_left", "left_stick_right",
+    "right_stick_up", "right_stick_down", "right_stick_left", "right_stick_right"};
+}  // namespace
+
+const char* PadInputId(PadInput input) { return input < PadInput::Count ? kPadInputIds[static_cast<size_t>(input)] : ""; }
+
+PadInput PadInputFromId(std::string_view id) {
+  for (size_t i = 1; i < kPadInputIds.size(); ++i) {
+    if (id == kPadInputIds[i]) return static_cast<PadInput>(i);
+  }
+  return PadInput::Unknown;
+}
+
+PadInput PadInputOf(GamepadButton button) {
+  switch (button) {
+    case GamepadButton::South: return PadInput::South;
+    case GamepadButton::East: return PadInput::East;
+    case GamepadButton::West: return PadInput::West;
+    case GamepadButton::North: return PadInput::North;
+    case GamepadButton::Back: return PadInput::Back;
+    case GamepadButton::Start: return PadInput::Start;
+    case GamepadButton::LeftShoulder: return PadInput::LeftShoulder;
+    case GamepadButton::RightShoulder: return PadInput::RightShoulder;
+    case GamepadButton::LeftStick: return PadInput::LeftStickPress;
+    case GamepadButton::RightStick: return PadInput::RightStickPress;
+    case GamepadButton::DPadUp: return PadInput::Up;
+    case GamepadButton::DPadDown: return PadInput::Down;
+    case GamepadButton::DPadLeft: return PadInput::Left;
+    case GamepadButton::DPadRight: return PadInput::Right;
+    default: return PadInput::Unknown;
+  }
+}
+
+PadInput PadInputOf(GamepadAxis axis, float value) {
+  const bool over = value > 0.0f;  // right or down
+  switch (axis) {
+    case GamepadAxis::LeftX: return over ? PadInput::LeftStickRight : PadInput::LeftStickLeft;
+    case GamepadAxis::LeftY: return over ? PadInput::LeftStickDown : PadInput::LeftStickUp;
+    case GamepadAxis::RightX: return over ? PadInput::RightStickRight : PadInput::RightStickLeft;
+    case GamepadAxis::RightY: return over ? PadInput::RightStickDown : PadInput::RightStickUp;
+    case GamepadAxis::LeftTrigger: return PadInput::LeftTrigger;
+    case GamepadAxis::RightTrigger: return PadInput::RightTrigger;
+    default: return PadInput::Unknown;
+  }
+}
+
 }  // namespace ssx::platform

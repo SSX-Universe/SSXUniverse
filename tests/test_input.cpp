@@ -123,3 +123,60 @@ SSX_TEST(MouseButtonsAndWheelPlayAGame) {
   pads.Update(0.01f);
   CHECK_EQ(Buttons(pads), static_cast<u32>(SSX_PAD_DOWN));
 }
+
+SSX_TEST(AControllersButtonsCanBeMoved) {
+  using platform::GamepadAxis;
+  using platform::PadInput;
+  app::PadTracker pads;
+  const auto axis = [&](GamepadAxis which, float value) {
+    Event e;
+    e.type = EventType::GamepadAxisMotion;
+    e.gamepadId = 3;
+    e.gamepadAxis = which;
+    e.axisValue = value;
+    pads.OnEvent(e);
+  };
+  const auto state = [&] {
+    SsxPadState s{};
+    pads.State(0, s);
+    return s;
+  };
+  // South and the left trigger swapped, and the d-pad's left on the stick's, which is left with nothing but its right.
+  pads.SetPadBindings(0, {{PadInput::LeftTrigger, PadInput::South}, {PadInput::South, PadInput::LeftTrigger},
+                       {PadInput::LeftStickLeft, PadInput::Left}, {PadInput::LeftStickRight, PadInput::LeftStickRight}, {PadInput::East, PadInput::East}});
+  pads.OnEvent(Pad(EventType::GamepadButtonDown, GamepadButton::South));
+  CHECK_EQ(state().buttons, 0u);
+  CHECK_EQ(state().left_trigger, 1.0f);
+  pads.OnEvent(Pad(EventType::GamepadButtonUp, GamepadButton::South));
+  axis(GamepadAxis::LeftTrigger, 0.8f);
+  CHECK_EQ(state().buttons, static_cast<u32>(SSX_PAD_SOUTH));
+  CHECK_EQ(state().left_trigger, 0.0f);
+  axis(GamepadAxis::LeftTrigger, 0.0f);
+  axis(GamepadAxis::LeftX, -0.9f);
+  CHECK_EQ(state().buttons, static_cast<u32>(SSX_PAD_LEFT));
+  CHECK_EQ(state().left_x, 0.0f);
+  axis(GamepadAxis::LeftX, 0.3f);  // as far as it is pushed
+  CHECK_EQ(state().left_x, 0.3f);
+  axis(GamepadAxis::LeftX, 0.0f);
+  pads.OnEvent(Pad(EventType::GamepadButtonDown, GamepadButton::North));  // nothing was said of it
+  pads.OnEvent(Pad(EventType::GamepadButtonDown, GamepadButton::East));
+  CHECK_EQ(state().buttons, static_cast<u32>(SSX_PAD_NORTH | SSX_PAD_EAST));
+
+  // What is pressed to choose one, once for each push of a stick.
+  app::InputMapper input;
+  const auto push = [&](float value) {
+    Event e;
+    e.type = EventType::GamepadAxisMotion;
+    e.gamepadId = 3;
+    e.gamepadAxis = GamepadAxis::RightY;
+    e.axisValue = value;
+    input.BeginFrame();
+    input.OnEvent(e);
+    return input.Frame().padPressed;
+  };
+  CHECK(push(0.5f) == PadInput::Unknown);
+  CHECK(push(0.9f) == PadInput::RightStickDown);
+  CHECK(push(1.0f) == PadInput::Unknown);
+  CHECK(push(0.0f) == PadInput::Unknown);
+  CHECK(push(-1.0f) == PadInput::RightStickUp);
+}

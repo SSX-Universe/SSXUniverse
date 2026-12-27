@@ -1,4 +1,4 @@
-// The game's update rate (the launcher's Graphics > Frame rate, port/game/tick.cpp). After SSX 3's (games/ssx3/port).
+// The game's update rate (the launcher's Display > Frame rate, port/game/tick.cpp). After SSX 3's (games/ssx3/port).
 //
 // The PS2 game updates 60 times a second and most of its code has that built in: a 1/60 s step, or an amount per update.
 // The port can update races more often, so the game code spells those with the helpers below; at 60 they give the original
