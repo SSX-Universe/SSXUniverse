@@ -821,7 +821,7 @@ SSX_TEST(GameOptionsCanBeKeys) {
   h.Frame();
 
   // The same with a controller's buttons, any of which can be chosen: Back's own doesn't call it off.
-  const auto pad = [&](const GameOption& o) { return GamePadInput(h.app->GetSettings().gameOptions, "ssx3", o); };
+  const auto pad = [&](const GameOption& o) { return GamePadInput(h.app->GetSettings().gameOptions, {"ssx3", {jump, boost}}, o); };
   const auto press = [&](platform::PadInput input) {
     ui::InputFrame pressed;
     pressed.padPressed = input;
@@ -1226,6 +1226,73 @@ SSX_TEST(UsernameCanBeTypedWithAController) {
   start.startPressed.push_back(7);
   h.Frame(start);
   CHECK(!h.app->OnlineUi().KeyboardOpen() && h.app->GetSettings().online.username == "Z");
+}
+
+// A game's own layouts stay as they are: changing one makes it the player's own, which is kept while another is chosen.
+SSX_TEST(ChangingALayoutMakesItCustom) {
+  AppHarness h;
+  GameOption layout{"controls", "Control layout", false, {{"default", "Original"}, {"pro", "Pro"}}, "default", "Controller", false, true, "", platform::PadInput::Unknown, 1};
+  GameOption second = layout;
+  second.key = "controls_2", second.layoutOf = 2;
+  const GameOption jump{"key_jump", "Jump", false, {}, "Space", "Keyboard", true, true, "", platform::PadInput::South};
+  const GameOption boost{"key_boost", "Boost", false, {}, "E", "Keyboard", true, true, "", platform::PadInput::West};
+  const GameOptionList list{"ssx3", {layout, jump, boost, second}};
+  h.app->SetGameOptions({list});
+  h.app->OpenSettings(SettingsPage::Controls);
+  h.app->SettingsUi().SelectGame("ssx3");
+  GameOptionValues& values = h.app->MutableSettings().gameOptions;
+  h.Frame();
+  h.Frame();
+  h.Press(false, false, false, true, false);  // side bar -> its tab
+  h.Frame();
+  const auto on = [&](std::string_view own, bool custom, int player = 1) {
+    const ControlLayout now = GameLayout(values, list, player);
+    return now.own == own && now.custom == custom;
+  };
+  CHECK(on("default", false));
+  SetGameOptionText(values, "ssx3", "controls", "pro");
+  h.ctx.SetFocus(SettingsScreen::PadWindowId());
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(h.app->SettingsUi().WindowOpen());
+  const auto give = [&](platform::PadInput input) {
+    ui::InputFrame in;
+    in.padPressed = input;
+    h.Frame(in);
+    h.Frame();
+  };
+  h.Press(false, false, false, false, true);
+  ui::InputFrame esc;
+  esc.keyPressed = platform::Key::Escape;
+  h.Frame(esc);
+  CHECK(on("pro", false));  // nothing was changed
+  h.Press(false, false, false, false, true);
+  give(platform::PadInput::West);
+  CHECK(on("pro", true));
+  CHECK(on("default", false, 2));
+  CHECK(GamePadInput(values, list, jump) == platform::PadInput::West);
+  CHECK(GamePadInput(values, list, boost) == platform::PadInput::South);
+  CHECK(GamePadInput(values, list, jump, 2) == platform::PadInput::South);
+
+  SetGameOptionText(values, "ssx3", "controls", "default");
+  h.Frame();
+  CHECK(GamePadInput(values, list, jump) == platform::PadInput::South);
+  h.Press(false, false, false, false, true);  // would end the Custom one, so it is asked first
+  CHECK(!h.app->SettingsUi().CapturingKey());
+  SetGameOptionText(values, "ssx3", "controls", kCustomLayout);
+  CHECK(on("pro", true));
+  CHECK(GamePadInput(values, list, jump) == platform::PadInput::West);
+  SetGameOptionText(values, "ssx3", "controls", "default");
+  h.Press(false, false, false, false, true);
+  CHECK(h.app->SettingsUi().CapturingKey());
+  give(platform::PadInput::North);
+  CHECK(on("default", true));
+  CHECK(GamePadInput(values, list, jump) == platform::PadInput::North);
+  CHECK(GamePadInput(values, list, boost) == platform::PadInput::West);
+  CHECK(ParseSettings(SerializeSettings(h.app->GetSettings())) == h.app->GetSettings());
+  SetGameOptionText(values, "ssx3", "controls", "nonsense");
+  CHECK(on("default", false));
 }
 
 SSX_TEST(MouseButtonsCanBeBoundToAGame) {

@@ -142,7 +142,7 @@ SSX_TEST(AControllersButtonsCanBeMoved) {
     return s;
   };
   // South and the left trigger swapped, and the d-pad's left on the stick's, which is left with nothing but its right.
-  pads.SetPadBindings({{PadInput::LeftTrigger, PadInput::South}, {PadInput::South, PadInput::LeftTrigger},
+  pads.SetPadBindings(0, {{PadInput::LeftTrigger, PadInput::South}, {PadInput::South, PadInput::LeftTrigger},
                        {PadInput::LeftStickLeft, PadInput::Left}, {PadInput::LeftStickRight, PadInput::LeftStickRight}, {PadInput::East, PadInput::East}});
   pads.OnEvent(Pad(EventType::GamepadButtonDown, GamepadButton::South));
   CHECK_EQ(state().buttons, 0u);

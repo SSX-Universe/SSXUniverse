@@ -54,6 +54,30 @@ std::string PercentText(int v) { return std::format("{}%", v); }
 
 const char* OnOff(bool on) { return on ? "On" : "Off"; }
 
+// Where it is kept which of a game's layouts the Custom one is built on.
+std::string LayoutBaseKey(const GameOption& layout) { return layout.key + "_base"; }
+
+// What a control does under one of the game's layouts.
+const std::string& LabelUnder(const GameOption& control, std::string_view layout) {
+  for (const GameOptionChoice& c : control.labels) {
+    if (c.id == layout) return c.label;
+  }
+  return control.label;
+}
+
+// Whether a player has buttons of their own, chosen or not, and the end of them.
+bool HasOwnButtons(const GameOptionValues& values, const GameOptionList& list, int player) {
+  return std::any_of(list.options.begin(), list.options.end(), [&](const GameOption& o) {
+    return o.isKey && values.contains(std::format("{}.{}", list.gameId, PadOptionKey(o, player)));
+  });
+}
+
+void ForgetButtons(GameOptionValues& values, const GameOptionList& list, int player) {
+  for (const GameOption& o : list.options) {
+    if (o.isKey) values.erase(std::format("{}.{}", list.gameId, PadOptionKey(o, player)));
+  }
+}
+
 }  // namespace
 
 struct SettingsScreen::Frame : detail::ScreenFrame {
@@ -464,7 +488,10 @@ void SettingsScreen::DrawControls(Frame& f, Settings& settings) {
       for (const GameOption& o : options ? options->options : std::vector<GameOption>{}) {
         if (!o.controls) continue;
         settings.gameOptions.erase(std::format("{}.{}", id, o.key));
-        if (o.isKey) settings.gameOptions.erase(std::format("{}.{}", id, PadOptionKey(o)));
+        for (const int player : {1, 2}) {
+          if (o.isKey) settings.gameOptions.erase(std::format("{}.{}", id, PadOptionKey(o, player)));
+        }
+        if (o.layoutOf) settings.gameOptions.erase(std::format("{}.{}", id, LayoutBaseKey(o)));
       }
     });
     DrawLines(f, page);
@@ -502,27 +529,44 @@ void SettingsScreen::OpenWindow(ui::Context& ui, Window window, ui::WidgetId fro
 }
 
 void SettingsScreen::BindPad(Frame& f, const Rect& row, GameOptionValues& values, const GameOptionList& list, const GameOption& option) {
-  const ui::WidgetId id = GameOptionId(list.gameId, PadOptionKey(option)), listening = capturing_;
-  const platform::PadInput before = GamePadInput(values, list.gameId, option);
+  const int player = windowPlayer_;
+  const ui::WidgetId id = GameOptionId(list.gameId, PadOptionKey(option, player)), listening = capturing_;
+  const platform::PadInput before = GamePadInput(values, list, option, player);
+  const ControlLayout layout = GameLayout(values, list, player);
   platform::PadInput now = before;
   const render::PromptButton button = render::PromptButtonOf(before);
   const bool wide = button >= render::PromptButton::LeftShoulder && button <= render::PromptButton::RightTrigger;
   const bool none = !padPictures_ || (padSet_ == render::ButtonSet::GameCube && button == render::PromptButton::Back);
-  const bool changed = ui::PadBindRow(f.ui, f.canvas, theme_, id, row, option.label, now, capturing_, render::PadInputName(padSet_, before), wide ? 50.0f : 34.0f,
+  const bool changed = ui::PadBindRow(f.ui, f.canvas, theme_, id, row, LabelUnder(option, layout.own), now, capturing_, render::PadInputName(padSet_, before), wide ? 50.0f : 34.0f,
                                       none ? std::function<void(const Rect&)>() : [&](const Rect& at) { padPictures_->Draw(f.canvas, button, at); });
-  if (capturing_ == id && listening != id) captureStart_ = f.ui.Time();
+  if (capturing_ == id && listening != id) {
+    captureStart_ = f.ui.Time();
+    // Changing one of the game's own layouts makes it the Custom one. If there is one already, that is asked first.
+    if (!layout.custom && HasOwnButtons(values, list, player) && !Sure(f.ui, id, true)) {
+      capturing_ = ui::kNoWidget;
+      f.ui.SetKeyCapture(false);
+    }
+  }
   if (!changed) return;
+  if (!layout.custom) {
+    ForgetButtons(values, list, player);
+    for (const GameOption& o : list.options) {
+      if (o.layoutOf != player) continue;
+      SetGameOptionText(values, list.gameId, o.key, kCustomLayout);
+      SetGameOptionText(values, list.gameId, LayoutBaseKey(o), layout.own);
+    }
+  }
   // A button can only do one thing: what had it gets the old one.
   for (const GameOption& other : list.options) {
-    if (other.isKey && other.key != option.key && GamePadInput(values, list.gameId, other) == now) SetGameOptionText(values, list.gameId, PadOptionKey(other), platform::PadInputId(before));
+    if (other.isKey && other.key != option.key && GamePadInput(values, list, other, player) == now) SetGameOptionText(values, list.gameId, PadOptionKey(other, player), platform::PadInputId(before));
   }
-  SetGameOptionText(values, list.gameId, PadOptionKey(option), platform::PadInputId(now));
+  SetGameOptionText(values, list.gameId, PadOptionKey(option, player), platform::PadInputId(now));
 }
 
 void SettingsScreen::BindKey(Frame& f, const Rect& row, GameOptionValues& values, const GameOptionList& list, const GameOption& option) {
   const platform::Key before = GameOptionKey(values, list.gameId, option);
   platform::Key key = before;
-  if (!ui::KeyBindRow(f.ui, f.canvas, theme_, GameOptionId(list.gameId, option.key), row, option.label, key, capturing_, true)) return;
+  if (!ui::KeyBindRow(f.ui, f.canvas, theme_, GameOptionId(list.gameId, option.key), row, LabelUnder(option, GameLayout(values, list, 1).own), key, capturing_, true)) return;
   // A key can only do one thing: what had it gets the old key.
   for (const GameOption& other : list.options) {
     if (other.isKey && other.key != option.key && GameOptionKey(values, list.gameId, other) == key) SetGameOptionText(values, list.gameId, other.key, platform::KeyId(before));
@@ -567,20 +611,37 @@ void SettingsScreen::DrawWindow(Frame& f, Settings& settings) {
   } else if (const GameOptionList* list = OptionsOf(controlsTab_)) {
     const bool pad = window_ == Window::Pad;
     const auto game = std::find_if(games_.begin(), games_.end(), [&](const GameEntry& g) { return g.id == controlsTab_; });
+    const int player = windowPlayer_;
+    const ControlLayout layout = GameLayout(values, *list, player);
     title = std::format("{}: {}", game == games_.end() ? controlsTab_ : game->name, pad ? "controller buttons" : "keyboard and mouse");
-    about = pad ? "Choose one, then press the button for it, or push a stick or trigger. Every player's controller in this game follows. To keep the one it has, press Esc or wait."
+    about = pad ? "Choose one, then press the button for it, or push a stick or trigger. To keep the one it has, press Esc or wait."
                 : "Choose one, then press the key or mouse button for it, or turn the wheel. Esc keeps the one it has.";
+    const auto choice = std::find_if(list->options.begin(), list->options.end(), [&](const GameOption& o) { return o.layoutOf == player; });
+    if (pad && choice != list->options.end()) {
+      std::string own;
+      for (const GameOptionChoice& c : choice->choices) {
+        if (c.id == layout.own) own = c.label;
+      }
+      title += std::format(", {}{}", layout.custom ? "Custom" : own, player == 2 ? " (player 2)" : "");
+      const bool asking = asked_ != ui::kNoWidget && asked_ == ui.FocusedId() && asked_ != WindowResetId();
+      if (asking) about = std::format("This replaces your Custom layout with one that starts from {}. Press again to go on.", own);
+      else if (layout.custom) about += std::format(" The rest is as in {}.", own);
+      else about = std::format("This is the game's {} layout. Change a button and it becomes your Custom one: choose it, then press the new button. Esc or waiting keeps it.", own);
+    }
     for (const GameOption& o : list->options) {
       if (!o.isKey) continue;
-      const ui::WidgetId id = GameOptionId(list->gameId, pad ? PadOptionKey(o) : o.key);
-      const bool changed = pad ? GamePadInput(values, list->gameId, o) != o.plays : GameOptionKey(values, list->gameId, o) != platform::KeyFromId(o.defaultChoice);
+      const ui::WidgetId id = GameOptionId(list->gameId, pad ? PadOptionKey(o, player) : o.key);
+      const bool changed = pad ? GamePadInput(values, *list, o, player) != o.plays : GameOptionKey(values, list->gameId, o) != platform::KeyFromId(o.defaultChoice);
       items.push_back({id, changed, [this, &f, &values, list, &o, pad](const Rect& row) { pad ? BindPad(f, row, values, *list, o) : BindKey(f, row, values, *list, o); }});
     }
-    reset = [&values, list, pad] {
-      for (const GameOption& o : list->options) {
-        if (o.isKey) values.erase(std::format("{}.{}", list->gameId, pad ? PadOptionKey(o) : o.key));
-      }
-    };
+    if (pad && layout.custom) reset = [&values, list, player] { ForgetButtons(values, *list, player); };
+    if (!pad) {
+      reset = [&values, list] {
+        for (const GameOption& o : list->options) {
+          if (o.isKey) values.erase(std::format("{}.{}", list->gameId, o.key));
+        }
+      };
+    }
   }
 
   // The focus stays in it, whatever was pressed just as it opened.
@@ -623,18 +684,18 @@ void SettingsScreen::DrawWindow(Frame& f, Settings& settings) {
 
   const float by = y + high - 32.0f - buttonH, bw = 340.0f;
   const bool asked = asked_ == WindowResetId();
-  const bool resetPressed = ui::Button(ui, c, theme_, WindowResetId(), f.R(x + pad, by, bw, buttonH), asked ? "Press again to reset" : "Reset", false);
+  const bool resetPressed = reset && ui::Button(ui, c, theme_, WindowResetId(), f.R(x + pad, by, bw, buttonH), asked ? "Press again to reset" : "Reset", false);
   const bool done = ui::Button(ui, c, theme_, WindowDoneId(), f.R(x + wide - pad - bw, by, bw, buttonH), "Done", true);
-  if (Sure(ui, WindowResetId(), resetPressed) && reset) reset();
+  if (Sure(ui, WindowResetId(), resetPressed)) reset();
   if (!items.empty()) {
     // They are too far to the side of the columns' ends to be found by themselves.
     const ui::WidgetId left = items[static_cast<size_t>(half - 1)].id, right = items.back().id;
-    ui.LinkNav(left, ui::NavDirection::Down, WindowResetId());
+    ui.LinkNav(left, ui::NavDirection::Down, reset ? WindowResetId() : WindowDoneId());  // one of the game's own has nothing to reset
     ui.LinkNav(WindowResetId(), ui::NavDirection::Up, left);
     ui.LinkNav(right, ui::NavDirection::Down, WindowDoneId());
     ui.LinkNav(WindowDoneId(), ui::NavDirection::Up, right);
     ui.LinkNav(WindowResetId(), ui::NavDirection::Right, WindowDoneId());
-    ui.LinkNav(WindowDoneId(), ui::NavDirection::Left, WindowResetId());
+    if (reset) ui.LinkNav(WindowDoneId(), ui::NavDirection::Left, WindowResetId());
   }
   if (items.empty() || done || (ui.Input().navCancel && ui.InteractionEnabled())) {
     window_ = Window::None;
@@ -699,13 +760,25 @@ platform::Key GameOptionKey(const GameOptionValues& values, std::string_view gam
   return key != platform::Key::Unknown ? key : platform::KeyFromId(option.defaultChoice);
 }
 
-std::string PadOptionKey(const GameOption& option) {
+std::string PadOptionKey(const GameOption& option, int player) {
   const std::string_view key = option.key;
-  return "pad_" + std::string(key.starts_with("key_") ? key.substr(4) : key);
+  return (player == 2 ? "pad2_" : "pad_") + std::string(key.starts_with("key_") ? key.substr(4) : key);
 }
 
-platform::PadInput GamePadInput(const GameOptionValues& values, std::string_view gameId, const GameOption& option) {
-  const platform::PadInput input = platform::PadInputFromId(GameOptionText(values, gameId, PadOptionKey(option), ""));
+ControlLayout GameLayout(const GameOptionValues& values, const GameOptionList& list, int player) {
+  const auto option = std::find_if(list.options.begin(), list.options.end(), [&](const GameOption& o) { return o.layoutOf == player; });
+  if (option == list.options.end()) return {"", true};  // a game with one layout, which can be changed as it is
+  const auto known = [&](const std::string& id) {
+    return std::any_of(option->choices.begin(), option->choices.end(), [&](const GameOptionChoice& c) { return c.id == id; }) ? id : option->defaultChoice;
+  };
+  const std::string chosen = GameOptionText(values, list.gameId, option->key, option->defaultChoice);
+  if (chosen != kCustomLayout) return {known(chosen), false};
+  return {known(GameOptionText(values, list.gameId, LayoutBaseKey(*option), option->defaultChoice)), true};
+}
+
+platform::PadInput GamePadInput(const GameOptionValues& values, const GameOptionList& list, const GameOption& option, int player) {
+  if (!GameLayout(values, list, player).custom) return option.plays;
+  const platform::PadInput input = platform::PadInputFromId(GameOptionText(values, list.gameId, PadOptionKey(option, player), ""));
   return input != platform::PadInput::Unknown ? input : option.plays;
 }
 
@@ -773,21 +846,54 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
   DrawLines(f, page);
 }
 
+// How the controls are laid out: the game's ways and the player's own, and which of the game's that one starts from.
+void SettingsScreen::AddLayout(PageRows& page, const GameOptionList& list, const GameOption& o, GameOptionValues& values) {
+  const ControlLayout layout = GameLayout(values, list, o.layoutOf);
+  std::vector<std::string> labels;
+  int own = 0, first = 0;
+  for (size_t i = 0; i < o.choices.size(); ++i) {
+    labels.push_back(o.choices[i].label);
+    if (o.choices[i].id == layout.own) own = static_cast<int>(i);
+    if (o.choices[i].id == o.defaultChoice) first = static_cast<int>(i);
+  }
+  std::vector<std::string> all = labels;
+  all.push_back("Custom");
+  page.Choice(GameOptionId(list.gameId, o.key), o.label, std::move(all), layout.custom ? static_cast<int>(labels.size()) : own, first, o.about,
+              [&values, game = list.gameId, key = o.key, choices = o.choices](int i) {
+                SetGameOptionText(values, game, key, static_cast<size_t>(i) < choices.size() ? choices[static_cast<size_t>(i)].id : std::string(kCustomLayout));
+              });
+  if (!layout.custom) return;
+  page.Choice(GameOptionId(list.gameId, LayoutBaseKey(o)), "Custom starts from", std::move(labels), own, first,
+              "The game's layout that your Custom one is built on. It decides what the stick and the d-pad do. Your changed buttons stay.",
+              [&values, game = list.gameId, key = LayoutBaseKey(o), choices = o.choices](int i) { SetGameOptionText(values, game, key, choices[static_cast<size_t>(i)].id); });
+}
+
+// The row that opens the window with a player's buttons.
+void SettingsScreen::AddPadWindow(PageRows& page, const GameEntry& game, const GameOptionList& list, const GameOptionValues& values, int player) {
+  const auto first = std::find_if(list.options.begin(), list.options.end(), [](const GameOption& o) { return o.isKey; });
+  if (first == list.options.end()) return;
+  const bool changed = std::any_of(first, list.options.end(), [&](const GameOption& o) { return o.isKey && GamePadInput(values, list, o, player) != o.plays; });
+  page.Button(PadWindowId(player), "Controller buttons", "Open\xE2\x80\xA6",
+              std::format("What each button, stick and trigger does in {}{}. Changing one makes the layout Custom.", game.name, player == 2 ? " for player 2" : ""),
+              [this, &ui = page.f.ui, player, id = GameOptionId(list.gameId, PadOptionKey(*first, player))] {
+                windowPlayer_ = player;
+                OpenWindow(ui, Window::Pad, PadWindowId(player), id);
+              }, changed);
+}
+
 void SettingsScreen::AddOptions(PageRows& page, const GameEntry& game, GameOptionValues& values, bool controls) {
   const GameOptionList* options = OptionsOf(game.id);
   if (!options) return;
   Frame& f = page.f;
   const auto& all = options->options;
-  const auto firstKey = std::find_if(all.begin(), all.end(), [](const GameOption& o) { return o.isKey; });
   std::string_view category;
   bool keys = false;
-  if (controls && firstKey != all.end()) {
-    // The buttons are the launcher's doing, so a game doesn't list them: they come first, above what it has for them.
+  // The buttons are the launcher's doing, so a game doesn't list them: they come after its choice of layout, or first.
+  if (controls && std::none_of(all.begin(), all.end(), [](const GameOption& o) { return o.layoutOf == 1; }) &&
+      std::any_of(all.begin(), all.end(), [](const GameOption& o) { return o.isKey; })) {
     category = "Controller";
     page.Heading(category);
-    const bool changed = std::any_of(all.begin(), all.end(), [&](const GameOption& o) { return o.isKey && GamePadInput(values, game.id, o) != o.plays; });
-    page.Button(PadWindowId(), "Controller buttons", "Open\xE2\x80\xA6", std::format("What each button, stick and trigger does in {}.", game.name),
-                [this, &f, id = GameOptionId(game.id, PadOptionKey(*firstKey))] { OpenWindow(f.ui, Window::Pad, PadWindowId(), id); }, changed);
+    AddPadWindow(page, game, *options, values, 1);
   }
   for (const GameOption& o : all) {
     if (o.controls != controls || (o.isKey && keys)) continue;
@@ -796,11 +902,16 @@ void SettingsScreen::AddOptions(PageRows& page, const GameEntry& game, GameOptio
     if (o.isKey) {  // all of them in a window
       keys = true;
       const bool changed = std::any_of(all.begin(), all.end(), [&](const GameOption& k) { return k.isKey && GameOptionKey(values, game.id, k) != platform::KeyFromId(k.defaultChoice); });
-      page.Button(KeyWindowId(), "Keys and mouse buttons", "Open\xE2\x80\xA6", std::format("What each key and mouse button does in {}, for player 1.", game.name),
+      page.Button(KeyWindowId(), "Keys and mouse buttons", "Open\xE2\x80\xA6", std::format("What each key and mouse button does in {}, for player 1. They follow player 1's layout.", game.name),
                   [this, &f, id = GameOptionId(game.id, o.key)] { OpenWindow(f.ui, Window::Keys, KeyWindowId(), id); }, changed);
       continue;
     }
     const ui::WidgetId id = GameOptionId(game.id, o.key);
+    if (o.layoutOf) {
+      AddLayout(page, *options, o, values);
+      AddPadWindow(page, game, *options, values, o.layoutOf);
+      continue;
+    }
     // Saved now, installed or not, and read by the game when it runs.
     if (o.choices.empty()) {
       page.Toggle(id, o.label, GameOptionValue(values, game.id, o.key, o.defaultValue), o.defaultValue, o.about,

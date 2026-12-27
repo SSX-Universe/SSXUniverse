@@ -834,7 +834,8 @@ int Run(Options opt) {
     const auto addGameOptions = [&](const char* gameId, const auto& options) {
       launcher::GameOptionList list{gameId, {}};
       for (const auto& o : options) {
-        launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0', o.about, platform::PadInputFromId(o.input)};
+        launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0', o.about, platform::PadInputFromId(o.input), o.layoutOf};
+        for (const auto& label : o.labels) option.labels.push_back({label.id, label.label});
         if (option.isKey) keyInputs[gameId].emplace_back(o.key, o.input);
         for (const auto& choice : o.choices) option.choices.push_back({choice.id, choice.label});
         list.options.push_back(std::move(option));
@@ -910,7 +911,8 @@ int Run(Options opt) {
       if (list.gameId != gameId) continue;
       for (const launcher::GameOption& o : list.options) {
         const std::string fallback = o.choices.empty() && !o.isKey ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
-        options.emplace_back(o.key, launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
+        options.emplace_back(o.key, o.layoutOf ? launcher::GameLayout(app.GetSettings().gameOptions, list, o.layoutOf).own
+                                               : launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
       }
     }
     for (const auto& [key, value] : opt.gameOptions) {
@@ -940,15 +942,17 @@ int Run(Options opt) {
     }
     keyLabels = app::LabelKeys(keys);
     pads.SetKeys(std::move(keys));
-    std::vector<std::pair<platform::PadInput, platform::PadInput>> played;
-    for (const launcher::GameOptionList& list : gameOptionLists) {
-      if (list.gameId != gameId) continue;
-      for (const launcher::GameOption& o : list.options) {
-        if (o.isKey) played.emplace_back(launcher::GamePadInput(app.GetSettings().gameOptions, gameId, o), o.plays);
+    for (const int player : {1, 2}) {
+      std::vector<std::pair<platform::PadInput, platform::PadInput>> played;
+      for (const launcher::GameOptionList& list : gameOptionLists) {
+        if (list.gameId != gameId) continue;
+        for (const launcher::GameOption& o : list.options) {
+          if (o.isKey) played.emplace_back(launcher::GamePadInput(app.GetSettings().gameOptions, list, o, player), o.plays);
+        }
       }
+      if (player == 1) padPictures = app::PicturesOf(played);  // the games show one set of buttons for everybody
+      pads.SetPadBindings(player - 1, std::move(played));
     }
-    padPictures = app::PicturesOf(played);
-    pads.SetPadBindings(std::move(played));
   };
   // Settings > Controls > Button prompts, for the game in `game`: told only when something about them changed.
   const auto setGameButtons = [&](bool started) {

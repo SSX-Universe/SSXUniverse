@@ -47,13 +47,26 @@ struct GameOption {
   bool controls = false;                  // listed on the Controls page, on the game's tab there, instead of the Games page
   std::string about;                      // what it does, shown while it has the focus
   platform::PadInput plays = platform::PadInput::Unknown;  // isKey: what of a controller the key stands for
+  int layoutOf = 0;                       // the choice of how the controls of player 1 or 2 are laid out
+  std::vector<GameOptionChoice> labels;   // isKey: what it does under another layout, by the layout's id
 };
 // The key chosen for an option that is one; a stored one that isn't a key any more counts as the default.
 platform::Key GameOptionKey(const GameOptionValues& values, std::string_view gameId, const GameOption& option);
 // Every control with a key can be moved to something else on a controller as well, stored as an option of its own beside
-// the key's: "pad_jump" for "key_jump". Unless the player changed it, that is what the key stands for.
-std::string PadOptionKey(const GameOption& option);
-platform::PadInput GamePadInput(const GameOptionValues& values, std::string_view gameId, const GameOption& option);
+// the key's: "pad_jump" for "key_jump", or "pad2_jump" for player 2. That is the Custom layout, one for each player, which
+// is kept while another is chosen.
+std::string PadOptionKey(const GameOption& option, int player = 1);
+struct GameOptionList;
+// How a game's controls are laid out for player 1 or 2: one of the game's own ways, and whether the player's own buttons
+// go on top of it. The game itself only ever hears of its own.
+struct ControlLayout {
+  std::string own;
+  bool custom = false;
+};
+inline constexpr const char* kCustomLayout = "custom";
+ControlLayout GameLayout(const GameOptionValues& values, const GameOptionList& list, int player);
+// What on a controller plays a control: what the player gave it, if their layout is Custom.
+platform::PadInput GamePadInput(const GameOptionValues& values, const GameOptionList& list, const GameOption& option, int player = 1);
 struct GameOptionList {
   std::string gameId;
   std::vector<GameOption> options;
@@ -121,7 +134,7 @@ public:
   static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
   static ui::WidgetId UninstallId() { return ui::HashId("game_uninstall"); }
   // The rows of a game's tab on Controls that open a window, and the buttons in one. What resets asks to be pressed twice.
-  static ui::WidgetId PadWindowId() { return ui::HashId("controls_pad"); }
+  static ui::WidgetId PadWindowId(int player = 1) { return ui::HashId("controls_pad", player); }
   static ui::WidgetId KeyWindowId() { return ui::HashId("controls_keys"); }
   static ui::WidgetId WindowResetId() { return ui::HashId("window_reset"); }
   static ui::WidgetId WindowDoneId() { return ui::HashId("window_done"); }
@@ -149,10 +162,12 @@ private:
   void DrawLines(Frame& f, const PageRows& page);
   void DrawAbout(Frame& f, std::string_view text);
   // A game's options, under the headings it gives: those for its controls, or all the others.
+  void AddLayout(PageRows& page, const GameOptionList& list, const GameOption& option, GameOptionValues& values);
+  void AddPadWindow(PageRows& page, const GameEntry& game, const GameOptionList& list, const GameOptionValues& values, int player);
   void AddOptions(PageRows& page, const GameEntry& game, GameOptionValues& values, bool controls);
 
   // The windows of the Controls page. Every control is there at once, in two columns.
-  enum class Window { None, Pad, Keys, MenuKeys };
+  enum class Window { None, Pad, Keys, MenuKeys };  // Pad: of player windowPlayer_
   void OpenWindow(ui::Context& ui, Window window, ui::WidgetId from, ui::WidgetId first);
   void DrawWindow(Frame& f, Settings& settings);
   void BindPad(Frame& f, const Rect& row, GameOptionValues& values, const GameOptionList& list, const GameOption& option);
@@ -180,6 +195,7 @@ private:
   double captureStart_ = 0.0;             // when it began to listen for a controller's button
   ui::WidgetId asked_ = ui::kNoWidget;    // what is reset if it is pressed once more
   Window window_ = Window::None;
+  int windowPlayer_ = 1;
   ui::WidgetId windowFrom_ = ui::kNoWidget;  // the row that opened it
   Vec2 windowHints_;
   render::ButtonImages* padPictures_ = nullptr;

@@ -54,13 +54,14 @@ u32 ButtonBit(platform::GamepadButton button) {
 
 }  // namespace
 
-void PadTracker::SetPadBindings(std::vector<std::pair<PadInput, PadInput>> played) {
+void PadTracker::SetPadBindings(int player, std::vector<std::pair<PadInput, PadInput>> played) {
+  if (player < 0 || static_cast<size_t>(player) >= played_.size()) return;
   const bool changed = std::any_of(played.begin(), played.end(), [](const auto& p) { return p.first != p.second; });
-  played_ = changed ? std::move(played) : std::vector<std::pair<PadInput, PadInput>>{};
+  played_[static_cast<size_t>(player)] = changed ? std::move(played) : std::vector<std::pair<PadInput, PadInput>>{};
 }
 
-SsxPadState PadTracker::Bound(const SsxPadState& pad) const {
-  if (played_.empty()) return pad;
+SsxPadState PadTracker::Bound(const SsxPadState& pad, const std::vector<std::pair<PadInput, PadInput>>& played) {
+  if (played.empty()) return pad;
   SsxPadState out = pad;
   // What is bound no longer does what it did, and what is played by something else waits for that.
   const auto clear = [&](PadInput input) {
@@ -71,9 +72,9 @@ SsxPadState PadTracker::Bound(const SsxPadState& pad) const {
       if (a.input == input && out.*a.axis * a.value > 0.0f) out.*a.axis = 0.0f;
     }
   };
-  for (const auto& [by, input] : played_) clear(by), clear(input);
+  for (const auto& [by, input] : played) clear(by), clear(input);
   constexpr float kDown = 0.5f;  // a stick or trigger playing a button
-  for (const auto& [by, input] : played_) {
+  for (const auto& [by, input] : played) {
     const float pressed = Pressed(pad, by);
     for (const Button& b : kButtons) {
       if (b.input == input && pressed > kDown) out.buttons |= b.bit;
@@ -185,7 +186,7 @@ bool PadTracker::State(int player, SsxPadState& out) const {
   const bool pad = static_cast<size_t>(player) < pads_.size();
   if (pad) {
     const Pad& p = pads_[static_cast<size_t>(player)];
-    out = p.id == TouchControls::kGamepadId ? p.state : Bound(p.state);
+    out = p.id == TouchControls::kGamepadId || static_cast<size_t>(player) >= played_.size() ? p.state : Bound(p.state, played_[static_cast<size_t>(player)]);
   }
   if (player == 0) AddKeyboard(out);
   return pad || player == 0;

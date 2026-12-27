@@ -25,6 +25,10 @@ struct Option {
   // controller, one of the names of app::PadTracker::SetKeys.
   const char* input = "";
   bool controls = false;  // listed on Settings > Controls instead, as every key is
+  // The choice of how the controls are laid out for player 1 or 2. The launcher adds Custom to it, the player's own buttons,
+  // and gives the game the layout those are built on.
+  int layoutOf = 0;
+  std::vector<OptionChoice> labels = {};  // of an input: what it does under another layout, by the layout's id
 };
 const std::vector<Option>& Options();
 

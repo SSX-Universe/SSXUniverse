@@ -18,7 +18,9 @@ The buttons that do something are shown at the bottom of each screen, for the co
 
 ## Changing a game's buttons
 
-**Settings > Controls**, on the game's tab, then **Controller buttons** opens a window with everything a game listens to, also while it runs. Choose one, then press the button for it, or push a stick or trigger. If something else had that button, the two swap. Esc keeps the one it has, and so does waiting six seconds. **Reset** (pressed twice) puts all of them back. It holds for every player's controller in that game. The game's own Control layout goes on top of it. The launcher's menus, the touch screen's controller and SSX Online keep their own buttons.
+**Settings > Controls**, on the game's tab, has a **Control layout** for each of the two players: Original and Pro are the game's own, and Custom is yours. In SSX 3 and SSX Tricky, Original steers with the stick and spins with the d-pad, and Pro does both with either; in SSX (2000) it is the other way round. **Controller buttons** opens a window that shows what the chosen layout does, also while the game runs. Change a button of Original or Pro and it becomes Custom, starting from that one (if you had a Custom layout already, it asks first). Custom is kept while you play with another, and **Custom starts from** picks the layout under it.
+
+To change a button, choose it, then press the button for it, or push a stick or trigger. If something else had that button, the two swap. Esc keeps the one it has, and so does waiting six seconds. **Reset** (pressed twice) puts all of Custom's back. The layout holds for the keyboard as well, which keeps keys of its own. The launcher's menus, the touch screen's controller and SSX Online keep their own buttons.
 
 ## Touch screen
 
