@@ -11,6 +11,8 @@
 
 #include <string.h>
 
+#include <new>
+
 #include "../core/arena.h"
 #include "../core/log.h"
 
@@ -72,6 +74,14 @@ void operator delete(void* block) noexcept { release(block); }
 void operator delete[](void* block) noexcept { release(block); }
 void operator delete(void* block, size_t) noexcept { release(block); }
 void operator delete[](void* block, size_t) noexcept { release(block); }
+// Classes with a larger alignment are deleted through these, also when they came from the game's named operator new. Without
+// them the C library would free a block that isn't its own.
+void* operator new(size_t size, std::align_val_t) { return allocate(size, nullptr, kAlignFlag); }
+void* operator new[](size_t size, std::align_val_t) { return allocate(size, nullptr, kAlignFlag); }
+void operator delete(void* block, std::align_val_t) noexcept { release(block); }
+void operator delete[](void* block, std::align_val_t) noexcept { release(block); }
+void operator delete(void* block, size_t, std::align_val_t) noexcept { release(block); }
+void operator delete[](void* block, size_t, std::align_val_t) noexcept { release(block); }
 
 // The block pools have no memory of their own any more.
 extern "C" {
