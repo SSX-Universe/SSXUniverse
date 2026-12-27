@@ -23,11 +23,13 @@ enum : u32 { kFinished = 1, kWaits = 2, kPunches = 4, kMotionAt = 4, kTrickBoost
 bool ForOthers(int what) {
   switch (static_cast<ride::eHeard>(what)) {
     case ride::kHeard_Fade:
+    case ride::kHeard_Patch:  // the board and body, as they are posed
     case ride::kHeard_Wall:
     case ride::kHeard_BoostOn:
     case ride::kHeard_BoostOff:
     case ride::kHeard_SayPunch:
     case ride::kHeard_SayBumped:
+    case ride::kHeard_SaySuccess:
     case ride::kHeard_SayWipeout:
     case ride::kHeard_SayPostWipeout: return true;
     default: return false;
