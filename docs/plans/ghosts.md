@@ -40,10 +40,12 @@ frame, and logs whether it was the same run.
 3. Keep the best run of each course, event and game by itself; a setting (off, my best, one that is picked) and the gap in time
    on the race display.
 4. Ghosts on the leaderboard, and files to hand to others.
-5. Later: ghosts of runs in parties, and online leaderboards that check a run by riding it again.
+5. Later: online leaderboards that check a run by riding it again.
 
 ## Limits so far
 
+- Ghosts are for Single Event only (the owner's decision, 27 December): parties neither record nor show them, as every other
+  player's input would have to be kept too.
 - Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
 - The seed is always 1. It is kept, so it could differ from race to race.
 - A phone may work out the riding slightly differently from a PC. Not tried; the check would show it.
