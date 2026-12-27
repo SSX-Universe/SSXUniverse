@@ -99,6 +99,12 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
     if (ok_) {
       hud_ = style_ ? style_->LoadHud(&why) : nullptr;
       if (!hud_) log::Warn("SSX Online: a plain race display, as the game's own can't be read: {}", why);
+      if (style_ && Freeride() && course_.details) {
+        why.clear();
+        mapOf_ = course_.details;
+        map_ = mapOf_->LoadMap(&why);
+        if (!map_ && !why.empty()) log::Warn("SSX Online: the course's map can't be read: {}", why);
+      }
       const double soundStart = platform::NowSeconds();
       if (style_) pictures_ = style_->LoadPictures();
       sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, course_.details.get(), &why) : nullptr;
@@ -148,7 +154,9 @@ OnlineView::~OnlineView() {
     const std::vector<u8> wav = EncodeWav({kSoundRate, 2, std::move(recorded_)});
     if (!platform::WriteFile(recordTo_, {reinterpret_cast<const char*>(wav.data()), wav.size()})) log::Error("{} can't be written", recordTo_);
   }
-  for (render::CanvasImage& image : hudImages_) render::DestroyCanvasImage(device_, image);
+  for (auto* images : {&hudImages_, &mapImages_}) {
+    for (render::CanvasImage& image : *images) render::DestroyCanvasImage(device_, image);
+  }
 }
 
 OnlineView::Pad& OnlineView::FindPad(u32 id) {
@@ -167,7 +175,8 @@ void OnlineView::OnEvent(const platform::Event& e) {
   if (paused_ && (e.type == EventType::KeyDown || e.type == EventType::GamepadButtonDown || e.type == EventType::MouseButtonDown || e.type == EventType::MouseWheel)) return;  // the menu's
   controls_.OnEvent(e);
   // At the finish: the buttons that jump, and that are where Back is in the games, or whatever the player has there. The arrows,
-  // the d-pad and the usual ones choose there too, whatever they do in a race, so that nobody gets stuck.
+  // the d-pad and the usual ones choose there too, whatever they do in a race, so that nobody gets stuck. On a course's map the
+  // upper button goes back as well, as it does in the games.
   using platform::PadInput;
   const bool accepts = controls_.Plays(e, PadInput::South), goesBack = controls_.Plays(e, PadInput::East), looksOn = controls_.Plays(e, PadInput::North);
   const auto menu = [&] { (state_ == State::Showing && !waiting_ ? menu_ : leave_) = true; };
@@ -183,7 +192,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
         else if (e.key == Key::Left) Press(online::HudKey::Left);
         else if (e.key == Key::Right) Press(online::HudKey::Right);
         else if (e.key == Key::Enter || accepts || (e.key == Key::Space && !goesBack)) Press(online::HudKey::Accept);
-        else if (e.key == Key::Backspace || goesBack) Press(online::HudKey::Back);
+        else if (e.key == Key::Backspace || goesBack || (looksOn && MapUp())) Press(online::HudKey::Back);
         else if ((e.key == Key::C || looksOn) && watched_) riders_->NextCamera();
       }
       break;
@@ -225,7 +234,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
           case GamepadButton::DPadRight: Press(online::HudKey::Right); break;
           default:
             if (accepts || (e.gamepadButton == GamepadButton::South && !goesBack)) Press(online::HudKey::Accept);
-            else if (goesBack || e.gamepadButton == GamepadButton::East) Press(online::HudKey::Back);
+            else if (goesBack || e.gamepadButton == GamepadButton::East || (looksOn && MapUp())) Press(online::HudKey::Back);
             else if (looksOn && watched_) riders_->NextCamera();
             break;
         }
@@ -248,21 +257,63 @@ void OnlineView::OnEvent(const platform::Event& e) {
 }
 
 online::Riders::Motors OnlineView::Rumble() const {
-  const bool rides = state_ == State::Showing && !paused_ && !watched_ && riders_ && !(race_ && Phase() == online::RidePhase::Finished);
+  const bool rides = state_ == State::Showing && !paused_ && !Halted() && !watched_ && riders_ && !(race_ && Phase() == online::RidePhase::Finished);
   return rides ? riders_->Rumble() : online::Riders::Motors{};
 }
 
 void OnlineView::SetPaused(bool paused) {
   if (paused == paused_) return;
   paused_ = paused;
-  if (state_ != State::Showing || party_) return;
-  if (sounds_) sounds_->Pause(paused, stage_);
-  if (courseSounds_) courseSounds_->Pause(paused, stage_);
-  for (const auto& voices : voices_) voices->Pause(paused, stage_);
+  Quieten();
+}
+
+void OnlineView::Quieten() {
+  if (state_ != State::Showing || quiet_ == Halted()) return;
+  quiet_ = Halted();
+  if (sounds_) sounds_->Pause(quiet_, stage_);
+  if (courseSounds_) courseSounds_->Pause(quiet_, stage_);
+  for (const auto& voices : voices_) voices->Pause(quiet_, stage_);
+}
+
+std::vector<online::CourseMap::Page> OnlineView::MapPages() const {
+  return map_ && state_ == State::Showing && !readying_ && !waiting_ && race_ && !MapUp() ? map_->Pages() : std::vector<online::CourseMap::Page>{};
+}
+
+void OnlineView::OpenMap(const std::string& page) {
+  if (MapPages().empty() || !map_->Open(page, Me().board.offset)) return;
+  mapDue_ = 0.0, mapSteps_ = 0;
+  Quieten();
+}
+
+// The course's map, for as long as it is up.
+void OnlineView::StepMap(float dt) {
+  if (!MapUp()) return;
+  constexpr double kMostAtOnce = 6.0;  // a hitch doesn't make it jump
+  mapDue_ = StepByStep() ? 1.0 : std::min(mapDue_ + dt * 60.0, kMostAtOnce);
+  for (; mapDue_ >= 1.0 && map_->Up(); mapDue_ -= 1.0, ++mapSteps_) {
+    for (const Held& h : script_) {
+      if (mapSteps_ < h.from || mapSteps_ >= h.to) continue;
+      for (const auto& [word, key] : {std::pair{"pick-up", online::HudKey::Up}, {"pick-down", online::HudKey::Down}, {"pick-accept", online::HudKey::Accept}, {"pick-back", online::HudKey::Back}}) {
+        if (h.what == word) map_->Press(key);
+      }
+    }
+    map_->Step();
+    std::vector<i32> sounds;
+    map_->TakeSounds(sounds);
+    const bool ofStyle = std::string_view(map_->GameId()) == style_->GameId();
+    for (const i32 sound : sounds) {
+      if (ofStyle && sounds_) sounds_->Play(sound, stage_);
+      else if (!ofStyle && courseSounds_) courseSounds_->Play(sound, stage_);
+    }
+    if (Halted()) RecordSound(1.0 / 60.0);  // no step of the ride does it
+  }
+  if (const std::optional<online::CourseMap::Place> place = map_->TakePlace()) SetOffTo(place->at, place->direction);
+  Quieten();
 }
 
 void OnlineView::Restart() {
-  paused_ = flying_ = false;
+  SetPaused(false);
+  flying_ = false;
   if (riders_) ReadyRace();
 }
 
@@ -289,7 +340,7 @@ online::FreeCameraInput OnlineView::ReadInput() const {
 // What is held, on all controllers together and the keyboard, which stands in for one. The style knows what it means.
 online::RideInput OnlineView::ReadRiding() const {
   online::RideInput in;
-  if (paused_) return in;
+  if (paused_ || MapUp()) return in;
   if (!script_.empty()) {
     for (const Held& h : script_) {
       if (steps_ < h.from || steps_ >= h.to) continue;
@@ -297,7 +348,7 @@ online::RideInput OnlineView::ReadRiding() const {
       else if (h.what == "right") in.left.x += 1.0f;
       else if (h.what == "up") in.left.y += 1.0f;
       else if (h.what == "down") in.left.y -= 1.0f;
-      else if (h.what != "follow" && h.what != "race" && h.what != "fast" && h.what != "clock" && h.what != "again" && !h.what.starts_with("menu-") && !style_->Do(h.what, in) && steps_ == h.from) log::Warn("SSX Online: nothing in this game is called {}", h.what);
+      else if (h.what != "follow" && h.what != "race" && h.what != "fast" && h.what != "clock" && h.what != "again" && !h.what.starts_with("menu-") && !h.what.starts_with("map-") && !h.what.starts_with("pick-") && !style_->Do(h.what, in) && steps_ == h.from) log::Warn("SSX Online: nothing in this game is called {}", h.what);
     }
     if (Scripted("follow") && line_) {
       const online::RiderState& me = Me();
@@ -341,6 +392,7 @@ void OnlineView::SetLook(const Look& look) {
   look_ = look;
   renderer_.SetRenderDistance(look.renderDistance);
   if (hud_) hud_->SetLook(look.hud);
+  if (map_) map_->SetLook(look.hud);
   if (riders_) riders_->SetRenderDistance(look.renderDistance);
 }
 
@@ -382,8 +434,12 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
     for (const auto& voices : voices_) voices->Step(remarks, moment, stage_);
   }
   if (courseSounds_) courseSounds_->Step(life_ ? life_->TakeNoises() : std::vector<online::LifeNoise>{}, ear, stage_);
+  RecordSound(step);
+}
+
+void OnlineView::RecordSound(double seconds) {
   if (recordTo_.empty()) return;
-  recordDue_ += step * kSoundRate;
+  recordDue_ += seconds * kSoundRate;
   const int frames = static_cast<int>(recordDue_);
   recordDue_ -= frames;
   recorded_.resize(recorded_.size() + static_cast<size_t>(frames) * 2);
@@ -392,6 +448,7 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
 
 // Puts the riders at the start.
 void OnlineView::ReadyRace() {
+  if (map_) map_->Close();
   // In an order that is the same for all in a party; computer riders come after the player.
   const auto place = [&](net::PlayerId id) {
     return static_cast<size_t>(std::count_if(others_.begin(), others_.end(), [&](const Other& o) { return o.id < id; })) + (party_->Me() < id ? 1 : 0);
@@ -442,6 +499,7 @@ void OnlineView::StartRace() {
   steps_ = 0;
   bestNow_ = again_ = false;
   backSince_ = -1.0;
+  offTo_ = {setups_[0].start, setups_[0].direction};
   counted_ = script_.empty() || party_ || Scripted("race");
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(setups_[0].start, setups_[0].direction);
@@ -786,7 +844,8 @@ OnlineView::State OnlineView::Update(float dt) {
       }
     }
     if (readying_) return State::Loading;  // again
-    if (riders_) Ride(dt_);
+    StepMap(dt);
+    if (riders_ && !Halted()) Ride(dt_);
     if (flying_) {
       camera_.Update(ReadInput(), dt);
       camera_.Turn(mouseMoved_.x * kLookPerPixel, -mouseMoved_.y * kLookPerPixel);
@@ -804,6 +863,17 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   };
   fades(false);
   const bool racing = !flying_ && !fixedView_ && race_;
+  if (MapUp()) {
+    if (mapImages_.empty()) {
+      for (const Image& picture : map_->Pictures()) mapImages_.push_back(render::MakeCanvasImage(device_, picture));
+    }
+    const HudFit fit(size);
+    hudQuads_.clear();
+    map_->Draw(fit.width, hudQuads_);
+    DrawHudQuads(canvas, fit, hudQuads_, mapImages_, buttons_);
+    fades(true);
+    return;
+  }
   DrawNames(canvas, theme, size);
   if (racing && hud_) {
     std::vector<std::string> lines;
@@ -908,7 +978,8 @@ bool OnlineView::Hidden(online::Vec3 eye, online::Vec3 place) {
 }
 
 void OnlineView::Press(online::HudKey key) {
-  if (AtResults()) hud_->Press(key);
+  if (MapUp()) map_->Press(key);
+  else if (AtResults()) hud_->Press(key);
   else if (watched_ && (key == online::HudKey::Left || key == online::HudKey::Right)) WatchNext(key == online::HudKey::Left ? -1 : 1);
 }
 
@@ -920,7 +991,7 @@ bool OnlineView::StillRiding(size_t rider) const {
   return m && m->races && m->here && !m->time && !party_->Out(*m);
 }
 
-// There is no finish in a freeride: whoever gets to the end is back at the start a moment later.
+// There is no finish in a freeride: whoever gets to the end is back at the start a moment later, or picks a place on the map.
 online::RidePhase OnlineView::Phase() const {
   if (!race_) return online::RidePhase::Riding;
   return Freeride() && race_->Phase() == online::RidePhase::Finished ? online::RidePhase::Riding : race_->Phase();
@@ -928,24 +999,37 @@ online::RidePhase OnlineView::Phase() const {
 
 void OnlineView::RideOn(const online::RiderState& now) {
   constexpr double kRollsOut = 1.0, kLongest = 5.0;  // seconds: past the end before they are put back, and until it is asked for again
-  constexpr float kBack = 100.0f;                    // m from where they set off
-  if (race_->Phase() != online::RidePhase::Finished) return;
-  const double clock = race_->Clock();
-  if (backSince_ < 0.0) {
-    if (clock - race_->Time() < kRollsOut) return;
-  } else if (online::Length(now.board.offset - setups_[0].start) < kBack) {
-    log::Info("SSX Online: back at the start");
-    backSince_ = -1.0;
-    race_->Start(setups_[0].start, setups_[0].direction, 0.0);
-    left_.Start(race_->Left());
-    if (!script_.empty()) line_->Start(setups_[0].start, setups_[0].direction);
-    return;
-  } else if (clock - backSince_ < kLongest) {
+  constexpr float kThere = 10.0f;                    // m from where they are to set off
+  for (const online::CourseMap::Page& page : MapPages()) {
+    if (Scripted(page.key)) return OpenMap(page.key);
+  }
+  if (backSince_ >= 0.0) {
+    if (online::Length(now.board.offset - offTo_.first) < kThere) {
+      log::Info("SSX Online: off again, at {:.0f} {:.0f} {:.0f}", offTo_.first.x, offTo_.first.y, offTo_.first.z);
+      backSince_ = -1.0;
+      race_->Start(offTo_.first, offTo_.second, 0.0);
+      left_.Start(race_->Left());
+      if (!script_.empty()) line_->Start(offTo_.first, offTo_.second);
+    } else if (race_->Clock() - backSince_ >= kLongest) {
+      SetOffTo(offTo_.first, offTo_.second);
+    }
     return;
   }
-  log::Info("SSX Online: at the end after {}; back to the start", TimeText(race_->Time()));
-  backSince_ = clock;
-  riders_->SetOff(0);
+  if (race_->Phase() != online::RidePhase::Finished || race_->Clock() - race_->Time() < kRollsOut) return;
+  if (map_ && !MapUp() && map_->OpenAtTheEnd(now.board.offset)) {
+    log::Info("SSX Online: at the end after {}; where to next?", TimeText(race_->Time()));
+    mapDue_ = 0.0, mapSteps_ = 0;
+    Quieten();
+  } else if (!map_) {
+    log::Info("SSX Online: at the end after {}; back to the start", TimeText(race_->Time()));
+    SetOffTo(setups_[0].start, setups_[0].direction);
+  }
+}
+
+void OnlineView::SetOffTo(online::Vec3 place, online::Vec3 direction) {
+  offTo_ = {place, direction};
+  backSince_ = race_ ? race_->Clock() : 0.0;
+  riders_->SetOff(0, place, direction);
 }
 
 // Once this player is through in a party, the camera goes on to who is still riding, until nobody is. Against computer
@@ -1171,7 +1255,7 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
 
 void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
   if (Readying()) ++drawn_;
-  dt = readying_ || (paused_ && !party_) ? 0.0f : dt_;
+  dt = readying_ || Halted() ? 0.0f : dt_;
   time_ += dt;
   // Where the riders' game draws the course itself, that is what is seen of it.
   online::CoursePicture* picture = riders_ ? riders_->Picture(device_) : nullptr;

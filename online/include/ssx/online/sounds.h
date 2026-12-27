@@ -87,6 +87,8 @@ public:
   // After every step, a sixtieth of a second.
   virtual void Step(std::span<const LifeNoise> noises, const CameraView& ear, audio::Stage& stage) = 0;
   virtual void Pause(bool paused, audio::Stage& stage) = 0;
+  // A sound that the course's own map asks for (CourseMap::TakeSounds), also while paused.
+  virtual void Play(i32, audio::Stage&) {}
 };
 
 // Which way a place is from a camera, from straight ahead to the right, in radians, for audio::Stage.

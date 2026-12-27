@@ -923,13 +923,16 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
                                                 {.name = "Peak Race", .contentId = "p", .event = EventType::Race},
                                                 {.name = "Peak Jam", .contentId = "p", .event = EventType::Slopestyle},
                                                 {.name = "Bare", .event = EventType::Race},
-                                                {.name = "Bare Too", .event = EventType::Slopestyle}};
+                                                {.name = "Bare Too", .event = EventType::Slopestyle},
+                                                {.name = "Mountain", .contentId = "m", .onlyFreeride = true}};
   CHECK_EQ(launcher::MapFor(maps, 1, EventType::Slopestyle), 2);
   CHECK_EQ(launcher::MapFor(maps, 2, EventType::Race), 1);
   CHECK_EQ(launcher::MapFor(maps, 2, EventType::Slopestyle), 2);
   CHECK_EQ(launcher::MapFor(maps, 0, EventType::Slopestyle), 0);  // any kind can be held on it
   CHECK_EQ(launcher::MapFor(maps, 3, EventType::Slopestyle), 3);  // no content: nothing to do with each other
   CHECK_EQ(launcher::MapFor(maps, 9, EventType::Race), 9);
+  CHECK_EQ(launcher::MapFor(maps, 5, EventType::Freeride), 5);
+  CHECK_EQ(launcher::MapFor(maps, 5, EventType::Race), 0);  // nothing else can be held on it
   CHECK(launcher::HasMapForEach(maps, 1) && launcher::HasMapForEach(maps, 2));
   CHECK(!launcher::HasMapForEach(maps, 0) && !launcher::HasMapForEach(maps, 3) && !launcher::HasMapForEach(maps, -1));
 

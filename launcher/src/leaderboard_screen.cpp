@@ -116,7 +116,7 @@ std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& co
 
 void LeaderboardScreen::SetContent(LobbyContent content) {
   // A map that can't be played has no runs, and never will.
-  for (LobbyGame& g : content.games) std::erase_if(g.maps, [](const LobbyMap& m) { return m.contentId.empty(); });
+  for (LobbyGame& g : content.games) std::erase_if(g.maps, [](const LobbyMap& m) { return m.contentId.empty() || m.onlyFreeride; });
   const std::string course = CourseId(), played = PlayedAs();
   content_ = std::move(content);
   tab_ = map_ = scroll_ = 0;

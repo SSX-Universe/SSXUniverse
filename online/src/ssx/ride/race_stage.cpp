@@ -426,7 +426,8 @@ struct RaceStage::Set {
     float putBackLeft = 0.0f;  // cm to the finish
     ride::cAIPath* from = nullptr;  // the path they set off on
     int laps = 0;                   // and how many rounds were before them
-    bool setsOff = false;           // is being put back there
+    bool setsOff = false;           // is being put back there, or somewhere else:
+    Vec3 goesTo, goesAlong;         // where, and which way
   };
 
   ride::cRace race;
@@ -645,27 +646,34 @@ struct RaceStage::Set {
   }
 
   // Fades out as whoever is lost does (cBoarder::resetToPath), wherever they are.
-  void SetOff(Riding& me) {
+  void SetOff(Riding& me, Vec3 place, Vec3 direction) {
     if (!Mine(me) || !me.from) return;
-    me.setsOff = true;
+    me.setsOff = true, me.goesTo = place, me.goesAlong = direction;
     if (me.rider->ControlState == ride::CS_ResetWait) return;
     me.rider->setMotionState(ride::MS_Static);
     me.rider->setControlState(ride::CS_ResetWait);
   }
 
-  // Once the game has put them on their path again, that is at the start instead, from where the whole course is before them.
+  // Once the game has put them on their path again, that is where they are to set off instead: at the start, from where the whole
+  // course is before them, or somewhere else on it, on the path nearest to there.
   void BackAtStart(Riding& me) {
     if (!me.setsOff || me.rider->ControlState == ride::CS_ResetWait) return;
     me.setsOff = false;
     ride::cBoarder& r = *me.rider;
-    r.setPaths(race.Paths->getMainPath(), me.from);
+    const t4Vector at = Place4(me.goesTo);
+    ride::cAIPath* path = me.from;
+    if (Length(me.goesTo - me.setup.start) > 0.01f) {
+      ride::cAIPath* near[1] = {};
+      if (race.Paths->getNearestAIPaths(at, near, 1) > 0) path = near[0];
+    }
+    r.setPaths(race.Paths->getMainPath(), path);
     r.DistanceLeft = r.MinDistanceLeft = r.TrackPath->BaseDistanceLeft;
     r.LapsLeft = me.laps;
-    const float heading = std::atan2(me.setup.direction.y, me.setup.direction.x);
+    const float heading = std::atan2(me.goesAlong.y, me.goesAlong.x);
     constexpr float kSpeed = 833.33331f;  // cm/s, as cBoarder::putAtPath has it
     const t4Vector way(std::cos(heading) * kSpeed, std::sin(heading) * kSpeed, 0.0f, 0.0f);
-    r.putAt(Place4(me.setup.start), way, heading, kResetHeight, 0);
-    r.PathParam = r.PrevPathParam = me.from->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
+    r.putAt(at, way, heading, kResetHeight, 0);
+    r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
     if (r.ViewIndex >= 0) ride::stopScript(race.Camera), ride::restartView(race.Camera);  // the finish has a camera of its own
   }
 
@@ -719,9 +727,9 @@ RaceStage::~RaceStage() {
 
 size_t RaceStage::Count() const { return set_->riders.size(); }
 void RaceStage::Meet(CourseLife* life) { set_->course.Meet(life); }
-void RaceStage::SetOff(size_t rider) {
+void RaceStage::SetOff(size_t rider, Vec3 place, Vec3 direction) {
   set_->race.enter();
-  if (rider < set_->riders.size()) set_->SetOff(*set_->riders[rider]);
+  if (rider < set_->riders.size()) set_->SetOff(*set_->riders[rider], place, direction);
 }
 void RaceStage::Take(const LifeGift& gift) { set_->gifts.push_back(gift); }
 

@@ -87,6 +87,8 @@ struct ThingsNow {
 void Between(const ThingsNow& from, const ThingsNow& to, float part, ThingsNow& at);
 
 // What a game's content keeps about a course for its own style of play, such as what its things do: nobody else looks into it.
+class CourseMap;  // course_map.h
+
 class CourseDetails {
 public:
   virtual ~CourseDetails() = default;
@@ -101,6 +103,9 @@ public:
   }
   // What is heard of it then; it takes a moment to read. Null where there is nothing, or if it can't be read.
   virtual std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const;
+  // The game's map to go from place to place by in a freeride, whichever game is played; it takes a moment to read. Null for a
+  // course that has none, or if it can't be read. It must not outlive this.
+  virtual std::unique_ptr<CourseMap> LoadMap(std::string* error) const;
 };
 
 }  // namespace ssx::online

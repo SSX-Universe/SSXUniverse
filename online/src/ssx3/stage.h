@@ -101,7 +101,7 @@ public:
 
   void Enter() const;
   // Streams the course's world in around `at` (metres), for a check that puts a rider anywhere on it.
-  void SetOff(size_t rider);  // Riders::SetOff
+  void SetOff(size_t rider, Vec3 place, Vec3 direction);  // Riders::SetOff
   void StreamIn(Vec3 at, float times = 1.0f);  // so many times as far as the game does before a race
   void Step(std::span<const online::RideInput> inputs);
   // A rider whom another machine moves: where they are now, or null for nowhere.

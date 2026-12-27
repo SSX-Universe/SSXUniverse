@@ -799,6 +799,7 @@ int Run(Options opt) {
                                                                                : std::string(),
                             games::ssx3::ScoredByPoints(course.type) ? launcher::EventType::Slopestyle : launcher::EventType::Race});
     }
+    ssx3.maps.push_back({"Big Mountain", "Every peak  \xC2\xB7  Freeride", {}, online::ssx3::OnlineMountainCourseId(), launcher::EventType::Race, true});
     for (const games::ssx3::EventCharacter& character : games::ssx3::EventCharacters()) {
       ssx3.characters.push_back(
           {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string(),
@@ -1300,7 +1301,9 @@ int Run(Options opt) {
       onlineView->SetPaused(open);
       log::Info("SSX Online: menu {}", open ? "opened" : "closed");
       const bool shared = partyLink.Get() != nullptr;  // a party's race waits for nobody
-      if (open) app.OpenGameMenu("SSX Online", {}, !shared, shared ? "The race goes on" : "Paused");
+      launcher::GameMenuExtras extras;
+      for (const online::CourseMap::Page& page : onlineView->MapPages()) extras.rows.emplace_back(page.key, page.label);
+      if (open) app.OpenGameMenu("SSX Online", {}, !shared, shared ? "The race goes on" : "Paused", std::move(extras));
       return;
     }
     game->SetPaused(open);
@@ -1812,8 +1815,10 @@ int Run(Options opt) {
       if (showing) ++frame, onlineTimes.EndFrame();
       else onlineTimes.Pause();
       applySettings();
-      if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
-      else if (menuAction == launcher::GameMenuAction::Restart) {
+      if (menuAction == launcher::GameMenuAction::Resume) {
+        setMenu(false);
+        for (const auto& [page, pressed] : app.TakeCheatChanges()) onlineView->OpenMap(page);
+      } else if (menuAction == launcher::GameMenuAction::Restart) {
         setMenu(false);
         onlineView->Restart();
       } else if (menuAction == launcher::GameMenuAction::Quit || lobbyChosen || quitChosen) {
@@ -2040,7 +2045,7 @@ int Run(Options opt) {
         constexpr int kPicks = 120;  // frames
         const bool picks = opt.keys.empty() || frame < kPicks;
         if (picks) lobby.PickCharacter(opt.onlineRider);
-        if (picks && party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.PickMap(opt.onlineCourse), lobby.SetEventType(opt.onlineEvent);
+        if (picks && party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.SetEventType(opt.onlineEvent), lobby.PickMap(opt.onlineCourse);
         lobby.SetReady(lobby.CanPlay());
       }
       const online::EventRules rules = app::RulesOf(lobby.Settings().type, {});

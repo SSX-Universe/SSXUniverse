@@ -74,8 +74,9 @@ public:
   // (`at`, cm), as the course's scripts would have it for this player there (cSectionMan::activate). Somebody between two
   // leaves it as it is.
   void Follow(const game::t4Vector& at);
-  // The world goes back to the location the race began on, and what is around `at` (cm) is waited for.
-  void StartOver(const game::t4Vector& at);
+  // The world goes over to a location (eBELocationID; below 0 for the one the race began on), as the game's transport does it
+  // (cSectionMan::load), and what is around `at` (cm) is waited for.
+  void GoTo(int location, const game::t4Vector& at);
   // Each step, where this machine's player is (cm), and whether they were just put back on the course. Its scripts load the
   // next part of the mountain at one place and have it go on at another, further down. Who gets past the second without
   // touching it, as nobody should, finds no ground in that part, falls and is put back below that place, over and over; or,

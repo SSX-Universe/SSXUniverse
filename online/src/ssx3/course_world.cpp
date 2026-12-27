@@ -565,12 +565,14 @@ void CourseWorld::Settle() {
   else if (steps) log::Debug("SSX 3: the parts of the mountain were settled in {} steps", steps);
 }
 
-void CourseWorld::StartOver(const game::t4Vector& at) {
-  if (!sections_ || location_ < 0) return;
+void CourseWorld::GoTo(int location, const game::t4Vector& at) {
+  if (location < 0 || location >= static_cast<int>(std::size(game::cSectionMan::mLocationMap))) location = location_;
+  if (!sections_ || location < 0) return;
   Settle();
-  if (!sections_->mbLocationIsActivated || sections_->mBELocationID != location_) {
-    const auto first = std::find_if(been_.begin(), been_.end(), [&](const Been& b) { return b.location == location_; });
-    sections_->activate(static_cast<game::eBELocationID>(location_), first != been_.end() ? static_cast<game::eSectionManMode>(first->mode) : game::kSMMode_Default);
+  if (!sections_->mbLocationIsActivated || sections_->mBELocationID != location) {
+    log::Info("SSX 3: the world goes over to location {}", location);
+    const auto first = std::find_if(been_.begin(), been_.end(), [&](const Been& b) { return b.location == location; });
+    sections_->activate(static_cast<game::eBELocationID>(location), first != been_.end() ? static_cast<game::eSectionManMode>(first->mode) : game::kSMMode_Default);
     sections_->tiggerskyswap();
     Settle();
   }

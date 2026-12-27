@@ -81,6 +81,7 @@ struct tHUDSong {
 };
 
 struct tHUDLayout; // fe/ovstatehud.h
+struct tHUDMap;    // fe/ovstatemap.h
 
 // How everybody did, for the screens after the finish (fe/ovstateeventresults.h).
 struct tHUDResults {
@@ -131,6 +132,7 @@ struct cHUDWorld {
     tHUDResults Results;
     tHUDPlace Places[3];
     int NumPlaces = 0;
+    tHUDMap* Map = 0; // where the player can go on a whole mountain (fe/ovstatemap.h), for the maps alone
     int Chosen = 0;              // what was picked of kOverlayOptionLabelNames; 0 for nothing
     std::vector<int> MenuSounds; // to be heard (eMenuSoundType)
     // For the drops on the camera (visualfx/splashfx.h): where it is, in the game's units, whether it is indoors, and their

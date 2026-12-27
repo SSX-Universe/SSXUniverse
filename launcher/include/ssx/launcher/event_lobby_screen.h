@@ -29,10 +29,12 @@ struct LobbyMap {
   std::string contentId = {};  // what SSX Online loads it by ("<game>/course/<code>"); empty if it can't yet
   EventType event = EventType::Race;  // the kind of event its game has it for; any kind can be held on it.
                                       // Listed once for each kind (MapFor), it is only held as that kind
+  bool onlyFreeride = false;          // nothing but a freeride can be held on it, and it is only listed for one
   bool operator==(const LobbyMap&) const = default;
 };
 // Which of `maps` to show for a kind of event on the one at `index`: another with the same content id if that is the one
-// for it, such as the race and the showoff down the same peak, else the same one.
+// for it, such as the race and the showoff down the same peak, else the same one; or the first, for an event that can't be
+// held on it (LobbyMap::onlyFreeride).
 int MapFor(const std::vector<LobbyMap>& maps, int index, EventType type);
 // Whether it is listed once for each kind of event.
 bool HasMapForEach(const std::vector<LobbyMap>& maps, int index);

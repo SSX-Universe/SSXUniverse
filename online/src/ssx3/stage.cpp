@@ -356,6 +356,7 @@ int PeakOf(std::string_view courseId) {
 // Which of the game's courses it is (the backcountry one a peak event begins on), or the first for another game's.
 game::eBELocationID LocationOf(std::string_view courseId) {
   if (const int peak = PeakOf(courseId)) return static_cast<game::eBELocationID>(game::kLOCATION_ABC1 + peak - 1);
+  if (courseId.ends_with("/MOUNTAIN")) return game::kLOCATION_EBC3;  // from the top of all of it
   constexpr std::array<std::string_view, 17> kCodes{"ARA1", "BRA2", "CRA3", "DRA4", "ERA5", "ASS1", "DSS2", "ESS3", "ABA1", "CBA2", "EBA3", "BHP1", "CHP2", "EHP3", "ABC1", "DBC2", "EBC3"};
   static_assert(kCodes.size() == static_cast<size_t>(game::kLOCATION_HUB_A));
   const std::string_view code = courseId.substr(std::min(courseId.rfind('/') + 1, courseId.size()));
@@ -730,16 +731,17 @@ void Stage::StartOnTheCourse(game::cRider& r, const game::t4Vector& place, const
   }
 }
 
-void Stage::SetOff(size_t rider) {
+void Stage::SetOff(size_t rider, Vec3 place, Vec3 direction) {
   if (rider >= riders_.size() || riders_[rider].setup.by == online::MovedBy::Elsewhere) return;
   Enter();
   constexpr float kAbove = 100.0f;  // cm, about as high as the game's own places to be put back at
   game::cPlayer& r = *riders_[rider].rider;
   const bool leads = rider == 0;  // the mountain is loaded around the first
-  app_->OnStartOver = [this, leads](const game::t4Vector& at) {
-    if (leads && set_->world) set_->world->StartOver(at);
+  const int location = set_->scene ? set_->scene->LocationAt(place) : -1;
+  app_->OnStartOver = [this, leads, location](const game::t4Vector& at) {
+    if (leads && set_->world) set_->world->GoTo(location, at);
   };
-  r.StartsAt = Four(riders_[rider].setup.start * 100.0f + Vec3{0.0f, 0.0f, kAbove}, 1.0f), r.StartsAlong = Four(online::Normalised(riders_[rider].setup.direction));
+  r.StartsAt = Four(place * 100.0f + Vec3{0.0f, 0.0f, kAbove}, 1.0f), r.StartsAlong = Four(online::Normalised(direction));
   r.StartsOver = true;
   if (r.getControlState() == game::CS_Reset) return;
   app_->Current = static_cast<int>(rider);
@@ -1013,10 +1015,15 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     // Nobody rides this far in a step: they were put back on the course, whoever's riding it is.
     constexpr float kPutBack = 500.0f;
     const bool putBack = firstWas_ && ~(first.Orientation.P - *firstWas_) > kPutBack;
-    // Another game's riding has put them back where they set off (Riders::SetOff; SSX 3's own asks for the mountain itself).
-    constexpr float kFarOff = 20000.0f, kAtTheStart = 5000.0f;  // cm
-    const game::t4Vector start = Four(riders_[0].setup.start * 100.0f, 1.0f);
-    if (s.world && rules_.courseOnly && putBack && ~(first.Orientation.P - *firstWas_) > kFarOff && ~(first.Orientation.P - start) < kAtTheStart) s.world->StartOver(start), sinceBack_ = 30;
+    // Another game's riding has put them where they set off, or at one of the mountain's session points (Riders::SetOff; SSX 3's
+    // own asks for the mountain there itself). Nobody else gets exactly to such a place in one step, but near one they may.
+    if (s.world && rules_.courseOnly && putBack) {
+      constexpr float kFarOff = 20000.0f, kNearIt = 5000.0f, kExactly = 300.0f;  // cm
+      const Vec3 at = Vec3{first.Orientation.P.x, first.Orientation.P.y, first.Orientation.P.z} * 0.01f;
+      const std::optional<SceneThings::Goal> goal = s.scene ? s.scene->GoalNear(at, riders_[0].setup.start) : std::nullopt;
+      const bool far = ~(first.Orientation.P - *firstWas_) > kFarOff;
+      if (goal && (goal->away * 100.0f < kExactly || (far && goal->away * 100.0f < kNearIt))) s.world->GoTo(goal->location, first.Orientation.P), sinceBack_ = 30;
+    }
     if (s.world) s.world->GoOn(first.Orientation.P, putBack);
     firstWas_ = first.Orientation.P;
     if (first.PatchRID != game::tResourceID::Invalid() && static_cast<int>(first.PatchRID.m_Section) != section_) {

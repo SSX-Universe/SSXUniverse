@@ -70,7 +70,7 @@ public:
   std::string CameraName() const override { return stage_->CameraName(); }
   void Meet(CourseLife* life) override { stage_->Meet(life); }
   void Take(const LifeGift& gift) override { stage_->Take(gift); }
-  void SetOff(size_t rider) override { stage_->SetOff(rider); }
+  void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_->SetOff(rider, place, direction); }
 
 private:
   void Show() {

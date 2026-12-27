@@ -6,6 +6,7 @@ add_library(ssx_online_ssx3 STATIC
   animations.cpp
   content.cpp
   course_life.cpp
+  course_map.cpp
   course_picture.cpp
   course_world.cpp
   dressing.cpp

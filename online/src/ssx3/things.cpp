@@ -1,5 +1,7 @@
 #include "things.h"
 
+#include "ssx/online/course_map.h"
+
 #include "ssx/core/log.h"
 
 #include "eamath.h"
