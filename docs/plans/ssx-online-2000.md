@@ -67,8 +67,10 @@ shared once it is seen to be; structures read from files as they lie never are.
 
 ## To be found out
 
-- The port's `record_ride` and `record_view` are declared (`games/ssx/port/include/ps2/tick.h`), but no code for them was found and no
-  file was written. Step 4's comparison needs them: ask the port's session.
+- The port can't record rides yet: `record_ride` and `record_view` are only declared there. Step 4's comparison needs them, ported from
+  `games/tricky/port/game/tick.cpp` to this game's `cBoarder`; it is on [ssx-port-todo.md](../ssx-port-todo.md).
+- Before the computer riders are copied, take the port's commit `71e17fa` or later: it has this game's own numbers for how able they
+  are, where there were Tricky's.
 - Said of decomp `dbadd637` and not yet checked in `868c23c9`: trick-name tables off by one, two grabs swapped, the
   board trail's sides swapped, wrong values for `AnimLean`, `RailBoardTolScale`, `BoostPulse` and `BoostPulseHold`; its `tVenue`
   names are in Tricky's order and wrong. Look at these again in the new tree before step 4.
