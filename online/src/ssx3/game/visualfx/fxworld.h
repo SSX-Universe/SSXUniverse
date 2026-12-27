@@ -21,6 +21,10 @@ float FXRand(float lo, float hi);
 // The effect textures' numbers start here at the one for the wake.
 constexpr int kWakeTexture = 0x38;
 
+// The colour that what a board throws up starts from: the ground's. Ice on another game's course can be a deep blue, which
+// SSX 3's never is; what is scraped off it is paler, or it would be darker than the ice it lies on.
+tARGB thrownColour(const tARGB& ground, int surface);
+
 // What the microprogram drew of an emitter (the port's graphics_particles.cpp).
 void drawParticles(const cDynamicColourEmitter& emitter, tRiderEffects& to);
 void drawParticles(const cDynamicEmitter& emitter, tRiderEffects& to);
