@@ -64,6 +64,8 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Memory card | Saving crashed the game | Closing the save, load or replay screen did: its memory was given back to the wrong allocator. |
+| Rendering | Halos stopped at the 4:3 edge | What lay beside a 4:3 picture was left out; that goes for the lights' halos, and for sprites and moving things near the sides. |
 | Films | Glitches in the picture | 16 bytes of each piece of film were left out. Pictures now match another decoder's. |
 | Sound | No sound at all | The volumes were read from the wrong place. |
 | Menus | The backdrop and panels end inside a wide picture | The backdrop is drawn larger and the panels reach the side; the camera and buttons stay. |
