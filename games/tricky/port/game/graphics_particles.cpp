@@ -21,6 +21,7 @@
 
 #include <math.h>
 
+#include <algorithm>
 #include <vector>
 
 #include "common.h"
@@ -82,11 +83,13 @@ bool place(const Screen& s, const t4Vector& p, Particle& out)
     return true;
 }
 
-// The particles as quads with state.
-void draw(const tPS2DrawState& state, const Screen& s, const std::vector<Particle>& particles, float u0, float v0,
+// The particles as quads with state, the furthest first (step by step, as strip orders them).
+void draw(const tPS2DrawState& state, const Screen& s, std::vector<Particle>& particles, float u0, float v0,
           float u1, float v1)
 {
     const bool textured = state.Texture0 >= 0;
+    std::stable_sort(particles.begin(), particles.end(),
+                     [](const Particle& a, const Particle& b) { return effect_step(a.w) > effect_step(b.w); });
     for (const Particle& p : particles) {
         const float hx = p.size * s.perSizeX, hy = p.size * s.perSizeY;
         static const float corner[4][2] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
