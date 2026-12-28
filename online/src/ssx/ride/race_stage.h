@@ -117,11 +117,13 @@ public:
   void Punched(const Hit& hit);
   void Show(size_t rider, RiderState& state);         // as they are after a step
   // Whom the camera shows: 0 the first player as they play, others as the game's replays do.
-  void Watch(size_t rider);
-  void NextCamera();
-  const char* CameraName() const;
-  online::Riders::Motors Rumble() const;  // of the first player's controller
-  bool View(CameraView& view) const;  // false while there is nothing to see
+  // Of the player who is that rider; somebody else has no camera.
+  static constexpr size_t kMostPlayers = 4;  // of this machine
+  void Watch(size_t rider, size_t player);
+  void NextCamera(size_t player);
+  const char* CameraName(size_t player) const;
+  online::Riders::Motors Rumble(size_t player) const;  // of their controller
+  bool View(size_t player, CameraView& view) const;  // false while there is nothing to see
 
   // To hold the riding against the game's: a rider does what a command of the game says, rather than their controller; is put into
   // the state that was written down; and what would be written down of them.

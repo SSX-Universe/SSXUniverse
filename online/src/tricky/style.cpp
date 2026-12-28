@@ -62,16 +62,16 @@ public:
   void Receive(const online::Blow& blow) override {
     if (const std::optional<Punch> punch = ReadPunch(blow.what)) stage_->Punched({blow.from, blow.to, punch->impulse, punch->way});
   }
-  void Watch(size_t rider) override {
-    stage_->Watch(rider);
-    stage_->View(states_[0].camera);
+  void Watch(size_t rider, size_t player) override {
+    stage_->Watch(rider, player);
+    ShowViews();
   }
-  void NextCamera() override { stage_->NextCamera(); }
-  Motors Rumble() const override { return stage_->Rumble(); }
+  void NextCamera(size_t player) override { stage_->NextCamera(player); }
+  Motors Rumble(size_t player) const override { return stage_->Rumble(player); }
   void SetControlLayout(std::string_view layout) override {
     if (const size_t now = layout == "pro" ? 1 : 0; std::exchange(layout_, now) != now) stage_->SetButtons(buttons_[now]);
   }
-  std::string CameraName() const override { return stage_->CameraName(); }
+  std::string CameraName(size_t player) const override { return stage_->CameraName(player); }
   void Meet(CourseLife* life) override { stage_->Meet(life); }
   void Take(const LifeGift& gift) override { stage_->Take(gift); }
   void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_->SetOff(rider, place, direction); }
@@ -86,7 +86,10 @@ private:
       if (stage_->Here(i)) senders_[i].Step(stage_->Word(i), states_[i]);
       if (!shown_[i]) states_[i].bones.clear(), states_[i].shapes.clear();
     }
-    if (!states_.empty()) stage_->View(states_[0].camera);
+    ShowViews();
+  }
+  void ShowViews() {
+    for (size_t i = 0; i < states_.size(); ++i) stage_->View(i, states_[i].camera);
   }
 
   std::vector<bool> shown_;  // who has bones of this game
@@ -120,6 +123,7 @@ public:
   const char* GameId() const override { return "tricky"; }
   double StepSeconds() const override { return 1.0 / 60.0; }
   double StartSeconds() const override { return 2.5; }  // cCountdownHandler
+  size_t Players() const override { return RaceStage::kMostPlayers; }
   bool RunsOwnCourses() const override { return false; }
   // Shadows belong to how the game rides.
   void AdaptCourse(Course& course) const override { course.look.shadow = kRiderShadow, course.look.ridersNearer = kRidersNearer; }
@@ -457,7 +461,7 @@ bool CheckRide(const std::string& filesDir, std::string_view characterId, std::s
     stage->Step({&going, 1});
     const auto seen = views.find(shown[i].tick);
     CameraView view;
-    if (i < 240 || seen == views.end() || !stage->View(view)) continue;
+    if (i < 240 || seen == views.end() || !stage->View(0, view)) continue;
     const float angle = 2.0f * std::atan(std::tan(std::clamp(seen->second.angle * 0.5f, 0.054831136f, 1.3962634f)) * 0.75f);
     away.all.push_back(Length(view.position * 100.0f - seen->second.place));
     turned.all.push_back(Length(view.Forward() - seen->second.way) * 57.29578f);

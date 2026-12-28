@@ -76,7 +76,7 @@ void Picture::Resize(u32 width, u32 height) {
   height_ = height;
 }
 
-void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area, bool mirrored) {
+void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area, bool mirrored, bool over) {
   const auto draw = [&](rhi::PipelineHandle pipeline, rhi::TextureHandle source, const PostUniforms& u) {
     const rhi::TextureSamplerBinding bindings[3] = {{source, sampler_}, {copies_[2], sampler_}, {copies_[3], sampler_}};
     // A copy can't be bound while it is drawn into; the steps that make them only look at the source.
@@ -111,7 +111,7 @@ void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTin
   const float scale[3] = {tint.scale.x, tint.scale.y, tint.scale.z}, add[3] = {tint.add.x, tint.add.y, tint.add.z};
   std::copy_n(scale, 3, u.tintScale);
   std::copy_n(add, 3, u.tintAdd);
-  cl.BeginRendering({.colorLoad = rhi::LoadOp::Clear, .clear = {0.0f, 0.0f, 0.0f, 1.0f}});
+  cl.BeginRendering({.colorLoad = over ? rhi::LoadOp::Load : rhi::LoadOp::Clear, .clear = {0.0f, 0.0f, 0.0f, 1.0f}});
   if (area.w >= 1.0f && area.h >= 1.0f) {
     cl.SetViewport(area.x, area.y, area.w, area.h);
     cl.SetScissor(static_cast<i32>(area.x), static_cast<i32>(area.y), static_cast<u32>(area.w), static_cast<u32>(area.h));

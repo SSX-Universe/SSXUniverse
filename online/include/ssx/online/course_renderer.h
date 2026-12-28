@@ -72,14 +72,17 @@ public:
   void SetRenderDistance(float times) { farSight_ = times; }
   // The whole picture left for right.
   void SetMirrored(bool mirrored) { mirrored_ = mirrored; }
-  // How it snows where the eye is now.
-  const CourseSnowfall& Snowfall() const { return snowfall_; }
+  // How it snows where the first view's eye is now.
+  const CourseSnowfall& Snowfall() const { return views_.empty() ? around_.snowfall : views_[0].snowfall; }
 
   // Before the frame's render passes: uploads what isn't there yet and gets ready for a picture as big as `area`. `dt`
   // is the time since the last frame, over which haze, glow and tint fade into those of a new area. `time` (seconds) is
   // the course's own: everything that moves is where it belongs at that time, so players who agree on it see the same.
-  void Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, double time, float dt);
-  // Draws the backbuffer's `area` (pixels) in passes of its own, which clear all of it to black first.
+  //
+  // A window that several players share has a view for each, numbered from 0: Prepare and Draw for the first, then for the
+  // next, with SetFigures and SetInside again before each where they differ.
+  void Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, double time, float dt, size_t number = 0);
+  // Draws the backbuffer's `area` (pixels) in passes of its own, the first view's of which clear all of it to black first.
   void Draw(rhi::CommandList& cl, const CameraView& view, const Rect& area);
 
 private:
@@ -173,14 +176,19 @@ private:
   CourseAreas<CourseSun> sunAreas_;
   CourseAreas<CourseSnowfall> snowfallAreas_;
   CourseAreas<CourseGlitter> glitterAreas_;
-  CourseFog fog_;  // where the camera is
-  CourseGlow glow_;
-  CourseTint tint_;
-  CourseSun sun_;
-  CourseSnowfall snowfall_;
+  // How it is where a camera is, which goes over into how it is where it gets to.
+  struct Around {
+    CourseFog fog;
+    CourseGlow glow;
+    CourseTint tint;
+    CourseSun sun;
+    CourseSnowfall snowfall;
+    CourseGlitter glitter;
+  };
+  Around around_;              // of the view being drawn
+  std::vector<Around> views_;  // of each, by its number, once it has been drawn
+  size_t view_ = 0;
   float inside_ = 0.0f;
-  CourseGlitter glitter_;
-  bool areasSet_ = false;
   std::vector<CourseFigure> figures_;
   // What figures look like: each with the materials of its parts, two for a see-through one.
   struct Looks {

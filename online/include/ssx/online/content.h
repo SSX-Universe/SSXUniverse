@@ -68,6 +68,9 @@ struct WaitingRoom {
   Ride ride;
 };
 
+// The most players of one machine, who share its window.
+inline constexpr size_t kMostPlayersHere = 4;
+
 // What a game brings to SSX Online from the player's own install: its courses, its riders and
 // what they wear. One implementation per game, in online/src/<title>/. The engine and the app only ever see this.
 class Content {
@@ -80,6 +83,8 @@ public:
   // Reads a course by its id. False (with `error`) if the game has no such course or its files can't be read. Slow;
   // safe to call from any thread, one call at a time.
   virtual bool LoadCourse(std::string_view id, Course& out, std::string* error) const = 0;
+  // How many players of one machine its courses can be ridden by, each with a camera of their own.
+  virtual size_t Players() const { return 1; }
   // The same for one kind of event: a course can have parts that only some events go through, which the others needn't
   // read. Unless the game says otherwise, all of it.
   virtual bool LoadCourseFor(std::string_view id, EventKind /*kind*/, Course& out, std::string* error) const { return LoadCourse(id, out, error); }

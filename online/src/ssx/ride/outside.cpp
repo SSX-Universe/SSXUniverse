@@ -24,9 +24,18 @@ cRace::cRace()
 cRace::~cRace()
 {
     delete Particles;
-    delete Camera;
+    for (tGameView& view : Game.Views) {
+        delete view.Camera; // the first is `Camera`
+    }
     if (Now == this) {
         Now = 0;
+    }
+}
+
+void cRace::addView(int index)
+{
+    if (!Game.Views[index].Camera) {
+        Game.Views[index].Camera = new cBxCamera;
     }
 }
 

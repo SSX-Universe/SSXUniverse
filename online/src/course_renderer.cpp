@@ -337,7 +337,7 @@ bool CourseRenderer::SetCourse(const Course& course) {
   firstSpray_ = sprayCount_ = 0;
   textureHandles_.clear();
   for (const Texture& t : textures_) textureHandles_.push_back(t.handle);
-  areasSet_ = false;
+  views_.clear();
   log::Info("{} ready to draw: {} triangles, {} solid draws, {} see-through, {} textures", course.id,
             world_.indexData.size() / 3, world_.solid.size(), world_.seeThrough.size(), textures_.size());
   return true;
@@ -394,7 +394,9 @@ i32 CourseRenderer::AddFigure(const Figure& figure) {
   return static_cast<i32>(looks_.size() - 1);
 }
 
-void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, double time, float dt) {
+void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, double time, float dt, size_t number) {
+  view_ = number;
+  const float onceDt = number == 0 ? dt : 0.0f;  // for what goes on once, however many look at it
   for (Mesh* mesh : {&world_, &sky_}) {
     if (mesh->vertexData.empty()) continue;
     cl.UploadBuffer(mesh->vertices, 0, mesh->vertexData.data(), mesh->vertexData.size() * sizeof(CourseVertex));
@@ -418,20 +420,20 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     MakeCloths();
     MakeCables(view);
   }
-  MakeFigures(view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), dt);
+  MakeFigures(view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), onceDt);
   MakeSheets();
   figureMeshes_->Upload(cl);
   UploadChanging(cl, clothShapes_, "course cloths");
 
-  const bool atOnce = !areasSet_;
-  areasSet_ = true;
-  Approach(fogAreas_, view.position, atOnce, dt, fog_, [](CourseFog& now, const CourseFog& to, auto step) {
+  const bool atOnce = number >= views_.size();
+  if (!atOnce) around_ = views_[number];
+  Approach(fogAreas_, view.position, atOnce, dt, around_.fog, [](CourseFog& now, const CourseFog& to, auto step) {
     step(now.colour, to.colour);
     step(now.nearDistance, to.nearDistance);
     step(now.farDistance, to.farDistance);
     step(now.density, to.density);
   });
-  Approach(glowAreas_, view.position, atOnce, dt, glow_, [](CourseGlow& now, const CourseGlow& to, auto step) {
+  Approach(glowAreas_, view.position, atOnce, dt, around_.glow, [](CourseGlow& now, const CourseGlow& to, auto step) {
     step(now.threshold, to.threshold);
     step(now.gain, to.gain);
     step(now.blurGain, to.blurGain);
@@ -439,11 +441,11 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     step(now.wide, to.wide);
     step(now.widest, to.widest);
   });
-  Approach(tintAreas_, view.position, atOnce, dt, tint_, [](CourseTint& now, const CourseTint& to, auto step) {
+  Approach(tintAreas_, view.position, atOnce, dt, around_.tint, [](CourseTint& now, const CourseTint& to, auto step) {
     step(now.scale, to.scale);
     step(now.add, to.add);
   });
-  Approach(sunAreas_, view.position, atOnce, dt, sun_, [](CourseSun& now, const CourseSun& to, auto step) {
+  Approach(sunAreas_, view.position, atOnce, dt, around_.sun, [](CourseSun& now, const CourseSun& to, auto step) {
     now.texture = to.texture, now.uvFrom = to.uvFrom, now.uvTo = to.uvTo, now.zooms = to.zooms, now.rayTexture = to.rayTexture;
     step(now.rayColour, to.rayColour);
     step(now.rayStrength, to.rayStrength);
@@ -453,7 +455,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     step(now.size, to.size);
     step(now.flares, to.flares);
   });
-  Approach(snowfallAreas_, view.position, atOnce, dt, snowfall_, [](CourseSnowfall& now, const CourseSnowfall& to, auto step) {
+  Approach(snowfallAreas_, view.position, atOnce, dt, around_.snowfall, [](CourseSnowfall& now, const CourseSnowfall& to, auto step) {
     for (float CourseSnowfall::* part :
          {&CourseSnowfall::flakes, &CourseSnowfall::flakeSize, &CourseSnowfall::flakeStrength, &CourseSnowfall::drifts,
           &CourseSnowfall::driftStrength, &CourseSnowfall::wind, &CourseSnowfall::driftWind, &CourseSnowfall::windDirection,
@@ -464,10 +466,12 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     step(now.flakeColour, to.flakeColour);
     step(now.driftColour, to.driftColour);
   });
-  Approach(glitterAreas_, view.position, atOnce, dt, glitter_, [](CourseGlitter& now, const CourseGlitter& to, auto step) { step(now.part, to.part); });
-  CourseSnowfall snowfall = snowfall_;
+  Approach(glitterAreas_, view.position, atOnce, dt, around_.glitter, [](CourseGlitter& now, const CourseGlitter& to, auto step) { step(now.part, to.part); });
+  if (atOnce) views_.resize(number + 1);
+  views_[number] = around_;
+  CourseSnowfall snowfall = around_.snowfall;
   snowfall.flakes *= 1.0f - inside_, snowfall.drifts *= 1.0f - inside_;
-  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, dt, placements_, sun_, snowfall, glitter_.part, things_, figures_, firstSpray_, sprayCount_,
+  sprites_->Prepare(cl, {view, std::max(area.w, 1.0f) / std::max(area.h, 1.0f), time, onceDt, placements_, around_.sun, snowfall, around_.glitter.part, things_, figures_, firstSpray_, sprayCount_,
                        shot_ ? coursePicture_->Shot().drawn : CourseAirDrawn{}});
 }
 
@@ -842,7 +846,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
   pass.color = picture_->Colour();
   pass.colorLoad = rhi::LoadOp::Clear;
   // Behind the sky's edges, should any show.
-  pass.clear = {fog_.colour.x, fog_.colour.y, fog_.colour.z, 1.0f};
+  pass.clear = {around_.fog.colour.x, around_.fog.colour.y, around_.fog.colour.z, 1.0f};
   pass.depth = picture_->Depth();
   pass.depthLoad = rhi::LoadOp::Clear;
   pass.clearDepth = 0.0f;  // reversed: 0 is far
@@ -860,10 +864,10 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     eye_ = view.position;
     const float aspect = area.w / area.h;
     forward_ = view.Forward(), right_ = view.Right(), up_ = Cross(right_, forward_);
-    high_ = std::tan(view.fieldOfView * 0.5f), wide_ = high_ * aspect, farthest_ = fog_.farDistance;
-    const float inverseNear = 1.0f / fog_.nearDistance;
-    FrameUniforms frame{{fog_.colour.x, fog_.colour.y, fog_.colour.z}, fog_.density, inverseNear,
-                        1.0f / (inverseNear - 1.0f / fog_.farDistance), 1.0f, 0.0f,
+    high_ = std::tan(view.fieldOfView * 0.5f), wide_ = high_ * aspect, farthest_ = around_.fog.farDistance;
+    const float inverseNear = 1.0f / around_.fog.nearDistance;
+    FrameUniforms frame{{around_.fog.colour.x, around_.fog.colour.y, around_.fog.colour.z}, around_.fog.density, inverseNear,
+                        1.0f / (inverseNear - 1.0f / around_.fog.farDistance), 1.0f, 0.0f,
                         {view.position.x, view.position.y, view.position.z}, 0.0f,
                         {std::sin(view.position.y * look_.mirrorTurns), std::cos(view.position.y * look_.mirrorTurns),
                          std::sin(view.position.x * look_.mirrorTurns), std::cos(view.position.x * look_.mirrorTurns)}};
@@ -938,7 +942,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
     cl.EndRendering();
   }
   // Over everything, the riders too. A game that draws the course says how.
-  picture_->Show(cl, shot_ ? coursePicture_->Shot().glow : glow_, shot_ ? coursePicture_->Shot().tint : tint_, area, mirrored_);
+  picture_->Show(cl, shot_ ? coursePicture_->Shot().glow : around_.glow, shot_ ? coursePicture_->Shot().tint : around_.tint, area, mirrored_, view_ > 0);
 }
 
 }  // namespace ssx::online

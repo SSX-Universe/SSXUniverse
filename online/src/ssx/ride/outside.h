@@ -197,8 +197,9 @@ public:
     cOverlayMan* OverlayMan = 0;
     cParticleMan* ParticleMan = 0;
     float SnowDensity = 0.0f;
-    int NumViews = 1;
-    tGameView Views[1];
+    int NumViews = 1; // ONLINE: always, as what the game leaves out with more is seen here
+    enum { kMostViews = 4 };
+    tGameView Views[kMostViews];
     int FocusRider = 0;
 };
 
@@ -216,6 +217,7 @@ struct cRace {
     void operator=(const cRace&) = delete;
     // From here on the copies work on this race.
     void enter();
+    void addView(int index); // a camera for another player here
 
     static cRace* Now;
 
