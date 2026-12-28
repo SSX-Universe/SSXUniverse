@@ -923,8 +923,6 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
                 [&online](int i) { online.metricSpeed = i == 1; });
     page.Toggle(OnlineRowId(OnlineRow::Names), "Names show through things", online.namesShowThrough, first.namesShowThrough,
                 "Riders' names can be seen through whatever is in front of them.", [&online](bool on) { online.namesShowThrough = on; });
-    page.Choice(OnlineRowId(OnlineRow::SideBySide), "Split screen for two", {"Top and bottom", "Side by side"}, online.sideBySide ? 1 : 0, first.sideBySide ? 1 : 0,
-                "How two players share the screen. Three and four have a quarter each.", [&online](int i) { online.sideBySide = i == 1; });
     GameOptionValues& values = settings.gameOptions;
     for (const GameOptionList& list : onlineLooks_) {
       const auto named = std::find_if(entries_.begin(), entries_.end(), [&](const GameEntry& e) { return e.id == list.gameId; });
@@ -940,7 +938,6 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
       online.fullRiderDetail = first.fullRiderDetail;
       online.namesShowThrough = first.namesShowThrough;
       online.metricSpeed = first.metricSpeed;
-      online.sideBySide = first.sideBySide;
       online.ghost = first.ghost;
     });
     DrawLines(f, page);

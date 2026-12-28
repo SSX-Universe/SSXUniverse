@@ -25,7 +25,7 @@ Asked for by the owner (28 December 2026). For Single Event. Steps 1 to 5 are do
 
 **The screen.** Four are quarters, each of the shape of the whole screen, so every game's one-player race display fits as it is,
 at half the size. Three have quarters too, with the standings in the fourth. Two are halves, one over the other or
-side by side, a setting. The picture area comes from `FitAspect` as ever.
+side by side, a setting of each game's. The picture area comes from `FitAspect` as ever.
 
 **SSX 3's mountain.** The game's copied code has up to four views (`cGameViewMan`; `Stage::View` has each one's camera), and
 loads what is near each of their cameras (`CourseWorld::Focus`). Down a whole peak whoever comes first brings in the next
@@ -51,7 +51,7 @@ Each can be tried by itself.
 
 1. **The lobby**: done, 28 December.
 2. **Two players on a Tricky or SSX (2000) course**: done, 28 December.
-3. **Three and four**, and the setting for two (Settings > Games > SSX Online > Split screen for two): done, 28 December.
+3. **Three and four**, and the setting for two (Settings > Games > SSX Online, "Split screen for two" under each game that is played): done, 28 December.
    `OnlineView::PartOf` has the parts, `DrawBoard` the fourth quarter.
 4. **SSX 3's courses and mountain**, and its riding: its own drawing once a view, and snow under everybody. Done, 28 December.
 5. **Race displays, finish, results and pausing** for each: done, 28 December. Every player has the played game's own race display
