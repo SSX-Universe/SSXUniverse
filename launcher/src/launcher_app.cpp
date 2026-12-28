@@ -1047,7 +1047,9 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);  // games can finish installing meanwhile
       const auto same = [](const LobbyGame& a, const LobbyGame& b) { return a.id == b.id; };
       if (const auto& had = workshop_.Content().games; !std::equal(content.games.begin(), content.games.end(), had.begin(), had.end(), same)) workshop_.SetContent(std::move(content));
-      if (!workshop_.Update(ui, canvas)) {
+      const bool stays = workshop_.Update(ui, canvas);
+      if (workshop_.TakeAsked().what == WorkshopScreen::Ask::Download) OpenMessage("Download mods", {"Coming soon."}, WorkshopScreen::DownloadId());
+      if (!stays) {
         screen_ = Screen::Main;
         ui.SetFocus(LauncherScreen::RowId(main_.Selected()));
       }
