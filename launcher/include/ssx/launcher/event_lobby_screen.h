@@ -10,6 +10,7 @@
 #include <array>
 #include <map>
 #include <span>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -126,17 +127,19 @@ using CharacterChoice = ListChoice;
 
 // One seat in the lobby. Seat 0 is the host (keyboard or whichever controller drives the
 // menus); seats after it are splitscreen guests, each on a controller of their own.
-inline constexpr int kMaxLocalPlayers = 2;
+inline constexpr int kMaxLocalPlayers = 4;
 struct LobbySeat {
   bool taken = false;
   ui::InputSource source = ui::kNoInputSource;  // the device a guest plays on
   CharacterChoice character;
+  std::map<std::string, std::string> outfits;  // what a guest put on whom here, by content id; gone when they leave
 };
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
 enum class LobbyAction { None, Back, Start, Outfits, Leaderboard };
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
+  int seat = 0;  // Outfits: whose
 };
 
 // A party shown together in the picture behind their lobby, which the app draws. The launcher only knows where each of them
@@ -180,7 +183,8 @@ void GlideNameTags(std::span<Rect> shown, std::span<const Rect> places, float pa
 // whichever is open, then leaves.
 //
 // Guests' controllers are claimed (InputFrame::claimedNav): Left/Right on theirs steps
-// through the characters of the game their character is from, and their back button gives
+// through the characters of the game their character is from, Up/Down goes to another game's,
+// their accept button opens their character's outfits, and their back button gives
 // up the seat. They never move the host's menu focus.
 class EventLobbyScreen {
 public:
@@ -241,6 +245,11 @@ public:
   // A seat's character, and the game (or "Custom") it comes from; empty if none.
   std::string CharacterName(int seat) const;
   std::string CharacterContentId(int seat) const;  // empty if SSX Online can't load them
+  // What a guest put on their character; nothing if they left them as they are.
+  std::optional<std::string> GuestOutfit(int seat, const std::string& characterId) const;
+  void SetGuestOutfit(int seat, const std::string& characterId, std::string outfit);
+  // A controller is gone: so is the guest on it.
+  void DropGuest(ui::InputSource source);
   std::string CharacterSourceName(int seat) const;
   int PlayerCount() const;
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).
@@ -278,7 +287,7 @@ public:
 private:
   enum class Panel { None, EventSettings, Modifiers, MapPicker, CharacterPicker };
   struct Frame;
-  void HandleSeats(const ui::InputFrame& in);
+  void HandleSeats(const ui::InputFrame& in, bool enabled, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
   void DrawModifiers(Frame& f);

@@ -1103,6 +1103,20 @@ SSX_TEST(SecondControllerJoinsWithStartAndLeavesWithBack) {
 
   CHECK(h.app->ClaimedSources() == std::vector<ui::InputSource>{5});
 
+  // Two more fit, and not a third.
+  join.startPressed = {6, 7, 8};
+  h.Frame(join);
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), kMaxLocalPlayers);
+  CHECK(h.app->ClaimedSources() == std::vector<ui::InputSource>({5, 6, 7}));
+  h.Frame(Guest(6, ui::NavButton::Cancel));
+  h.app->DropGuest(7);  // unplugged while something else had the screen
+  CHECK_EQ(h.app->LobbyUi().PlayerCount(), 2);
+  h.app->LobbyUi().SetGuestOutfit(1, "x", "worn");
+  CHECK(h.app->LobbyUi().GuestOutfit(1, "x") == "worn");
+  h.app->LobbyUi().SetGuestOutfit(2, "x", "worn");  // nobody is there
+  CHECK(!h.app->LobbyUi().GuestOutfit(2, "x"));
+  join.startPressed = {5};
+
   // The guest picks their own character on their controller; the host's menu doesn't move.
   const ui::WidgetId hostFocus = h.ctx.FocusedId();
   const CharacterChoice hostCharacter = h.app->LobbyUi().Seat(0).character;

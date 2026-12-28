@@ -14,6 +14,7 @@
 #include "ssx/launcher/style.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -50,6 +51,13 @@ struct GameMenuExtras {
   bool onSettings = false;  // starts on Settings rather than on Resume: the player asked for the game's options
 };
 
+// Who joined the host in the lobby, for an event on one screen.
+struct LocalGuest {
+  ui::InputSource source = ui::kNoInputSource;  // the controller they hold
+  std::string characterId;
+  std::optional<std::string> outfit;  // what they put on them, if anything
+};
+
 struct AppResult {
   AppAction action = AppAction::None;
   int entryIndex = -1;
@@ -57,6 +65,8 @@ struct AppResult {
   std::string gameId = {};    // StartEvent: the game it is played as
   std::string characterId = {};  // StartEvent, OpenOutfits: empty for whoever the event's game has for that
   int opponents = 0;             // StartEvent: computer riders
+  std::vector<LocalGuest> guests = {};  // StartEvent
+  int seat = 0;                  // OpenOutfits: whose of the lobby's
   EventType eventType = EventType::Race;  // StartEvent
   std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
   std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none. WatchRun, ValidateRun, ExportGhost, RemoveGhost: which
@@ -142,7 +152,7 @@ public:
   // Single Event's lobby, with the installed games.
   void OpenSingleEvent();
   // The outfit screen, over the lobby. `outfits` has to be there for as long as InOutfits says so.
-  void OpenOutfits(OutfitSource& outfits);
+  void OpenOutfits(OutfitSource& outfits, int seat = 0);
   // The memory cards (the button beside Settings on the main screen). The app reads the games' saves through `source`,
   // again after each copy or delete.
   void SetSaveSource(std::function<std::vector<SaveShelf>()> source) { saveSource_ = std::move(source); }
@@ -200,7 +210,9 @@ public:
   EventLobbyScreen& LobbyUi() { return lobby_; }
   // Controllers that belong to one player right now (lobby guests); the app's input mapper
   // routes their presses to InputFrame::claimedNav.
-  std::vector<ui::InputSource> ClaimedSources() const { return Under() == Screen::Lobby ? lobby_.GuestSources() : std::vector<ui::InputSource>{}; }
+  // Who is dressed drives the outfit screen with theirs, beside the host.
+  std::vector<ui::InputSource> ClaimedSources() const;
+  void DropGuest(ui::InputSource source) { lobby_.DropGuest(source); }  // that controller is gone
   bool DialogOpen() const { return dialog_.kind != DialogKind::None; }
 
   // The menu over a running game (F1): Resume, Settings (the launcher's own settings screen) and Quit, drawn over
@@ -307,6 +319,7 @@ private:
   bool boardsOverLobby_ = false;  // else they were opened from SSX Online's menu
   std::function<std::vector<SaveShelf>()> saveSource_;
   OutfitSource* outfits_ = nullptr;
+  int outfitSeat_ = 0;  // whose they are, in the lobby
   PartyView party_;
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;

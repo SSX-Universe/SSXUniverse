@@ -26,11 +26,11 @@ public:
   // Forgets what is held: for while somebody else gets the events, and with them those of letting go.
   void Release() { sticks_.clear(); }
   // Synthetic input, used for scripted screenshots and tests. Nav comes from the keyboard;
-  // InjectJoin presses Start on a pretend second controller; InjectGuest presses a menu
-  // button on it.
+  // InjectJoin presses Start on a pretend further controller; InjectGuest presses a menu
+  // button on one.
   void Inject(NavAction action);
-  void InjectJoin();
-  void InjectGuest(NavAction action);
+  void InjectJoin(u32 guest = 0);  // the first pretend guest, or one after them
+  void InjectGuest(NavAction action, u32 guest = 0);
   void InjectWheel(float notches);  // + scrolls up
   static constexpr ui::InputSource kScriptedGuest = 100;
 
@@ -39,11 +39,11 @@ public:
   void SetClaimedSources(std::vector<ui::InputSource> sources) { claimed_ = std::move(sources); }
 
   const ui::InputFrame& Frame() const { return frame_; }
+  static ui::InputSource PadSource(u32 gamepadId) { return gamepadId + 1; }
 
 private:
   void Fire(NavAction action, ui::InputSource source, bool repeat = false);
   void PressPad(NavAction direction, ui::InputSource pad);
-  static ui::InputSource PadSource(u32 gamepadId) { return gamepadId + 1; }
 
   launcher::ControlSettings controls_;
   ui::InputFrame frame_;

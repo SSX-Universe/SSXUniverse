@@ -60,8 +60,8 @@ void InputMapper::PressPad(NavAction direction, ui::InputSource pad) {
 }
 
 void InputMapper::Inject(NavAction action) { Fire(action, ui::kKeyboardSource); }
-void InputMapper::InjectJoin() { frame_.startPressed.push_back(kScriptedGuest); }
-void InputMapper::InjectGuest(NavAction action) { Fire(action, kScriptedGuest); }
+void InputMapper::InjectJoin(u32 guest) { frame_.startPressed.push_back(kScriptedGuest + guest); }
+void InputMapper::InjectGuest(NavAction action, u32 guest) { Fire(action, kScriptedGuest + guest); }
 void InputMapper::InjectWheel(float notches) { frame_.wheel += notches; }
 
 void InputMapper::OnEvent(const platform::Event& e) {
