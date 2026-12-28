@@ -109,7 +109,7 @@ void init_locked(void* base, size_t size)
     commit_to(g_base + COMMIT_STEP);
     g_top_prev = 0;
     ps2::set_ref_arena(g_base);
-    ssx::log::Debug("SSX 3: the world's arena is {} MB", (size_t)(g_end - g_base) >> 20);
+    ssx::log::Debug("SSX 3: the world's arena can grow to {} MB, and takes memory only as it is needed", (size_t)(g_end - g_base) >> 20);
 }
 
 // Blocks from before the arena exists: malloc'd, with this just below the payload.
