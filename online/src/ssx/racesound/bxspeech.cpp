@@ -1481,6 +1481,10 @@ void cBXAudio::SayEventStart()
         // ONLINE: a race on a course that the announcer has no word for just starts.
         if ((gGameData.Roster.Track < 0 || gGameData.Roster.Track == kVenueUntracked) && modeBits == kSpeechMode_Race) {
             addGoEvent();
+            // Untracked has no introduction by name, but its announcer (see InGameInit) has some that fit any course.
+            if (gGameData.Roster.Track == kVenueUntracked) {
+                IntroWait = 1; // said in Update
+            }
             return;
         }
         int round = getCircuitRound(&gGameData);

@@ -70,6 +70,16 @@ int addTrickRemarkEvent(const int& choice1, const int& choice2, const int& choic
     return iSPCH_AddEvent(event);
 }
 
+// ONLINE: from sound/speechevents_fe.cpp.
+int AddSpeechEvent0(const int& sentence, const int& choice, const int& language)
+{
+    BEGIN_SPEECH_EVENT(0);
+    event[1] = sentence;
+    event[2] = choice;
+    event[3] = language;
+    return iSPCH_AddEvent(event);
+}
+
 int addGoEvent()
 {
     BEGIN_SPEECH_EVENT(0x100201E);
