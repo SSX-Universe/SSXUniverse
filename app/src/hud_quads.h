@@ -11,9 +11,11 @@ namespace ssx::app {
 
 // How what a game lays out for a screen 480 high (online::HudQuad) goes onto one of `size`, in pixels.
 struct HudFit {
-  explicit HudFit(Vec2 size) : scale(std::min(size.y / 480.0f, size.x / 640.0f)), top((size.y - 480.0f * scale) * 0.5f), width(size.x / scale) {}
-  Rect Place(Vec2 at, Vec2 size) const { return Rect(at.x * scale, top + at.y * scale, size.x * scale, size.y * scale); }
-  float scale, top;  // a tall window has bars of its own
+  explicit HudFit(Vec2 size) : HudFit(Rect(0, 0, size.x, size.y)) {}
+  explicit HudFit(const Rect& part) : scale(std::min(part.h / 480.0f, part.w / 640.0f)), left(part.x), top(part.y + (part.h - 480.0f * scale) * 0.5f), width(part.w / scale) {}
+  Vec2 Place(Vec2 at) const { return Vec2(left + at.x * scale, top + at.y * scale); }
+  Rect Place(Vec2 at, Vec2 size) const { return Rect(left + at.x * scale, top + at.y * scale, size.x * scale, size.y * scale); }
+  float scale, left, top;  // a tall window has bars of its own
   float width;       // of the screen, as the game has it
 };
 

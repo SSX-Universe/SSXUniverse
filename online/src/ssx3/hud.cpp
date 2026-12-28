@@ -137,6 +137,7 @@ public:
   }
 
   bool ShowsResults() const override { return results_; }
+  bool ResultsUp() const override { return standingsUp_; }
   void Press(online::HudKey key) override { presses_.Press(key); }
   online::HudChoice TakeChoice() override {
     const int chosen = std::exchange(world_->Chosen, 0);

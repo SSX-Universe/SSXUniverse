@@ -198,13 +198,14 @@ private:
   std::string WhatNow() const;  // at the finish
   std::string WaitsFor() const;  // before a party can race again; empty if it can
   u32 usedPad_ = 0;
-  bool AtResults() const { return hud_ && hud_->ShowsResults() && race_ && race_->Phase() == online::RidePhase::Finished && !watched_; }
+  bool AtResults() const { return seats_[0].hud && seats_[0].hud->ShowsResults() && race_ && race_->Phase() == online::RidePhase::Finished && !seats_[0].watched && (!guests_ || resultsUp_); }
   void Press(online::HudKey key);
   // After this player's finish: whom to watch of those still riding, 0 for nobody.
   bool StillRiding(size_t rider) const;
   void Spectate();
+  void SpectateFrom(size_t player);
   bool Freeride() const { return rules_.kind == online::EventKind::Freeride; }
-  online::RidePhase Phase() const;  // this player's, as the race display, the sounds and the riding have it
+  online::RidePhase Phase(size_t player = 0) const;  // a player's at this window, as the race display, the sounds and the riding have it
   void RideOn(const online::RiderState& now);
   void SetOffTo(online::Vec3 place, online::Vec3 direction);
   bool MapUp() const { return map_ && map_->Up(); }
@@ -212,14 +213,14 @@ private:
   // Nothing moves: this machine's player has the menu or the map up, and is on their own.
   bool Halted() const { return !party_ && (paused_ || MapUp()); }
   void Quieten();  // the sounds, while nothing moves
-  void WatchNext(int way);
+  void WatchNext(size_t player, int way);
   void RaceAgain();
   void Sound(const online::RiderState& now, online::RidePhase phase);
   void RecordSound(double seconds);  // for --online-record-sound
   bool Scripted(std::string_view what) const { return Scripted(script_, what); }
   bool Scripted(const std::vector<Held>& script, std::string_view what) const;
-  void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
-  online::HudView Told(const online::RiderState& rider) const;  // what the display is told of the race
+  void DrawHud(render::Canvas& canvas, size_t player, const Rect& part, std::vector<std::string> lines);
+  online::HudView Told(size_t player, const online::RiderState& rider) const;  // what a player's display is told of the race
   void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   float BetweenSteps() const;
   // What a player sees, 0 the first and the others after them, as others_ has them.
@@ -229,6 +230,7 @@ private:
   Rect PartOf(size_t player, Vec2 size) const;
   void DrawGuest(render::Canvas& canvas, const ui::Theme& theme, size_t player, const Rect& part) const;
   void StepGuest(Other& other, size_t rider);
+  void OnGuestEvent(size_t player, const platform::Event& e);
 
   rhi::Device& device_;
   const online::Content* ContentOf(std::string_view id) const;  // null for a game that isn't here
@@ -273,8 +275,20 @@ private:
     bool out = false;            // didn't finish in time
     size_t rider = 0;            // 0 for me, or 1 on for one of others_
   };
-  size_t watched_ = 0;          // 1 on for one of others_
-  double watchedSince_ = 0.0;   // when they were last seen riding, by the race's clock
+  // What each player at this window has of their own on their part of it, the first player's first.
+  struct Seat {
+    std::unique_ptr<online::Hud> hud;  // none if it can't be read
+    float hudWidth = 640.0f;           // of their part, in the display's units
+    std::optional<size_t> watched;     // the rider whom they watch after their finish
+    double watchedSince = 0.0;         // when that one was last seen riding, by the race's clock
+  };
+  std::array<Seat, online::kMostPlayersHere> seats_;
+  const online::Race* RaceOf(size_t rider) const { return rider ? others_[rider - 1].race.get() : race_.get(); }
+  const online::ShownLeft& LeftOf(size_t rider) const { return rider ? others_[rider - 1].left : left_; }
+  // With several players the results wait for all of them to be through, and then have the whole window.
+  bool AllThrough() const;
+  bool settled_ = false;    // that is a while ago: the first player's display goes on to them
+  bool resultsUp_ = false;  // and has them up
   std::vector<Placed> Standings() const;
   std::string ResultOf(const Placed& m) const;
   online::ShownLeft left_;     // this player's, on the race display
@@ -307,7 +321,6 @@ private:
   online::Ground ground_;
   online::Character character_;
   bool hasCharacter_ = false;
-  std::unique_ptr<online::Hud> hud_;  // none if it can't be read
   std::shared_ptr<const online::CourseDetails> mapOf_;
   std::unique_ptr<online::CourseMap> map_;  // in a freeride, where the course has one
   std::string error_;
@@ -412,7 +425,6 @@ private:
   render::ButtonImages* buttons_ = nullptr;
   std::vector<online::HudQuad> hudQuads_;
   std::vector<i32> hudSounds_;
-  float hudWidth_ = 640.0f;  // of the picture, in the display's units
   bool musicHeard_ = false;
 
   State state_ = State::Loading;

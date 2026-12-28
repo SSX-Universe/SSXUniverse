@@ -41,7 +41,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 | More game modes | open | Asked for by the owner (23 December): support for several modes besides Race and Slopestyle, such as hide and seek, a running mode and hot potato. Their rules are to be agreed. |
 | Map voting | open | Asked for by the owner: players in a party vote for the next course. |
 | How well computer riders do | open | Asked for by the owner: settings for the computer riders' difficulty in SSX Online. Single Event has Easy, Medium and Hard ("Opponents ride") so far; more steps or harder ones are to be agreed. The steps are each game's own list. |
-| Split screen for up to four | started | Asked for by the owner (28 December): [plans/split-screen.md](plans/split-screen.md). The lobby is done: three guests, with characters and outfits of their own. Up to four can ride on the courses of SSX Tricky and SSX (2000), as either game; guests have a plain race display until each has the game's own (step 5), and hear nothing of their own yet (step 6). |
+| Split screen for up to four | started | Asked for by the owner (28 December): [plans/split-screen.md](plans/split-screen.md). The lobby is done: three guests, with characters and outfits of their own. Up to four can ride on the courses of SSX Tricky and SSX (2000), as either game; each with the game's own race display; the results come when all are through. Guests hear nothing of their own yet (step 6). |
 
 #### Riders and pictures
 

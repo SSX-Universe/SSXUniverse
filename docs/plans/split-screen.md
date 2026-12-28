@@ -12,8 +12,8 @@ Asked for by the owner (28 December 2026). For Single Event. Steps 1 to 3 are do
   `Content::Players` say how many of one machine a game's riding and its courses are ready for: one, unless they say more.
   The control layout is one for all: guests have the buttons as player 1 set them.
 - `app::OnlineView` has the first player as before, so that alone nothing is different, and guests as the first of `others_`
-  (`Other::guest`: their controller, script and way along the course). Race display, sounds and results are player 1's only;
-  a guest has a plain display (`DrawGuest`).
+  (`Other::guest`: their controller, script and way along the course). Sounds are player 1's only;
+  `DrawGuest` is for when a game's own race display can't be read.
 - `online::CourseRenderer` prepares and draws one view after the other in a frame, over the same meshes, and keeps the fog,
   glow and the like of each by its number. Riders are placed again for each view, which is cheap.
 - SSX 3 draws its courses itself (`CoursePicture`) and loads the mountain around rider 0 only. SSX Tricky and SSX (2000)
@@ -52,8 +52,8 @@ Each can be tried by itself.
 3. **Three and four**, and the setting for two (Settings > Games > SSX Online > Split screen for two): done, 28 December.
    `OnlineView::PartOf` has the parts, `DrawBoard` the fourth quarter.
 4. **SSX 3's courses and mountain**: its own drawing once a view, and snow under everybody.
-5. **Race displays, finish, results and pausing** for each. Every player gets the played game's own race display, as player 1 has
-   it, in place of the plain one (the owner asked for this, 28 December).
+5. **Race displays, finish, results and pausing** for each: done, 28 December. Every player has the played game's own race display
+   (`OnlineView::Seat`), watches on in their own part once they are through, and the results have the whole window when all are.
 6. **Sound** for each.
 7. **Speed**: measured with four on the heaviest courses. Rider detail and how far one sees can go by the size of a part.
 8. **Freeride, slopestyle, the map** in a player's own part.

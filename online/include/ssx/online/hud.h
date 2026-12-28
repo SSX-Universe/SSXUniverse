@@ -49,6 +49,7 @@ struct HudPlaced {
   float left = 0.0f;             // metres to go
   bool watched = false;          // whether they are the one this player watches
   i32 rider = -1;                // their number among the race's riders (Riders::State), 0 for this machine's player
+  bool player = false;           // one of several at this machine: `name` says which, and isn't a character's to shorten
 };
 
 // What a menu of the display's is told to do, and what was chosen on it.
@@ -111,6 +112,7 @@ public:
 
   // Whether it shows the results after the finish, and asks there what to do next. If not, the engine does in its own plain way.
   virtual bool ShowsResults() const { return false; }
+  virtual bool ResultsUp() const { return false; }  // and whether they are up now, after whatever comes before them
   virtual void Press(HudKey) {}  // for the next step
   virtual HudChoice TakeChoice() { return HudChoice::None; }
   // Adds what is to be heard of it since it was last asked, by numbers that only RideSounds::Play of the same game knows.
