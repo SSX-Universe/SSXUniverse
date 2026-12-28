@@ -32,6 +32,7 @@ public:
   void InjectJoin(u32 guest = 0);  // the first pretend guest, or one after them
   void InjectGuest(NavAction action, u32 guest = 0);
   void InjectWheel(float notches);  // + scrolls up
+  void InjectMouse(Vec2 at, bool down);  // in the window's pixels
   static constexpr ui::InputSource kScriptedGuest = 100;
 
   // Devices that belong to one player now (splitscreen guests). Their menu presses go to

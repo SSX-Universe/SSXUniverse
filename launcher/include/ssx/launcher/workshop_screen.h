@@ -33,7 +33,8 @@ enum class WorkshopPage { Mods, Outfits, Music, Levels, Textures, Count };
 // The Workshop, opened from the main menu:
 //   top      a bar with its pages: the list of all mods, outfits, music, levels and textures
 //   under it a bar with every installed game
-//   left     the mods of that page for that game. The list of all has them in the order they are used in, the others as pictures;
+//   left     the mods of that page for that game. The list of all has them in the order they are used in, which
+//            dragging one by its grip changes (a controller picks it up there, left of the mod); the others as pictures;
 //            Outfits begins with the game's riders, to be dressed
 //   right    whatever has the focus, and what can be done with it
 //   bottom   on the list of all mods Download mods, then the Mods folder and Back
@@ -60,11 +61,15 @@ public:
 
   static ui::WidgetId TabId(WorkshopPage page);
   static ui::WidgetId ItemId(int index);
+  static ui::WidgetId GripId(int index);  // what a mod of the list is dragged by
   static ui::WidgetId GameTabId(int game);
   static ui::WidgetId DownloadId();  // on the list of all mods
   static ui::WidgetId BackId();
   WorkshopPage Page() const { return page_; }
   std::string GameId() const;
+  bool Carrying() const { return !carried_.empty(); }  // a mod is being moved to another place in the list
+  bool Dragging() const { return Carrying() && byPointer_; }
+  bool OnGrip(const ui::Context& ui) const;
 
 private:
   struct Item {
@@ -74,7 +79,10 @@ private:
   std::vector<Item> Items() const;
   void ShowPage(WorkshopPage page);
   void Toggle(int mod);
-  void Move(const std::vector<Item>& items, int by);
+  void MoveTo(const std::vector<Item>& items, int from, int to);
+  int Carry(const struct WorkshopFrame& f, const std::vector<Item>& items, float rowHeight, int visible);
+  void PickUp(const std::vector<Item>& items, int index, bool byPointer);
+  void PutDown(const std::vector<Item>& items, bool keep);
   ui::WidgetId AboveItems() const;
   ui::Interaction BarTab(const struct WorkshopFrame& f, ui::WidgetId id, int index, int count, float top, float height, float px, const std::string& name, bool shown);
   void DrawTabs(const struct WorkshopFrame& f);
@@ -83,7 +91,7 @@ private:
   void DrawGrid(const struct WorkshopFrame& f, const std::vector<Item>& items);
   void DrawDetails(const struct WorkshopFrame& f, const std::vector<Item>& items);
   void DrawPicture(const struct WorkshopFrame& f, const Rect& at, const Item& item);
-  bool DrawSwitch(const struct WorkshopFrame& f, float right, float middle, bool on, int index, float hot);
+  bool DrawSwitch(const struct WorkshopFrame& f, float right, float middle, bool on, int index, ui::WidgetId slide, float hot);
   void Scroll(const struct WorkshopFrame& f, int lines, int visible, int columns, int count);
 
   ui::Theme theme_;
@@ -95,6 +103,12 @@ private:
   int item_ = 0;
   int scroll_ = 0;  // lines
   bool sure_ = false;      // Remove was pressed once
+  std::string carried_;        // the mod that is being moved, empty for none
+  bool byPointer_ = false;     // dragged, not carried with a controller
+  int carriedFrom_ = 0;        // where in the list it was
+  float grabbed_ = 0.0f;       // how far below its top it was taken hold of
+  float heldTop_ = 0.0f;       // where that has it now
+  float edge_ = 0.0f;          // towards the next line that a drag past the end of the list brings into view
   ui::WidgetId focusNext_ = ui::kNoWidget;
   ui::WidgetId lastFocus_ = ui::kNoWidget;
 };

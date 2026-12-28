@@ -63,6 +63,13 @@ void InputMapper::Inject(NavAction action) { Fire(action, ui::kKeyboardSource); 
 void InputMapper::InjectJoin(u32 guest) { frame_.startPressed.push_back(kScriptedGuest + guest); }
 void InputMapper::InjectGuest(NavAction action, u32 guest) { Fire(action, kScriptedGuest + guest); }
 void InputMapper::InjectWheel(float notches) { frame_.wheel += notches; }
+void InputMapper::InjectMouse(Vec2 at, bool down) {
+  frame_.mousePos = at;
+  frame_.mouseMoved = true;
+  frame_.mousePressed = down && !frame_.mouseDown;
+  frame_.mouseReleased = !down && frame_.mouseDown;
+  frame_.mouseDown = down;
+}
 
 void InputMapper::OnEvent(const platform::Event& e) {
   using platform::EventType;

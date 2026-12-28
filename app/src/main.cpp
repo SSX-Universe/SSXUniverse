@@ -500,6 +500,8 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
   }
   else if (key == "wheel-up") mapper.InjectWheel(1.0f);
   else if (key == "wheel-down") mapper.InjectWheel(-1.0f);
+  else if (float x = 0, y = 0; std::sscanf(key.c_str(), "mouse-down@%f@%f", &x, &y) == 2) mapper.InjectMouse({x, y}, true);
+  else if (std::sscanf(key.c_str(), "mouse-up@%f@%f", &x, &y) == 2) mapper.InjectMouse({x, y}, false);
   else return false;
   return true;
 }
