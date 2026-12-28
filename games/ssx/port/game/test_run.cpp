@@ -72,6 +72,9 @@ void port::test_ride(PadState* state)
         g_reset--;
         state->buttons &= (uint16_t)~(1 << 0); // Select
     }
+    // test_boost: Square for a second of every one and a half, by the race's clock.
+    static const bool boost = port::option_on("test_boost");
+    if (boost && g_racing % (3 * second / 2) < second) state->buttons &= (uint16_t)~(1 << 15);
     if (g_racing++ % (10 * second) == 0) {
         PORT_LOGI("test ride: %d s, at %.0f %.0f %.0f, speed %.0f, place %d, laps left %d, finished %d", g_racing / second,
                   rider->Position.Vector.X, rider->Position.Vector.Y, rider->Position.Vector.Z,
