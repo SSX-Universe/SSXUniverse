@@ -82,6 +82,7 @@ private:
     online::Character character;
     online::Figure racing;      // as they race, if that is another figure than the one that stands here
     std::unique_ptr<online::Standing> standing;
+    float turn = 0.0f;          // for them to face the camera, the first time
     std::string error;
   };
   void Load();

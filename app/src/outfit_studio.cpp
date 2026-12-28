@@ -53,6 +53,26 @@ rhi::ImageData Shrunk(const rhi::ImageData& from, const Rect& part, u32 width, u
   return out;
 }
 
+// How far to turn somebody for them to face the camera, on the whole: their games have them stand partly aside, and what they
+// do there turns them about. It passes some of their time.
+float TurnToFace(online::Standing& standing, const online::Character& who) {
+  constexpr float kStep = 0.1f;
+  constexpr int kSteps = 80;
+  online::Vec3 facing;
+  for (int i = 0; i < kSteps; ++i) {
+    standing.Step({}, kStep);
+    const online::Standing::State& now = standing.Now();
+    for (size_t b = 0; b < who.anatomy.bones.size() && b < now.bones.size() && b < who.figure.intoBones.size(); ++b) {
+      const online::BodyPart part = who.anatomy.bones[b].part;
+      if (part != online::BodyPart::Hips && part != online::BodyPart::Chest) continue;
+      facing = facing + now.bones[b].Direction(who.figure.intoBones[b].Direction({0.0f, -1.0f, 0.0f}));  // online::BodyPart says which way they are modelled
+    }
+  }
+  const online::Vec3 camera = standing.Now().camera.position;
+  if (facing.x * facing.x + facing.y * facing.y < 1e-6f) return 0.0f;
+  return std::remainder(std::atan2(camera.y, camera.x) - std::atan2(facing.y, facing.x), 6.2831853f);
+}
+
 }  // namespace
 
 OutfitStudio::OutfitStudio(rhi::Device& device, Setup setup) : device_(device), setup_(std::move(setup)), figure_(device) {
@@ -100,6 +120,7 @@ void OutfitStudio::Load() {
     online::Figure racing = n.character.figure;
     n.standing = online::StandUp(*setup_.content, n.character, &n.error);
     if (n.standing && n.standing->Finer()) n.racing = std::move(racing);
+    if (n.standing && !standing_) n.turn = TurnToFace(*n.standing, n.character);
     // Boards aren't part of an outfit, so theirs isn't shown.
     for (online::Figure* figure : {&n.character.figure, &n.racing}) std::erase_if(figure->parts, [](const online::FigurePart& part) { return part.underfoot; });
     loaded_ = true;
@@ -130,6 +151,7 @@ void OutfitStudio::TakeLoaded() {
   }
   if (!failed_) {
     if (standing_) n.standing->Follow(*standing_);
+    else controls_.look.turn = n.turn;
     standing_ = std::move(n.standing), character_ = std::move(n.character), racing_ = std::move(n.racing);
     if (!ShowFigure(wantsRacing_)) failed_ = true, error_ = "They can't be drawn.";
   }
