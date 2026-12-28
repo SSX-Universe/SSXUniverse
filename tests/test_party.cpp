@@ -342,4 +342,11 @@ SSX_TEST(PartiesHaveComputerRiders) {
   CHECK(a.EndsAt() && host.EndsAt());
   a.SetTimeLimit(90.0), host.SetTimeLimit(90.0);
   CHECK(!a.EndsAt() && !host.EndsAt() && !a.Out(*a.Find(a.Me())));
+  // Whoever runs out of time comes after those who finished, whatever they scored.
+  RiderState rider = SomeRider(0.0f, 0.0f);
+  rider.points = 5000;
+  for (int i = 0; i < 10; ++i) a.SendRider(rider, *a.Clock(), 500.0f), t.Run(0.1);  // some get lost
+  CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->points == 5000);
+  a.SetTimeLimit(*a.Clock()), host.SetTimeLimit(*host.Clock());
+  CHECK(host.Out(*host.Find(a.Me())) && host.Standings()[0]->id == host.Me() && a.Standings()[0]->id == host.Me());
 }

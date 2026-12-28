@@ -538,8 +538,12 @@ std::vector<const PartyMember*> Party::Standings() const {
   }
   for (const PartyMember& m : gone_) out.push_back(&m);
   const bool points = event_.kind == EventKind::Slopestyle;
-  std::stable_sort(out.begin(), out.end(), [points](const PartyMember* a, const PartyMember* b) {
-    if (points) return a->here != b->here ? a->here : a->points > b->points;  // who has left is out of it
+  std::stable_sort(out.begin(), out.end(), [this, points](const PartyMember* a, const PartyMember* b) {
+    if (points) {  // who has left is out of it, and before them come those who ran out of time, whatever they scored
+      if (a->here != b->here) return a->here;
+      const bool late = Out(*a);
+      return late != Out(*b) ? !late : a->points > b->points;
+    }
     if (a->time.has_value() != b->time.has_value()) return a->time.has_value();
     if (a->time) return *a->time < *b->time;
     if (a->here != b->here) return a->here;

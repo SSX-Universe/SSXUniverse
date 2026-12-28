@@ -334,7 +334,9 @@ void cOVState_RACE_FINISHOV::onCreateScreen()
     cUIText* points = textOf(mpScreen, "pointstotal");
     if (points) {
         char time[32];
-        if (!results.ByPoints) { // ONLINE: by the event's kind
+        if (results.MyOut) { // ONLINE: ran out of time
+            snprintf(time, sizeof(time), "DNF");
+        } else if (!results.ByPoints) { // ONLINE: by the event's kind
             port_time_text(results.MyTimeMs, time, sizeof(time));
         } else { // ONLINE: by points, as the game's own events of tricks
             snprintf(time, sizeof(time), "%d", results.MyPoints);
