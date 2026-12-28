@@ -1,5 +1,6 @@
 // What the app makes of the window's events: menu presses (app/src/input_mapper.h) and a game's controls (pad_tracker.h).
 #include "../app/src/input_mapper.h"
+#include "../app/src/pad_owners.h"
 #include "../app/src/pad_tracker.h"
 #include "test_framework.h"
 
@@ -197,4 +198,25 @@ SSX_TEST(AControllersButtonsCanBeMoved) {
   CHECK(push(1.0f) == PadInput::Unknown);
   CHECK(push(0.0f) == PadInput::Unknown);
   CHECK(push(-1.0f) == PadInput::RightStickUp);
+}
+
+SSX_TEST(AControllerThatComesBackIsItsGuests) {
+  using platform::EventType;
+  app::PadOwners owners;
+  owners.AddGuest(11);
+  owners.AddGuest(12);
+  const auto of = [&](EventType type, u32 pad) {
+    platform::Event e;
+    e.type = type;
+    e.gamepadId = pad;
+    return owners.Of(e);
+  };
+  CHECK(of(EventType::GamepadButtonDown, 10) == 0 && of(EventType::GamepadButtonDown, 11) == 1 && of(EventType::GamepadButtonDown, 12) == 2);
+  CHECK(of(EventType::GamepadConnected, 20) == 0);  // nobody waits for one
+  CHECK(of(EventType::GamepadDisconnected, 12) == 2 && of(EventType::GamepadDisconnected, 11) == 1 && owners.Guest(0) == 0);
+  CHECK(of(EventType::GamepadConnected, 13) == 2 && of(EventType::GamepadConnected, 14) == 1);  // the longest without first
+  CHECK(of(EventType::GamepadButtonDown, 13) == 2 && owners.Guest(0) == 14);
+  // The first player's own coming back stays theirs, unless they play on with another.
+  CHECK(of(EventType::GamepadDisconnected, 10) == 0 && of(EventType::GamepadDisconnected, 14) == 1);
+  CHECK(of(EventType::GamepadConnected, 15) == 0 && of(EventType::GamepadConnected, 16) == 1);
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pad_owners.h"
 #include "pad_tracker.h"
 
 #include "ssx/core/math.h"
@@ -253,7 +254,6 @@ private:
     bool hosted = false;  // a party's computer rider, moved here as this machine hosts it
     // Another player at this window; they come before everybody else.
     struct Guest {
-      u32 gamepad = 0;
       PadTracker controls;
       std::vector<Held> script;
       std::unique_ptr<online::RouteFollower> line;  // the script's
@@ -283,6 +283,7 @@ private:
   std::optional<double> EndsAt() const;  // the first first; of those who race against each other
   std::pair<online::Vec3, online::Vec3> StartOf(size_t place, size_t count) const;
   size_t guests_ = 0;  // how many of others_
+  PadOwners padOwners_;
   online::Party* party_;
   online::EventRules rules_;
   std::optional<double> limit_;  // how long the event may last (Style::TimeLimit)

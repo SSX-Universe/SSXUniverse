@@ -64,7 +64,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       other.name = std::format("Player {}", others_.size() + 1);
       other.characterId = std::move(g.characterId), other.outfit = std::move(g.outfit);
       other.guest = std::make_unique<Other::Guest>();
-      other.guest->gamepad = g.gamepad;
+      padOwners_.AddGuest(g.gamepad);
     }
     guests_ = others_.size();
   }
@@ -210,10 +210,10 @@ void OnlineView::OnEvent(const platform::Event& e) {
   if (e.type == EventType::KeyDown && e.repeat) return;
   if (paused_ && (e.type == EventType::KeyDown || e.type == EventType::GamepadButtonDown || e.type == EventType::MouseButtonDown || e.type == EventType::MouseWheel)) return;  // the menu's
   // A guest's controller is nobody else's. It rides, and its Start asks for the menu, as does its going away.
-  if (e.type == EventType::GamepadButtonDown || e.type == EventType::GamepadButtonUp || e.type == EventType::GamepadAxisMotion || e.type == EventType::GamepadConnected || e.type == EventType::GamepadDisconnected) {
-    for (size_t i = 0; i < guests_; ++i) {
-      if (others_[i].guest->gamepad != e.gamepadId) continue;
-      others_[i].guest->controls.OnEvent(e);
+  if (guests_ > 0 &&
+      (e.type == EventType::GamepadButtonDown || e.type == EventType::GamepadButtonUp || e.type == EventType::GamepadAxisMotion || e.type == EventType::GamepadConnected || e.type == EventType::GamepadDisconnected)) {
+    if (const size_t player = padOwners_.Of(e); player > 0) {
+      others_[player - 1].guest->controls.OnEvent(e);
       const bool asks = (e.type == EventType::GamepadButtonDown && e.gamepadButton == GamepadButton::Start) || (e.type == EventType::GamepadDisconnected && !paused_);
       if (asks && state_ == State::Showing && !waiting_) menu_ = true;
       return;
@@ -306,7 +306,7 @@ std::vector<std::pair<u32, online::Riders::Motors>> OnlineView::Rumble() const {
   const bool goes = state_ == State::Showing && !paused_ && !Halted() && !watched_ && !watching_ && riders_;
   const auto of = [&](size_t player, bool through) { return goes && !through ? riders_->Rumble(player) : online::Riders::Motors{}; };
   std::vector<std::pair<u32, online::Riders::Motors>> all{{usedPad_, of(0, race_ && Phase() == online::RidePhase::Finished)}};
-  for (size_t i = 0; i < guests_; ++i) all.emplace_back(others_[i].guest->gamepad, of(i + 1, others_[i].race && others_[i].race->Phase() == online::RidePhase::Finished));
+  for (size_t i = 0; i < guests_; ++i) all.emplace_back(padOwners_.Guest(i), of(i + 1, others_[i].race && others_[i].race->Phase() == online::RidePhase::Finished));
   return all;
 }
 
