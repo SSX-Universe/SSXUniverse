@@ -3,7 +3,8 @@
 - **Status:** agreed with the owner on 2026-12-28. The Mod List reads it, and SSX (2000), SSX Tricky and SSX 3 are played with
   the mods that are on. SSX Online doesn't use them yet.
 - **Decided (the owner, 2026-12-28):** a mod has one icon, one regular picture and a JSON file with its details. Its place in the
-  Mod List is changed by dragging it. The Mod List comes first, the Workshop's other pages after it.
+  Mod List is changed by dragging it. The Mod List comes first. The Workshop's pages for music, levels and
+  textures are hidden until then, and Outfits is to become the place where outfits are made, not chosen.
 - **Decided before** ([ADR 0004](../adr/0004-mod-system.md)): a mod is a zip in `Mods/<game id>/` of the user data; its files lie over
   the install, which never changes; no native code; the launcher downloads no mods.
 - **Decided (the owner, 2026-12-28):** an archive can be a folder with only the files to change, a texture file a folder of numbered

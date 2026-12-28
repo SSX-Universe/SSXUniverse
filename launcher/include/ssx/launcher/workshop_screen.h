@@ -13,9 +13,11 @@
 namespace ssx::launcher {
 
 enum class WorkshopPage { Mods, Outfits, Music, Levels, Textures, Count };
+// How many of them have a tab: Music, Levels and Textures are hidden for the time being (the owner's decision).
+inline constexpr int kWorkshopPages = static_cast<int>(WorkshopPage::Outfits) + 1;
 
 // The Workshop, opened from the main menu:
-//   top      a bar with its pages: the list of all mods, outfits, music, levels and textures
+//   top      a bar with its pages: the list of all mods, and outfits
 //   under it a bar with every installed game
 //   left     the mods of that page for that game. The list of all has them in the order they are used in, which
 //            dragging one by its grip changes (a controller picks it up there, left of the mod); the others as pictures;

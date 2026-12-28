@@ -402,7 +402,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
       opt.workshop = true;
       opt.workshopPreview = arg != "--workshop";
-      if (opt.workshopPreview) opt.workshopPage = std::clamp(std::atoi(std::string(v).c_str()), 0, static_cast<int>(launcher::WorkshopPage::Count) - 1);
+      if (opt.workshopPreview) opt.workshopPage = std::clamp(std::atoi(std::string(v).c_str()), 0, launcher::kWorkshopPages - 1);
     } else if (arg == "--memory-cards") {
       opt.memoryCards = true;
     } else if (StartsWith(arg, "--game-option=", v)) {

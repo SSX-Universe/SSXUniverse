@@ -235,7 +235,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   f.listWidth = f.detailX - kColumnGap - kMargin;
   f.pageBottom = f.H - kBottom - kBackHeight - 28.0f;
 
-  constexpr int kPages = static_cast<int>(WorkshopPage::Count);
+  constexpr int kPages = kWorkshopPages;
   if (const int step = (ui.Input().navNextTab ? 1 : 0) - (ui.Input().navPrevTab ? 1 : 0); step != 0 && ui.InteractionEnabled() && !Carrying()) {
     ShowPage(static_cast<WorkshopPage>((static_cast<int>(page_) + step + kPages) % kPages));
     focusNext_ = Items().empty() ? AboveItems() : ItemId(0);
@@ -336,7 +336,7 @@ ui::Interaction WorkshopScreen::BarTab(const WorkshopFrame& f, ui::WidgetId id, 
 
 void WorkshopScreen::DrawTabs(const WorkshopFrame& f) {
   ui::Context& ui = f.ui;
-  constexpr int kPages = static_cast<int>(WorkshopPage::Count);
+  constexpr int kPages = kWorkshopPages;
   f.canvas.FillRect(f.R(kMargin, kTabsTop, f.W - 2 * kMargin, kTabHeight), theme_.Ink(0.05f), theme_.Round(12 * f.s));
   const WorkshopPage before = page_;
   for (int i = 0; i < kPages; ++i) {
