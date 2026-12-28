@@ -141,8 +141,10 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       if (style_ && Freeride() && course_.details) {
         why.clear();
         mapOf_ = course_.details;
-        map_ = mapOf_->LoadMap(&why);
-        if (!map_ && !why.empty()) log::Warn("SSX Online: the course's map can't be read: {}", why);
+        for (size_t p = 0; p <= guests_; ++p) {
+          if (seats_[p].map = mapOf_->LoadMap(&why); !seats_[p].map) break;
+        }
+        if (!seats_[0].map && !why.empty()) log::Warn("SSX Online: the course's map can't be read: {}", why);
       }
       const double soundStart = platform::NowSeconds();
       if (style_) pictures_ = style_->LoadPictures();
@@ -220,7 +222,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
       others_[player - 1].guest->controls.OnEvent(e);
       OnGuestEvent(player, e);
       const bool asks = (e.type == EventType::GamepadButtonDown && e.gamepadButton == GamepadButton::Start) || (e.type == EventType::GamepadDisconnected && !paused_);
-      if (asks && state_ == State::Showing && !waiting_) menu_ = true;
+      if (asks && state_ == State::Showing && !waiting_) menu_ = true, menuPlayer_ = player;
       return;
     }
   }
@@ -329,39 +331,48 @@ void OnlineView::Quieten() {
   for (const auto& voices : voices_) voices->Pause(quiet_, stage_);
 }
 
-std::vector<online::CourseMap::Page> OnlineView::MapPages() const {
-  return map_ && state_ == State::Showing && !readying_ && !waiting_ && race_ && !MapUp() ? map_->Pages() : std::vector<online::CourseMap::Page>{};
+std::vector<online::CourseMap::Page> OnlineView::MapPages(size_t player) const {
+  if (player > guests_ || !seats_[player].map || state_ != State::Showing || readying_ || waiting_ || !race_ || MapUp(player)) return {};
+  return seats_[player].map->Pages();
 }
 
-void OnlineView::OpenMap(const std::string& page) {
-  if (MapPages().empty() || !map_->Open(page, Me().board.offset)) return;
-  mapDue_ = 0.0, mapSteps_ = 0;
+void OnlineView::OpenMap(const std::string& page, size_t player) {
+  if (MapPages(player).empty()) return;
+  Seat& seat = seats_[player];
+  if (!seat.map->Open(page, riders_->State(player).board.offset)) return;
+  seat.mapDue = 0.0, seat.mapSteps = 0;
   Quieten();
 }
 
+void OnlineView::StepMaps(float dt) {
+  for (size_t p = 0; p <= guests_; ++p) StepMap(p, dt);
+}
+
 // The course's map, for as long as it is up.
-void OnlineView::StepMap(float dt) {
-  if (!MapUp()) return;
+void OnlineView::StepMap(size_t player, float dt) {
+  if (!MapUp(player)) return;
+  Seat& seat = seats_[player];
+  online::CourseMap& map = *seat.map;
   constexpr double kMostAtOnce = 6.0;  // a hitch doesn't make it jump
-  mapDue_ = StepByStep() ? 1.0 : std::min(mapDue_ + dt * 60.0, kMostAtOnce);
-  for (; mapDue_ >= 1.0 && map_->Up(); mapDue_ -= 1.0, ++mapSteps_) {
-    for (const Held& h : script_) {
-      if (mapSteps_ < h.from || mapSteps_ >= h.to) continue;
+  seat.mapDue = StepByStep() ? 1.0 : std::min(seat.mapDue + dt * 60.0, kMostAtOnce);
+  for (; seat.mapDue >= 1.0 && map.Up(); seat.mapDue -= 1.0, ++seat.mapSteps) {
+    for (const Held& h : player ? others_[player - 1].guest->script : script_) {
+      if (seat.mapSteps < h.from || seat.mapSteps >= h.to) continue;
       for (const auto& [word, key] : {std::pair{"pick-up", online::HudKey::Up}, {"pick-down", online::HudKey::Down}, {"pick-accept", online::HudKey::Accept}, {"pick-back", online::HudKey::Back}}) {
-        if (h.what == word) map_->Press(key);
+        if (h.what == word) map.Press(key);
       }
     }
-    map_->Step();
+    map.Step();
     std::vector<i32> sounds;
-    map_->TakeSounds(sounds);
-    const bool ofStyle = std::string_view(map_->GameId()) == style_->GameId();
+    map.TakeSounds(sounds);
+    const bool ofStyle = std::string_view(map.GameId()) == style_->GameId();
     for (const i32 sound : sounds) {
       if (ofStyle && sounds_) sounds_->Play(sound, stage_);
       else if (!ofStyle && courseSounds_) courseSounds_->Play(sound, stage_);
     }
     if (Halted()) RecordSound(1.0 / 60.0);  // no step of the ride does it
   }
-  if (const std::optional<online::CourseMap::Place> place = map_->TakePlace()) SetOffTo(place->at, place->direction);
+  if (const std::optional<online::CourseMap::Place> place = map.TakePlace()) SetOffTo(player, place->at, place->direction);
   Quieten();
 }
 
@@ -394,7 +405,7 @@ online::FreeCameraInput OnlineView::ReadInput() const {
 // What is held, on all of a player's controllers together and the keyboard, which stands in for one. The style knows what it means.
 online::RideInput OnlineView::ReadRiding(const Driver& by) const {
   online::RideInput in;
-  if (paused_ || MapUp()) return in;
+  if (paused_ || by.onMap) return in;
   if (!by.script.empty()) {
     for (const Held& h : by.script) {
       if (steps_ < h.from || steps_ >= h.to) continue;
@@ -451,7 +462,9 @@ void OnlineView::SetLook(const Look& look) {
   for (Seat& seat : seats_) {
     if (seat.hud) seat.hud->SetLook(look.hud);
   }
-  if (map_) map_->SetLook(look.hud);
+  for (Seat& seat : seats_) {
+    if (seat.map) seat.map->SetLook(look.hud);
+  }
   if (riders_) riders_->SetRenderDistance(look_.renderDistance);
 }
 
@@ -522,7 +535,9 @@ void OnlineView::RecordSound(double seconds) {
 
 // Puts the riders at the start.
 void OnlineView::ReadyRace() {
-  if (map_) map_->Close();
+  for (Seat& seat : seats_) {
+    if (seat.map) seat.map->Close();
+  }
   // In an order that is the same for all in a party; computer riders come after the player.
   const auto place = [&](net::PlayerId id) {
     return static_cast<size_t>(std::count_if(others_.begin(), others_.end(), [&](const Other& o) { return o.id < id; })) + (party_->Me() < id ? 1 : 0);
@@ -586,8 +601,7 @@ void OnlineView::StartRace() {
   steps_ = 0;
   bestNow_ = again_ = false;
   checkApart_ = 0.0f;
-  backSince_ = -1.0;
-  offTo_ = {setups_[0].start, setups_[0].direction};
+  for (size_t p = 0; p <= guests_ && p < setups_.size(); ++p) seats_[p].backSince = -1.0, seats_[p].offTo = {setups_[p].start, setups_[p].direction};
   counted_ = script_.empty() || party_ || check_ || rehearsing_ || Scripted("race");
   if (coming_ && coming_->ridden) rival_ = std::move(coming_);
   coming_.reset();
@@ -625,7 +639,7 @@ void OnlineView::StartRace() {
     if (!other.Here()) continue;
     other.race = route_.Known() ? race(setups_[i + 1]) : nullptr;
     if (!other.guest) continue;
-    other.guest->backSince = -1.0;
+    other.guest->leans = 0;
     other.guest->followedFrom = setups_[i + 1].start;
     other.guest->line = std::make_unique<online::RouteFollower>(route_.lines);
     other.guest->line->Start(setups_[i + 1].start, setups_[i + 1].direction);
@@ -718,7 +732,7 @@ void OnlineView::Ride(float dt) {
     time_ = kBeforeStart + (steps_ + stepsDue_) * step - dt;
   }
   const online::Ghost* const by = rehearsing_ ? &rival_->run : check_.get();  // whose input it is, if not the player's
-  const auto mine = [&] { return online::Quantised(ReadRiding({script_, controls_, line_.get(), followedFrom_, Me(), race_.get()})); };
+  const auto mine = [&] { return online::Quantised(ReadRiding({script_, controls_, line_.get(), followedFrom_, Me(), race_.get(), MapUp()})); };
   online::RideInput input = flying_ ? online::RideInput{} : mine();
   for (; stepsDue_ >= 1.0; stepsDue_ -= 1.0, ++steps_) {
     before_ = Me();
@@ -736,7 +750,7 @@ void OnlineView::Ride(float dt) {
     for (size_t i = 0; i < others_.size(); ++i) {
       Other& other = others_[i];
       online::RideInput& in = inputs.emplace_back();
-      if (const Other::Guest* const g = other.guest.get(); g && !flying_) in = online::Quantised(ReadRiding({g->script, g->controls, g->line.get(), g->followedFrom, riders_->State(i + 1), other.race.get()}));
+      if (const Other::Guest* const g = other.guest.get(); g && !flying_) in = online::Quantised(ReadRiding({g->script, g->controls, g->line.get(), g->followedFrom, riders_->State(i + 1), other.race.get(), MapUp(i + 1)}));
       in.phase = other.guest && Freeride() ? online::RidePhase::Riding : other.race ? other.race->Phase() : phase;
       in.waits = input.waits;
       if (other.Here()) {
@@ -800,7 +814,11 @@ void OnlineView::Ride(float dt) {
       const online::RiderState& at = riders_->State(i + 1);
       const bool rode = others_[i].race->Phase() == online::RidePhase::Riding;
       others_[i].race->Step(at.board.offset, at.velocity);
-      if (others_[i].guest) StepGuest(others_[i], i + 1);
+      if (Other::Guest* const guest = others_[i].guest.get()) {
+        if (steps_ % 240 == 0) guest->followedFrom = at.board.offset;
+        if (!guest->script.empty()) guest->line->Step(at.board.offset, at.velocity, steps_ % 60 == 0);
+        if (Freeride()) RideOn(i + 1);
+      }
       if (!rode || others_[i].race->Phase() != online::RidePhase::Finished || others_[i].race->Out()) continue;
       if (rehearsing_ || Freeride()) continue;
       log::Info("SSX Online: {} finished in {}", others_[i].name, TimeText(others_[i].race->Time()));
@@ -819,7 +837,7 @@ void OnlineView::Ride(float dt) {
     if (race_) {
       race_->Step(now.board.offset, now.velocity);
       if (rehearsing_ && !rival_->finish && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->finish = {race_->Time(), now.points};
-      if (Freeride()) RideOn(now);
+      if (Freeride()) RideOn(0);
       else if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished && !race_->Out() && !rehearsing_) {
         bestNow_ = best_ > 0.0 && race_->Time() < best_;
         if (bestNow_ || best_ == 0.0) best_ = race_->Time();
@@ -1147,7 +1165,7 @@ OnlineView::State OnlineView::Update(float dt) {
       }
     }
     if (readying_) return State::Loading;  // again
-    StepMap(dt);
+    StepMaps(dt);
     if (riders_ && !Halted()) Ride(dt_);
     if (flying_) {
       camera_.Update(ReadInput(), dt);
@@ -1218,7 +1236,7 @@ void OnlineView::DrawGuest(render::Canvas& canvas, const ui::Theme& theme, size_
 void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) {
   if (state_ != State::Showing) return;
   const Vec2 whole = size;
-  if (Players() > 1 && !MapUp()) {  // the first player's part is the first one, so that all below fits into it
+  if (Players() > 1) {  // the first player's part is the first one, so that all below fits into it
     for (size_t p = 1; p < Players(); ++p) {
       const Rect part = PartOf(p, whole);
       if (const float fade = others_[p - 1].shown.fade; style_ && fade > 0.0f) {
@@ -1226,7 +1244,8 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
         canvas.FillRect(part, Color(colour.x, colour.y, colour.z, fade));
       }
       if (resultsUp_ || !race_) continue;
-      if (seats_[p].hud) DrawHud(canvas, p, part, {});
+      if (MapUp(p)) DrawMap(canvas, p, part);
+      else if (seats_[p].hud) DrawHud(canvas, p, part, {});
       else DrawGuest(canvas, theme, p, part);
     }
     if (Players() == 3) DrawBoard(canvas, theme, PartOf(3, whole));
@@ -1242,13 +1261,7 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
   fades(false);
   const bool racing = !flying_ && !fixedView_ && race_;
   if (MapUp()) {
-    if (mapImages_.empty()) {
-      for (const Image& picture : map_->Pictures()) mapImages_.push_back(render::MakeCanvasImage(device_, picture));
-    }
-    const HudFit fit(size);
-    hudQuads_.clear();
-    map_->Draw(fit.width, hudQuads_);
-    DrawHudQuads(canvas, fit, hudQuads_, mapImages_, buttons_);
+    DrawMap(canvas, 0, Rect(0, 0, size.x, size.y));
     fades(true);
     return;
   }
@@ -1405,7 +1418,7 @@ bool OnlineView::Hidden(online::Vec3 eye, online::Vec3 place) {
 }
 
 void OnlineView::Press(online::HudKey key) {
-  if (MapUp()) map_->Press(key);
+  if (MapUp()) seats_[0].map->Press(key);
   else if (AtResults()) seats_[0].hud->Press(key);
   else if (seats_[0].watched && (key == online::HudKey::Left || key == online::HudKey::Right)) WatchNext(0, key == online::HudKey::Left ? -1 : 1);
 }
@@ -1433,73 +1446,74 @@ bool OnlineView::AllThrough() const {
   return true;
 }
 
-// Whom a guest watches after their finish, and from where: the buttons that player 1 has for it.
+// What a guest picks on their map, and whom they watch after their finish, and from where: the buttons that player 1 has for it.
 void OnlineView::OnGuestEvent(size_t player, const platform::Event& e) {
+  using platform::GamepadButton;
+  using platform::PadInput;
+  Other::Guest& guest = *others_[player - 1].guest;
+  if (e.type == platform::EventType::GamepadAxisMotion && e.gamepadAxis == platform::GamepadAxis::LeftY) {
+    const int leans = std::abs(e.axisValue) < (guest.leans ? 0.35f : 0.6f) ? 0 : e.axisValue < 0.0f ? -1 : 1;
+    if (std::exchange(guest.leans, leans) != leans && leans && !paused_ && MapUp(player)) seats_[player].map->Press(leans < 0 ? online::HudKey::Up : online::HudKey::Down);
+    return;
+  }
+  if (e.type == platform::EventType::GamepadButtonDown && !paused_ && MapUp(player)) {
+    online::CourseMap& map = *seats_[player].map;
+    const bool goesBack = guest.controls.Plays(e, PadInput::East);
+    if (e.gamepadButton == GamepadButton::DPadUp) map.Press(online::HudKey::Up);
+    else if (e.gamepadButton == GamepadButton::DPadDown) map.Press(online::HudKey::Down);
+    else if (e.gamepadButton == GamepadButton::DPadLeft) map.Press(online::HudKey::Left);
+    else if (e.gamepadButton == GamepadButton::DPadRight) map.Press(online::HudKey::Right);
+    else if (guest.controls.Plays(e, PadInput::South) || (e.gamepadButton == GamepadButton::South && !goesBack)) map.Press(online::HudKey::Accept);
+    else if (goesBack || e.gamepadButton == GamepadButton::East || guest.controls.Plays(e, PadInput::North)) map.Press(online::HudKey::Back);
+    return;
+  }
   if (e.type != platform::EventType::GamepadButtonDown || !seats_[player].watched || paused_ || !riders_) return;
   if (e.gamepadButton == platform::GamepadButton::DPadLeft) WatchNext(player, -1);
   else if (e.gamepadButton == platform::GamepadButton::DPadRight) WatchNext(player, 1);
   else if (others_[player - 1].guest->controls.Plays(e, platform::PadInput::North)) riders_->NextCamera(player);
 }
 
-void OnlineView::RideOn(const online::RiderState& now) {
+// How a freeride goes on for a player at this window: off again once they are where they were sent, and where to from the end.
+void OnlineView::RideOn(size_t player) {
   constexpr double kRollsOut = 1.0, kLongest = 5.0;  // seconds: past the end before they are put back, and until it is asked for again
   constexpr float kThere = 10.0f;                    // m from where they are to set off
-  for (const online::CourseMap::Page& page : MapPages()) {
-    if (Scripted(page.key)) return OpenMap(page.key);
+  Other* const guest = player ? &others_[player - 1] : nullptr;
+  const std::vector<Held>& script = guest ? guest->guest->script : script_;
+  online::Race& race = guest ? *guest->race : *race_;
+  const online::RiderState& now = riders_->State(player);
+  const std::string who = guest ? guest->name + " is " : "";
+  Seat& seat = seats_[player];
+  for (const online::CourseMap::Page& page : MapPages(player)) {
+    if (Scripted(script, page.key)) return OpenMap(page.key, player);
   }
-  if (backSince_ >= 0.0) {
-    if (online::Length(now.board.offset - offTo_.first) < kThere) {
-      log::Info("SSX Online: off again, at {:.0f} {:.0f} {:.0f}", offTo_.first.x, offTo_.first.y, offTo_.first.z);
-      backSince_ = -1.0;
-      race_->Start(offTo_.first, offTo_.second, 0.0);
-      left_.Start(race_->Left());
-      if (!script_.empty()) line_->Start(offTo_.first, offTo_.second);
-    } else if (race_->Clock() - backSince_ >= kLongest) {
-      SetOffTo(offTo_.first, offTo_.second);
+  if (seat.backSince >= 0.0) {
+    if (online::Length(now.board.offset - seat.offTo.first) < kThere) {
+      log::Info("SSX Online: {}off again, at {:.0f} {:.0f} {:.0f}", who, seat.offTo.first.x, seat.offTo.first.y, seat.offTo.first.z);
+      seat.backSince = -1.0;
+      race.Start(seat.offTo.first, seat.offTo.second, 0.0);
+      (guest ? guest->left : left_).Start(race.Left());
+      if (!script.empty()) (guest ? guest->guest->line : line_)->Start(seat.offTo.first, seat.offTo.second);
+    } else if (race.Clock() - seat.backSince >= kLongest) {
+      SetOffTo(player, seat.offTo.first, seat.offTo.second);
     }
     return;
   }
-  if (race_->Phase() != online::RidePhase::Finished || race_->Clock() - race_->Time() < kRollsOut) return;
-  if (map_ && !MapUp() && map_->OpenAtTheEnd(now.board.offset)) {
-    log::Info("SSX Online: at the end after {}; where to next?", TimeText(race_->Time()));
-    mapDue_ = 0.0, mapSteps_ = 0;
+  if (race.Phase() != online::RidePhase::Finished || race.Clock() - race.Time() < kRollsOut) return;
+  if (seat.map && !MapUp(player) && seat.map->OpenAtTheEnd(now.board.offset)) {
+    log::Info("SSX Online: {}at the end after {}; where to next?", who, TimeText(race.Time()));
+    seat.mapDue = 0.0, seat.mapSteps = 0;
     Quieten();
-  } else if (!map_) {
-    log::Info("SSX Online: at the end after {}; back to the start", TimeText(race_->Time()));
-    SetOffTo(setups_[0].start, setups_[0].direction);
+  } else if (!seat.map) {
+    log::Info("SSX Online: {}at the end after {}; back to the start", who, TimeText(race.Time()));
+    SetOffTo(player, setups_[player].start, setups_[player].direction);
   }
 }
 
-// A guest in a freeride goes on from the start once they are through, as the first player does.
-void OnlineView::StepGuest(Other& other, size_t rider) {
-  constexpr double kRollsOut = 1.0, kLongest = 5.0;  // seconds
-  constexpr float kThere = 10.0f;                    // m
-  Other::Guest& guest = *other.guest;
-  const online::RiderState& now = riders_->State(rider);
-  if (steps_ % 240 == 0) guest.followedFrom = now.board.offset;
-  if (!guest.script.empty()) guest.line->Step(now.board.offset, now.velocity, steps_ % 60 == 0);
-  if (!Freeride()) return;
-  const online::RiderSetup& from = setups_[rider];
-  const auto sendBack = [&] {
-    guest.backSince = other.race->Clock();
-    riders_->SetOff(rider, from.start, from.direction);
-  };
-  if (guest.backSince < 0.0) {
-    if (other.race->Phase() == online::RidePhase::Finished && other.race->Clock() - other.race->Time() >= kRollsOut) sendBack();
-  } else if (online::Length(now.board.offset - from.start) < kThere) {
-    guest.backSince = -1.0;
-    other.race->Start(from.start, from.direction, 0.0);
-    other.left.Start(other.race->Left());
-    guest.line->Start(from.start, from.direction);
-  } else if (other.race->Clock() - guest.backSince >= kLongest) {
-    sendBack();
-  }
-}
-
-void OnlineView::SetOffTo(online::Vec3 place, online::Vec3 direction) {
-  offTo_ = {place, direction};
-  backSince_ = race_ ? race_->Clock() : 0.0;
-  riders_->SetOff(0, place, direction);
+void OnlineView::SetOffTo(size_t player, online::Vec3 place, online::Vec3 direction) {
+  const online::Race* const race = RaceOf(player);
+  seats_[player].offTo = {place, direction};
+  seats_[player].backSince = race ? race->Clock() : 0.0;
+  riders_->SetOff(player, place, direction);
 }
 
 // Once a player is through in a party, or with others at this window, their camera goes on to who is still riding, until no
@@ -1548,6 +1562,7 @@ void OnlineView::WatchNext(size_t player, int way) {
 }
 
 std::optional<double> OnlineView::EndsAt() const {
+  if (Freeride()) return {};
   if (party_) return party_->EndsAt();
   std::optional<double> first;
   const auto add = [&](const online::Race* race) {
@@ -1695,6 +1710,19 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
   }
   if (player == 0 && sounds_ && musicHeard_) view.song = sounds_->Playing();
   return view;
+}
+
+void OnlineView::DrawMap(render::Canvas& canvas, size_t player, const Rect& part) {
+  const online::CourseMap& map = *seats_[player].map;
+  if (mapImages_.empty()) {  // the same for all of them
+    for (const Image& picture : map.Pictures()) mapImages_.push_back(render::MakeCanvasImage(device_, picture));
+  }
+  const HudFit fit(part);
+  hudQuads_.clear();
+  map.Draw(fit.width, hudQuads_);
+  if (Players() > 1) canvas.PushClip(part);
+  DrawHudQuads(canvas, fit, hudQuads_, mapImages_, buttons_);
+  if (Players() > 1) canvas.PopClip();
 }
 
 // The race as the game itself shows it.

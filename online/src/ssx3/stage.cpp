@@ -761,10 +761,13 @@ void Stage::SetOff(size_t rider, Vec3 place, Vec3 direction) {
   Enter();
   constexpr float kAbove = 100.0f;  // cm, about as high as the game's own places to be put back at
   game::cPlayer& r = *riders_[rider].rider;
-  const int leads = rider == 0 ? 0 : r.getViewIndex();  // the mountain is loaded around the players here
-  const int location = set_->scene ? set_->scene->LocationAt(place) : -1;
-  app_->OnStartOver = [this, leads, location](const game::t4Vector& at) {
-    if (leads >= 0 && set_->world) set_->world->GoTo(location, at, leads);
+  riders_[rider].setsOffIn = set_->scene ? set_->scene->LocationAt(place) : -1;
+  // Several may be on their way at once.
+  app_->OnStartOver = [this](const game::cRider& who, const game::t4Vector& at) {
+    const auto found = std::find_if(riders_.begin(), riders_.end(), [&](const Riding& me) { return me.rider.get() == &who; });
+    if (found == riders_.end()) return;
+    const int leads = found == riders_.begin() ? 0 : found->rider->getViewIndex();  // the mountain is loaded around the players here
+    if (leads >= 0 && set_->world) set_->world->GoTo(found->setsOffIn, at, leads);
   };
   r.StartsAt = Four(place * 100.0f + Vec3{0.0f, 0.0f, kAbove}, 1.0f), r.StartsAlong = Four(online::Normalised(direction));
   r.StartsOver = true;

@@ -145,6 +145,7 @@ private:
     float far = 0.0f;
     bool ready = true;
     int ridingOn = 0;  // steps, that its player has been riding in a part that waits (GoOn)
+    int skyOf = -1;    // the location whose sky it sees, with several views
   };
   Look focuses_[game::cGameViewMan::kMostViews];  // each view's
   int looks_ = 1;  // how many there are
@@ -161,6 +162,8 @@ private:
   };
   std::vector<Been> been_;  // the locations activated this race, first first
   bool On(int location, const game::t4Vector& at) const;
+  void FindSkies();
+  void LetGo(int location, int view);
 };
 
 }  // namespace ssx::online::ssx3

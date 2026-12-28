@@ -847,7 +847,7 @@ public:
     tAngerPulses AngerPulses;
     int Difficulty;
     tModifiers Modifiers; // ONLINE: the port's Cheats page, as what an event changes (cheats.h)
-    std::function<void(const t4Vector&)> OnStartOver; // ONLINE: somebody is about to be put back there (cRider::StartsOver)
+    std::function<void(const class cRider&, const t4Vector&)> OnStartOver; // ONLINE: somebody is about to be put back there (cRider::StartsOver)
     bool Mirrored = false; // ONLINE: the port's mirror_mode, as the event has it (the picture is turned round by the engine)
     float RenderDistance = 1.0f; // ONLINE: the port's port_render_distance(), from SSX Online's own settings
     int Current; // whose turn it is in the step

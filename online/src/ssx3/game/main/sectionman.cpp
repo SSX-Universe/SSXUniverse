@@ -571,7 +571,7 @@ void cSectionMan::skySwap()
     }
     if (m_bTriggerSkySwap) {
         for (int i = 44; i < 49; i++) {
-            if (i != m_iNextSkySectionID) {
+            if (i != m_iNextSkySectionID && !KeepsAll) { // ONLINE
                 unloadSection(static_cast<eBESectionID>(i));
             }
         }

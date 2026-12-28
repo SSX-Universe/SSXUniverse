@@ -66,6 +66,9 @@ bool cAvalanche::m_fileDataDeleteable = false;
 bool cAvalanche::m_resolved = false;
 int cAvalanche::m_numNodes = 0;
 bool cAvalanche::m_badCookie = false;
+bool cAvalanche::m_keepsAll = false; // ONLINE
+int cAvalanche::m_fileSection = 0;    // ONLINE
+void* cAvalanche::m_files[256] = {};  // ONLINE
 // Sub-steps per frame (2). Unnamed: a function-local static in the PSP build (see docs/unnamed_symbols.md).
 int kAvalancheNodeSteps = 2;
 // Whether static-object hits bounce the node (0). Unnamed: a bool in the PSP build (see docs/unnamed_symbols.md).
@@ -228,6 +231,7 @@ tAvalancheFrameData tActiveAvalancheNode::getFrameData(float currTime)
 t4Vector cAvalanche::getColour(tInstanceRecord* instance)
 {
     tAvalancheNode* node = m_nodeList[instance->m_sRenderFlags >> 8];
+    if (!node || node->m_instance != instance) return t4Vector::Origin; // ONLINE
     tActiveAvalancheNode* activeNode = node->m_activeNode;
     if (activeNode) {
         return t4Vector(activeNode->m_colour.w, activeNode->m_colour.x, activeNode->m_colour.y,
@@ -773,13 +777,15 @@ void cAvalanche::render()
 void cAvalanche::addAvalancheNode(int id, tInstanceRecord* instance, float life, float fadein,
                                   float fadeout, float speed, int type)
 {
+    const int section = m_keepsAll ? static_cast<int>(instance->m_RID.m_Section) : -1; // ONLINE
     tAvalanche* avalanche = m_avalancheList;
-    while (avalanche && avalanche->m_id != id) {
+    while (avalanche && (avalanche->m_id != id || avalanche->m_section != section)) {
         avalanche = avalanche->m_next;
     }
     if (!avalanche) {
         avalanche = new tAvalanche;
         avalanche->init(id);
+        avalanche->m_section = section; // ONLINE
         avalanche->m_next = m_avalancheList;
         m_avalancheList = avalanche;
     }
@@ -813,7 +819,16 @@ void cAvalanche::addAvalancheNode(int id, tInstanceRecord* instance, float life,
     }
     node->m_hasEmitter = 0;
     node->m_activeNode = 0;
+    m_resolved = false;
     int index = m_numNodes;
+    // ONLINE: a free place, as sections come and go; the flags have eight bits for it, so one more only has no colour of its own.
+    if (m_keepsAll) {
+        for (index = 0; index < 256 && m_nodeList[index]; index++) {
+        }
+    }
+    if (index >= 256) {
+        return;
+    }
     m_nodeList[index] = node;
     // The high byte of the instance's flags indexes m_nodeList.
     node->m_instance->m_sRenderFlags = static_cast<unsigned char>(node->m_instance->m_sRenderFlags);
@@ -909,8 +924,9 @@ inline void tActiveAvalancheNode::init(tAvalancheNode* node, tActiveAvalanche* a
 int cAvalanche::triggerAvalanche(int id)
 {
     resolveDataPointers();
+    const tAvalanche* const chosen = m_keepsAll ? nearest(id) : 0; // ONLINE
     for (tAvalanche* avalanche = m_avalancheList; avalanche; avalanche = avalanche->m_next) {
-        if (avalanche->m_id != id) {
+        if (avalanche->m_id != id || (m_keepsAll && avalanche != chosen)) {
             continue;
         }
         for (int i = 0; i < 16; i++) {
@@ -1041,6 +1057,17 @@ void cAvalanche::resolve(void* data)
 // Points the nodes at their records in the loaded data file, once per load.
 void cAvalanche::resolveDataPointers()
 {
+    if (m_keepsAll) { // ONLINE
+        if (!m_resolved) {
+            for (int section = 0; section < 256; section++) {
+                if (m_files[section]) {
+                    resolveSectionPointers(section);
+                }
+            }
+            m_resolved = true;
+        }
+        return;
+    }
     if (m_avalancheList && m_filedata && !m_resolved) {
         char* data = static_cast<char*>(m_filedata) + 8;
         for (tAvalanche* avalanche = m_avalancheList; avalanche; avalanche = avalanche->m_next) {
@@ -1075,6 +1102,153 @@ void cAvalanche::resolveDataPointers()
         }
         m_resolved = true;
     }
+}
+
+// ONLINE: from here to getAvalancheDataByPosition, for when every section is kept.
+void cAvalanche::keepAll(bool keeps)
+{
+    if (keeps == m_keepsAll) {
+        return;
+    }
+    memset(m_files, 0, sizeof(m_files));
+    if (keeps) { // what is there already is its section's
+        if (m_filedata && !m_badCookie) {
+            m_files[m_fileSection] = m_filedata;
+        }
+        for (tAvalanche* avalanche = m_avalancheList; avalanche; avalanche = avalanche->m_next) {
+            avalanche->m_section = static_cast<int>(avalanche->m_nodeList->m_instance->m_RID.m_Section);
+        }
+    } else {
+        reset();
+    }
+    m_filedata = 0;
+    m_resolved = false;
+    m_badCookie = false;
+    m_keepsAll = keeps;
+}
+
+void cAvalanche::resolveSection(int section, void* data)
+{
+    unresolveSection(section);
+    if (*static_cast<const int*>(data) == 0x2BEEF00) {
+        m_files[section] = data;
+    }
+    m_resolved = false;
+}
+
+// A section goes, with its avalanches and those of them that play.
+void cAvalanche::unresolveSection(int section)
+{
+    for (int i = 0; i < 16; i++) {
+        if (m_activeAvalanches[i].isActive() && m_activeAvalanches[i].m_avalanche->m_section == section) {
+            m_activeAvalanches[i].end();
+        }
+    }
+    for (tAvalanche** at = &m_avalancheList; *at;) {
+        tAvalanche* avalanche = *at;
+        if (avalanche->m_section != section) {
+            at = &avalanche->m_next;
+            continue;
+        }
+        *at = avalanche->m_next;
+        while (tAvalancheNode* node = avalanche->m_nodeList) {
+            avalanche->m_nodeList = node->m_next;
+            for (tAvalancheNode*& known : m_nodeList) {
+                if (known == node) {
+                    known = 0;
+                }
+            }
+            delete node;
+        }
+        delete avalanche;
+    }
+    m_files[section] = 0;
+}
+
+// As resolveDataPointers, for one section's avalanches and its file, which has a mark and its size before each node
+// (SaveData in the decomp). What doesn't fit the avalanches isn't played.
+bool cAvalanche::resolveSectionPointers(int section)
+{
+    char* data = static_cast<char*>(m_files[section]) + 8;
+    const char* const end = data + ps2_max(reinterpret_cast<const int*>(m_files[section])[1], 0);
+    for (tAvalanche* avalanche = m_avalancheList; avalanche; avalanche = avalanche->m_next) {
+        if (avalanche->m_section == section) {
+            avalanche->m_hasData = false;
+        }
+    }
+    for (tAvalanche* avalanche = m_avalancheList; avalanche; avalanche = avalanche->m_next) {
+        if (avalanche->m_section != section) {
+            continue;
+        }
+        int nodes = 0;
+        for (tAvalancheNode* node = avalanche->m_nodeList; node; node = node->m_next, nodes++) {
+            const int frames = static_cast<int>(node->m_life);
+            const int size = 12 + frames * static_cast<int>(sizeof(tAvalanchePackedFrameData));
+            if (frames < 0 || end - data < 4 + size) {
+                return false;
+            }
+            const unsigned short* mark = reinterpret_cast<const unsigned short*>(data);
+            if (mark[0] != 0xBEEF || mark[1] != static_cast<unsigned short>(size)) {
+                return false;
+            }
+            const float* start = reinterpret_cast<const float*>(data + 4);
+            node->m_start = t4Vector(start[0], start[1], start[2], 1.0f);
+            node->m_history = reinterpret_cast<tAvalanchePackedFrameData*>(data + 16);
+            node->m_historyDeleteable = 0;
+            data += 4 + size;
+        }
+        if (end - data < 4) {
+            return false;
+        }
+        const unsigned short* counts = reinterpret_cast<const unsigned short*>(data);
+        const int collisions = counts[0], ground = counts[1];
+        data += 4;
+        if (ground > 64 || end - data < collisions * 8 + ground * 4) {
+            return false;
+        }
+        data += collisions * 8; // not used, as in retail
+        for (int j = 0; j < ground; j++, data += 4) {
+            const unsigned short* hit = reinterpret_cast<const unsigned short*>(data);
+            if (hit[0] >= nodes) {
+                return false;
+            }
+            avalanche->m_groundCollisions[j].m_nodeId = hit[0];
+            avalanche->m_groundCollisions[j].m_time = hit[1];
+        }
+        avalanche->m_numCollisions = 0;
+        avalanche->m_numGroundCollisions = static_cast<unsigned short>(ground);
+        avalanche->m_hasData = true;
+    }
+    return true;
+}
+
+// The scripts name an avalanche by a number that is only its section's own: the one nearest to a rider is meant.
+static float onlineFromRiders(const t4Vector& at)
+{
+    float least = 1e37f;
+    cAI* ai = SSXApp->getGame()->getAI();
+    for (int i = 0; i < ai->getNumRiders(); i++) {
+        if (const cRider* rider = ai->getRider(i)) {
+            least = ps2_min(least, ~(at - rider->Orientation.P));
+        }
+    }
+    return least;
+}
+
+tAvalanche* cAvalanche::nearest(int id)
+{
+    tAvalanche* found = 0;
+    float least = 0.0f;
+    for (tAvalanche* avalanche = m_avalancheList; avalanche; avalanche = avalanche->m_next) {
+        if (avalanche->m_id != id || !avalanche->m_hasData || !avalanche->m_nodeList) {
+            continue;
+        }
+        const float away = onlineFromRiders(avalanche->m_nodeList->m_instance->m_fmTransform.getOffset());
+        if (!found || away < least) {
+            found = avalanche, least = away;
+        }
+    }
+    return found;
 }
 
 // Averages the playing nodes within range of pos. The range is compared with the distance itself, though
