@@ -13,6 +13,8 @@
 #include "argb.h"
 #include "wscript/wscriptman.h"
 #include "render/garbageman.h"
+#include <deque>
+#include <vector>
 
 namespace ssx::online::ssx3::game {
 
@@ -168,7 +170,7 @@ public:
     /* 0x88 */ float mScrollU;
     /* 0x8C */ float mScrollV;
     /* 0x90 */ int mFrameToUpdateGrid;
-    /* 0x94 */ tInstanceRecord* mInstances[60];
+    /* 0x94 */ std::vector<tInstanceRecord*> mInstances; // ONLINE: as many as there are; retail's 60 were written past
     // vtable pointer at 0x184
     virtual ~cFlagSet();
 };
@@ -196,7 +198,7 @@ public:
     /* 0x14 */ float mWindBase;
     /* 0x18 */ float mWindDelta;
     /* 0x1C */ float mWindTime;
-    /* 0x20 */ cFlagSet mFlagSets[15];
+    /* 0x20 */ std::deque<cFlagSet> mFlagSets = std::deque<cFlagSet>(15); // ONLINE: as many kinds as are loaded
 };
 
 } // namespace ssx::online::ssx3::game

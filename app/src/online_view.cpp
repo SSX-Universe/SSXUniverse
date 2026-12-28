@@ -533,8 +533,8 @@ void OnlineView::ReadyRace() {
   }
   // Where the riders' game doesn't, the course's own says what its things do.
   if (const online::CourseDetails* details = ground_.Details(); details && !StyleRunsCourse(*style_, details)) {
-    life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction});
-    if (life_) life_->Look(riders_->State(0).camera, look_.renderDistance);
+    life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .players = guests_ + 1, .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction});
+    for (size_t p = 0; p <= guests_ && life_; ++p) life_->Look(riders_->State(p).camera, look_.renderDistance, p);
   }
   riders_->SetControlLayout(layout_);
   riders_->Meet(life_.get());
@@ -665,6 +665,7 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
   }
   // From where the last step has them: what a picture between two steps shows is another in every run.
   life_->Look(!rehearsing_ && (fixedView_ || flying_) ? View() : Me().camera, look_.renderDistance);
+  for (size_t p = 1; p <= guests_; ++p) life_->Look(riders_->State(p).camera, look_.renderDistance, p);
   life_->Step(all, phase, waits);
   for (const online::LifeGift& gift : life_->TakeGifts()) {
     if (gift.kind != online::LifeGift::Kind::Push && gift.kind != online::LifeGift::Kind::Shift) {

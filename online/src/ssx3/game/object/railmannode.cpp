@@ -12,16 +12,14 @@ namespace ssx::online::ssx3::game {
 cRailManNode::cRailManNode(const int id) : cSortObjNode(id, ATYPE_RAILMAN)
 {
     ActiveNode = this;
-    for (int i = 0; i < 128; i++) {
-        RailInfo[i].RailRID.m_ID = 0xFFFFFFFF;
-    }
+    RailInfo.resize(128);
 }
 
 // Restores the tracked rails and disables each of them again.
 // Enables every tracked rail again.
 cRailManNode::~cRailManNode()
 {
-    for (int i = 0; i < 128; i++) {
+    for (int i = 0; i < (int)RailInfo.size(); i++) {
         if (RailInfo[i].RailRID.m_ID != 0xFFFFFFFF) {
             enableRail(i);
         }
@@ -33,7 +31,7 @@ cRailManNode::~cRailManNode()
 void cRailManNode::unloadSection(unsigned int sectionId)
 {
     if (ActiveNode) {
-        for (int i = 0; i < 128; i++) {
+        for (int i = 0; i < (int)ActiveNode->RailInfo.size(); i++) {
             if (ActiveNode->RailInfo[i].RailRID != tResourceID::Invalid()) {
                 if (ActiveNode->RailInfo[i].RailRID.m_Section == sectionId) {
                     ActiveNode->enableRail(i);
@@ -96,7 +94,7 @@ void cRailManNode::addRail(tResourceID railRID, int enable)
         new cRailManNode(1);
     }
     int slot = -1;
-    for (int i = 0; i < 128; i++) {
+    for (int i = 0; i < (int)ActiveNode->RailInfo.size(); i++) {
         if (slot == -1) {
             // An empty slot (the value tRailInfo's constructor sets).
             if (ActiveNode->RailInfo[i].RailRID == tRailInfo().RailRID) {
@@ -107,6 +105,10 @@ void cRailManNode::addRail(tResourceID railRID, int enable)
             slot = i;
             break;
         }
+    }
+    if (slot == -1 && !enable) { // ONLINE
+        slot = (int)ActiveNode->RailInfo.size();
+        ActiveNode->RailInfo.emplace_back();
     }
     if (slot != -1) {
         if (ActiveNode->RailInfo[slot].RailRID == railRID) {

@@ -27,15 +27,16 @@ struct cCamShakeValuesTableStaticInitializer {
 };
 static cCamShakeValuesTableStaticInitializer camShakeValuesTableStaticInitializer;
 
-eCamAlgoType cChaseCameraController::persistentPlayerChoiceType[2];
+eCamAlgoType cChaseCameraController::persistentPlayerChoiceType[4];
 
 // Sets both views' remembered chase camera to the default (PSP type; the variable's name isn't in the debug
 // info, see docs/unnamed_symbols.md).
 struct cPersistentTypeInitializer {
     cPersistentTypeInitializer()
     {
-        cChaseCameraController::persistentPlayerChoiceType[0] = CAMERA_ALGORITHM_CHASE_DEFAULT_3;
-        cChaseCameraController::persistentPlayerChoiceType[1] = CAMERA_ALGORITHM_CHASE_DEFAULT_3;
+        for (eCamAlgoType& type : cChaseCameraController::persistentPlayerChoiceType) {
+            type = CAMERA_ALGORITHM_CHASE_DEFAULT_3;
+        }
     }
 };
 static cPersistentTypeInitializer persistentTypeInitializer;

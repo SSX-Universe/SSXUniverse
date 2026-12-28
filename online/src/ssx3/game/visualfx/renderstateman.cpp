@@ -11,6 +11,8 @@
 #include "main/sectionman.h"
 #include "ai/airpredictor.h"
 #include "ai/rider.h"
+#include "camera/camera.h"
+#include "camera/cameracontroller.h"
 #include "render/graphicsman.h"
 #include "worldpainter/worldpainterman.h"
 #include "worldpainter/worldpainterquery.h"
@@ -95,10 +97,20 @@ void cRenderStateMan::update(eRenderStateQueryId id, float x, float y, float z)
     if (!SSXApp->getGame()->getNash()->isWorld()) { // ONLINE
         onlineUpdateWind(id, x, y);
     }
+    // ONLINE: with several views, each by the part of the mountain that its own rider is on, not all by the first one's.
+    const unsigned int current = cWorldPainterMan::m_iCurrSection;
+    if (cGameViewMan* views = SSXApp->getGame()->ViewMan; views && views->NumViews > 1) {
+        cRider* rider = id < eRSCamera0 ? SSXApp->getGame()->getAI()->getRider(id)
+                                        : views->getView(id - eRSCamera0)->getChaseController()->getTarget()->getRider();
+        if (rider && SSXApp->PaintedSection[rider->getAIIndex()] >= 0) {
+            cWorldPainterMan::m_iCurrSection = SSXApp->PaintedSection[rider->getAIIndex()];
+        }
+    }
     for (int i = 0; i < 9; i++) {
         // The queries are cWorldPainterQuery objects (see cWorldPainterMan::getQuery).
         static_cast<cWorldPainterQuery*>(m_state[id].m_query[i])->queryPosition(x, y, z);
     }
+    cWorldPainterMan::m_iCurrSection = current;
     if (static_cast<unsigned int>(id) >= eRSCamera0) {
         return;
     }
@@ -118,6 +130,7 @@ void cRenderStateMan::update(eRenderStateQueryId id, float x, float y, float z)
     tResourceID rid = SSXApp->getGame()->getNash()->isWorld() ? rider->PatchRID : tResourceID::Invalid(); // ONLINE
     if (rid != tResourceID::Invalid()) {
         patch = cWorld::getTheWorld()->getPatchResource(rid);
+        SSXApp->PaintedSection[id] = rid.m_Section; // ONLINE
         if (id == eRSPlayer0) {
             cWorldPainterMan::m_iCurrSection = rid.m_Section;
             m_sectionId = rid.m_Section;

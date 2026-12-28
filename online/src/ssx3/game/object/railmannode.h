@@ -5,6 +5,7 @@
 #include "common.h"
 #include "object/objnode.h"
 #include "wscript/wscriptman.h"
+#include <vector>
 
 namespace ssx::online::ssx3::game {
 
@@ -27,7 +28,7 @@ public:
     static void addRail(tResourceID railRID, int enable);
     static void unloadSection(unsigned int sectionId);
 
-    /* 0x18 */ tRailInfo RailInfo[128];
+    /* 0x18 */ std::vector<tRailInfo> RailInfo; // ONLINE: grows past retail's 128, for as many sections as are loaded
 
     static cRailManNode* ActiveNode;
 };

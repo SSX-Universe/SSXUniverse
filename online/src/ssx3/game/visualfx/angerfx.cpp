@@ -21,7 +21,7 @@ tARGB gAngerColour4(1.0f, 1.0f, 1.0f, 1.0f);
 
 cAngerFX::cAngerFX()
 {
-    Unknown04 = new tAngerRecord[2];
+    Unknown04 = new tAngerRecord[cGameViewMan::kMostViews]; // ONLINE
     reset();
 }
 
@@ -34,7 +34,7 @@ cAngerFX::~cAngerFX()
 
 void cAngerFX::reset()
 {
-    MEM_fill(Unknown04, 0, sizeof(tAngerRecord) * 2);
+    MEM_fill(Unknown04, 0, sizeof(tAngerRecord) * cGameViewMan::kMostViews);
 }
 
 // Updates the anger indicator of a computer rider for each viewing player: the aggression between the rider

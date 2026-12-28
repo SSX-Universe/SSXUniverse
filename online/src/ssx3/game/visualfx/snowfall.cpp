@@ -188,35 +188,31 @@ void cSnowBox::render(t4Matrix& view, float minX, float minY, float minZ)
     }
 }
 
-// Six boxes of snow per view: four of flakes at three scales and two of fluff; the second view's only when two
-// players are allocated.
+// Six boxes of snow per view: four of flakes at three scales and two of fluff.
 cSnowFall::cSnowFall(const int id) : cObjNode(id)
 {
-    for (int i = 0; i < 12; i++) {
-        mSnowBoxes[i] = 0;
+    for (cSnowBox*& box : mSnowBoxes) {
+        box = 0;
     }
-    for (int i = 0; i < 2; i++) {
-        mLastCameraPosition[i] = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
-    }
-    mSnowBoxes[0] = new cSnowBox(0, eSnowBoxFlake, 1500.0f, 3.0f, 1.0f, -200.0f);
-    mSnowBoxes[1] = new cSnowBox(0, eSnowBoxFlake, 1500.0f, 3.0f, 1.0f, -200.0f);
-    mSnowBoxes[2] = new cSnowBox(0, eSnowBoxFlake, 2000.0f, 3.0f, 1.0f, -200.0f);
-    mSnowBoxes[3] = new cSnowBox(0, eSnowBoxFlake, 3000.0f, 3.0f, 1.0f, -200.0f);
-    mSnowBoxes[4] = new cSnowBox(0, eSnowBoxFluff, 2000.0f, 600.0f, 0.06f, -100.0f);
-    mSnowBoxes[5] = new cSnowBox(0, eSnowBoxFluff, 2000.0f, 600.0f, 0.06f, -100.0f);
-    if (SSXApp->Game->AI->NumberOfPlayersAllocated >= 2) {
-        mSnowBoxes[6] = new cSnowBox(1, eSnowBoxFlake, 1500.0f, 3.0f, 1.0f, -200.0f);
-        mSnowBoxes[7] = new cSnowBox(1, eSnowBoxFlake, 1500.0f, 3.0f, 1.0f, -200.0f);
-        mSnowBoxes[8] = new cSnowBox(1, eSnowBoxFlake, 2000.0f, 3.0f, 1.0f, -200.0f);
-        mSnowBoxes[9] = new cSnowBox(1, eSnowBoxFlake, 3000.0f, 3.0f, 1.0f, -200.0f);
-        mSnowBoxes[10] = new cSnowBox(1, eSnowBoxFluff, 2000.0f, 600.0f, 0.06f, -100.0f);
-        mSnowBoxes[11] = new cSnowBox(1, eSnowBoxFluff, 2000.0f, 600.0f, 0.06f, -100.0f);
-    }
+    addView(0);
+}
+
+// ONLINE: a view's boxes; the snow is there before the views are, so those of the others are made as they are needed.
+void cSnowFall::addView(int view)
+{
+    mLastCameraPosition[view] = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+    cSnowBox** boxes = &mSnowBoxes[view * 6];
+    boxes[0] = new cSnowBox(view, eSnowBoxFlake, 1500.0f, 3.0f, 1.0f, -200.0f);
+    boxes[1] = new cSnowBox(view, eSnowBoxFlake, 1500.0f, 3.0f, 1.0f, -200.0f);
+    boxes[2] = new cSnowBox(view, eSnowBoxFlake, 2000.0f, 3.0f, 1.0f, -200.0f);
+    boxes[3] = new cSnowBox(view, eSnowBoxFlake, 3000.0f, 3.0f, 1.0f, -200.0f);
+    boxes[4] = new cSnowBox(view, eSnowBoxFluff, 2000.0f, 600.0f, 0.06f, -100.0f);
+    boxes[5] = new cSnowBox(view, eSnowBoxFluff, 2000.0f, 600.0f, 0.06f, -100.0f);
 }
 
 cSnowFall::~cSnowFall()
 {
-    for (int i = 0; i < 12; i++)
+    for (int i = 0; i < 6 * kViews; i++)
     {
         if (mSnowBoxes[i])
         {
@@ -229,8 +225,11 @@ cSnowFall::~cSnowFall()
 // view's camera), reports the snow to the view's splashes and updates every box with its view's settings.
 void cSnowFall::update()
 {
-    tWorldPainterSnowfallParameters params[2];
+    tWorldPainterSnowfallParameters params[kViews];
     for (unsigned int view = 0; view < SSXApp->Game->ViewMan->getNumView(); view++) {
+        if (!mSnowBoxes[view * 6]) {
+            addView(view);
+        }
         if (cSnowfallToggles::EnableTest()) {
             params[view].mFlakeRatio = cSnowfallToggles::TestSnowIntensity();
             params[view].mFlakeWindRatio = cSnowfallToggles::TestWindIntensity();
@@ -249,7 +248,7 @@ void cSnowFall::update()
             params[view].mFluffColourG = cSnowfallToggles::SnowFluffColour().G;
             params[view].mFluffColourB = cSnowfallToggles::SnowFluffColour().B;
         } else {
-            eRenderStateQueryId id = view == 0 ? eRSCamera0 : eRSCamera1;
+            eRenderStateQueryId id = static_cast<eRenderStateQueryId>(eRSCamera0 + view);
             params[view].mFlakeRatio = cRenderStateMan::SnowIntensity(id);
             params[view].mFlakeWindRatio = cRenderStateMan::WindIntensity(id);
             params[view].mFluffRatio = cRenderStateMan::SnowFluffItensity(id);
@@ -269,7 +268,7 @@ void cSnowFall::update()
         }
         // ONLINE: the HUD tells its drops on the camera of the snowfall (../hud.cpp).
     }
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 6 * kViews; i++) {
         if (mSnowBoxes[i]) {
             mSnowBoxes[i]->update(params[mSnowBoxes[i]->mViewNum]);
         }
@@ -307,7 +306,7 @@ void cSnowFall::render()
     float dx = direction.x * 0.6f + -0.5f;
     float dy = direction.y * 0.6f + -0.5f;
     float dz = direction.z * 0.6f + -0.5f;
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 6 * kViews; i++) {
         cSnowBox* box = mSnowBoxes[i];
         if (box && box->mViewNum == view) {
             box->updateForCameraPosition(moved);

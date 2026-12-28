@@ -1,6 +1,6 @@
 # Split screen in SSX Online, for up to four
 
-Asked for by the owner (28 December 2026). For Single Event. Steps 1 to 3 are done: up to four can ride on SSX Tricky's and SSX (2000)'s courses.
+Asked for by the owner (28 December 2026). For Single Event. Steps 1 to 5 are done: up to four can ride, on every course and with every game's riding.
 
 ## What there is
 
@@ -16,8 +16,8 @@ Asked for by the owner (28 December 2026). For Single Event. Steps 1 to 3 are do
   `DrawGuest` is for when a game's own race display can't be read.
 - `online::CourseRenderer` prepares and draws one view after the other in a frame, over the same meshes, and keeps the fog,
   glow and the like of each by its number. Riders are placed again for each view, which is cheap.
-- SSX 3 draws its courses itself (`CoursePicture`) and loads the mountain around rider 0 only. SSX Tricky and SSX (2000)
-  have the whole course there.
+- SSX 3 draws its courses itself (`CoursePicture`), once for each view, and loads the mountain around every player of this
+  machine. SSX Tricky and SSX (2000) have the whole course there.
 - The games themselves have two views, with a race display for each: SSX (2000) and SSX Tricky one over the other or side by
   side (`cGame::SideBySide`), SSX 3 side by side. None has four on a PS2. So two can look as in the game, and three and four are ours.
 
@@ -27,10 +27,12 @@ Asked for by the owner (28 December 2026). For Single Event. Steps 1 to 3 are do
 at half the size. Three have quarters too, with the standings in the fourth. Two are halves, one over the other or
 side by side, a setting. The picture area comes from `FitAspect` as ever.
 
-**SSX 3's mountain.** The game loads what is near one camera (`CourseWorld::Focus`), on a single course too, and down a whole
-peak only the sections the first player has got to. With more players it has to be there under everybody: all of the event's
-sections kept, and each player's surroundings loaded. How much memory and time that takes is to be found out first in step 4.
-Until it is there, the way computer riders are carried where there is no snow (`Stage::Carry`) is nothing for a player.
+**SSX 3's mountain.** The game's copied code has up to four views (`cGameViewMan`; `Stage::View` has each one's camera), and
+loads what is near each of their cameras (`CourseWorld::Focus`). Down a whole peak whoever comes first brings in the next
+sections, and with several players none goes again (`CourseWorld::KeepAll`), as somebody may still be on it. So more is there
+at once than on a PS2: the world's memory and the game's lists of rails, flags, crowds and collectibles grow as needed. The
+weather, fog and light are each view's own, by the section its rider is on; the sky is one for all, that of whoever is
+furthest down.
 
 **Sound.** One mix, as the games have it: each player's own board and voice from their own `RideSounds`, everybody else by the
 nearest camera, and music, announcer and the course's sounds once. Four sets of a game's banks shouldn't be read four times.
@@ -51,7 +53,7 @@ Each can be tried by itself.
 2. **Two players on a Tricky or SSX (2000) course**: done, 28 December.
 3. **Three and four**, and the setting for two (Settings > Games > SSX Online > Split screen for two): done, 28 December.
    `OnlineView::PartOf` has the parts, `DrawBoard` the fourth quarter.
-4. **SSX 3's courses and mountain**: its own drawing once a view, and snow under everybody.
+4. **SSX 3's courses and mountain**, and its riding: its own drawing once a view, and snow under everybody. Done, 28 December.
 5. **Race displays, finish, results and pausing** for each: done, 28 December. Every player has the played game's own race display
    (`OnlineView::Seat`), watches on in their own part once they are through, and the results have the whole window when all are.
 6. **Sound** for each.
@@ -65,7 +67,8 @@ Test runs add players with `--online-rider2=<rider id>` (to `4`), and `--online-
 
 - **Speed.** Four views are up to four times the drawing, and SSX 3's course is worked out by its own code for each. Two on
   Garibaldi at 1920x1080 took 1.1 ms of the CPU a picture, against 0.6 ms for one (release build, RTX 4070 Ti),
-  and four with five computer riders about 2.5 ms, at 230 to 240 pictures a second.
+  and four with five computer riders about 2.5 ms, at 230 to 240 pictures a second. Four on SSX 3's ARA1 (1280x720) held 231
+  to 239, with 750 MB in use against 630 MB for one. Peak 1 to its end, with one of three still at the gate, took 1.4 GB.
 - **The games' code kept once.** Copied code that has one of something (SSX 3's `cGameViewMan`, splashes on the camera, the
   race display's state) needs one for each player.
 - **How many ride.** SSX 3's riding takes 16, so four players and the most opponents fit there; the other two are to be checked.

@@ -1442,11 +1442,7 @@ void cCollectPool::init()
     PoolId = 0xFFFFFFFF;
     Size = 0;
     NumInstIds = 0;
-    unsigned int invalid = 0xFFFFFFFF;
-    for (int i = 63; i >= 0; i--)
-    {
-        InstIds[i].m_ID = invalid;
-    }
+    InstIds.clear();
 }
 
 void cCollectPool::collect(tResourceID instId)
@@ -1467,7 +1463,7 @@ int cCollectPool::collectCount()
 }
 
 // Adds the instances (skipping -1 IDs) to the pool. Ones already collected (or every one, on a game path) are taken
-// out of the world: the active node is deleted and replaced with a cDeadNode. The count isn't checked against 64.
+// out of the world: the active node is deleted and replaced with a cDeadNode.
 void cCollectPool::collectInst(tResourceID* instIds, int count)
 {
     cBEMissionInterface* mission = static_cast<cBEMissionInterface*>(cBE::getBE()->getInterface(kInt_Mission));
@@ -1478,7 +1474,7 @@ void cCollectPool::collectInst(tResourceID* instIds, int count)
         if (*instIds == tResourceID::Invalid()) {
             continue;
         }
-        InstIds[NumInstIds] = *instIds;
+        InstIds.push_back(*instIds);
         cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
         if (race->getGamePath() == kGAMEPATH_WORLDCIRCUIT) {
             if (mission->isBitSet(0, NumInstIds, PoolId)) {

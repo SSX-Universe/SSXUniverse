@@ -16,15 +16,15 @@ class GamePicture final : public online::CoursePicture {
 public:
   // `world` is drawn while the race's game is entered (`enter`), from a camera whose near and far planes (cm) `planes`
   // gives.
-  GamePicture(rhi::Device& device, CourseWorld& world, std::function<void()> enter, std::function<void(float&, float&)> planes);
-  bool Draw(rhi::CommandList& cl, const online::CameraView& view, float aspect, float between) override;
+  GamePicture(rhi::Device& device, CourseWorld& world, std::function<void()> enter, std::function<void(size_t, float&, float&)> planes);
+  bool Draw(rhi::CommandList& cl, const online::CameraView& view, float aspect, float between, size_t number) override;
   online::CourseShot Shot() const override { return shot_; }
 
 private:
   host::GfxPlayer player_;
   CourseWorld& world_;
   std::function<void()> enter_;
-  std::function<void(float&, float&)> planes_;
+  std::function<void(size_t, float&, float&)> planes_;
   u64 number_;
   bool ready_ = false;
   online::CourseShot shot_;

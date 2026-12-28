@@ -99,9 +99,9 @@ struct LifeNoise {
 class CourseLife {
 public:
   virtual ~CourseLife() = default;
-  // From where the next step is looked at, and how many times as far as the course's game shows (OnlineSettings). Before the
+  // From where the next step is looked at by one of the players here, and how many times as far as the course's game shows (OnlineSettings). Before the
   // first step, too: what is there is brought in.
-  virtual void Look(const CameraView& from, float renderDistance) { (void)from, (void)renderDistance; }
+  virtual void Look(const CameraView& from, float renderDistance, size_t player = 0) { (void)from, (void)renderDistance, (void)player; }
   // The course as its own game draws it, or null for the engine to do it (Riders::Picture).
   virtual CoursePicture* Picture(rhi::Device& device) {
     (void)device;

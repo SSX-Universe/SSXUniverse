@@ -589,11 +589,14 @@ public:
 
 class cGameViewMan {
 public:
-    cCamera* getView(int) { return View; }
-    unsigned int getNumView() const { return 1; }
+    static constexpr int kMostViews = 4; // ONLINE: as many as play at one window
+    cCamera* getView(int view) { return view >= 0 && view < NumViews ? Views[view] : View; }
+    unsigned int getNumView() const { return NumViews > 1 ? static_cast<unsigned int>(NumViews) : 1; }
     cCamera* getCurrentView() { return View; }
     unsigned int getCurrentViewNum() const { return m_uiCurrentView; }
-    cCamera* View;
+    cCamera* Views[kMostViews] = {};
+    int NumViews = 0;
+    cCamera* View = 0; // the one that is drawn now, and the first between pictures
     unsigned int m_uiCurrentView = 0;
 };
 
@@ -733,10 +736,10 @@ public:
     cWorld* World;           // and the world they load (world/world.h)
     cSkyBox* SkyBox = 0;     // object/skybox.h
     void setState(int, int, bool) {} // the front end's states: a race online has none to go to
-    // This machine's one view (main/game.h): the camera the course is drawn from.
-    unsigned int getCurrentRenderViewNum() { return 0; }
-    cCamera* getGameView(unsigned int) { return ViewMan->View; }
-    unsigned int getNumGameView() { return ViewMan && ViewMan->View ? 1 : 0; }
+    // This machine's views (main/game.h): the cameras the course is drawn from.
+    unsigned int getCurrentRenderViewNum() { return ViewMan ? ViewMan->m_uiCurrentView : 0; }
+    cCamera* getGameView(unsigned int view) { return ViewMan->getView(static_cast<int>(view)); }
+    unsigned int getNumGameView() { return ViewMan && ViewMan->View ? ViewMan->getNumView() : 0; }
     class cInstanceMan* InstanceMan = 0; // object/instancenode.h
     class cFlagManager* FlagManager = 0; // object/flagnode.h
     class cInstanceMan* getInstanceMan() const { return InstanceMan; }
@@ -862,7 +865,9 @@ public:
         float Speed;
     };
     std::vector<tSplash> Splashes;
-    bool LensWiped = false;
+    bool LensWiped[cGameViewMan::kMostViews] = {};
+    // ONLINE: with several views, the part of the mountain that each rider was last on (visualfx/renderstateman.cpp); -1 for none.
+    int PaintedSection[PORT_MAX_RIDERS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 };
 extern cSSXApp* SSXApp; // the race that is worked on
 

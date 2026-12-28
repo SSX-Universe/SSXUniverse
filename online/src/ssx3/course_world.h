@@ -13,6 +13,7 @@
 #include "common.h"
 #include "outside.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -53,7 +54,9 @@ public:
   game::cBXNash& Nash() { return *nash_; }
   bool Loaded() const { return sections_ != nullptr; }
   // Where it is looked from, and how far (cm): the world streams in what is near (cCamera::updateStreamFocus).
-  void Focus(const game::t4Vector& at, float far);
+  void Focus(const game::t4Vector& at, float far, int view = 0);
+  // With several players at one window: nothing that they have been on goes again, as others of them may still be there.
+  void KeepAll();
   // A step of the world's: what is streamed in, and the sections the scripts asked for (cGame::updateStreamLoading).
   // Makes this world's graphics and patch managers the game's (GrMan, cGraphicsMan::TheGraphicsMan, cBezierMan::TheBezierMan): there is one at a
   // time in the game, and here as many as there are stages.
@@ -66,9 +69,13 @@ public:
   // Streams in what is around `at` before a race shows it, as the game does before it lets a heat start
   // (cGFNextHeatState::update: the start, 45000 cm about it, is waited for until at least 20000 cm of it is in); also
   // for a check of a recorded ride, wherever it is.
-  void StreamIn(const game::t4Vector& at, float times = 1.0f);
+  void StreamIn(const game::t4Vector& at, float times = 1.0f, int view = 0);
   // How far `at` is from where it is looked at, seen from above (cm).
-  float FromView(const game::t4Vector& at) const { return std::hypot(at.x - focusAt_.x, at.y - focusAt_.y); }
+  float FromView(const game::t4Vector& at) const {
+    float least = 1e37f;
+    for (int v = 0; v < looks_; ++v) least = std::min(least, std::hypot(at.x - focuses_[v].at.x, at.y - focuses_[v].at.y));
+    return least;
+  }
   void Update();
   // While somebody else is watched: the world goes over to whichever of the locations this race has been on they are on
   // (`at`, cm), as the course's scripts would have it for this player there (cSectionMan::activate). Somebody between two
@@ -76,12 +83,12 @@ public:
   void Follow(const game::t4Vector& at);
   // The world goes over to a location (eBELocationID; below 0 for the one the race began on), as the game's transport does it
   // (cSectionMan::load), and what is around `at` (cm) is waited for.
-  void GoTo(int location, const game::t4Vector& at);
-  // Each step, where this machine's player is (cm), and whether they were just put back on the course. Its scripts load the
+  void GoTo(int location, const game::t4Vector& at, int view = 0);
+  // Each step, where a player of this machine is (cm), and whether they were just put back on the course. Its scripts load the
   // next part of the mountain at one place and have it go on at another, further down. Who gets past the second without
   // touching it, as nobody should, finds no ground in that part, falls and is put back below that place, over and over; or,
   // in another game's riding, which has a ground of its own, rides on with nothing there. So this does the same then.
-  void GoOn(const game::t4Vector& at, bool putBack);
+  void GoOn(const game::t4Vector& at, bool putBack, int view = 0);
   // The things' part of a step, before the riders' and after (cGame::updateAI): the AI's focus and danger managers are
   // the stage's.
   void UpdateThingsBefore();
@@ -94,8 +101,8 @@ public:
   void Begin();
   // Draws what `view` sees of the course (metres), in a picture `aspect` wide (width / height), with the game's own drawing
   // (game/main/gamerender.cpp, cGame::renderView), its camera's near and far planes in cm. Gives the frame it made (valid
-  // until the next), or null; and how its depth goes with distance (course_picture.h: near + far / metres).
-  const SsxGfxFrame* Draw(const online::CameraView& view, float aspect, float between, float nearCm, float farCm, float* depthNear, float* depthFar,
+  // until the next), or null, for the view of that number; and how its depth goes with distance (course_picture.h: near + far / metres).
+  const SsxGfxFrame* Draw(int number, const online::CameraView& view, float aspect, float between, float nearCm, float farCm, float* depthNear, float* depthFar,
                           online::CourseGlow* glow, online::CourseTint* tint);
 
 private:
@@ -133,10 +140,18 @@ private:
   std::unique_ptr<game::cFXLoader> effectTextures_;
   game::cGameViewMan views_{};
   // Where the view was last (Focus), and whether enough around it is loaded (cCamera::bStreamIsReady).
-  game::t4Vector focusAt_{};
-  float focusFar_ = 0.0f;
-  int ridingOn_ = 0;  // steps, that the player has been riding in a part that waits (GoOn)
-  bool focusReady_ = true;
+  struct Look {
+    game::t4Vector at{};
+    float far = 0.0f;
+    bool ready = true;
+    int ridingOn = 0;  // steps, that its player has been riding in a part that waits (GoOn)
+  };
+  Look focuses_[game::cGameViewMan::kMostViews];  // each view's
+  int looks_ = 1;  // how many there are
+  bool Ready() const {
+    return std::all_of(focuses_, focuses_ + looks_, [](const Look& l) { return l.ready; });
+  }
+  void FocusAgain();
   int location_ = -1;            // eBELocationID it was opened for
   Gate gate_ = Gate::Closed;     // how far the gate is (Work)
   int framesSeen_ = 0;  // the graphics manager's frame count at the last Update

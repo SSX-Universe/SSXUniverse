@@ -1531,6 +1531,7 @@ public:
   explicit OnlineContent(std::string filesDir) : filesDir_(std::move(filesDir)) {}
 
   const char* GameId() const override { return "ssx3"; }
+  size_t Players() const override { return online::kMostPlayersHere; }  // the world is loaded around each (Stage)
 
   bool LoadCourse(std::string_view id, Course& out, std::string* error) const override {
     const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view{};

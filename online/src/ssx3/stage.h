@@ -79,6 +79,7 @@ struct StageRules {
   // to them is handed out (Stage::TakeGiven). The first is this machine's player. The race goes by the first input, and it is
   // looked at from where Stage::Look says.
   bool courseOnly = false;
+  size_t players = 1;  // then: how many of them, from the first on, play at this window
 };
 
 // What somebody finds a thing to be that they ran into (Stage::Hit).
@@ -113,23 +114,25 @@ public:
   void Meet(online::CourseLife* life);
   void Take(const online::LifeGift& gift) { gifts_.push_back(gift); }
   // With StageRules::courseOnly:
-  void Look(const online::CameraView& from, float renderDistance);
+  void Look(const online::CameraView& from, float renderDistance, size_t view = 0);
   void Is(size_t rider, bool computer);
   void Body(size_t rider, std::span<const online::Placement> bones);  // after Place: where their body is, whoever's it is
   // `mesh` of the thing `id` was run into (metres, and metres a second).
   StageHit Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec3 velocity);
   std::vector<game::cRider::tGiven> TakeGiven() { return std::exchange(given_, {}); }
   const CourseWorld& World() const;
-  void Watch(size_t rider);  // whom the camera follows
-  void NextCamera();         // from how far away it follows whom Watch chose
-  const char* CameraName() const;
-  online::Riders::Motors Rumble() const;  // of the first player's controller
+  // Each player of this machine has a view, in the order of the riders.
+  void Watch(size_t rider, size_t view = 0);  // whom the camera follows
+  void NextCamera(size_t view = 0);           // from how far away it follows whom Watch chose
+  const char* CameraName(size_t view = 0) const;
+  online::Riders::Motors Rumble(size_t view = 0) const;  // of the player's controller
   // One of them punched a rider of this machine. Nothing happens if it can't have.
   void Punched(size_t by, size_t rider, float strength, online::Vec3 direction);
 
   size_t Count() const { return riders_.size(); }
   game::cPlayer& Rider(size_t i = 0) const { return *riders_[i].rider; }
-  bool Filmed(size_t i) const { return camera_ && Rider(i).getViewIndex() == 0; }
+  // The view that a rider has, or null.
+  game::cCamera* CameraOf(size_t i) const { return Rider(i).getViewIndex() >= 0 ? Camera(static_cast<size_t>(Rider(i).getViewIndex())) : nullptr; }
   // What a rider threw up in the last step: nothing while nobody looks.
   const game::tRiderEffects& Effects(size_t i) const { return app_->Effects[i]; }
   // What the game plays (be/belibrary.h).
@@ -139,7 +142,8 @@ public:
   // show no places).
   int ShownEvent() const;
   int PeakEvent() const;   // which of the six down a whole peak, races first; -1 for any other
-  game::cCamera* Camera() const { return camera_.get(); }
+  size_t Views() const { return views_.size(); }
+  game::cCamera* Camera(size_t view = 0) const { return view < views_.size() ? views_[view].camera.get() : nullptr; }
   game::cSSXApp& App() const { return *app_; }
   const online::ThingsNow& Things() const;
   // The course as the game draws it (course_picture.h), once its world is loaded; null for another game's course.
@@ -173,7 +177,15 @@ private:
     float flown = 0.0f, flight = 0.0f;  // and for how long they have been in the air (s), and will be in all, 0 for not known
   };
   void Add(const StageRider& setup, bool filmed);
-  void PointCamera();
+  struct View {
+    std::unique_ptr<game::cCamera> camera;
+    size_t rider = 0;               // whose it is
+    std::optional<size_t> watched;  // who is looked at, once Watch was asked for: the world follows them (CourseWorld::Follow)
+    online::CameraView eye;         // with StageRules::courseOnly
+    std::optional<game::t4Vector> was;  // where the rider was a step ago (cm)
+  };
+  std::vector<View> views_;
+  void PointCameras();
   StageRules rules_;
   int mode_ = game::kGAMEMODE_RACE, event_ = game::kGAMEEVENT_RACE;
   void NewStep();
@@ -197,14 +209,10 @@ private:
     u32 id;
   };
   std::vector<Met> met_;  // what was hit since the last step
-  online::CameraView eye_;
   bool begun_ = false;
   int sinceBack_ = 0;  // steps, that it is still to be taken for just put back at the start
   bool told_ = false;  // the last step's Heard and Blows are still there
-  std::optional<game::t4Vector> firstWas_;  // where the first rider was a step ago (cm)
   int section_ = -1;   // of the world, that the first rider is on, as the sounds know it
-  std::unique_ptr<game::cCamera> camera_;
-  std::optional<size_t> watched_;  // who is looked at, once Watch was asked for: the world follows them (CourseWorld::Follow)
   std::unique_ptr<online::CoursePicture> picture_;  // goes before the world it draws
 };
 

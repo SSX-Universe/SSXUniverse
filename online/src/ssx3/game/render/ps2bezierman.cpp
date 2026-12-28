@@ -280,7 +280,7 @@ void cPS2BezierMan::DrawPatches()
     mCache.markUsed(mNum6x6Patches, m6x6Patches, 1, viewIndex);
     mCache.markUsed(mNum8x8Patches, m8x8Patches, 2, viewIndex);
     mCache.markUsed(mNumMixedPatches, mMixedPatches, 2, viewIndex);
-    if (viewIndex == 0) {
+    if (viewIndex == 0 && SSXApp->Game->ViewMan->m_uiCurrentView == 0) { // ONLINE: once for all views
         mCache.Age();
     }
     graphics->m_pCurrentDrawState->Unknown0[0] = (graphics->m_pCurrentDrawState->Unknown0[0] & ~0x3C0) | 0x40;

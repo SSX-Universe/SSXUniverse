@@ -64,7 +64,7 @@ public:
     virtual void update();
     static eCamAlgoType getPreferredChaseAlgorithm() { return CAMERA_ALGORITHM_CHASE_DEFAULT_3; }
     // The player's own choice of algorithm for each view (small data).
-    static eCamAlgoType persistentPlayerChoiceType[2];
+    static eCamAlgoType persistentPlayerChoiceType[4]; // ONLINE: four views
     void switchCamera_HardReset(int viewIndex);
     eCamAlgoType getLatestAlgoType() { return LatestAlgoType; }
     cRiderCameraTarget* getTarget() { return Target; }

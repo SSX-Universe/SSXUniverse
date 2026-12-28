@@ -433,23 +433,34 @@ void CourseWorld::LoadLight(const WorldStream* stream) {
   }
 }
 
-// cCamera::updateStreamFocus, for the one view there is.
-void CourseWorld::Focus(const game::t4Vector& at, float far) {
-  if (!sections_) return;
-  focusAt_ = at, focusFar_ = far;
+void CourseWorld::KeepAll() {
+  if (sections_) sections_->KeepsAll = true;
+}
+
+void CourseWorld::FocusAgain() {
+  for (int v = 0; v < looks_; ++v) Focus(focuses_[v].at, focuses_[v].far, v);
+}
+
+// cCamera::updateStreamFocus.
+void CourseWorld::Focus(const game::t4Vector& at, float far, int view) {
+  if (!sections_ || view >= game::cGameViewMan::kMostViews) return;
+  looks_ = std::max(looks_, view + 1);
+  Look& look = focuses_[view];
+  look.at = at, look.far = far;
+  const auto id = static_cast<game::eStreamFocusID>(game::kStreamFocus_0 + view);
   const float near = far / game::SSXApp->RenderDistance;  // the race only ever waits for what the PS2 waited for
   const float safe = std::clamp(near * (2.0f / 3.0f), 15000.0f, 30000.0f);
-  world_->enableStreamFocus(game::kStreamFocus_0, true);
-  world_->setStreamFocus(game::kStreamFocus_0, at, far * 1.5f);
+  world_->enableStreamFocus(id, true);
+  world_->setStreamFocus(id, at, far * 1.5f);
   game::t4Vector position;
   float radius = 0.0f;
-  focusReady_ = world_->getStreamFocus(game::kStreamFocus_0, position, radius) && (safe <= radius || near <= radius);
+  look.ready = world_->getStreamFocus(id, position, radius) && (safe <= radius || near <= radius);
 }
 
 // cGame::updateStreamLoading while the view or the section manager waits for data: the game stands still, frame after
 // frame, until both have it. A race here goes by a clock that others may share, so it is all waited for within the step.
 void CourseWorld::Wait() {
-  if (focusReady_ && sections_->m_bStreamReady) return;
+  if (Ready() && sections_->m_bStreamReady) return;
   const bool section = !sections_->m_bStreamReady;
   game::cWorldCache& cache = *world_->m_pWorldCache;
   cache.m_StreamMan.limitBandWidth(false);
@@ -458,12 +469,12 @@ void CourseWorld::Wait() {
   int steps = 0;
   // As in Open: never longer than it takes to read the whole world, so a damaged file can't keep the race waiting.
   constexpr int kMostSteps = 100000;
-  while ((!focusReady_ || !sections_->m_bStreamReady) && steps++ < kMostSteps) {
+  while ((!Ready() || !sections_->m_bStreamReady) && steps++ < kMostSteps) {
     Stream();
-    Focus(focusAt_, focusFar_);
+    FocusAgain();
     if (!sections_->m_bStreamReady) sections_->update();
-    if (flush && !focusReady_) {
-      Focus(focusAt_, focusFar_);
+    if (flush && !Ready()) {
+      FocusAgain();
       cache.flushInActivePages();
       flush = false;
     }
@@ -471,14 +482,15 @@ void CourseWorld::Wait() {
   cache.m_StreamMan.limitBandWidth(true);
   stream_.Hurry(false);
   if (steps > kMostSteps) log::Warn("SSX 3: the course around the rider doesn't load; the race goes on without it");
-  else log::Debug("SSX 3: waited {} steps for {} at ({:.0f}, {:.0f}, {:.0f})", steps, section ? "a section" : "the course around the view", focusAt_.x, focusAt_.y, focusAt_.z);
+  else log::Debug("SSX 3: waited {} steps for {} at ({:.0f}, {:.0f}, {:.0f})", steps, section ? "a section" : "the course around the view", focuses_[0].at.x, focuses_[0].at.y, focuses_[0].at.z);
 }
 
-void CourseWorld::StreamIn(const game::t4Vector& at, float times) {
-  if (!sections_) return;
+void CourseWorld::StreamIn(const game::t4Vector& at, float times, int view) {
+  if (!sections_ || view >= game::cGameViewMan::kMostViews) return;
+  const auto id = static_cast<game::eStreamFocusID>(game::kStreamFocus_0 + view);
   const float focus = 45000.0f * times, enough = 20000.0f * times;  // cm, as cGFNextHeatState has them
-  world_->enableStreamFocus(game::kStreamFocus_0, true);
-  world_->setStreamFocus(game::kStreamFocus_0, at, focus);
+  world_->enableStreamFocus(id, true);
+  world_->setStreamFocus(id, at, focus);
   game::cWorldCache& cache = *world_->m_pWorldCache;
   cache.m_StreamMan.limitBandWidth(false);
   stream_.Hurry(true);
@@ -491,7 +503,7 @@ void CourseWorld::StreamIn(const game::t4Vector& at, float times) {
   float radius = 0.0f, before = 0.0f;
   while (steps++ < kMostSteps) {
     Stream();
-    if (cache.m_WorldView.getTestFocus(game::kStreamFocus_0, pos, radius) && radius >= enough) break;
+    if (cache.m_WorldView.getTestFocus(id, pos, radius) && radius >= enough) break;
     since = radius > before ? 0 : since + 1;
     before = std::max(before, radius);
     if (times > 1.0f && radius >= enough / times && since > kMostForNothing) break;
@@ -565,7 +577,7 @@ void CourseWorld::Settle() {
   else if (steps) log::Debug("SSX 3: the parts of the mountain were settled in {} steps", steps);
 }
 
-void CourseWorld::GoTo(int location, const game::t4Vector& at) {
+void CourseWorld::GoTo(int location, const game::t4Vector& at, int view) {
   if (location < 0 || location >= static_cast<int>(std::size(game::cSectionMan::mLocationMap))) location = location_;
   if (!sections_ || location < 0) return;
   Settle();
@@ -576,18 +588,20 @@ void CourseWorld::GoTo(int location, const game::t4Vector& at) {
     sections_->tiggerskyswap();
     Settle();
   }
-  StreamIn(at);
+  StreamIn(at, 1.0f, view);
 }
 
-void CourseWorld::GoOn(const game::t4Vector& at, bool putBack) {
+void CourseWorld::GoOn(const game::t4Vector& at, bool putBack, int view) {
+  if (view >= game::cGameViewMan::kMostViews) return;
+  int& ridingOn = focuses_[view].ridingOn;
   constexpr int kLate = 600;  // steps, 10 s: boxes reach over a part's upper end, where they ride up to 7 s before the place
   if (!sections_ || sections_->mbLocationIsActivated || sections_->mBELocationID == game::kLOCATION_DEBUG) {
-    ridingOn_ = 0;
+    ridingOn = 0;
     return;
   }
-  ridingOn_ = On(static_cast<int>(sections_->mBELocationID), at) ? ridingOn_ + 1 : 0;
-  if (!putBack && ridingOn_ < kLate) return;
-  ridingOn_ = 0;
+  ridingOn = On(static_cast<int>(sections_->mBELocationID), at) ? ridingOn + 1 : 0;
+  if (!putBack && ridingOn < kLate) return;
+  ridingOn = 0;
   log::Info("SSX Online: the world goes on to location {}, as the rider {}", static_cast<int>(sections_->mBELocationID),
             putBack ? "was put back while it waited" : "is past where its scripts do it");
   sections_->activate(sections_->mBELocationID, game::kSMMode_Default);
@@ -660,7 +674,7 @@ void CourseWorld::Begin() {
 }
 
 // cGame::render, for a picture of the course from `view`.
-const SsxGfxFrame* CourseWorld::Draw(const online::CameraView& view, float aspect, float between, float nearCm, float farCm, float* depthNear,
+const SsxGfxFrame* CourseWorld::Draw(int number, const online::CameraView& view, float aspect, float between, float nearCm, float farCm, float* depthNear,
                                      float* depthFar, online::CourseGlow* glow, online::CourseTint* tint) {
   if (!sections_ || !game_->SkyBox) return nullptr;
   game::port::gAspect = aspect;
@@ -682,6 +696,21 @@ const SsxGfxFrame* CourseWorld::Draw(const online::CameraView& view, float aspec
   // and down.
   const float half = std::atan(std::tan(view.fieldOfView * 0.5f) / 0.75f);
   if (!game_->ViewMan) game_->ViewMan = &views_;
+  // With several views the game's drawing always finds the one that is drawn as its first: the weather, light and air there
+  // change places with the first one's until the picture is done.
+  game::cGameViewMan& views = *game_->ViewMan;
+  const bool several = views.NumViews > 1 && number < views.NumViews;
+  auto& counted = static_cast<game::cPS2GraphicsMan&>(*graphics_);
+  const int frames = counted.m_iRenderFrame;
+  const auto change = [&] {
+    if (number > 0) std::swap(game::cRenderStateMan::m_state[game::eRSCamera0], game::cRenderStateMan::m_state[game::eRSCamera0 + number]);
+  };
+  if (several) {
+    views.View = views.Views[number], views.m_uiCurrentView = static_cast<unsigned int>(number);
+    change();
+    effects_->commonUpdate(game::eRSCamera0);  // not the lightning, which goes by steps
+    graphics_->UpdateFullScreenEffects(0);
+  }
   // What is drawn around the camera (the sky, cSkyBox::render; lens flares) goes by the game camera's position, which is
   // where its last step left it; the view is drawn from between steps, so for the picture the camera is put at its eye.
   // Avalanches (cAvalanche::render) even set the camera's view and planes again, for all that is drawn after them: with those
@@ -704,6 +733,11 @@ const SsxGfxFrame* CourseWorld::Draw(const online::CameraView& view, float aspec
     camera->setPosition(stepped);
     camera->CamMat = steppedMat, camera->Direction = steppedAhead;
     camera->View = steppedView, camera->Near = steppedNear, camera->Far = steppedFar;
+  }
+  if (several) {
+    change();
+    views.View = views.Views[0], views.m_uiCurrentView = 0;
+    if (number > 0) counted.m_iRenderFrame = frames;  // one picture of several parts: what goes after so many frames goes no sooner
   }
   if (!game::port::gFrame) return nullptr;
   // GS z goes as A + B / distance (cm) through the screen matrix of the view (port/graphics_3d.cpp keeps it, as for the

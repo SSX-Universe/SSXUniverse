@@ -46,6 +46,14 @@ cWorldBlockAllocator::~cWorldBlockAllocator()
 // Takes the first block off the free list.
 tWorldMemBlock* cWorldBlockAllocator::getFreeBlock()
 {
+    if (!m_pFreeBlocks) { // ONLINE: with several views more of the mountain is there at once
+        tWorldMemBlock* extra = new tWorldMemBlock;
+        extra->pBaseMem = onlineNew(m_uiBlockSize);
+        extra->iBaseSize = m_uiBlockSize;
+        extra->bActive = true;
+        extra->bExtra = true;
+        return extra;
+    }
     tWorldMemBlock* block = m_pFreeBlocks;
     m_pFreeBlocks = block->pNext;
     m_uiNumFreeBlocks--;
@@ -55,6 +63,11 @@ tWorldMemBlock* cWorldBlockAllocator::getFreeBlock()
 
 void cWorldBlockAllocator::releaseBlock(tWorldMemBlock* block)
 {
+    if (block->bExtra) { // ONLINE
+        onlineDelete(block->pBaseMem);
+        delete block;
+        return;
+    }
     block->bActive = false;
     block->pNext = m_pFreeBlocks;
     m_pFreeBlocks = block;

@@ -157,6 +157,9 @@ void cLensFxMan::Reset(int view)
 void cLensFxMan::AddHalo(tHaloRecord* halo, int view)
 {
     int n = mNumHalo[0][view];
+    if (n >= 256) { // ONLINE: retail wrote past them
+        return;
+    }
     mLightHalo[0][view][n].mpHalo = halo;
     mLightHalo[0][view][n].mbOnScreen = 0;
     mLightHalo[0][view][n].mbRequestZSample = 0;

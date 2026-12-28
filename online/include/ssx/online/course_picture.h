@@ -36,8 +36,9 @@ public:
   virtual ~CoursePicture() = default;
   // Outside any render pass: draws the course as `view` sees it, in a picture `aspect` wide (width / height). False when
   // there is nothing to show; the engine then draws the course itself, if it has it. The camera and the riders are drawn
-  // `between` the last two steps (0 to 1, see online::Between), so whatever goes along with a rider has to be as well.
-  virtual bool Draw(rhi::CommandList& cl, const CameraView& view, float aspect, float between) = 0;
+  // `between` the last two steps (0 to 1, see online::Between), so whatever goes along with a rider has to be as well. With
+  // several players at one window `number` is whose view it is.
+  virtual bool Draw(rhi::CommandList& cl, const CameraView& view, float aspect, float between, size_t number) = 0;
   // What the last Draw made.
   virtual CourseShot Shot() const = 0;
 };

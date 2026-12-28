@@ -6,6 +6,7 @@
 
 #include "common.h"
 #include "ai/trickname.h"
+#include <vector>
 
 namespace ssx::online::ssx3::game {
 
@@ -32,7 +33,8 @@ public:
     /* 0x000 */ unsigned int PoolId;
     /* 0x004 */ int Size;
     /* 0x008 */ int NumInstIds;
-    /* 0x00C */ tInvalidResourceID InstIds[64]; // invalid until collected (the constructor loop)
+    // ONLINE: as many as the loaded sections have; retail's 64 are too few with several views (cSectionMan::KeepsAll).
+    std::vector<tResourceID> InstIds;
 };
 class cWScriptMission;
 struct tWScriptMissionData;
