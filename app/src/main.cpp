@@ -956,14 +956,14 @@ int Run(Options opt) {
                              course.showoffOnly ? launcher::EventType::Slopestyle : launcher::EventType::Race});
     }
     for (const games::tricky::EventCharacter& character : games::tricky::EventCharacters()) {
-      tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::tricky::OnlineRiderId(character.artKey), character.cheat});
+      tricky.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::tricky::OnlineRiderId(character.artKey), character.cheat, character.cheat});
     }
     launcher::GameEventLists ssx{"ssx", {}, {}};
     for (const games::ssx::EventCourse& course : games::ssx::EventCourses()) {
       ssx.maps.push_back({course.name, {}, std::format("{}/{}.tga", install::kArtCoursesDir, course.code), online::ssx1::OnlineCourseId(course.code), course.showoffOnly ? launcher::EventType::Slopestyle : launcher::EventType::Race});
     }
     for (const games::ssx::EventCharacter& character : games::ssx::EventCharacters()) {
-      ssx.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::ssx1::OnlineRiderId(character.artKey)});
+      ssx.characters.push_back({character.name, std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey), online::ssx1::OnlineRiderId(character.artKey), false, character.id >= games::ssx::kOwnRiders});
     }
     std::vector<launcher::GameEventLists> eventLists;
     eventLists.push_back(std::move(ssx));

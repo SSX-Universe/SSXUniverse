@@ -1,5 +1,6 @@
 #include "ssx/games/common/mod_overlay.h"
 
+#include "ssx/core/json.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/loc.h"
 #include "ssx/games/common/song_list.h"
@@ -24,6 +25,8 @@ constexpr u32 kSector = 2048;              // archives begin their files on whol
 constexpr u64 kMostArchive = 0x7FFFFFFF;   // the games count in signed 32 bits
 constexpr u64 kMostMade = 64 * 1024 * 1024;  // a texture file; the discs' largest are a few MB
 constexpr u32 kLongestSide = 4096;         // of a picture, as platform::DecodePng is asked for
+constexpr u64 kMostDetails = 64 * 1024;    // an outfit.json
+constexpr size_t kLongestName = 32;        // of an outfit, in letters
 constexpr int kTries = 4;                // somebody waits for thousands of these
 
 std::string Lower(std::string s) {
@@ -421,6 +424,97 @@ struct Builder {
     return bytes;
   }
 
+  // A file of an archive, as the mods have it by now, and its name as it is written there. None if it isn't there.
+  std::optional<std::pair<Part, std::string>> Member(const std::string& archive, const std::string& name) {
+    if (const auto of = members.find(archive); of != members.end()) {
+      if (const auto it = of->second.find(name); it != of->second.end()) return it->second;
+    }
+    const Part* const whole = Whole(archive);
+    if (!whole) return {};
+    const Table& t = TableOf(archive);
+    const auto had = std::find_if(t.entries.begin(), t.entries.end(), [&](const Table::Entry& e) { return e.name == name; });
+    if (had == t.entries.end() || had->offset + had->size > whole->size) return {};
+    return std::pair{Part{whole->path, whole->offset + had->offset, had->size}, name};
+  }
+
+  // The outfits of one mod, each with its lines for the list. False if a file can't be written.
+  bool AddOutfits(const OutfitRules& rules, const ModOutfits::Folder& from, std::string& list) {
+    std::vector<platform::DirectoryEntry> all = platform::ListDirectory(from.path);
+    std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return Lower(a.name) < Lower(b.name); });
+    for (const platform::DirectoryEntry& dir : all) {
+      if (!dir.isDirectory) continue;
+      const auto note = [&](std::string_view why) { result.notes.push_back(std::format("outfits/{}: {}", dir.name, why)); };
+      const std::string folder = platform::JoinPath(from.path, dir.name);
+      std::map<std::string, std::string> have;  // by name in lower case
+      for (const platform::DirectoryEntry& e : platform::ListDirectory(folder)) {
+        if (!e.isDirectory) have.emplace(Lower(e.name), e.name);
+      }
+      Bytes text;
+      const auto details = have.find("outfit.json");
+      JsonValue json;
+      std::string wrong;
+      if (details == have.end()) {
+        note("there is no outfit.json in it");
+        continue;
+      }
+      const std::string path = platform::JoinPath(folder, details->second);
+      if (const auto stamp = platform::StampOf(path); !stamp || stamp->size > kMostDetails || !platform::ReadFile(path, text) ||
+                                                      !ParseJson({reinterpret_cast<const char*>(text.data()), text.size()}, json, wrong)) {
+        note("its outfit.json can't be read" + (wrong.empty() ? "" : ", " + wrong));
+        continue;
+      }
+      const std::string* const character = json.Text("character");
+      const auto who = std::find_if(rules.characters.begin(), rules.characters.end(), [&](const OutfitRules::Who& w) {
+        if (!character) return false;
+        const std::string asked = Lower(*character), name = Lower(w.name);
+        return asked == w.key || asked == name || asked == name.substr(0, name.find(' '));
+      });
+      if (who == rules.characters.end()) {
+        note(character ? "the game has no character called " + *character : "its outfit.json doesn't say which \"character\" it is for");
+        continue;
+      }
+      // The games write a letter with each byte.
+      std::string name;
+      const std::string* const given = json.Text("name");
+      for (const char c : given && !given->empty() ? *given : dir.name) {
+        if ((static_cast<u8>(c) & 0xC0) == 0x80) continue;  // of one that was written already
+        if (name.size() < kLongestName) name += c >= 0x20 && c < 0x7F ? c : '?';
+      }
+      std::string wears;
+      for (const OutfitRules::Texture& t : rules.textures) {
+        const std::string own = who->key + (t.perOutfit ? "1_" : "_") + t.part;
+        auto png = have.find(Lower(t.name) + ".png");
+        if (png == have.end()) png = have.find(own + ".png");
+        if (png == have.end()) continue;
+        const std::string base = InArchive(rules.archive, own + ".ssh").first;
+        const auto member = Member(rules.archive, base);
+        bool packed = false;
+        const size_t before = marked.size();
+        std::optional<Bytes> bytes = member ? Marked(member->first, {{0, {platform::JoinPath(folder, png->second), std::format("outfits/{}/{}", dir.name, png->second)}}}, packed) : std::nullopt;
+        if (!bytes) {
+          note("the game has no texture for its " + png->second);
+          continue;
+        }
+        if (marked.size() == before) continue;  // it can't be used, as is noted already
+        if (packed) bytes = RefPackCompress(*bytes, kTries);  // SSX (2000) counts on it
+        const std::optional<Part> part = Make(*bytes);
+        if (!part) return false;
+        const std::string made = std::format("{}mod{}_{}.ssh", base.substr(0, base.rfind('/') + 1), result.outfits, t.part);
+        members[rules.archive][made] = {*part, made};
+        wears += std::format("wears {}\t{}\n", t.part, made);
+      }
+      if (wears.empty()) {
+        note("there is no picture in it for any texture");
+        continue;
+      }
+      ++result.outfits;
+      std::string key = from.mod + "/" + Lower(dir.name);
+      std::erase_if(key, [](char c) { return static_cast<u8>(c) < 0x20; });
+      list += std::format("outfit {}\t{}\t{}\n", who->key, key, name) + wears;
+    }
+    return true;
+  }
+
   struct Piece {
     u64 at = 0;
     Part part;
@@ -510,7 +604,7 @@ struct Builder {
     return true;
   }
 
-  bool Build(const std::vector<std::string>& mods, std::string& error) {
+  bool Build(const std::vector<std::string>& mods, const ModOutfits* outfits, std::string& error) {
     std::vector<std::pair<std::string, Part>> all;
     List(install, "", all, &folders);
     for (auto& [name, part] : all) installed[Lower(name)] = std::move(part);
@@ -560,6 +654,12 @@ struct Builder {
       else members[archive][name] = {*part, written};
     }
 
+    std::string worn;
+    for (const ModOutfits::Folder& folder : outfits ? outfits->folders : std::vector<ModOutfits::Folder>{}) {
+      if (Stopped()) return error = "it was called off", false;
+      if (!AddOutfits(outfits->rules, folder, worn)) return error = "a file can't be written", false;
+    }
+
     for (const auto& [key, wanted] : changes) {
       Bytes bytes, original;
       const Part* const whole = Whole(key);
@@ -604,6 +704,7 @@ struct Builder {
     }
     for (size_t i = 0; i < marked.size(); ++i) list += std::format("picture {} {} {} {}\n", i + 1, marked[i].width, marked[i].height, marked[i].path);
     for (const Numbered& n : numbered) list += std::format("numbered {} {} 0 {}\n", n.number, n.id, n.archive);
+    list += worn;
     result.pictures = static_cast<int>(marked.size());
     if (Stopped()) return error = "it was called off", false;
     if (!madePath.empty() && !made.Close()) return error = "a file can't be written", false;
@@ -615,10 +716,10 @@ struct Builder {
 }  // namespace
 
 bool BuildModOverlay(const std::string& installFiles, const std::vector<std::string>& mods, const std::string& out, ModOverlay& result, std::string& error,
-                     const std::atomic<bool>* stop) {
+                     const std::atomic<bool>* stop, const ModOutfits* outfits) {
   result = {};
   Builder builder{installFiles, out, result, {}, {}, {}, {}, {}, {}, {}, {}, 0, {}, stop, {}, {}};
-  return builder.Build(mods, error);
+  return builder.Build(mods, outfits, error);
 }
 
 }  // namespace ssx::games::common

@@ -93,6 +93,8 @@ int audio_rate();
 
 // The console's memory cards, shared with its other games (the host API's memory_card_directory); card 1 is mc0/.
 const char* memory_card_directory();
+// The port's own save folder (the host API's save_directory), which may not be there yet.
+const char* save_directory();
 // Closes the card files the game left open (sdk_mc.cpp).
 void close_card_files();
 

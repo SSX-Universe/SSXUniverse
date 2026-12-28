@@ -62,6 +62,7 @@ uint8_t axis_byte(float v)
 
 
 const SsxHostApi* g_host = nullptr;
+std::string g_save_dir; // the host API's save_directory
 std::string g_card_dir; // the host API's memory_card_directory
 
 bool commit(void* address, size_t size)
@@ -93,7 +94,8 @@ int run(const SsxHostApi* host, int argc, char** argv)
     // The console's memory cards, shared with its other games; without one from the host, the game's save folder.
     const char* save = host->save_directory ? host->save_directory(host->host) : nullptr;
     const char* cards = host->memory_card_directory ? host->memory_card_directory(host->host) : nullptr;
-    g_card_dir = cards && *cards ? cards : (save ? save : "");
+    g_save_dir = save ? save : "";
+    g_card_dir = cards && *cards ? cards : g_save_dir;
 
     const char* install = host->install_directory ? host->install_directory(host->host) : nullptr;
     std::string files = std::string(install ? install : "") + "files";
@@ -132,6 +134,11 @@ SsxGameModule make_module()
 const SsxGameModule kModule = make_module();
 
 } // namespace
+
+const char* port::save_directory()
+{
+    return g_save_dir.c_str();
+}
 
 const char* port::memory_card_directory()
 {

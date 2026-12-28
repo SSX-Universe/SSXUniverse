@@ -22,6 +22,7 @@ int ExportTextures(const std::string& files, const std::string& to);
 
 // Makes the mods of a game that are on ready for it, on a thread of its own: each is unpacked once into the cache, and what
 // they change is worked out (games::common::BuildModOverlay). Mods that are off or gone leave the cache.
+// Outfits of theirs are for SSX (2000) and SSX Tricky.
 // Large PNGs are packed for the graphics card there too (ssx/core/packed_image.h), if `pack`: they are read many times.
 class ModsAhead {
 public:

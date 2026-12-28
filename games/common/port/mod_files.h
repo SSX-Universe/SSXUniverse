@@ -8,6 +8,8 @@
 //   picture <id> <width> <height> <path>       a PNG in place of the texture with its mark
 //   numbered <number> <id> 0 <archive>         such a picture for a texture that the game streams out of an archive, by the
 //                                              number the game has for it; the port puts the mark into it as it arrives
+//   outfit <character>\t<id>\t<name>           one that the game is to list beside its own
+//   wears <part>\t<path>                       of the outfit before it: the file in place of the character's <part> ("suit")
 #pragma once
 
 #include <stdint.h>
@@ -15,6 +17,7 @@
 #include <string.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace port {
@@ -40,10 +43,17 @@ struct ModNumbered {
     std::string archive;
 };
 
+struct ModOutfit {
+    std::string character; // as in the names of the game's files
+    std::string id, name;
+    std::vector<std::pair<std::string, std::string>> wears; // a part and its file
+};
+
 struct ModList {
     std::vector<ModFile> files;
     std::vector<ModPicture> pictures; // by id, from 1
     std::vector<ModNumbered> numbered;
+    std::vector<ModOutfit> outfits;
 };
 
 inline bool read_mod_list(const std::string& text, ModList& out)
@@ -59,6 +69,19 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         const size_t space = line.find(' ');
         if (space == std::string::npos) continue;
         const std::string kind = line.substr(0, space);
+        if (kind == "outfit" || kind == "wears") {
+            const std::string rest = line.substr(space + 1);
+            const size_t tab = rest.find('\t'), second = tab == std::string::npos ? tab : rest.find('\t', tab + 1);
+            if (tab == std::string::npos) return false;
+            if (kind == "outfit") {
+                if (second == std::string::npos) return false;
+                out.outfits.push_back({ rest.substr(0, tab), rest.substr(tab + 1, second - tab - 1), rest.substr(second + 1), {} });
+            } else {
+                if (out.outfits.empty()) return false;
+                out.outfits.back().wears.push_back({ rest.substr(0, tab), rest.substr(tab + 1) });
+            }
+            continue;
+        }
         const int numbers = kind == "file" ? 1 : kind == "piece" || kind == "picture" || kind == "numbered" ? 3 : 0;
         const char* p = line.c_str() + space;
         uint64_t n[3] = {};

@@ -123,7 +123,7 @@ std::vector<WorkshopScreen::Item> WorkshopScreen::Items() const {
   const std::string game = GameId();
   if (page_ == WorkshopPage::Outfits && game_ < static_cast<int>(content_.games.size())) {
     for (const LobbyCharacter& c : content_.games[static_cast<size_t>(game_)].characters) {
-      if (!c.contentId.empty()) items.push_back({.rider = &c});
+      if (!c.contentId.empty() && !c.extra) items.push_back({.rider = &c});
     }
   }
   constexpr ModKind kKinds[] = {ModKind::Other, ModKind::Outfit, ModKind::Music, ModKind::Level, ModKind::Texture};
@@ -586,7 +586,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     }
     y += 44;
   }
-  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string("Paint them an outfit of your own. It becomes a mod that takes the place of the one they start in."));
+  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string("Paint them an outfit of your own. It becomes a mod, and you pick it on their Customize Outfit screen in the game."));
   std::string line, word;
   const auto say = [&](bool last) {  // the last there is room for ends with dots if there is more
     if (y < top - 34) f.Say(theme_.fontRegular, 26, left, y, inner, m && !m->fault.empty() ? FaultColor(theme_) : theme_.textPrimary, y + 34 < top - 34 || last ? line : line + " \xE2\x80\xA6");

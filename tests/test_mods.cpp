@@ -500,6 +500,21 @@ SSX_TEST(ModsLieOverTheInstall) {
     }
   }
 
+  // Outfits: a good one, and some that are left out.
+  put("install/DATA/CHAR/TEXPS2.BIG", Big({{"data/char/mac1_suit.ssh", Shapes()}}));
+  put("wear/Star/OUTFIT.json", "{\"name\": \"Star\\n\", \"character\": \"mac\"}");
+  put("wear/Star/suit.PNG", png);
+  put("wear/Broken/outfit.json", "{\"name\": ");
+  put("wear/Nobody/outfit.json", "{\"name\": \"x\", \"character\": \"..\"}");
+  put("wear/Bare/outfit.json", "{\"name\": \"x\", \"character\": \"Mac Fraser\"}");
+  put("wear/Fake/outfit.json", "{\"name\": \"x\", \"character\": \"Mac\"}");
+  put("wear/Fake/Suit.png", "not a png");
+  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}}, {{"a-mod", platform::JoinPath(folder, "wear")}}};
+  CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &outfits));
+  CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
+  CHECK(mods.outfits.size() == 1 && mods.outfits[0].character == "mac" && mods.outfits[0].id == "a-mod/star" && mods.outfits[0].wears.size() == 1);
+  if (mods.outfits.size() == 1) CHECK(InBig(Overlaid(list, "data/char/texps2.big"), mods.outfits[0].wears.begin()->second.c_str()).starts_with("SHPS"));
+
   // A damaged archive or texture file is left alone.
   put("install/DATA/CHAR.BIG", "BIGF" + std::string(12, '\xFF'));
   put("install/DATA/TEX.SSH", "SHPS" + LittleEndian(0, 4) + LittleEndian(5, 4) + "GIMX" + std::string(40, '\x7F'));

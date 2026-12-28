@@ -80,6 +80,9 @@ public:
         return id != 0 && id <= m_pictures.size() ? &m_pictures[id - 1] : nullptr;
     }
 
+    // The outfits that mods bring.
+    const std::vector<ModOutfit>& outfits() const { return m_outfits; }
+
     static std::string normalise(const char* path);
 
 private:
@@ -92,6 +95,7 @@ private:
 
     std::unordered_map<std::string, std::unique_ptr<GameFile>> m_sources; // what the pieces are of, by path
     std::vector<ModPicture> m_pictures;
+    std::vector<ModOutfit> m_outfits;
 
     std::mutex m_open_lock; // taken after a file's own lock
     std::list<GameFile*> m_open; // the files with a stream, the last one read first

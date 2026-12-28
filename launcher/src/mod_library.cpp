@@ -244,8 +244,8 @@ WorkshopMod ReadMod(const std::string& path) {
   };
   m.iconPng = picture("icon.png");
   m.picturePng = picture("picture.png");
-  const std::string files = Lower(top) + "files/";
-  for (const auto& e : zip.Entries()) m.files += Lower(e.name).starts_with(files) && !IsModProgram(e.name) ? 1 : 0;
+  const std::string files = Lower(top) + "files/", outfits = Lower(top) + "outfits/";
+  for (const auto& e : zip.Entries()) m.files += (Lower(e.name).starts_with(files) || Lower(e.name).starts_with(outfits)) && !IsModProgram(e.name) ? 1 : 0;
   return m;
 }
 

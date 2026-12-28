@@ -18,6 +18,7 @@ mod.json       its details; the only file it must have
 icon.png       square, 256x256: in the list
 picture.png    wide, 1280x720: beside the list
 files/...      what it changes, by the paths of the install
+Outfits/...    outfits of its own for the riders of SSX (2000) and SSX Tricky
 ```
 
 - The two pictures always have these names, so `mod.json` doesn't mention them. Either may be left out: one stands in for the other,
@@ -160,6 +161,26 @@ switched on; it never stops the launcher or a game.
 `vfs::ZipReader`, over the inflate of miniz (`third_party/miniz`, the copy that SDL brings); `platform::DecodePng`, by SDL; and a small
 JSON reader of ours, `ssx/core/json.h`. `launcher/mod_library.h` puts them together.
 
+## Outfits
+
+An outfit that a game lists beside its own, for a rider of SSX (2000) or SSX Tricky. A mod can have any number of them, each in a folder
+of its own (the names in any case):
+
+```
+Outfits/Star/outfit.json    { "name": "Star", "character": "Mac" }
+Outfits/Star/Suit.png       and what else is changed
+```
+
+- `character` is the rider's first or full name, or the letters their files begin with. `name` is what the game lists, up to 32 letters.
+- The pictures: `Suit`, `Boots`, `Head` and `Headwear`, and in SSX (2000) `Face` and `Hair`. They can be called as the game calls them as well
+  (`mac1_suit.png`). What isn't there is as in the outfit of the game's that they have on, whose shape the new one always has.
+- An outfit that can't be used is left out with a line in the log, and the mod's others still work.
+- In the game: Customize Outfit, then Circle. The button is only there when a mod that is on has an outfit for that rider. What each player
+  has on is kept in `mod_outfits.txt` of the game's saves by the mod's id and the folder's name; the game's own save files never hear of it,
+  and without the mod the rider has on the game's own again.
+- `BuildModOverlay` gives each picture a texture file of its own in `TEXPS2.BIG` (`mod<n>_suit.ssh`), and the module puts those names in
+  the place of the game's (`games/common/port/mod_outfits.h`).
+
 ## The Outfit Studio
 
 The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's riders opens it (`launcher/outfit_studio.h`,
@@ -178,10 +199,10 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
 - All of these pictures have their colours from 0 to 255, as anywhere else. The games' own stop at 128 in SSX Tricky and at 191 in SSX
   (2000) (`Content::PaintWhite`), and so do textures in a mod: Finalize brings them down to that. `colours.txt` in the rider's folder says
   that they are; without it they are from before this, and are changed once. `--export-textures` gives the games' own range, for mods.
-- Finalize takes a picture of the rider, writes the changed pictures as a mod of the type `outfit`, by the paths of outfit 1
-  (`files/DATA/CHAR/TEXPS2/mac1_suit/0000.png`), adds it like any other and switches it on, last in the list. The same name again asks
+- Finalize takes a picture of the rider, writes the changed pictures as a mod of the type `outfit`,
+  in `Outfits/<its name>/`, adds it like any other and switches it on, last in the list. The same name again asks
   whether to replace it.
-- Still to come: outfits that games list beside their own rather than in place of one.
+- Only the riders that a player of the game itself can choose are listed.
 
 ## Steps
 

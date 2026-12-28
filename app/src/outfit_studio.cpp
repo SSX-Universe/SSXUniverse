@@ -1,6 +1,7 @@
 #include "outfit_studio.h"
 
 #include "screenshot.h"
+#include "ssx/core/json.h"
 #include "ssx/core/log.h"
 #include "ssx/core/packed_image.h"
 #include "ssx/launcher/mod_library.h"
@@ -376,10 +377,20 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   mod.gameId = setup_.gameId, mod.name = Trimmed(outfitName_), mod.author = setup_.author, mod.type = "outfit";
   mod.id = launcher::NewModId(mod.author.empty() ? "outfit" : mod.author, setup_.name + " " + mod.name);
   mod.tags = {setup_.name.substr(0, 20)};
-  mod.description = std::format("An outfit for {}, in place of the one they have on at first. Made in the Outfit Studio.", setup_.name);
+  mod.description = std::format("An outfit for {}, on their Customize Outfit screen under Mod Outfits. Made in the Outfit Studio.", setup_.name);
+  // An outfit of its own beside the game's (docs/plans/mod-format.md).
+  std::string folder;
+  for (const char c : mod.name) {
+    const bool plain = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || (c == ' ' && !folder.empty());
+    if (plain) folder += c;
+  }
+  folder = Trimmed(folder);
+  folder = "Outfits/" + (folder.empty() ? std::string("Outfit") : folder) + "/";
+  const std::string details = std::format("{{ \"name\": {}, \"character\": {} }}\n", JsonQuoted(mod.name), JsonQuoted(setup_.name));
+  mod.files.emplace_back(folder + "outfit.json", std::vector<u8>(details.begin(), details.end()));
   std::vector<std::pair<std::string, std::string>> from;  // name in the mod, file
   for (size_t i = 0; i < rows_.size(); ++i) {
-    if (rows_[i].changed) from.emplace_back("files/" + textures_[i].path, files_[i].path);
+    if (rows_[i].changed) from.emplace_back(folder + textures_[i].name + ".png", files_[i].path);
   }
   Rect wide = view;
   if (view.w * 9.0f > view.h * 16.0f) wide.w = view.h * 16.0f / 9.0f, wide.x += (view.w - wide.w) * 0.5f;
