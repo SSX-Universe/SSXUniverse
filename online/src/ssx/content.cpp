@@ -868,6 +868,7 @@ public:
   explicit OnlineContent(std::string filesDir) : filesDir_(std::move(filesDir)) {}
   const char* GameId() const override { return "ssx"; }
 
+  size_t Players() const override { return online::kMostPlayersHere; }  // the whole course is there, wherever they are
   bool LoadCourse(std::string_view id, Course& out, std::string* error) const override { return LoadCourseFor(id, online::EventKind::Race, out, error); }
 
   // The game's showoffs have some things that its races do without: what gives riders points.

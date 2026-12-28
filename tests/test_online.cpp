@@ -256,8 +256,10 @@ SSX_TEST(CourseRendererKeepsTheRenderRules) {
     rhi::CommandList* cl = device->BeginFrame();
     CHECK(cl != nullptr);
     if (!cl) return;
-    renderer.Prepare(*cl, {}, {0, 0, 320, 180}, 1.0, 0.016f);
-    renderer.Draw(*cl, {}, {0, 0, 320, 180});
+    renderer.Prepare(*cl, {}, {0, 0, 320, 90}, 1.0, 0.016f);
+    renderer.Draw(*cl, {}, {0, 0, 320, 90});
+    renderer.Prepare(*cl, {.position = {5, 0, 1}}, {0, 90, 320, 90}, 1.0, 0.016f, 1);  // another player's part
+    renderer.Draw(*cl, {.position = {5, 0, 1}}, {0, 90, 320, 90});
     device->EndFrame();
   };
   frame();  // with no course yet

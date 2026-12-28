@@ -50,9 +50,14 @@ public:
   // `contents` are the games that the course and the characters are from, one each. `opponents` are the characters of computer riders, who race along. With a `party` the race is everybody's who is in its round: it starts for all at once, never stands still and has the
   // others on the course. A `ghost` is an earlier run on this course to race against: it is ridden again while the race loads. The
   // party must outlive the view, and belongs to the same thread.
+  // `guests` are further players at this window, each with a part of it. They are for races without a party or a ghost.
+  struct GuestSetup {
+    u32 gamepad = 0;  // theirs alone
+    std::string characterId, outfit;
+  };
   OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
              std::string characterId, std::string outfit, std::vector<std::string> opponents = {}, online::Party* party = nullptr, online::EventRules rules = {},
-             std::optional<online::Ghost> ghost = std::nullopt);
+             std::optional<online::Ghost> ghost = std::nullopt, std::vector<GuestSetup> guests = {});
   ~OnlineView();  // waits for a course that is still loading
 
   void OnEvent(const platform::Event& event);
@@ -76,9 +81,8 @@ public:
   // Chosen on the results: back to where the event was set up, or out of it altogether.
   bool TakeLobbyRequest() { return std::exchange(lobby_, false); }
   bool TakeQuitRequest() { return std::exchange(quit_, false); }
-  // How the player's controller is to shake now, and which it is: the one last used, 0 for none.
-  online::Riders::Motors Rumble() const;
-  u32 GamepadInUse() const { return usedPad_; }
+  // How the players' controllers are to shake now, by their numbers: that of the first is the one last used, 0 for none.
+  std::vector<std::pair<u32, online::Riders::Motors>> Rumble() const;
   // Paused, nothing moves and nothing but buttons being let go is heard of. A party's race goes on, with nobody at the controls.
   void SetPaused(bool paused);
   void Restart();  // the race from its start, and not paused
@@ -95,7 +99,7 @@ public:
   // countdown, rather than riding at once, and "follow" steers along the course, with a reset when
   // stuck; "fast" takes 20 steps a frame. False if it can't be read.
   void SetStart(online::Vec3 place, float yaw) { from_ = {place, {std::cos(yaw), std::sin(yaw), 0.0f}}; }
-  bool SetScript(const std::string& script);
+  bool SetScript(const std::string& script, size_t player = 0);
 
   // How loud it all is, every frame. The first time lets it be heard at all.
   void SetVolumes(float music, float effects, float voice);
@@ -118,6 +122,9 @@ public:
     layout_ = std::move(layout);
     if (riders_) riders_->SetControlLayout(layout_);
     controls_.SetKeys(std::move(keys));
+    for (Other& other : others_) {
+      if (other.guest) other.guest->controls.SetPadBindings(0, played);  // as the first player has them
+    }
     controls_.SetPadBindings(0, std::move(played));
   }
   // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).
@@ -156,14 +163,28 @@ private:
     bool down[16] = {};
   };
   Pad& FindPad(u32 id);
+  struct Other;
   PadTracker controls_;  // what is held, for riding
   std::string layout_;
   online::FreeCameraInput ReadInput() const;
-  online::RideInput ReadRiding() const;
+  struct Held {
+    std::string what;
+    i32 from = 0, to = 0;
+  };
+  // Who rides by what: a player's script, or their controls.
+  struct Driver {
+    const std::vector<Held>& script;
+    const PadTracker& controls;
+    const online::RouteFollower* line;
+    online::Vec3 followedFrom;  // where they were a while ago, to see that they are stuck
+    const online::RiderState& state;
+    const online::Race* race;
+  };
+  online::RideInput ReadRiding(const Driver& by) const;
   void Ride(float dt);
   void ReadyRace();  // makes the riders, and a race that starts once it can be drawn at once
   void StartRace();
-  void ShowRiders();
+  void ShowRiders(size_t player = 0);
   void StepLife(online::RidePhase phase, float waits);
   const online::ThingsNow& Things() const { return life_ ? life_->Things() : riders_->Things(); }
   double RaceClock() const { return startedAt_ + steps_ * style_->StepSeconds(); }  // a party's
@@ -192,12 +213,19 @@ private:
   void RaceAgain();
   void Sound(const online::RiderState& now, online::RidePhase phase);
   void RecordSound(double seconds);  // for --online-record-sound
-  bool Scripted(std::string_view what) const;
+  bool Scripted(std::string_view what) const { return Scripted(script_, what); }
+  bool Scripted(const std::vector<Held>& script, std::string_view what) const;
   void DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::string> lines);
   online::HudView Told(const online::RiderState& rider) const;  // what the display is told of the race
   void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   float BetweenSteps() const;
-  const online::CameraView& View() const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : shown_.camera; }
+  // What a player sees, 0 the first and the others after them, as others_ has them.
+  const online::CameraView& View(size_t player = 0) const { return fixedView_ ? *fixedView_ : flying_ ? camera_.View() : player ? others_[player - 1].shown.camera : shown_.camera; }
+  size_t Players() const { return flying_ || fixedView_ ? 1 : guests_ + 1; }
+  // Their part of a picture of this size, in whole pixels.
+  Rect PartOf(size_t player, Vec2 size) const;
+  void DrawGuest(render::Canvas& canvas, const ui::Theme& theme, size_t player, const Rect& part) const;
+  void StepGuest(Other& other, size_t rider);
 
   rhi::Device& device_;
   const online::Content* ContentOf(std::string_view id) const;  // null for a game that isn't here
@@ -214,16 +242,26 @@ private:
     size_t bones = 0;
     float nameSeen = 1.0f;     // 0 while they are behind something, if names don't show through
     std::shared_ptr<const online::Moves> moves;
-    std::unique_ptr<online::Race> race;  // a computer rider's
+    std::unique_ptr<online::Race> race;  // of one who is moved here
     // After the step before the last, after the last, and between the two as they are shown. `known` is false until there is
     // word of one whom another machine moves, who has `now` here too; a computer rider's is the riders' own.
     online::RiderState before, now, shown;
     bool known = false;
     online::ShownLeft left;  // on the race display
     bool hosted = false;  // a party's computer rider, moved here as this machine hosts it
-    bool Computer() const { return id == net::kNobody || hosted; }
+    // Another player at this window; they come before everybody else.
+    struct Guest {
+      u32 gamepad = 0;
+      PadTracker controls;
+      std::vector<Held> script;
+      std::unique_ptr<online::RouteFollower> line;  // the script's
+      online::Vec3 followedFrom;
+      double backSince = -1.0;  // in a freeride: as backSince_
+    };
+    std::unique_ptr<Guest> guest;
+    bool Here() const { return id == net::kNobody || hosted; }  // moved on this machine
   };
-  const online::RiderState* Seen(const Other& other) const { return other.Computer() || other.known ? &other.shown : nullptr; }
+  const online::RiderState* Seen(const Other& other) const { return other.Here() || other.known ? &other.shown : nullptr; }
   struct Placed {
     std::string name;
     bool me = false, here = true;
@@ -241,6 +279,7 @@ private:
   // When the race is over for who is still in it, by the race's clock: a minute after the first finish.
   std::optional<double> EndsAt() const;  // the first first; of those who race against each other
   std::pair<online::Vec3, online::Vec3> StartOf(size_t place, size_t count) const;
+  size_t guests_ = 0;  // how many of others_
   online::Party* party_;
   online::EventRules rules_;
   std::optional<double> limit_;  // how long the event may last (Style::TimeLimit)
@@ -303,10 +342,6 @@ private:
   online::Pace pace_;
   double clockSeen_ = 0.0, clockShown_ = 0.0;  // a party's, as last read and as pictures go by it
   i32 steps_ = 0;
-  struct Held {
-    std::string what;
-    i32 from = 0, to = 0;
-  };
   std::vector<Held> script_;
   // This player's run so far, step by step; none where it can't be ridden again by what they held alone.
   std::unique_ptr<online::Ghost> run_;

@@ -264,13 +264,13 @@ public:
   void Meet(online::CourseLife* life) override { stage_.Meet(life); }
   void Take(const online::LifeGift& gift) override { stage_.Take(gift); }
   void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_.SetOff(rider, place, direction); }
-  void Watch(size_t rider) override { stage_.Watch(rider); }
-  void NextCamera() override { stage_.NextCamera(); }
-  Motors Rumble() const override { return stage_.Rumble(); }
+  void Watch(size_t rider, size_t) override { stage_.Watch(rider); }
+  void NextCamera(size_t) override { stage_.NextCamera(); }
+  Motors Rumble(size_t player) const override { return player == 0 ? stage_.Rumble() : Motors{}; }
   void SetControlLayout(std::string_view layout) override {
     if (const size_t now = layout == "pro" ? 1 : 0; std::exchange(layout_, now) != now) stage_.SetControls(controls_[now]);
   }
-  std::string CameraName() const override { return stage_.CameraName(); }
+  std::string CameraName(size_t) const override { return stage_.CameraName(); }
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }
 

@@ -116,14 +116,19 @@ public:
   virtual const RiderState& State(size_t rider) const = 0;
   // Where somebody is whom another machine moves, before each step; null while nothing is known of them or they are gone.
   virtual void Place(size_t rider, const RiderState* state) { (void)rider, (void)state; }
-  // Whom the first player's camera shows from now on (RiderState::camera): 0 for themself, another to watch them.
-  virtual void Watch(size_t rider) { (void)rider; }
+  // Of the calls that are about one player of this machine, `player` is the rider that is theirs; several can be, as many as
+  // Style::Players says. Each has a camera, which is in their own RiderState::camera.
+  // Whom that player's camera shows from now on: themself, or another to watch them.
+  virtual void Watch(size_t rider, size_t player) { (void)rider, (void)player; }
   // Another of the game's ways to look at whom Watch chose, if it has several: each time the next, and after the last the
   // first again.
-  virtual void NextCamera() {}
+  virtual void NextCamera(size_t player) { (void)player; }
   // What to call the one it is now, for the player; empty where the game has only one.
-  virtual std::string CameraName() const { return {}; }
-  // How what this machine's player holds is understood, for a game with more than one way of that: by the id its own settings
+  virtual std::string CameraName(size_t player) const {
+    (void)player;
+    return {};
+  }
+  // How what this machine's players hold is understood, for a game with more than one way of that: by the id its own settings
   // have for it. One that it doesn't know, or an empty one, is how it is at first. At any time.
   virtual void SetControlLayout(std::string_view layout) { (void)layout; }
   // How many times as far as the game's own camera sees, 1 or more. Changes nothing about the ride.
@@ -146,8 +151,11 @@ public:
   // in a freeride, whoever has got to the end, or has picked a place on the course's map. It may take some steps, and they ride
   // on from there.
   virtual void SetOff(size_t rider, Vec3 place, Vec3 direction) { (void)rider, (void)place, (void)direction; }
-  // How the controller of this machine's player shakes after the last step.
-  virtual Motors Rumble() const { return {}; }
+  // How that player's controller shakes after the last step.
+  virtual Motors Rumble(size_t player) const {
+    (void)player;
+    return {};
+  }
   // How the course's things are after the last step.
   virtual const ThingsNow& Things() const {
     static const ThingsNow kNone;
@@ -194,6 +202,8 @@ public:
   }
   // What players can choose about its events. The menus ask before a game's files are known.
   virtual std::vector<EventOption> Options() const { return {}; }
+  // How many players of one machine can ride in it, each with a camera of their own.
+  virtual size_t Players() const { return 1; }
   // Whether its riders see to what this game's own courses do by themselves, so that nobody else has to: what stands on them,
   // what is given there and what is heard. If not, the course's details do it, as on another game's (CourseDetails::NewLife).
   virtual bool RunsOwnCourses() const { return true; }

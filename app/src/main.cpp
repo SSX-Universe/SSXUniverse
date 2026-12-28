@@ -55,6 +55,7 @@
 #include "ssx/ui/context.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -120,6 +121,7 @@ struct Options {
   std::string onlineRival;     // race against that ghost (testing)
   std::string onlineCheck;     // hold its riding against this ride recorded in the game, and leave (testing)
   std::string onlineRide;      // how to ride there (testing)
+  std::array<std::string, online::kMostPlayersHere - 1> onlineGuestRides, onlineGuestRiders;  // likewise of players 2 to 4, and as whom
   online::EventChoices onlineChoices;  // of the options of the game it is played as (testing)
   launcher::EventType onlineEvent = launcher::EventType::Race;
   int onlineOpponents = 0;     // against this many computer riders (testing)
@@ -196,6 +198,8 @@ void PrintUsage() {
       "  --online-opponents=N    with this many computer riders\n"
       "  --online-options=LIST   with these of its game's event options (abilities=11;difficulty=2)\n"
       "  --online-event=KIND     race (the usual), slopestyle, mirror-race, mirror-slopestyle or freeride\n"
+      "  --online-rider2=ID      with another player as this rider, in a part of the window; 3 and 4 likewise\n"
+      "  --online-ride2=LIST     and how that one rides\n"
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
       "  --online-start=X,Y,Z,YAW      set off from there (metres and degrees)\n"
       "  --online-camera=X,Y,Z,YAW,PITCH  look at it from there (metres and degrees; for screenshots)\n"
@@ -326,6 +330,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.onlineOutfit = v;
     } else if (StartsWith(arg, "--online-ride=", v)) {
       opt.onlineRide = v;
+    } else if (arg.size() > 15 && (arg.starts_with("--online-ride") || arg.starts_with("--online-rider")) && arg.find('=') != std::string::npos && arg[arg.find('=') - 1] >= '2' &&
+               arg[arg.find('=') - 1] <= '4') {
+      const size_t at = arg.find('=');
+      (arg.starts_with("--online-rider") ? opt.onlineGuestRiders : opt.onlineGuestRides)[static_cast<size_t>(arg[at - 1] - '2')] = arg.substr(at + 1);
     } else if (StartsWith(arg, "--online-start=", v)) {
       online::CameraView from;
       const std::string text(v);
@@ -1135,17 +1143,28 @@ int Run(Options opt) {
   app::FrameTimes onlineTimes;
   app::SlowPictures slowPictures;
   // The controller of who rides in SSX Online. Said again now and then, as one only shakes for as long as it was told to.
-  online::Riders::Motors shakes;
-  u32 shaking = 0;
-  double shakesSaid = 0.0;
-  const auto shake = [&](online::Riders::Motors wanted) {
-    const u32 pad = onlineView ? onlineView->GamepadInUse() : 0;
-    const bool still = wanted == online::Riders::Motors{};
-    if (shaking && shaking != pad) window->SetRumble(shaking, 0.0f, 0.0f, 0.0);
-    if (pad == shaking && wanted == shakes && (still || platform::NowSeconds() - shakesSaid < 0.5)) return;
-    if (wanted != shakes) log::Detail("SSX Online: the controller shakes at {:.2f}, {:.2f}", wanted.low, wanted.high);
-    shakes = wanted, shaking = pad, shakesSaid = platform::NowSeconds();
-    if (pad) window->SetRumble(pad, wanted.low, wanted.high, still ? 0.0 : 1.0);
+  struct Shaking {
+    online::Riders::Motors now;
+    double said = 0.0;
+  };
+  std::map<u32, Shaking> shaking;  // by controller
+  // As the race wants them now; one that isn't named, or 0, is still.
+  const auto shake = [&](const std::vector<std::pair<u32, online::Riders::Motors>>& wanted) {
+    const double now = platform::NowSeconds();
+    std::erase_if(shaking, [&](const auto& s) {
+      const bool gone = std::none_of(wanted.begin(), wanted.end(), [&](const auto& w) { return w.first == s.first; });
+      if (gone) window->SetRumble(s.first, 0.0f, 0.0f, 0.0);
+      return gone;
+    });
+    for (const auto& [pad, motors] : wanted) {
+      if (!pad) continue;
+      Shaking& s = shaking[pad];
+      const bool still = motors == online::Riders::Motors{};
+      if (motors == s.now && (still || now - s.said < 0.5)) continue;
+      if (motors != s.now) log::Detail("SSX Online: controller {} shakes at {:.2f}, {:.2f}", pad, motors.low, motors.high);
+      s = {motors, now};
+      window->SetRumble(pad, motors.low, motors.high, still ? 0.0 : 1.0);
+    }
   };
   std::unique_ptr<app::LobbyRoom> lobbyRoom;    // while an online party's lobby is
   app::LauncherSound sound;
@@ -1260,9 +1279,11 @@ int Run(Options opt) {
     app.OpenOutfits(*outfitRoom, seat);
   };
 
+  std::string startProblem;  // why the last event couldn't, if it isn't that a game is missing
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
-  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr, const std::string& ghostFile = {}, bool raceBest = false, const online::Ghost* run = nullptr, bool watch = false) -> bool {
+  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr, const std::string& ghostFile = {}, bool raceBest = false, const online::Ghost* run = nullptr, bool watch = false, std::vector<app::OnlineView::GuestSetup> guests = {}) -> bool {
+    startProblem.clear();
     // With a `run` there is no race: that is shown again (`watch`), or ridden unseen to find out whether it is what it says.
     std::optional<online::Ghost> against = !run ? rival : watch ? std::nullopt : std::optional(*run);
     if (!ghostFile.empty()) against = readGhost(ghostFile);  // without it if that can't be read
@@ -1286,6 +1307,14 @@ int Run(Options opt) {
     std::vector<std::unique_ptr<online::Content>> contents;
     contents.push_back(game->content(files[0]));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
+    // Three and four are the next step (docs/plans/split-screen.md).
+    constexpr size_t kReadyFor = 2;
+    if (const size_t players = guests.size() + 1, there = std::min(contents[0]->Players(), style->Players()); players > std::min(there, kReadyFor)) {
+      startProblem = there < 2 ? std::format("Split screen isn't ready yet for {}. Pick another, or have the guests leave with their back button.",
+                                             style->Players() < 2 ? "the game you play as" : "this map's game")
+                               : std::format("Split screen is for {} players so far. Have the others leave with their back button.", std::min(there, kReadyFor));
+      return false;
+    }
     if (against && !run && online::Modified(style->Options(), against->rules.choices)) {
       log::Warn("SSX Online: the ghost rode with modifiers, which isn't the same game");
       against.reset();
@@ -1306,6 +1335,7 @@ int Run(Options opt) {
     std::vector<std::string> characters{characterId};
     for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);
     if (against) characters.push_back(against->characterId), characters.insert(characters.end(), against->opponents.begin(), against->opponents.end());
+    for (const app::OnlineView::GuestSetup& g : guests) characters.push_back(g.characterId);
     if (run) characters.insert(characters.end(), run->opponents.begin(), run->opponents.end());
     for (const std::string& id : characters) {
       const std::string_view of = online::ContentGame(id);
@@ -1318,13 +1348,14 @@ int Run(Options opt) {
     std::vector<std::string> computers;  // others than the player, by chance
     std::vector<std::string> choice = onlineRiders[playId];
     std::erase(choice, characterId);
+    for (const app::OnlineView::GuestSetup& g : guests) std::erase(choice, g.characterId);
     std::mt19937 chance(opt.onlineRide.empty() ? std::random_device{}() : 1u);
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
     if (!party && !run) rules.seed = opt.onlineSeed;
     if (run) computers = watch ? run->opponents : std::vector<std::string>{};
     if (ghost) computers = ghost->opponents, rules.seed = ghost->rules.seed;
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against));
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests));
     if (!run) {
       onlineView->SetRecords(&records);
       onlineView->KeepGhosts(ghostFolder, raceBest);
@@ -1335,6 +1366,9 @@ int Run(Options opt) {
     }
     onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
+    for (size_t i = 0; i < opt.onlineGuestRides.size(); ++i) {
+      if (!opt.onlineGuestRides[i].empty() && !onlineView->SetScript(opt.onlineGuestRides[i], i + 1)) log::Warn("--online-ride{} can't be read, or nobody is there", i + 2);
+    }
     if (opt.onlineStart) onlineView->SetStart(opt.onlineStart->position, opt.onlineStart->yaw);
     if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
     if (!opt.onlineGhostTo.empty()) onlineView->RecordGhost(opt.onlineGhostTo);
@@ -1367,7 +1401,14 @@ int Run(Options opt) {
       const std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run));
       if (best.empty() && platform::PathExists(file)) best = file;
     }
-    if (!startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, rules, nullptr, best, raceBest)) return 1;
+    std::vector<app::OnlineView::GuestSetup> guests;
+    for (const std::string& rider : opt.onlineGuestRiders) {
+      if (!rider.empty()) guests.push_back({0, rider, outfitOf(rider)});
+    }
+    if (!startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, rules, nullptr, best, raceBest, nullptr, false, std::move(guests))) {
+      if (!startProblem.empty()) log::Warn("SSX Online: {}", startProblem);
+      return 1;
+    }
   }
 
   // A file from somebody, dropped on the window.
@@ -1903,7 +1944,7 @@ int Run(Options opt) {
         frame = 0;
         continue;
       }
-      shake(look.vibration ? onlineView->Rumble() : online::Riders::Motors{});
+      shake(look.vibration ? onlineView->Rumble() : std::vector<std::pair<u32, online::Riders::Motors>>{});
       const bool lobbyChosen = onlineView->TakeLobbyRequest(), quitChosen = onlineView->TakeQuitRequest();
       toggleMenu = onlineView->TakeMenuRequest() || toggleMenu;
       if (toggleMenu && state == app::OnlineView::State::Showing) setMenu(!menuOpen);
@@ -2196,13 +2237,14 @@ int Run(Options opt) {
         if (!startGame(entry.id, result.entryIndex)) log::Warn("{} could not be started", entry.name);
         break;
       }
-      case launcher::AppAction::StartEvent:
+      case launcher::AppAction::StartEvent: {
         log::Info("SSX Online: {}", result.courseId);
-        // They ride along once there is split screen (docs/plans/split-screen.md).
-        for (const launcher::LocalGuest& g : result.guests) log::Info("SSX Online: a guest on controller {} would ride as {} '{}'", g.source, g.characterId, g.outfit.value_or(outfitOf(g.characterId)));
-        if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices), nullptr, result.ghost, result.raceBest)) frame = 0;
-        else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
+        std::vector<app::OnlineView::GuestSetup> guests;
+        for (const launcher::LocalGuest& g : result.guests) guests.push_back({g.source - app::InputMapper::PadSource(0), g.characterId, g.outfit.value_or(outfitOf(g.characterId))});
+        if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices), nullptr, guests.empty() ? result.ghost : std::string(), result.raceBest && guests.empty(), nullptr, false, std::move(guests))) frame = 0;
+        else app.OnEventFailed(startProblem.empty() ? "Its game isn't installed, or is being installed right now." : startProblem);
         break;
+      }
       case launcher::AppAction::WatchRun:
       case launcher::AppAction::ValidateRun:
         if (rideRun(result.ghost, result.action == launcher::AppAction::WatchRun)) frame = 0;
