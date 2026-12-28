@@ -11,8 +11,6 @@ namespace ssx::launcher {
 // Painting on one of the Outfit Studio's pictures: the tools on the left, the picture in the middle, and the character on
 // the right with it on. The mouse paints right on the picture; with a controller or the keys, Accept on it takes hold of a
 // pen that the stick or the arrows move, until Back.
-//
-// Colours are shown as they are on the character in full light. The games' files have them at half of that.
 class PaintScreen {
 public:
   explicit PaintScreen(ui::Theme theme) : theme_(theme) {}
@@ -30,9 +28,6 @@ public:
   static ui::WidgetId OpenId();
   static ui::WidgetId SaveId();
 
-  // The colour in a file that is `shown` on somebody, and the other way round (0 to 255).
-  static constexpr u8 InFile(u32 shown) { return static_cast<u8>((shown + 1) / 2); }
-  static constexpr u8 Shown(u32 inFile) { return static_cast<u8>(inFile * 2 > 255 ? 255 : inFile * 2); }
 
 private:
   struct View;

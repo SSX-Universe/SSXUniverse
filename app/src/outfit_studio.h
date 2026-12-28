@@ -21,7 +21,8 @@ namespace ssx::app {
 
 // Where an outfit is made for somebody (the Workshop's Outfit Studio). The pictures the player has changed are PNGs in a
 // folder of the character's, by the names of what they are for ("Suit.png"): whatever is there is on them, so they can be
-// painted on in any program while this is open, and are still there the next time. Finalized, they are a mod that takes the
+// painted on in any program while this is open, and are still there the next time. Their colours go all the way to 255, as
+// pictures do anywhere, which the game's own may not (Content::PaintWhite). Finalized, they are a mod that takes the
 // place of what the character wears unless something else is chosen.
 class OutfitStudio final : public launcher::StudioSource {
 public:
@@ -103,6 +104,8 @@ private:
   void TakeLoaded();
   void LookAtFiles();
   bool PutAside(const std::string& path);
+  bool MakeFolder() const;
+  void WidenOlder();
   bool ShowFigure(bool racing);
   void Settle();  // waits for what is loading
   void PutSheetAway();
@@ -110,7 +113,7 @@ private:
   rhi::Device& device_;
   Setup setup_;
   std::string outfitName_, savedName_;
-  std::vector<online::OutfitTexture> textures_;
+  std::vector<online::OutfitTexture> textures_;  // with their colours up to 255
   std::vector<File> files_;
   std::vector<Texture> rows_;
   std::vector<render::CanvasImage> pictures_;

@@ -1103,6 +1103,7 @@ public:
     return LoadRider(filesDir_, key, outfit, out, error);
   }
   bool CanPaint() const override { return true; }
+  u8 PaintWhite() const override { return 128; }  // the most in any of the 319 textures of its riders
   bool LoadPainted(std::string_view id, const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const override {
     const std::string_view key = id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view();
     out = {}, textures.clear();

@@ -104,6 +104,8 @@ public:
   virtual bool LoadCharacter(std::string_view id, std::string_view outfit, Character& out, std::string* error) const = 0;
   // Whether its characters can be painted with LoadPainted.
   virtual bool CanPaint() const { return false; }
+  // The brightest that a colour of its characters' textures gets, which is white on them: pictures to paint on have it at 255.
+  virtual u8 PaintWhite() const { return 255; }
   // LoadCharacter in what they wear unless something else is chosen, with some of its pictures (by OutfitTexture::path)
   // changed for others, of any size. `textures` gets all there are to change, as the game has them: what they wear, not
   // their board, which isn't part of an outfit (the owner's decision).

@@ -58,12 +58,12 @@ void PaintScreen::Open() {
 
 PaintSheet::Rgb PaintScreen::Colour() const {
   const Color c = OfHue(static_cast<float>(hue_), static_cast<float>(strength_) / 100.0f, static_cast<float>(light_) / 100.0f);
-  const auto file = [](float v) { return InFile(static_cast<u32>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f))); };
-  return {file(c.r), file(c.g), file(c.b)};
+  const auto channel = [](float v) { return static_cast<u8>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
+  return {channel(c.r), channel(c.g), channel(c.b)};
 }
 
 void PaintScreen::SetColour(const PaintSheet::Rgb& colour) {
-  const float r = static_cast<float>(Shown(colour.r)) / 255.0f, g = static_cast<float>(Shown(colour.g)) / 255.0f, b = static_cast<float>(Shown(colour.b)) / 255.0f;
+  const float r = static_cast<float>(colour.r) / 255.0f, g = static_cast<float>(colour.g) / 255.0f, b = static_cast<float>(colour.b) / 255.0f;
   const float most = std::max({r, g, b}), span = most - std::min({r, g, b});
   light_ = static_cast<int>(std::lround(most * 100.0f));
   strength_ = most > 0.0f ? static_cast<int>(std::lround(span / most * 100.0f)) : 0;
@@ -209,7 +209,7 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
     const ui::Interaction ia = ui.Interact(Id("paint_swatch", i), at);
     canvas.FillRect(at, Color::Hex(kPalette[i]), theme_.Round(8 * s));
     if (ia.focused) canvas.StrokeRect(at, theme_.FillsFocus() ? theme_.focusFill : theme_.accent, 4 * s, theme_.Round(8 * s));
-    if (ia.clicked) SetColour({InFile(kPalette[i] >> 16 & 255), InFile(kPalette[i] >> 8 & 255), InFile(kPalette[i] & 255)});
+    if (ia.clicked) SetColour({static_cast<u8>(kPalette[i] >> 16 & 255), static_cast<u8>(kPalette[i] >> 8 & 255), static_cast<u8>(kPalette[i] & 255)});
   }
   y += 8.0f * k;
   const float lastY = next(58);

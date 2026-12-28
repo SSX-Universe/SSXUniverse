@@ -170,13 +170,14 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
 - Pressing a picture opens it to be painted on (`launcher/paint_screen.h`; what can be done to it and undone is `launcher/paint_sheet.h`):
   brush, eraser (which brings back the game's own), fill, picking a colour, zoom, undo, and twice the size for finer strokes. The rider
   beside it has it on as it is painted. Open image puts a PNG in its place, Export image writes a new file in the rider's `Exported` folder
-  and opens that, and Save image makes it the player's own for that texture. Colours there are as they look on the rider in full light, so
-  they are written at half that brightness. Painting leaves the alpha alone, as games keep how much something shines in it. With a
+  and opens that, and Save image makes it the player's own for that texture. Painting leaves the alpha alone, as games keep how much something shines in it. With a
   controller or the keys, Accept on the picture takes hold of a pen, and Back lets go of it.
 - Dropping a PNG on the window gives it to the texture with the focus, or puts it on what is being painted. Export in the list writes the game's as a PNG
   to paint on. They lie in `Outfits/<game>/<rider>/` of the user data (`Suit.png`, `Boots.png`), and what is there is on the rider, at once
   whenever it is saved. Reset renames the file to `... (before).png`: nothing the player painted is deleted.
-- They have the game's own brightness, as every texture in a mod has: darker in the file than on the rider, up to twice as bright there.
+- All of these pictures have their colours from 0 to 255, as anywhere else. The games' own stop at 128 in SSX Tricky and at 191 in SSX
+  (2000) (`Content::PaintWhite`), and so do textures in a mod: Finalize brings them down to that. `colours.txt` in the rider's folder says
+  that they are; without it they are from before this, and are changed once. `--export-textures` gives the games' own range, for mods.
 - Finalize takes a picture of the rider, writes the changed pictures as a mod of the type `outfit`, by the paths of outfit 1
   (`files/DATA/CHAR/TEXPS2/mac1_suit/0000.png`), adds it like any other and switches it on, last in the list. The same name again asks
   whether to replace it.
