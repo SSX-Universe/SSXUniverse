@@ -87,7 +87,15 @@ void LobbyRoom::LoadNext() {
 }
 
 void LobbyRoom::AddFigure(Person& person) {
-  person.figure = renderer_.AddFigure(*person.kept);
+  const online::Content* own = ContentOf(person.shown.first);
+  const online::Content* room = ContentOf(game_ < games_.size() ? games_[game_] + "/" : "");
+  if (own && room && own->PaintWhite() != room->PaintWhite()) {
+    online::Figure painted = *person.kept;
+    online::Repaint(painted, own->PaintWhite(), room->PaintWhite());
+    person.figure = renderer_.AddFigure(painted);
+  } else {
+    person.figure = renderer_.AddFigure(*person.kept);
+  }
   ++figures_;
 }
 

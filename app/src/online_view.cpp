@@ -189,7 +189,12 @@ bool OnlineView::LoadCharacter(const std::string& id, const std::string& outfit,
     if (why) *why = "their game isn't there";
     return false;
   }
-  return own->LoadCharacter(id, outfit, out, why) && (!style_ || game == style_->GameId() || style_->AdaptCharacter(out, why));
+  if (!own->LoadCharacter(id, outfit, out, why) || !(!style_ || game == style_->GameId() || style_->AdaptCharacter(out, why))) return false;
+  if (const online::Content* there = ContentOf(courseId_)) {  // for the light there, whoever's rules they ride by
+    online::Repaint(out.figure, own->PaintWhite(), there->PaintWhite());
+    for (online::Figure& figure : out.simpler) online::Repaint(figure, own->PaintWhite(), there->PaintWhite());
+  }
+  return true;
 }
 
 OnlineView::~OnlineView() {

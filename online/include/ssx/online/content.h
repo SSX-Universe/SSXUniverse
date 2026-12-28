@@ -91,6 +91,9 @@ public:
   // The same for a rider. An empty id gives the one the game has for who picks none.
   // `outfit` is from a Wardrobe, maybe somebody else's: what isn't known here is left out of it.
   virtual bool LoadCharacter(std::string_view id, std::string_view outfit, Character& out, std::string* error) const = 0;
+  // The brightest that a colour of its characters' textures gets, which is white on them. The light on its courses and in its
+  // waiting room is made for that, so another game's characters are painted for it there (Repaint).
+  virtual u8 PaintWhite() const { return 255; }
   // The clothes there are for somebody, with `outfit` on. Null (with `error`) for who has none to choose from.
   virtual std::unique_ptr<Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const = 0;
   // Has a character that this read stand there, to be looked at. Null if that can't be. Slow, as LoadCharacter is, and
