@@ -37,6 +37,7 @@ std::string Upper(std::string s) {
 const char* StatusText(const GameEntry& e) {
   switch (e.state) {
     case InstallState::NotInstalled: return "NOT INSTALLED";
+    case InstallState::Queued: return "WAITING TO UNPACK";
     case InstallState::Copying: return "COPYING";
     case InstallState::Unpacking: return "UNPACKING";
     case InstallState::Installed: return "INSTALLED";
@@ -53,6 +54,7 @@ LauncherAction ActionOf(const GameEntry& e) {
     case InstallState::Copying:
     case InstallState::Unpacking: return LauncherAction::Install;  // the app offers to stop one that is running
     case InstallState::Installed: return LauncherAction::Play;
+    case InstallState::Queued:
     case InstallState::Removing: break;
   }
   return LauncherAction::None;
@@ -344,6 +346,11 @@ LauncherAction LauncherScreen::DrawPlayButton(Frame& f) {
         label = std::format("{} {}%", e.state == InstallState::Copying ? "COPYING" : "UNPACKING",
                             static_cast<int>(std::round(e.progress * 100.0f)));
         progress = std::clamp(e.progress, 0.0f, 1.0f);
+        if (e.state == InstallState::Unpacking && progress >= 1.0f) label = "FINISHING";  // fonts and art take a while after the files
+        break;
+      case InstallState::Queued:
+        label = "WAITING";
+        enabled = false;
         break;
       case InstallState::Removing:
         label = "UNINSTALLING";

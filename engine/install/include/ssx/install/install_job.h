@@ -58,7 +58,7 @@ public:
 private:
   void Run();
   bool Copy(const InstallPaths& paths, Manifest& manifest);
-  bool Unpack(const InstallPaths& paths);
+  bool Unpack(const InstallPaths& paths, const Manifest& manifest);
   void SetStage(JobStage stage, std::string message = {});
   void SetProgress(float progress);
   void Fail(std::string message);

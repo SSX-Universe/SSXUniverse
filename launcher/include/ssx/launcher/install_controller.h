@@ -56,6 +56,8 @@ public:
   // Game id being uninstalled, empty if none.
   const std::string& RemovingGameId() const { return removingId_; }
   bool Busy() const { return job_ != nullptr || !queue_.empty() || !removingId_.empty(); }
+  // Whether this game's files are being changed, or are about to be: it can't be played until that is done. The others can.
+  bool Working(std::string_view gameId) const;
   // Game id of the running job, empty if none.
   std::string BusyGameId() const;
   install::JobStatus CurrentStatus() const;
@@ -78,6 +80,7 @@ public:
   struct RemoveState;     // implementation detail, shared with the uninstall thread
 
 private:
+  bool Queued(std::string_view gameId) const;
   void StartNext();
   void RefreshArt();  // re-reads which installed games have extracted logos
   const install::KnownVersion* VersionFor(const install::GameImporter* importer, std::string_view versionId) const;

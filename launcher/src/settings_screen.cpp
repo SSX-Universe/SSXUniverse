@@ -945,6 +945,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
   const char* state = "Not installed";
   switch (game.state) {
     case InstallState::Installed: state = game.versionLabel.empty() ? "Installed" : game.versionLabel.c_str(); break;
+    case InstallState::Queued: state = "Waiting to unpack"; break;
     case InstallState::Copying:
     case InstallState::Unpacking: state = "Installing"; break;
     case InstallState::Removing: state = "Uninstalling"; break;

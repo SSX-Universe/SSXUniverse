@@ -2,6 +2,7 @@ add_library(ssx_install STATIC
   src/identify.cpp
   src/importer.cpp
   src/install_job.cpp
+  src/kept_files.cpp
   src/library.cpp
 )
 target_include_directories(ssx_install PUBLIC include)

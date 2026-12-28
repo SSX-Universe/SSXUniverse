@@ -1154,8 +1154,8 @@ int Run(Options opt) {
       return false;
     }
     const install::Manifest* installed = installer.InstalledVersion(gameId);
-    if (!installed || installer.Busy()) {
-      log::Warn("{} is not installed, or the library is busy", gameId);
+    if (!installed || installer.Working(gameId)) {
+      log::Warn("{} is not installed, or is being installed", gameId);
       return false;
     }
     host::GameLaunch launch;
@@ -1212,12 +1212,12 @@ int Run(Options opt) {
   std::unique_ptr<app::OutfitRoom> outfitRoom;  // while that screen is open
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
     const OnlineGame* game = FindOnlineGame(gameId);
-    const install::Manifest* installed = game && !installer.Busy() ? installer.InstalledVersion(game->id) : nullptr;
+    const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     return installed ? game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
   };
   const auto openOutfits = [&](const std::string& characterId) {
     const OnlineGame* game = FindOnlineGame(std::string(online::ContentGame(characterId)));
-    const install::Manifest* installed = game && !installer.Busy() ? installer.InstalledVersion(game->id) : nullptr;
+    const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     if (!installed) return app.OnNoOutfits("Its game isn't installed, or is being installed right now.");
     std::unique_ptr<online::Content> content = game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files);
     std::string error;
@@ -1245,8 +1245,8 @@ int Run(Options opt) {
     for (size_t i = 0; i < 2; ++i) {
       const char* id = i == 0 ? game->id : play->id;
       const install::Manifest* installed = installer.InstalledVersion(id);
-      if (!installed || installer.Busy()) {
-        log::Warn("{} is not installed, or the library is busy", id);
+      if (!installed || installer.Working(id)) {
+        log::Warn("{} is not installed, or is being installed", id);
         return false;
       }
       files[i] = install::InstallPaths::For(installer.LibraryRoot(), id, installed->versionId).files;

@@ -12,6 +12,7 @@ namespace ssx::install {
 
 // Where one installed version lives:
 //   <library>/<gameId>/<versionId>/image/disc.iso   kept working copy of the disc
+//   <library>/<gameId>/<versionId>/image/unpacked.txt   the files unpacked from it (kept_files.h)
 //   <library>/<gameId>/<versionId>/files/           unpacked game files
 //   <library>/<gameId>/<versionId>/art/             launcher art made by the importer (logos)
 //   <library>/<gameId>/<versionId>/install.cfg      manifest, written last
@@ -19,6 +20,7 @@ struct InstallPaths {
   std::string root;
   std::string image;
   std::string imagePart;  // copy in progress
+  std::string unpacked;
   std::string files;
   std::string filesPart;  // unpack in progress
   std::string art;

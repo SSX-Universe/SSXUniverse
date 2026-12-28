@@ -203,6 +203,12 @@ void InstallController::CancelCurrent() {
   if (job_) job_->Cancel();
 }
 
+bool InstallController::Queued(std::string_view gameId) const {
+  return std::any_of(queue_.begin(), queue_.end(), [&](const install::InstallRequest& r) { return gameId == r.importer->GameId(); });
+}
+
+bool InstallController::Working(std::string_view gameId) const { return removingId_ == gameId || BusyGameId() == gameId || Queued(gameId); }
+
 std::string InstallController::BusyGameId() const { return job_ ? job_->Request().importer->GameId() : std::string(); }
 
 install::JobStatus InstallController::CurrentStatus() const { return job_ ? job_->Status() : install::JobStatus{}; }
@@ -257,6 +263,9 @@ void InstallController::Update(std::vector<GameEntry>& entries) {
       const bool unpacking = status.stage == install::JobStage::Unpacking || status.stage == install::JobStage::Finishing;
       e.state = unpacking ? InstallState::Unpacking : InstallState::Copying;
       e.progress = status.stage == install::JobStage::Finishing ? 1.0f : status.progress;
+    } else if (Queued(e.id)) {  // also one that is installed: its files are from before and about to be replaced
+      e.state = InstallState::Queued;
+      e.progress = 0.0f;
     } else if (const install::Manifest* m = library_.Find(e.id)) {
       e.state = InstallState::Installed;
       const install::KnownVersion* v = VersionFor(importer, m->versionId);

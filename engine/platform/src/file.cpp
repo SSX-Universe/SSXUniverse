@@ -266,6 +266,24 @@ std::vector<DirectoryEntry> ListDirectory(const std::string& path) {
   return out;
 }
 
+std::optional<FileStamp> StampOf(const std::string& path) {
+  const std::filesystem::path p = ToPath(path);
+  std::error_code ec;
+  FileStamp stamp;
+  if (!std::filesystem::is_regular_file(p, ec)) return std::nullopt;
+  stamp.size = std::filesystem::file_size(p, ec);
+  if (ec) return std::nullopt;
+  stamp.time = static_cast<i64>(std::filesystem::last_write_time(p, ec).time_since_epoch().count());
+  return ec ? std::nullopt : std::optional(stamp);
+}
+
+bool LinkFile(const std::string& from, const std::string& to) {
+  std::error_code ec;
+  std::filesystem::create_directories(ToPath(to).parent_path(), ec);
+  std::filesystem::create_hard_link(ToPath(from), ToPath(to), ec);
+  return !ec;
+}
+
 bool CopyPath(const std::string& from, const std::string& to) {
   std::error_code ec;
   std::filesystem::copy(ToPath(from), ToPath(to),

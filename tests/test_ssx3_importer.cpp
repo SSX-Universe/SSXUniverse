@@ -1,8 +1,6 @@
 #include "ssx/core/image.h"
 #include "iso_builder.h"
-#include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_font.h"
-#include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/vector_font.h"
 #include "ssx/games/ssx3/importer.h"
 #include "ssx/install/identify.h"
@@ -114,48 +112,19 @@ struct Unpacked {
 
 }  // namespace
 
-SSX_TEST(Ssx3ImporterMakesFoldersOfArchives) {
-  std::vector<u8> texture(20000), song(9u << 20);  // the song takes more than one piece
-  for (size_t i = 0; i < texture.size(); ++i) texture[i] = static_cast<u8>(i / 7);
+// Mods lie over the archives by the paths inside them, so they are copied as they are on the disc.
+SSX_TEST(Ssx3ImporterKeepsArchivesAsTheyAre) {
+  std::vector<u8> song(9u << 20);  // takes more than one piece
   for (size_t i = 0; i < song.size(); ++i) song[i] = static_cast<u8>(i * 31 >> 8);
-  std::vector<u8> damaged = games::common::RefPackCompress(texture);
-  damaged.resize(damaged.size() / 2);
-  const std::vector<u8> nested = TestBig({{"inside.dat", Bytes("inside")}});
-  const std::vector<u8> mix = TestBig({{"Mac_TopA.ssh", games::common::RefPackCompress(texture)},
-                                       {"data\\audio\\bep.mus", song},
-                                       {"data/audio/headers.big", nested},
-                                       {"mac_topa.SSH", Bytes("never found by the game")},
-                                       {"bad.ssh", damaged},
-                                       {"*.bnk", {}}});
-  const Unpacked out({{"DATA", "MIX.BIG", mix}, {"DATA", "EMPTY.BIG", TestBig({})}, {"DATA", "JUNK.BIG", Bytes("no archive, for all its name")}, {"DATA", "WORLD.BIN", Bytes("synthetic")}});
+  const std::vector<u8> mix = TestBig({{"data\\audio\\bep.mus", song}, {"*.bnk", {}}});
+  const Unpacked out({{"DATA", "MIX.BIG", mix}, {"DATA", "WORLD.BIN", Bytes("synthetic")}});
   CHECK(out.ok);
-  CHECK(!platform::PathExists(out.Path("DATA/MIX.BIG")));
-  CHECK(out.Read("DATA/MIX/Mac_TopA.ssh") == texture);
-  CHECK(out.Read("DATA/MIX/data/audio/bep.mus") == song);
-  CHECK(out.Read("DATA/MIX/data/audio/headers.big") == nested);
-  CHECK(out.Read("DATA/MIX/bad.ssh") == damaged);
-  CHECK(platform::IsDirectory(out.Path("DATA/EMPTY")));
-  CHECK(out.Read("DATA/JUNK.BIG") == Bytes("no archive, for all its name"));
-  CHECK(out.Read("DATA/WORLD.BIN") == Bytes("synthetic"));
-  games::common::EaArchive archive;
-  CHECK(archive.Open(out.Path("DATA/MIX.BIG")) && archive.IsFolder() && archive.Files().size() == 4);
-
-  // The bar only goes forward, and to its end.
+  CHECK(out.Read("DATA/MIX.BIG") == mix);
+  CHECK(!platform::PathExists(out.Path("DATA/MIX")));
   CHECK(!out.progress.empty() && out.progress.back().first == out.progress.back().second);
-  for (size_t i = 1; i < out.progress.size(); ++i) CHECK(out.progress[i].first >= out.progress[i - 1].first && out.progress[i].second == out.progress[0].second);
 
   const Unpacked stopped({{"DATA", "MIX.BIG", mix}}, 1);
   CHECK(!stopped.ok && stopped.error == "Cancelled.");
-}
-
-SSX_TEST(Ssx3ImporterRefusesNamesThatCantBeFiles) {
-  for (const char* name : {"../out.txt", "a/../../out.txt", "/top.txt", "c:out.txt", "a//b", "what?.ssh", "dot.", "aux.txt", "a/COM1"}) {
-    const Unpacked out({{"DATA", "X.BIG", TestBig({{"fine.txt", Bytes("fine")}, {name, Bytes("bad")}})}});
-    CHECK(!out.ok && !out.error.empty());
-    CHECK(!platform::PathExists((out.dir / "out.txt").string()) && !platform::PathExists(out.Path("out.txt")));
-  }
-  const Unpacked both({{"DATA", "X.BIG", TestBig({{"a.txt", Bytes("a")}})}, {"DATA/X", "B.TXT", Bytes("b")}});
-  CHECK(!both.ok && !both.error.empty());
 }
 
 // The games' fonts: a made-up one with a 2x2 letter at (1, 0) on a 4x2 sheet.

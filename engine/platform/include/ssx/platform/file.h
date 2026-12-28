@@ -3,6 +3,7 @@
 #include "ssx/core/types.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,17 @@ struct DirectoryEntry {
   i64 modifiedUnix = 0;   // seconds since 1970 (UTC)
 };
 std::vector<DirectoryEntry> ListDirectory(const std::string& path);
+// How big a file is and when it was last written, as finely as the file system has it: enough to see that it changed. The time
+// means nothing by itself. Nothing if there is no such file.
+struct FileStamp {
+  u64 size = 0;
+  i64 time = 0;
+  bool operator==(const FileStamp&) const = default;
+};
+std::optional<FileStamp> StampOf(const std::string& path);
+// Makes `to` (and its parent folders) another name of the file `from`, on the same volume, without copying it. False if `to`
+// exists, or where the file system can't.
+bool LinkFile(const std::string& from, const std::string& to);
 // Copies a file or a whole folder tree to `to`, replacing what is there. True if all of it was copied.
 bool CopyPath(const std::string& from, const std::string& to);
 // Removes a file or a whole folder tree. True if it is gone afterwards.

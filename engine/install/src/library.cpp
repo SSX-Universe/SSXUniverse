@@ -29,6 +29,7 @@ InstallPaths InstallPaths::For(const std::string& libraryRoot, std::string_view 
   p.root = platform::JoinPath(platform::JoinPath(libraryRoot, gameId), versionId);
   p.image = platform::JoinPath(p.root, "image/disc.iso");
   p.imagePart = p.image + ".part";
+  p.unpacked = platform::JoinPath(p.root, "image/unpacked.txt");
   p.files = platform::JoinPath(p.root, "files");
   p.filesPart = platform::JoinPath(p.root, "files.part");
   p.art = platform::JoinPath(p.root, "art");

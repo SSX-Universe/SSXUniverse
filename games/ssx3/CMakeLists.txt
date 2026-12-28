@@ -5,7 +5,6 @@ add_library(ssx_game_ssx3 STATIC
   src/lui.cpp
   src/events.cpp
   src/options.cpp
-  src/unpack.cpp
 )
 target_include_directories(ssx_game_ssx3 PUBLIC include)
 target_link_libraries(ssx_game_ssx3 PUBLIC ssx_install PRIVATE ssx_game_common)

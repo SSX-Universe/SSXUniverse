@@ -3,6 +3,7 @@
 #include "ssx/install/identify.h"
 #include "ssx/install/install_job.h"
 #include "ssx/install/library.h"
+#include "ssx/launcher/install_controller.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/vfs/iso9660.h"
@@ -11,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <thread>
 
 using namespace ssx;
 using namespace ssx::test;
@@ -64,13 +66,18 @@ public:
     v.volumeId = "TESTDISC";
     versions_.push_back(v);
   }
-  const char* GameId() const override { return "testgame"; }
+  const char* GameId() const override { return id; }
   const char* GameName() const override { return "Test Game"; }
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
   int ImporterVersion() const override { return version; }
-  bool Unpack(install::ImportContext& ctx) const override { return install::ExtractFiles(ctx); }
+  int UnpackVersion() const override { return unpackVersion; }
+  bool Unpack(install::ImportContext& ctx) const override {
+    return install::ExtractFiles(ctx) && (changes.empty() || platform::WriteFile(platform::JoinPath(ctx.outputDir, "SYSTEM.CNF"), changes));
+  }
 
-  int version = 1;
+  const char* id = "testgame";
+  int version = 1, unpackVersion = 1;
+  std::string changes;  // what it makes of a file once that is unpacked
   std::vector<install::KnownVersion> versions_;
 };
 
@@ -313,6 +320,83 @@ SSX_TEST(RebuildUsesTheKeptImageWithoutTheSource) {
   CHECK(ReadBytes(platform::JoinPath(paths.files, "DATA/LEVEL.BIN")) == SampleDisc()[2].data);
   CHECK(job.Result() && job.Result()->importerVersion == 2);
   CHECK(job.Result() && job.Result()->sourceName == "test.iso");
+}
+
+SSX_TEST(RebuildKeepsFilesThatAreTheSame) {
+  TempDir dir;
+  WriteBytes(dir.Str("source.iso"), BuildIso("TESTDISC", SampleDisc()));
+  TestImporter importer;
+  importer.changes = "first";
+  {
+    install::InstallJob job(MakeInstall(importer, dir, dir.Str("source.iso")));
+    job.RunNow();
+    CHECK(job.Status().stage == install::JobStage::Done);
+  }
+  const auto paths = install::InstallPaths::For(dir.Str("library"), "testgame", "test-ntsc");
+  const std::string level = platform::JoinPath(paths.files, "DATA/LEVEL.BIN"), boot = platform::JoinPath(paths.files, "SLUS_999.99");
+  // Times of long ago show which files were written again.
+  const auto age = [&](const std::string& path) { std::filesystem::last_write_time(path, std::filesystem::last_write_time(path) - std::chrono::hours(1)); };
+  const auto rebuild = [&] {
+    install::InstallRequest r = MakeInstall(importer, dir, {});
+    r.kind = install::JobKind::Rebuild;
+    install::InstallJob job(r);
+    job.RunNow();
+    CHECK(job.Status().stage == install::JobStage::Done);
+    CHECK(ReadBytes(level) == SampleDisc()[2].data);
+    CHECK(ReadBytes(boot) == SampleDisc()[1].data);
+  };
+
+  const auto levelBefore = platform::StampOf(level);
+  WriteBytes(boot, Bytes("changed by the player"));
+  importer.changes = "second";
+  rebuild();
+  CHECK(platform::StampOf(level) == levelBefore);
+  CHECK(ReadBytes(platform::JoinPath(paths.files, "SYSTEM.CNF")) == Bytes("second"));
+  importer.changes.clear();  // what the importer changed before comes from the disc again
+  rebuild();
+  CHECK(ReadBytes(platform::JoinPath(paths.files, "SYSTEM.CNF")) == SampleDisc()[0].data);
+  CHECK(platform::StampOf(level) == levelBefore);
+
+  // Unpacked in another way, all of it is; so it is with a list that makes no sense.
+  importer.unpackVersion = 2;
+  rebuild();
+  CHECK(platform::StampOf(level) != levelBefore);
+  WriteBytes(paths.unpacked, Bytes("SSX Universe unpacked files 1\n-1 x\n\n99999999999999999999 1 ../../a"));
+  age(level);
+  const auto aged = platform::StampOf(level);
+  rebuild();
+  CHECK(platform::StampOf(level) != aged);
+}
+
+SSX_TEST(GamesWaitForTheirTurnToBeRebuilt) {
+  TempDir dir;
+  WriteBytes(dir.Str("source.iso"), BuildIso("TESTDISC", SampleDisc()));
+  TestImporter games[3];
+  const char* ids[] = {"one", "two", "three"};
+  for (int i = 0; i < 3; ++i) {
+    games[i].id = ids[i];
+    install::InstallJob job(MakeInstall(games[i], dir, dir.Str("source.iso")));
+    job.RunNow();
+    if (i < 2) games[i].version = 2;
+  }
+  launcher::InstallController installs(dir.Str("library"), {&games[0], &games[1], &games[2]});
+  installs.Start(false);
+  std::vector<launcher::GameEntry> entries(3);
+  for (int i = 0; i < 3; ++i) entries[i].id = ids[i];
+  CHECK(installs.Working("one") && installs.Working("two") && !installs.Working("three"));
+  for (int tries = 0; tries < 2000; ++tries) {
+    const bool waits = installs.Working("two") && installs.BusyGameId() == "one" && !installs.CurrentStatus().Finished();
+    installs.Update(entries);
+    if (waits && installs.BusyGameId() == "one") CHECK(entries[1].state == launcher::InstallState::Queued);
+    CHECK(entries[2].state == launcher::InstallState::Installed);
+    if (!installs.Busy()) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  for (int i = 0; i < 3; ++i) {
+    CHECK(!installs.Working(ids[i]));
+    CHECK(entries[i].state == launcher::InstallState::Installed);
+  }
+  CHECK_EQ(installs.InstalledVersion("two")->importerVersion, 2);
 }
 
 // The game may be running in another copy of the launcher. Windows then doesn't let go of its files; others do.

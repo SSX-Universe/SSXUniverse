@@ -10,6 +10,8 @@
 
 namespace ssx::install {
 
+class KeptFiles;
+
 // One supported release of a game, as found on its disc.
 struct KnownVersion {
   std::string versionId;   // folder-safe id, e.g. "ps2-ntsc-u"
@@ -45,6 +47,9 @@ struct ImportContext {
   // derived from the player's own disc and stays in their library; failing to make it should
   // not fail the install.
   std::string artDir;
+  // What can be taken over from the install that is being replaced (kept_files.h). ExtractFiles sees to it; an importer that
+  // unpacks files in a way of its own asks it too. May be null.
+  KeptFiles* kept = nullptr;
 };
 
 // Per-game install logic. Implementations live under games/<title>/. Bump ImporterVersion()
@@ -57,6 +62,9 @@ public:
   virtual const char* GameName() const = 0;  // e.g. "SSX 3"
   virtual const std::vector<KnownVersion>& Versions() const = 0;
   virtual int ImporterVersion() const = 0;
+  // Bump this as well when the files that come straight from the disc change, not only what is made or changed afterwards
+  // (fonts, layouts, art): otherwise a rebuild keeps those that are the same.
+  virtual int UnpackVersion() const { return 1; }
   virtual bool Unpack(ImportContext& ctx) const = 0;
 };
 

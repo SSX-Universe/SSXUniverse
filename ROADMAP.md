@@ -129,7 +129,7 @@ Adding a game always follows the same stages, whether the source is an image fil
 1. **Source.** The user gives the launcher an ISO (or another supported image) through the system file picker or drag-and-drop (an in-engine file browser later), or inserts a disc. On launch and on every disc-insert event the launcher checks the optical drive for a supported disc and offers to add it.
 2. **Identify.** Match the image or disc against a table of supported game versions (content hashes and disc identifiers only, no game data). Unknown or unsupported media is rejected with a clear message.
 3. **Copy to the working folder.** The image is copied into the launcher's working folder first. For a disc, it is read into an image file there. The original is never modified. The copy is resumable and cancellable, shows progress, and checks free space up front.
-4. **Unpack and convert.** From the working copy only, the title's importer reads the disc filesystem, extracts what it needs, and expands archives into folders so that mods can replace and add plain files (Phase 13, ADR 0004). The files keep the game's own formats; only what the game can't use as it is gets changed (such as SSX 3's menu layouts). Output goes to the game's install folder under the user's data directory.
+4. **Unpack and convert.** From the working copy only, the title's importer reads the disc filesystem, and extracts what it needs. Archives stay whole: mods lie over them by the paths inside (Phase 13, ADR 0004). The files keep the game's own formats; only what the game can't use as it is gets changed (such as SSX 3's menu layouts). Output goes to the game's install folder under the user's data directory.
 5. **Verify and register.** Check the outputs, record the install in the library, and mark the game ready to play.
 6. **Clean up.** Optionally delete the working image after a verified install. Keeping it allows reinstall or repair without the disc.
 
@@ -297,7 +297,7 @@ Design hooks are needed earlier than this phase: the install pipeline's unpacked
 
 - **Load order.** Each game has an enabled list in the settings file (`mods.<game id> = id, id, ...`). Default order is by category (Fix first, then Gameplay, Replacement, Texture Pack and so on), then `priority`; the player can reorder. Later mods win. Two enabled mods writing the same path is a conflict, shown on the Mods page ("overrides 12 files from X") rather than silent.
 - **Loading.** A game asks its content provider for a file; the provider looks through enabled mods from the top of the order, then the unpacked install. Nothing in the install is ever modified, so disabling a mod is instant and the install still verifies.
-- **Modern formats, from mods.** Installs keep the game's own files, only unpacked from their archives, so that nothing is lost (the owner's choice, ADR 0004). Mods bring PNG textures, glTF 2.0 (`.glb`) models, and OGG Vorbis or WAV audio, which game shims load directly beside the game's own formats, as long as gameplay is unchanged (physics, collision, rider and AI behaviour, scoring, timing). Mods are never converted back into console formats, so higher-resolution textures and better audio just work. A tool exports a game's own textures, models and sounds in those formats for modders to edit.
+- **Modern formats, from mods.** Installs keep the game's own files as they are on the disc, so that nothing is lost (the owner's choice, ADR 0004). Mods bring PNG textures, glTF 2.0 (`.glb`) models, and OGG Vorbis or WAV audio, which game shims load directly beside the game's own formats, as long as gameplay is unchanged (physics, collision, rider and AI behaviour, scoring, timing). Mods are never converted back into console formats, so higher-resolution textures and better audio just work. A tool exports a game's own textures, models and sounds in those formats for modders to edit.
 - **Scripts.** An embedded Lua-family language (Lua 5.4 or Luau), sandboxed: scripts see only a game API the shim exposes, never files, the network, the OS or native code.
 
 ### Outfits
@@ -315,7 +315,7 @@ Every game lets riders change outfits, and Outfit and Character mods are where m
 ### Steps
 
 1. Unpacked installs (extends Phase 5)
-   - [~] BIG archives in each install's `files/` expanded into folders named after the archive, without `.BIG`, in its place; nothing in them is converted (done for SSX 3: [plan](docs/plans/ssx3-bigless-install.md); reader in `games/common/ea_big.h`, decompression in `ea_refpack.h`)
+   - [x] BIG archives stay as they are in each install's `files/` (the owner, 2026-12-28), and a game's files are found by their path in an archive, whether that is a file or a folder of the same name (done for SSX 3: [plan](docs/plans/ssx3-bigless-install.md); reader in `games/common/ea_big.h`, decompression in `ea_refpack.h`)
    - [ ] Export tool, only for what a modder asks for: `.ssh` to PNG (shape decoder exists; needs a PNG writer, already vendored as `stb_image_write`), models to glTF, audio to WAV, each ported from SSX-Library where it reads the format
    - [ ] Sidecar metadata per exported file for what the modern format has no place for (names, palette, shine, how bones are mirrored)
    - [ ] Importer version bump rebuilds existing installs; free-space check covers the output

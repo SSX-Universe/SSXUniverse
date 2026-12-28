@@ -1,6 +1,10 @@
 # Plan: SSX 3 runs from unpacked files, without its BIG archives
 
-- **Status:** done (2026-12-24), all six steps: installs hold folders in place of the archives, and the game and SSX Online run
+- **Taken back in part (the owner, 2026-12-28):** installs keep the archives as they are on the disc again (importer version 19). Writing
+  9,000 small files made every unpack much longer, and mods won't need it: they lie over the install by the paths inside the
+  archives. The game and SSX Online still read folders as well as archives (steps 1 to 4), and `tools/ssx3/unpack_archives.py` makes
+  them. Step 5, and "The folders replace the archives" at the end, no longer hold.
+- **Status before that:** done (2026-12-24), all six steps: installs hold folders in place of the archives, and the game and SSX Online run
   from them. An install from before is made anew from its kept disc image at the launcher's next start. What wasn't gone
   through is listed under "What step 5 showed".
 - **Goal:** every file in SSX 3's BIG archives is a plain file in the install, and the game runs from those, so that a mod

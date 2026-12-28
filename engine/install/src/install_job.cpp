@@ -2,6 +2,7 @@
 
 #include "ssx/core/log.h"
 #include "ssx/core/sha1.h"
+#include "ssx/install/kept_files.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/vfs/iso9660.h"
@@ -117,6 +118,7 @@ bool InstallJob::Copy(const InstallPaths& paths, Manifest& manifest) {
     Fail("Could not finish writing the working copy.");
     return false;
   }
+  platform::RemovePath(paths.unpacked);  // of the image before
   platform::RemovePath(paths.image);
   if (!platform::RenamePath(paths.imagePart, paths.image)) {
     Fail("Could not move the working copy into place.");
@@ -132,7 +134,7 @@ bool InstallJob::Copy(const InstallPaths& paths, Manifest& manifest) {
   return true;
 }
 
-bool InstallJob::Unpack(const InstallPaths& paths) {
+bool InstallJob::Unpack(const InstallPaths& paths, const Manifest& manifest) {
   SetStage(JobStage::Unpacking, "Unpacking game files");
   vfs::IsoImage image;
   std::string error;
@@ -146,12 +148,15 @@ bool InstallJob::Unpack(const InstallPaths& paths) {
     Fail(std::format("Could not create {}.", paths.filesPart));
     return false;
   }
+  const platform::FileStamp disc = platform::StampOf(paths.image).value_or(platform::FileStamp{});
+  KeptFiles kept(paths.unpacked, paths.files, std::format("{} {} {} unpack {}", manifest.imageSha1, disc.size, disc.time, request_.importer->UnpackVersion()));
   ImportContext ctx{image, paths.filesPart, cancel_,
                     [this](u64 done, u64 total) {
                       SetProgress(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 1.0f);
                     },
                     {},
-                    paths.artPart};
+                    paths.artPart,
+                    &kept};
   if (!request_.importer->Unpack(ctx)) {
     platform::RemovePath(paths.filesPart);
     platform::RemovePath(paths.artPart);
@@ -176,9 +181,19 @@ bool InstallJob::Unpack(const InstallPaths& paths) {
     return false;
   }
   platform::RemovePath(old);
-  if (!platform::RemovePath(paths.art) || !platform::RenamePath(paths.artPart, paths.art)) {
+  if (!kept.Save()) log::Warn("Could not write {}: the next rebuild unpacks every file", paths.unpacked);
+  log::Info("{}: {} files, {} of them kept as they were", request_.importer->GameName(), kept.Count(), kept.Kept());
+  // The same for the art, which the launcher may be reading at this moment.
+  const std::string oldArt = paths.art + ".old";
+  platform::RemovePath(oldArt);
+  const bool hadArt = platform::PathExists(paths.art);
+  const bool artAside = !hadArt || platform::RenamePath(paths.art, oldArt);
+  if (!artAside || !platform::RenamePath(paths.artPart, paths.art)) {
+    if (hadArt && artAside) platform::RenamePath(oldArt, paths.art);
+    platform::RemovePath(paths.artPart);
     log::Warn("Could not move the launcher art into place ({})", paths.art);  // cosmetic: keep going
   }
+  platform::RemovePath(oldArt);
   return true;
 }
 
@@ -220,7 +235,7 @@ void InstallJob::Run() {
     manifest.knownGoodDump = old->knownGoodDump;
   }
 
-  if (!Unpack(paths)) return;
+  if (!Unpack(paths, manifest)) return;
 
   if (!platform::WriteFile(paths.manifest, SerializeManifest(manifest))) {
     Fail("Could not write the install record.");

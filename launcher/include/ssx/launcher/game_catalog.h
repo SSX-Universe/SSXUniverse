@@ -9,8 +9,9 @@ namespace ssx::launcher {
 enum class EntryKind { Game, Online };
 
 // Stages of the install pipeline (see ROADMAP "Install pipeline"). The player only ever
-// sees Install -> Copying -> Unpacking -> Play. Removing is an uninstall in progress.
-enum class InstallState { NotInstalled, Copying, Unpacking, Installed, Removing };
+// sees Install -> Copying -> Unpacking -> Play. Queued waits for another game's turn to end,
+// and Removing is an uninstall in progress.
+enum class InstallState { NotInstalled, Queued, Copying, Unpacking, Installed, Removing };
 
 struct GameEntry {
   std::string id;    // matches the game's importer id (games/<title>), e.g. "ssx3"

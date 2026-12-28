@@ -1,5 +1,6 @@
 #include "ssx/install/importer.h"
 
+#include "ssx/install/kept_files.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
@@ -45,6 +46,17 @@ bool ExtractFiles(ImportContext& ctx, const std::function<bool(const vfs::IsoEnt
   u64 done = 0;
   for (const vfs::IsoEntry* e : files) {
     const std::string out = platform::JoinPath(ctx.outputDir, e->path);
+    if (ctx.kept) {
+      if (ctx.cancel) {
+        ctx.error = "Cancelled.";
+        return false;
+      }
+      if (ctx.kept->Keep(e->path, out)) {
+        done += e->size;
+        if (ctx.progress) ctx.progress(done, total);
+        continue;
+      }
+    }
     platform::FileWriter writer;
     if (!writer.Open(out)) {
       ctx.error = std::format("Could not create {}.", out);
@@ -73,6 +85,7 @@ bool ExtractFiles(ImportContext& ctx, const std::function<bool(const vfs::IsoEnt
       ctx.error = std::format("Could not finish writing {}.", out);
       return false;
     }
+    if (ctx.kept) ctx.kept->Unpacked(e->path, out);
   }
   if (ctx.progress) ctx.progress(total, total);
   return true;
