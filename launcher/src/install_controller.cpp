@@ -108,6 +108,7 @@ InstallController::~InstallController() {
     discState_->stop = true;
   }
   discState_->wake.notify_all();
+  StopCleaning();
   job_.reset();  // cancels and joins
   if (removeThread_.joinable()) removeThread_.join();
 }
@@ -116,6 +117,7 @@ bool InstallController::Uninstall(std::string_view gameId) {
   if (Busy()) return false;
   std::vector<install::Manifest> versions = library_.FindAll(gameId);
   if (versions.empty()) return false;
+  StopCleaning();
   removingId_ = std::string(gameId);
   removeState_ = std::make_shared<RemoveState>();
   removeThread_ = std::thread([state = removeState_, root = library_.Root(), versions = std::move(versions)] {
@@ -213,8 +215,20 @@ std::string InstallController::BusyGameId() const { return job_ ? job_->Request(
 
 install::JobStatus InstallController::CurrentStatus() const { return job_ ? job_->Status() : install::JobStatus{}; }
 
+void InstallController::StopCleaning() {
+  if (!cleaner_.joinable()) return;
+  stopCleaning_ = true;
+  cleaner_.join();
+  stopCleaning_ = false;
+}
+
 void InstallController::StartNext() {
-  if (job_ || queue_.empty() || !removingId_.empty()) return;
+  if (job_ || !removingId_.empty()) return;
+  StopCleaning();
+  if (queue_.empty()) {
+    cleaner_ = std::thread([this, root = library_.Root()] { install::RemoveLeftovers(root, importers_, stopCleaning_); });
+    return;
+  }
   job_ = std::make_unique<install::InstallJob>(std::move(queue_.front()));
   queue_.pop_front();
   job_->Start();

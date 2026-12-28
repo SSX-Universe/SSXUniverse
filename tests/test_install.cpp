@@ -397,6 +397,17 @@ SSX_TEST(GamesWaitForTheirTurnToBeRebuilt) {
     CHECK(entries[i].state == launcher::InstallState::Installed);
   }
   CHECK_EQ(installs.InstalledVersion("two")->importerVersion, 2);
+  // The files before are deleted once the games can be played, those of a launcher that was closed too soon as well.
+  const std::string root = install::InstallPaths::For(dir.Str("library"), "one", "test-ntsc").root;
+  const auto left = [&] { return std::ranges::count_if(platform::ListDirectory(root), [](const auto& e) { return e.name.find("old") != std::string::npos; }); };
+  for (int tries = 0; tries < 2000 && left() > 0; ++tries) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  CHECK_EQ(left(), 0);
+  platform::CreateDirectories(platform::JoinPath(root, "files.old/DATA"));
+  install::RemoveLeftovers(dir.Str("library"), {&games[0]}, std::atomic<bool>(true));  // told to stop
+  CHECK_EQ(left(), 1);
+  install::RemoveLeftovers(dir.Str("library"), {&games[0]}, std::atomic<bool>(false));
+  CHECK_EQ(left(), 0);
+  CHECK(platform::PathExists(platform::JoinPath(root, "files")));
 }
 
 // The game may be running in another copy of the launcher. Windows then doesn't let go of its files; others do.

@@ -82,6 +82,7 @@ public:
 private:
   bool Queued(std::string_view gameId) const;
   void StartNext();
+  void StopCleaning();
   void RefreshArt();  // re-reads which installed games have extracted logos
   const install::KnownVersion* VersionFor(const install::GameImporter* importer, std::string_view versionId) const;
 
@@ -97,6 +98,11 @@ private:
   std::string removingId_;
   std::shared_ptr<RemoveState> removeState_;
   std::thread removeThread_;
+
+  // Deletes the files that installs have replaced, while there is nothing else to do: thousands of them take a hard disk
+  // minutes, which nobody should have to wait for. Stops between two files.
+  std::thread cleaner_;
+  std::atomic<bool> stopCleaning_{false};
 
   // Disc watching runs on detached threads that share this state, so a drive that blocks
   // inside the OS can never stall the UI or shutdown.

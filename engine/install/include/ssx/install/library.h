@@ -4,6 +4,7 @@
 #include "ssx/install/importer.h"
 
 #include <optional>
+#include <atomic>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +17,7 @@ namespace ssx::install {
 //   <library>/<gameId>/<versionId>/files/           unpacked game files
 //   <library>/<gameId>/<versionId>/art/             launcher art made by the importer (logos)
 //   <library>/<gameId>/<versionId>/install.cfg      manifest, written last
+//   <library>/<gameId>/<versionId>/old.<n>          what was replaced, until RemoveLeftovers
 struct InstallPaths {
   std::string root;
   std::string image;
@@ -52,6 +54,13 @@ std::optional<Manifest> ParseManifest(std::string_view text);
 // Touches only the disk, so it can run off the UI thread; rescan the Library afterwards.
 // Returns false with `error` set if anything could not be deleted.
 bool RemoveInstall(const std::string& libraryRoot, const Manifest& manifest, std::string& error);
+
+// Moves a file or folder of an install out of the way, to old.<n> in the install's folder, which takes no time where deleting it
+// could take minutes. Returns where it is now, or nothing if it couldn't be moved (something in it is in use).
+std::string SetAside(const InstallPaths& paths, const std::string& path);
+// Deletes what was set aside, in all versions of these games. For a thread of its own while no job runs; `stop` ends it early,
+// and what is left goes the next time.
+void RemoveLeftovers(const std::string& libraryRoot, const std::vector<const GameImporter*>& importers, const std::atomic<bool>& stop);
 
 // The installed games on this machine.
 class Library {
