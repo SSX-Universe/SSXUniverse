@@ -150,6 +150,9 @@ void port_profile_frame();
 // race. Every ten seconds of a race with it the log says where the riders are and how they have ridden, to compare races at
 // different update rates.
 bool port_test_seed(unsigned int* seed);
+// Whether the computer rides for the player as well (--game-option=quick_race_ai=1): the race has no player then, as in the
+// game's demo, and the screen follows the last rider of the list.
+bool port_test_race_ai();
 void port_test_race_start();
 void port_test_race_update();
 // Recordings of a race, to hold SSX Online's copy of the riding against (--game-option=record_ride=<file> and
