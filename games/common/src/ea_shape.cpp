@@ -359,7 +359,7 @@ bool DecodeRawShape(const RawShape& shape, Image& out, std::string* error) {
   return DecodeIndexed(shape.format, shape.width, shape.height, shape.swizzled, shape.pixels, palette, out, why) || fail(std::move(why));
 }
 
-bool ReadShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::string* error) {
+bool ReadShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::string* error, const std::set<size_t>* wanted) {
   out.clear();
   auto fail = [&](const char* msg) {
     if (error) *error = msg;
@@ -383,6 +383,10 @@ bool ReadShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::str
   for (size_t i = 0; i < entries.size(); ++i) {
     ShapeImage shape;
     shape.shortName = entries[i].name;
+    if (wanted && !wanted->contains(i)) {
+      out.push_back(std::move(shape));
+      continue;
+    }
     const size_t begin = entries[i].offset;
     size_t end = i + 1 < entries.size() ? entries[i + 1].offset : d.size();
     if (begin >= d.size() || end > d.size() || end <= begin) {

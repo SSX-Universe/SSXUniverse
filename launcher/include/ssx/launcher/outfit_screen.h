@@ -81,6 +81,7 @@ private:
   bool focusFirst_ = true;
   int scroll_ = 0;  // virtual units
   ui::WidgetId lastFocus_ = ui::kNoWidget;
+  bool wasOwn_ = false;
   int focusedRow_ = OutfitSource::kTop;
   int chosenRow_ = OutfitSource::kTop;  // one by one
   int wornBefore_ = OutfitSource::kTop;  // to go back to

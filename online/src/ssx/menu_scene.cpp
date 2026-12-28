@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <set>
 
 namespace ssx::online::ssx1 {
 namespace {
@@ -78,8 +79,17 @@ std::optional<MenuScene> LoadMenuScene(const std::string& filesDir, std::span<co
   }
   CourseFiles course;
   if (std::string why; !course.Resolve(files[0], files[1], files[2], files[3], &why)) return fail(std::format("the menus' course is damaged: {}", why));
+  std::set<size_t> wanted;  // the pictures are those of every menu
+  for (const int id : things) {
+    const int number = course.ThingAt({static_cast<unsigned short>(id >> 8), static_cast<unsigned short>(id & 0xFF)});
+    if (number < 0) continue;
+    const game::tMdrModelFile& model = course.ModelOf(*course.things[static_cast<size_t>(number)]);
+    for (size_t i = 0; i < static_cast<size_t>(model.NumMeshes); ++i) {
+      if (const int texture = course.data.Materials[model.Meshes[i]->Material].Texture; texture >= 0) wanted.insert(static_cast<size_t>(texture));
+    }
+  }
   std::vector<games::common::ShapeImage> shapes;
-  if (!games::common::ReadShapeFile(files[4], shapes)) return fail("the menus' pictures are damaged");
+  if (!games::common::ReadShapeFile(files[4], shapes, nullptr, &wanted)) return fail("the menus' pictures are damaged");
 
   MenuScene scene;
   std::map<int, i32> pictures;

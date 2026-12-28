@@ -15,6 +15,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/types.h"
 
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -32,7 +33,8 @@ struct ShapeImage {
 
 // Reads every shape. False only if the container itself is unreadable; individual shapes in
 // an unsupported format come back with an empty image and an error.
-bool ReadShapeFile(std::span<const u8> data, std::vector<ShapeImage>& out, std::string* error = nullptr);
+// `wanted`, if given: the numbers of those that are needed; the others stay empty, which saves the time of decoding them.
+bool ReadShapeFile(std::span<const u8> data, std::vector<ShapeImage>& out, std::string* error = nullptr, const std::set<size_t>* wanted = nullptr);
 
 // One picture whose container the caller has read itself (SSX 3's world files hold shapes in a form of their own).
 struct RawShape {
