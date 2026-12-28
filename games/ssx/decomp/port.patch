@@ -3390,7 +3390,7 @@ index 30db53c..d42e69d 100644
      PlaysSounds = kTrue;
      Next = 0;
 diff --git a/src/fe/fe3dtrackselectscreen.cpp b/src/fe/fe3dtrackselectscreen.cpp
-index 6c7c707..833b30e 100644
+index 6c7c707..75cd045 100644
 --- a/src/fe/fe3dtrackselectscreen.cpp
 +++ b/src/fe/fe3dtrackselectscreen.cpp
 @@ -38,6 +38,12 @@ void setTrackSelectMode(class cFE3DScreen* screen, int mode);
@@ -3811,7 +3811,7 @@ index 6c7c707..833b30e 100644
 +            cTextBlock prompt;
 +            prompt.init();
 +            prompt.setFont(&Module->LocaleFont);
-+            prompt.setRect(0.0f, 198.0f, 125.0f, 20.0f); // left of the last of the others
++            prompt.setRect(0.0f, 198.0f, 122.0f, 20.0f); // left of the last of the others
 +            prompt.setScale(1.0f, 1.0f);
 +            prompt.Centred = 0;
 +            prompt.RightAligned = 1;
