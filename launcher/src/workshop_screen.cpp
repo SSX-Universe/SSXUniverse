@@ -136,6 +136,18 @@ bool WorkshopScreen::OnGrip(const ui::Context& ui) const {
   return false;
 }
 
+const char* WorkshopScreen::AcceptName(const ui::Context& ui) const {
+  if (Carrying()) return "Put down";
+  if (OnGrip(ui)) return "Pick up";
+  const std::vector<Item> items = Items();
+  for (int i = 0; i < static_cast<int>(items.size()); ++i) {
+    if (ui.FocusedId() != ItemId(i)) continue;
+    const Item& item = items[static_cast<size_t>(i)];
+    return item.rider ? "Change outfit" : mods_[static_cast<size_t>(item.mod)].enabled ? "Turn off" : "Turn on";
+  }
+  return "Select";
+}
+
 void WorkshopScreen::PickUp(const std::vector<Item>& items, int index, bool byPointer) {
   carried_ = mods_[static_cast<size_t>(items[static_cast<size_t>(index)].mod)].id;
   byPointer_ = byPointer;
@@ -240,9 +252,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
     PutDown(items, false);  // where it was
   } else if (ui.Input().navCancel && ui.InteractionEnabled()) {
     // From something on the right to what it is about, as everywhere: one level up.
-    bool acting = false;
-    for (int i = 0; i < 2; ++i) acting = acting || ui.FocusedId() == ActionId(i);
-    acting = acting || OnGrip(ui);
+    const bool acting = ui.FocusedId() == ActionId(0) || OnGrip(ui);
     if (acting && ui.UsingNav()) focusNext_ = up;
     else leave = true;
   }
@@ -330,11 +340,12 @@ bool WorkshopScreen::DrawSwitch(const WorkshopFrame& f, float right, float middl
   return f.ui.Interact(ui::HashId("workshop_switch", index), at, ui::InteractFlags::NoFocus).clicked;
 }
 
-// Its picture, whole; without one, its first letter.
-void WorkshopScreen::DrawPicture(const WorkshopFrame& f, const Rect& at, const Item& item) {
+// Its picture, or where there is little room its icon, whole; without either, its first letter.
+void WorkshopScreen::DrawPicture(const WorkshopFrame& f, const Rect& at, const Item& item, bool small) {
   render::Canvas& c = f.canvas;
   c.FillRect(at, theme_.Ink(0.07f), theme_.Round(8 * f.s));
-  const std::string& file = item.rider ? item.rider->image : mods_[static_cast<size_t>(item.mod)].image;
+  const WorkshopMod* m = item.rider ? nullptr : &mods_[static_cast<size_t>(item.mod)];
+  const std::string& file = !m ? item.rider->image : m->picture.empty() || (small && !m->icon.empty()) ? m->icon : m->picture;
   if (const render::CanvasImage* picture = file.empty() ? nullptr : c.LoadImageFile(file); picture && picture->width > 0 && picture->height > 0) {
     const float k = std::min(at.w / static_cast<float>(picture->width), at.h / static_cast<float>(picture->height));
     const Vec2 size(static_cast<float>(picture->width) * k, static_cast<float>(picture->height) * k);
@@ -395,7 +406,7 @@ void WorkshopScreen::DrawList(const WorkshopFrame& f, const std::vector<Item>& i
 
     f.Say(theme_.fontBold, 28, kMargin + kGrip + 20, middle, 40, theme_.OnRow(theme_.textDim, hot), std::to_string(i + 1), WorkshopFrame::Side::Centre);
     const float art = rowH - 20, artX = kMargin + kGrip + 46;
-    DrawPicture(f, f.R(artX, y + 10, art, art), items[static_cast<size_t>(i)]);
+    DrawPicture(f, f.R(artX, y + 10, art, art), items[static_cast<size_t>(i)], true);
     const float textX = artX + art + 22, right = kMargin + width - 24;
     const float room = right - 64 - 180 - textX;
     f.Say(theme_.fontSemiBold, 31, textX, middle - 15, room, theme_.OnRow(m.enabled || hot > 0.5f ? theme_.textPrimary : Color::Lerp(theme_.textDim, theme_.textPrimary, 0.3f), hot), m.name);
@@ -448,7 +459,7 @@ void WorkshopScreen::DrawGrid(const WorkshopFrame& f, const std::vector<Item>& i
     const float hot = ui.Animate(ItemId(i) ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
     c.FillRect(rect, theme_.RowFill(theme_.Ink(0.05f + (shown ? 0.07f : 0.0f) + 0.05f * hot), hot), theme_.Round(12 * s));
     if (shown || (ia.focused && ui.UsingNav())) c.StrokeRect(rect, theme_.accent.WithAlpha(ia.focused ? 1.0f : 0.45f), 2 * s, theme_.Round(12 * s));
-    DrawPicture(f, f.R(x + 10, y + 10, cardW - 20, cardH - kCardText - 14), item);
+    DrawPicture(f, f.R(x + 10, y + 10, cardW - 20, cardH - kCardText - 14), item, false);
     const float textY = y + cardH - kCardText;
     const bool accepted = ia.clicked && ui.AcceptedByNav(ItemId(i));
     if (item.rider) {
@@ -486,15 +497,14 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   if (item.rider) {
     actions = {{"Change outfit", true}};
   } else {
-    actions.push_back({mods_[static_cast<size_t>(item.mod)].enabled ? "Turn off" : "Turn on", true});
     actions.push_back({sure_ ? "Press again to remove it" : "Remove"});
   }
   const float rows = static_cast<float>(actions.size());
   const float top = f.pageBottom - kPad - rows * kButtonHeight - (rows - 1.0f) * kGap;
 
   // --- What it is ---
-  const float art = std::min(inner * 0.56f, (top - kPageTop) * 0.46f);
-  DrawPicture(f, f.R(left, kPageTop + kPad, inner, art), item);
+  const float art = std::min(inner * 0.56f, (top - kPageTop) * 0.5f);
+  DrawPicture(f, f.R(left, kPageTop + kPad, inner, art), item, false);
   float y = kPageTop + kPad + art + 40;
   const WorkshopMod* m = item.rider ? nullptr : &mods_[static_cast<size_t>(item.mod)];
   f.Say(theme_.fontBold, 44, left, y, inner, theme_.textPrimary, m ? m->name : item.rider->name);
@@ -529,7 +539,6 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   if (sure_ && ui.FocusedId() != ActionId(last)) sure_ = false;
   if (pressed < 0) return;
   if (item.rider) asked_ = {Ask::Dress, item.rider->contentId};
-  else if (pressed == 0) Toggle(item.mod);
   else if (!sure_) sure_ = true;
   else asked_ = {Ask::Remove, m->id}, sure_ = false, focusNext_ = items.size() > 1 ? ItemId(std::min(item_, static_cast<int>(items.size()) - 2)) : AboveItems();
 }

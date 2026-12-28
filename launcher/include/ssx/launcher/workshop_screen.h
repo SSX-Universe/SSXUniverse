@@ -23,7 +23,8 @@ struct WorkshopMod {
   std::string version;
   std::string about;
   ModKind kind = ModKind::Other;
-  std::string image = {};  // a picture file; empty for none
+  std::string icon = {};     // a square picture file, for the list; empty for none
+  std::string picture = {};  // and a wide one, for cards and beside the list. Each stands in for the other
   int files = 0;           // of the game's that it changes
   bool enabled = false;
 };
@@ -70,6 +71,8 @@ public:
   bool Carrying() const { return !carried_.empty(); }  // a mod is being moved to another place in the list
   bool Dragging() const { return Carrying() && byPointer_; }
   bool OnGrip(const ui::Context& ui) const;
+  // What pressing the thing with the focus does, for the hints under the page.
+  const char* AcceptName(const ui::Context& ui) const;
 
 private:
   struct Item {
@@ -90,7 +93,7 @@ private:
   void DrawList(const struct WorkshopFrame& f, const std::vector<Item>& items);
   void DrawGrid(const struct WorkshopFrame& f, const std::vector<Item>& items);
   void DrawDetails(const struct WorkshopFrame& f, const std::vector<Item>& items);
-  void DrawPicture(const struct WorkshopFrame& f, const Rect& at, const Item& item);
+  void DrawPicture(const struct WorkshopFrame& f, const Rect& at, const Item& item, bool small);
   bool DrawSwitch(const struct WorkshopFrame& f, float right, float middle, bool on, int index, ui::WidgetId slide, float hot);
   void Scroll(const struct WorkshopFrame& f, int lines, int visible, int columns, int count);
 

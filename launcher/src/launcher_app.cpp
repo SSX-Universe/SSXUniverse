@@ -335,8 +335,8 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   }
   const bool letters = screen_ == Screen::Online && online_.KeyboardOpen();
   if (screen_ == Screen::Outfit && outfits_ && outfits_->OwnScreen() != OutfitSource::Own::None) return;  // the game's own, with its own
-  const bool carrying = screen_ == Screen::Workshop && workshop_.Carrying(), onGrip = screen_ == Screen::Workshop && workshop_.OnGrip(ui);
-  if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : carrying ? "Put down" : onGrip ? "Pick up" : "Select"});
+  const bool carrying = screen_ == Screen::Workshop && workshop_.Carrying();
+  if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : screen_ == Screen::Workshop ? workshop_.AcceptName(ui) : "Select"});
   hints.push_back({PromptButton::East, letters ? "Done" : carrying ? "Put back" : "Back"});
   if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
   if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch maps", PromptButton::RightShoulder});

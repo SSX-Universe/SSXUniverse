@@ -248,6 +248,8 @@ Design hooks are needed earlier than this phase: the install pipeline's unpacked
 
 ### How it works
 
+The zip and its `mod.json` are being designed anew in [mod-format.md](docs/plans/mod-format.md), with the Workshop in the main menu in place of a page in the settings; where the two differ, the plan is newer.
+
 - **Folders.** One folder per game, by game id, next to the library: `<user data>/SSX Universe/Mods/ssx/`, `tricky/`, `ssx3/`, `ontour/`, `blur/`, `ssx2012/`. Players drop `.zip` files in (or drop them on the launcher window). The launcher unpacks enabled mods into `Mods/_cache/` and redoes it when a zip's hash changes.
 - **The zip.**
   ```

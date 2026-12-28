@@ -650,9 +650,10 @@ std::vector<launcher::WorkshopMod> PreviewMods(const launcher::LobbyContent& con
   for (const launcher::LobbyGame& g : content.games) {
     size_t map = 0;
     for (const Sample& s : kSamples) {
-      std::string image;
-      if (s.kind == ModKind::Level && !g.maps.empty()) image = g.maps[std::min(map++ * 3, g.maps.size() - 1)].image;
-      mods.push_back({g.id + "." + s.name, g.id, s.name, s.author, s.version, s.about, s.kind, image, s.files, s.on});
+      std::string icon, picture;
+      if (s.kind == ModKind::Level && !g.maps.empty()) picture = g.maps[std::min(map++ * 3, g.maps.size() - 1)].image;
+      if (s.kind == ModKind::Outfit && !g.characters.empty()) icon = g.characters.front().image;
+      mods.push_back({g.id + "." + s.name, g.id, s.name, s.author, s.version, s.about, s.kind, icon, picture, s.files, s.on});
     }
   }
   return mods;
