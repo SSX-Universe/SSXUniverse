@@ -7,6 +7,7 @@
 #include "frame_times.h"
 #include "lobby_room.h"
 #include "outfit_room.h"
+#include "outfit_sharing.h"
 #include "outfit_studio.h"
 #include "memory_cards.h"
 #include "mod_files.h"
@@ -1352,16 +1353,29 @@ int Run(Options opt) {
   int outfitSeat = 0;  // whose they are, in the lobby
   app::OnlineOutfits onlineOutfits(platform::JoinPath(dataFolder, "Mods"), platform::JoinPath(cacheFolder, launcher::kOnlineMods));
   // A game's content, with the outfits that mods have for it.
+  const auto ownOutfits = [&](const std::string& gameId) {
+    const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
+    return mods == app.GetSettings().mods.end() ? std::vector<online::ModOutfit>{} : onlineOutfits.Of(gameId, mods->second);
+  };
   const auto makeContent = [&](const OnlineGame& of, const std::string& files) {
     std::unique_ptr<online::Content> content = of.content(files);
-    const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
-    if (content && mods != app.GetSettings().mods.end()) content->SetModOutfits(onlineOutfits.Of(of.id, mods->second));
+    if (content) content->SetModOutfits(ownOutfits(of.id));
     return content;
   };
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
     const OnlineGame* game = FindOnlineGame(gameId);
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     return installed ? makeContent(*game, install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
+  };
+  // Also what others in the party wear and sent, for where they are seen: never on the outfit screen, as those aren't this player's.
+  app::OutfitSharing outfitSharing(contentOf, ownOutfits);
+  std::optional<bool> sharesHere;  // what the player said for this party
+  const auto withOthers = [&](std::unique_ptr<online::Content> content) {
+    if (!content) return content;
+    std::vector<online::ModOutfit> all = ownOutfits(content->GameId());
+    for (online::ModOutfit& o : outfitSharing.Of(content->GameId())) all.push_back(std::move(o));
+    content->SetModOutfits(std::move(all));
+    return content;
   };
   // Whether a character is dressed on their own game's screen (Settings > Games > SSX Online).
   const auto ownOutfitScreen = [&](std::string_view characterId) {
@@ -1432,7 +1446,7 @@ int Run(Options opt) {
       files[i] = install::InstallPaths::For(installer.LibraryRoot(), id, installed->versionId).files;
     }
     std::vector<std::unique_ptr<online::Content>> contents;
-    contents.push_back(makeContent(*game, files[0]));  // the Settings > Games options are the games' own: none of them reaches SSX Online
+    contents.push_back(withOthers(makeContent(*game, files[0])));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
     if (const size_t players = guests.size() + 1, there = std::min(contents[0]->Players(), style->Players()); players > there) {
       startProblem = there < 2 ? std::format("Split screen isn't ready yet for {}. Pick another, or have the guests leave with their back button.",
@@ -1455,7 +1469,7 @@ int Run(Options opt) {
       }
       return false;
     }
-    if (play != game) contents.push_back(makeContent(*play, files[1]));  // for its riders
+    if (play != game) contents.push_back(withOthers(makeContent(*play, files[1])));  // for its riders
     // The players' characters may be from other games again: whose isn't here is one that can't be shown.
     std::vector<std::string> characters{characterId};
     for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);
@@ -1465,7 +1479,7 @@ int Run(Options opt) {
     for (const std::string& id : characters) {
       const std::string_view of = online::ContentGame(id);
       if (of.empty() || std::any_of(contents.begin(), contents.end(), [&](const auto& c) { return of == c->GameId(); })) continue;
-      if (std::unique_ptr<online::Content> content = contentOf(std::string(of))) contents.push_back(std::move(content));
+      if (std::unique_ptr<online::Content> content = withOthers(contentOf(std::string(of)))) contents.push_back(std::move(content));
     }
     app.CloseOutfits();  // a party's race can begin meanwhile
     outfitRoom.reset();
@@ -1975,6 +1989,12 @@ int Run(Options opt) {
 
     // The online party goes on whatever is shown, and says when its races begin and end.
     partyLink.Update(frameStart);
+    if (!partyLink.Get()) sharesHere.reset();
+    if (const auto said = app.TakeShareAnswer()) sharesHere = *said;
+    const int sharing = app.GetSettings().online.shareOutfits;
+    const u32 sentBefore = outfitSharing.Revision();
+    outfitSharing.Update(partyLink.Get(), sharing == launcher::OnlineSettings::kShareOn || (sharing == launcher::OnlineSettings::kShareAsk && sharesHere.value_or(false)), frameStart);
+    if (lobbyRoom && outfitSharing.Revision() != sentBefore) lobbyRoom->Renew();
     if (online::Party* party = partyLink.Get(); party || partyRound > 0) {
       const auto close = [&] {
         window->SetTextInput(false);
@@ -2005,6 +2025,7 @@ int Run(Options opt) {
     }
     if (const auto end = partyLink.TakeEnd()) app.OnPartyClosed(end->title, end->reason);
     launcher::PartyView partyView = partyLink.View();
+    partyView.askSharing = sharing == launcher::OnlineSettings::kShareAsk && !sharesHere && !onlineView && partyLink.Get() && partyLink.Get()->GetStage() == online::Party::Stage::Lobby && app::OutfitSharing::Wanted(*partyLink.Get());
     for (int i = 0; i < opt.lobbyCrowd && partyView.state == launcher::PartyView::State::Open; ++i) {
       const auto& riders = onlineRiders.begin()->second;
       partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = opt.lobbyCrowdAs.empty() ? riders[static_cast<size_t>(i + 1) % riders.size()] : opt.lobbyCrowdAs, .ready = i % 3 != 2, .canPlay = i % 5 != 4});
@@ -2253,10 +2274,10 @@ int Run(Options opt) {
     } else {
       std::vector<std::string> games{game};
       if (const launcher::LobbyGame* played = app.LobbyUi().CurrentGame(); played && played->id != game) games.insert(games.begin(), played->id);
-      if (!lobbyRoom || lobbyRoom->Games() != games) lobbyRoom = std::make_unique<app::LobbyRoom>(*device, std::move(games), contentOf);
+      if (!lobbyRoom || lobbyRoom->Games() != games) lobbyRoom = std::make_unique<app::LobbyRoom>(*device, std::move(games), [&](const std::string& id) { return withOthers(contentOf(id)); });
       std::vector<app::LobbyRoom::Member> members;
       for (const online::PartyMember& m : waiting->Members()) {
-        if (!m.computer) members.push_back({m.id, m.characterId, m.outfit, m.id == waiting->Me()});
+        if (!m.computer) members.push_back({m.id, m.characterId, m.shown, m.id == waiting->Me()});
       }
       for (size_t i = members.size(); i < partyView.players.size(); ++i) members.push_back({static_cast<u32>(1000 + i), partyView.players[i].characterId, {}, false});  // pretended
       lobbyRoom->SetCourse(app.LobbyUi().MapContentId(), app.LobbyUi().MapImage());

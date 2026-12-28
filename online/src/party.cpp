@@ -11,6 +11,7 @@
 //   Done    to all: the round (u32), whose (u8), the time (u32, ms), points (u32)
 //   Blow    to whom it hit (the host for its computer riders): the round (u32), by and to whom (u8 each), then what it was
 //   Out     to all: the round (u32): the sender left it; from the host it is over for everybody
+//   Note    to anybody: whatever the application has to say (outfit_share.cpp)
 #include "ssx/online/party.h"
 
 #include "ssx/online/outfit.h"
@@ -24,9 +25,10 @@
 namespace ssx::online {
 namespace {
 
-enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow };
+enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow, kNote };
 constexpr size_t kLongestBlow = 64, kMostBlows = 32;  // bytes; kept at once
 constexpr size_t kLongestId = 200;
+constexpr size_t kMostNotes = 1024;  // kept for an application that doesn't take them
 constexpr size_t kRiderHeader = 1 + 4 + 1 + 4 + 4 + 4;
 constexpr double kAskEvery = 0.2, kAskLaterEvery = 1.0;
 constexpr size_t kAnswersKept = 12;
@@ -79,7 +81,7 @@ void Party::Update(double now) {
   for (const net::SessionPlayer& p : session_.Players()) {
     if (Get(p.id)) continue;
     PartyMember m{.id = p.id, .name = p.name};
-    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = myOutfit_, m.ready = ready_, m.canPlay = canPlay_;
+    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = m.shown = myOutfit_, m.ready = ready_, m.canPlay = canPlay_;
     members_.push_back(std::move(m));
   }
   std::sort(members_.begin(), members_.end(), [](const PartyMember& a, const PartyMember& b) { return a.id < b.id; });
@@ -164,6 +166,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       const u8 flags = r.U8();
       if (!r.Ok() || character.size() > kLongestId || !ValidOutfit(outfit)) return;
       who->characterId = std::move(character);
+      if (outfit != who->outfit) who->shown = outfit;
       who->outfit = std::move(outfit);
       who->ready = (flags & 1) != 0;
       who->canPlay = (flags & 2) != 0;
@@ -263,6 +266,9 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       if (fromHost) stage_ = Stage::Lobby;
       break;
     }
+    case kNote:
+      if (notes_.size() < kMostNotes) notes_.push_back({from, {data.begin() + 1, data.end()}});
+      break;
     default: break;  // from a newer version
   }
 }
@@ -303,8 +309,19 @@ void Party::SetMine(const std::string& characterId, const std::string& outfit, b
   myOutfit_ = ValidOutfit(outfit) ? outfit : std::string();
   ready_ = ready;
   canPlay_ = canPlay;
-  if (PartyMember* me = Get(Me())) me->characterId = characterId, me->outfit = myOutfit_, me->ready = ready, me->canPlay = canPlay;
+  if (PartyMember* me = Get(Me())) me->characterId = characterId, me->outfit = me->shown = myOutfit_, me->ready = ready, me->canPlay = canPlay;
   if (session_.GetState() == net::Session::State::Open) SendMine(net::kEveryone);
+}
+
+void Party::Show(net::PlayerId id, const std::string& outfit) {
+  if (PartyMember* m = Get(id); m && ValidOutfit(outfit)) m->shown = outfit;
+}
+
+void Party::SendNote(net::PlayerId to, std::span<const u8> what) {
+  if (what.size() > kLongestNote || session_.GetState() != net::Session::State::Open) return;
+  std::vector<u8> out{kNote};
+  out.insert(out.end(), what.begin(), what.end());
+  session_.Send(to, out, Delivery::Reliable);
 }
 
 bool Party::CanStart() const {

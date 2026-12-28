@@ -29,6 +29,7 @@ add_executable(ssx_tests
   test_images.cpp
   test_input.cpp
   test_older_importers.cpp
+  test_outfit_share.cpp
   test_install.cpp
   test_settings.cpp
   test_sound.cpp

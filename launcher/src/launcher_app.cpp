@@ -1269,6 +1269,17 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       };
       if (ids(content) != ids(lobby_.Content())) lobby_.SetContent(std::move(content));
       if (lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);
+      if (party_.askSharing && !shareAnswer_ && lobby_.Kind() == LobbyKind::Online && !modal) {
+        dialog_ = {};
+        dialog_.kind = DialogKind::ShareOutfits;
+        dialog_.title = "Share modded outfits?";
+        dialog_.lines = {"Somebody here wears an outfit from a mod. Players who share send each other the",
+                         "pictures, straight from their machines. Nobody has checked what is in them, so",
+                         "only do this with people you trust.",
+                         "Otherwise, outfits you don't have are shown as the rider's default one."};
+        dialogReturnFocus_ = ui.FocusedId();
+        focusDialog_ = true;
+      }
       lobby_.SetRaceGhost(settings_.online.ghost);
       lobby = lobby_.Update(ui, canvas, settings_.online);
       if (settings_.online.ghost != lobby_.RaceGhost()) {
@@ -1487,7 +1498,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   struct ButtonSpec {
     const char* label;
     bool primary;
-    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting
+    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits
   };
   std::vector<ButtonSpec> buttons;
   std::vector<std::string> lines = dialog_.lines;
@@ -1519,6 +1530,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case DialogKind::Wait:
       buttons = {{"Cancel", true, 0}};
+      break;
+    case DialogKind::ShareOutfits:
+      buttons = {{"Don't share", true, 0}, {"Share", false, 10}};
       break;
     case DialogKind::ReplaceMod:
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
@@ -1586,6 +1600,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   switch (pressed) {
     case 0:
       waitCancelled_ = dialog_.kind == DialogKind::Wait;
+      if (dialog_.kind == DialogKind::ShareOutfits) shareAnswer_ = false;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
@@ -1612,6 +1627,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case 7:
       if (modLibrary_) modLibrary_->Add(dialog_.sourcePath, true);
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_);
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 10:
+      shareAnswer_ = true;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;

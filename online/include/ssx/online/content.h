@@ -90,6 +90,7 @@ struct ModOutfit {
   std::string character;  // as in the names of their files
   std::string name;       // for the player
   std::map<std::string, std::string> pictures;  // PNG files by OutfitTexture::name, with the colours as in the game's own
+  std::shared_ptr<const std::map<std::string, Image>> images = {};  // or these, of somebody else's (OutfitExchange)
 };
 
 class Content {
@@ -123,7 +124,7 @@ public:
     return false;
   }
   // What mods have for its characters: in their wardrobes beside the game's own, and worn by whoever has it on. An outfit text
-  // names it, so in a party only players with the same mod see it; the others see the game's that is under it. Before
+  // names it, so in a party only players with the same mod see it, or to whom it was sent (OutfitExchange); the others see the game's that is under it. Before
   // anything is loaded.
   virtual void SetModOutfits(std::vector<ModOutfit> /*outfits*/) {}
   // The clothes there are for somebody, with `outfit` on. Null (with `error`) for who has none to choose from.
