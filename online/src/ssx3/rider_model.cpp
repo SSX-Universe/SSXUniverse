@@ -98,7 +98,8 @@ bool ReadPart(const ModelFile& file, std::string_view name, bool exactly, u8& id
 
 }  // namespace
 
-bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, bool closeUp, RiderModel& out, std::string* error) {
+bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, bool closeUp, RiderModel& out, std::string* error,
+                const std::function<void(size_t, std::vector<games::common::ShapeImage>&)>& change) {
   out = {};
   std::map<u8, Part> parts;  // in the order of their numbers, as their bones are laid out
   for (const ModelFile& file : models) {
@@ -147,10 +148,11 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
   }
 
   std::vector<games::common::ShapeImage> shapes;
-  for (const std::vector<u8>& file : textures) {
+  for (size_t f = 0; f < textures.size(); ++f) {
     std::vector<games::common::ShapeImage> read;
     std::string why;
-    if (!games::common::ReadShapeFile(file, read, &why)) log::Warn("SSX 3: a rider's texture can't be read: {}", why);
+    if (!games::common::ReadShapeFile(textures[f], read, &why)) log::Warn("SSX 3: a rider's texture can't be read: {}", why);
+    if (change) change(f, read);
     for (games::common::ShapeImage& shape : read) shapes.push_back(std::move(shape));
   }
   std::vector<games::common::ShapeImage> shineShapes;
@@ -256,6 +258,15 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
         drawn.indexCount = static_cast<u32>(figure.indices.size()) - drawn.firstIndex;
         if (drawn.indexCount > 0) figure.parts.push_back(drawn);
       }
+    }
+    // Boards without bindings, such as a surfboard, are where the others have those, and in place of the board there is a
+    // tiny triangle.
+    const auto isBoard = [](const online::FigurePart& p) { return p.underfoot && !p.binding; };
+    u32 board = 0;
+    for (const online::FigurePart& p : figure.parts) board += isBoard(p) ? p.indexCount : 0;
+    if (board <= 3 && std::any_of(figure.parts.begin(), figure.parts.end(), [](const online::FigurePart& p) { return p.binding; })) {
+      std::erase_if(figure.parts, isBoard);
+      for (online::FigurePart& p : figure.parts) p.binding = false;
     }
   };
   skin(parts, out.figure);

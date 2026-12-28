@@ -51,7 +51,8 @@ u64 Hash(std::string_view text) {  // FNV-1a
 
 // What the riders of a game wear, for the outfits that mods bring; no riders for one that has none of those yet.
 games::common::OutfitRules OutfitRulesOf(const std::string& gameId) {
-  games::common::OutfitRules rules{{}, "data/char/texps2.big", {{"Suit", "suit", true}, {"Boots", "boot", true}, {"Head", "head"}, {"Headwear", "helm"}}, {"BX", "Freestyle", "Alpine"}, {}};
+  games::common::OutfitRules rules{{}, "data/char/texps2.big", {{"Suit", "suit", true}, {"Boots", "boot", true}, {"Head", "head"}, {"Headwear", "helm"}}, {}, {}};
+  if (gameId == "tricky" || gameId == "ssx") rules.boardTypes = {"BX", "Freestyle", "Alpine"};
   if (gameId == "tricky") {
     for (const auto& c : games::tricky::EventCharacters()) {
       if (!c.cheat) rules.characters.push_back({c.artKey, c.name});
@@ -64,6 +65,8 @@ games::common::OutfitRules OutfitRulesOf(const std::string& gameId) {
     rules.textures.push_back({"Face", "face"});
     rules.textures.push_back({"Hair", "hair"});
     rules.board = "hiro1_bord";
+  } else if (gameId == "ssx3") {
+    for (const online::BoardType& type : online::ssx3::MakeOnlineContent({})->BoardTypes()) rules.boardTypes.push_back(type.name);  // for SSX Online: the game itself has no way to choose them
   }
   return rules;
 }
@@ -396,7 +399,7 @@ void OnlineOutfits::Look(const std::vector<launcher::ModChoice>& choices) {
   std::vector<std::pair<std::string, launcher::ModPlace>> places;  // and whose
   std::string signature = wanted;
   for (const platform::DirectoryEntry& game : wanted.empty() ? std::vector<platform::DirectoryEntry>{} : platform::ListDirectory(mods_)) {
-    if (!game.isDirectory || OutfitRulesOf(game.name).characters.empty()) continue;
+    if (!game.isDirectory || OutfitRulesOf(game.name).boardTypes.empty()) continue;
     for (launcher::ModPlace& place : launcher::FindMods(platform::JoinPath(mods_, game.name))) signature += game.name + "/" + place.stamp + "\n", places.emplace_back(game.name, std::move(place));
   }
   if (signature != signature_) {

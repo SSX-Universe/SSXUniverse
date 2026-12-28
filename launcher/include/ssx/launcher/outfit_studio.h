@@ -46,6 +46,8 @@ public:
   virtual int SheetRow() const = 0;
   virtual std::string SheetName() const = 0;
   virtual const render::CanvasImage* SheetPicture() = 0;  // in the brightness they have it in
+  // How much wider than high all of it is as it lies on them, or 0 where it has no one shape, as on somebody's clothes.
+  virtual float SheetShape() const = 0;
   virtual bool SaveSheet() = 0;     // as the player's own for that texture; false if it can't be written
   virtual void CloseSheet() = 0;    // what isn't saved is gone
   virtual std::string Problem() const = 0;  // what went wrong, or nothing

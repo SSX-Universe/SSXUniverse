@@ -192,6 +192,9 @@ Boards/Checkers/Board.png
 
 - `type` is `BX`, `Freestyle` or `Alpine`. Each has a shape that all riders share, and its picture is laid out for that: the base on the
   left half, the top on the right, with the bindings where the type has them. So a board belongs to a type and not to a rider.
+- For SSX 3 a type is one of the models its boards have: `Snowboard`, `Skateboard Deck`, `Surfs Up`, `No Allowance`, `Snowskate` or `SSX 3000`
+  (`kBoardModels`), each with a layout of its own. Those are for SSX Online: SSX 3 itself has no menu to choose them from. How much a place
+  shines is in the opacity of its pictures; a `Board.png` without any gets the game's.
 - `Board.png` can be of any size up to 4096 pixels a side (the games' own are 128 x 128), with the colours in the game's own range as
   in any mod.
 - **Decided (the owner, 2026-12-28):** Circle on a game's board menu opens More boards: a list of every rider and then Mods, and in each its
@@ -244,11 +247,13 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
 
 The Workshop's third page: the same studio and painter as for outfits, for one of a game's types of boards in place of a rider.
 
-- The types and their boards come from the game's content (`Content::BoardTypes`, `LoadBoard`); SSX 3 can come once its own has them. The cards
+- The types and their boards come from the game's content (`Content::BoardTypes`, `LoadBoard`). The cards
   show what each looks like (`app/src/board_pictures.h`), and the studio both sides at once, the base on the left as in the picture
   (`online/board.h`).
 - One begins with a board of the game's: in SSX Tricky the Uberboard, which is bare metal with the bindings of its type; in SSX (2000),
-  where there is none like it, the first board of the first rider who starts with that type.
+  where there is none like it, the first board of the first rider who starts with that type; in SSX 3 the first rider's first with that model.
+- Board shape, a switch beside the painter's tools, shows the picture as wide and as long as it lies on the board
+  (`StudioSource::SheetShape`, measured from the model), as games keep it in a square. Brushes are round there then.
 - What is painted lies in `Boards/<game>/<type>/Board.png` of the user data. Finalize board writes a mod of the type `board`
   and switches it on. SSX Online's list has it too, switched on.
 
@@ -259,4 +264,4 @@ The Workshop's third page: the same studio and painter as for outfits, for one o
 3. Done: all three games use them, and SSX Mod Manager's are converted.
 4. Done: packs of large textures, and those of SSX 3's courses.
 5. Done: the Outfit Studio for SSX (2000) and SSX Tricky.
-6. Done: the Board Studio for both, and boards in the format. And boards in the games, with More boards.
+6. Done: the Board Studio for all three, and boards in the format. And boards in the games, with More boards.

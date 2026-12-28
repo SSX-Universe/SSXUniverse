@@ -60,7 +60,7 @@ constexpr float kMetres = 0.01f;  // the game's unit is a centimetre
 constexpr float kTicksPerSecond = 60.0f;
 constexpr float kMostGlitter = 4.0f;   // glints in the snow: the most a course asks for, which ours are a part of
 constexpr float kHalfScreen = 224.0f;  // half the height of its picture, which its flat sizes are measured on
-constexpr std::string_view kCoursePrefix = "ssx3/course/", kRiderPrefix = "ssx3/rider/", kMountain = "MOUNTAIN";
+constexpr std::string_view kCoursePrefix = "ssx3/course/", kRiderPrefix = "ssx3/rider/", kBoardPrefix = "ssx3/board/", kMountain = "MOUNTAIN";
 constexpr int kWholeMountain = 4;  // after the three peaks, in LoadPeak
 constexpr std::string_view kUsualRider = "zoe";
 
@@ -1595,6 +1595,19 @@ public:
 
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
     return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error, BoardGames());
+  }
+  std::vector<online::BoardType> BoardTypes() const override {
+    std::vector<online::BoardType> types;
+    for (const BoardModel& m : kBoardModels) types.push_back({std::string(kBoardPrefix) + m.code, m.name});
+    return types;
+  }
+  bool LoadBoard(std::string_view typeId, const std::map<std::string, Image>& paint, online::Figure& out, std::vector<online::OutfitTexture>& textures, std::string* error) const override {
+    out = {}, textures.clear();
+    for (const BoardModel& m : kBoardModels) {
+      if (typeId.starts_with(kBoardPrefix) && typeId.substr(kBoardPrefix.size()) == m.code) return ssx3::LoadBoard(filesDir_, m, {paint, textures, true}, out, error);
+    }
+    if (error) *error = std::format("SSX 3 has no boards called {}", typeId);
+    return false;
   }
   std::vector<online::RidersBoards> Boards() const override { return EveryonesBoards(filesDir_); }
   bool LoadRiderBoard(std::string_view id, online::Figure& out, std::string* error) const override {

@@ -56,6 +56,7 @@ public:
   int SheetRow() const override { return sheetRow_; }
   std::string SheetName() const override { return sheet_ ? textures_[static_cast<size_t>(sheetRow_)].name : std::string(); }
   const render::CanvasImage* SheetPicture() override;
+  float SheetShape() const override { return shape_; }
   bool SaveSheet() override;
   void CloseSheet() override { closing_ = sheet_ != nullptr; }
   std::string Problem() const override { return error_; }
@@ -102,6 +103,7 @@ private:
     online::Character character;
     online::Figure racing;      // as they race, if that is another figure than the one that stands here
     std::unique_ptr<online::Standing> standing;
+    float shape = 0.0f;         // SheetShape
     float turn = 0.0f;          // for them to face the camera, the first time
     std::string error;
   };
@@ -138,6 +140,7 @@ private:
   render::CanvasImage picture_;
   online::Character character_;
   online::Figure racing_;
+  float shape_ = 0.0f;
   std::unique_ptr<online::Standing> standing_;
   LookControls controls_;
   std::string error_;

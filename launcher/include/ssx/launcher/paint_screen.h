@@ -28,7 +28,6 @@ public:
   static ui::WidgetId OpenId();
   static ui::WidgetId SaveId();
 
-
 private:
   struct View;
   PaintSheet::Rgb Colour() const;
@@ -42,6 +41,8 @@ private:
   Tool tool_ = Tool::Brush;
   int width_ = 30, opacity_ = 100;          // of a hundred
   int hue_ = 0, strength_ = 85, light_ = 90;  // degrees, and of a hundred
+  bool shaped_ = true;  // the picture is shown as wide and as long as it is on a board (StudioSource::SheetShape)
+  float stretch_ = 1.0f;  // so how much wider than high a pixel is
   float zoom_ = 1.0f;
   Vec2 middle_{0.5f, 0.5f};  // of the picture, in the middle of the view
   bool focusFirst_ = true;

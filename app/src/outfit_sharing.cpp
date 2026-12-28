@@ -64,7 +64,7 @@ void OutfitSharing::Work(Job& job) {
     online::Character character;
     std::vector<online::OutfitTexture> textures;
     std::string why = "its game isn't installed";
-    if (!job.content || !job.content->LoadPainted(job.characterId, {}, character, textures, &why)) return log::Warn("SSX Online: the pictures of {} can't be read: {}", job.characterId, why);
+    if (!job.content || (job.content->CanPaint() && !job.content->LoadPainted(job.characterId, {}, character, textures, &why))) return log::Warn("SSX Online: the pictures of {} can't be read: {}", job.characterId, why);
     const std::vector<online::BoardType> types = job.content->BoardTypes();
     for (size_t i = 0; i < types.size() && i < 10; ++i) {
       online::Figure board;
