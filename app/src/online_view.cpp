@@ -1715,7 +1715,7 @@ std::vector<OnlineView::Placed> OnlineView::Standings() const {
   }
   const bool points = rules_.kind == online::EventKind::Slopestyle;
   std::stable_sort(all.begin(), all.end(), [points](const Placed& a, const Placed& b) {
-    if (points) return a.points > b.points;
+    if (points) return a.out != b.out ? b.out : a.points > b.points;  // whoever ran out of time comes last, whatever they scored
     if (a.time.has_value() != b.time.has_value()) return a.time.has_value();
     return a.time ? *a.time < *b.time : a.left < b.left;
   });
@@ -1723,8 +1723,7 @@ std::vector<OnlineView::Placed> OnlineView::Standings() const {
 }
 
 std::string OnlineView::ResultOf(const Placed& m) const {
-  // The time running out is how a slopestyle ends, and the points stand.
-  return !m.here ? "Left" : rules_.kind == online::EventKind::Slopestyle ? std::format("{} points", m.points) : m.out ? "DNF" : m.time ? TimeText(*m.time) : std::format("{:.0f} m to go", m.left);
+  return !m.here ? "Left" : m.out ? "DNF" : rules_.kind == online::EventKind::Slopestyle ? std::format("{} points", m.points) : m.time ? TimeText(*m.time) : std::format("{:.0f} m to go", m.left);
 }
 
 // How it went for everybody, down the left side, from this player's finish on.

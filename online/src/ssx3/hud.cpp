@@ -328,8 +328,7 @@ private:
       Write(v.party ? std::string_view(p.name) : ShortName(p.name), row.Name, std::size(row.Name));
       row.TimeMs = p.time ? ms(*p.time) : -1;
       row.Points = static_cast<int>(std::min<u32>(p.points, 99999999));
-      // For points, whoever is still on the way when it ends keeps theirs, and is placed by them.
-      row.Me = p.me, row.Here = p.here && (!p.out || v.event == online::EventKind::Slopestyle);
+      row.Me = p.me, row.Here = p.here && !p.out;  // for points as well (cRider::updateFinishTest)
     }
     Write(v.course, r.Track, std::size(r.Track));
     Write(v.status, r.Status, std::size(r.Status));

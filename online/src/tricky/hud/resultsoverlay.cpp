@@ -295,7 +295,12 @@ void cRaceResultsOverlay::setupShowoffTable()
         setColumnText(0, i, text);
         gResultsRowColours[i] = roster->Entries[entry].SlotId == -1 ? kResultsColourNone : kResultsColourYellow;
         setName(1, i, roster->Entries[entry].Name);
-        setColumnText(2, i, results->Points[entry]);
+        if (results->FinishTimes[entry] == kDidNotFinishTime) { // ONLINE: ran out of time, or left
+            formatRaceTime(kDidNotFinishTime, text);
+            setColumnText(2, i, text);
+        } else {
+            setColumnText(2, i, results->Points[entry]);
+        }
     }
 }
 

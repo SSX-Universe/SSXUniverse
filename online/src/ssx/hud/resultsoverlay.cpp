@@ -409,7 +409,7 @@ void cRaceResultsOverlay::setupRaceStandings()
         int rider = results->Places[i];
         usprintf(gResultsCells[0][i], "%d", results->Ranks[i]);
         setName(1, i, roster->Players[rider].Name);
-        if (showoff) {
+        if (showoff && results->Times[rider] != kDidNotFinishTime) {
             usprintf(gResultsCells[3][i], "%d", results->Points[rider]);
         } else {
             formatTime(results->Times[rider], gResultsCells[3][i]);
