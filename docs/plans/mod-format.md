@@ -166,7 +166,7 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
 `app/src/outfit_studio.h`); SSX 3 can come once its content has `CanPaint` and `LoadPainted` (`online/content.h`).
 
 - On the left the pictures of what they wear unless something else is chosen (outfit 1), then the outfit's name and Finalize outfit; on
-  the right the rider in them. The board isn't part of it: boards are to be made on their own later (the owner's decision).
+  the right the rider in them. The board isn't part of it and isn't shown: boards are to be made on their own later (the owner's decision).
 - Pressing a picture picks a PNG for it; dropping one on the window gives it to the one with the focus. Export writes the game's as a PNG
   to paint on. Both lie in `Outfits/<game>/<rider>/` of the user data (`Suit.png`, `Boots.png`), and what is there is on the rider, at once
   whenever it is saved. Reset renames the file to `... (before).png`: nothing the player painted is deleted.

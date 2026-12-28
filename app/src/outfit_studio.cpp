@@ -100,6 +100,8 @@ void OutfitStudio::Load() {
     online::Figure racing = n.character.figure;
     n.standing = online::StandUp(*setup_.content, n.character, &n.error);
     if (n.standing && n.standing->Finer()) n.racing = std::move(racing);
+    // Boards aren't part of an outfit, so theirs isn't shown.
+    for (online::Figure* figure : {&n.character.figure, &n.racing}) std::erase_if(figure->parts, [](const online::FigurePart& part) { return part.underfoot; });
     loaded_ = true;
   });
 }

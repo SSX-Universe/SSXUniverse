@@ -21,7 +21,7 @@ constexpr float kBottom = 74.0f;  // under Finalize outfit, for what the buttons
 constexpr float kThumb = 60.0f;
 // Games have who is dressed stand to the right, beside their menus: this far across the screen. Their own picture has them
 // in the middle, and larger.
-constexpr float kStandAt = 0.73f;
+constexpr float kStandAt = 0.67f;
 constexpr float kNearer = 1.25f;
 
 }  // namespace
