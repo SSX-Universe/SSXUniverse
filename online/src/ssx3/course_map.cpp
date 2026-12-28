@@ -7,6 +7,7 @@
 #include "ui_files.h"
 #include "words.h"
 
+#include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/vector_font.h"
 #include "ssx/platform/file.h"
@@ -144,10 +145,13 @@ public:
       Close();
     }
     KeepUsed(w.UI.mTextureBank, sheets, pictures_);
+    games::common::EaArchive archive;
+    if (std::string why; !archive.Open(platform::JoinPath(filesDir, "DATA/UI/MAPGFX.BIG"), &why)) return fail("the map's pictures can't be read: " + why);
     const auto add = [&](const std::string& name) {
       std::vector<u8> bytes;
       std::vector<games::common::ShapeImage> shapes;
-      if (!read("DATA/UI/MAPGFX/" + name + ".ssh", bytes) || !games::common::ReadShapeFile(bytes, shapes) || shapes.empty() || shapes.front().image.Empty()) return -1;
+      const auto* const file = archive.Find(name + ".ssh");
+      if (!file || !archive.Read(*file, bytes) || !games::common::ReadShapeFile(bytes, shapes) || shapes.empty() || shapes.front().image.Empty()) return -1;
       pictures_.push_back(std::move(shapes.front().image));
       if (shapes.front().storedAlpha) Widen(pictures_.back());
       return static_cast<int>(pictures_.size() - 1);

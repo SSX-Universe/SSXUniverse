@@ -20,6 +20,7 @@
 #include "render/bezierman.h"
 #include "render/ps2bezierman.h"
 #include "camera/camera.h"
+#include "visualfx/avalanche.h"
 #include "visualfx/fxloader.h"
 #include "visualfx/renderstateman.h"
 #include "visualfx/worldlightman.h"
@@ -343,6 +344,7 @@ void CourseWorld::PaintAsAtTheStart() const {
 CourseWorld::~CourseWorld() {
   if (!game_) return;
   Use();
+  if (sections_ && sections_->KeepsAll) game::cAvalanche::keepAll(false);
   // As cGame's destructor: the managers that use the world before it, and the things on it. The buckets themselves
   // are the race's.
   game::cBucketMan& buckets = *game::SSXApp->Buckets;
@@ -434,7 +436,9 @@ void CourseWorld::LoadLight(const WorldStream* stream) {
 }
 
 void CourseWorld::KeepAll() {
-  if (sections_) sections_->KeepsAll = true;
+  if (!sections_) return;
+  sections_->KeepsAll = true;
+  game::cAvalanche::keepAll(true);
 }
 
 void CourseWorld::FocusAgain() {
@@ -521,6 +525,7 @@ void CourseWorld::Update() {
     been_.push_back({sections_->mBELocationID, sections_->mMode});
   }
   Wait();
+  if (sections_->KeepsAll) FindSkies();
   // The world lets go of what it no longer needs once some frames have been drawn since (cWorldCache::updatePages). A
   // frame here is in the player's hands as soon as it is made, so a step with none drawn (nobody looking, or a check
   // run) counts as one too.
@@ -552,6 +557,18 @@ bool CourseWorld::On(int location, const game::t4Vector& at) const {
   return false;
 }
 
+// The game has one sky, that of the peak that was gone on to last (cSectionMan::skySwap). Players at one window may be on
+// different ones, so each sees that of the latest location they are on; between two it stays as it is.
+void CourseWorld::FindSkies() {
+  for (int v = 0; v < looks_; ++v) {
+    for (auto b = been_.rbegin(); b != been_.rend(); ++b) {
+      if (!On(b->location, focuses_[v].at)) continue;
+      focuses_[v].skyOf = b->location;
+      break;
+    }
+  }
+}
+
 void CourseWorld::Follow(const game::t4Vector& at) {
   if (!sections_ || !sections_->mbLocationIsActivated || On(sections_->mBELocationID, at)) return;
   if (sections_->getNextActiveEvent(nullptr)) return;  // a part that is still on its way in or out can't be turned round
@@ -577,10 +594,47 @@ void CourseWorld::Settle() {
   else if (steps) log::Debug("SSX 3: the parts of the mountain were settled in {} steps", steps);
 }
 
+// With several players nothing goes while they ride (KeepAll), so that nobody loses the ground to another who is further on.
+// When one of them travels (`view`, to `location`), what is nowhere near anybody can: all stays that is in the location of
+// one of them, in those that share a part with it, and in those that share one with these.
+void CourseWorld::LetGo(int location, int view) {
+  if (!sections_->KeepsAll) return;
+  constexpr int kSections = 50, kFirstSky = 43;  // cSectionMan's; the skies, and what is there for all of them, are kept
+  bool kept[kSections] = {};
+  const auto keep = [&](const game::tLocationMap& map) {
+    for (int i = 0; i < std::min(map.iNumSection, static_cast<int>(std::size(map.iBESectionID))); ++i) {
+      if (map.iBESectionID[i] >= 0 && map.iBESectionID[i] < kSections) kept[map.iBESectionID[i]] = true;
+    }
+  };
+  for (int v = 0; v < looks_; ++v) {
+    const int at = v == view ? location : focuses_[v].skyOf;
+    if (at < 0) return;  // nobody knows where they are yet
+    keep(game::cSectionMan::mLocationMap[at]);
+  }
+  for (int further = 0; further < 2; ++further) {
+    bool before[kSections];
+    std::copy(std::begin(kept), std::end(kept), before);
+    for (const game::tLocationMap& map : game::cSectionMan::mLocationMap) {
+      const int parts = std::min(map.iNumSection, static_cast<int>(std::size(map.iBESectionID)));
+      if (std::any_of(map.iBESectionID, map.iBESectionID + parts, [&](int id) { return id >= 0 && id < kSections && before[id]; })) keep(map);
+    }
+  }
+  int gone = 0;
+  for (int id = 0; id < kFirstSky; ++id) {
+    if (kept[id] || !sections_->isSectionLoaded(static_cast<game::eBESectionID>(id))) continue;
+    sections_->unloadSection(static_cast<game::eBESectionID>(id));
+    ++gone;
+  }
+  if (!gone) return;
+  log::Debug("SSX 3: {} parts of the mountain that nobody is near go", gone);
+  Settle();
+}
+
 void CourseWorld::GoTo(int location, const game::t4Vector& at, int view) {
   if (location < 0 || location >= static_cast<int>(std::size(game::cSectionMan::mLocationMap))) location = location_;
   if (!sections_ || location < 0) return;
   Settle();
+  LetGo(location, view);
   if (!sections_->mbLocationIsActivated || sections_->mBELocationID != location) {
     log::Info("SSX 3: the world goes over to location {}", location);
     const auto first = std::find_if(been_.begin(), been_.end(), [&](const Been& b) { return b.location == location; });
@@ -589,6 +643,7 @@ void CourseWorld::GoTo(int location, const game::t4Vector& at, int view) {
     Settle();
   }
   StreamIn(at, 1.0f, view);
+  log::Debug("SSX 3: the mountain takes {} MB", game::port::arena_bytes_in_use() >> 20);
 }
 
 void CourseWorld::GoOn(const game::t4Vector& at, bool putBack, int view) {
@@ -727,8 +782,15 @@ const SsxGfxFrame* CourseWorld::Draw(int number, const online::CameraView& view,
     camera->Direction = game::t4Vector(f.x, f.y, f.z, 0.0f);
     camera->View = half, camera->Near = nearCm, camera->Far = farCm;
   }
+  game::cSkyBox& sky = *game_->SkyBox;
+  const int skyBefore = sky.getSection();
+  if (const int of = several && sections_->KeepsAll ? focuses_[number].skyOf : -1; of >= 0) {
+    const auto id = static_cast<game::eBESectionID>(game::cSectionMan::mLocationMap[of].iBESkySectionID);
+    if (id >= 0 && sections_->isSectionLoaded(id)) sky.setSection(sections_->getWorldSectionIDFromBESectionID(id));
+  }
   game::port::gfx::set_exact_eye({double{view.position.x} * 100.0, double{view.position.y} * 100.0, double{view.position.z} * 100.0});
   game_->renderView(camMat, half, nearCm, farCm);
+  if (sky.getSection() != skyBefore) sky.reset(), sky.setSection(skyBefore);
   if (camera) {
     camera->setPosition(stepped);
     camera->CamMat = steppedMat, camera->Direction = steppedAhead;

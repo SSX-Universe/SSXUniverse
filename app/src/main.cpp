@@ -1521,16 +1521,18 @@ int Run(Options opt) {
   host::GameSession::Motors motors[4]{};  // what the controllers were last told, and when
   double motorsSaid[4]{};
   u32 heldAtResume[4]{};  // buttons held as the menu closed, kept from the game until released
+  size_t menuPlayer = 0;  // in an SSX Online race with several players: whose the menu is
   const auto setMenu = [&](bool open, bool forOptions = false) {
     if ((!game && !onlineView) || open == menuOpen) return;
     menuOpen = open;
     window->SetTextInput(false);
     if (onlineView) {
+      if (open) menuPlayer = onlineView->TakeMenuPlayer();
       onlineView->SetPaused(open);
       log::Info("SSX Online: menu {}", open ? "opened" : "closed");
       const bool shared = partyLink.Get() != nullptr;  // a party's race waits for nobody
       launcher::GameMenuExtras extras;
-      for (const online::CourseMap::Page& page : onlineView->MapPages()) extras.rows.emplace_back(page.key, page.label);
+      for (const online::CourseMap::Page& page : onlineView->MapPages(menuPlayer)) extras.rows.emplace_back(page.key, onlineView->HasGuests() ? std::format("{} (player {})", page.label, menuPlayer + 1) : page.label);
       if (open) app.OpenGameMenu("SSX Online", {}, !shared, shared ? "The race goes on" : "Paused", std::move(extras));
       return;
     }
@@ -1945,6 +1947,7 @@ int Run(Options opt) {
                  (e.type == platform::EventType::GamepadButtonDown &&
                   (e.gamepadButton == platform::GamepadButton::Guide ||
                    (menuOpen && e.gamepadButton == platform::GamepadButton::Start && !app.InGameMenuSettings())))) {
+          onlineView->AskedBy(e);
           toggleMenu = true;
         } else {
           if (menuOpen && !ignoresMouse(e)) input.OnEvent(e);
@@ -2067,7 +2070,7 @@ int Run(Options opt) {
       applySettings();
       if (menuAction == launcher::GameMenuAction::Resume) {
         setMenu(false);
-        for (const auto& [page, pressed] : app.TakeCheatChanges()) onlineView->OpenMap(page);
+        for (const auto& [page, pressed] : app.TakeCheatChanges()) onlineView->OpenMap(page, menuPlayer);
       } else if (menuAction == launcher::GameMenuAction::Restart) {
         setMenu(false);
         onlineView->Restart();
