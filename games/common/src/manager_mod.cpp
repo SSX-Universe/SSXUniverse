@@ -200,14 +200,14 @@ struct Converter {
 };
 
 const char* KindOf(const Converter& c) {
-  bool level = false, music = false, outfit = false, textures = !c.files.empty() && c.written.empty();
+  bool level = false, music = false, outfit = false, board = false, textures = !c.files.empty() && c.written.empty();
   for (const auto& [name, file] : c.files) {
     level |= name.ends_with(".pbd") || name.ends_with(".ssb") || name.ends_with(".wdf");
     music |= name.ends_with(".mus");
-    outfit |= name.find("data/char/") != std::string::npos;
+    if (name.find("data/char/") != std::string::npos) (name.find("bord.") != std::string::npos || name.find("/board") != std::string::npos ? board : outfit) = true;
     textures &= name.ends_with(".ssh") || name.ends_with(".png");
   }
-  return level ? "level" : outfit ? "outfit" : music ? "music" : textures ? "texture" : "other";
+  return level ? "level" : outfit ? "outfit" : board ? "board" : music ? "music" : textures ? "texture" : "other";
 }
 
 }  // namespace

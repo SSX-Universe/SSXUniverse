@@ -694,6 +694,34 @@ SSX_TEST(InstallDialogOffersAFilePickerAndCancelKeepsItOpen) {
   std::filesystem::remove_all(root, ec);
 }
 
+// What a filter leaves out still has its place in the order, which is what the player's mods are used in.
+SSX_TEST(FilteredModsAreMovedAmongTheOthers) {
+  AppHarness h;
+  WorkshopScreen screen{ui::Theme{}};
+  LobbyContent content;
+  content.games.push_back({.id = "ssx3", .name = "SSX 3"});
+  screen.SetContent(content);
+  std::vector<WorkshopMod> mods;
+  for (const char* id : {"a", "b", "c"}) mods.push_back({.id = id, .gameId = "ssx3", .name = id, .kind = *id == 'b' ? ModKind::Level : ModKind::Outfit});
+  screen.SetMods(mods);
+  screen.Open("ssx3");
+  const auto frame = [&](const ui::InputFrame& in = {}) {
+    h.canvas->Begin(1920, 1080);
+    h.ctx.BeginFrame(in, {1920, 1080}, 1.0f, 1.0f / 60.0f);
+    screen.Update(h.ctx, *h.canvas);
+    h.ctx.EndFrame();
+  };
+  ui::InputFrame accept, down, take;
+  accept.navAccept = down.navDown = take.navPickUp = true;
+  frame();
+  h.ctx.SetFocus(WorkshopScreen::FilterId(1 + static_cast<int>(ModKind::Outfit)));
+  for (const ui::InputFrame& in : {accept, down, take, down, take}) frame(in), frame();
+  std::string order;
+  for (const WorkshopMod& m : screen.Mods()) order += m.id;
+  CHECK(order == "cba");
+  CHECK(screen.TakeAsked().what == WorkshopScreen::Ask::Changed);
+}
+
 // Several files at once, one of them a mod that is there already: asked about, and what else there is to say comes after.
 SSX_TEST(ModsArePickedInTheWorkshop) {
   std::random_device rd;

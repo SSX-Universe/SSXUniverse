@@ -221,6 +221,10 @@ Boards/Checkers/Board.png
   ([ADR 0010](../adr/0010-sharing-modded-outfits.md)). Still to come: on the official server, only mods that were downloaded from official
   sources are shown ([online-mod-outfits.md](online-mod-outfits.md)).
 
+- **Filters**, over the list: all of the game's mods or those of one kind (`type`), and only those that are on or off. A mod switched under On or Off
+  stays until the filter changes. A mod moved past another one trades places with it in the whole order.
+- Mods are listed here alone: the two studios have only what one can be made for (the owner's decision).
+
 ## The Outfit Studio
 
 The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's riders opens it (`launcher/outfit_studio.h`,
