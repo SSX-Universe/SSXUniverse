@@ -118,20 +118,29 @@ constexpr double kStyleLookSeconds = 1.0;  // how often the style's files are lo
 constexpr double kPreviewSeconds = 0.15;   // on a game before its look is shown, so that passing over the list changes nothing
 }  // namespace
 
-const std::string& LauncherApp::PreviewedGame(double now) {
-  if (screen_ != Screen::Main) {
-    previewing_ = false;
-    return settings_.lastGame;
+std::string LauncherApp::WantedStyle() const {
+  const auto has = [&](const std::string& id) {
+    return std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == id && !s.name.empty(); });
+  };
+  const Screen on = Under();
+  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards) {
+    if (std::string game = lobby_.ThisEvent().game; has(game)) return game;
   }
-  const auto& entries = main_.Entries();
-  const auto on = static_cast<size_t>(main_.Selected());
-  std::string id = settings_.lastGame;  // also for SSX Online, and for a game that has no look of its own
-  if (on < entries.size() && entries[on].kind == EntryKind::Game &&
-      std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == entries[on].id && !s.name.empty(); })) {
-    id = entries[on].id;
+  if (settings_.launcherStyle != kLastGameStyle) return settings_.launcherStyle;
+  // Neither for SSX Online nor for a game that has no look of its own.
+  if (screen_ == Screen::Main && previewOn_) {
+    const auto& entries = main_.Entries();
+    const auto selected = static_cast<size_t>(main_.Selected());
+    if (selected < entries.size() && entries[selected].kind == EntryKind::Game && has(entries[selected].id)) return entries[selected].id;
   }
-  if (!previewing_) preview_ = previewNext_ = id;  // the screen has only just come up
-  previewing_ = true;
+  return settings_.lastGame;
+}
+
+const std::string& LauncherApp::SettledStyle(double now) {
+  const bool arrived = previewOn_ != screen_;
+  previewOn_ = screen_;
+  std::string id = WantedStyle();
+  if (arrived || screen_ == Screen::Settings) preview_ = previewNext_ = id;  // nothing to pass over there
   if (id != previewNext_) {
     previewNext_ = std::move(id);
     previewSince_ = now;
@@ -185,10 +194,8 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
     }
   }
 
-  const std::string& wanted = settings_.launcherStyle != kLastGameStyle ? settings_.launcherStyle
-                              : look                                        ? PreviewedGame(now)
-                              : previewing_                                 ? preview_
-                                                                            : settings_.lastGame;
+  std::string wanted = look ? SettledStyle(now) : WantedStyle();
+  if (!look && wanted == previewNext_) wanted = preview_;  // over a game: as it was when that started
   const auto source = std::find_if(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == wanted && !s.name.empty(); });
   const std::string dir = source == styleSources_.end() ? std::string() : source->dir;
   if (!changed && dir == styleDir_) return;

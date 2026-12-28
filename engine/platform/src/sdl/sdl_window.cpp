@@ -497,6 +497,13 @@ void Shutdown() {
   g_initialised = false;
 }
 
+void SetBackgroundControllers(bool on) {
+  static bool was = false;
+  if (on == was) return;
+  was = on;
+  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, on ? "1" : "0");  // SDL looks at it whenever it changes
+}
+
 bool HasTouchScreen() {
 #if defined(_WIN32)
   // SDL knows of one only once it was touched. A pen tablet counts as a touch point, but not as one of these.

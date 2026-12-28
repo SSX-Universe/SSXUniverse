@@ -97,6 +97,7 @@ struct ControlSettings {
   int stickDeadzone = 20;          // percent of full stick travel ignored around the centre
   bool swapConfirmBack = false;    // gamepad: East confirms, South goes back (Nintendo layout)
   std::string buttonPrompts = "original";  // one of kButtonPrompts[].id
+  bool inBackground = true;        // controllers play a running game while another window has the focus; never the launcher's menus
   bool touchControls = true;       // a controller on the touch screen in games, for whoever has no other
   std::array<platform::Key, kMenuActionCount> menuKeys = DefaultMenuKeys();
   bool operator==(const ControlSettings&) const = default;
@@ -160,6 +161,7 @@ bool IsGameOptionKey(std::string_view key);
 
 struct Settings {
   std::string launcherStyle = "default";  // the launcher's look: kDefaultStyle, kLastGameStyle or a game's id (ssx/launcher/style.h)
+  bool matchOnlineGame = false;            // SSX Online's menus look like the game picked there instead, if that has a look
   bool showVersion = true;                 // the version and commit in the corner of the launcher's screens
   std::string lastGame;                    // id of the game launched last, not SSX Online; empty: none yet
   GraphicsSettings graphics;

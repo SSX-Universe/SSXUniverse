@@ -497,6 +497,9 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
     settings.launcherStyle = i == 0 ? kDefaultStyle : i == 1 ? kLastGameStyle : styles_[static_cast<size_t>(i - firstListed)].id;
   });
 
+  page.Toggle(ui::HashId("launcher_match"), "Match online game", settings.matchOnlineGame, first.matchOnlineGame,
+              "SSX Online's menus take the look and music of the game you pick there. The rest keeps the style above.", [&settings](bool on) { settings.matchOnlineGame = on; });
+
   std::vector<std::string> scales;
   for (const int percent : kUiScales) scales.push_back(PercentText(percent));
   page.Choice(ui::HashId("launcher_scale"), "UI scale", std::move(scales), IndexOf(kUiScales, settings.graphics.uiScale), IndexOf(kUiScales, first.graphics.uiScale),
@@ -511,6 +514,7 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
   }
   page.Reset("Reset launcher settings", "Puts everything on this page back to how it was at first.", [&settings, first] {
     settings.launcherStyle = first.launcherStyle;
+    settings.matchOnlineGame = first.matchOnlineGame;
     settings.graphics.uiScale = first.graphics.uiScale;
     settings.audio.muteLauncherMusic = first.audio.muteLauncherMusic;
     settings.showVersion = first.showVersion;
@@ -566,6 +570,8 @@ void SettingsScreen::DrawControls(Frame& f, Settings& settings) {
   for (const ButtonPromptPreset& p : kButtonPrompts) prompts.push_back(p.label);
   page.Choice(ui::HashId("ctl_prompts"), "Button prompts", std::move(prompts), ButtonPromptIndex(ctl.buttonPrompts), ButtonPromptIndex(first.buttonPrompts),
               "Whose buttons the launcher and the games show. Original is each game's own pictures.", [&ctl](int i) { ctl.buttonPrompts = kButtonPrompts[static_cast<size_t>(i)].id; });
+  page.Toggle(ui::HashId("ctl_bg"), "Controller works in the background", ctl.inBackground, first.inBackground,
+              "In games: the controller keeps playing while you are in another window. The launcher's menus don't listen then.", [&ctl](bool on) { ctl.inBackground = on; });
   page.Toggle(ui::HashId("ctl_swap"), "Swap confirm and back buttons", ctl.swapConfirmBack, first.swapConfirmBack,
               "In the launcher's menus: the right button confirms and the bottom one goes back, as on Nintendo's controllers.", [&ctl](bool on) { ctl.swapConfirmBack = on; });
   page.Slider(ui::HashId("ctl_deadzone"), "Stick deadzone", ctl.stickDeadzone, first.stickDeadzone, 50,

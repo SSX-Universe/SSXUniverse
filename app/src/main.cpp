@@ -1551,6 +1551,8 @@ int Run(Options opt) {
     last = frameStart;
     notePictures();
 
+    // Not in the launcher's menus: buttons pressed for another program would start things here.
+    platform::SetBackgroundControllers((game || onlineView) && app.GetSettings().controls.inBackground);
     if ((game || onlineView) && !menuOpen) input.Release();
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.

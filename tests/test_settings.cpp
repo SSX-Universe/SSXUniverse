@@ -28,6 +28,7 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.controls.stickDeadzone = 30;
   s.controls.swapConfirmBack = true;
   s.controls.buttonPrompts = "gamecube";
+  s.controls.inBackground = false;
   s.controls.touchControls = false;
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Up)] = platform::Key::W;
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Confirm)] = platform::Key::Space;
@@ -115,6 +116,7 @@ SSX_TEST(LauncherStyleRoundTripsAndKeepsGamesNotInstalled) {
   CHECK(ParseSettings(SerializeSettings(s)).launcherStyle == "ssx3");
   CHECK(ParseSettings("launcher.style = \n").launcherStyle == "default");
   s.launcherStyle = "last_game";
+  s.matchOnlineGame = true;
   s.lastGame = "tricky";
   CHECK(ParseSettings(SerializeSettings(s)) == s);
   CHECK(ParseSettings("launcher.last_game = ../x\n").lastGame.empty());
