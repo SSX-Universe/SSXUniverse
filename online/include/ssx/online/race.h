@@ -41,6 +41,24 @@ private:
   bool finished_ = false, out_ = false;
 };
 
+// The checkpoints on a way down in an event against the clock (RouteMark::Kind::Checkpoint): whoever is the first of all at
+// one has its seconds for everybody. It goes by how far each has to go alone, so that every machine comes to the same.
+class Checkpoints {
+public:
+  struct Place {
+    float left = 0.0f, seconds = 0.0f;  // metres to the finish, with the laps still to go
+  };
+  Checkpoints() = default;
+  Checkpoints(const CourseRoute& route, float whole);  // `whole`: Race::Whole
+  // Somebody has `left` metres to go (Race::Left): the seconds that this brings, 0 for none.
+  float Pass(float left);
+  const std::vector<Place>& Places() const { return places_; }  // the first of them first
+
+private:
+  std::vector<Place> places_;
+  size_t next_ = 0;
+};
+
 // How far a rider still has to go, for a picture of it: where they are said to be comes in jumps (word of another machine's
 // riders a few times a second, and late; the way down measured from the next piece of it on), and this goes on at the
 // rider's own speed instead, easing towards what is said.

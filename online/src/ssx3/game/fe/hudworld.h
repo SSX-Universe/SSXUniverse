@@ -65,6 +65,8 @@ public:
     tAIState State = AIS_PreRace;
     int EventTimerTick = 0, CountdownTicksLeft = 0;
     int TimeMs = 0; // the rider's, which is exact here
+    bool ByPoints = false; // whether the event is won by points
+    int Points = 0; // the rider's
     int EndOfRaceTimer = 0; // ticks left for those still riding, once somebody has finished
     int TimeLimitTicks = 0; // how long the event lasts; 0 for no limit
 };
@@ -126,7 +128,7 @@ struct cHUDWorld {
     tHUDIcon RadarIcons[11];
     tRadarRiderInfo RadarRiderInfo[PORT_MAX_RIDERS];
     tRadarCourse RadarHeader = {};
-    tRadarMarker RadarMarkers[2] = { { 0, 0.0f }, { 2, 0.0f } };
+    std::vector<tRadarMarker> RadarMarkers = { { 0, 0.0f }, { 2, 0.0f } }; // the start, the finish, then the checkpoints
     int TrackerShown = 0;
     tHUDPictureDB TextPictDB[10];
     tHUDResults Results;

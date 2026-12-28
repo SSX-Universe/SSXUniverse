@@ -204,6 +204,8 @@ public:
     (void)courseId, (void)rules;
     return std::nullopt;
   }
+  // Whether a computer rider who is the first at a checkpoint has its seconds, too, or only players (Checkpoints).
+  virtual bool ComputersTakeCheckpoints() const { return true; }
   // What players can choose about its events. The menus ask before a game's files are known.
   virtual std::vector<EventOption> Options() const { return {}; }
   // How many players of one machine can ride in it, each with a camera of their own.

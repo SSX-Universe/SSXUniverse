@@ -115,7 +115,8 @@ public:
   // Out of the race, back in the lobby. When it is the host, the race is over for all.
   void LeaveRace();
   bool AllDone() const;  // everybody in it has finished, left or run out of time
-  // When the race is over for those still in it, by Clock: kToFinish after the first finish. Nothing before that.
+  // When the race is over for those still in it, by Clock: kToFinish after the first finish. Nothing before that, nor in an
+  // event for points with a limit, which counts down to its end anyway.
   std::optional<double> EndsAt() const;
   bool Out(const PartyMember& m) const;  // didn't finish in time, or within the time limit
   // Who is in front: those who finished by their times, then the others by how far they have to go. Who left comes last.

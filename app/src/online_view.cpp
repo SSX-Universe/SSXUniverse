@@ -665,6 +665,8 @@ void OnlineView::StartRace() {
     other.guest->line->Start(setups_[i + 1].start, setups_[i + 1].direction);
   }
   if (route_.Known()) race_ = race(setups_[0]);
+  checkpoints_ = race_ && limit_ && rules_.kind == online::EventKind::Slopestyle ? online::Checkpoints(route_, race_->Whole()) : online::Checkpoints();
+  for (const auto& place : checkpoints_.Places()) log::Debug("SSX Online: a checkpoint {:.0f} m before the finish gives {:.0f} seconds", place.left, place.seconds);
   if (race_) {
     left_.Start(race_->Left());
     for (Other& other : others_) other.left.Start(other.race ? other.race->Left() : race_->Left());
@@ -730,6 +732,29 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
       if (!limit_) continue;  // whoever took it hears of it as well
     }
     riders_->Take(gift);
+  }
+}
+
+// Whoever is the first of all at a checkpoint has its seconds for everybody. Each machine works that out for itself, from
+// where it knows everybody to be.
+void OnlineView::PassCheckpoints() {
+  const auto at = [&](size_t rider, float left) {
+    const float seconds = checkpoints_.Pass(left);
+    if (seconds <= 0.0f) return;
+    *limit_ += seconds;
+    if (party_) party_->SetTimeLimit(limit_);
+    if (!rehearsing_) log::Info("SSX Online: {} is the first at a checkpoint: {:.0f} seconds more, {:.0f} in all", rider == 0 ? std::string("the player") : others_[rider - 1].name, seconds, *limit_);
+    riders_->Take({.kind = online::LifeGift::Kind::Checkpoint, .rider = rider, .amount = seconds});
+  };
+  const bool computers = style_->ComputersTakeCheckpoints();
+  if (race_->Phase() == online::RidePhase::Riding) at(0, race_->Left());
+  for (size_t i = 0; i < others_.size(); ++i) {
+    const Other& other = others_[i];
+    if (other.race) {
+      if ((computers || other.guest) && other.race->Phase() != online::RidePhase::Waiting && !other.race->Out()) at(i + 1, other.race->Left());
+    } else if (const online::PartyMember* m = party_ ? party_->Find(other.id) : nullptr; m && (computers || !m->computer) && m->races && (m->left > 0.0f || m->time)) {
+      at(i + 1, m->left);  // 0 until there is word of them
+    }
   }
 }
 
@@ -850,6 +875,7 @@ void OnlineView::Ride(float dt) {
       log::Info("SSX Online: {} finished in {}", others_[i].name, TimeText(others_[i].race->Time()));
       if (others_[i].hosted) party_->Finish(others_[i].race->Time(), at.points, others_[i].id);
     }
+    if (race_ && limit_ && !checkpoints_.Places().empty()) PassCheckpoints();
     // Out of time: who hasn't finished a minute after the first is done, or within the event's limit.
     if (const std::optional<double> ends = EndsAt(); race_ && ((ends && race_->Clock() >= *ends) || (limit_ && race_->Clock() >= *limit_))) {
       for (Other& other : others_) {
@@ -1637,6 +1663,7 @@ void OnlineView::WatchNext(size_t player, int way) {
 std::optional<double> OnlineView::EndsAt() const {
   if (Freeride()) return {};
   if (party_) return party_->EndsAt();
+  if (rules_.kind == online::EventKind::Slopestyle && limit_) return {};  // which counts down to its end anyway
   std::optional<double> first;
   const auto add = [&](const online::Race* race) {
     if (race && race->Phase() == online::RidePhase::Finished && !race->Out() && (!first || race->Time() < *first)) first = race->Time();
@@ -1726,6 +1753,7 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
   view.starts = counted_;
   view.event = rules_.kind;
   view.limit = limit_ ? *limit_ : -1.0;
+  for (const auto& place : checkpoints_.Places()) view.checkpoints.push_back(race.Whole() - place.left);
   view.watching = seat.watched.has_value();
   view.clock = race.Clock();
   if (const std::optional<double> ends = EndsAt(); ends && *ends > view.clock && (!party_ || !party_->AllDone())) view.endsIn = *ends - view.clock;

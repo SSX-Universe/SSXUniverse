@@ -195,6 +195,7 @@ private:
   void StartRace();
   void ShowRiders(size_t player = 0);
   void StepLife(online::RidePhase phase, float waits);
+  void PassCheckpoints();
   const online::ThingsNow& Things() const { return life_ ? life_->Things() : riders_->Things(); }
   double RaceClock() const { return startedAt_ + steps_ * style_->StepSeconds(); }  // a party's
   void DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
@@ -315,7 +316,8 @@ private:
   PadOwners padOwners_;
   online::Party* party_;
   online::EventRules rules_;
-  std::optional<double> limit_;  // how long the event may last (Style::TimeLimit)
+  std::optional<double> limit_;  // how long the event may last (Style::TimeLimit), with what checkpoints and the course gave
+  online::Checkpoints checkpoints_;  // none without a limit
   std::vector<Other> others_;
   std::vector<const online::RiderState*> othersHeard_;  // the others, for the sounds
   std::vector<online::SoundMoment::Player> playersHeard_;  // likewise the guests

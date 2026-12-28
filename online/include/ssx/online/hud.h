@@ -72,6 +72,7 @@ struct HudView {
   std::string camera;     // and which of the game's cameras follows them (Riders::CameraName); UTF-8
   double endsIn = -1.0;  // seconds until the race is over for who is still in it, once somebody has finished; below zero before
   double limit = -1.0;   // how long the event lasts (Style::TimeLimit), below zero without a limit
+  std::vector<float> checkpoints;  // those that give more time: how far down the course each is, in metres
   bool bestNow = false;  // whether this one beat an earlier one
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
   i32 lap = 0, laps = 0;                 // which round they are on, from 1, and how many there are; 0 on a course without

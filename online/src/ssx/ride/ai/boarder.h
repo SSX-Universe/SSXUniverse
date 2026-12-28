@@ -148,6 +148,7 @@ public:
     void extendTrickBoost(float value);
     void setPaths(cEventPath* first, cAIPath* second);
     void doFinishEvent();
+    void flagEventCheckpointTime(int amount); // ONLINE: a showoff's, once it is known that this one was the first
     void flagEventPathCheckpoint(int amount);
     void updateGridCell();
     void setupBoostWarp(bool first, bool second);

@@ -542,7 +542,9 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
             const tHUDEntry entry = hudEntry(HUD_AT_MEDAL);
             int shape = medal + PICTURE_MEDAL_BRONZE - kHUDMedal_Bronze;
             float scale = entry.ScaleX + getBounceOffset(rider->MedalBounceTime, 0.7f);
-            drawPicture(this, shape, left + entry.X, top + entry.Y, entry.Flags, scale, scale);
+            // ONLINE: with others, the place has its corner, and the medal stands to the right of that
+            const float aside = ShownParts & HUD_PLACE ? 100.0f : 0.0f;
+            drawPicture(this, shape, left + entry.X + aside, top + entry.Y, entry.Flags, scale, scale);
         }
     }
     if (ShownParts & HUD_METER) {

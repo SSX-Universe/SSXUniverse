@@ -1273,6 +1273,19 @@ bool ReadRoute(const std::vector<u8>& data, Course& course, std::vector<SceneThi
   online::CourseRoute route;
   size_t at = ReadLines(d, 4, route.lines);
   at = ReadLines(d, at, route.ways);
+  // Its checkpoints, by how far they are from the finish (cRider::checkTrackPathEvents); a list of six, most of them unused.
+  const u32 checkpoints = std::min(d.U32(at), 64u);
+  for (u32 i = 0; i < checkpoints && d.Has(at + 4 + size_t{i} * 8, 8); ++i) {
+    const float left = d.F32(at + 4 + size_t{i} * 8) * kMetres;
+    const i32 seconds = d.I32(at + 8 + size_t{i} * 8);
+    if (!(left > 0.0f) || seconds <= 0) continue;
+    for (online::RouteLine& way : route.ways) {
+      const float along = way.left - left;
+      if (along >= 0.0f && along <= online::LengthOf(way)) {
+        way.marks.push_back({.kind = online::RouteMark::Kind::Checkpoint, .from = along, .to = along, .seconds = static_cast<float>(std::min(seconds, 3600))});
+      }
+    }
+  }
   // Damaged: a course can still be ridden without it.
   if (online::ValidRoute(route)) course.route = std::move(route);
   else log::Warn("SSX 3: {} has a broken way down", course.id);
@@ -1917,6 +1930,8 @@ private:
           if (of == leg.section) p->sessions = std::move(sessions);
           for (const online::RouteLine& way : part.route.ways) p->ways.push_back(way.points);
         }
+        // Down a whole peak the game gives no time at them (cRider::flagEventPathCheckpoint).
+        for (online::RouteLine& way : part.route.ways) std::erase_if(way.marks, [](const online::RouteMark& m) { return m.kind == online::RouteMark::Kind::Checkpoint; });
         found.push_back(std::move(part.route));
       }
       return freely ? FreeRoute(legs, found) : ChainRoute(found, out.start);

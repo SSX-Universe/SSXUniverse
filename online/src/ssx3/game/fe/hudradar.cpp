@@ -77,7 +77,7 @@ void cHUDRiderPart::renderProgress(cHUDRider* rider)
     if (rider == 0) {
         return;
     }
-    tRadarMarker* markers = HUDWorld->RadarMarkers;
+    tRadarMarker* markers = HUDWorld->RadarMarkers.data();
     tRadarCourse* header = &HUDWorld->RadarHeader;
     if (header == 0) {
         return;
@@ -359,7 +359,7 @@ void cHUDRiderPart::renderProgress(cHUDRider* rider)
 
     // The course markers in the window.
     if (header->NumMarkers != 0) {
-        int showKind1 = !cBERules::getNoCheckPoints();
+        int showKind1 = 1; // ONLINE: there are only those that give time
         for (int i = 0; i < header->NumMarkers; i++) {
             float distance = markers[i].Distance;
             if (distance < shownStart) {

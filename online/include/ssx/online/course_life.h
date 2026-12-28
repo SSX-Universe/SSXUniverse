@@ -73,6 +73,7 @@ struct LifeGift {
     SpeedBoost,  // for `amount` seconds
     TrickBoost,  // for `amount` seconds
     Time,        // `amount` seconds more for the event, which everybody gets
+    Checkpoint,  // `amount` seconds more for the event, as Time, for being the first of all at a checkpoint (Checkpoints)
     Shake,       // of what they look through: by `amount` of its distance, for `seconds`
   };
   Kind kind = Kind::Push;

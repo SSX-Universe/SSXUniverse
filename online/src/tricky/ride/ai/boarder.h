@@ -382,6 +382,7 @@ public:
     void scheduleGoodReaction(int isWanted, float amount);
     void doFinishEvent();
     void flagEventPathCheckpoint(int bonusSeconds);
+    void flagEventCheckpointTime(int bonusSeconds); // ONLINE: a showoff's, once it is known that this one was the first
     // Descriptive name: works out which cell of the course's grid the rider is in.
     void updateGridCell();
     void setupBoostWarp(bool isHeld, bool isPressed);

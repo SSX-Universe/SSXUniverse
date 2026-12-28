@@ -659,7 +659,7 @@ public:
     bool isTimed() const { return false; }
     int getTimeLimitSec() const { return 0; }
     void raceFinish(int, const tRiderStats*) {}
-    bool riderCheckpointHit(int, int) { return false; }
+    bool riderCheckpointHit(int, int) { return true; } // the event has counted it by then, and knows whether it was in time
     void riderGateHit(int, int) {} // the mountain's slaloms, which aren't online
     bool bIsLastHeat;
     int iHeatNum = 3; // the final, as single events are
