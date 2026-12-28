@@ -15,12 +15,14 @@ namespace ssx::launcher {
 class OutfitSource {
 public:
   static constexpr int kTop = -1;  // the list all others are in
+  static constexpr int kMods = -3;  // the list with what mods have, by itself: opened by a button of its own on a game's own screen
   static constexpr int kLeave = -2;  // instead of a row's id: the menu's own entry for being done
   struct Row {
     int id = 0;
     std::string name;
     bool opens = false;   // a list of its own
     bool worn = false;
+    bool mod = false;     // a mod's, which such a screen has in kMods alone
     bool allowed = true;  // can be put on or taken off as things are
     const render::CanvasImage* picture = nullptr;
   };
@@ -37,7 +39,7 @@ public:
   // picture and the menu, and says where it can be pressed.
   enum class Own { None, Coming, There };
   struct Spot {
-    enum class Does { Row, Previous, Next, Accept, Back, Leave };  // Leave: the menu's own entry for being done, kLeave
+    enum class Does { Row, Previous, Next, Accept, Back, Leave, Mods };  // Leave: the menu's own entry for being done, kLeave
     Does does = Does::Row;
     int row = 0;
     Rect at;  // pixels

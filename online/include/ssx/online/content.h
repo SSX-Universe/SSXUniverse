@@ -84,6 +84,14 @@ struct OutfitTexture {
   bool onlyRacing = false;  // not on the figure that stands in menus (Standing::Finer)
 };
 
+// An outfit that a mod of this player's brings for one of a game's characters: pictures in place of some of what they wear.
+struct ModOutfit {
+  std::string id;         // of printable characters without spaces, the same wherever that mod is
+  std::string character;  // as in the names of their files
+  std::string name;       // for the player
+  std::map<std::string, std::string> pictures;  // PNG files by OutfitTexture::name, with the colours as in the game's own
+};
+
 class Content {
 public:
   virtual ~Content() = default;
@@ -114,6 +122,10 @@ public:
     if (error) *error = "its game's riders can't be painted yet";
     return false;
   }
+  // What mods have for its characters: in their wardrobes beside the game's own, and worn by whoever has it on. An outfit text
+  // names it, so in a party only players with the same mod see it; the others see the game's that is under it. Before
+  // anything is loaded.
+  virtual void SetModOutfits(std::vector<ModOutfit> /*outfits*/) {}
   // The clothes there are for somebody, with `outfit` on. Null (with `error`) for who has none to choose from.
   virtual std::unique_ptr<Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const = 0;
   // Has a character that this read stand there, to be looked at. Null if that can't be. Slow, as LoadCharacter is, and

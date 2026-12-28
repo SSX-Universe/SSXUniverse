@@ -12,6 +12,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -22,6 +23,7 @@ inline constexpr int kSuits = 7, kBoards = 12, kStats = 4;  // kNumOutfits, kNum
 // What a rider has on. As a text, "suit-board" from 1 on, such as "3-7"; empty for the first of both.
 struct Outfit {
   int suit = 0, board = 0;
+  std::string mod;  // the id of a mod's outfit over the suit ("3-7+<id>"), or empty
 
   static std::optional<Outfit> Read(std::string_view text);
   std::string Text() const;
@@ -53,7 +55,8 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
 
 // False (with `error`) if there is no such rider or a file can't be read. An outfit that can't be read gives the usual one.
 // `painting`: with some of their pictures changed (Content::LoadPainted).
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error, const online::Painting* painting = nullptr);
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error, const online::Painting* painting = nullptr,
+               std::span<const online::ModOutfit> mods = {});
 
 // They stand there (standing.h), as LoadRider gave them.
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& character, std::string* error);
@@ -61,7 +64,7 @@ std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const 
 // Their place in the game's menus (dressing.cpp).
 std::unique_ptr<online::DressingRoom> OpenDressingRoom(const std::string& filesDir, std::string_view key, std::string* error);
 
-inline constexpr i32 kSuitList = 100, kBoardList = 200;  // the wardrobe's lists
-std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error);
+inline constexpr i32 kSuitList = 100, kBoardList = 200, kModSuits = 1000;  // the wardrobe's lists, and the mods' outfits, after none of them, which is kModSuits - 1
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods = {});
 
 }  // namespace ssx::online::tricky

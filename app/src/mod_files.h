@@ -1,9 +1,11 @@
 #pragma once
 
 #include "ssx/launcher/mod_library.h"
+#include "ssx/online/content.h"
 
 #include <atomic>
 #include <future>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -54,6 +56,22 @@ private:
   std::string doing_;
   std::atomic<bool> stop_{false};
   std::future<void> done_;
+};
+
+// The outfits that SSX Online has from mods: from those on in its own list (launcher::kOnlineMods), which are outfits alone.
+class OnlineOutfits {
+public:
+  // `mods` has a folder with mods for each game; `cache` is a folder that is this one's alone.
+  OnlineOutfits(std::string mods, std::string cache) : mods_(std::move(mods)), cache_(std::move(cache)) {}
+
+  // Those of one game's characters. They are read again when the list or one of its mods changed.
+  std::vector<online::ModOutfit> Of(const std::string& gameId, const std::vector<launcher::ModChoice>& choices);
+
+private:
+  static constexpr size_t kLongestId = 400;  // so that an outfit's text has room for it
+  const std::string mods_, cache_;
+  std::string wanted_, signature_;
+  std::map<std::string, std::vector<online::ModOutfit>> outfits_;  // by game
 };
 
 }  // namespace ssx::app

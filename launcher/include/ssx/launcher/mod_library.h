@@ -32,6 +32,8 @@ struct WorkshopMod {
   std::string icon = {};     // a square picture file, for the list; empty for none
   std::string picture = {};  // and a wide one, for cards and beside the list. Each stands in for the other
   int files = 0;           // of the game's that it changes
+  bool onlyOutfits = false;  // it brings outfits and changes nothing of the game's: SSX Online takes only such ones
+  std::string listedFrom = {}, listedFromName = {};  // in SSX Online's list: the game whose list it is from
   bool enabled = false;
 
   // --- Of one read from a zip ---
@@ -50,7 +52,9 @@ struct ModChoice {
   bool enabled = false;
   bool operator==(const ModChoice&) const = default;
 };
-using ModChoices = std::map<std::string, std::vector<ModChoice>>;  // by game
+using ModChoices = std::map<std::string, std::vector<ModChoice>>;  // by game, and kOnlineMods
+// SSX Online's own list: the outfit mods of all games, switched on there apart from in their games.
+inline constexpr const char* kOnlineMods = "online";
 
 // Small letters, digits, '.' and '-', beginning and ending with a letter or digit, up to 64 of them.
 bool IsModId(std::string_view id);

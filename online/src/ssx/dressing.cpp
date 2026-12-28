@@ -28,7 +28,7 @@ public:
     if (ticks > 0 && state_.tick < ticks) state_.pulseTick = state_.leftUntil = state_.rightUntil = 0;
 
     using Cursor = CharCustScreen::Cursor;
-    const i32 on = view.list == online::Wardrobe::kTop ? view.entry : view.list;
+    const i32 on = view.list == online::Wardrobe::kTop ? view.entry : view.list == online::Wardrobe::kMods ? kSuitList : view.list;
     const Cursor cursor = on == kBoardList ? Cursor::Board : on == kSuitList ? Cursor::Outfit : Cursor::Accept;
     if (cursor != std::exchange(state_.cursor, cursor)) state_.pulseTick = state_.tick;
     state_.choosing = OneByOne(view.list);
@@ -39,6 +39,15 @@ public:
       state_.rightUntil = view.entry > entry_ ? state_.tick + kRed : 0;
     }
     list_ = view.list, entry_ = view.entry;
+    state_.mods = view.mods && state_.cursor == Cursor::Outfit && view.list != online::Wardrobe::kMods;
+    state_.modList.clear();
+    if (view.list != online::Wardrobe::kMods) return;
+    for (size_t i = 0; i < view.entries.size(); ++i) {
+      state_.modList.push_back(view.entries[i].name);
+      if (view.entries[i].id == view.entry) state_.modChosen = static_cast<int>(i);
+    }
+    state_.modChosen = std::min(state_.modChosen, std::max(static_cast<int>(view.entries.size()) - 1, 0));
+    state_.modFirst = std::clamp(state_.modFirst, std::max(state_.modChosen - CharCustScreen::kModsShown + 1, 0), state_.modChosen);
   }
 
   void Draw(const View& view, std::vector<online::HudQuad>& out, std::vector<Spot>& spots) const override {
@@ -49,7 +58,13 @@ public:
 
     using Cursor = CharCustScreen::Cursor;
     const auto add = [&](Spot::Does does, i32 entry, const Rect& at) { spots.push_back({does, entry, Vec2(at.x, at.y), Vec2(at.w, at.h)}); };
-    if (state.choosing) {
+    if (!state.modList.empty()) {
+      for (int i = 0; i < static_cast<int>(std::min(view.entries.size(), state.modList.size())); ++i) {
+        const int line = std::clamp(i - state.modFirst, -1, CharCustScreen::kModsShown);
+        const Rect at = screen_->ModRow(state, line);
+        spots.push_back({Spot::Does::Entry, view.entries[static_cast<size_t>(i)].id, Vec2(at.x, at.y), Vec2(at.w, at.h), line >= 0 && line < CharCustScreen::kModsShown});
+      }
+    } else if (state.choosing) {
       // Beside what is changed: the rider's arrows are at the left of the screen, the board's next to it.
       const float middle = view.width * 0.5f;
       const Rect all = state.cursor == Cursor::Outfit ? Rect(middle - 320.0f, 150.0f, 180.0f, 230.0f) : Rect(middle - 170.0f, 150.0f, 100.0f, 230.0f);
@@ -61,6 +76,7 @@ public:
     }
     add(Spot::Does::Accept, {}, screen_->Prompt(state, false));
     add(Spot::Does::Back, {}, screen_->Prompt(state, true));
+    if (state.mods) add(Spot::Does::Mods, {}, screen_->ModPrompt(state));
   }
 
 private:

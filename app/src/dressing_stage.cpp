@@ -33,7 +33,7 @@ bool DressingStage::SetDressed(const online::Figure& figure) {
   return dressed_ >= 0;
 }
 
-online::DressingRoom::View DressingStage::Seen() const { return {.width = width_, .name = name_, .list = list_, .entry = entry_, .entries = entries_, .outfit = outfit_, .changing = changing_}; }
+online::DressingRoom::View DressingStage::Seen() const { return {.width = width_, .name = name_, .list = list_, .entry = entry_, .entries = entries_, .outfit = outfit_, .mods = hasMods_, .mod = mod_, .changing = changing_}; }
 
 void DressingStage::Update(const online::Standing* dressed, const online::Standing::Look& look, bool changing, float dt) {
   time_ += dt;
@@ -80,7 +80,7 @@ const std::vector<launcher::OutfitSource::Spot>& DressingStage::DrawMenu(render:
   for (const online::DressingRoom::Spot& p : places_) {
     using From = online::DressingRoom::Spot::Does;
     using To = launcher::OutfitSource::Spot::Does;
-    const To does = p.does == From::Previous ? To::Previous : p.does == From::Next ? To::Next : p.does == From::Accept ? To::Accept : p.does == From::Back ? To::Back : p.does == From::Leave ? To::Leave : To::Row;
+    const To does = p.does == From::Previous ? To::Previous : p.does == From::Next ? To::Next : p.does == From::Accept ? To::Accept : p.does == From::Back ? To::Back : p.does == From::Leave ? To::Leave : p.does == From::Mods ? To::Mods : To::Row;
     spots_.push_back({does, p.entry, fit.Place(p.at, p.size), p.shown});
   }
   return spots_;

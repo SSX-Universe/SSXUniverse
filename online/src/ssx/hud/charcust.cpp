@@ -35,6 +35,7 @@ enum tMenuObject {
     kMenuObject_ButtonTriangle = 0x358,
     kMenuObject_ButtonX = 0x359,
     kMenuObject_ButtonCircle = 0x35A,
+    kMenuObject_ButtonSquare = 0x35B,
     kMenuObject_HelpPart0 = 0x362,
     kMenuObject_HelpPart1 = 0x363,
     kMenuObject_Backdrop1 = 0x364,
@@ -78,7 +79,7 @@ public:
         };
         if (!menuFont_.Good() || !localeFont_.Good()) return fail("the menus' fonts can't be read");
         std::vector<int> ids = {kMenuObject_Player1Entries, kMenuObject_CustomBackdrop, kMenuObject_Backdrop0, kMenuObject_Backdrop1, kMenuObject_Backdrop2, kMenuObject_Backdrop3, kMenuObject_MenuPart0, kMenuObject_MenuPart1,
-                                kMenuObject_HelpPart0, kMenuObject_HelpPart1, kMenuObject_ButtonTriangle, kMenuObject_ButtonX, kMenuObject_ButtonCircle};
+                                kMenuObject_HelpPart0, kMenuObject_HelpPart1, kMenuObject_ButtonTriangle, kMenuObject_ButtonX, kMenuObject_ButtonCircle, kMenuObject_ButtonSquare};
         for (const tEntry& e : kEntries) ids.insert(ids.end(), {e.Id, e.Icon, e.Name});
         ids.insert(ids.end(), std::begin(kRankObjects), std::end(kRankObjects));
         std::optional<MenuScene> scene = LoadMenuScene(filesDir, ids, error);
@@ -141,6 +142,14 @@ public:
         constexpr float kText = 110.0f;
         return Rect(button.x - kText, button.y, button.w + kText, button.h);
     }
+    Rect ModPrompt(const State& state) const override {
+        const Rect button = Around(state, kMenuObject_ButtonSquare, ModButton());
+        constexpr float kText = 130.0f;
+        return Rect(button.x - kText, button.y, button.w + kText, button.h);
+    }
+    Rect ModRow(const State& state, int line) const override {
+        return Rect(kModX * kAcross + state.width * 0.5f, (static_cast<float>(kModY + line * kModLine - 1) + 224.0f) * kDown, kModWidth * kAcross, kModLine * kDown);
+    }
 
 private:
     static constexpr float kMostSeen = 1e6f;
@@ -148,6 +157,13 @@ private:
     const MenuThing& Thing(int id) const { return things_.at(id); }
     // The launcher goes back with circle, which has its picture in triangle's place then.
     Moved BackButton() const { return {.by = {0.0f, Thing(kMenuObject_ButtonTriangle).at.y - Thing(kMenuObject_ButtonCircle).at.y, 0.0f}}; }
+
+    // The mods' outfits are ours (the port's cPortOutfitPopup): their button goes under the other two.
+    Moved ModButton() const {
+        const Vec3 cross = Thing(kMenuObject_ButtonX).at, triangle = Thing(kMenuObject_ButtonTriangle).at, own = Thing(kMenuObject_ButtonSquare).at;
+        return {.by = {triangle.x * 2.0f - cross.x - own.x, triangle.y * 2.0f - cross.y - own.y, triangle.z * 2.0f - cross.z - own.z}};
+    }
+    static constexpr int kModX = 12, kModY = -72, kModWidth = 166, kModLine = 21;
 
     // Where a place is in the picture, -1 to 1 from side to side of a 4:3 one, and from its top to its bottom.
     static Vec2 See(Vec3 p) {
@@ -225,7 +241,7 @@ private:
         }
         // and the pulse of what the cursor is on.
         const float since = static_cast<float>(std::max(state.tick - state.pulseTick, 0) % 300) / 60.0f;
-        const float wave = state.choosing ? 1.0f : std::sin(since / 5.0f * 6.2831855f * 4.0f), pulse = (wave + 1.0f) / 11.0f + 1.01f;
+        const float wave = state.choosing || !state.modList.empty() ? 1.0f : std::sin(since / 5.0f * 6.2831855f * 4.0f), pulse = (wave + 1.0f) / 11.0f + 1.01f;
 
         for (const int id : {kMenuObject_MenuPart0, kMenuObject_MenuPart1, kMenuObject_CustomBackdrop, kMenuObject_Player1Entries}) DrawObject(state, id, kFELayer_Scene, {}, out);
         for (size_t i = 0; i < std::size(kEntries); ++i) {
@@ -244,6 +260,7 @@ private:
         for (const int id : {kMenuObject_HelpPart0, kMenuObject_HelpPart1}) DrawObject(state, id, kFELayer_HelpPanel, {}, out);
         DrawButton(state, kMenuObject_ButtonX, online::HudButton::South, {}, out);
         DrawButton(state, kMenuObject_ButtonCircle, online::HudButton::East, BackButton(), out);
+        if (state.mods) DrawButton(state, kMenuObject_ButtonSquare, online::HudButton::West, ModButton(), out);
     }
 
     // ---- cFE3DWidget
@@ -319,13 +336,50 @@ private:
         box.draw();
     }
 
+    void ModList(const State& state) const {
+        const int count = static_cast<int>(state.modList.size()), shown = std::min(count, kModsShown);
+        app_->Graphics.SetDrawLayer(kFELayer_Entries);
+        const int top = kModY + (state.modChosen - state.modFirst) * kModLine - 1;
+        for (int i = 0; i <= kModLine; ++i) {  // drawFileSelectionBar
+            ColourRect(kModX, top + i, kModWidth, 1, tARGB(static_cast<float>(i) / static_cast<float>(kModLine) * 0.35f + 0.35f, 40.0f / 255.0f, 75.0f / 255.0f, 200.0f / 255.0f));
+        }
+        const auto arrow = [&](float y, float point) {
+            constexpr float kMiddle = static_cast<float>(kModX) + static_cast<float>(kModWidth) * 0.5f;
+            online::HudQuad mark{.layer = kFELayer_Entries, .shape = online::HudQuad::Shape::Triangle};
+            mark.points[0] = Vec2(kMiddle - 5.0f, y), mark.points[1] = Vec2(kMiddle, point), mark.points[2] = Vec2(kMiddle + 5.0f, y);
+            for (Color& c : mark.colours) c = Color(0.5f, 0.5f, 0.5f, 1.0f);
+            app_->Graphics.Quads.push_back(mark);
+        };
+        const float under = static_cast<float>(kModY + shown * kModLine + 3);
+        if (state.modFirst > 0) arrow(static_cast<float>(kModY - 5), static_cast<float>(kModY - 11));
+        if (state.modFirst + shown < count) arrow(under, under + 6.0f);
+        app_->Graphics.SetDrawLayer(kFELayer_Text);
+        for (int i = state.modFirst; i < state.modFirst + shown; ++i) {
+            hud::cTextBlock line;
+            line.setFont(&app_->Menu);
+            unsigned short wide[hud::kTextSize];
+            for (float scale = 1.0f;; scale -= 0.05f) {  // long names are drawn smaller
+                line.clearText();
+                line.setRect(static_cast<float>(kModX + 6), static_cast<float>(kModY + (i - state.modFirst) * kModLine), 1000.0f, static_cast<float>(kModLine));
+                line.setScale(scale, 1.0f);
+                line.addText(Widen(state.modList[static_cast<size_t>(i)].c_str(), wide));
+                if (line.getWidth() <= kModWidth - 12 || scale < 0.4f) break;
+            }
+            const float bright = i == state.modChosen ? 1.0f : 0.7f;
+            line.TextColour = tARGB(1.0f, bright, bright, bright);
+            line.draw();
+        }
+    }
+
     void DrawTexts(const State& state, std::vector<online::HudQuad>& out) const {
         app_->enter();
         app_->Margin = 0.0f;  // these have 0 in the middle
         app_->Graphics.Quads.clear();
         const RiderFacts::Board& board = rider_.boards[static_cast<size_t>(std::clamp(state.board, 0, static_cast<int>(rider_.boards.size()) - 1))];
         const unsigned short* const rank = hud::appText(kText_RankNewbie);
-        if (state.cursor == Cursor::Outfit) {  // cFE3DRiderDetailsPopup
+        if (!state.modList.empty()) {
+            ModList(state);
+        } else if (state.cursor == Cursor::Outfit) {  // cFE3DRiderDetailsPopup
             constexpr int kX = 0x32, kY = -0x32;
             TextRow("NAME:", rider_.name.c_str(), app_->Title, kX, kY);
             TextRow("RANKING:", rank, app_->Menu, kX, kY + kSpacing);
@@ -376,6 +430,16 @@ private:
             box.setScale(1.0f, 1.0f);
             box.setStyle(0, 1, 1);
             box.addText(hud::appText(text));
+            box.draw();
+        }
+        if (state.mods) {
+            hud::cTextBlock box;
+            box.setFont(&app_->Menu);
+            box.setRect(0.0f, 198.0f, 227.0f, 20.0f);
+            box.setScale(1.0f, 1.0f);
+            box.setStyle(0, 1, 1);
+            unsigned short wide[hud::kTextSize];
+            box.addText(Widen("Mod Outfits", wide));
             box.draw();
         }
 

@@ -144,6 +144,10 @@ SSX_TEST(AModIsReadFromItsZip) {
   m = ReadZip(folder, Zip(inFolder));
   CHECK(m.fault.empty() && m.files == 2);
 
+  // SSX Online takes outfits, but nothing that changes a game.
+  CHECK(!m.onlyOutfits && ReadZip(folder, Zip({{"mod.json", kDetails}, {"Outfits/Star/outfit.json", "{}"}})).onlyOutfits);
+  CHECK(!ReadZip(folder, Zip({{"mod.json", kDetails}, {"Outfits/Star/outfit.json", "{}"}, {"Files/a.ssh", "x"}})).onlyOutfits && !ReadZip(folder, Zip({{"mod.json", kDetails}})).onlyOutfits);
+
   // Cut short or changed anywhere it is refused or read, and nothing worse.
   const std::string whole = Zip(files);
   for (size_t n = 0; n < whole.size(); n += 37) CHECK(!ReadZip(folder, whole.substr(0, n)).fault.empty());

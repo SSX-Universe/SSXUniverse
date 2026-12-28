@@ -51,14 +51,20 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
   using Does = OutfitSource::Spot::Does;
   const Vec2 screen = ui.ScreenSize();
   const int list = open_.back().id;
-  const std::vector<OutfitSource::Row> rows = outfits.List(list);  // a copy: pressing one makes new ones
+  std::vector<OutfitSource::Row> rows = outfits.List(list);  // a copy: pressing one makes new ones
+  const auto isWorn = [](const OutfitSource::Row& r) { return r.worn; };
+  const auto wearing = std::find_if(rows.begin(), rows.end(), isWorn);
+  const int worn = wearing != rows.end() ? wearing->id : OutfitSource::kTop;
+  const bool mods = list == OutfitSource::kMods, modWorn = !mods && wearing != rows.end() && wearing->mod;
+  if (!mods) std::erase_if(rows, [](const OutfitSource::Row& r) { return r.mod; });
   const bool oneByOne = outfits.OneByOne(list);
   const auto find = [&](int id) { return std::find_if(rows.begin(), rows.end(), [&](const OutfitSource::Row& r) { return r.id == id; }); };
   const auto back = [&] {
     if (open_.size() <= 1) return false;
-    if (oneByOne && wornBefore_ != OutfitSource::kTop && wornBefore_ != chosenRow_) outfits.Press(wornBefore_);
+    if ((oneByOne || mods) && wornBefore_ != OutfitSource::kTop && wornBefore_ != chosenRow_) outfits.Press(wornBefore_);
     focusNext_ = RowId(list);
     focusedRow_ = list;
+    chosenRow_ = wornBefore_ = OutfitSource::kTop;
     open_.pop_back();
     ui.AddCue(ui::Cue::Back);
     return true;
@@ -66,14 +72,13 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
 
   if (oneByOne) {
     if (find(chosenRow_) == rows.end()) {
-      const auto worn = std::find_if(rows.begin(), rows.end(), [](const OutfitSource::Row& r) { return r.worn; });
-      chosenRow_ = worn != rows.end() ? worn->id : rows.empty() ? OutfitSource::kTop : rows.front().id;
-      wornBefore_ = worn != rows.end() ? worn->id : OutfitSource::kTop;
+      chosenRow_ = find(worn) != rows.end() ? worn : rows.empty() ? OutfitSource::kTop : rows.front().id;
+      wornBefore_ = worn;
     }
     ui.SetDefaultFocus(OneId());
     if (focusFirst_) ui.SetFocus(OneId());
   } else {
-    if (find(focusedRow_) == rows.end() && focusedRow_ != OutfitSource::kLeave) focusedRow_ = rows.empty() ? OutfitSource::kTop : rows.front().id;
+    if (find(focusedRow_) == rows.end() && focusedRow_ != OutfitSource::kLeave) focusedRow_ = mods && worn != OutfitSource::kTop ? wornBefore_ = chosenRow_ = worn : rows.empty() ? OutfitSource::kTop : rows.front().id;
     ui.SetDefaultFocus(RowId(focusedRow_));
     if (focusFirst_ || focusNext_ != ui::kNoWidget) ui.SetFocus(RowId(focusedRow_));
   }
@@ -81,7 +86,7 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
   focusNext_ = ui::kNoWidget;
 
   int step = 0;
-  bool accept = false, leave = false, done = false;
+  bool accept = false, leave = false, done = false, hasMods = false, openMods = false;
   if (oneByOne) {  // wherever the pointer is, this is what the keys are for
     const ui::Interaction ia = ui.Interact(OneId(), Rect(screen.x * 0.3f, 0, screen.x * 0.4f, screen.y * 0.2f), ui::InteractFlags::CaptureHorizontal);
     step += (ia.navRight ? 1 : 0) - (ia.navLeft ? 1 : 0);
@@ -106,11 +111,13 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
       if (ia.clicked) done = true;
       continue;
     }
+    hasMods = hasMods || spot.does == Does::Mods;
     if (!ui.Interact(ui::HashId("outfit_spot", static_cast<int>(spot.does)), spot.at, ui::InteractFlags::NoFocus).clicked) continue;
     if (spot.does == Does::Previous) --step;
     if (spot.does == Does::Next) ++step;
     if (spot.does == Does::Back) leave = true;
     if (spot.does == Does::Accept) accept = true;
+    if (spot.does == Does::Mods) openMods = true;
   }
   if (!oneByOne && accept && focusedRow_ == OutfitSource::kLeave) done = true;
   else if (!oneByOne && accept) pressed = focusedRow_;
@@ -127,8 +134,28 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
   }
 
   if (leave || ui.Input().navCancel) return back();
+  if (mods) {  // put on as they come up; what was on before comes back unless one is accepted
+    if (pressed != OutfitSource::kTop) focusedRow_ = pressed;
+    if (const auto at = find(focusedRow_); at != rows.end() && focusedRow_ != chosenRow_) {
+      if (!at->worn) outfits.Press(at->id);
+      chosenRow_ = focusedRow_;
+    }
+    if (pressed != OutfitSource::kTop) wornBefore_ = chosenRow_, back(), ui.AddCue(ui::Cue::Accept);
+    return true;
+  }
+  if (openMods || (hasMods && ui.Input().navPickUp && ui.InteractionEnabled())) {
+    focusedRow_ = OutfitSource::kTop;
+    OpenList({.id = OutfitSource::kMods, .name = "Mod Outfits"});
+    ui.AddCue(ui::Cue::Accept);
+    return true;
+  }
   if (oneByOne) {
     // On to the next one that can be worn, if there is one that way.
+    if (step != 0 && modWorn && chosenRow_ != OutfitSource::kTop) {  // off with it first, to the one that stood in its place
+      outfits.Press(chosenRow_);
+      step = 0;
+      ui.AddCue(ui::Cue::Change);
+    }
     for (auto at = find(chosenRow_); step != 0 && at != rows.end();) {
       if (step < 0 ? at == rows.begin() : at + 1 == rows.end()) break;
       at += step < 0 ? -1 : 1;

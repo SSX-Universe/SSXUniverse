@@ -41,7 +41,11 @@ Color FaultColor(const ui::Theme& theme) {
 }
 
 // Who made it and which version it is, as far as it says.
-std::string ByLine(const WorkshopMod& m) { return m.author + (m.author.empty() || m.version.empty() ? "" : kDot) + m.version; }
+std::string ByLine(const WorkshopMod& m) {
+  std::string line;
+  for (const std::string* part : {&m.author, &m.version, &m.listedFromName}) line += (line.empty() || part->empty() ? "" : kDot) + *part;
+  return line;
+}
 
 ui::WidgetId ActionId(int which) { return ui::HashId("workshop_action", which); }
 
@@ -75,6 +79,7 @@ std::string WorkshopScreen::GameId() const {
 void WorkshopScreen::SetContent(LobbyContent content) {
   const std::string game = GameId();
   content_ = std::move(content);
+  if (!content_.games.empty()) content_.games.push_back({.id = kOnlineMods, .name = "SSX Online"});  // the last one: only the Mod List has it
   game_ = 0;
   for (size_t i = 0; i < content_.games.size(); ++i) {
     if (content_.games[i].id == game) game_ = static_cast<int>(i);
@@ -107,6 +112,7 @@ void WorkshopScreen::Open(const std::string& gameId, WorkshopPage page) {
     if (content_.games[i].id == gameId) game_ = static_cast<int>(i);
   }
   page_ = page;
+  if (page_ != WorkshopPage::Mods && GameId() == kOnlineMods) game_ = 0;
   item_ = scroll_ = 0;
   focusNext_ = TabId(page);
 }
@@ -114,6 +120,7 @@ void WorkshopScreen::Open(const std::string& gameId, WorkshopPage page) {
 void WorkshopScreen::ShowPage(WorkshopPage page) {
   if (page == page_) return;
   page_ = page;
+  if (page_ != WorkshopPage::Mods && GameId() == kOnlineMods) game_ = 0;
   item_ = scroll_ = 0;
   sure_ = false;
 }
@@ -265,11 +272,14 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   DrawGames(f);
   items = Items();  // of the page and game it is now
   item_ = std::clamp(item_, 0, std::max(0, static_cast<int>(items.size()) - 1));
+  const bool online = GameId() == kOnlineMods;
   if (content_.games.empty()) {
     f.Say(theme_.fontSemiBold, 34, f.W * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, "No games installed", WorkshopFrame::Side::Centre);
   } else if (items.empty()) {
-    f.Say(theme_.fontSemiBold, 34, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, kNothing[static_cast<int>(page_)], WorkshopFrame::Side::Centre);
-    f.Say(theme_.fontRegular, 28, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 200, f.W - 2 * kMargin, theme_.textDim, "Drop a mod's zip or folder on this window to add it.", WorkshopFrame::Side::Centre);
+    f.Say(theme_.fontSemiBold, 34, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, online ? "No outfit mods yet" : kNothing[static_cast<int>(page_)], WorkshopFrame::Side::Centre);
+    f.Say(theme_.fontRegular, 28, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 200, f.W - 2 * kMargin, theme_.textDim,
+          online ? "The outfit mods in your games' lists are shown here. Mods that change a game's files can't be used in SSX Online." : "Drop a mod's zip or folder on this window to add it.",
+          WorkshopFrame::Side::Centre);
   } else {
     if (page_ == WorkshopPage::Mods) DrawList(f, items);
     else DrawGrid(f, items);
@@ -283,7 +293,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   const float room = f.W - 2 * kMargin - (downloads ? 4 : 2) * (kBackWidth + 20) - 40;
   const std::string count = on == 1 ? "1 mod is on." : std::format("{} mods are on.", on);
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, room, theme_.textDim,
-        !note_.empty() ? note_ : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
+        !note_.empty() ? note_ : online ? count + " Only outfits can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
   const ui::WidgetId folder = ui::HashId("workshop_folder"), up = items.empty() ? AboveItems() : ItemId(item_);
   if (downloads) {
     if (ui::Button(ui, canvas, theme_, DownloadId(), f.R(f.W - kMargin - 4 * kBackWidth - 60, y, kBackWidth, kBackHeight), "Download mods", false)) asked_ = {Ask::Download, {}};
@@ -353,8 +363,8 @@ void WorkshopScreen::DrawTabs(const WorkshopFrame& f) {
 // Every installed game: the mods and riders under it are the selected one's.
 void WorkshopScreen::DrawGames(const WorkshopFrame& f) {
   ui::Context& ui = f.ui;
-  const int count = static_cast<int>(content_.games.size()), before = game_;
-  if (count == 0) return;
+  const int count = static_cast<int>(content_.games.size()) - (page_ == WorkshopPage::Mods ? 0 : 1), before = game_;
+  if (count <= 0) return;
   f.canvas.FillRect(f.R(kMargin, kGamesTop, f.W - 2 * kMargin, kGameHeight), theme_.Ink(0.03f), theme_.Round(12 * f.s));
   for (int i = 0; i < count; ++i) {
     const ui::Interaction ia = BarTab(f, GameTabId(i), i, count, kGamesTop, kGameHeight, 28, content_.games[static_cast<size_t>(i)].name, before == i);
@@ -561,7 +571,8 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   } else {
     // A folder is somebody's work on a mod: it isn't deleted from here.
     const bool folder = mods_[static_cast<size_t>(item.mod)].folder;
-    actions.push_back({folder ? "Open its folder" : sure_ ? "Press again to remove it" : "Remove"});
+    if (!mods_[static_cast<size_t>(item.mod)].listedFrom.empty()) actions.push_back({"Show in its game's list"});
+    else actions.push_back({folder ? "Open its folder" : sure_ ? "Press again to remove it" : "Remove"});
   }
   const float rows = static_cast<float>(actions.size());
   const float top = f.pageBottom - kPad - rows * kButtonHeight - (rows - 1.0f) * kGap;
@@ -614,6 +625,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   if (sure_ && ui.FocusedId() != ActionId(last)) sure_ = false;
   if (pressed < 0) return;
   if (item.rider) asked_ = {Ask::Dress, item.rider->contentId};
+  else if (!m->listedFrom.empty()) Show(std::string(m->listedFrom), std::string(m->id));
   else if (m->folder) asked_ = {Ask::OpenFolder, m->id, m->gameId, m->file};
   else if (!sure_) sure_ = true;
   else asked_ = {Ask::Remove, m->id, m->gameId, m->file}, sure_ = false, focusNext_ = items.size() > 1 ? ItemId(std::min(item_, static_cast<int>(items.size()) - 2)) : AboveItems();

@@ -81,7 +81,7 @@ constexpr Part kTopPanelLeft{256, 39, 9.5f, 0.5f, 255.5f, 47.5f}, kTopPanelRight
 constexpr Part kDialogLeft{256, 42, 89.5f, 0.5f, 255.5f, 130.5f}, kDialogRight{256, 42, 89.5f, 255.5f, 0.5f, 130.5f};
 constexpr Part kBarFilled{9, 11, 152.5f, 239.5f, 247.5f, 162.5f}, kBarEnd{7, 11, 152.5f, 249.5f, 255.5f, 162.5f}, kBarEmpty{1, 11, 152.5f, 248.5f, 248.5f, 162.5f};
 constexpr Part kTitleEnd{29, 40, 138.5f, 139.5f, 167.5f, 177.5f}, kTitleBar{3, 40, 138.5f, 136.5f, 138.5f, 177.5f};
-constexpr Part kCross{20, 20, 207.5f, 43.5f, 62.5f, 226.5f, true}, kCircle{20, 20, 207.5f, 3.5f, 22.5f, 226.5f, true};
+constexpr Part kCross{20, 20, 207.5f, 43.5f, 62.5f, 226.5f, true}, kCircle{20, 20, 207.5f, 3.5f, 22.5f, 226.5f, true}, kSquare{20, 20, 207.5f, 23.5f, 42.5f, 226.5f, true};
 
 constexpr Color kWhite(1, 1, 1, 1), kYellow(0.953f, 0.729f, 0.106f, 1), kPanel(0.1f, 0.1f, 0.1f, 0.88f), kGrey(0.8f, 0.8f, 0.8f, 1), kRed(0.8f, 0.1f, 0.1f, 1);
 constexpr Color kFilled(1, 1, 0, 1), kMore(1, 0, 0, 1), kEmpty(0.2f, 0.2f, 0.2f, 1);  // cFE3DProgressBar
@@ -140,10 +140,22 @@ public:
   online::ThingsNow Things() const override { return things_; }
   Person Dressed() const override { return dressed_; }
   const std::vector<Image>& Pictures() const override { return pictures_; }
-  bool OneByOne(i32 list) const override { return list != online::Wardrobe::kTop; }
+  bool OneByOne(i32 list) const override { return list != online::Wardrobe::kTop && list != online::Wardrobe::kMods; }
 
   // cFE3DCameraCombined::moveForBody and moveForBoard: into a list and back the same way.
-  void Step(const View& view, float seconds) override {
+  void Step(const View& now, float seconds) override {
+    View view = now;
+    // The mods' outfits come down on the bar at the top, over the list of the game's own (the port's cPortOutfitList).
+    if (now.list == online::Wardrobe::kMods) {
+      mods_.assign(now.entries.begin(), now.entries.end());
+      const auto at = std::find_if(mods_.begin(), mods_.end(), [&](const online::Wardrobe::Entry& e) { return e.id == now.entry; });
+      if (at != mods_.end()) modChosen_ = static_cast<int>(at - mods_.begin());
+      modFirst_ = std::clamp(modFirst_, std::max(modChosen_ - kModsShown + 1, 0), modChosen_);
+      view.list = kSuitList, view.entry = list_ == kSuitList ? entry_ : now.entry;
+    }
+    const float wanted = now.list == online::Wardrobe::kMods ? kModTop + static_cast<float>(std::min<size_t>(mods_.size(), kModsShown)) * kModRow + 38.0f : kBar;
+    constexpr float kSpeed = 14.0f * 60.0f;
+    bar_ = now.list == online::Wardrobe::kTop ? kBar : bar_ + std::clamp(wanted - bar_, -kSpeed * seconds, kSpeed * seconds);
     if (view.list != list_) {
       if (list_ != online::Wardrobe::kTop) Film(list_ == kBoardList ? "modifyBoard" : "modifyOutfit", false, true);
       if (view.list != online::Wardrobe::kTop) Film(view.list == kBoardList ? "modifyBoard" : "modifyOutfit", false, false);
@@ -164,7 +176,10 @@ public:
 
   online::CameraView Camera() const override { return camera_ ? camera_.At(at_) : online::CameraView{}; }
 
-  void Draw(const View& view, std::vector<HudQuad>& out, std::vector<Spot>& spots) const override {
+  void Draw(const View& now, std::vector<HudQuad>& out, std::vector<Spot>& spots) const override {
+    View view = now;
+    const bool open = now.list == online::Wardrobe::kMods, listed = open || bar_ > kBar;
+    if (open) view.list = kSuitList;
     const float side = std::max(view.width - 640.0f, 0.0f) * 0.5f;  // beside a picture of 4:3
     const float away = 1.0f - in_;                                  // the panels come in from above and below
     const bool board = view.list == kBoardList, top = view.list == online::Wardrobe::kTop;
@@ -173,7 +188,7 @@ public:
     // createDialog: the plate behind the entries, which hangs from the top of the screen.
     constexpr float kRowGap = 4.0f, kListTop = 65.0f, kUnderList = 7.0f;  // a little higher than the game's, whose longer lists leave less of them to see
     const float row = title_.Height() + 2.0f + kRowGap;
-    const float plate = top ? kListTop + row * static_cast<float>(view.entries.size()) + kUnderList + kDialogLeft.h * 0.5f : 105.0f;
+    const float plate = top ? kListTop + row * static_cast<float>(view.entries.size()) + kUnderList + kDialogLeft.h * 0.5f : bar_;
     const float plateY = -plate * away;
     {
       const float edge = kDialogLeft.h, overlap = edge * 0.16667f, inset = 320.0f * 0.35938f;
@@ -189,8 +204,22 @@ public:
         title_.Draw(text, Vec2(320.0f + side - width * 0.5f, y), 1.0f, e.id == view.entry ? Pulse() : kWhite, out);
         spots.push_back({Spot::Does::Entry, e.id, Vec2(320.0f + side - 130.0f, y - kRowGap * 0.5f), Vec2(260.0f, row)});
       }
+    } else if (listed) {
+      const int last = std::min(static_cast<int>(mods_.size()), modFirst_ + kModsShown);
+      const auto inView = [&](int i) { return i >= modFirst_ && i < last && kModTop + static_cast<float>(i - modFirst_ + 1) * kModRow + 28.0f <= bar_; };
+      for (int i = 0; i < static_cast<int>(mods_.size()); ++i) {
+        const online::Wardrobe::Entry& e = mods_[static_cast<size_t>(i)];
+        const float y = plateY + kModTop + static_cast<float>(std::clamp(i, modFirst_ - 1, last) - modFirst_) * kModRow;
+        if (open) spots.push_back({Spot::Does::Entry, e.id, Vec2(320.0f + side - 160.0f, y), Vec2(320.0f, kModRow), i >= modFirst_ && i < last});
+        if (!inView(i)) continue;
+        const std::u16string text = Wide(e.name);
+        const float full = title_.Width(text, 1.0f), scale = std::min(0.9f, 320.0f / std::max(full, 1.0f));
+        title_.Draw(text, Vec2(320.0f + side - full * scale * 0.5f, y + (kModRow - title_.Height() * scale) * 0.5f), scale, i == modChosen_ ? Pulse() : kWhite, out);
+      }
+      if (modFirst_ > 0 && inView(modFirst_)) Upright(kPreviousArrow, Vec2(485.0f + side, plateY + kModTop + 4.0f), 18.0f, true, out);
+      if (last < static_cast<int>(mods_.size()) && inView(last - 1)) Upright(kPreviousArrow, Vec2(485.0f + side, plateY + kModTop + static_cast<float>(kModsShown - 1) * kModRow + 4.0f), 18.0f, false, out);
     } else if (chosen != view.entries.end()) {
-      const std::u16string text = Wide(chosen->name);
+      const std::u16string text = Wide(!board && !view.mod.empty() ? view.mod : std::string_view(chosen->name));
       constexpr float kRoom = 320.0f;  // between the arrows
       const float width = title_.Width(text, 1.0f), scale = std::min(1.0f, kRoom / std::max(width, 1.0f)), y = plateY + 63.0f;
       title_.Draw(text, Vec2(320.0f + side - width * scale * 0.5f, y - title_.Height() * scale * 0.5f - 1.0f), scale, kYellow, out);
@@ -224,17 +253,18 @@ public:
     const float y = 480.0f - kBottom * in_;
     Halves(kBottomPanelLeft, kBottomPanelRight, y + kBottomEdgeLeft.h, kBottom - kBottomEdgeLeft.h, kGrey, side, out);
     Halves(kBottomEdgeLeft, kBottomEdgeRight, y, kBottomEdgeLeft.h, kGrey, side, out);
-    const auto button = [&](int number, const Part& part, TextId id, Spot::Does does) {
+    const auto button = [&](int number, const Part& part, const std::u16string& text, Spot::Does does) {
       constexpr float kIcon = 17.0f, kScale = 0.7f;
-      const float at = y + 37.0f + static_cast<float>(number) * (kIcon + 3.0f), x = 595.0f + side * 2.0f, width = menu_.Width(texts_.at(id), kScale) + 2.0f;
-      menu_.Draw(texts_.at(id), Vec2(x - width, at + (kIcon + 1.0f - menu_.Height() * kScale - 2.0f) * 0.5f), kScale, kWhite, out);
+      const float at = y + 37.0f + static_cast<float>(number) * (kIcon + 3.0f), x = 595.0f + side * 2.0f, width = menu_.Width(text, kScale) + 2.0f;
+      menu_.Draw(text, Vec2(x - width, at + (kIcon + 1.0f - menu_.Height() * kScale - 2.0f) * 0.5f), kScale, kWhite, out);
       Put(part, Vec2(x + 4.0f, at + 0.5f), Vec2(kIcon, kIcon), kWhite, out);
-      out.back().button = does == Spot::Does::Accept ? online::HudButton::South : online::HudButton::East;
+      out.back().button = does == Spot::Does::Accept ? online::HudButton::South : does == Spot::Does::Mods ? online::HudButton::West : online::HudButton::East;
       spots.push_back({does, view.entry, Vec2(x - width - 6.0f, at - 1.0f), Vec2(width + kIcon + 16.0f, kIcon + 3.0f)});
     };
     // The launcher goes back with circle, where the game has triangle.
-    button(0, kCross, kSTRSelect, Spot::Does::Accept);
-    button(1, kCircle, kSTRPrevious, Spot::Does::Back);
+    button(0, kCross, texts_.at(kSTRSelect), Spot::Does::Accept);
+    button(1, kCircle, texts_.at(kSTRPrevious), Spot::Does::Back);
+    if (view.mods && !top && !board && !listed) button(2, kSquare, u"Mod outfits", Spot::Does::Mods);
     if (!board) return menu_.Draw(texts_.at(!top ? kFEHelp_UnlockedOutfit : view.entry == kBoardList ? kFEHelp_ModifyBoard : kFEHelp_ModifyOutfit), Vec2(20.0f, y + 37.0f), 0.8f, kYellow, out);
     if (chosen == view.entries.end()) return;
     const size_t number = static_cast<size_t>(std::clamp(chosen->id - kBoardList - 1, 0, kBoards - 1));
@@ -269,6 +299,19 @@ private:
   void Put(const Part& part, Vec2 at, Vec2 size, Color colour, std::vector<HudQuad>& out) const {
     constexpr float kSheet = 256.0f;
     out.push_back({.picture = part.buttons ? buttons_ : frame_, .at = at, .size = size, .from = Vec2(part.left / kSheet, part.top / kSheet), .to = Vec2(part.right / kSheet, part.bottom / kSheet), .colour = colour});
+  }
+
+  // An arrow that points left, turned to point up or down.
+  void Upright(const Part& part, Vec2 at, float size, bool up, std::vector<HudQuad>& out) const {
+    const float l = part.left / 256.0f, r = part.right / 256.0f, t = part.top / 256.0f, b = part.bottom / 256.0f;
+    const Vec2 corners[] = {at, at + Vec2(size, 0), at + Vec2(size, size), at + Vec2(0, size)};
+    const Vec2 upwards[] = {{l, b}, {l, t}, {r, t}, {r, b}}, down[] = {{r, b}, {r, t}, {l, t}, {l, b}};
+    const Vec2* const uv = up ? upwards : down;
+    for (const auto& [i, j, k] : {std::array<size_t, 3>{0, 1, 2}, std::array<size_t, 3>{0, 2, 3}}) {
+      HudQuad& q = out.emplace_back(HudQuad{.picture = frame_, .colour = kWhite, .shape = HudQuad::Shape::Triangle});
+      q.points[0] = corners[i], q.points[1] = corners[j], q.points[2] = corners[k];
+      q.uv[0] = uv[i], q.uv[1] = uv[j], q.uv[2] = uv[k];
+    }
   }
 
   // The two halves of a piece across the whole screen, as wide as on a 4:3 one, with their inner columns carried on between.
@@ -310,6 +353,11 @@ private:
   float at_ = 0.0f, lasts_ = 0.0f;  // seconds along its way
   bool backwards_ = false;
   i32 list_ = online::Wardrobe::kTop, entry_ = online::Wardrobe::kTop;
+  static constexpr int kModsShown = 5;
+  static constexpr float kModTop = 60.0f, kModRow = 25.0f, kBar = 105.0f;
+  std::vector<online::Wardrobe::Entry> mods_;  // as last seen: the bar goes up with them
+  int modChosen_ = 0, modFirst_ = 0;
+  float bar_ = kBar;  // how far down it is
   bool forward_ = false;
   float pressed_ = 0.0f, in_ = 0.0f, time_ = 0.0f;
 };

@@ -2,6 +2,7 @@
 
 #include "ssx/core/log.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace ssx::app {
@@ -134,7 +135,7 @@ const std::vector<launcher::OutfitSource::Row>& OutfitRoom::List(int id) {
   listed_ = id;
   rows_.clear();
   for (online::Wardrobe::Entry& e : wardrobe_->List(id)) {
-    rows_.push_back({.id = e.id, .name = std::move(e.name), .opens = e.opens, .worn = e.worn, .allowed = e.allowed});
+    rows_.push_back({.id = e.id, .name = std::move(e.name), .opens = e.opens, .worn = e.worn, .mod = e.mod, .allowed = e.allowed});
     if (e.picture >= 0 && static_cast<size_t>(e.picture) < pictures_.size()) rows_.back().picture = &pictures_[static_cast<size_t>(e.picture)];
   }
   return rows_;
@@ -164,7 +165,12 @@ const std::vector<launcher::OutfitSource::Spot>& OutfitRoom::DrawOwn(render::Can
   if (HasStage()) stageAsked_ = true;
   else person = Picture(screen, Rect(0.0f, 0.0f, screen.x, screen.y), openList, row);
   controls_.stage = Rect(left, 0.0f, screen.x - left, screen.y);
-  return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList), worn_, person, buttons_);
+  std::vector<online::Wardrobe::Entry> entries = wardrobe_->List(openList);
+  const std::vector<online::Wardrobe::Entry> mods = wardrobe_->List(online::Wardrobe::kMods);
+  const auto worn = std::find_if(mods.begin(), mods.end(), [](const online::Wardrobe::Entry& e) { return e.worn && e.mod; });
+  if (openList != online::Wardrobe::kMods) std::erase_if(entries, [](const online::Wardrobe::Entry& e) { return e.mod; });
+  dressed_->SetMods(!mods.empty(), worn == mods.end() ? std::string() : worn->name);
+  return dressed_->DrawMenu(canvas, screen, openList, row, std::move(entries), worn_, person, buttons_);
 }
 
 void OutfitRoom::Draw(rhi::CommandList& cl, const Rect& screen) {

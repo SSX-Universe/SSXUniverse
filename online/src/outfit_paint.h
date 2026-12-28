@@ -1,11 +1,15 @@
 #pragma once
 
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/core/log.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_build.h"
+#include "ssx/platform/filesystem.h"
+#include "ssx/platform/png.h"
 
 #include <format>
 #include <map>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +32,33 @@ inline void PaintShapes(const Painting& to, const std::string& folder, const std
     const OutfitTexture& t = to.textures.emplace_back(OutfitTexture{std::format("{}/{:04}.png", folder, i), shapes.size() > 1 ? std::format("{} {}", name, i + 1) : name, s.image, onlyRacing});
     if (const auto found = to.paint.find(t.path); found != to.paint.end() && !found->second.Empty()) s.image = found->second;
   }
+}
+
+inline const ModOutfit* FindModOutfit(std::span<const ModOutfit> outfits, std::string_view character, std::string_view id) {
+  for (const ModOutfit& o : outfits) {
+    if (!id.empty() && o.id == id && o.character == character) return &o;
+  }
+  return nullptr;
+}
+
+// Cuts the mod's outfit off an outfit's text, where it comes last, after a '+'.
+inline std::string CutModOutfit(std::string_view& text) {
+  const size_t plus = text.find('+');
+  if (plus == std::string_view::npos) return {};
+  std::string id(text.substr(plus + 1));
+  text = text.substr(0, plus);
+  return id;
+}
+
+// Puts a mod's picture in the place of the one just read from a rider's texture file.
+inline void WearModOutfit(const ModOutfit* outfit, const std::string& name, std::vector<games::common::ShapeImage>& shapes) {
+  if (!outfit || shapes.empty() || shapes[0].image.Empty()) return;
+  const auto of = outfit->pictures.find(name);
+  if (of == outfit->pictures.end()) return;
+  std::vector<u8> bytes;
+  Image picture;
+  if (!platform::ReadFile(of->second, bytes) || !platform::DecodePng(bytes, 4096, picture) || picture.Empty()) return log::Warn("Mods: {} can't be read", of->second);
+  shapes[0].image = std::move(picture), shapes[0].storedAlpha = false;
 }
 
 }  // namespace ssx::online

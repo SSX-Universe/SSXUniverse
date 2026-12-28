@@ -1100,8 +1100,9 @@ public:
     const std::string_view key = id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : id.empty() ? std::string_view("mac") : std::string_view();
     out = {};
     out.id = OnlineRiderId(key);
-    return LoadRider(filesDir_, key, outfit, out, error);
+    return LoadRider(filesDir_, key, outfit, out, error, nullptr, modOutfits_);
   }
+  void SetModOutfits(std::vector<online::ModOutfit> outfits) override { modOutfits_ = std::move(outfits); }
   bool CanPaint() const override { return true; }
   u8 PaintWhite() const override { return 128; }  // the most in any of the 319 textures of its riders
   bool LoadPainted(std::string_view id, const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const override {
@@ -1112,7 +1113,7 @@ public:
     return LoadRider(filesDir_, key, {}, out, error, &painting);
   }
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
-    return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error);
+    return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error, modOutfits_);
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
   bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override { return LoadVenueRing(filesDir_, courseId, out, error); }
@@ -1124,6 +1125,7 @@ public:
 
 private:
   std::string filesDir_;
+  std::vector<online::ModOutfit> modOutfits_;
 };
 
 }  // namespace

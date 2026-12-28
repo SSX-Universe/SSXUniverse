@@ -1,7 +1,7 @@
 # Plan: the mod format
 
 - **Status:** agreed with the owner on 2026-12-28. The Mod List reads it, and SSX (2000), SSX Tricky and SSX 3 are played with
-  the mods that are on. SSX Online doesn't use them yet.
+  the mods that are on. SSX Online uses outfits alone.
 - **Decided (the owner, 2026-12-28):** a mod has one icon, one regular picture and a JSON file with its details. Its place in the
   Mod List is changed by dragging it. The Mod List comes first. The Workshop's pages for music, levels and
   textures are hidden until then, and Outfits is to become the place where outfits are made, not chosen.
@@ -180,6 +180,20 @@ Outfits/Star/Suit.png       and what else is changed
   and without the mod the rider has on the game's own again.
 - `BuildModOverlay` gives each picture a texture file of its own in `TEXPS2.BIG` (`mod<n>_suit.ssh`), and the module puts those names in
   the place of the game's (`games/common/port/mod_outfits.h`).
+
+## Outfits in SSX Online
+
+- **Decided (the owner, 2026-12-28):** the Mod List has a tab for SSX Online, which lists the mods of every game that bring outfits. A mod with
+  a `files` folder changes a game and is never taken there. It has switches and an order of its own (`mods.online` in the settings); the
+  mods stay in their games' folders, and are removed in their games' lists.
+- On the launcher's plain outfit screen they stand after the game's own. The screens taken from the games have a list for them as the
+  games do (`Wardrobe::kMods`), opened with Square, as Circle goes back there: each is put on as it comes up, and Back takes it off again.
+- An outfit's text ends with `+<mod id>/<folder>` then (`1-7+a.b/star`), which is all
+  that is saved, sent in a party or kept in a ghost. Who doesn't have the mod sees the rider's default outfit.
+- `app::OnlineOutfits` reads them, and `Content::SetModOutfits` gives them to their game's riders; no picture ever leaves the machine.
+- Asked for by the owner, still to come from SSX Online: a party over a direct connection asks whether players want to share the mods they
+  wear, with a word on the risk and a setting to go with it (this may be left out again); on the official server, only
+  mods that were downloaded from official sources are shown.
 
 ## The Outfit Studio
 

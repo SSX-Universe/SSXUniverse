@@ -28,8 +28,10 @@ public:
     bool worn = false;
     bool allowed = true;    // can be put on, or taken off, as things are now
     i32 picture = -1;       // in Pictures, or none
+    bool mod = false;       // a mod's, among the game's own: a menu that has the list kMods leaves it out
   };
   static constexpr i32 kTop = -1;  // the list that all others are in
+  static constexpr i32 kMods = -3;  // what mods have for them, by itself, after an entry for none of it; empty without mods
 
   virtual ~Wardrobe() = default;
   virtual std::vector<Entry> List(i32 id) const = 0;

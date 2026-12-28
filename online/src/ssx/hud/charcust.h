@@ -20,6 +20,9 @@ public:
     bool choosing = false;  // one of them, with the arrows
     int board = 0;          // of theirs
     int tick = 0, pulseTick = 0;  // 60ths of a second, and when the cursor came to where it is
+    bool mods = false;      // whether the button for the mods' outfits is there
+    std::vector<std::string> modList;  // while that list is open: all of it, which one is chosen and the first that is shown
+    int modChosen = 0, modFirst = 0;
     int leftUntil = 0, rightUntil = 0;  // until which tick an arrow is red
   };
   virtual ~CharCustScreen() = default;
@@ -30,6 +33,9 @@ public:
   // Where an entry's icon is, and the two buttons that are explained.
   virtual Rect Icon(const State& state, Cursor cursor) const = 0;
   virtual Rect Prompt(const State& state, bool back) const = 0;
+  virtual Rect ModPrompt(const State& state) const = 0;
+  static constexpr int kModsShown = 5;
+  virtual Rect ModRow(const State& state, int line) const = 0;  // of the shown ones; also for one before or after them
 };
 
 std::unique_ptr<CharCustScreen> MakeCharCustScreen(const std::string& filesDir, const RiderFacts& rider, float arrows, std::string* error);

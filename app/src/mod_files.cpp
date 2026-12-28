@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <deque>
 #include <format>
+#include <functional>
 #include <map>
 #include <set>
 #include <thread>
@@ -71,6 +72,51 @@ std::string FolderIn(const std::string& path, const std::string& name) {
     if (e.isDirectory && Lower(e.name) == name) return platform::JoinPath(path, e.name);
   }
   return platform::JoinPath(path, name);
+}
+
+// Unpacks what a mod has for the games into a folder, whole or not at all.
+bool UnpackMod(const std::string& path, const std::string& name, const std::string& to, std::string& error, const std::function<void(std::string)>& say, const std::atomic<bool>& stop) {
+  say(std::format("Unpacking {}", name));
+  vfs::ZipReader zip;
+  std::string why;
+  if (!zip.Open(path, why)) return error = std::format("{}: {}", name, why), false;
+  const auto& entries = zip.Entries();
+  // Beside its mod.json, which may be in one folder with everything else.
+  std::string top;
+  for (const auto& e : entries) {
+    if (Lower(e.name).ends_with("/mod.json") && std::count(e.name.begin(), e.name.end(), '/') == 1) top = Lower(e.name.substr(0, e.name.find('/') + 1));
+    if (Lower(e.name) == "mod.json") {
+      top.clear();
+      break;
+    }
+  }
+  u64 whole = 0;
+  for (const auto& e : entries) whole += e.size;
+  if (whole > kMostUnpacked) return error = std::format("{} is too big: it has {} GB in it.", name, whole >> 30), false;
+
+  const std::string part = to + ".part";
+  platform::RemovePath(part);
+  u64 done = 0;
+  std::vector<u8> bytes;
+  for (const auto& e : entries) {
+    if (stop) break;
+    done += e.size;
+    if (launcher::IsModProgram(e.name) || !Lower(e.name).starts_with(top)) continue;
+    std::string within = e.name.substr(top.size());
+    const size_t slash = within.find('/');
+    const std::string kind = slash == std::string::npos ? "" : Lower(within.substr(0, slash));
+    if (kind != "files" && kind != "outfits") continue;
+    within.replace(0, slash, kind);
+    const std::string file = platform::JoinPath(part, within);
+    if (!zip.Read(e, kMostFile, bytes)) return platform::RemovePath(part), error = std::format("{}: {} in it is damaged or too big.", name, e.name), false;
+    if (!platform::CreateDirectories(file.substr(0, file.find_last_of("/\\"))) || !platform::WriteFile(file, {reinterpret_cast<const char*>(bytes.data()), bytes.size()}))
+      return platform::RemovePath(part), error = std::format("{} couldn't be unpacked. Is the disk full?", name), false;
+    if (whole > 0) say(std::format("Unpacking {} ({}%)", name, done * 100 / whole));
+  }
+  if (stop) return platform::RemovePath(part), false;
+  platform::CreateDirectories(part);  // one with no files at all
+  if (!platform::RenamePath(part, to) && !platform::PathExists(to)) return platform::RemovePath(part), error = std::format("{} couldn't be unpacked.", name), false;
+  return true;
 }
 
 }  // namespace
@@ -190,47 +236,7 @@ void ModsAhead::Say(std::string doing) {
 }
 
 bool ModsAhead::Unpack(const std::string& path, const std::string& name, const std::string& to) {
-  Say(std::format("Unpacking {}", name));
-  vfs::ZipReader zip;
-  std::string why;
-  if (!zip.Open(path, why)) return error_ = std::format("{}: {}", name, why), false;
-  const auto& entries = zip.Entries();
-  // Beside its mod.json, which may be in one folder with everything else.
-  std::string top;
-  for (const auto& e : entries) {
-    if (Lower(e.name).ends_with("/mod.json") && std::count(e.name.begin(), e.name.end(), '/') == 1) top = Lower(e.name.substr(0, e.name.find('/') + 1));
-    if (Lower(e.name) == "mod.json") {
-      top.clear();
-      break;
-    }
-  }
-  u64 whole = 0;
-  for (const auto& e : entries) whole += e.size;
-  if (whole > kMostUnpacked) return error_ = std::format("{} is too big: it has {} GB in it.", name, whole >> 30), false;
-
-  const std::string part = to + ".part";
-  platform::RemovePath(part);
-  u64 done = 0;
-  std::vector<u8> bytes;
-  for (const auto& e : entries) {
-    if (stop_) break;
-    done += e.size;
-    if (launcher::IsModProgram(e.name) || !Lower(e.name).starts_with(top)) continue;
-    std::string within = e.name.substr(top.size());
-    const size_t slash = within.find('/');
-    const std::string kind = slash == std::string::npos ? "" : Lower(within.substr(0, slash));
-    if (kind != "files" && kind != "outfits") continue;
-    within.replace(0, slash, kind);
-    const std::string file = platform::JoinPath(part, within);
-    if (!zip.Read(e, kMostFile, bytes)) return platform::RemovePath(part), error_ = std::format("{}: {} in it is damaged or too big.", name, e.name), false;
-    if (!platform::CreateDirectories(file.substr(0, file.find_last_of("/\\"))) || !platform::WriteFile(file, {reinterpret_cast<const char*>(bytes.data()), bytes.size()}))
-      return platform::RemovePath(part), error_ = std::format("{} couldn't be unpacked. Is the disk full?", name), false;
-    if (whole > 0) Say(std::format("Unpacking {} ({}%)", name, done * 100 / whole));
-  }
-  if (stop_) return platform::RemovePath(part), false;
-  platform::CreateDirectories(part);  // one with no files at all
-  if (!platform::RenamePath(part, to)) return platform::RemovePath(part), error_ = std::format("{} couldn't be unpacked.", name), false;
-  return true;
+  return UnpackMod(path, name, to, error_, [this](std::string doing) { Say(std::move(doing)); }, stop_);
 }
 
 // Packs the list's large pictures, each once, and has it name those instead. False if it was called off.
@@ -365,6 +371,67 @@ void ModsAhead::Work() {
   if (pack_ && !PackPictures(list)) return;
   platform::WriteFile(signed_, signature);
   list_ = list;
+}
+
+std::vector<online::ModOutfit> OnlineOutfits::Of(const std::string& gameId, const std::vector<launcher::ModChoice>& choices) {
+  std::string wanted;
+  for (const launcher::ModChoice& c : choices) wanted += c.enabled ? c.id + "\n" : "";
+  if (wanted.empty() && wanted_.empty()) return {};
+  std::vector<std::pair<std::string, launcher::ModPlace>> places;  // and whose
+  std::string signature = wanted;
+  for (const platform::DirectoryEntry& game : wanted.empty() ? std::vector<platform::DirectoryEntry>{} : platform::ListDirectory(mods_)) {
+    if (!game.isDirectory || OutfitRulesOf(game.name).characters.empty()) continue;
+    for (launcher::ModPlace& place : launcher::FindMods(platform::JoinPath(mods_, game.name))) signature += game.name + "/" + place.stamp + "\n", places.emplace_back(game.name, std::move(place));
+  }
+  if (signature != signature_) {
+    wanted_ = wanted, signature_ = signature;
+    outfits_.clear();
+    const std::atomic<bool> stop{false};
+    std::set<std::string> keep;
+    struct On {
+      std::string game;
+      games::common::ModOutfits::Folder folder;
+    };
+    std::multimap<std::string, On> found;  // by the mod's id, which one of each game may have
+    for (const auto& [game, place] : places) {
+      const launcher::WorkshopMod m = launcher::ReadMod(place.path);
+      if (!m.fault.empty() || m.gameId != game || !m.onlyOutfits || ("\n" + wanted).find("\n" + m.id + "\n") == std::string::npos) continue;
+      std::string folder = place.path;
+      if (!place.folder) {
+        const std::string name = std::format("{:016x}", Hash(game + "/" + place.stamp));
+        folder = platform::JoinPath(cache_, name);
+        keep.insert(name);
+        std::string error;
+        if (!platform::PathExists(folder) && (!platform::CreateDirectories(cache_) || !UnpackMod(place.path, m.name, folder, error, [](std::string) {}, stop))) {
+          log::Warn("Mods: {}", error.empty() ? "the folder for unpacked mods can't be made" : error);
+          continue;
+        }
+      }
+      found.emplace(m.id, On{game, {m.id, FolderIn(folder, "outfits")}});
+    }
+    for (const platform::DirectoryEntry& e : platform::ListDirectory(cache_)) {
+      if (!keep.contains(e.name)) platform::RemovePath(platform::JoinPath(cache_, e.name));
+    }
+    size_t count = 0;
+    for (const launcher::ModChoice& c : choices) {  // in the order of the list
+      if (!c.enabled) continue;
+      for (auto [on, last] = found.equal_range(c.id); on != last; ++on) {
+        std::vector<std::string> notes;
+        const games::common::OutfitRules rules = OutfitRulesOf(on->second.game);
+        for (const games::common::FoundOutfit& o : games::common::FindOutfits(rules, on->second.folder, notes)) {
+          online::ModOutfit outfit{.character = o.character, .name = o.name};
+          for (const char ch : o.id) outfit.id += ch > ' ' && ch < 0x7F && ch != '%' ? std::string(1, ch) : std::format("%{:02x}", static_cast<u8>(ch));
+          for (const auto& [texture, png] : o.pictures) outfit.pictures.emplace(texture->name, png);
+          if (outfit.id.size() > kLongestId) notes.push_back(o.name + ": the name of its folder is too long for SSX Online");
+          else outfits_[on->second.game].push_back(std::move(outfit)), ++count;
+        }
+        for (const std::string& note : notes) log::Warn("Mods: {}: {}", c.id, note);
+      }
+    }
+    log::Info("SSX Online: {} outfits from mods", count);
+  }
+  const auto of = outfits_.find(gameId);
+  return of == outfits_.end() ? std::vector<online::ModOutfit>{} : of->second;
 }
 
 }  // namespace ssx::app

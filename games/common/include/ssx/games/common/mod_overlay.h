@@ -53,6 +53,13 @@ struct ModOutfits {
   std::vector<Folder> folders;
 };
 
+// The outfits in one of those folders. Those that can't be used are left out, with a line in `notes`.
+struct FoundOutfit {
+  std::string character, id, name;  // the character's key; "<mod>/<folder>"; what to list it as
+  std::vector<std::pair<const OutfitRules::Texture*, std::string>> pictures;  // of the rules, and the PNG
+};
+std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes);
+
 // `mods`: the folders of the mods' files, in the order they are used in, a later one over the ones before. `out` is a folder for
 // the list ("files.txt") and what had to be made for it; it has to be there and empty. False (with `error`) if it can't be written.
 bool BuildModOverlay(const std::string& installFiles, const std::vector<std::string>& mods, const std::string& out, ModOverlay& result, std::string& error,

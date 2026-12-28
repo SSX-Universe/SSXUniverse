@@ -281,7 +281,8 @@ private:
   void FinalizeAsked(AppResult& result);
   void OnPaintAsked(PaintScreen::Ask asked, AppResult& result);
   void LeavePaint(bool save);
-  void ListMods();  // as the player has them, in the Workshop
+  void ListMods();
+  void AddMod(const std::string& path);  // as the player has them, in the Workshop
   void OnWorkshopAsked(const WorkshopScreen::Asked& asked);
   void CloseLeaderboards();  // to where they were opened
   void OnOnlineModeChosen(OnlineMode mode);

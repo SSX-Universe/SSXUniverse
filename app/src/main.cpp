@@ -1350,10 +1350,18 @@ int Run(Options opt) {
   std::unique_ptr<app::OutfitRoom> outfitRoom;  // while that screen is open
   app::OutfitsAhead outfitsAhead;
   int outfitSeat = 0;  // whose they are, in the lobby
+  app::OnlineOutfits onlineOutfits(platform::JoinPath(dataFolder, "Mods"), platform::JoinPath(cacheFolder, launcher::kOnlineMods));
+  // A game's content, with the outfits that mods have for it.
+  const auto makeContent = [&](const OnlineGame& of, const std::string& files) {
+    std::unique_ptr<online::Content> content = of.content(files);
+    const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
+    if (content && mods != app.GetSettings().mods.end()) content->SetModOutfits(onlineOutfits.Of(of.id, mods->second));
+    return content;
+  };
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
     const OnlineGame* game = FindOnlineGame(gameId);
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
-    return installed ? game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
+    return installed ? makeContent(*game, install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
   };
   // Whether a character is dressed on their own game's screen (Settings > Games > SSX Online).
   const auto ownOutfitScreen = [&](std::string_view characterId) {
@@ -1364,7 +1372,7 @@ int Run(Options opt) {
     const OnlineGame* game = FindOnlineGame(std::string(online::ContentGame(characterId)));
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     if (!installed) return app.OnNoOutfits("Its game isn't installed, or is being installed right now.");
-    std::unique_ptr<online::Content> content = game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files);
+    std::unique_ptr<online::Content> content = makeContent(*game, install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files);
     std::string error;
     std::optional<app::OutfitParts> parts = outfitsAhead.Take(characterId, outfit);
     if (!parts) {
@@ -1424,7 +1432,7 @@ int Run(Options opt) {
       files[i] = install::InstallPaths::For(installer.LibraryRoot(), id, installed->versionId).files;
     }
     std::vector<std::unique_ptr<online::Content>> contents;
-    contents.push_back(game->content(files[0]));  // the Settings > Games options are the games' own: none of them reaches SSX Online
+    contents.push_back(makeContent(*game, files[0]));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
     if (const size_t players = guests.size() + 1, there = std::min(contents[0]->Players(), style->Players()); players > there) {
       startProblem = there < 2 ? std::format("Split screen isn't ready yet for {}. Pick another, or have the guests leave with their back button.",
@@ -1447,7 +1455,7 @@ int Run(Options opt) {
       }
       return false;
     }
-    if (play != game) contents.push_back(play->content(files[1]));  // for its riders
+    if (play != game) contents.push_back(makeContent(*play, files[1]));  // for its riders
     // The players' characters may be from other games again: whose isn't here is one that can't be shown.
     std::vector<std::string> characters{characterId};
     for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);

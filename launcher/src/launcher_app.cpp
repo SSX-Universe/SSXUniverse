@@ -844,6 +844,18 @@ void LauncherApp::ListMods() {
     const auto it = settings_.mods.find(game);
     ArrangeMods(mods, game, it == settings_.mods.end() ? std::vector<ModChoice>{} : it->second);
   }
+  // SSX Online's list is of the outfit mods in the others.
+  std::vector<WorkshopMod> online;
+  for (const WorkshopMod& m : mods) {
+    const auto& shown = workshop_.Content().games;
+    const auto game = std::find_if(shown.begin(), shown.end(), [&](const LobbyGame& g) { return g.id == m.gameId; });
+    if (!m.onlyOutfits || !m.fault.empty() || game == shown.end()) continue;
+    WorkshopMod& copy = online.emplace_back(m);
+    copy.listedFrom = m.gameId, copy.listedFromName = game->name, copy.gameId = kOnlineMods;
+  }
+  const auto chosen = settings_.mods.find(kOnlineMods);
+  ArrangeMods(online, kOnlineMods, chosen == settings_.mods.end() ? std::vector<ModChoice>{} : chosen->second);
+  std::move(online.begin(), online.end(), std::back_inserter(mods));
   workshop_.SetMods(std::move(mods));
 }
 
@@ -885,8 +897,10 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
     }
   }
   if (modsNew_ && !newOutfit_.second.empty() && newOutfit_ == modAdded_) {  // after the others, so that it wins
-    std::vector<ModChoice>& choices = settings_.mods[newOutfit_.first];
-    if (std::none_of(choices.begin(), choices.end(), [&](const ModChoice& c) { return c.id == newOutfit_.second; })) choices.push_back({newOutfit_.second, true});
+    for (const std::string& list : {newOutfit_.first, std::string(kOnlineMods)}) {
+      std::vector<ModChoice>& choices = settings_.mods[list];
+      if (std::none_of(choices.begin(), choices.end(), [&](const ModChoice& c) { return c.id == newOutfit_.second; })) choices.push_back({newOutfit_.second, true});
+    }
     newOutfit_ = {};
     SaveIfChanged();
   }
@@ -898,7 +912,7 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       if (std::none_of(games.begin(), games.end(), [&](const LobbyGame& g) { return g.id == game; })) {
         OpenMessage("Mod added", {"Its game isn't installed here, so it will be in the list once that is."}, ui.FocusedId());
       } else if (screen_ == Screen::Workshop) {
-        workshop_.Show(game, id);
+        workshop_.Show(workshop_.GameId() == kOnlineMods && workshop_.Page() == WorkshopPage::Mods ? kOnlineMods : game, id);
       }
     }
   }
@@ -924,7 +938,8 @@ void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
       }
     }
   } else if (asked.what == Ask::OpenFolder && modLibrary_ && !workshop_.GameId().empty()) {
-    const std::string all = modLibrary_->FolderOf(workshop_.GameId()), folder = asked.file.empty() ? all : platform::JoinPath(all, asked.file);
+    const bool online = workshop_.GameId() == kOnlineMods;  // whose mods are in the games' folders
+    const std::string own = modLibrary_->FolderOf(workshop_.GameId()), all = online ? own.substr(0, own.find_last_of("/\\")) : own, folder = asked.file.empty() ? all : platform::JoinPath(all, asked.file);
     if (!platform::CreateDirectories(folder) || !platform::CanOpenFolders() || !platform::OpenFolder(folder)) OpenMessage("The mods folder", {"Put mods for this game in here:", folder}, dialogReturnFocus_);
   }
 }
@@ -1088,6 +1103,15 @@ void LauncherApp::OnEventFailed(const std::string& reason) {
   OpenMessage("The event couldn't start", {reason}, EventLobbyScreen::StartId());
 }
 
+// SSX Online's list takes outfits alone; any other list takes whatever mod there is, for its own game's.
+void LauncherApp::AddMod(const std::string& path) {
+  if (screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Mods && workshop_.GameId() == kOnlineMods && !ReadMod(path).onlyOutfits) {
+    return OpenMessage("SSX Online only takes outfit mods", {"A mod with a files folder changes a game, so it can only be added to that game's own list.", std::format("File: {}", platform::FileName(path))},
+                       WorkshopScreen::ImportId());
+  }
+  modLibrary_->Add(path, false);
+}
+
 void LauncherApp::OnFileChosen(const std::string& path) {
   if (path.empty()) return;  // cancelled
   if (screen_ == Screen::Studio) return void(picture_ = {studioAsked_, path});
@@ -1095,7 +1119,7 @@ void LauncherApp::OnFileChosen(const std::string& path) {
     // A folder can't be picked there, but the file with its mod's details can.
     const std::string name = Lower(platform::FileName(path));
     const bool details = name == "mod.json" || name == "modinfo.json";
-    if (details || name.ends_with(".zip")) modLibrary_->Add(details ? path.substr(0, path.find_last_of("/\\")) : path, false);
+    if (details || name.ends_with(".zip")) AddMod(details ? path.substr(0, path.find_last_of("/\\")) : path);
     else OpenMessage("This isn't a mod", {"Mods are .zip files, or folders with a mod.json or ModInfo.json.", std::format("File: {}", platform::FileName(path))}, WorkshopScreen::ImportId());
     return;
   }
@@ -1116,7 +1140,7 @@ void LauncherApp::OnFileDropped(const std::string& path) {
   if (modLibrary_ && (Lower(path).ends_with(".zip") || (platform::IsDirectory(path) && (platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
     if ((screen_ != Screen::Main && screen_ != Screen::Workshop) || DialogOpen()) return;
     if (screen_ == Screen::Main) OpenWorkshop();
-    modLibrary_->Add(path, false);
+    AddMod(path);
     return;
   }
   if (!installer_ || screen_ != Screen::Main) return;

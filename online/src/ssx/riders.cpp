@@ -54,6 +54,7 @@ const Shared* SharedOf(int id) {
 std::optional<Outfit> Outfit::Read(std::string_view text) {
   Outfit out;
   if (text.empty()) return out;
+  out.mod = online::CutModOutfit(text);
   const char* const end = text.data() + text.size();
   const auto [dash, bad] = std::from_chars(text.data(), end, out.suit);
   if (bad != std::errc() || dash == end || *dash != '-') return std::nullopt;
@@ -63,7 +64,7 @@ std::optional<Outfit> Outfit::Read(std::string_view text) {
   return out;
 }
 
-std::string Outfit::Text() const { return *this == Outfit{} ? std::string() : std::format("{}-{}", suit + 1, board + 1); }
+std::string Outfit::Text() const { return *this == Outfit{} ? std::string() : std::format("{}-{}{}{}", suit + 1, board + 1, mod.empty() ? "" : "+", mod); }
 
 std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view key) {
   const auto& all = games::ssx::EventCharacters();
@@ -155,7 +156,7 @@ RiderPreview PreviewOf(const std::string& filesDir, int rider) {
   return preview;
 }
 
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error, const online::Painting* painting) {
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error, const online::Painting* painting, std::span<const online::ModOutfit> mods) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return false;
@@ -204,6 +205,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   models.back().placed = !shared;  // kRiderModelFiles
   add(bodyNear, bodyFar, "GloveBasic");
 
+  const online::ModOutfit* const modOutfit = shared ? nullptr : online::FindModOutfit(mods, facts->key, outfit.mod);
   std::vector<games::common::ShapeImage> textures;
   const auto picture = [&](const char* name, const std::string& file, bool needed) {
     std::vector<u8> bytes;
@@ -212,6 +214,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
       if (needed) log::Warn("SSX (2000): {} has no {}.ssh", facts->name, file);
       return;
     }
+    online::WearModOutfit(modOutfit, name, read);
     if (painting && !file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read, !shared && file.ends_with("_helm"));  // bare-headed in the menus
     std::move(read.begin(), read.end(), std::back_inserter(textures));
   };
@@ -257,7 +260,9 @@ namespace {
 // start, as in the other games here.
 class RiderWardrobe final : public online::Wardrobe {
 public:
-  RiderWardrobe(RiderFacts facts, ssx1::Outfit worn) : facts_(std::move(facts)), worn_(worn) {
+  RiderWardrobe(RiderFacts facts, ssx1::Outfit worn, std::span<const online::ModOutfit> mods) : facts_(std::move(facts)), worn_(std::move(worn)) {
+    std::copy_if(mods.begin(), mods.end(), std::back_inserter(mods_), [&](const online::ModOutfit& o) { return o.character == facts_.key; });
+    if (!online::FindModOutfit(mods_, facts_.key, worn_.mod)) worn_.mod.clear();
     if (worn_.suit >= Suits()) worn_.suit = 0;
     if (worn_.board >= Boards()) worn_.board = 0;
   }
@@ -268,36 +273,49 @@ public:
       list.push_back({.id = kSuitList, .name = "Outfits", .opens = true});
       list.push_back({.id = kBoardList, .name = "Boards", .opens = true});
     }
-    for (int i = 0; id == kSuitList && i < Suits(); ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.suit == i});
+    for (int i = 0; id == kSuitList && i < Suits(); ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.mod.empty() && worn_.suit == i});
+    if (id == kMods && !mods_.empty()) list.push_back({.id = kModSuits - 1, .name = "No Mod Outfit", .worn = worn_.mod.empty()});
+    for (size_t i = 0; (id == kSuitList || id == kMods) && i < mods_.size(); ++i) list.push_back({.id = kModSuits + static_cast<i32>(i), .name = mods_[i].name, .worn = worn_.mod == mods_[i].id, .mod = true});
     for (int i = 0; id == kBoardList && i < Boards(); ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
     return list;
   }
   bool Press(i32 id) override {
-    if (id > kSuitList && id <= kSuitList + Suits() && worn_.suit != id - kSuitList - 1) worn_.suit = id - kSuitList - 1;
+    if (id == kModSuits - 1) return !std::exchange(worn_.mod, {}).empty();
+    if (id >= kModSuits && static_cast<size_t>(id - kModSuits) < mods_.size()) {
+      const std::string& mod = mods_[static_cast<size_t>(id - kModSuits)].id;
+      if (worn_.mod == mod) return false;
+      worn_.mod = mod;
+      return true;
+    }
+    if (id > kSuitList && id <= kSuitList + Suits() && (worn_.suit != id - kSuitList - 1 || !worn_.mod.empty())) worn_.suit = id - kSuitList - 1, worn_.mod.clear();
     else if (id > kBoardList && id <= kBoardList + Boards() && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
     else return false;  // there is always one on
     return true;
   }
   const std::vector<Image>& Pictures() const override { return none_; }
-  std::string Outfit() const override { return worn_.Text(); }
+  std::string Outfit() const override {
+    if (worn_.mod.empty()) return worn_.Text();
+    return ssx1::Outfit{0, worn_.board, worn_.mod}.Text();  // over the default one, for whoever doesn't have the mod
+  }
 
 private:
   int Suits() const { return static_cast<int>(facts_.suits.size()); }
   int Boards() const { return static_cast<int>(facts_.boards.size()); }
   RiderFacts facts_;
   ssx1::Outfit worn_;
+  std::vector<online::ModOutfit> mods_;  // theirs
   std::vector<Image> none_;
 };
 
 }  // namespace
 
-std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error) {
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods) {
   std::optional<RiderFacts> facts = FactsOf(filesDir, key);
   if (!facts) {
     if (error) *error = std::format("SSX (2000) has no rider {}", key);
     return nullptr;
   }
-  return std::make_unique<RiderWardrobe>(std::move(*facts), Outfit::Read(outfit).value_or(Outfit{}));
+  return std::make_unique<RiderWardrobe>(std::move(*facts), Outfit::Read(outfit).value_or(Outfit{}), mods);
 }
 
 }  // namespace ssx::online::ssx1
