@@ -505,7 +505,7 @@ SSX_TEST(ModsLieOverTheInstall) {
   }
 
   // Outfits: a good one, and some that are left out.
-  put("install/DATA/CHAR/TEXPS2.BIG", Big({{"data/char/mac1_suit.ssh", Shapes()}}));
+  put("install/DATA/CHAR/TEXPS2.BIG", Big({{"data/char/mac1_suit.ssh", Shapes()}, {"data/char/mac1_bord.ssh", Shapes()}}));
   put("wear/Star/OUTFIT.json", "{\"name\": \"Star\\n\", \"character\": \"mac\"}");
   put("wear/Star/suit.PNG", png);
   put("wear/Broken/outfit.json", "{\"name\": ");
@@ -513,11 +513,21 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("wear/Bare/outfit.json", "{\"name\": \"x\", \"character\": \"Mac Fraser\"}");
   put("wear/Fake/outfit.json", "{\"name\": \"x\", \"character\": \"Mac\"}");
   put("wear/Fake/Suit.png", "not a png");
-  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}}, {{"a-mod", platform::JoinPath(folder, "wear")}}};
+  put("ride/Checks/Board.JSON", "{\"name\": \"Checks\", \"type\": \"alpine\"}");
+  put("ride/Checks/board.png", png);
+  put("ride/Wheels/board.json", "{\"name\": \"x\", \"type\": \"skate\"}");
+  put("ride/Wheels/Board.png", png);
+  put("ride/Bare/board.json", "{\"name\": \"x\", \"type\": \"BX\"}");
+  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}, {"BX", "Freestyle", "Alpine"}, "mac1_bord"},
+                                          {{"a-mod", platform::JoinPath(folder, "wear")}},
+                                          {{"a-mod", platform::JoinPath(folder, "ride")}}};
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &outfits));
   CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
   CHECK(mods.outfits.size() == 1 && mods.outfits[0].character == "mac" && mods.outfits[0].id == "a-mod/star" && mods.outfits[0].wears.size() == 1);
   if (mods.outfits.size() == 1) CHECK(InBig(Overlaid(list, "data/char/texps2.big"), mods.outfits[0].wears.begin()->second.c_str()).starts_with("SHPS"));
+
+  CHECK(mods.boards.size() == 1 && mods.boards[0].type == 2 && mods.boards[0].id == "a-mod/checks" && mods.boards[0].name == "Checks");
+  if (mods.boards.size() == 1) CHECK(InBig(Overlaid(list, "data/char/texps2.big"), mods.boards[0].file.c_str()).starts_with("SHPS"));
 
   // A damaged archive or texture file is left alone.
   put("install/DATA/CHAR.BIG", "BIGF" + std::string(12, '\xFF'));

@@ -51,17 +51,19 @@ u64 Hash(std::string_view text) {  // FNV-1a
 
 // What the riders of a game wear, for the outfits that mods bring; no riders for one that has none of those yet.
 games::common::OutfitRules OutfitRulesOf(const std::string& gameId) {
-  games::common::OutfitRules rules{{}, "data/char/texps2.big", {{"Suit", "suit", true}, {"Boots", "boot", true}, {"Head", "head"}, {"Headwear", "helm"}}};
+  games::common::OutfitRules rules{{}, "data/char/texps2.big", {{"Suit", "suit", true}, {"Boots", "boot", true}, {"Head", "head"}, {"Headwear", "helm"}}, {"BX", "Freestyle", "Alpine"}, {}};
   if (gameId == "tricky") {
     for (const auto& c : games::tricky::EventCharacters()) {
       if (!c.cheat) rules.characters.push_back({c.artKey, c.name});
     }
+    rules.board = "eddie1_bord";
   } else if (gameId == "ssx") {
     for (const auto& c : games::ssx::EventCharacters()) {
       if (c.id < games::ssx::kOwnRiders) rules.characters.push_back({c.artKey, c.name});
     }
     rules.textures.push_back({"Face", "face"});
     rules.textures.push_back({"Hair", "hair"});
+    rules.board = "hiro1_bord";
   }
   return rules;
 }
@@ -105,7 +107,7 @@ bool UnpackMod(const std::string& path, const std::string& name, const std::stri
     std::string within = e.name.substr(top.size());
     const size_t slash = within.find('/');
     const std::string kind = slash == std::string::npos ? "" : Lower(within.substr(0, slash));
-    if (kind != "files" && kind != "outfits") continue;
+    if (kind != "files" && kind != "outfits" && kind != "boards") continue;
     within.replace(0, slash, kind);
     const std::string file = platform::JoinPath(part, within);
     if (!zip.Read(e, kMostFile, bytes)) return platform::RemovePath(part), error = std::format("{}: {} in it is damaged or too big.", name, e.name), false;
@@ -318,10 +320,10 @@ void ModsAhead::Work() {
   for (const launcher::ModPlace& place : any ? launcher::FindMods(mods_) : std::vector<launcher::ModPlace>{}) {
     const launcher::WorkshopMod m = launcher::ReadMod(place.path);
     const bool fits = m.gameVersions.empty() || std::find(m.gameVersions.begin(), m.gameVersions.end(), versionId_) != m.gameVersions.end();
-    if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/2")), place.folder});
+    if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/3")), place.folder});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + (pack_ ? "\n6 packed\n" : "\n6\n");  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n7 packed\n" : "\n7\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);
@@ -337,16 +339,18 @@ void ModsAhead::Work() {
   if (on.empty()) return;
 
   std::vector<std::string> folders;
-  games::common::ModOutfits outfits{OutfitRulesOf(gameId_), {}};
+  games::common::ModOutfits outfits{OutfitRulesOf(gameId_), {}, {}};
   for (const Zip& z : on) {
     if (z.loose) {
       folders.push_back(FolderIn(z.path, "files"));
       outfits.folders.push_back({z.id, FolderIn(z.path, "outfits")});
+      outfits.boards.push_back({z.id, FolderIn(z.path, "boards")});
       continue;
     }
     const std::string folder = platform::JoinPath(cache_, z.folder);
     folders.push_back(platform::JoinPath(folder, "files"));
     outfits.folders.push_back({z.id, platform::JoinPath(folder, "outfits")});
+    outfits.boards.push_back({z.id, platform::JoinPath(folder, "boards")});
     if (platform::PathExists(folder)) continue;
     if (!platform::CreateDirectories(cache_)) return void(error_ = "The folder for unpacked mods can't be made.");
     if (!Unpack(z.path, z.name, folder)) return;
@@ -367,7 +371,7 @@ void ModsAhead::Work() {
   std::string why = "its folder can't be made";
   if (!platform::CreateDirectories(overlay) || !games::common::BuildModOverlay(files_, folders, overlay, result, why, &stop_, &outfits)) return void(error_ = std::format("The game's files couldn't be changed: {}.", why));
   for (const std::string& note : result.notes) log::Warn("Mods: {}", note);
-  log::Info("Mods: {} on, {} files, {} pictures and {} outfits, made ready in {:.2f} s", on.size(), result.files, result.pictures, result.outfits, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+  log::Info("Mods: {} on, {} files, {} pictures, {} outfits and {} boards, made ready in {:.2f} s", on.size(), result.files, result.pictures, result.outfits, result.boards, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
   if (pack_ && !PackPictures(list)) return;
   platform::WriteFile(signed_, signature);
   list_ = list;

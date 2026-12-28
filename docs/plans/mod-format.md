@@ -194,8 +194,14 @@ Boards/Checkers/Board.png
   left half, the top on the right, with the bindings where the type has them. So a board belongs to a type and not to a rider.
 - `Board.png` can be of any size up to 4096 pixels a side (the games' own are 128 x 128), with the colours in the game's own range as
   in any mod.
-- **The games don't list them yet.** How they get into a game is still to be decided by the owner. Until then such a mod can be made, shared,
-  listed and switched on, and changes nothing.
+- **Decided (the owner, 2026-12-28):** Circle on a game's board menu opens More boards: a list of every rider and then Mods, and in each its
+  boards. A rider's are all there, won or not, for anybody to ride.
+- Such a board brings its looks and its type, with that type's shape and way of riding, and never its stats: those are of the best board
+  of the type that the rider has won, or of their best of all while they have none of it (`port_board_like`, `ps2/more_boards.h`). They
+  are worked out as they are needed, so they get better as the rider wins boards.
+- What a player chose is kept per rider in `boards.txt` of the game's saves, by name, and never in the game's own save: that keeps the
+  rider's own board, which they ride again while a mod is off, or when they pick one of their own.
+- SSX Online doesn't have these yet.
 
 ## Outfits in SSX Online
 
@@ -253,4 +259,4 @@ The Workshop's third page: the same studio and painter as for outfits, for one o
 3. Done: all three games use them, and SSX Mod Manager's are converted.
 4. Done: packs of large textures, and those of SSX 3's courses.
 5. Done: the Outfit Studio for SSX (2000) and SSX Tricky.
-6. Done: the Board Studio for both, and boards in the format. Next: boards in the games.
+6. Done: the Board Studio for both, and boards in the format. And boards in the games, with More boards.

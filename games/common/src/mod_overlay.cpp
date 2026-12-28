@@ -25,8 +25,8 @@ constexpr u32 kSector = 2048;              // archives begin their files on whol
 constexpr u64 kMostArchive = 0x7FFFFFFF;   // the games count in signed 32 bits
 constexpr u64 kMostMade = 64 * 1024 * 1024;  // a texture file; the discs' largest are a few MB
 constexpr u32 kLongestSide = 4096;         // of a picture, as platform::DecodePng is asked for
-constexpr u64 kMostDetails = 64 * 1024;    // an outfit.json
-constexpr size_t kLongestName = 32;        // of an outfit, in letters
+constexpr u64 kMostDetails = 64 * 1024;    // an outfit.json or a board.json
+constexpr size_t kLongestName = 32;        // of an outfit or a board, in letters
 constexpr int kTries = 4;                // somebody waits for thousands of these
 
 std::string Lower(std::string s) {
@@ -440,28 +440,50 @@ struct Builder {
     return std::pair{Part{whole->path, whole->offset + had->offset, had->size}, name};
   }
 
+  // A copy of one of the archive's texture files with a mod's picture, as a new file of it. An empty name if the picture can't
+  // be used, which is noted; nothing if a file can't be written.
+  std::optional<std::string> AddTexture(const std::string& archive, const std::string& file, const std::string& png, const std::string& shown, const std::string& called) {
+    const std::string base = InArchive(archive, file).first;
+    const auto member = Member(archive, base);
+    bool packed = false;
+    const size_t before = marked.size();
+    std::optional<Bytes> bytes = member ? Marked(member->first, {{0, {png, shown}}}, packed) : std::nullopt;
+    if (!bytes) {
+      result.notes.push_back(shown + ": the game has no texture for it");
+      return std::string();
+    }
+    if (marked.size() == before) return std::string();  // noted already
+    if (packed) bytes = RefPackCompress(*bytes, kTries);  // SSX (2000) counts on it
+    const std::optional<Part> part = Make(*bytes);
+    if (!part) return std::nullopt;
+    const std::string named = std::format("{}{}.ssh", base.substr(0, base.rfind('/') + 1), called);
+    members[archive][named] = {*part, named};
+    return named;
+  }
+
+  // The boards of one mod, the same way.
+  bool AddBoards(const OutfitRules& rules, const ModOutfits::Folder& from, std::string& list) {
+    for (const FoundBoard& board : FindBoards(rules, from, result.notes)) {
+      const std::string shown = std::format("boards/{}/{}", board.id.substr(from.mod.size() + 1), platform::FileName(board.picture));
+      const std::optional<std::string> named = AddTexture(rules.archive, rules.board + ".ssh", board.picture, shown, std::format("mod{}_bord", result.boards));
+      if (!named) return false;
+      if (named->empty()) continue;
+      ++result.boards;
+      list += std::format("board {}\t{}\t{}\t{}\n", board.type, board.id, board.name, *named);
+    }
+    return true;
+  }
+
   // The outfits of one mod, each with its lines for the list. False if a file can't be written.
   bool AddOutfits(const OutfitRules& rules, const ModOutfits::Folder& from, std::string& list) {
     for (const FoundOutfit& outfit : FindOutfits(rules, from, result.notes)) {
       const std::string dir = outfit.id.substr(from.mod.size() + 1);
       std::string wears;
       for (const auto& [t, png] : outfit.pictures) {
-        const std::string base = InArchive(rules.archive, OutfitFile(outfit.character, *t) + ".ssh").first, shown = std::format("outfits/{}/{}", dir, platform::FileName(png));
-        const auto member = Member(rules.archive, base);
-        bool packed = false;
-        const size_t before = marked.size();
-        std::optional<Bytes> bytes = member ? Marked(member->first, {{0, {png, shown}}}, packed) : std::nullopt;
-        if (!bytes) {
-          result.notes.push_back(shown + ": the game has no texture for it");
-          continue;
-        }
-        if (marked.size() == before) continue;  // it can't be used, as is noted already
-        if (packed) bytes = RefPackCompress(*bytes, kTries);  // SSX (2000) counts on it
-        const std::optional<Part> part = Make(*bytes);
-        if (!part) return false;
-        const std::string named = std::format("{}mod{}_{}.ssh", base.substr(0, base.rfind('/') + 1), result.outfits, t->part);
-        members[rules.archive][named] = {*part, named};
-        wears += std::format("wears {}\t{}\n", t->part, named);
+        const std::optional<std::string> named = AddTexture(rules.archive, OutfitFile(outfit.character, *t) + ".ssh", png, std::format("outfits/{}/{}", dir, platform::FileName(png)),
+                                                            std::format("mod{}_{}", result.outfits, t->part));
+        if (!named) return false;
+        if (!named->empty()) wears += std::format("wears {}\t{}\n", t->part, *named);
       }
       if (wears.empty()) continue;
       ++result.outfits;
@@ -614,6 +636,10 @@ struct Builder {
       if (Stopped()) return error = "it was called off", false;
       if (!AddOutfits(outfits->rules, folder, worn)) return error = "a file can't be written", false;
     }
+    for (const ModOutfits::Folder& folder : outfits && !outfits->rules.board.empty() ? outfits->boards : std::vector<ModOutfits::Folder>{}) {
+      if (Stopped()) return error = "it was called off", false;
+      if (!AddBoards(outfits->rules, folder, worn)) return error = "a file can't be written", false;
+    }
 
     for (const auto& [key, wanted] : changes) {
       Bytes bytes, original;
@@ -668,35 +694,70 @@ struct Builder {
   }
 };
 
-}  // namespace
+// One of the folders in a mod's outfits or boards, with what its JSON file says of it.
+struct Described {
+  std::string dir, folder;
+  std::map<std::string, std::string> have;  // its files, by name in lower case
+  JsonValue json;
+  std::string id, name;  // "<mod>/<folder>"; what to list it as
+};
 
-std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes) {
-  std::vector<FoundOutfit> found;
+std::vector<Described> FindDescribed(const ModOutfits::Folder& from, const char* kind, const std::string& details, std::vector<std::string>& notes) {
+  std::vector<Described> found;
   std::vector<platform::DirectoryEntry> all = platform::ListDirectory(from.path);
   std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return Lower(a.name) < Lower(b.name); });
   for (const platform::DirectoryEntry& dir : all) {
     if (!dir.isDirectory) continue;
-    const auto note = [&](std::string_view why) { notes.push_back(std::format("outfits/{}: {}", dir.name, why)); };
-    const std::string folder = platform::JoinPath(from.path, dir.name);
-    std::map<std::string, std::string> have;  // by name in lower case
-    for (const platform::DirectoryEntry& e : platform::ListDirectory(folder)) {
-      if (!e.isDirectory) have.emplace(Lower(e.name), e.name);
+    Described d{.dir = dir.name, .folder = platform::JoinPath(from.path, dir.name), .have = {}, .json = {}, .id = from.mod + "/" + Lower(dir.name), .name = {}};
+    for (const platform::DirectoryEntry& e : platform::ListDirectory(d.folder)) {
+      if (!e.isDirectory) d.have.emplace(Lower(e.name), e.name);
+    }
+    const auto file = d.have.find(details);
+    if (file == d.have.end()) {
+      notes.push_back(std::format("{}/{}: there is no {} in it", kind, dir.name, details));
+      continue;
     }
     Bytes text;
-    const auto details = have.find("outfit.json");
-    JsonValue json;
     std::string wrong;
-    if (details == have.end()) {
-      note("there is no outfit.json in it");
-      continue;
-    }
-    const std::string path = platform::JoinPath(folder, details->second);
+    const std::string path = platform::JoinPath(d.folder, file->second);
     if (const auto stamp = platform::StampOf(path); !stamp || stamp->size > kMostDetails || !platform::ReadFile(path, text) ||
-                                                    !ParseJson({reinterpret_cast<const char*>(text.data()), text.size()}, json, wrong)) {
-      note("its outfit.json can't be read" + (wrong.empty() ? "" : ", " + wrong));
+                                                    !ParseJson({reinterpret_cast<const char*>(text.data()), text.size()}, d.json, wrong)) {
+      notes.push_back(std::format("{}/{}: its {} can't be read{}", kind, dir.name, details, wrong.empty() ? "" : ", " + wrong));
       continue;
     }
-    const std::string* const character = json.Text("character");
+    // The games write a letter with each byte.
+    const std::string* const given = d.json.Text("name");
+    for (const char c : given && !given->empty() ? *given : dir.name) {
+      if ((static_cast<u8>(c) & 0xC0) == 0x80) continue;  // of one that was written already
+      if (d.name.size() < kLongestName) d.name += c >= 0x20 && c < 0x7F ? c : '?';
+    }
+    std::erase_if(d.id, [](char c) { return static_cast<u8>(c) < 0x20; });
+    found.push_back(std::move(d));
+  }
+  return found;
+}
+
+}  // namespace
+
+std::vector<FoundBoard> FindBoards(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes) {
+  std::vector<FoundBoard> found;
+  for (const Described& d : FindDescribed(from, "boards", "board.json", notes)) {
+    const std::string* const type = d.json.Text("type");
+    const auto of = std::find_if(rules.boardTypes.begin(), rules.boardTypes.end(), [&](const std::string& t) { return type && Lower(t) == Lower(*type); });
+    const auto png = d.have.find("board.png");
+    if (of == rules.boardTypes.end()) notes.push_back(std::format("boards/{}: {}", d.dir, type ? "the game has no type of board called " + *type : "its board.json doesn't say which \"type\" it is"));
+    else if (png == d.have.end()) notes.push_back(std::format("boards/{}: there is no Board.png in it", d.dir));
+    else found.push_back({static_cast<int>(of - rules.boardTypes.begin()), d.id, d.name, platform::JoinPath(d.folder, png->second)});
+  }
+  return found;
+}
+
+std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes) {
+  std::vector<FoundOutfit> found;
+  for (const Described& d : FindDescribed(from, "outfits", "outfit.json", notes)) {
+    const auto note = [&](std::string_view why) { notes.push_back(std::format("outfits/{}: {}", d.dir, why)); };
+    const auto& have = d.have;
+    const std::string* const character = d.json.Text("character");
     const auto who = std::find_if(rules.characters.begin(), rules.characters.end(), [&](const OutfitRules::Who& w) {
       if (!character) return false;
       const std::string asked = Lower(*character), name = Lower(w.name);
@@ -706,19 +767,11 @@ std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits:
       note(character ? "the game has no character called " + *character : "its outfit.json doesn't say which \"character\" it is for");
       continue;
     }
-    // The games write a letter with each byte.
-    std::string name;
-    const std::string* const given = json.Text("name");
-    for (const char c : given && !given->empty() ? *given : dir.name) {
-      if ((static_cast<u8>(c) & 0xC0) == 0x80) continue;  // of one that was written already
-      if (name.size() < kLongestName) name += c >= 0x20 && c < 0x7F ? c : '?';
-    }
-    FoundOutfit outfit{who->key, from.mod + "/" + Lower(dir.name), name, {}};
-    std::erase_if(outfit.id, [](char c) { return static_cast<u8>(c) < 0x20; });
+    FoundOutfit outfit{who->key, d.id, d.name, {}};
     for (const OutfitRules::Texture& t : rules.textures) {
       auto png = have.find(Lower(t.name) + ".png");
       if (png == have.end()) png = have.find(OutfitFile(who->key, t) + ".png");
-      if (png != have.end()) outfit.pictures.emplace_back(&t, platform::JoinPath(folder, png->second));
+      if (png != have.end()) outfit.pictures.emplace_back(&t, platform::JoinPath(d.folder, png->second));
     }
     if (outfit.pictures.empty()) note("there is no picture in it for any texture");
     else found.push_back(std::move(outfit));

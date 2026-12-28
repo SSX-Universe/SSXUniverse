@@ -15,7 +15,7 @@
 //
 // Outfits are new ones that a game lists beside its own: in a folder of a mod's outfits, one folder for each, with an
 // "outfit.json" and a PNG for each texture. Each becomes new files in the riders' archive, copies of the game's with such marks,
-// and the list says whose they are.
+// and the list says whose they are. Boards are the same, with a "board.json" and one "Board.png".
 #include "ssx/core/types.h"
 
 #include <map>
@@ -29,6 +29,7 @@ struct ModOverlay {
   int files = 0;     // the game's that are changed or added
   int pictures = 0;
   int outfits = 0;
+  int boards = 0;
   std::vector<std::string> notes;  // what of the mods had to be left out, and why
 };
 
@@ -44,6 +45,8 @@ struct OutfitRules {
     bool perOutfit = false;
   };
   std::vector<Texture> textures;
+  std::vector<std::string> boardTypes;  // for the player, in the order of the game's numbers; none if mods can't have boards
+  std::string board;                    // in the archive: a board's texture file, which one that a mod brings is made from
 };
 struct ModOutfits {
   OutfitRules rules;
@@ -51,6 +54,7 @@ struct ModOutfits {
     std::string mod, path;  // the mod's id, by which a game remembers what somebody has on
   };
   std::vector<Folder> folders;
+  std::vector<Folder> boards = {};
 };
 
 // The outfits in one of those folders. Those that can't be used are left out, with a line in `notes`.
@@ -58,6 +62,11 @@ struct FoundOutfit {
   std::string character, id, name;  // the character's key; "<mod>/<folder>"; what to list it as
   std::vector<std::pair<const OutfitRules::Texture*, std::string>> pictures;  // of the rules, and the PNG
 };
+struct FoundBoard {
+  int type = 0;  // of the rules
+  std::string id, name, picture;
+};
+std::vector<FoundBoard> FindBoards(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes);
 std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes);
 
 // `mods`: the folders of the mods' files, in the order they are used in, a later one over the ones before. `out` is a folder for

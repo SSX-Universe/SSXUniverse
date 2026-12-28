@@ -1552,23 +1552,25 @@ index f22e373..eb63b18 100644
          CurTrickAirTicks++;
      }
 diff --git a/src/animation/bdrload.cpp b/src/animation/bdrload.cpp
-index e0292d4..7828590 100644
+index e0292d4..30bb8a3 100644
 --- a/src/animation/bdrload.cpp
 +++ b/src/animation/bdrload.cpp
-@@ -28,6 +28,12 @@ extern tTextureFilePair kSuitTextureFilenames[];
+@@ -28,6 +28,14 @@ extern tTextureFilePair kSuitTextureFilenames[];
  extern const char* kBoardTextureFilenames[];
  
  #include "animation/bdrload_data.inc"
 +#ifdef TRICKY_PORT // PORT: the outfits that mods bring have files of their own (ps2/mod_outfits.h)
 +#include "ps2/mod_outfits.h"
 +#define TEXTURE_FILE(table, texture, which) port_texture_file(texture, table[port_game_texture(texture)].which)
++#define BOARD_FILE(texture) port_board_file(texture, kBoardTextureFilenames)
 +#else
 +#define TEXTURE_FILE(table, texture, which) table[texture].which
++#define BOARD_FILE(texture) kBoardTextureFilenames[texture]
 +#endif
  
  void cBdrLoad::createTextures(cBoarder* rider, int hasShadow)
  {
-@@ -181,15 +187,15 @@ void cBdrLoad::loadBoarder(cBoarder* rider, int replacesTextures, tBoarderLoadFl
+@@ -181,19 +189,19 @@ void cBdrLoad::loadBoarder(cBoarder* rider, int replacesTextures, tBoarderLoadFl
      }
      if (flags.hasHeadTextures()) {
          slot->TextureData[kBdrTexture_Head1] =
@@ -1588,7 +1590,12 @@ index e0292d4..7828590 100644
      }
      if (flags.hasBoardTexture()) {
          slot->TextureData[kBdrTexture_Board] =
-@@ -399,15 +405,15 @@ int cAsyncBdrLoad::startLoad(cBoarder* rider, int replacesTextures, tBoarderLoad
+-            static_cast<char*>(FILE_loadpack(kBoardTextureFilenames[entry->BoardTexture], MEMF_FROMTOP));
++            static_cast<char*>(FILE_loadpack(BOARD_FILE(entry->BoardTexture), MEMF_FROMTOP));
+     }
+     slot->State = kBdrLoad_Loaded;
+     slot->Boarder = rider;
+@@ -399,19 +407,19 @@ int cAsyncBdrLoad::startLoad(cBoarder* rider, int replacesTextures, tBoarderLoad
              }
              if (flags.hasHeadTextures()) {
                  slot->TextureFiles[kBdrTexture_Head1] =
@@ -1608,6 +1615,11 @@ index e0292d4..7828590 100644
              }
              if (flags.hasBoardTexture()) {
                  slot->TextureFiles[kBdrTexture_Board] =
+-                    TextureArchive->requestFile(kBoardTextureFilenames[entry->BoardTexture], MEMF_FROMTOP, 0, 0);
++                    TextureArchive->requestFile(BOARD_FILE(entry->BoardTexture), MEMF_FROMTOP, 0, 0);
+             }
+             return i;
+         }
 diff --git a/src/animation/boardermodel.cpp b/src/animation/boardermodel.cpp
 index 161c767..feb8548 100644
 --- a/src/animation/boardermodel.cpp
@@ -2088,7 +2100,7 @@ index a035a3f..8fec0d6 100644
                  break;
              }
 diff --git a/src/fe/fe3dcharacter.cpp b/src/fe/fe3dcharacter.cpp
-index f8fc58e..72d5c33 100644
+index f8fc58e..865ae6e 100644
 --- a/src/fe/fe3dcharacter.cpp
 +++ b/src/fe/fe3dcharacter.cpp
 @@ -14,6 +14,9 @@
@@ -2096,33 +2108,38 @@ index f8fc58e..72d5c33 100644
  #include "ui/overlaycolours.h"
  #include "ui/overlaydefaults.h"
 +#ifdef TRICKY_PORT
-+#include "ps2/mod_outfits.h"
++#include "ps2/more_boards.h"
 +#endif
  
  cFE3DCharacter::cFE3DCharacter(int rider)
      : Anim(kCharacterAnim_None),
-@@ -51,6 +54,9 @@ void cFE3DCharacter::applyLooks(int player)
+@@ -51,6 +54,10 @@ void cFE3DCharacter::applyLooks(int player)
  {
      gGameData.setBoard(player, Board);
      gGameData.setOutfit(player, Body);
 +#ifdef TRICKY_PORT
 +    port_wear_outfit(player, Rider, ModOutfit);
++    port_ride_board(player, Rider, MoreBoard);
 +#endif
  }
  
  void cFE3DCharacter::setAnim(char anim)
-@@ -74,6 +80,10 @@ void cFE3DCharacter::fillEntry()
+@@ -74,6 +81,14 @@ void cFE3DCharacter::fillEntry()
      Entry->SuitTexture = gGameData.getSuitTextureId(Rider, Body);
      Entry->HeadModel = gGameData.getHeadModelId(Rider, 0);
      Entry->HeadTexture = gGameData.getHeadTextureId(Rider, 0);
 +#ifdef TRICKY_PORT
 +    Entry->SuitTexture = static_cast<tEntryValue>(port_outfit_texture(Entry->SuitTexture, ModOutfit));
 +    Entry->HeadTexture = static_cast<tEntryValue>(port_outfit_texture(Entry->HeadTexture, ModOutfit));
++    if (MoreBoard) {
++        Entry->BoardKind = port_board_kind(MoreBoard);
++        Entry->BoardTexture = static_cast<tEntryValue>(port_any_board_texture(MoreBoard));
++    }
 +#endif
      const tRiderRecord* rider = &gRiderRecords[Rider];
      Entry->Rider = rider->Rider;
      Entry->Scale = rider->Scale;
-@@ -188,7 +198,11 @@ void cFE3DCharacter::render(int parentMatrix)
+@@ -188,7 +203,11 @@ void cFE3DCharacter::render(int parentMatrix)
                  return;
              }
          }
@@ -2134,7 +2151,7 @@ index f8fc58e..72d5c33 100644
              graphics->SetShinyBoarder(true);
          }
          graphics->PushDrawState();
-@@ -240,6 +254,10 @@ void cFE3DCharacter::update()
+@@ -240,6 +259,10 @@ void cFE3DCharacter::update()
              flags.setForNewBoard();
              flags.BoardTexture = BoardChanged;
              flags.SuitTextures = BodyChanged;
@@ -2145,20 +2162,21 @@ index f8fc58e..72d5c33 100644
              fillEntry();
              Boarder->setEntry(Rider, Entry);
              LoadHandle = cAppMan::TheAppMan->FE3D->BoarderLoader->startLoad(Boarder, 1, flags);
-@@ -463,7 +481,12 @@ void cFE3DCharacter::takeLooks(char player)
+@@ -463,7 +486,13 @@ void cFE3DCharacter::takeLooks(char player)
      }
      body = findFreeBody(player, gGameData.hasOutfit(slot, body) ? body : 0, 1);
      setBoard(board);
 +#ifdef TRICKY_PORT // PORT: and the mod's outfit they had on as this rider
 +    int modOutfit = port_worn_outfit(slot, Rider);
 +    setLooks(body, isModOutfitTaken(player, modOutfit) ? 0 : modOutfit);
++    setMoreBoard(port_board(slot, Rider));
 +#else
      setOutfit(body);
 +#endif
  }
  
  void cFE3DCharacter::setBoard(char board)
-@@ -474,8 +497,37 @@ void cFE3DCharacter::setBoard(char board)
+@@ -474,8 +503,45 @@ void cFE3DCharacter::setBoard(char board)
      }
  }
  
@@ -2173,6 +2191,14 @@ index f8fc58e..72d5c33 100644
 +    }
 +    Body = body;
 +    ModOutfit = modOutfit;
++}
++
++void cFE3DCharacter::setMoreBoard(int board)
++{
++    if (MoreBoard != board) {
++        MoreBoard = board;
++        BoardChanged = 1;
++    }
 +}
 +
 +int cFE3DCharacter::isModOutfitTaken(int player, int modOutfit)
@@ -2197,10 +2223,10 @@ index f8fc58e..72d5c33 100644
          Body = body;
          BodyChanged = 1;
 diff --git a/src/fe/fe3dcharacter.h b/src/fe/fe3dcharacter.h
-index ecc3517..16a3343 100644
+index ecc3517..b158f4c 100644
 --- a/src/fe/fe3dcharacter.h
 +++ b/src/fe/fe3dcharacter.h
-@@ -121,6 +121,13 @@ public:
+@@ -121,6 +121,16 @@ public:
      /* 0x15C */ int BoardChanged;
      // Descriptive name: Whether another outfit has to be loaded.
      /* 0x160 */ int BodyChanged;
@@ -2210,6 +2236,9 @@ index ecc3517..16a3343 100644
 +    int isModOutfitTaken(int player, int modOutfit);
 +    int ModOutfit = 0;
 +    int HeadChanged = 0;
++    // The same for a board, any rider's or a mod's (ps2/more_boards.h).
++    void setMoreBoard(int board);
++    int MoreBoard = 0;
 +#endif
  };
  
@@ -2339,7 +2368,7 @@ index 672a148..15c5877 100644
              gBucketMan.renderBucket(kBucket_Emitters);
          }
 diff --git a/src/fe/fe3dstate.cpp b/src/fe/fe3dstate.cpp
-index ba77197..21c186b 100644
+index ba77197..455a65a 100644
 --- a/src/fe/fe3dstate.cpp
 +++ b/src/fe/fe3dstate.cpp
 @@ -23,9 +23,18 @@
@@ -2354,31 +2383,33 @@ index ba77197..21c186b 100644
  
  // Descriptive name: the size of kCommandIcons.
 +#ifdef TRICKY_PORT
-+#define NUM_COMMAND_ICONS 18
++#define NUM_COMMAND_ICONS 19
 +#else
  #define NUM_COMMAND_ICONS 17
 +#endif
  // Descriptive name: one of the buttons at the bottom of a screen, by the ID of its entry.
  struct tMenuCommand {
      /* 0x0 */ int ID;
-@@ -153,6 +162,11 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
+@@ -153,6 +162,13 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
              if (kCommandIcons[i].ID && (kCommandIcons[i].ID & commands)) {
                  cFE3DTextIcon* entry = new ("f3dBUTTON", 0) cFE3DTextIcon(this, Buttons, cAppMan::TheAppMan->MenuFont);
                  entry->setRightIcon(kCommandIcons[i].Picture, kCommandIcons[i].TextID);
 +#ifdef TRICKY_PORT // PORT: the game has no text for it
 +                if (kCommandIcons[i].ID == kCommand_ModOutfits) {
 +                    entry->setText("Mod outfits");
++                } else if (kCommandIcons[i].ID == kCommand_MoreBoards) {
++                    entry->setText("More boards");
 +                }
 +#endif
                  entry->ID = kCommandIcons[i].ID;
                  entry->setColour(COLOUR_WHITE);
                  static_cast<cFE3DWSingleLineText*>(entry->Entry)->Shadow = 1;
-@@ -165,9 +179,64 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
+@@ -165,9 +181,64 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
          t4Vector size;
          Buttons->getSize(&size); // the size isn't used
          Buttons->setPosition(595.0f, 37.0f, 0.0f, 1.0f);
 +#ifdef TRICKY_PORT // PORT: room for a fourth
-+        if (getButton(kCommand_ModOutfits)) {
++        if (getButton(kCommand_ModOutfits) || getButton(kCommand_MoreBoards)) {
 +            Buttons->Spacing = -1.0f;
 +            Buttons->format();
 +            Buttons->setPosition(595.0f, 32.0f, 0.0f, 1.0f);
@@ -2438,7 +2469,7 @@ index ba77197..21c186b 100644
  // Descriptive name: adds one half of a panel's edge or area to the panel. type is the icon's class.
  #define ADD_PANEL_PIECE(panel, type, name, icon, picture, x, y, height, brightness) \
      icon = new (name, 0) type(this, panel);                                         \
-@@ -253,6 +322,17 @@ void cFE3DState::createFrame(int titleId, int commands, int duration)
+@@ -253,6 +324,17 @@ void cFE3DState::createFrame(int titleId, int commands, int duration)
      static_cast<cFE3DWText*>(HelpText)->setTextScale(0.8f);
      static_cast<cFE3DWText*>(HelpText)->setLineHeight(cAppMan::TheAppMan->MenuFont->MaxCharHeight);
      static_cast<cFE3DWGroup*>(BottomPanel)->addToEnd(HelpText);
@@ -2456,7 +2487,7 @@ index ba77197..21c186b 100644
      TitlePanel->DrawLayer = 6;
      BottomPanel->DrawLayer = 6;
      addWidgetToEnd(TitlePanel);
-@@ -598,9 +678,20 @@ void cFE3DState::onUpdate()
+@@ -598,9 +680,20 @@ void cFE3DState::onUpdate()
      }
      if (isOpen() && (!scene->Camera || scene->Camera->isFinished())) {
          int handled = 0;
@@ -2477,32 +2508,34 @@ index ba77197..21c186b 100644
                  ForwardFade = kFade_None;
                  startClosingForward();
                  RootGroup->skipActivity();
-@@ -810,6 +901,9 @@ tMenuCommand kCommandIcons[NUM_COMMAND_ICONS] = {
+@@ -810,6 +903,10 @@ tMenuCommand kCommandIcons[NUM_COMMAND_ICONS] = {
      { kCommand_Options, kFEPicture_Square, kSTROptions },
      { kCommand_Accept, kFEPicture_Cross, kSTRAccept },
      { kCommand_Tutorial, kFEPicture_Circle, kSTRTutorial },
 +#ifdef TRICKY_PORT
 +    { kCommand_ModOutfits, kFEPicture_Circle, kSTRTutorial },
++    { kCommand_MoreBoards, kFEPicture_Circle, kSTRTutorial },
 +#endif
  };
  
  // Nothing refers to these: a number after the table, then a table of names.
 diff --git a/src/fe/fe3dstate.h b/src/fe/fe3dstate.h
-index 2433c59..150827d 100644
+index 2433c59..2a8faf8 100644
 --- a/src/fe/fe3dstate.h
 +++ b/src/fe/fe3dstate.h
-@@ -32,6 +32,9 @@ enum tMenuCommandId {
+@@ -32,6 +32,10 @@ enum tMenuCommandId {
      kCommand_Options = 0x2000,
      kCommand_Accept = 0x4000,
      kCommand_Tutorial = 0x8000,
 +#ifdef TRICKY_PORT
 +    kCommand_ModOutfits = 0x10000, // PORT: the outfits that mods bring
++    kCommand_MoreBoards = 0x20000, // PORT: every rider's boards, and the mods'
 +#endif
  };
  
  
 diff --git a/src/fe/fe3dstates_character.cpp b/src/fe/fe3dstates_character.cpp
-index 5841761..f73adb0 100644
+index 5841761..25c485e 100644
 --- a/src/fe/fe3dstates_character.cpp
 +++ b/src/fe/fe3dstates_character.cpp
 @@ -18,6 +18,10 @@
@@ -2511,17 +2544,31 @@ index 5841761..f73adb0 100644
  #include "main/textids.h"
 +#ifdef TRICKY_PORT
 +#include "fe/fe3dwlist.h"
-+#include "ps2/mod_outfits.h"
++#include "ps2/more_boards.h"
 +#endif
  
  cFE3DStateCharacterSelect::cFE3DStateCharacterSelect()
  {
-@@ -2073,13 +2077,177 @@ void cFE3DStateCustomBoard::showBoard(cFE3DWidget* widget)
-     BoardType->setUnicodeStringByID(kind);
+@@ -252,7 +256,13 @@ void cFE3DStateCharacterSelect::showStats(cListNode* cursor)
+         gGameData.setupSlot(player, -1, character);
+         int id = *gGameData.getSlotIdPointer(player);
+         tRiderStat stats[kNumStats];
++#ifdef TRICKY_PORT
++        cFE3DCharacter* chosen = getChosenCharacter(scene, player);
++        gGameData.getStatsWithBoard(
++            id, chosen->MoreBoard ? port_board_like(id, chosen->getRider(), chosen->MoreBoard) : chosen->getBoard(), stats);
++#else
+         gGameData.getStatsWithBoard(id, getChosenCharacter(scene, player)->getBoard(), stats);
++#endif
+         for (int i = 0; i < kNumStats; i++) {
+             StatBars[i]->setWidth(stats[i].Total * 5.0f);
+             StatBars[i]->setMaximum(stats[i].Total);
+@@ -1892,6 +1902,88 @@ void cFE3DStateHintBook::onSelect(cFE3DWidget* widget)
+     cFE3DState::onSelect(widget);
  }
  
 +#ifdef TRICKY_PORT
-+// PORT: the outfits that mods bring, a list like the menus', a few of its entries at a time, on the bar at the top of the
++// PORT: a list like the menus' of what there is beside the game's own, a few of its entries at a time, on the bar at the top of the
 +// screen, which slides down for it.
 +class cPortOutfitList : public cFE3DWList {
 +public:
@@ -2578,9 +2625,270 @@ index 5841761..f73adb0 100644
 +        renderArrowText();
 +        graphics->SetDrawLayer(saved);
 +    }
++    void addText(int id, const char* text, int enabled)
++    {
++        cFE3DWSingleLineText* item =
++            new ("f3wsngltxt", 0) cFE3DWSingleLineText(State, this, cAppMan::TheAppMan->TitleFont);
++        item->ID = id;
++        item->setTextScale(kMenuTextScale * 0.9f);
++        item->setAsciiString(text);
++        t4Vector size;
++        item->getSize(&size);
++        if (size.Vector.X > 320.0f) {
++            item->setTextScale(item->getTextScale() * 320.0f / size.Vector.X);
++        }
++        item->setEnabled(enabled);
++        item->setTweenStart(kTween_Colour, t4Vector(1.0f, 1.0f, 1.0f, 1.0f));
++        item->setTween(kTween_Colour, t4Vector(1.0f, 0.953f, 0.729f, 0.106f), 30, kTweenRepeat_BackAndForth);
++        item->setActive(0);
++        addEntry(item);
++    }
 +    int First = 0;
 +    float Bottom = 0.0f;
 +};
++
++#endif
++
+ cFE3DStateCustomBoard::cFE3DStateCustomBoard()
+ {
+     PreviousBoard = 0;
+@@ -1915,7 +2007,12 @@ void cFE3DStateCustomBoard::onCreateScreen()
+     cFE3D* scene = cAppMan::TheAppMan->FE3D;
+     gGameData.getSlotIdPointer(player); // the original looks this up and doesn't use it
+     cFE3DCharacter* character = getChosenCharacter(scene, player);
++#ifdef TRICKY_PORT
++    createScreen(105.0f, kFETitleCustomizeBoard,
++                 kCommand_Select | kCommand_Previous | kCommand_Options | kCommand_MoreBoards);
++#else
+     createScreen(105.0f, kFETitleCustomizeBoard, kCommand_Select | kCommand_Previous | kCommand_Options);
++#endif
+     cFE3DMenu* menu = Menu;
+     for (int i = 0; i < kNumBoards; i++) {
+         cFE3DWSingleLineText* item = new ("f3wsngltxt", 0)
+@@ -1980,7 +2077,14 @@ void cFE3DStateCustomBoard::onCreateScreen()
+     // It starts at the board the rider has.
+     char current = character->getBoard();
+     PreviousBoard = current;
++#ifdef TRICKY_PORT
++    PreviousMoreBoard = character->MoreBoard;
++#endif
+     Menu->setSelectedByIndex(current);
++#ifdef TRICKY_PORT
++    character->setMoreBoard(PreviousMoreBoard);
++    showNames();
++#endif
+     showBoard(Menu->Selected);
+ }
+ 
+@@ -2001,6 +2105,20 @@ void cFE3DStateCustomBoard::onBack(cFE3DWidget* widget)
+     int player = UserNum;
+     cFE3D* scene = cAppMan::TheAppMan->FE3D;
+     gGameData.getSlotIdPointer(player); // the original looks this up and doesn't use it
++#ifdef TRICKY_PORT
++    cFE3DCharacter* character = getChosenCharacter(scene, player);
++    if (BoardList && FocusedWidget == BoardList) {
++        character->setMoreBoard(MoreBoardBefore);
++        openList(OwnerList, BoardList, OwnerList->Selected->getIndex());
++        showBoard(Menu->Selected);
++        return;
++    }
++    if (OwnerList && FocusedWidget == OwnerList) {
++        closeMoreBoards();
++        return;
++    }
++    character->setMoreBoard(PreviousMoreBoard);
++#endif
+     getChosenCharacter(scene, player)->setBoard(PreviousBoard);
+     cFE3DState::onBack(widget);
+ }
+@@ -2008,6 +2126,20 @@ void cFE3DStateCustomBoard::onBack(cFE3DWidget* widget)
+ void cFE3DStateCustomBoard::onSelectionChange(cFE3DWidget* previous, cFE3DWidget* next)
+ {
+     cFE3DState::onSelectionChange(previous, next);
++#ifdef TRICKY_PORT
++    if (Shown && FocusedWidget == Shown) {
++        if (Shown == BoardList) {
++            getChosenCharacter(cAppMan::TheAppMan->FE3D, UserNum)->setMoreBoard(next->ID);
++            showBoard(Menu->Selected);
++        }
++        return;
++    }
++    cFE3DCharacter* character = getChosenCharacter(cAppMan::TheAppMan->FE3D, UserNum);
++    if (previous && character->MoreBoard) { // one of the rider's own again
++        character->setMoreBoard(0);
++        showNames();
++    }
++#endif
+     if (previous) {
+         showBoard(next);
+     }
+@@ -2018,6 +2150,20 @@ void cFE3DStateCustomBoard::onSelect(cFE3DWidget* widget)
+     cFE3D* scene = cAppMan::TheAppMan->FE3D;
+     char player = UserNum;
+     char* slotId = gGameData.getSlotIdPointer(player);
++#ifdef TRICKY_PORT
++    if (OwnerList && FocusedWidget == OwnerList) {
++        openBoards(widget->ID);
++        return;
++    }
++    if (BoardList && FocusedWidget == BoardList) { // they have it now, and keep it when they go back
++        cFE3DCharacter* character = getChosenCharacter(scene, player);
++        character->applyLooks(*slotId);
++        PreviousBoard = character->getBoard();
++        PreviousMoreBoard = character->MoreBoard;
++        closeMoreBoards();
++        return;
++    }
++#endif
+     getChosenCharacter(scene, player)->applyLooks(*slotId);
+     cFE3DState::onBack(widget);
+ }
+@@ -2029,7 +2175,15 @@ void cFE3DStateCustomBoard::showBoard(cFE3DWidget* widget)
+     int slotId = *gGameData.getSlotIdPointer(player);
+     cFE3D* scene = cAppMan::TheAppMan->FE3D;
+     getChosenCharacter(scene, player)->setBoard(board);
++#ifdef TRICKY_PORT
++    int moreBoard = getChosenCharacter(scene, player)->MoreBoard;
++    if (moreBoard) {
++        board = port_board_like(slotId, gGameData.getRiderId(slotId), moreBoard);
++    }
++    if (widget->Enabled || moreBoard) {
++#else
+     if (widget->Enabled) {
++#endif
+         tRiderStat stats[kNumStats];
+         gGameData.getStatsWithBoard(slotId, board, stats);
+         for (int i = 0; i < kNumStats; i++) {
+@@ -2058,7 +2212,11 @@ void cFE3DStateCustomBoard::showBoard(cFE3DWidget* widget)
+     HelpText->format();
+     int index = gGameData.getRiderId(slotId);
+     int kind;
++#ifdef TRICKY_PORT
++    switch (moreBoard ? port_board_kind(moreBoard) : riderBoard(index, board).Kind) {
++#else
+     switch (riderBoard(index, board).Kind) {
++#endif
+     case kBoard_BX:
+     default:
+         kind = kCharBoardBX;
+@@ -2073,13 +2231,217 @@ void cFE3DStateCustomBoard::showBoard(cFE3DWidget* widget)
+     BoardType->setUnicodeStringByID(kind);
+ }
+ 
++#ifdef TRICKY_PORT
++void cFE3DStateCustomBoard::showNames()
++{
++    cFE3DCharacter* character = getChosenCharacter(cAppMan::TheAppMan->FE3D, UserNum);
++    for (int i = 0; i < kNumBoards; i++) {
++        static_cast<cFE3DWSingleLineText*>(Menu->List.getByIndex(i))
++            ->setAsciiString(character->MoreBoard && i == character->getBoard()
++                                 ? port_board_name(character->MoreBoard)
++                                 : riderBoard(character->getRider(), i).Name);
++    }
++}
++
++void cFE3DStateCustomBoard::onCircle(cFE3DWidget* widget)
++{
++    if (FocusedWidget != Menu) {
++        return;
++    }
++    cFE3DCharacter* character = getChosenCharacter(cAppMan::TheAppMan->FE3D, UserNum);
++    if (!character->hasBoard(UserNum, character->getBoard())) { // they were only looking at it
++        Menu->setSelectedByIndex(PreviousBoard);
++        character->setBoard(PreviousBoard);
++        character->setMoreBoard(PreviousMoreBoard);
++        showNames();
++        showBoard(Menu->Selected);
++    }
++    MoreBoardBefore = character->MoreBoard;
++    if (OwnerList) { // the one from before
++        OwnerList->removeFromList();
++        delete OwnerList;
++    }
++    OwnerList = new ("f3modlst", 0) cPortOutfitList(this, MenuPanel);
++    OwnerList->DrawLayer = 1;
++    for (int i = 0; i < port_board_owners(); i++) {
++        OwnerList->addText(i, port_board_owner(i), port_boards_of(i) != 0);
++    }
++    if (!PanelHeightWanted) {
++        t4Vector size;
++        MenuPanel->getSize(&size);
++        PanelHeight = PanelHeightClosed = size.Vector.Y;
++    }
++    OwnerList->format();
++    MenuPanel->addToEnd(OwnerList);
++    Menu->setVisible(0);
++    openList(OwnerList, BoardList, MoreBoardBefore ? port_owner_of(MoreBoardBefore) : character->getRider());
++    enableButtons(kCommand_Select | kCommand_Previous);
++}
++
++// Shows one of the two lists in place of the other.
++void cFE3DStateCustomBoard::openList(cPortOutfitList*& list, cPortOutfitList* other, int chosen)
++{
++    if (other) {
++        other->setVisible(0);
++    }
++    Shown = list;
++    list->setVisible(1);
++    list->setSelectedByIndex(chosen);
++    PanelHeightWanted = list->getHeight();
++    list->place(PanelHeight);
++    setFocusedWidget(list);
++}
++
++void cFE3DStateCustomBoard::openBoards(int owner)
++{
++    cFE3DCharacter* character = getChosenCharacter(cAppMan::TheAppMan->FE3D, UserNum);
++    if (BoardList) {
++        BoardList->removeFromList();
++        delete BoardList;
++    }
++    BoardList = new ("f3modlst", 0) cPortOutfitList(this, MenuPanel);
++    BoardList->DrawLayer = 1;
++    int chosen = 0;
++    for (int i = 0; i < port_boards_of(owner); i++) {
++        int board = port_board_of(owner, i);
++        BoardList->addText(board, port_board_name(board), 1);
++        if (board == character->MoreBoard) {
++            chosen = i;
++        }
++    }
++    BoardList->format();
++    MenuPanel->addToEnd(BoardList);
++    openList(BoardList, OwnerList, chosen);
++    character->setMoreBoard(BoardList->Selected->ID);
++    showBoard(Menu->Selected);
++}
++
++// The bar's height, as with the outfits.
++void cFE3DStateCustomBoard::onUpdate()
++{
++    cFE3DState::onUpdate();
++    if (!MenuPanel) { // that closed the screen, and the lists went with it
++        OwnerList = BoardList = Shown = 0;
++    }
++    if (!Shown) {
++        return;
++    }
++    const float kStep = 14.0f;
++    float left = PanelHeightWanted - PanelHeight;
++    PanelHeight += left > kStep ? kStep : left < -kStep ? -kStep : left;
++    MenuPanel->setSize(t4Vector(640.0f, PanelHeight, 0.0f, 0.0f));
++    Shown->place(PanelHeight);
++    if (PanelHeight == PanelHeightClosed && FocusedWidget == Menu) {
++        Shown->setVisible(0);
++        Menu->setVisible(1);
++    }
++}
++
++void cFE3DStateCustomBoard::closeMoreBoards()
++{
++    PanelHeightWanted = PanelHeightClosed;
++    setFocusedWidget(Menu);
++    enableButtons(kCommand_Select | kCommand_Previous | kCommand_Options | kCommand_MoreBoards);
++    showNames();
++    showBoard(Menu->Selected);
++}
 +
 +void cFE3DStateCustomBody::showLooks()
 +{
@@ -2614,21 +2922,8 @@ index 5841761..f73adb0 100644
 +    int chosen = 0;
 +    for (int i = 0; i <= count; i++) {
 +        int outfit = i ? port_outfit_at(character->getRider(), i - 1) : 0;
-+        cFE3DWSingleLineText* item =
-+            new ("f3wsngltxt", 0) cFE3DWSingleLineText(this, OutfitList, cAppMan::TheAppMan->TitleFont);
-+        item->ID = outfit;
-+        item->setTextScale(kMenuTextScale * 0.9f);
-+        item->setAsciiString(outfit ? port_outfit_name(outfit) : "No Mod Outfit");
-+        t4Vector size;
-+        item->getSize(&size);
-+        if (size.Vector.X > 320.0f) {
-+            item->setTextScale(item->getTextScale() * 320.0f / size.Vector.X);
-+        }
-+        item->setEnabled(!character->isModOutfitTaken(UserNum, outfit));
-+        item->setTweenStart(kTween_Colour, t4Vector(1.0f, 1.0f, 1.0f, 1.0f));
-+        item->setTween(kTween_Colour, t4Vector(1.0f, 0.953f, 0.729f, 0.106f), 30, kTweenRepeat_BackAndForth);
-+        item->setActive(0);
-+        OutfitList->addEntry(item);
++        OutfitList->addText(outfit, outfit ? port_outfit_name(outfit) : "No Mod Outfit",
++                            !character->isModOutfitTaken(UserNum, outfit));
 +        if (outfit == character->ModOutfit) {
 +            chosen = i;
 +        }
@@ -2694,7 +2989,7 @@ index 5841761..f73adb0 100644
      cFE3DMenu* menu = Menu;
      for (int i = 0; i < kNumOutfits; i++) {
          cFE3DWSingleLineText* item = new ("f3wsngltxt", 0)
-@@ -2095,6 +2263,9 @@ void cFE3DStateCustomBody::onCreateScreen()
+@@ -2095,6 +2457,9 @@ void cFE3DStateCustomBody::onCreateScreen()
      char current = character->Body;
      PreviousOutfit = current;
      Menu->setSelectedByIndex(current);
@@ -2704,7 +2999,7 @@ index 5841761..f73adb0 100644
  }
  
  void cFE3DStateCustomBody::onGainFocus(cFE3DState* other)
-@@ -2105,6 +2276,9 @@ void cFE3DStateCustomBody::onGainFocus(cFE3DState* other)
+@@ -2105,6 +2470,9 @@ void cFE3DStateCustomBody::onGainFocus(cFE3DState* other)
      cFE3DCharacter* character = getChosenCharacter(scene, player);
      Menu->setSelectedByIndex(character->getOutfit());
      showBodyText(Menu->Selected);
@@ -2714,7 +3009,7 @@ index 5841761..f73adb0 100644
      cAppMan::TheAppMan->FE3D->Camera->moveForBody(0);
      enterCustomBody(&cAppMan::TheAppMan->FE3D->Stage);
      cFE3DState::onGainFocus(other);
-@@ -2120,7 +2294,16 @@ void cFE3DStateCustomBody::onBack(cFE3DWidget* widget)
+@@ -2120,7 +2488,16 @@ void cFE3DStateCustomBody::onBack(cFE3DWidget* widget)
      int player = UserNum;
      cFE3D* scene = cAppMan::TheAppMan->FE3D;
      gGameData.getSlotIdPointer(player); // the original looks this up and doesn't use it
@@ -2731,7 +3026,7 @@ index 5841761..f73adb0 100644
      cFE3DState::onBack(widget);
  }
  
-@@ -2131,8 +2314,29 @@ void cFE3DStateCustomBody::onSelectionChange(cFE3DWidget* previous, cFE3DWidget*
+@@ -2131,8 +2508,29 @@ void cFE3DStateCustomBody::onSelectionChange(cFE3DWidget* previous, cFE3DWidget*
          int player = UserNum;
          cFE3D* scene = cAppMan::TheAppMan->FE3D;
          gGameData.getSlotIdPointer(player); // the original looks this up and doesn't use it
@@ -2750,18 +3045,18 @@ index 5841761..f73adb0 100644
 +#else
          getChosenCharacter(scene, player)->setOutfit(next->ID);
 +#endif
-     }
++    }
 +#ifdef TRICKY_PORT
 +    if (OutfitList && FocusedWidget == OutfitList) {
 +        setText(HelpText, "Choose an outfit from your mods.");
 +        HelpText->format();
 +        return;
-+    }
+     }
 +#endif
      showBodyText(next);
  }
  
-@@ -2141,12 +2345,31 @@ void cFE3DStateCustomBody::onSelect(cFE3DWidget* widget)
+@@ -2141,12 +2539,31 @@ void cFE3DStateCustomBody::onSelect(cFE3DWidget* widget)
      cFE3D* scene = cAppMan::TheAppMan->FE3D;
      char player = UserNum;
      char* slotId = gGameData.getSlotIdPointer(player);
@@ -2794,10 +3089,33 @@ index 5841761..f73adb0 100644
          setTextByID(HelpText, kFEHelp_UnlockedOutfit);
      } else {
 diff --git a/src/fe/fe3dstates_character.h b/src/fe/fe3dstates_character.h
-index bd1e43c..b809b33 100644
+index bd1e43c..097ffc6 100644
 --- a/src/fe/fe3dstates_character.h
 +++ b/src/fe/fe3dstates_character.h
-@@ -310,6 +310,19 @@ public:
+@@ -293,6 +293,22 @@ public:
+     /* 0x78 */ cFE3DWSingleLineText* StatTexts[kNumStats]; // the stats as text
+     /* 0x88 */ cFE3DWSingleLineText* BoardType;
+     /* 0x8C */ cFE3DWGroup* StatGroup;
++#ifdef TRICKY_PORT // PORT: circle lists every rider's boards and the mods', by whose they are (ps2/more_boards.h)
++    virtual void onCircle(cFE3DWidget* widget);
++    virtual void onUpdate();
++    void openBoards(int owner);
++    void openList(class cPortOutfitList*& list, class cPortOutfitList* other, int chosen);
++    void closeMoreBoards();
++    void showNames(); // the one they have, in the list of the rider's own
++    int PreviousMoreBoard = 0;
++    int MoreBoardBefore = 0;              // when the lists were opened
++    class cPortOutfitList* OwnerList = 0; // whose
++    class cPortOutfitList* BoardList = 0; // one's boards
++    class cPortOutfitList* Shown = 0;     // of the two
++    float PanelHeight = 0.0f; // as cFE3DStateCustomBody's
++    float PanelHeightClosed = 0.0f;
++    float PanelHeightWanted = 0.0f;
++#endif
+ };
+ 
+ class cFE3DStateCustomBody : public cFE3DState {
+@@ -310,6 +326,19 @@ public:
      void showBodyText(cFE3DWidget* widget);
  
      /* 0x54 */ char PreviousOutfit; // for the player who goes back
@@ -3473,7 +3791,7 @@ index 6d28760..49a9f0b 100644
  
  void resetViewAndDepth()
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index e4ee29d..56bb1d3 100644
+index e4ee29d..dcd5b5e 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -236,6 +236,13 @@ void cGameData::resetOptions()
@@ -3512,6 +3830,26 @@ index e4ee29d..56bb1d3 100644
      if (gCheatUnlockAll) {
          return (masks[mode] >> course) & 1;
      }
+@@ -768,10 +783,19 @@ void func_00164630()
+ {
+ }
+ 
++#ifdef TRICKY_PORT
++#include "ps2/more_boards.h"
++#endif
+ void cGameData::getStats(int id, tRiderStat* stats)
+ {
+     int index = findSlot(id);
+     tRiderSetup* setup = Slots[index].Info;
++#ifdef TRICKY_PORT // PORT: with another board than the rider's own (ps2/more_boards.h)
++    if (int moreBoard = port_board(id, setup->Rider)) {
++        fillStats(&Slots[index], &gBoardInfo[setup->Rider][port_board_like(id, setup->Rider, moreBoard)], stats);
++        return;
++    }
++#endif
+     fillStats(&Slots[index], &gBoardInfo[setup->Rider][setup->Board], stats);
+ }
+ 
 diff --git a/src/main/gamedatarecords.cpp b/src/main/gamedatarecords.cpp
 index eeac4e9..13d9473 100644
 --- a/src/main/gamedatarecords.cpp
@@ -3724,7 +4062,7 @@ index 2b17a00..871f0b2 100644
  // Descriptive name: How many venues getShowoffVenue can give.
  extern const int kNumShowoffVenues;
 diff --git a/src/main/riderstats.cpp b/src/main/riderstats.cpp
-index d103d4c..1640d33 100644
+index d103d4c..ecc446c 100644
 --- a/src/main/riderstats.cpp
 +++ b/src/main/riderstats.cpp
 @@ -6,6 +6,9 @@
@@ -3732,12 +4070,12 @@ index d103d4c..1640d33 100644
  #include "realmem.h"
  #include "main/riderstats.h"
 +#ifdef TRICKY_PORT
-+#include "ps2/mod_outfits.h"
++#include "ps2/more_boards.h"
 +#endif
  
  // Descriptive name: a board's number among all boards (12 for each rider).
  enum tBoardNumber { BOARDNUMBER_NONE = -1, BOARDNUMBER_COUNT = 144 };
-@@ -163,6 +166,11 @@ void cRosterFiller::setupPlayer(tPlayerSlot* slot, tRosterEntry* entry)
+@@ -163,6 +166,17 @@ void cRosterFiller::setupPlayer(tPlayerSlot* slot, tRosterEntry* entry)
      entry->HeadTexture = getHeadTextureId(record->Rider, setup->Outfit);
      entry->HeadModel = getHeadModelId(record->Rider, setup->Outfit);
      entry->BoardTexture = getBoardTextureId(record->Rider, setup->Board);
@@ -3745,6 +4083,12 @@ index d103d4c..1640d33 100644
 +    const int modOutfit = port_worn_outfit(slot->Id, record->Rider);
 +    entry->SuitTexture = static_cast<tEntryValue>(port_outfit_texture(entry->SuitTexture, modOutfit));
 +    entry->HeadTexture = static_cast<tEntryValue>(port_outfit_texture(entry->HeadTexture, modOutfit));
++    // And another board than the rider's own.
++    if (const int moreBoard = port_board(slot->Id, record->Rider)) {
++        entry->BoardKind = port_board_kind(moreBoard);
++        entry->BoardTexture = static_cast<tEntryValue>(port_any_board_texture(moreBoard));
++        board = &riderBoard(setup->Rider, port_board_like(slot->Id, setup->Rider, moreBoard));
++    }
 +#endif
      if (gCheatCharacters[0]) {
          entry->CheatCharacter = CHEAT_CHARACTER_HIDDEN;

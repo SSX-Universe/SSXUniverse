@@ -60,6 +60,7 @@ bool GameFiles::open(const std::string& folder)
     m_sources.clear();
     m_pictures.clear();
     m_outfits.clear();
+    m_boards.clear();
     const std::filesystem::path root = std::filesystem::u8path(folder);
     std::error_code ec;
     std::filesystem::recursive_directory_iterator it(root, ec), end;
@@ -115,9 +116,10 @@ bool GameFiles::add_mods(const std::string& list)
     }
     m_pictures = std::move(mods.pictures);
     m_outfits = std::move(mods.outfits);
+    m_boards = std::move(mods.boards);
     place();
-    PORT_LOGI("game files: mods change %zu files and %zu pictures, and bring %zu outfits", mods.files.size(), m_pictures.size(),
-              m_outfits.size());
+    PORT_LOGI("game files: mods change %zu files and %zu pictures, and bring %zu outfits and %zu boards", mods.files.size(), m_pictures.size(),
+              m_outfits.size(), m_boards.size());
     return true;
 }
 

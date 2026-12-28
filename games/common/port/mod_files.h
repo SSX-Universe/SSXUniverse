@@ -10,6 +10,7 @@
 //                                              number the game has for it; the port puts the mark into it as it arrives
 //   outfit <character>\t<id>\t<name>           one that the game is to list beside its own
 //   wears <part>\t<path>                       of the outfit before it: the file in place of the character's <part> ("suit")
+//   board <type>\t<id>\t<name>\t<path>        a board of one of the game's types, by its number, and its texture's file
 #pragma once
 
 #include <stdint.h>
@@ -49,11 +50,17 @@ struct ModOutfit {
     std::vector<std::pair<std::string, std::string>> wears; // a part and its file
 };
 
+struct ModBoard {
+    int type = 0; // the game's number for it: 0 BX, 1 Freestyle, 2 Alpine in both games that have them
+    std::string id, name, file;
+};
+
 struct ModList {
     std::vector<ModFile> files;
     std::vector<ModPicture> pictures; // by id, from 1
     std::vector<ModNumbered> numbered;
     std::vector<ModOutfit> outfits;
+    std::vector<ModBoard> boards;
 };
 
 inline bool read_mod_list(const std::string& text, ModList& out)
@@ -69,6 +76,16 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         const size_t space = line.find(' ');
         if (space == std::string::npos) continue;
         const std::string kind = line.substr(0, space);
+        if (kind == "board") {
+            std::vector<std::string> parts(1);
+            for (const char c : line.substr(space + 1)) {
+                if (c == '\t') parts.emplace_back();
+                else parts.back() += c;
+            }
+            if (parts.size() != 4 || parts[0].size() != 1 || parts[0][0] < '0' || parts[0][0] > '9') return false;
+            out.boards.push_back({ parts[0][0] - '0', parts[1], parts[2], parts[3] });
+            continue;
+        }
         if (kind == "outfit" || kind == "wears") {
             const std::string rest = line.substr(space + 1);
             const size_t tab = rest.find('\t'), second = tab == std::string::npos ? tab : rest.find('\t', tab + 1);

@@ -2307,23 +2307,25 @@ index 4da2483..7340b20 100644
  
  int gPoolUsed[6] = { 0 };
 diff --git a/src/animation/riderload.cpp b/src/animation/riderload.cpp
-index 01b763d..5ba01d4 100644
+index 01b763d..a7598b0 100644
 --- a/src/animation/riderload.cpp
 +++ b/src/animation/riderload.cpp
-@@ -13,6 +13,12 @@
+@@ -13,6 +13,14 @@
  #include "bx/bxutil.h"
  #include "main/gametable.h"
  #include "filesys_internal.h"
 +#ifdef SSX1_PORT // PORT: the outfits that mods bring have files of their own (ps2/mod_outfits.h)
 +#include "ps2/mod_outfits.h"
 +#define TEXTURE_FILE(table, texture, which) port_texture_file(texture, table[port_game_texture(texture)][which])
++#define BOARD_FILE(texture) port_board_file(texture, kBoardTextureFiles)
 +#else
 +#define TEXTURE_FILE(table, texture, which) table[texture][which]
++#define BOARD_FILE(texture) kBoardTextureFiles[texture]
 +#endif
  
  // One of the models in the riders' files.
  struct tRiderModelFile {
-@@ -264,19 +270,19 @@ extern "C" void loadRiderNow(cAsyncBdrLoad* object, cBoarder* boarder, int repla
+@@ -264,23 +272,23 @@ extern "C" void loadRiderNow(cAsyncBdrLoad* object, cBoarder* boarder, int repla
      }
      if (flags.isSet(kLoad_HeadTextures)) {
          slot->TextureData[kBdrTexture_Head] =
@@ -2349,7 +2351,12 @@ index 01b763d..5ba01d4 100644
      }
      if (flags.isSet(kLoad_BoardTexture)) {
          slot->TextureData[kBdrTexture_Board] =
-@@ -503,19 +509,19 @@ extern "C" int queueRiderLoad(cAsyncBdrLoad* object, cBoarder* boarder, int repl
+-            static_cast<char*>(FILE_loadpack(kBoardTextureFiles[entry->BoardTextureId], 0x10));
++            static_cast<char*>(FILE_loadpack(BOARD_FILE(entry->BoardTextureId), 0x10));
+     }
+     slot->Rider = boarder;
+     slot->State = kBdrLoad_Loaded;
+@@ -503,23 +511,23 @@ extern "C" int queueRiderLoad(cAsyncBdrLoad* object, cBoarder* boarder, int repl
              }
              if (flags.isSet(kLoad_HeadTextures)) {
                  slot->TextureFiles[kBdrTexture_Head] =
@@ -2375,6 +2382,11 @@ index 01b763d..5ba01d4 100644
              }
              if (flags.isSet(kLoad_BoardTexture)) {
                  slot->TextureFiles[kBdrTexture_Board] =
+-                    object->TextureArchive->requestFile(kBoardTextureFiles[entry->BoardTextureId], 0x10, 0, 0);
++                    object->TextureArchive->requestFile(BOARD_FILE(entry->BoardTextureId), 0x10, 0, 0);
+             }
+             return i;
+         }
 diff --git a/src/bx/appman.cpp b/src/bx/appman.cpp
 index a86275a..092cb5d 100644
 --- a/src/bx/appman.cpp
@@ -3348,10 +3360,10 @@ index d1b366d..28738cb 100644
  {
      gPulseColour[0] = 1.0f;
 diff --git a/src/fe/fe3dscreen.h b/src/fe/fe3dscreen.h
-index d516248..07138c8 100644
+index d516248..24f6c0e 100644
 --- a/src/fe/fe3dscreen.h
 +++ b/src/fe/fe3dscreen.h
-@@ -389,6 +389,14 @@ public:
+@@ -389,6 +389,18 @@ public:
      /* 0x338 */ tBoardChoice Board; // descriptive name
      /* 0x33C */ int Outfit; // descriptive name
      /* 0x340 */ int KeepsModel; // only the textures change: the next load keeps the model
@@ -3362,11 +3374,15 @@ index d516248..07138c8 100644
 +    void wear(int outfit, int modOutfit);
 +    // Whether the other player has the same one on.
 +    int isModOutfitTaken(int modOutfit);
++    // The same for a board, any rider's or a mod's (ps2/more_boards.h).
++    int MoreBoard = 0;
++    void ride(int moreBoard);
++    const char* getBoardName();
 +#endif
      cFE3DBoardObject(class cFE3DScreen* screen, char player);
      cFE3DBoardObject() {}
      int keepsModel();
-@@ -1098,6 +1106,13 @@ public:
+@@ -1098,6 +1110,20 @@ public:
      /* 0xBCC */ cFE3DMCOverlay* MemoryCard;
      /* 0xBD0 */ int State; // a tCharCustomState
      /* 0xBD4 */ cFE3DTextWidget BoardName;
@@ -3376,11 +3392,18 @@ index d516248..07138c8 100644
 +    int canOpenModOutfits(); // whether circle does it now
 +    void openModOutfits();
 +    void inputModOutfits(int buttons);
++    // Circle on the board lists every rider's and the mods', by whose they are.
++    class cPortBoardPopup* MorePopup = 0;
++    int MoreBoardBefore = 0; // before choosing
++    int canOpenMoreBoards();
++    void openMoreBoards();
++    void inputMoreBoards(int buttons);
++    void rideMoreBoard(int board);
 +#endif
  
      virtual int isSecondPromptEnabled();
      virtual int getHelpChoice();
-@@ -1362,7 +1377,7 @@ inline cFE3DWidget::cFE3DWidget(const char* label)
+@@ -1362,7 +1388,7 @@ inline cFE3DWidget::cFE3DWidget(const char* label)
      Selectable = kTrue;
      Selected = kFalse;
      HighlightStyle = kTrue;
@@ -3390,7 +3413,7 @@ index d516248..07138c8 100644
      PlaysSounds = kTrue;
      Next = 0;
 diff --git a/src/fe/fe3dtrackselectscreen.cpp b/src/fe/fe3dtrackselectscreen.cpp
-index 1bf9cc0..bc99db8 100644
+index 1bf9cc0..7cb382b 100644
 --- a/src/fe/fe3dtrackselectscreen.cpp
 +++ b/src/fe/fe3dtrackselectscreen.cpp
 @@ -38,6 +38,12 @@ void setTrackSelectMode(class cFE3DScreen* screen, int mode);
@@ -3398,7 +3421,7 @@ index 1bf9cc0..bc99db8 100644
  #include "render/ps2graphicsman.h"
  #include "animation/riderload.h"
 +#ifdef SSX1_PORT
-+#include "ps2/mod_outfits.h"
++#include "ps2/more_boards.h"
 +#endif
 +#ifdef SSX1_PORT
 +namespace port { int test_course(); int test_mode(); }
@@ -3476,18 +3499,22 @@ index 1bf9cc0..bc99db8 100644
                      if (gGameData.getRoster()->Mode == kGameModePracticeFreeride) {
                          gGameData.getRoster()->NumPlayers = OwnModule->HasSecondPlayer ? 2 : 1;
                      } else {
-@@ -1326,6 +1380,10 @@ void cFE3DBoardObject::loadRiderModel()
+@@ -1326,6 +1380,14 @@ void cFE3DBoardObject::loadRiderModel()
      entry->SuitTextureId = static_cast<tSuitTexture>(gGameData.getSlotSuitTextureId(player, Outfit));
      entry->HeadModelId = static_cast<tHeadModel>(gGameData.getSlotHeadModelId(player));
      entry->HeadTextureId = static_cast<tHeadTexture>(gGameData.getSlotHeadTextureId(player));
 +#ifdef SSX1_PORT
 +    entry->SuitTextureId = static_cast<tSuitTexture>(port_outfit_texture(entry->SuitTextureId, ModOutfit));
 +    entry->HeadTextureId = static_cast<tHeadTexture>(port_outfit_texture(entry->HeadTextureId, ModOutfit));
++    if (MoreBoard) {
++        entry->BoardKind = port_board_kind(MoreBoard);
++        entry->BoardTextureId = static_cast<tBoardTexture>(port_any_board_texture(MoreBoard));
++    }
 +#endif
      rider = gGameData.getRiderId(player);
      tRiderDef* record = &gRiderRecords[rider];
      entry->Scale = record->Scale;
-@@ -1333,6 +1391,9 @@ void cFE3DBoardObject::loadRiderModel()
+@@ -1333,6 +1395,9 @@ void cFE3DBoardObject::loadRiderModel()
      if (KeepsModel) {
          KeepsModel = 0;
          PartFlags.setForNewSuit();
@@ -3497,7 +3524,7 @@ index 1bf9cc0..bc99db8 100644
          boarder->Model.InUse = 0;
      } else {
          PartFlags.setForFrontEnd();
-@@ -1340,6 +1401,9 @@ void cFE3DBoardObject::loadRiderModel()
+@@ -1340,6 +1405,9 @@ void cFE3DBoardObject::loadRiderModel()
      }
      boarder->setEntry(0, entry);
      ASSERT(!LoadSlot);
@@ -3507,7 +3534,7 @@ index 1bf9cc0..bc99db8 100644
      LoadSlot = queueRiderLoad(&Screen->Module->RiderLoader, boarder, 1, PartFlags);
      Rider = gCharSelCursor;
  }
-@@ -1461,6 +1525,11 @@ void cFE3DBoardObject::updateRider()
+@@ -1461,6 +1529,11 @@ void cFE3DBoardObject::updateRider()
              Screen->Module->RiderLoader.freeSlot(LoadSlot);
              LoadSlot = -1;
              playRandomStateClip();
@@ -3519,15 +3546,16 @@ index 1bf9cc0..bc99db8 100644
              float from = RiderAngle;
              BoardTurnStart = BoardAngle;
              RiderTurnFrame = gApplication.TimerTick;
-@@ -1475,14 +1544,50 @@ void cFE3DBoardObject::storeChoice()
+@@ -1475,14 +1548,66 @@ void cFE3DBoardObject::storeChoice()
  {
      gGameData.setBoard(Player, Board);
      gGameData.setOutfit(Player, Outfit);
 +#ifdef SSX1_PORT
 +    port_wear_outfit(Player, gGameData.getRiderId(Player), ModOutfit);
++    port_ride_board(Player, gGameData.getRiderId(Player), MoreBoard);
 +#endif
-+}
-+
+ }
+ 
 +#ifdef SSX1_PORT
 +void cFE3DBoardObject::wear(int outfit, int modOutfit)
 +{
@@ -3546,8 +3574,22 @@ index 1bf9cc0..bc99db8 100644
 +    }
 +    KeepsModel = 1;
 +    loadRiderModel();
- }
- 
++}
++
++void cFE3DBoardObject::ride(int moreBoard)
++{
++    if (MoreBoard != moreBoard) {
++        MoreBoard = moreBoard;
++        loadRiderModel();
++    }
++    storeChoice();
++}
++
++const char* cFE3DBoardObject::getBoardName()
++{
++    return MoreBoard ? port_board_name(MoreBoard) : boardInfoOf(gGameData.getRiderId(Player), Board).Name;
++}
++
 +int cFE3DBoardObject::isModOutfitTaken(int modOutfit)
 +{
 +    int rider = gGameData.getRiderId(Player);
@@ -3566,21 +3608,33 @@ index 1bf9cc0..bc99db8 100644
 +    if (isModOutfitTaken(ModOutfit)) {
 +        ModOutfit = 0;
 +    }
++    MoreBoard = port_board(Player, gGameData.getRiderId(Player));
 +#endif
      if (!gGameData.hasBoard(static_cast<signed char>(Player), Board)) {
          int i;
          for (i = 0; i < 0xB; i++) {
-@@ -1697,6 +1802,9 @@ cFE3DCharCustScreen::~cFE3DCharCustScreen()
+@@ -1697,6 +1822,10 @@ cFE3DCharCustScreen::~cFE3DCharCustScreen()
      delete Board;
      delete MemoryCard;
      delete Popup;
 +#ifdef SSX1_PORT
 +    delete ModPopup;
++    delete MorePopup;
 +#endif
  }
  
  // The objects of the screen, which differ by the player, and the rider with his board. A rider with points to spend
-@@ -1868,6 +1976,9 @@ int cFE3DCharCustScreen::onInput(int arg)
+@@ -1725,6 +1854,9 @@ void cFE3DCharCustScreen::addScreenEntries()
+     BoardName.WideLabel = 0;
+     MustShowPoints = kFalse;
+     BoardName.Label = ps2_ptr_cast<const char*>(boardInfoOf(rider, Board->Board).Name);
++#ifdef SSX1_PORT
++    BoardName.Label = Board->getBoardName();
++#endif
+     if (gGameData.getPoints(0)) {
+         IsSpendingPoints = kTrue;
+         MustShowPoints = kTrue;
+@@ -1868,6 +2000,9 @@ int cFE3DCharCustScreen::onInput(int arg)
                          gpBXAudio->PlayFrontEndSelect();
                          if (!IsChoosing) {
                              OutfitBefore = Board->Outfit;
@@ -3590,7 +3644,7 @@ index 1bf9cc0..bc99db8 100644
                          }
                          IsChoosing = static_cast<tBool>(static_cast<int>((IsChoosing ^ 1) != 0));
                      } else {
-@@ -1885,10 +1996,14 @@ int cFE3DCharCustScreen::onInput(int arg)
+@@ -1885,10 +2020,14 @@ int cFE3DCharCustScreen::onInput(int arg)
                      if (OutfitBefore >= 4) {
                          OutfitBefore = 0;
                      }
@@ -3605,7 +3659,7 @@ index 1bf9cc0..bc99db8 100644
                      IsChoosing = kFalse;
                  } else if (IsChoosing == 1) {
                      int index = Board->Outfit;
-@@ -1910,10 +2025,14 @@ int cFE3DCharCustScreen::onInput(int arg)
+@@ -1910,10 +2049,14 @@ int cFE3DCharCustScreen::onInput(int arg)
                          index = 3;
                      }
                      if (Board->Outfit != index && Board) {
@@ -3620,31 +3674,70 @@ index 1bf9cc0..bc99db8 100644
                      }
                  }
                  break;
-@@ -2031,6 +2150,148 @@ void cFE3DCharCustScreen::openItemPopup()
+@@ -1924,6 +2067,9 @@ int cFE3DCharCustScreen::onInput(int arg)
+                         sayEntry(Module->Player);
+                         if (!IsChoosing) {
+                             BoardBefore = Board->Board;
++#ifdef SSX1_PORT
++                            MoreBoardBefore = Board->MoreBoard;
++#endif
+                         }
+                         IsChoosing = IsChoosing != 1 ? kTrue : kFalse;
+                         cFE3DBoardObject* board = Board;
+@@ -1947,11 +2093,17 @@ int cFE3DCharCustScreen::onInput(int arg)
+                         BoardBefore = 0;
+                     }
+                     Board->Board = static_cast<tBoardChoice>(BoardBefore);
++#ifdef SSX1_PORT
++                    Board->MoreBoard = MoreBoardBefore;
++#endif
+                     Board->storeChoice();
+                     Board->loadRiderModel();
+                     int rider = gGameData.getRiderId(Module->Player);
+                     IsChoosing = kFalse;
+                     setText(&BoardName, ps2_ptr_cast<const char*>(boardInfoOf(rider, Board->Board).Name));
++#ifdef SSX1_PORT
++                    setText(&BoardName, Board->getBoardName());
++#endif
+                 } else if (IsChoosing == 1) {
+                     int index = Board->Board;
+                     if (buttons & (PAD_LEFT | PAD_RIGHT)) {
+@@ -1974,11 +2126,17 @@ int cFE3DCharCustScreen::onInput(int arg)
+                     if (Board) {
+                         if (Board->Board != index) {
+                             Board->Board = static_cast<tBoardChoice>(index);
++#ifdef SSX1_PORT
++                            Board->MoreBoard = 0;
++#endif
+                             Board->loadRiderModel();
+                         }
+                         Board->storeChoice();
+                         int rider = gGameData.getRiderId(Module->Player);
+                         setText(&BoardName, ps2_ptr_cast<const char*>(boardInfoOf(rider, Board->Board).Name));
++#ifdef SSX1_PORT
++                        setText(&BoardName, Board->getBoardName());
++#endif
+                     }
+                 }
+                 break;
+@@ -2031,6 +2189,292 @@ void cFE3DCharCustScreen::openItemPopup()
      }
  }
  
 +#ifdef SSX1_PORT
 +extern "C" void drawFileSelectionBar(int x, int y, int width, int height); // fe/fe3dmcoverlay.cpp
 +
-+// PORT: the list of the outfits that mods bring, a popup like the menu's others in the place of the outfit's details. The
-+// first entry is none of them.
-+class cPortOutfitPopup : public cFE3DPopup {
++// PORT: a list to choose from, a popup like the menu's others and in their place.
++class cPortListPopup : public cFE3DPopup {
 +public:
 +    enum { kShown = 5, kX = 12, kY = -72, kWidth = 166, kLine = 21 };
 +
-+    cPortOutfitPopup(cFE3DScreen* screen, int rider, int chosen)
-+        : cFE3DPopup(screen, "Mod Outfits"), Rider(rider)
++    cPortListPopup(cFE3DScreen* screen, const char* title)
++        : cFE3DPopup(screen, title)
 +    {
-+        NumItems = port_outfit_count(rider) + 1;
-+        for (int i = 1; i < NumItems; i++) {
-+            if (getOutfit(i) == chosen) {
-+                Selected = i;
-+            }
-+        }
-+        keepInView();
 +    }
-+    int getOutfit(int item) { return item ? port_outfit_at(Rider, item - 1) : 0; }
++    virtual const char* getText(int item) = 0;
++    virtual int isAvailable(int item) { return 1; }
 +    void keepInView()
 +    {
 +        if (Selected < First) {
@@ -3703,12 +3796,81 @@ index 1bf9cc0..bc99db8 100644
 +        gGraphicsMan.SetBlendMode(GM_BLEND_OPAQUE);
 +        gGraphicsMan.SetDrawLayer(kFELayer_Text);
 +        for (int i = First; i < First + shown; i++) {
-+            drawLine(i ? port_outfit_name(getOutfit(i)) : "No Mod Outfit", kY + (i - First) * kLine, i == Selected ? 1.0f : 0.7f);
++            drawLine(getText(i), kY + (i - First) * kLine, !isAvailable(i) ? 0.35f : i == Selected ? 1.0f : 0.7f);
 +        }
 +    }
 +
-+    int Rider;
 +    int First = 0;
++};
++
++// The outfits that mods bring. The first entry is none of them.
++class cPortOutfitPopup : public cPortListPopup {
++public:
++    cPortOutfitPopup(cFE3DScreen* screen, int rider, int chosen)
++        : cPortListPopup(screen, "Mod Outfits"), Rider(rider)
++    {
++        NumItems = port_outfit_count(rider) + 1;
++        for (int i = 1; i < NumItems; i++) {
++            if (getOutfit(i) == chosen) {
++                Selected = i;
++            }
++        }
++        keepInView();
++    }
++    int getOutfit(int item) { return item ? port_outfit_at(Rider, item - 1) : 0; }
++    virtual const char* getText(int item) { return item ? port_outfit_name(getOutfit(item)) : "No Mod Outfit"; }
++
++    int Rider;
++};
++
++// Whose boards there are, and then those of the one chosen (ps2/more_boards.h).
++class cPortBoardPopup : public cPortListPopup {
++public:
++    cPortBoardPopup(cFE3DScreen* screen, int owner)
++        : cPortListPopup(screen, "More Boards")
++    {
++        showOwners(owner);
++    }
++    void showOwners(int owner)
++    {
++        Owner = -1;
++        NumItems = port_board_owners();
++        Selected = owner;
++        First = 0;
++        keepInView();
++    }
++    void showBoards(int owner, int chosen)
++    {
++        Owner = owner;
++        NumItems = port_boards_of(owner);
++        Selected = 0;
++        First = 0;
++        for (int i = 0; i < NumItems; i++) {
++            if (getBoard(i) == chosen) {
++                Selected = i;
++            }
++        }
++        keepInView();
++    }
++    int getBoard(int item) { return port_board_of(Owner, item); }
++    virtual int isAvailable(int item) { return Owner >= 0 || port_boards_of(item) != 0; }
++    virtual const char* getText(int item)
++    {
++        if (Owner < 0) {
++            return port_board_owner(item);
++        }
++        int board = getBoard(item);
++        if (port_game_board(board)) {
++            return port_board_name(board);
++        }
++        // The game's names say the type as well.
++        static const char* const kTypes[] = { "BX", "Freestyle", "Alpine" };
++        sprintf(Text, "%.60s (%s)", port_board_name(board), kTypes[port_board_kind(board) % 3]);
++        return Text;
++    }
++
++    int Owner = -1; // -1 for the list of whose
++    char Text[80];
 +};
 +
 +int cFE3DCharCustScreen::canOpenModOutfits()
@@ -3764,17 +3926,99 @@ index 1bf9cc0..bc99db8 100644
 +    delete ModPopup;
 +    ModPopup = 0;
 +}
++
++int cFE3DCharCustScreen::canOpenMoreBoards()
++{
++    return State == kCharCustom_Menu && !IsSpendingPoints && !AsksToReset && !MorePopup && Board
++        && getCursorId(Module->Player) == kMenuObject_Custom_Board;
++}
++
++void cFE3DCharCustScreen::openMoreBoards()
++{
++    if (!IsChoosing) {
++        MoreBoardBefore = Board->MoreBoard;
++    } else if (isChoiceLocked()) { // one they don't have yet
++        Board->Board = static_cast<tBoardChoice>(BoardBefore);
++        Board->MoreBoard = -1; // for it to be loaded
++        rideMoreBoard(MoreBoardBefore);
++    } else {
++        MoreBoardBefore = Board->MoreBoard;
++    }
++    IsChoosing = kFalse;
++    gpBXAudio->PlayFrontEndSelect();
++    MorePopup = new ("CharCust", 0x80000010) cPortBoardPopup(
++        this, MoreBoardBefore ? port_owner_of(MoreBoardBefore) : gGameData.getRiderId(Module->Player));
++    hideRanking(this); // the list goes over it
++}
++
++void cFE3DCharCustScreen::rideMoreBoard(int board)
++{
++    Board->ride(board);
++    setText(&BoardName, Board->getBoardName());
++}
++
++// The board that the list is on is the one beside the rider, turning.
++void cFE3DCharCustScreen::inputMoreBoards(int buttons)
++{
++    int held = gPadCache.GetPad(Module->Player)->Buttons;
++    if (held & PAD_RSHIFT2) {
++        turnBoard(Board, kBoardTurnOn);
++    } else if (held & PAD_LSHIFT2) {
++        turnBoard(Board, kBoardTurnBack);
++    } else if (!Board->BoardKeepsTurning) {
++        turnBoard(Board, kBoardTurnOn);
++        Board->BoardKeepsTurning = kTrue;
++    }
++    Board->RiderTurn = 0;
++    Board->RiderAngle = 1.5707964f;
++    Board->RiderPlace = gPreviewRiderHome;
++    Board->BoardPlace = gPreviewBoardNear;
++    int before = MorePopup->Selected;
++    int answer = MorePopup->input(buttons);
++    int selected = MorePopup->Selected;
++    if (MorePopup->Owner < 0) {
++        if (answer == kFEAnswer_Forward) {
++            if (!MorePopup->isAvailable(selected)) {
++                gpBXAudio->PlayValueLimit();
++                return;
++            }
++            gpBXAudio->PlayFrontEndSelect();
++            MorePopup->showBoards(selected, Board->MoreBoard);
++            rideMoreBoard(MorePopup->getBoard(MorePopup->Selected));
++        }
++        if (answer != kFEAnswer_Back) {
++            return;
++        }
++    } else {
++        if (selected != before) {
++            rideMoreBoard(MorePopup->getBoard(selected));
++        }
++        if (answer == kFEAnswer_None) {
++            return;
++        }
++        if (answer == kFEAnswer_Back) {
++            gpBXAudio->PlayFrontEndSelect();
++            rideMoreBoard(MoreBoardBefore);
++            MorePopup->showOwners(MorePopup->Owner);
++            return;
++        }
++    }
++    gpBXAudio->PlayFrontEndSelect();
++    delete MorePopup;
++    MorePopup = 0;
++    showRanking(this);
++}
 +#endif
 +
  // The customising screen's input, by its state: the lists and the points popup, the save question, the save itself
  // and the return from it.
  int cFE3DCharCustScreen::process()
-@@ -2059,6 +2320,23 @@ int cFE3DCharCustScreen::process()
+@@ -2059,6 +2503,32 @@ int cFE3DCharCustScreen::process()
          if (Board) {
              Board->updateRider();
          }
 +#ifdef SSX1_PORT
-+        if (canOpenModOutfits()) {
++        if (canOpenModOutfits() || canOpenMoreBoards()) {
 +            showObject(kMenuObject_ButtonCircle);
 +            moveObject(kMenuObject_ButtonCircle, t4Vector(0.0f, 76.7f, 163.0f, 0.0f)); // left of "Launcher"
 +        } else {
@@ -3785,6 +4029,15 @@ index 1bf9cc0..bc99db8 100644
 +            inputModOutfits(getInput(player));
 +            break;
 +        }
++        if (MorePopup) {
++            holdPulseHigh();
++            inputMoreBoards(getInput(player));
++            break;
++        }
++        if (canOpenMoreBoards() && (getInput(player) & PAD_CIRCLE)) {
++            openMoreBoards();
++            break;
++        }
 +        if (canOpenModOutfits() && (getInput(player) & PAD_CIRCLE)) {
 +            openModOutfits();
 +            break;
@@ -3793,20 +4046,22 @@ index 1bf9cc0..bc99db8 100644
          if (IsChoosing) {
              holdPulseHigh();
              int result = onInput(0);
-@@ -2277,9 +2555,28 @@ void cFE3DCharCustScreen::draw(cFont* font)
+@@ -2277,9 +2747,30 @@ void cFE3DCharCustScreen::draw(cFont* font)
      case kCharCustom_SaveQuestion:
      case kCharCustom_Done: {
          int player = Module->Player;
 +#ifdef SSX1_PORT
 +        if (ModPopup) {
 +            ModPopup->draw(font);
++        } else if (MorePopup) {
++            MorePopup->draw(font);
 +        } else
 +#endif
          if (Popup) {
              Popup->draw(font);
          }
 +#ifdef SSX1_PORT
-+        if (canOpenModOutfits()) {
++        if (canOpenModOutfits() || canOpenMoreBoards()) {
 +            gGraphicsMan.SetDrawLayer(kFELayer_Help);
 +            cTextBlock prompt;
 +            prompt.init();
@@ -3815,14 +4070,14 @@ index 1bf9cc0..bc99db8 100644
 +            prompt.setScale(1.0f, 1.0f);
 +            prompt.Centred = 0;
 +            prompt.RightAligned = 1;
-+            prompt.addText("Mod Outfits");
++            prompt.addText(canOpenModOutfits() ? "Mod Outfits" : "More Boards");
 +            prompt.draw();
 +        }
 +#endif
          Module->func_001686C0(font);
          gGraphicsMan.SetDrawLayer(0xE);
          switch (getCursorId(player)) {
-@@ -2770,11 +3067,15 @@ struct tPlainVector {
+@@ -2770,11 +3261,15 @@ struct tPlainVector {
  struct tPlainColour {
      float R, G, B;
  } __attribute__((aligned(16)));
@@ -4336,7 +4591,7 @@ index aece233..d4ffd76 100644
  };
  
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index d5f4d07..7c0fc55 100644
+index d5f4d07..647b064 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -169,7 +169,7 @@ void cGameData::shuffleTips()
@@ -4382,7 +4637,29 @@ index d5f4d07..7c0fc55 100644
              int bit = i % 50;
              if (isClear(set->New, bit) && isClear(set->Seen, bit)) {
                  return 0;
-@@ -1422,6 +1436,12 @@ void cGameData::fillStats(tPlayerSlot* slot, tBoardDef* specialBoard, tBoardInfo
+@@ -942,6 +956,9 @@ int cGameData::lowerStat(int player, int stat)
+ }
+ 
+ // The four stats of a player's rider with their set-up.
++#ifdef SSX1_PORT
++#include "ps2/more_boards.h"
++#endif
+ void cGameData::getStats(int player, tRiderStat* stat)
+ {
+     int index = findSlot(player);
+@@ -950,6 +967,11 @@ void cGameData::getStats(int player, tRiderStat* stat)
+     int board = Slots[index].Career->SpecialBoard;
+     tBoardDef* def = board != kSpecialBoardNone ? &kBoardDefs[board] : 0;
+     tBoardInfo* own = &gBoardInfo[record->Rider].Boards[record->Board];
++#ifdef SSX1_PORT // PORT: with another board than the rider's own (ps2/more_boards.h)
++    if (int moreBoard = port_board(player, record->Rider)) {
++        own = &gBoardInfo[record->Rider].Boards[port_board_like(player, record->Rider, moreBoard)];
++    }
++#endif
+     fillStats(&Slots[index], def, own, stat);
+ }
+ 
+@@ -1422,6 +1444,12 @@ void cGameData::fillStats(tPlayerSlot* slot, tBoardDef* specialBoard, tBoardInfo
  void cGameData::setupEvent()
  {
      MEM_fill(&Results, 0, 0x2E8);
@@ -4395,7 +4672,7 @@ index d5f4d07..7c0fc55 100644
      switch (Roster.Mode) {
      case kGameModeCircuitRace:
      case kGameModeCircuitShowoff:
-@@ -2095,3 +2115,10 @@ int gCheatBoard = 0;
+@@ -2095,3 +2123,10 @@ int gCheatBoard = 0;
  int gCheatCharacterA = 0;
  int gCheatCharacterB = 0;
  int D_002C4680 = 0;
@@ -4681,7 +4958,7 @@ index 53ca287..125f36e 100644
  extern "C" void updateBoardAwards(cWorldCircuit* self, int amount);
  extern "C" void recordRaceRewards(cWorldCircuit* self, int before, int after, int medal);
 diff --git a/src/main/riderstats.cpp b/src/main/riderstats.cpp
-index cff61bb..e702053 100644
+index cff61bb..a3c7fc2 100644
 --- a/src/main/riderstats.cpp
 +++ b/src/main/riderstats.cpp
 @@ -6,6 +6,9 @@
@@ -4689,7 +4966,7 @@ index cff61bb..e702053 100644
  #include "math/eamath.h"
  #include "stdlib.h"
 +#ifdef SSX1_PORT
-+#include "ps2/mod_outfits.h"
++#include "ps2/more_boards.h"
 +#endif
  
  // What a rider wears: the files its model and textures are loaded from (descriptive names).
@@ -4705,7 +4982,7 @@ index cff61bb..e702053 100644
      }
  }
  
-@@ -453,6 +456,13 @@ void cGameData::setupRacePlayer(tPlayerSlot* slot, tRosterEntry* player)
+@@ -453,6 +456,19 @@ void cGameData::setupRacePlayer(tPlayerSlot* slot, tRosterEntry* player)
      player->HeadTextureId = static_cast<tHeadTexture>(getHeadTextureId(def->Rider, equip, record->Outfit));
      player->HeadModelId = static_cast<tHeadModel>(getHeadModelId(def->Rider, equip, record->Outfit));
      player->BoardTextureId = static_cast<tBoardTexture>(getBoardTextureId(def->Rider, equip, record->Board));
@@ -4714,6 +4991,12 @@ index cff61bb..e702053 100644
 +        const int modOutfit = port_worn_outfit(slot->Index, def->Rider);
 +        player->SuitTextureId = static_cast<tSuitTexture>(port_outfit_texture(player->SuitTextureId, modOutfit));
 +        player->HeadTextureId = static_cast<tHeadTexture>(port_outfit_texture(player->HeadTextureId, modOutfit));
++    }
++    // And another board than the rider's own.
++    if (const int moreBoard = port_board(slot->Index, def->Rider)) {
++        player->BoardKind = port_board_kind(moreBoard);
++        player->BoardTextureId = static_cast<tBoardTexture>(port_any_board_texture(moreBoard));
++        boardInfo = &gBoardInfo[def->Rider].Boards[port_board_like(slot->Index, def->Rider, moreBoard)];
 +    }
 +#endif
      if (gCheatCharacterA || gCheatCharacterB) {
