@@ -444,12 +444,15 @@ void OnlineView::SetVolumes(float music, float effects, float voice) {
 
 void OnlineView::SetLook(const Look& look) {
   look_ = look;
-  renderer_.SetRenderDistance(look.renderDistance);
+  // Three and four players have a quarter of the screen each, where neither would be seen much, and the course and everybody
+  // on it is drawn that many times: so it is always as far, and as fine, as the games have it.
+  if (guests_ >= 2) look_.renderDistance = 1.0f, look_.fullRiderDetail = false;
+  renderer_.SetRenderDistance(look_.renderDistance);
   for (Seat& seat : seats_) {
     if (seat.hud) seat.hud->SetLook(look.hud);
   }
   if (map_) map_->SetLook(look.hud);
-  if (riders_) riders_->SetRenderDistance(look.renderDistance);
+  if (riders_) riders_->SetRenderDistance(look_.renderDistance);
 }
 
 std::vector<i32> OnlineView::AddFigures(const online::Character& character) {

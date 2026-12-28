@@ -910,10 +910,10 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
     PageRows page{*this, f, "These change only SSX Online's races, and take effect at once."};
     page.Heading("Graphics");
     page.Choice(OnlineRowId(OnlineRow::RenderDistance), "Render distance", {"Original", "Far", "Very far", "Maximum"}, IndexOf(kRenderDistances, online.renderDistance), 0,
-                "How far away the course is drawn. Original is as far as its own game does; the others are 2, 4 and 8 times as far.",
+                "How far away the course is drawn. Original is as far as its own game does; the others are 2, 4 and 8 times as far. Three or four players on one screen always have Original.",
                 [&online](int i) { online.renderDistance = kRenderDistances[static_cast<size_t>(i)]; });
     page.Choice(OnlineRowId(OnlineRow::RiderDetail), "Rider detail", {"Original", "High"}, online.fullRiderDetail ? 1 : 0, first.fullRiderDetail ? 1 : 0,
-                "High keeps riders at their best model however far away they are. Original swaps in simpler ones, as their game did.",
+                "High keeps riders at their best model however far away they are. Original swaps in simpler ones, as their game did, which three or four players on one screen always have.",
                 [&online](int i) { online.fullRiderDetail = i == 1; });
     page.Heading("Events");
     page.Toggle(OnlineRowId(OnlineRow::Ghost), "Ghost in Single Event", online.ghost, first.ghost,

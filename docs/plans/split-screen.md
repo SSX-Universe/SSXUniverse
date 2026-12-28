@@ -60,7 +60,8 @@ Each can be tried by itself.
    local players with a view there (`RideSounds::SetPlayers`, `SoundMoment::players`), up to four. SSX 3 has each player's own
    sounds from their side, as in its multiplayer: of four, those with the left half on the left. The other two games don't. Music and
    mix follow whichever player here is ahead, as in the games, and what all race displays say in one step is heard once.
-7. **Speed**: measured with four on the heaviest courses. Rider detail and how far one sees can go by the size of a part.
+7. **Speed**: done, 28 December. Three and four players always have the games' own render distance and rider detail, whatever the
+   settings say (`OnlineView::SetLook`; the owner's decision). One and two have what is set. Not tried on a slower machine.
 8. **Freeride, slopestyle, the map** in a player's own part.
 9. Later, if wanted: several players of one machine in an online party. That changes what a party sends, as a member is a machine now.
 
@@ -72,6 +73,11 @@ Test runs add players with `--online-rider2=<rider id>` (to `4`), and `--online-
   Garibaldi at 1920x1080 took 1.1 ms of the CPU a picture, against 0.6 ms for one (release build, RTX 4070 Ti),
   and four with five computer riders about 2.5 ms, at 230 to 240 pictures a second. Four on SSX 3's ARA1 (1280x720) held 231
   to 239, with 750 MB in use against 630 MB for one. Peak 1 to its end, with one of three still at the gate, took 1.4 GB.
+- Four players and five computer riders, drawn as fast as it goes (1920x1080, release build, same machine), in ms a picture on
+  average and in the slowest five seconds: Metro City (`ABC1`) 4.5 and 5.2, where a render distance of Maximum took 6.3 and 8.0
+  before it was locked; Peak 1's top 4.9 and 5.7; `EHP3` 6.3 and 6.6, against 1.4 for one player alone; SSX (2000)'s Mesablanca 4.8
+  and 5.0; Tricky's Merqury City 2.7 and 2.8. The size of the window made no difference (640x360 to 3840x2160): it is the four views,
+  so a slower processor feels it first. Rider detail made none that could be measured here.
 - **The games' code kept once.** Copied code that has one of something (SSX 3's `cGameViewMan`, splashes on the camera, the
   race display's state) needs one for each player.
 - **How many ride.** SSX 3's riding takes 16, so four players and the most opponents fit there; the other two are to be checked.
