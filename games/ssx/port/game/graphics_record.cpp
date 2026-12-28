@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <string>
 #include <array>
+#include <chrono>
 #include <math.h>
 #include <vector>
 
@@ -1087,6 +1088,20 @@ static void blend_last_picture(std::vector<SsxGfxPass>& passes, float weight, co
     passes.push_back(draws);
 }
 
+// The share of the last picture that stays, for the time since that one: the game means it for 60 pictures a second, and a
+// boost's blur or a dissolve would be over sooner the more are drawn.
+static float last_picture_share(float share)
+{
+    static std::chrono::steady_clock::time_point last;
+    const auto now = std::chrono::steady_clock::now();
+    const float since = std::chrono::duration<float>(now - last).count() * 60.0f;
+    last = now;
+    if (share <= 0.0f || share >= 1.0f) return share < 1.0f ? 0.0f : 1.0f;
+    // Between updates a picture comes whenever the machine is done with it; otherwise there is one for each update.
+    const float frames = port_uncapped() ? (since < 1.0f ? since : 1.0f) : port_tick_scale;
+    return powf(share, frames);
+}
+
 void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3], float lastPicture)
 {
     split_see_through();
@@ -1168,8 +1183,9 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight, const 
     SsxGfxFrame frame = {};
     frame.width = g.frameWidth;
     frame.height = g.height;
+    lastPicture = last_picture_share(lastPicture);
     if (lastPicture > 0.0f) {
-        blend_last_picture(passes, lastPicture < 1.0f ? lastPicture : 1.0f, brightness);
+        blend_last_picture(passes, lastPicture, brightness);
         frame.display_scale[0] = frame.display_scale[1] = frame.display_scale[2] = 1.0f;
     } else {
         for (int c = 0; c < 3; c++) frame.display_scale[c] = brightness[c] * (1.0f / 128.0f);
