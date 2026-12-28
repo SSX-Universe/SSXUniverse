@@ -31,8 +31,9 @@ struct WorkshopMod {
 enum class WorkshopPage { Mods, Outfits, Music, Levels, Textures, Count };
 
 // The Workshop, opened from the main menu:
-//   top      a bar with its pages: the list of all mods, outfits, music, levels and textures; the game at the right
-//   left     the mods of that page. The list of all has them in the order they are used in, the others as pictures;
+//   top      a bar with its pages: the list of all mods, outfits, music, levels and textures
+//   under it a bar with every installed game
+//   left     the mods of that page for that game. The list of all has them in the order they are used in, the others as pictures;
 //            Outfits begins with the game's riders, to be dressed
 //   right    whatever has the focus, and what can be done with it
 //   bottom   the Mods folder and Back
@@ -59,8 +60,7 @@ public:
 
   static ui::WidgetId TabId(WorkshopPage page);
   static ui::WidgetId ItemId(int index);
-  static ui::WidgetId GameChoiceId();
-  static ui::WidgetId EntryId(int entry);
+  static ui::WidgetId GameTabId(int game);
   static ui::WidgetId BackId();
   WorkshopPage Page() const { return page_; }
   std::string GameId() const;
@@ -74,7 +74,10 @@ private:
   void ShowPage(WorkshopPage page);
   void Toggle(int mod);
   void Move(const std::vector<Item>& items, int by);
-  void DrawTabs(const struct WorkshopFrame& f, bool any);
+  ui::WidgetId AboveItems() const;
+  ui::Interaction BarTab(const struct WorkshopFrame& f, ui::WidgetId id, int index, int count, float top, float height, float px, const std::string& name, bool shown);
+  void DrawTabs(const struct WorkshopFrame& f);
+  void DrawGames(const struct WorkshopFrame& f);
   void DrawList(const struct WorkshopFrame& f, const std::vector<Item>& items);
   void DrawGrid(const struct WorkshopFrame& f, const std::vector<Item>& items);
   void DrawDetails(const struct WorkshopFrame& f, const std::vector<Item>& items);
@@ -90,7 +93,6 @@ private:
   int game_ = 0;
   int item_ = 0;
   int scroll_ = 0;  // lines
-  bool choosing_ = false;  // the list of games is open
   bool sure_ = false;      // Remove was pressed once
   ui::WidgetId focusNext_ = ui::kNoWidget;
   ui::WidgetId lastFocus_ = ui::kNoWidget;
