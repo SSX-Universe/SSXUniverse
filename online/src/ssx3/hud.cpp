@@ -201,6 +201,9 @@ public:
     const double time = std::clamp(v.time, 0.0, 360000.0);
     race.EventTimerTick = static_cast<int>(time * 60.0 + 1e-6);
     race.TimeMs = static_cast<int>(time * 1000.0 + 0.5);
+    race.ByPoints = v.event == online::EventKind::Slopestyle;
+    const auto mine = std::find_if(v.standings.begin(), v.standings.end(), [](const auto& p) { return p.me; });
+    race.Points = mine != v.standings.end() ? static_cast<int>(std::min<u32>(mine->points, 99999999)) : 0;
     race.EndOfRaceTimer = v.endsIn > 0.0 ? static_cast<int>(std::min(v.endsIn, 3600.0) * 60.0 + 0.999) : 0;
     race.TimeLimitTicks = v.limit > 0.0 ? static_cast<int>(std::min(v.limit, 360000.0) * 60.0 + 0.5) : 0;
     if (v.starts && clock_ < 0.0 && clock_ > -1.0 && v.clock >= 0.0) hud_->handleEvent(6, nullptr);  // GO
@@ -499,7 +502,7 @@ private:
 
   // The best time so far, below theirs (renderFinishMessage).
   void Best(const HudView& v) const {
-    if (v.best <= 0.0 || !stepped_) return;
+    if (v.best <= 0.0 || !stepped_ || v.event == online::EventKind::Slopestyle) return;  // where a time is no result
     const auto& def = layout_->HUD1P[game::kHUD_Finish];
     game::t2Vector at, size, scale;
     def.getPos(at);

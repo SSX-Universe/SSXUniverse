@@ -294,6 +294,29 @@ std::vector<games::common::ShapeImage> PicturesOf(const std::string& filesDir, c
 
 // --- What is solid ---
 
+// Pipedream's gate has a solid arm across each place where riders set off, which nothing opens. This game's own riders never
+// meet one, as they are a metre on before what stands on the course is looked for (cGateLaunchControl), but other games' do.
+void ClearStarts(Course& course) {
+  constexpr float kOn = 2.0f, kReach = 0.3f;  // metres
+  constexpr float kHeights[] = {0.5f, 1.0f};
+  const auto blocks = [&](const online::CourseSolid& solid) {
+    if (solid.ridden || solid.passes) return false;
+    for (const online::Ball& ball : course.solidShapes[solid.shape].balls) {
+      const Vec3 centre = solid.place.Point(ball.centre * solid.size);
+      for (const Course::Start& start : course.starts) {
+        for (const float height : kHeights) {
+          const Vec3 to = centre - start.place - Vec3{0, 0, height};
+          const Vec3 off = to - start.direction * std::clamp(Dot(to, start.direction), 0.0f, kOn);
+          if (Length(off) < ball.radius * solid.size + kReach) return true;
+        }
+      }
+    }
+    return false;
+  };
+  const size_t cleared = std::erase_if(course.solids, blocks);
+  if (cleared) log::Debug("SSX (2000): {}: {} solid pieces stood where riders set off", course.id, cleared);
+}
+
 class Solids {
 public:
   Solids(const CourseFiles& files, Course& course) : files_(files), data_(files.data), course_(course) {}
@@ -918,6 +941,7 @@ public:
     AddLights(files, out);
     AddHalos(files, lens, out);
     AddRoute(files.paths, out);
+    ClearStarts(out);
     AddWeather(known->id, lens, effectTextures.Find(EffectNamed(effectShapes, "str2")), out);
     if (out.starts.empty()) {
       if (error) *error = std::format("{} has no start", id);
