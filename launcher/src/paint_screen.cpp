@@ -18,6 +18,7 @@ constexpr float kGap = 8.0f;
 constexpr float kTop = 168.0f;
 constexpr float kBottom = 84.0f;  // for what the buttons do
 constexpr float kColumn = 736.0f;  // how high the tools are where there is room
+constexpr float kShapeRow = 54.0f;  // one more of them, for what has a shape
 constexpr float kMostZoom = 16.0f;
 constexpr float kPenSpeed = 0.55f;  // of the view's height, a second
 constexpr float kWidest = 0.35f;    // a brush of 100, of the picture's longer side
@@ -105,8 +106,8 @@ void PaintScreen::Press(PaintSheet& sheet, Vec2 at) {
   switch (tool_) {
     case Tool::Brush:
     case Tool::Eraser: {
-      const float longer = static_cast<float>(std::max(sheet.Picture().width, sheet.Picture().height));
-      sheet.Begin({.width = std::max(1.0f, longer * kWidest * static_cast<float>(width_ * width_) / 10000.0f), .opacity = opacity, .erase = tool_ == Tool::Eraser, .colour = colour});
+      const float longer = std::max(static_cast<float>(sheet.Picture().width) * stretch_, static_cast<float>(sheet.Picture().height));
+      sheet.Begin({.width = std::max(1.0f, longer * kWidest * static_cast<float>(width_ * width_) / 10000.0f), .opacity = opacity, .erase = tool_ == Tool::Eraser, .colour = colour, .stretch = stretch_});
       sheet.Line(at, at);
       last_ = at;
       break;
@@ -178,7 +179,8 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
   // --- The tools ---
   if (focusFirst_) ui.SetFocus(ToolId(tool_)), focusFirst_ = false;
   ui.SetDefaultFocus(ToolId(tool_));
-  const float k = std::min(1.0f, (f.H - kTop - kBottom) / kColumn);
+  const float shape = studio.SheetShape();
+  const float k = std::min(1.0f, (f.H - kTop - kBottom) / (kColumn + (shape > 0.0f ? kShapeRow + kGap : 0.0f)));
   float y = kTop;
   const auto next = [&](float height) { const float at = y; y += (height + kGap) * k; return at; };
   const float third = (kTools - 2.0f * kGap) / 3.0f;
@@ -192,6 +194,8 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
   if (ui::Button(ui, canvas, theme_, fitId, f.R(kMargin + 2.0f * (third + kGap), rowY, third, 58 * k), "Show all", false)) zoom_ = 1.0f;
   ui::SliderRow(ui, canvas, theme_, Id("paint_width"), f.R(kMargin, next(54), kTools, 54 * k), "Size", width_, 1, 100, 1, "");
   ui::SliderRow(ui, canvas, theme_, Id("paint_opacity"), f.R(kMargin, next(54), kTools, 54 * k), "Opacity", opacity_, 5, 100, 5, "%");
+  const ui::WidgetId shapeId = Id("paint_shape");
+  if (shape > 0.0f) ui::ToggleRow(ui, canvas, theme_, shapeId, f.R(kMargin, next(kShapeRow), kTools, kShapeRow * k), "Board shape", shaped_);
 
   y += 8.0f * k;
   const float colourY = next(54);
@@ -230,9 +234,11 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
   View view;
   view.area = f.R(kMargin + kTools + 28.0f, kTop, themX - kMargin - kTools - 28.0f - 16.0f, f.H - kTop - kBottom);
   view.size = {static_cast<float>(sheet->Picture().width), static_cast<float>(sheet->Picture().height)};
-  const float fits = std::min(view.area.w / view.size.x, view.area.h / view.size.y);
+  stretch_ = shape > 0.0f && shaped_ ? shape * view.size.y / view.size.x : 1.0f;
+  const Vec2 drawn(view.size.x * stretch_, view.size.y);
+  const float fits = std::min(view.area.w / drawn.x, view.area.h / drawn.y);
   const auto place = [&] {
-    const Vec2 size = view.size * (fits * zoom_);
+    const Vec2 size = drawn * (fits * zoom_);
     // Smaller than the view, it stays in the middle; larger, it covers it.
     const Vec2 half(std::min(0.5f, view.area.w * 0.5f / size.x), std::min(0.5f, view.area.h * 0.5f / size.y));
     middle_ = {std::clamp(middle_.x, half.x, 1.0f - half.x), std::clamp(middle_.y, half.y, 1.0f - half.y)};
@@ -315,8 +321,9 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
   ui.LinkNav(ToolId(Tool::Pick), NavDirection::Down, Id("paint_width"));
   ui.LinkNav(ToolId(Tool::Move), NavDirection::Down, Id("paint_width"));
   ui.LinkNav(Id("paint_width"), NavDirection::Up, ToolId(Tool::Pick));
-  ui.LinkNav(Id("paint_opacity"), NavDirection::Down, Id("paint_hue"));
-  ui.LinkNav(Id("paint_hue"), NavDirection::Up, Id("paint_opacity"));
+  ui.LinkNav(Id("paint_opacity"), NavDirection::Down, shape > 0.0f ? shapeId : Id("paint_hue"));
+  ui.LinkNav(Id("paint_hue"), NavDirection::Up, shape > 0.0f ? shapeId : Id("paint_opacity"));
+  if (shape > 0.0f) ui.LinkNav(shapeId, NavDirection::Down, Id("paint_hue")), ui.LinkNav(shapeId, NavDirection::Up, Id("paint_opacity"));
   ui.LinkNav(Id("paint_light"), NavDirection::Down, Id("paint_swatch", 0));
   for (int i = 0; i < kAcross; ++i) {
     ui.LinkNav(Id("paint_swatch", i), NavDirection::Up, Id("paint_light"));

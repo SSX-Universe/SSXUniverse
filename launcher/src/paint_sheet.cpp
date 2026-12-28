@@ -97,17 +97,18 @@ void PaintSheet::Begin(const Brush& brush) {
 
 void PaintSheet::Line(Vec2 from, Vec2 to) {
   if (!stroking_) return;
-  const float radius = std::max(brush_.width, 1.0f) * 0.5f, reach = radius + 1.0f;
-  const auto low = [&](float a, float b, u32 of) { return static_cast<u32>(std::clamp(std::floor(std::min(a, b) - reach), 0.0f, static_cast<float>(of))); };
-  const auto high = [&](float a, float b, u32 of) { return static_cast<u32>(std::clamp(std::ceil(std::max(a, b) + reach), 0.0f, static_cast<float>(of))); };
-  const u32 left = low(from.x, to.x, picture_.width), right = high(from.x, to.x, picture_.width), top = low(from.y, to.y, picture_.height), bottom = high(from.y, to.y, picture_.height);
+  const float radius = std::max(brush_.width, 1.0f) * 0.5f, stretch = std::clamp(brush_.stretch, 0.01f, 100.0f);
+  const auto low = [&](float a, float b, float reach, u32 of) { return static_cast<u32>(std::clamp(std::floor(std::min(a, b) - reach), 0.0f, static_cast<float>(of))); };
+  const auto high = [&](float a, float b, float reach, u32 of) { return static_cast<u32>(std::clamp(std::ceil(std::max(a, b) + reach), 0.0f, static_cast<float>(of))); };
+  const float across = radius / stretch + 1.0f, down = radius + 1.0f;
+  const u32 left = low(from.x, to.x, across, picture_.width), right = high(from.x, to.x, across, picture_.width), top = low(from.y, to.y, down, picture_.height), bottom = high(from.y, to.y, down, picture_.height);
   if (left >= right || top >= bottom) return;
-  const Vec2 along = to - from;
+  const Vec2 along((to.x - from.x) * stretch, to.y - from.y);  // in heights of a pixel, both ways
   const float length = along.x * along.x + along.y * along.y;
   bool any = false;
   for (u32 y = top; y < bottom; ++y) {
     for (u32 x = left; x < right; ++x) {
-      const Vec2 p = Vec2(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f) - from;
+      const Vec2 p((static_cast<float>(x) + 0.5f - from.x) * stretch, static_cast<float>(y) + 0.5f - from.y);
       const float t = length > 0.0f ? std::clamp((p.x * along.x + p.y * along.y) / length, 0.0f, 1.0f) : 0.0f;
       const float covers = std::clamp(radius + 0.5f - std::hypot(p.x - along.x * t, p.y - along.y * t), 0.0f, 1.0f);
       const size_t i = size_t{y} * picture_.width + x;

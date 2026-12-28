@@ -23,10 +23,11 @@ public:
     bool operator==(const Rgb&) const = default;
   };
   struct Brush {
-    float width = 1.0f;    // pixels of the picture
+    float width = 1.0f;    // pixels of the picture, up and down it
     float opacity = 1.0f;  // of the whole stroke: going over the same place again doesn't add to it
     bool erase = false;
     Rgb colour;
+    float stretch = 1.0f;  // how much wider than high a pixel is shown: the brush is round there
   };
   // A stroke, as lines from where the last one ended. Places are in pixels of the picture, and may be outside it.
   void Begin(const Brush& brush);

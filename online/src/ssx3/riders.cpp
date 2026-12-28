@@ -22,6 +22,7 @@
 #include <cctype>
 #include <cstring>
 #include <format>
+#include <functional>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -257,23 +258,27 @@ online::WaitingRoom::Ride GondolaRide(const std::string& filesDir) {
 }
 
 // Everything they wear, put together. `closeUp` as in BuildRider.
-bool ReadModel(const std::string& filesDir, std::string_view name, const OutfitFiles& outfit, bool closeUp, RiderModel& model, std::string* error) {
+bool ReadModel(const std::string& filesDir, std::string_view name, const OutfitFiles& outfit, bool closeUp, RiderModel& model, std::string* error, const std::function<void(const std::string&, std::vector<games::common::ShapeImage>&)>& change = {}) {
   Archives archives(filesDir);
   std::vector<ModelFile> models;
   std::vector<std::vector<u8>> textures;
+  std::vector<std::string> paths;  // of those
   for (const OutfitFiles::Model& model : outfit.models) {
     ModelFile file{.name = model.name, .simpler = model.simpler};
     if (archives.Read(model.file, file.data)) models.push_back(std::move(file));
     else log::Warn("SSX 3: {} has no {}", name, model.file);
   }
   for (const std::string& path : outfit.textures) {
-    if (std::vector<u8> bytes; archives.Read(path, bytes)) textures.push_back(std::move(bytes));
+    if (std::vector<u8> bytes; archives.Read(path, bytes)) textures.push_back(std::move(bytes)), paths.push_back(path);
     else log::Warn("SSX 3: {} has no {}", name, path);
   }
   std::vector<std::vector<u8>> shines(2);
   for (size_t i = 0; i < shines.size(); ++i) (void)platform::ReadFile(platform::JoinPath(filesDir, i == 0 ? "DATA/TEXTURES/PARTICLE.SSH" : "DATA/TEXTURES/EFFECTS.SSH"), shines[i]);
   std::string why;
-  if (BuildRider(models, textures, shines, closeUp, model, &why)) return true;
+  const auto changed = [&](size_t file, std::vector<games::common::ShapeImage>& shapes) {
+    if (change) change(paths[file], shapes);
+  };
+  if (BuildRider(models, textures, shines, closeUp, model, &why, changed)) return true;
   if (error) *error = std::format("{} can't be put together: {}", name, why);
   return false;
 }
@@ -388,6 +393,12 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, {}, std::move(boardGames)));
 }
 
+// Every rider has the same models of the boards, which lie as for a regular rider, but for the surfboard: the goofy ones have
+// theirs the other way round (BoardFlexH and BindingsH, the others M).
+bool LiesGoofy(const OutfitFiles& outfit) {
+  return std::any_of(outfit.models.begin(), outfit.models.end(), [](const OutfitFiles::Model& m) { return m.file.ends_with("board_bindingsh.mpf"); });
+}
+
 constexpr int kHiddenBoard = 1;  // the only one of a hidden character, which isn't a piece of its own
 
 std::vector<online::RidersBoards> EveryonesBoards(const std::string& filesDir) {
@@ -397,7 +408,6 @@ std::vector<online::RidersBoards> EveryonesBoards(const std::string& filesDir) {
     if (!ReadClothes(filesDir, who.id, {}, clothes)) return all;
     const bool hidden = !clothes->HasChoice();
     if (std::string_view(who.artKey) == "legend") continue;  // on his bare feet
-    if (hidden && std::none_of(clothes->Pieces().begin(), clothes->Pieces().end(), [](const Piece& p) { return p.IsBoard(); })) continue;
     online::RidersBoards& to = all.emplace_back(online::RidersBoards{.name = who.name, .boards = {}});
     if (hidden) to.boards.push_back({std::format("{}/{}", who.artKey, kHiddenBoard), "Board", ""});  // with everything that they have on
     for (const Piece& p : clothes->Pieces()) {
@@ -419,8 +429,52 @@ bool LoadRiderBoard(const std::string& filesDir, std::string_view key, int piece
   RiderModel model;
   if (!ReadModel(filesDir, who->name, clothes->Files(), false, model, error) || !online::ValidFigure(model.figure, error)) return false;
   out = online::BoardOf(model.figure);
+  if (LiesGoofy(clothes->Files())) online::TurnBoard(out);
   if (!out.vertices.empty()) return true;
   if (error) *error = "it can't be seen";
+  return false;
+}
+
+bool LoadBoard(const std::string& filesDir, const BoardModel& type, const online::Painting& painting, online::Figure& out, std::string* error) {
+  const std::string_view named = type.picture;
+  for (const games::ssx3::EventCharacter& who : games::ssx3::EventCharacters()) {
+    std::optional<Clothes> clothes;
+    if (!ReadClothes(filesDir, who.id, {}, clothes)) break;
+    if (type.rider ? type.rider != std::string_view(who.artKey) : !clothes->HasChoice()) continue;
+    const auto& pieces = clothes->Pieces();
+    const auto piece = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.IsBoard() && p.CanBeChosen() && p.texture.find(named) != std::string::npos; });
+    if (!type.rider && (piece == pieces.end() || (!piece->worn && !clothes->Wear(piece->id, true)))) continue;
+    // How much a place shines is in the picture's opacity, and is nearly nothing on most of a board: that would make it all but
+    // unseen in a painting program, and blinding with a picture that has none. So they are without, and get the game's.
+    const auto paint = [&](const std::string& path, std::vector<games::common::ShapeImage>& shapes) {
+      if (path.find(named) == std::string::npos || shapes.empty() || shapes[0].image.Empty() || !painting.textures.empty()) return;
+      games::common::ShapeImage& board = shapes[0];
+      if (std::exchange(board.storedAlpha, false)) online::WidenAlpha(board.image);
+      const Image shine = board.image;
+      online::OutfitTexture& t = painting.textures.emplace_back(online::OutfitTexture{std::format("board/{}/0000.png", type.code), "Board", board.image});
+      for (size_t i = 3; i < t.picture.rgba.size(); i += 4) t.picture.rgba[i] = 255;
+      const auto found = painting.paint.find(t.path);
+      if (found == painting.paint.end() || found->second.Empty()) return;
+      board.image = found->second;
+      std::vector<u8>& to = board.image.rgba;
+      for (size_t i = 3; i < to.size(); i += 4) {
+        if (to[i] != 255) return;  // it says itself what shines
+      }
+      for (u32 y = 0; y < board.image.height; ++y) {
+        for (u32 x = 0; x < board.image.width; ++x) {
+          const size_t from = u64{y} * shine.height / board.image.height * shine.width + u64{x} * shine.width / board.image.width;
+          to[(size_t{y} * board.image.width + x) * 4 + 3] = shine.rgba[from * 4 + 3];
+        }
+      }
+    };
+    RiderModel model;
+    if (!ReadModel(filesDir, who.name, clothes->Files(), false, model, error, paint)) return false;
+    out = online::BoardOf(model.figure);
+    if (LiesGoofy(clothes->Files())) online::TurnBoard(out);
+    if (!out.vertices.empty() && !painting.textures.empty()) return online::ValidFigure(out, error);
+    painting.textures.clear();
+  }
+  if (error) *error = "there is no such board";
   return false;
 }
 

@@ -89,6 +89,31 @@ float TurnToFace(online::Standing& standing, const online::Character& who) {
   return std::remainder(std::atan2(camera.y, camera.x) - std::atan2(facing.y, facing.x), 6.2831853f);
 }
 
+// How much wider than high a board's picture is as it lies on it: how far apart on the board are places of the picture that are
+// as far from each other across it, and down it.
+float ShapeOnBoard(const online::Figure& board) {
+  std::map<i32, std::pair<float, float>> lengths;  // by texture, of the whole of it, for as much of it as is used
+  std::map<i32, float> used;
+  for (const online::FigurePart& part : board.parts) {
+    for (u32 i = 0; i + 2 < part.indexCount; i += 3) {
+      const online::FigureVertex& a = board.vertices[board.indices[part.firstIndex + i]];
+      const online::FigureVertex& b = board.vertices[board.indices[part.firstIndex + i + 1]];
+      const online::FigureVertex& c = board.vertices[board.indices[part.firstIndex + i + 2]];
+      const Vec2 p(b.uv.x - a.uv.x, b.uv.y - a.uv.y), q(c.uv.x - a.uv.x, c.uv.y - a.uv.y);
+      const float area = p.x * q.y - p.y * q.x;
+      if (std::abs(area) < 1e-7f) continue;
+      const online::Vec3 e = b.position - a.position, g = c.position - a.position;
+      auto& [across, down] = lengths[part.texture];
+      across += online::Length(e * q.y - g * p.y), down += online::Length(g * p.x - e * q.x);  // each times the area, which is the triangle's share
+      used[part.texture] += std::abs(area);
+    }
+  }
+  const auto most = std::max_element(used.begin(), used.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+  if (most == used.end()) return 0.0f;
+  const auto& [across, down] = lengths[most->first];
+  return across > 0.0f && down > 0.0f ? std::clamp(across / down, 0.1f, 10.0f) : 0.0f;
+}
+
 }  // namespace
 
 OutfitStudio::OutfitStudio(rhi::Device& device, Setup setup) : device_(device), setup_(std::move(setup)), figure_(device) {
@@ -146,6 +171,7 @@ void OutfitStudio::Load() {
     for (auto& [path, image] : paint) Narrow(image, white);
     if (std::vector<online::OutfitTexture> same; !paint.empty() && !Read(paint, n.character, same, &n.error)) return void(loaded_ = true);
     if (setup_.board) {
+      n.shape = ShapeOnBoard(n.character.figure);
       n.standing = online::StandBoard(n.character.figure, white);
       return void(loaded_ = true);
     }
@@ -209,6 +235,7 @@ void OutfitStudio::TakeLoaded() {
   if (!failed_) {
     if (standing_) n.standing->Follow(*standing_);
     else controls_.look.turn = n.turn;
+    shape_ = n.shape;
     standing_ = std::move(n.standing), character_ = std::move(n.character), racing_ = std::move(n.racing);
     if (!ShowFigure(wantsRacing_)) failed_ = true, error_ = "It can't be drawn.";
   }

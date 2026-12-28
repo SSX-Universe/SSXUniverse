@@ -6,9 +6,11 @@
 #include "animations.h"
 #include "pose.h"
 #include "ssx/core/types.h"
+#include "ssx/games/common/ea_shape.h"
 #include "ssx/online/figure.h"
 
 #include <array>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -32,6 +34,8 @@ struct ModelFile {
 // Puts them together, with textures from the shape files. False if there are no bones.
 // `shines`: the effects' texture files, with the specular maps riders shine with.
 // `closeUp`: with the head, eyes and hands for menus and scenes instead of those for riding.
-bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, bool closeUp, RiderModel& out, std::string* error);
+// `change` gets the pictures of each of `textures`, by its number, before they are put on.
+bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, bool closeUp, RiderModel& out, std::string* error,
+                const std::function<void(size_t, std::vector<games::common::ShapeImage>&)>& change = {});
 
 }  // namespace ssx::online::ssx3

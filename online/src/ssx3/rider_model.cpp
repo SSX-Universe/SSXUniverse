@@ -7,6 +7,7 @@
 #include "ssx/games/common/ps2_skin.h"
 
 #include <algorithm>
+#include <limits>
 #include <map>
 
 namespace ssx::online::ssx3 {
@@ -98,7 +99,8 @@ bool ReadPart(const ModelFile& file, std::string_view name, bool exactly, u8& id
 
 }  // namespace
 
-bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, bool closeUp, RiderModel& out, std::string* error) {
+bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u8>> textures, std::span<const std::vector<u8>> shines, bool closeUp, RiderModel& out, std::string* error,
+                const std::function<void(size_t, std::vector<games::common::ShapeImage>&)>& change) {
   out = {};
   std::map<u8, Part> parts;  // in the order of their numbers, as their bones are laid out
   for (const ModelFile& file : models) {
@@ -147,10 +149,11 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
   }
 
   std::vector<games::common::ShapeImage> shapes;
-  for (const std::vector<u8>& file : textures) {
+  for (size_t f = 0; f < textures.size(); ++f) {
     std::vector<games::common::ShapeImage> read;
     std::string why;
-    if (!games::common::ReadShapeFile(file, read, &why)) log::Warn("SSX 3: a rider's texture can't be read: {}", why);
+    if (!games::common::ReadShapeFile(textures[f], read, &why)) log::Warn("SSX 3: a rider's texture can't be read: {}", why);
+    if (change) change(f, read);
     for (games::common::ShapeImage& shape : read) shapes.push_back(std::move(shape));
   }
   std::vector<games::common::ShapeImage> shineShapes;
@@ -257,19 +260,25 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
         if (drawn.indexCount > 0) figure.parts.push_back(drawn);
       }
     }
-    // The boards of another kind (a surfboard, a skateboard's deck, a snowskate) come where the others have their bindings,
-    // with next to nothing in the board's own place.
-    constexpr float kNothing = 0.1f;  // metres
-    float longest = 0.0f;
-    std::optional<Vec3> from;
-    for (const online::FigurePart& p : figure.parts) {
-      for (u32 i = 0; p.underfoot && !p.binding && i < p.indexCount; ++i) {
-        const Vec3 at = figure.vertices[figure.indices[p.firstIndex + i]].position;
-        if (!from) from = at;
-        longest = std::max(longest, Length(at - *from));
-      }
+    // Boards without bindings, such as a surfboard, are where the others have those, and in place of the board there is a
+    // tiny triangle.
+    const auto isBoard = [](const online::FigurePart& p) { return p.underfoot && !p.binding; };
+    u32 board = 0;
+    for (const online::FigurePart& p : figure.parts) board += isBoard(p) ? p.indexCount : 0;
+    if (board <= 3 && std::any_of(figure.parts.begin(), figure.parts.end(), [](const online::FigurePart& p) { return p.binding; })) {
+      std::erase_if(figure.parts, isBoard);
+      for (online::FigurePart& p : figure.parts) p.binding = false;
     }
-    if (longest < kNothing) {
+    // Churchill's has its middle there: it reaches down to the snow, as no binding does.
+    const auto lowest = [&](bool binding) {
+      float low = std::numeric_limits<float>::max();
+      for (const online::FigurePart& p : figure.parts) {
+        for (u32 i = 0; p.underfoot && p.binding == binding && i < p.indexCount; ++i) low = std::min(low, figure.vertices[figure.indices[p.firstIndex + i]].position.z);
+      }
+      return low;
+    };
+    constexpr float kOnTop = 0.005f;
+    if (lowest(true) < lowest(false) + kOnTop) {
       for (online::FigurePart& p : figure.parts) p.binding = false;
     }
   };

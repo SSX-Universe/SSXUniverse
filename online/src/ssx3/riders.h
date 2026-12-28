@@ -1,6 +1,7 @@
 #pragma once
 
 // Loads an SSX 3 rider from the player's install: what they wear, put on one skeleton, and the animations they move by.
+#include "../outfit_paint.h"
 #include "animations.h"
 #include "ssx/online/content.h"
 #include "ssx/online/figure.h"
@@ -40,6 +41,23 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
 // Content::Boards and LoadRiderBoard: every rider's that can be bought, by the piece's number in the table.
 std::vector<online::RidersBoards> EveryonesBoards(const std::string& filesDir);
 bool LoadRiderBoard(const std::string& filesDir, std::string_view key, int piece, online::Figure& out, std::string* error);
+// The models its boards have, each with a layout of its own for the picture: how it is named in a BoardType's id, what is in the
+// names of its pictures (mac_bord_A01.ssh), and the game's name for it. The first are every rider's; then come those that only a
+// cheat character has, called after them. The North West Legend has none, and the other cheat characters ride a snowboard.
+struct BoardModel {
+  const char* code;
+  const char* picture;
+  const char* name;
+  const char* rider = nullptr;  // whose, by EventCharacter::artKey
+};
+inline constexpr BoardModel kBoardModels[] = {
+    {"snowboard", "_bord_A", "Snowboard"}, {"skateboard", "_bord_C", "Skateboard Deck"}, {"surfboard", "_bord_H", "Surfs Up"},
+    {"cardboard", "_bord_I", "No Allowance"}, {"snowskate", "_bord_J", "Snowskate"}, {"ssx3000", "_bord_L", "SSX 3000"},
+    {"cudmore", "_bord_", "Cudmore the Cow", "cudmore"}, {"bunnysan", "_bord_", "Bunny San", "bunnysan"}, {"churchill", "_bord_", "Churchill", "churchill"},
+    {"gutless", "_bord_", "Gutless", "gutless"}, {"snowballs", "_bord_", "Snow Balls", "snowballs"}, {"canhuck", "_bord_", "Canhuck", "canhuck"},
+    {"myth", "_eata_", "Far East Myth", "myth"}};
+// Content::LoadBoard.
+bool LoadBoard(const std::string& filesDir, const BoardModel& model, const online::Painting& painting, online::Figure& out, std::string* error);
 
 // The game's own screen for choosing among it (dressing.cpp).
 std::unique_ptr<online::DressingRoom> LoadEquipScreen(const std::string& filesDir, std::string_view key, std::string* error);
