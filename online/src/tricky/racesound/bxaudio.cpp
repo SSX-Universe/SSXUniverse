@@ -810,9 +810,14 @@ void cBXAudio::InGameLoad()
     case kVenueBigAirDome:
     case kVenueTrickTutorial:
     case kVenueAlaska:
+    default: // ONLINE: other games' courses
         SPEECH_LoadConfig(SPEECH_NARRATOR, "MC");
         break;
     case kVenueUntracked:
+        // ONLINE: raced here, which it never is in the game
+        if (gGameData.Roster.Mode != kGameModePracticeFreeride) {
+            SPEECH_LoadConfig(SPEECH_NARRATOR, "MC");
+        }
         break;
     }
     LoadBoardPrograms();

@@ -672,7 +672,9 @@ void cBXAudio::InGameInit()
         p++;
     }
     SPEECH_CreateChannel(SPEECH_NARRATOR, SOUND_STREAM_NARRATOR, speaker, &SpeechVolume, SOUND_STREAM_AMBIENCE);
-    if (gGameData.Roster.Track >= 0 && isBelow(gGameData.Roster.Track, kVenueUntracked)) {
+    // ONLINE: other games' courses have the commentator as well, and so do races on Untracked, which the game has none of.
+    const bool raced = gGameData.Roster.Mode != kGameModePracticeFreeride;
+    if (gGameData.Roster.Track < 0 || isBelow(gGameData.Roster.Track, kVenueUntracked) || raced) {
         SPEECH_LoadConfig(SPEECH_NARRATOR, "AMATEUR");
     }
     LoadBoardPrograms();
@@ -724,6 +726,9 @@ void cBXAudio::InGameInit()
                 file.AssignString("BASEPATH", basePath);
             }
         }
+        // ONLINE: Untracked's own bank leaves out what several riders and a countdown need, so there the bank of the
+        // others, the first in the list, fills in.
+        char racing[0x40] = {};
         file.rewind();
         char* section;
         while ((section = file.FindNextSection()) != 0) {
@@ -735,6 +740,9 @@ void cBXAudio::InGameInit()
                         file.AssignString("MAIN", value);
                         snprintf(path, sizeof(path), "%s%s", basePath, value);
                         BANK_SyncLoad(SOUND_BANK_MAIN, path, 0x10);
+                        if (racing[0] && strcmp(racing, path) != 0) {
+                            BANK_FillFrom(SOUND_BANK_MAIN, racing);
+                        }
                     } else if (stricmp_(name, "BANK") == 0) {
                         file.AssignString("BANK", value);
                         snprintf(path, sizeof(path), "%s%s", basePath, value);
@@ -751,6 +759,13 @@ void cBXAudio::InGameInit()
                         }
                     } else {
                         BXAUDIO_ASSERT(0, 0x5C5);
+                    }
+                }
+            } else if (!racing[0]) {
+                while (!file.IsEOF()) {
+                    if (stricmp_(file.GetName(), "MAIN") == 0) {
+                        file.AssignString("MAIN", value);
+                        snprintf(racing, sizeof(racing), "%s%s", basePath, value);
                     }
                 }
             }

@@ -212,19 +212,23 @@ public:
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
 
   std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
-    // The game's sound lists have a section for every course, by a word that is in the name of its model there. Another game's course
-    // sounds like one of them, always the same.
+    // The game's sound lists have a section for every course, by a word that is in the name of its model there. SSX Tricky has most of
+    // this game's places too, under nearly the same codes; any other course sounds like one that races are held on, always the same.
     constexpr std::pair<std::string_view, const char*> kNames[] = {{"snow", "snowdream"}, {"mesa", "mesablanca"}, {"elysium", "elysium"}, {"aloha", "aloha"},
                                                                   {"merquery", "merquery"}, {"megaplex", "megaplex"}, {"untrack", "untracked"}, {"pipe", "pipe"}};
     const std::vector<games::ssx::EventCourse>& all = games::ssx::EventCourses();
     const std::string_view code = courseId.substr(courseId.rfind('/') + 1);
-    size_t pick = std::accumulate(courseId.begin(), courseId.end(), size_t{0}, [](size_t sum, char c) { return sum + static_cast<unsigned char>(c); }) % all.size();
+    std::vector<size_t> raced;
+    for (size_t i = 0; i < all.size(); ++i) {
+      if (std::string_view(all[i].code) != "untrack" && std::string_view(all[i].code) != "pipe") raced.push_back(i);
+    }
+    size_t pick = raced[std::accumulate(courseId.begin(), courseId.end(), size_t{0}, [](size_t sum, char c) { return sum + static_cast<unsigned char>(c); }) % raced.size()];
     int venue = -1;
-    for (size_t i = 0; i < all.size() && ContentGame(courseId) == GameId(); ++i) {
-      if (code == all[i].code) pick = i, venue = all[i].id;
+    for (size_t i = 0; i < all.size(); ++i) {
+      if (ContentGame(courseId) == GameId() ? code == all[i].code : ContentGame(courseId) == "tricky" && std::string_view(all[i].code).starts_with(code)) pick = i, venue = all[i].id;
     }
     const auto* named = std::find_if(std::begin(kNames), std::end(kNames), [&](const auto& n) { return n.first == all[pick].code; });
-    return LoadRaceSounds(filesDir_, named != std::end(kNames) ? named->second : all[pick].code, venue, error);
+    return LoadRaceSounds(filesDir_, named != std::end(kNames) ? named->second : all[pick].code, venue, all[pick].id, error);
   }
 
   // The race alone, without what is around it. Null if somebody can't ride.

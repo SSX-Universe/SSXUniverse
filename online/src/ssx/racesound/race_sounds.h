@@ -10,8 +10,9 @@ namespace ssx::online::ssx1 {
 
 // What a race by SSX (2000)'s rules sounds like, played by the game's own sound system (this folder) from the install's banks,
 // songs and speech. `track` is the word that the game's sound lists have for the course, and `venue` its number
-// (tVenue), -1 for another game's course. Null, saying why, if there is nothing to play.
-std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, std::string* error);
+// (tVenue), -1 for another game's course that this one doesn't have as well. `announcer`: the number of the course whose
+// announcer speaks. Null, saying why, if there is nothing to play.
+std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, std::string* error);
 
 // The voices of the riders whose ids are this game's, for another game's race. Null, saying why, if they can't be read, and
 // without a word if nobody has one.
