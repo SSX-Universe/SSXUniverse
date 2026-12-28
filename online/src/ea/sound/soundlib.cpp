@@ -128,6 +128,8 @@ struct Channel {
 // The songs and what surrounds the start, for the stage's one piece of music. The audio thread reads it.
 class Mixer final : public audio::Stream {
 public:
+  // The audio thread takes it with the stage's own lock held (Read), so nobody may call the stage while they hold this one:
+  // the two would wait for each other forever. What is said needs none, but to come and go: the audio thread leaves it alone.
   std::mutex lock;
   std::condition_variable decoded;
   std::map<int, Channel> channels;
@@ -363,7 +365,7 @@ struct SoundLibrary::Inside {
       tasks[i].run();
     }
   }
-  // What is said: a piece at a time, on the stage. With the mixer's lock held.
+  // What is said: a piece at a time, on the stage. Never with the mixer's lock held.
   void Say(Channel& c) {
     if (c.saying && !stage->Plays(c.saying)) {
       c.saying = 0;
@@ -410,13 +412,17 @@ struct SoundLibrary::Inside {
         it = stage->Plays(s.id) ? std::next(it) : sounds.erase(it);
       }
     }
-    std::lock_guard<std::mutex> guard(mixer->lock);
-    mixer->master = master;
     for (auto& [id, c] : mixer->channels) {
       if (c.voice) Say(c);
     }
+    bool songs = false;
+    {
+      std::lock_guard<std::mutex> guard(mixer->lock);
+      mixer->master = master;
+      songs = std::any_of(mixer->channels.begin(), mixer->channels.end(), [](const auto& c) { return !c.second.voice && !c.second.requests.empty(); });
+    }
     // Not for voices alone: the songs are another game's then.
-    if (!mixes && std::any_of(mixer->channels.begin(), mixer->channels.end(), [](const auto& c) { return !c.second.voice && !c.second.requests.empty(); }))
+    if (!mixes && songs)
        stage->SetMusic(mixer, 1.0f), mixes = true;
   }
 };
@@ -468,10 +474,7 @@ void SoundLibrary::Silence() {
   if (in.stage) {
     // Only its own: another game's sounds can be on the stage as well.
     for (const auto& [handle, s] : in.sounds) in.stage->Stop(s.id, 0.02f);
-    {
-      std::lock_guard<std::mutex> guard(in.mixer->lock);
-      for (auto& [id, c] : in.mixer->channels) in.stage->Stop(std::exchange(c.saying, 0), 0.02f);
-    }
+    for (auto& [id, c] : in.mixer->channels) in.stage->Stop(std::exchange(c.saying, 0), 0.02f);
     if (in.mixes) in.stage->SetMusic(nullptr, 0.0f);
   }
   in.mixes = false;
@@ -771,10 +774,10 @@ Request* RequestOf(int request, Channel** in = nullptr) {
   }
   return nullptr;
 }
-void Purge(Channel& c) {
-  if (c.saying) L().stage->Stop(c.saying, 0.02f);
-  c.saying = 0;
-  c.requests.clear();
+// What it is saying stops. Before the mixer's lock is taken.
+void Hush(int stream) {
+  Channel* const c = ChannelOf(stream);
+  if (c && c->saying) L().stage->Stop(std::exchange(c->saying, 0), 0.02f);
 }
 }  // namespace
 
@@ -786,8 +789,8 @@ int SNDSTRM_create(SNDPLAYOPTS* opts, int, int, void*, int) {
   return L().next++;
 }
 int SNDSTRM_destroy(int stream) {
+  Hush(stream);
   std::lock_guard<std::mutex> guard(L().mixer->lock);
-  if (Channel* c = ChannelOf(stream)) Purge(*c);
   L().mixer->channels.erase(stream);
   return 0;
 }
@@ -832,8 +835,9 @@ int SNDSTRM_modifyhold(int request, int holdtime) {
   return 0;
 }
 int SNDSTRM_purge(int stream) {
+  Hush(stream);
   std::lock_guard<std::mutex> guard(L().mixer->lock);
-  if (Channel* c = ChannelOf(stream)) Purge(*c);
+  if (Channel* c = ChannelOf(stream)) c->requests.clear();
   return 0;
 }
 int SNDSTRM_status(int stream, SNDSTREAMSTATUS* status) {
