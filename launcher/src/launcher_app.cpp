@@ -60,6 +60,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       leaderboards_(theme),
       workshop_(theme),
       studioScreen_(theme),
+      paintScreen_(theme),
       settings_(settings),
       saved_(settings),
       settingsPath_(std::move(settingsPath)),
@@ -234,6 +235,7 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
   leaderboards_.SetTheme(theme_);
   workshop_.SetTheme(theme_);
   studioScreen_.SetTheme(theme_);
+  paintScreen_.SetTheme(theme_);
   serverScreen_.SetTheme(theme_);
 }
 
@@ -328,7 +330,8 @@ void LauncherApp::DrawSettingsHints(ui::Context& ui, render::Canvas& canvas) {
 
 void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   // A dialog has its own under it, and the memory cards theirs. While a key or text is asked for, no button does what it says.
-  if (!hintButtons_ || DialogOpen() || ui.KeyCapture() || screen_ == Screen::MemoryCards) return;
+  const bool paints = screen_ == Screen::Studio && studio_ && studio_->Sheet();  // whose pen holds the buttons back, too
+  if (!hintButtons_ || DialogOpen() || (ui.KeyCapture() && !paints) || screen_ == Screen::MemoryCards) return;
   if (screen_ == Screen::Settings) return DrawSettingsHints(ui, canvas);
   const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
   using render::PromptButton;
@@ -342,6 +345,14 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
     return;
   }
   if (screen_ == Screen::Studio && studio_ && studio_->Posing()) return;
+  if (paints) {
+    const bool pen = paintScreen_.HoldsPen();
+    hints.push_back({PromptButton::South, pen || paintScreen_.OnPicture(ui) ? "Paint" : "Select"});
+    hints.push_back({PromptButton::East, pen ? "Done" : "Back"});
+    if (pen) hints.push_back({PromptButton::LeftShoulder, "Zoom", PromptButton::RightShoulder}), hints.push_back({PromptButton::West, "Undo"});
+    detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, theme_.textPrimary, hints);
+    return;
+  }
   const bool letters = (screen_ == Screen::Online && online_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen());
   if (screen_ == Screen::Outfit && outfits_ && outfits_->OwnScreen() != OutfitSource::Own::None) return;  // the game's own, with its own
   const bool carrying = screen_ == Screen::Workshop && workshop_.Carrying();
@@ -1001,6 +1012,7 @@ void LauncherApp::CloseStudio(ui::Context* ui) {
   if (settingsFrom_ == Screen::Studio) settingsFrom_ = Screen::Workshop;
   if (screen_ == Screen::Studio) screen_ = Screen::Workshop;
   studio_ = nullptr;
+  painting_ = false;
   picture_.reset();
   if (ui) ui->SetFocus(workshop_.FocusItem());
 }
@@ -1009,8 +1021,30 @@ void LauncherApp::FinalizeAsked(AppResult& result) {
   const auto& rows = studio_->Textures();
   if (studio_->OutfitName().find_first_not_of(' ') == std::string::npos) return OpenMessage("Your outfit has no name yet", {"Give it one, so that you know it in the Mod List."}, OutfitStudioScreen::NameId());
   if (std::none_of(rows.begin(), rows.end(), [](const StudioSource::Texture& t) { return t.changed; }))
-    return OpenMessage("Nothing has changed yet", {"Press a texture to choose your own picture for it,", "or export it to paint on the game's."}, OutfitStudioScreen::RowId(0));
+    return OpenMessage("Nothing has changed yet", {"Press a texture to paint it, or to open your own picture for it."}, OutfitStudioScreen::RowId(0));
   result.action = AppAction::FinalizeOutfit;
+}
+
+void LauncherApp::OnPaintAsked(PaintScreen::Ask asked, AppResult& result) {
+  using Ask = PaintScreen::Ask;
+  const PaintSheet* const sheet = studio_->Sheet();
+  if (asked == Ask::OpenImage) result.action = AppAction::BrowseForPicture, studioAsked_ = studio_->SheetRow();
+  else if (asked == Ask::ExportImage) result.action = AppAction::ExportSheet;
+  else if (asked == Ask::SaveImage && !studio_->SaveSheet()) OpenMessage("The picture couldn't be saved", {"Is there room on the disk?"}, PaintScreen::SaveId());
+  else if (asked == Ask::Leave && sheet && sheet->Changed()) {
+    OpenMessage("Save what you painted?", {"It isn't saved yet."}, PaintScreen::PictureId());
+    dialog_.kind = DialogKind::LeavePaint;
+  } else if (asked == Ask::Leave) LeavePaint(false);
+}
+
+void LauncherApp::LeavePaint(bool save) {
+  if (!studio_) return;
+  if (save && !studio_->SaveSheet()) return OpenMessage("The picture couldn't be saved", {"Is there room on the disk?"}, PaintScreen::SaveId());
+  studio_->CloseSheet();
+}
+
+void LauncherApp::OnPictureRefused(int row, std::vector<std::string> why) {
+  OpenMessage("This picture can't be used", std::move(why), studio_ && studio_->Sheet() ? PaintScreen::OpenId() : OutfitStudioScreen::RowId(row));
 }
 
 void LauncherApp::OnNoStudio(const std::string& reason) { OpenMessage("Outfit Studio", {reason}, workshop_.FocusItem()); }
@@ -1069,7 +1103,7 @@ void LauncherApp::OnFileChosen(const std::string& path) {
 }
 
 void LauncherApp::OnFilePickerUnavailable() {
-  if (screen_ == Screen::Studio) return OpenMessage("Can't open a file picker here", {"Drop a PNG onto this window instead."}, OutfitStudioScreen::RowId(studioAsked_));
+  if (screen_ == Screen::Studio) return OpenMessage("Can't open a file picker here", {"Drop a PNG onto this window instead."}, studio_ && studio_->Sheet() ? PaintScreen::OpenId() : OutfitStudioScreen::RowId(studioAsked_));
   if (screen_ == Screen::Workshop) return OpenMessage("Can't open a file picker here", {"Drop the mod's zip or folder onto this window instead,", "or put its zip in the Mods folder."}, WorkshopScreen::ImportId());
   OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso or .bin) onto this window instead,", "or put the disc in your disc drive."});
 }
@@ -1241,9 +1275,14 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       }
     } else if (screen_ == Screen::Studio) {
       using Ask = OutfitStudioScreen::Ask;
-      const OutfitStudioScreen::Asked asked = studioScreen_.Update(ui, canvas, *studio_);
+      const bool paints = studio_->Sheet() != nullptr;
+      if (paints && !painting_) paintScreen_.Open();
+      if (!paints && painting_) ui.SetFocus(OutfitStudioScreen::RowId(studioScreen_.Row()));
+      painting_ = paints;
+      if (paints) OnPaintAsked(paintScreen_.Update(ui, canvas, *studio_), result);
+      const OutfitStudioScreen::Asked asked = paints ? OutfitStudioScreen::Asked{} : studioScreen_.Update(ui, canvas, *studio_);
       if (asked.what == Ask::Leave) CloseStudio(&ui);
-      else if (asked.what == Ask::Choose) result.action = AppAction::BrowseForPicture, studioAsked_ = asked.row;
+      else if (asked.what == Ask::Choose) result.action = AppAction::PaintTexture, result.row = asked.row;
       else if (asked.what == Ask::Export) result.action = AppAction::ExportTexture, result.row = asked.row;
       else if (asked.what == Ask::Reset) result.action = AppAction::ResetTexture, result.row = asked.row;
       else if (asked.what == Ask::Finalize) FinalizeAsked(result);
@@ -1420,7 +1459,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   struct ButtonSpec {
     const char* label;
     bool primary;
-    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party
+    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting
   };
   std::vector<ButtonSpec> buttons;
   std::vector<std::string> lines = dialog_.lines;
@@ -1455,6 +1494,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case DialogKind::ReplaceMod:
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
+      break;
+    case DialogKind::LeavePaint:
+      buttons = {{"Save", true, 8}, {"Don't save", false, 9}, {"Cancel", false, 0}};
       break;
     case DialogKind::Message:
       buttons = {{"OK", true, 0}};
@@ -1545,6 +1587,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 8:
+    case 9:
+      CloseDialog();
+      dialogReturnFocus_ = ui::kNoWidget;
+      LeavePaint(pressed == 8);
       break;
     case 6:
       leaveParty_ = true;

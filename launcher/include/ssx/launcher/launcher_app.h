@@ -11,6 +11,7 @@
 #include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/outfit_screen.h"
 #include "ssx/launcher/outfit_studio.h"
+#include "ssx/launcher/paint_screen.h"
 #include "ssx/launcher/server_screen.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/launcher/settings_screen.h"
@@ -33,8 +34,8 @@ namespace ssx::launcher {
 // StartParty: the host's, for everybody in it.
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
-// ExportTexture, ResetTexture (AppResult::row) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, ExportTexture, ResetTexture, FinalizeOutfit, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
+// PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row) and FinalizeOutfit are what is asked for in there.
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, FinalizeOutfit, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -183,6 +184,7 @@ public:
   void OnNoStudio(const std::string& reason);
   // A picture was picked, or dropped on the window, for one of the textures there; the app hands it on.
   std::optional<std::pair<int, std::string>> TakePicture() { return std::exchange(picture_, std::nullopt); }
+  void OnPictureRefused(int row, std::vector<std::string> why);
   // The outfit is a mod now, which is added to the others and switched on, and the studio closes.
   void OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id);
   bool InOutfits() const { return outfits_ != nullptr; }
@@ -261,7 +263,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, Wait };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, LeavePaint, Wait };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -277,6 +279,8 @@ private:
   void UpdateMods(ui::Context& ui);
   void CloseStudio(ui::Context* ui);  // back in the Workshop, with `ui` on the rider it was for
   void FinalizeAsked(AppResult& result);
+  void OnPaintAsked(PaintScreen::Ask asked, AppResult& result);
+  void LeavePaint(bool save);
   void ListMods();  // as the player has them, in the Workshop
   void OnWorkshopAsked(const WorkshopScreen::Asked& asked);
   void CloseLeaderboards();  // to where they were opened
@@ -345,6 +349,8 @@ private:
   LeaderboardScreen leaderboards_;
   WorkshopScreen workshop_;
   OutfitStudioScreen studioScreen_;
+  PaintScreen paintScreen_;  // over it while the studio has a sheet
+  bool painting_ = false;
   StudioSource* studio_ = nullptr;
   int studioAsked_ = 0;  // the texture that a picture is picked for
   std::string dress_, dressName_;                 // for whom one is to be opened

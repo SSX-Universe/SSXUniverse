@@ -4,6 +4,7 @@
 #include "ssx/core/log.h"
 #include "ssx/core/packed_image.h"
 #include "ssx/launcher/mod_library.h"
+#include "ssx/launcher/paint_screen.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/png.h"
 
@@ -18,6 +19,8 @@ namespace {
 
 constexpr u32 kLongest = 4096;     // of a mod's pictures (docs/plans/mod-format.md)
 constexpr float kLookEvery = 0.4f;  // seconds between looks at the player's files
+constexpr float kShowEvery = 0.1f;  // and before what is painted shows on them
+constexpr u32 kTrial = 1024;
 constexpr const char* kNameFile = "name.txt";
 
 std::string Trimmed(std::string s) {
@@ -91,6 +94,7 @@ OutfitStudio::~OutfitStudio() {
   if (loader_.joinable()) loader_.join();
   if (maker_.joinable()) maker_.join();
   for (render::CanvasImage& image : pictures_) render::DestroyCanvasImage(device_, image);
+  render::DestroyCanvasImage(device_, sheetPicture_);
   if (outfitName_ != savedName_ && platform::CreateDirectories(setup_.folder)) platform::WriteFile(platform::JoinPath(setup_.folder, kNameFile), outfitName_);
 }
 
@@ -98,7 +102,7 @@ void OutfitStudio::Load() {
   loaded_ = false;
   next_ = {};
   next_.files = files_;
-  loader_ = std::thread([this] {
+  loader_ = std::thread([this, trial = trial_, trialRow = static_cast<size_t>(sheetRow_)]() mutable {
     Loaded& n = next_;
     // What there is to paint is known once they were read as the game has them.
     if (!setup_.content->LoadPainted(setup_.characterId, {}, n.character, n.textures, &n.error)) return void(loaded_ = true);
@@ -114,7 +118,8 @@ void OutfitStudio::Load() {
       n.state.push_back(state);
       Image& small = n.small.emplace_back(state == 1 ? image : n.textures[i].picture);
       while (std::min(small.width, small.height) > 128) HalveImage(small);
-      if (state == 1) paint.emplace(n.textures[i].path, std::move(image));
+      if (trial && i == trialRow) paint.emplace(n.textures[i].path, std::move(*trial));
+      else if (state == 1) paint.emplace(n.textures[i].path, std::move(image));
     }
     if (std::vector<online::OutfitTexture> same; !paint.empty() && !setup_.content->LoadPainted(setup_.characterId, paint, n.character, same, &n.error)) return void(loaded_ = true);
     online::Figure racing = n.character.figure;
@@ -170,13 +175,22 @@ void OutfitStudio::LookAtFiles() {
     }
     changed |= platform::StampOf(f.path) != f.stamp;
   }
+  if (sheet_ && sheet_->Revision() != shownRevision_) {
+    // While it is painted on, large ones are on them only as sharp as can be seen here, and only between strokes.
+    const Image& now = sheet_->Picture();
+    if (const bool large = std::max(now.width, now.height) > kTrial; !large || !sheet_->Stroking()) {
+      trial_ = now, shownRevision_ = sheet_->Revision(), changed = true;
+      while (std::max(trial_->width, trial_->height) > kTrial && std::min(trial_->width, trial_->height) > 1) HalveImage(*trial_);
+    }
+  }
   if (changed) Load();
 }
 
 void OutfitStudio::Update(float dt) {
   if (loader_.joinable() && loaded_) loader_.join(), TakeLoaded();
+  if (closing_) PutSheetAway();
   sinceLook_ += dt;
-  if (!loader_.joinable() && !Making() && !posing_ && sinceLook_ >= kLookEvery) sinceLook_ = 0.0f, LookAtFiles();
+  if (!loader_.joinable() && !Making() && !posing_ && sinceLook_ >= (sheet_ && sheet_->Revision() != shownRevision_ ? kShowEvery : kLookEvery)) sinceLook_ = 0.0f, LookAtFiles();
   if (standing_ && !failed_ && wantsRacing_ != showsRacing_ && !racing_.vertices.empty()) ShowFigure(wantsRacing_);
   controls_.Update(dt);
   if (standing_) standing_->Step(controls_.look, dt);
@@ -189,7 +203,97 @@ bool OutfitStudio::PutAside(const std::string& path) {
   return platform::RenamePath(path, aside);
 }
 
+void OutfitStudio::Settle() {
+  if (loader_.joinable()) loader_.join(), TakeLoaded();
+}
+
+bool OutfitStudio::Paint(int row) {
+  if (row < 0 || static_cast<size_t>(row) >= files_.size() || failed_) return false;
+  const Image& game = textures_[static_cast<size_t>(row)].picture;
+  Image picture;
+  if (!platform::PathExists(files_[static_cast<size_t>(row)].path) || !ReadPicture(files_[static_cast<size_t>(row)].path, picture)) picture = game;
+  sheet_ = std::make_unique<launcher::PaintSheet>(std::move(picture), game);
+  sheetRow_ = row, sheetSaved_ = false, shownRevision_ = 0;
+  return true;
+}
+
+// The largest a side of the picture on the screen is: small ones are made larger with hard edges, so that their pixels can
+// be told apart, and large ones smaller.
+constexpr u32 kSheetShown = 2048;
+
+const render::CanvasImage* OutfitStudio::SheetPicture() {
+  if (!sheet_) return nullptr;
+  const Image& from = sheet_->Picture();
+  const u32 longer = std::max(from.width, from.height), larger = std::clamp(1024u / longer, 1u, 8u), smaller = (longer + kSheetShown - 1) / kSheetShown;
+  const u32 width = from.width * larger / smaller, height = from.height * larger / smaller;
+  if (width == 0 || height == 0) return nullptr;
+  launcher::PaintSheet::Area area = sheet_->TakeDirty();
+  if (sheetPicture_.levels.empty() || sheetPicture_.width != width || sheetPicture_.height != height) {
+    render::DestroyCanvasImage(device_, sheetPicture_);
+    sheetPicture_ = {width, height, {{device_.CreateTexture({.width = width, .height = height, .debugName = "painted picture"}), width, height}}};
+    area = {0, 0, from.width, from.height};
+  }
+  if (area.Empty()) return &sheetPicture_;
+  const u32 left = area.x * larger / smaller, top = area.y * larger / smaller;
+  const u32 right = std::min(width, ((area.x + area.width) * larger + smaller - 1) / smaller), bottom = std::min(height, ((area.y + area.height) * larger + smaller - 1) / smaller);
+  if (left >= right || top >= bottom) return &sheetPicture_;
+  std::vector<u8> pixels(size_t{right - left} * (bottom - top) * 4, 255);
+  for (u32 y = top; y < bottom; ++y) {
+    for (u32 x = left; x < right; ++x) {
+      u32 sum[3] = {};
+      for (u32 v = 0; v < smaller; ++v) {
+        for (u32 u = 0; u < smaller; ++u) {
+          const u8* p = &from.rgba[(size_t{(y * smaller + v) / larger} * from.width + (x * smaller + u) / larger) * 4];
+          for (size_t c = 0; c < 3; ++c) sum[c] += launcher::PaintScreen::Shown(p[c]);
+        }
+      }
+      for (size_t c = 0; c < 3; ++c) pixels[(size_t{y - top} * (right - left) + (x - left)) * 4 + c] = static_cast<u8>(sum[c] / (smaller * smaller));
+    }
+  }
+  device_.UpdateTexture(sheetPicture_.levels.front().texture, {left, top, right - left, bottom - top}, pixels.data(), pixels.size());
+  return &sheetPicture_;
+}
+
+bool OutfitStudio::SaveSheet() {
+  if (!sheet_) return false;
+  Settle();
+  File& f = files_[static_cast<size_t>(sheetRow_)];
+  const Image& picture = sheet_->Picture();
+  // What was there before this is kept once; what is saved over after that is from here, and can be undone.
+  if (!platform::CreateDirectories(setup_.folder) || (!sheetSaved_ && !PutAside(f.path)) || !WritePng(f.path, {picture.width, picture.height, picture.rgba})) return false;
+  f.source.clear(), f.copied.reset();
+  sheetSaved_ = true;
+  sheet_->Saved();
+  sinceLook_ = kLookEvery;
+  return true;
+}
+
+std::string OutfitStudio::ExportSheet() {
+  if (!sheet_) return {};
+  const std::string folder = platform::JoinPath(setup_.folder, "Exported");
+  if (!platform::CreateDirectories(folder)) return {};
+  std::string path = platform::JoinPath(folder, SheetName() + ".png");
+  for (int n = 2; platform::PathExists(path); ++n) path = platform::JoinPath(folder, std::format("{} {}.png", SheetName(), n));
+  const Image& picture = sheet_->Picture();
+  return WritePng(path, {picture.width, picture.height, picture.rgba}) ? folder : std::string();
+}
+
+void OutfitStudio::PutSheetAway() {
+  Settle();
+  closing_ = false;
+  sheet_.reset();
+  controls_.pen = false;
+  render::DestroyCanvasImage(device_, sheetPicture_);
+  sheetPicture_ = {};
+  if (std::exchange(trial_, std::nullopt)) Load();  // back in what the file has
+}
+
 bool OutfitStudio::Use(int row, const std::string& path, std::string& why) {
+  if (sheet_) {
+    Image image;
+    if (ReadPicture(path, image) && sheet_->Replace(std::move(image))) return true;
+    return why = std::format("It has to be a PNG of up to {} x {} pixels.", kLongest, kLongest), false;
+  }
   if (row < 0 || static_cast<size_t>(row) >= files_.size() || loader_.joinable()) return why = "Try again in a moment.", false;
   File& f = files_[static_cast<size_t>(row)];
   Image image;
@@ -265,8 +369,8 @@ std::optional<OutfitStudio::Made> OutfitStudio::TakeMade() {
   return std::exchange(result_, {});
 }
 
-const render::CanvasImage* OutfitStudio::Picture(Vec2 screen, const Rect& area, int row) {
-  if (!posing_) controls_.stage = area;
+const render::CanvasImage* OutfitStudio::Picture(Vec2 screen, const Rect& area, int row, const Rect* shownAt) {
+  if (!posing_) controls_.stage = shownAt ? *shownAt : area;
   // What they only have on in a race is shown as they race.
   if (row >= 0 && static_cast<size_t>(row) < textures_.size()) wantsRacing_ = textures_[static_cast<size_t>(row)].onlyRacing;
   if (!canDraw_ || !standing_ || failed_) return nullptr;

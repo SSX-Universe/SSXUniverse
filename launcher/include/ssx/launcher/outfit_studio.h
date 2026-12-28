@@ -11,6 +11,8 @@
 
 namespace ssx::launcher {
 
+class PaintSheet;
+
 // An outfit that is being made for somebody, as the app has it: the pictures they are dressed in, which can be changed for
 // others, and them in it.
 class StudioSource {
@@ -29,12 +31,29 @@ public:
   virtual const std::vector<Texture>& Textures() const = 0;
   virtual std::string& OutfitName() = 0;
   // Them in it, as OutfitSource::Picture has them. `row`: the texture that is looked at, or -1.
-  virtual const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int row) = 0;
+  // `shownAt`: where on the screen that goes, if it isn't at `area`.
+  virtual const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int row, const Rect* shownAt = nullptr) = 0;
   // What is going on, or went wrong, for a line beside them; empty for nothing.
   virtual std::string Doing() const = 0;
   // Whether the picture for the mod is being taken: then there is to be nothing on the screen but them.
   virtual bool Posing() const = 0;
   virtual void Typing(bool typing) = 0;  // letters are for the name, not for turning them
+
+  // One of the pictures being painted on (PaintScreen). They have it on as it is, saved or not.
+  virtual PaintSheet* Sheet() = 0;  // null while none is
+  virtual int SheetRow() const = 0;
+  virtual std::string SheetName() const = 0;
+  virtual const render::CanvasImage* SheetPicture() = 0;  // in the brightness they have it in
+  virtual bool SaveSheet() = 0;     // as the player's own for that texture; false if it can't be written
+  virtual void CloseSheet() = 0;    // what isn't saved is gone
+  virtual std::string Problem() const = 0;  // what went wrong, or nothing
+  // What moves the pen without a mouse: the left stick, the directions or the arrows, and what is held to paint.
+  struct Pen {
+    Vec2 move;  // each way up to 1
+    bool held = false;
+  };
+  virtual Pen ReadPen() const = 0;
+  virtual void HoldPen(bool holds) = 0;  // then the shoulder buttons are for the picture, not for them
 };
 
 // Making an outfit: the pictures on the left with its name under them and Finalize outfit at the bottom, the character on

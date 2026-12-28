@@ -17,6 +17,10 @@ public:
 
   Rect stage;          // where they are, in pixels
   bool typing = false;  // the keys and buttons are for a text
+  bool pen = false;     // the shoulder buttons are for a picture that is painted on
+  // The left stick, the directions and the arrows, each way up to 1, and whether what paints is held.
+  Vec2 Moves() const;
+  bool Held() const;
   online::Standing::Look look;
 
 private:
@@ -24,6 +28,9 @@ private:
   struct Pad {
     float x = 0.0f, y = 0.0f;
     bool closer = false, away = false;
+    Vec2 left;
+    bool ways[4] = {};  // up, down, left, right
+    bool south = false, east = false;  // either can be the one to confirm with
   };
   std::map<u32, Pad> pads_;
   bool dragging_ = false;

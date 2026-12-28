@@ -49,7 +49,7 @@ void OutfitStudioScreen::StopTyping(ui::Context& ui) {
 
 const char* OutfitStudioScreen::AcceptName(const ui::Context& ui) const {
   if (keyboard_.IsOpen()) return "Type";
-  return ui.FocusedId() == RowId(row_) ? "Choose a picture" : "Select";
+  return ui.FocusedId() == RowId(row_) ? "Paint" : "Select";
 }
 
 OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Canvas& canvas, StudioSource& studio) {
@@ -164,7 +164,7 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   // --- Beside them ---
   const float room = f.W - left - kMargin;
   if (const std::string doing = studio.Doing(); !doing.empty()) text(theme_.fontSemiBold, 28, left, f.H - 124.0f, theme_.textPrimary, doing, room);
-  text(theme_.fontRegular, 26, left, f.H - 84.0f, theme_.textDim, "Export a picture and paint on it: every time you save, it shows here.", room);
+  text(theme_.fontRegular, 26, left, f.H - 84.0f, theme_.textDim, "Press a texture to paint it, or export it for another program: it shows here when you save.", room);
   text(theme_.fontRegular, 26, left, f.H - 48.0f, theme_.textDim, "Right stick or A and D: turn    Shoulder buttons or Q and E: closer", room);
 
   if (detail::CloseButton(f, theme_, CloseId(), f.R(f.W - detail::kIconMargin - detail::kIconSize, detail::kIconMargin, detail::kIconSize, detail::kIconSize))) asked.what = Ask::Leave;

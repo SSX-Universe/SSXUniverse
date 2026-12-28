@@ -3,6 +3,7 @@
 #include "look_controls.h"
 #include "ssx/core/image.h"
 #include "ssx/launcher/outfit_studio.h"
+#include "ssx/launcher/paint_sheet.h"
 #include "ssx/online/content.h"
 #include "ssx/online/figure_picture.h"
 #include "ssx/platform/file.h"
@@ -37,11 +38,24 @@ public:
   void Update(float dt);
   void Draw(rhi::CommandList& cl);  // outside any render pass, after the launcher's screen has said how large
 
-  // In place of a texture: a copy of it, which follows that file until this is closed. False with why not, for the player.
+  // In place of a texture: where one is being painted on, on that; otherwise a copy of it, which follows that file until this is closed. False with why not, for the player.
   bool Use(int row, const std::string& path, std::string& why);
   void Reset(int row);
   // The player's file for a texture, which is made from the game's picture if there is none. False if it can't be written.
   bool Export(int row);
+  // Painting on one, which begins with what they have on. False while that isn't known.
+  bool Paint(int row);
+  // What is being painted on, as a new file in a folder of its own, which it gives. Empty if it can't be written.
+  std::string ExportSheet();
+  launcher::PaintSheet* Sheet() override { return closing_ ? nullptr : sheet_.get(); }
+  int SheetRow() const override { return sheetRow_; }
+  std::string SheetName() const override { return sheet_ ? textures_[static_cast<size_t>(sheetRow_)].name : std::string(); }
+  const render::CanvasImage* SheetPicture() override;
+  bool SaveSheet() override;
+  void CloseSheet() override { closing_ = sheet_ != nullptr; }
+  std::string Problem() const override { return error_; }
+  Pen ReadPen() const override { return {controls_.Moves(), controls_.Held()}; }
+  void HoldPen(bool holds) override { controls_.pen = holds; }
   const std::string& Folder() const { return setup_.folder; }
 
   // Makes the mod, for which its picture is taken first: the frame that is Posing is to be captured, and handed over with
@@ -61,7 +75,7 @@ public:
   const std::string& GameId() const { return setup_.gameId; }
   const std::vector<Texture>& Textures() const override { return rows_; }
   std::string& OutfitName() override { return outfitName_; }
-  const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int row) override;
+  const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int row, const Rect* shownAt = nullptr) override;
   std::string Doing() const override;
   bool Posing() const override { return posing_; }
   void Typing(bool typing) override { controls_.typing = typing; }
@@ -90,6 +104,8 @@ private:
   void LookAtFiles();
   bool PutAside(const std::string& path);
   bool ShowFigure(bool racing);
+  void Settle();  // waits for what is loading
+  void PutSheetAway();
 
   rhi::Device& device_;
   Setup setup_;
@@ -98,6 +114,14 @@ private:
   std::vector<File> files_;
   std::vector<Texture> rows_;
   std::vector<render::CanvasImage> pictures_;
+
+  std::unique_ptr<launcher::PaintSheet> sheet_;
+  int sheetRow_ = 0;
+  render::CanvasImage sheetPicture_;
+  bool closing_ = false;        // the sheet goes with the next Update, once nothing draws it any more
+  bool sheetSaved_ = false;     // since it was opened, so what is in the file is from here
+  u32 shownRevision_ = 0;       // of the sheet, on them
+  std::optional<Image> trial_;  // on them for the sheet's texture, in place of what the file has
 
   online::FigurePicture figure_;
   bool canDraw_ = false, asked_ = false, posing_ = false, failed_ = false;

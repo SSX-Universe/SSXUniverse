@@ -1,6 +1,7 @@
 // Images: core TGA helpers, the EA shape decoder, SSX 3 logo extraction and canvas images.
 // Everything here is synthetic; no game data.
 #include "iso_builder.h"
+#include "ssx/launcher/paint_sheet.h"
 #include "ssx/core/image.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_font.h"
@@ -388,4 +389,38 @@ SSX_TEST(C0fbArchiveListsItsMembersAndRefusesDamage) {
   for (size_t size = 0; size < 6 + 2 * 14; ++size) CHECK(!ReadC0fbArchive(std::span(archive).first(size), members));  // cut off in its table
   CHECK(ReadC0fbArchive(std::span(archive).first(6 + 2 * 14 + 5), members));  // and in its data: without what is cut off
   CHECK_EQ(members.size(), 1u);
+}
+
+SSX_TEST(PaintingCanBeUndone) {
+  using ssx::launcher::PaintSheet;
+  Image game{32, 16, std::vector<u8>(32 * 16 * 4, 60)};
+  PaintSheet sheet(game, game);
+  const auto at = [&](u32 x, u32 y) { return &sheet.Picture().rgba[(size_t{y} * sheet.Picture().width + x) * 4]; };
+  sheet.Begin({.width = 6.0f, .colour = {200, 0, 0}});
+  sheet.Line({4, 8}, {20, 8});
+  sheet.Line({20, 8}, {500, -300});  // off the picture
+  sheet.End();
+  CHECK(at(10, 8)[0] == 200 && at(10, 8)[1] == 0 && at(10, 8)[3] == 60 && at(10, 1)[0] == 60);  // opacity is left alone
+  CHECK(sheet.Changed());
+  const Image painted = sheet.Picture();
+
+  sheet.Fill({10, 1}, {0, 90, 0}, 1.0f);
+  CHECK(at(2, 1)[1] == 90 && at(10, 8)[0] == 200);
+  sheet.Fill({-1, 40}, {1, 1, 1}, 1.0f);  // nowhere
+  sheet.Enlarge();
+  CHECK(sheet.Picture().width == 64 && sheet.Picture().height == 32);
+  sheet.Begin({.width = 200.0f, .erase = true});
+  sheet.Line({30, 16}, {30, 16});
+  sheet.End();
+  CHECK(at(20, 16)[0] == 60 && at(20, 16)[1] == 60);  // the game's own again
+  const Image last = sheet.Picture();
+  CHECK(!sheet.Replace({}) && !sheet.Replace({5000, 1, std::vector<u8>(5000 * 4)}) && !sheet.Replace({4, 4, std::vector<u8>(7)}));
+
+  sheet.Saved();
+  for (int i = 0; i < 3; ++i) sheet.Undo();
+  CHECK(sheet.Picture().width == 32 && sheet.Picture().rgba == painted.rgba && sheet.Changed());
+  sheet.Undo();
+  CHECK(sheet.Picture().rgba == game.rgba && !sheet.CanUndo());
+  for (int i = 0; i < 4; ++i) sheet.Redo();
+  CHECK(sheet.Picture().width == 64 && sheet.Picture().rgba == last.rgba && !sheet.CanRedo() && !sheet.Changed());
 }

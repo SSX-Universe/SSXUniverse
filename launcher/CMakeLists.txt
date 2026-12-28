@@ -11,6 +11,8 @@ add_library(ssx_launcher STATIC
   src/online_screen.cpp
   src/outfit_screen.cpp
   src/outfit_studio.cpp
+  src/paint_screen.cpp
+  src/paint_sheet.cpp
   src/screen_common.cpp
   src/server_screen.cpp
   src/settings.cpp

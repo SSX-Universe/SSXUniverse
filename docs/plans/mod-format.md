@@ -167,8 +167,14 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
 
 - On the left the pictures of what they wear unless something else is chosen (outfit 1), then the outfit's name and Finalize outfit; on
   the right the rider in them. The board isn't part of it and isn't shown: boards are to be made on their own later (the owner's decision).
-- Pressing a picture picks a PNG for it; dropping one on the window gives it to the one with the focus. Export writes the game's as a PNG
-  to paint on. Both lie in `Outfits/<game>/<rider>/` of the user data (`Suit.png`, `Boots.png`), and what is there is on the rider, at once
+- Pressing a picture opens it to be painted on (`launcher/paint_screen.h`; what can be done to it and undone is `launcher/paint_sheet.h`):
+  brush, eraser (which brings back the game's own), fill, picking a colour, zoom, undo, and twice the size for finer strokes. The rider
+  beside it has it on as it is painted. Open image puts a PNG in its place, Export image writes a new file in the rider's `Exported` folder
+  and opens that, and Save image makes it the player's own for that texture. Colours there are as they look on the rider in full light, so
+  they are written at half that brightness. Painting leaves the alpha alone, as games keep how much something shines in it. With a
+  controller or the keys, Accept on the picture takes hold of a pen, and Back lets go of it.
+- Dropping a PNG on the window gives it to the texture with the focus, or puts it on what is being painted. Export in the list writes the game's as a PNG
+  to paint on. They lie in `Outfits/<game>/<rider>/` of the user data (`Suit.png`, `Boots.png`), and what is there is on the rider, at once
   whenever it is saved. Reset renames the file to `... (before).png`: nothing the player painted is deleted.
 - They have the game's own brightness, as every texture in a mod has: darker in the file than on the rider, up to twice as bright there.
 - Finalize takes a picture of the rider, writes the changed pictures as a mod of the type `outfit`, by the paths of outfit 1

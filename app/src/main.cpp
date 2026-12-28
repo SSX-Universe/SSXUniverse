@@ -2219,7 +2219,7 @@ int Run(Options opt) {
     }
     if (studio) {
       if (const auto picked = app.TakePicture()) {
-        if (std::string why; !studio->Use(picked->first, picked->second, why)) app.OpenMessage("This picture can't be used", {why, std::format("File: {}", platform::FileName(picked->second))}, launcher::OutfitStudioScreen::RowId(picked->first));
+        if (std::string why; !studio->Use(picked->first, picked->second, why)) app.OnPictureRefused(picked->first, {why, std::format("File: {}", platform::FileName(picked->second))});
       }
       studio->Update(dt);
     }
@@ -2417,6 +2417,15 @@ int Run(Options opt) {
         if (!studio->Export(result.row)) app.OpenMessage("The picture couldn't be saved", {studio->Folder()});
         else if (opt.background) log::Info("Would open {}", studio->Folder());
         else if (!platform::CanOpenFolders() || !platform::OpenFolder(studio->Folder())) app.OpenMessage("It is in this folder", {studio->Folder()});
+        break;
+      case launcher::AppAction::PaintTexture:
+        if (studio) studio->Paint(result.row);
+        break;
+      case launcher::AppAction::ExportSheet:
+        if (!studio) break;
+        if (const std::string folder = studio->ExportSheet(); folder.empty()) app.OpenMessage("The picture couldn't be saved", {studio->Folder()}, launcher::PaintScreen::OpenId());
+        else if (opt.background) log::Info("Would open {}", folder);
+        else if (!platform::CanOpenFolders() || !platform::OpenFolder(folder)) app.OpenMessage("It is in this folder", {folder}, launcher::PaintScreen::OpenId());
         break;
       case launcher::AppAction::ResetTexture:
         if (studio) studio->Reset(result.row);
