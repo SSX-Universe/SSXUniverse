@@ -341,6 +341,11 @@ void cBXAudio::Update(float time)
     case PRECOUNT_UPDATE:
         return;
     case INGAME_UPDATE: {
+        // ONLINE: only one of the lines that wait at the same time is said, so this one waits for "Go!" to be over.
+        if (IntroWait > 0 && ++IntroWait > 10 && SPEECH_IsReady(SPEECH_NARRATOR)) {
+            IntroWait = 0;
+            SayEventIntro();
+        }
         int numRiders = gApplication.getGame()->AI->getNumRiders();
         if (numRiders >= 2) {
             int level = 99 - (GetFocusRider()->RaceRanking - 1) * 99 / (numRiders - 1);
@@ -676,6 +681,10 @@ void cBXAudio::InGameInit()
     const bool raced = gGameData.Roster.Mode != kGameModePracticeFreeride;
     if (gGameData.Roster.Track < 0 || isBelow(gGameData.Roster.Track, kVenueUntracked) || raced) {
         SPEECH_LoadConfig(SPEECH_NARRATOR, "AMATEUR");
+    }
+    // ONLINE: the game's lists leave Untracked's own announcer out, but its code has one: Aloha Ice Jam's (getTrackSpeechBit).
+    if (gGameData.Roster.Track == kVenueUntracked && raced) {
+        SPEECH_LoadConfig(SPEECH_NARRATOR, "ALOHA");
     }
     LoadBoardPrograms();
 

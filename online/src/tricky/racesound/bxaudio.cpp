@@ -441,6 +441,7 @@ void cBXAudio::UpdateAudio(int inGame, float seconds)
     case PRECOUNT_UPDATE:
         break;
     case INGAME_UPDATE: {
+        SayWaitingIntro(this); // ONLINE
         // The music follows the rider's place in the race, or the boost bar if they ride alone.
         int numRiders = cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated;
         if (numRiders >= 2) {
@@ -817,6 +818,7 @@ void cBXAudio::InGameLoad()
         // ONLINE: raced here, which it never is in the game
         if (gGameData.Roster.Mode != kGameModePracticeFreeride) {
             SPEECH_LoadConfig(SPEECH_NARRATOR, "MC");
+            SPEECH_LoadConfig(SPEECH_NARRATOR, "FE"); // the course's introduction, see SayEventStart
         }
         break;
     }

@@ -109,6 +109,7 @@ void FreeNarratorBreakpoints(cBXAudio* audio);
 // Announces the event and the track.
 // Descriptive name: Sends the announcer's speech events for the start of an event, by its type, track and round.
 void SayEventStart(cBXAudio* audio);
+void SayWaitingIntro(cBXAudio* audio); // ONLINE
 
 // Descriptive name: has the announcer comment that the focused rider was knocked down, by how the two get on.
 void SayKnockdown(cBXAudio* audio, cBoarder* rider, cBoarder* opponent);

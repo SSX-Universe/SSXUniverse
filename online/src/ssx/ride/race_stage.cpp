@@ -457,6 +457,10 @@ struct RaceStage::Set {
   std::vector<LifeGift> gifts;
   StageRules rules;
   bool begun = false;
+  // Untracked's paths have no marks for its announcer, as the game holds no races there: where the first rider set off, and
+  // whether what a mark after the start and one at the finish have him say is still to come.
+  float setOffAt = 0.0f;
+  bool remarkStart = false, remarkFinish = false;
   std::vector<Hit> punches;  // got since the last step
   StageCameras cameras;
   // Of each player here, by the game's number for their view (cBoarder::ViewIndex). There is always one, if only to look on.
@@ -473,6 +477,17 @@ struct RaceStage::Set {
     if (!own || !own->paths || own->paths->NumTrackPaths <= 0 || own->paths->NumAIPaths <= 0 || !own->paths->getMainPath()) made.emplace(route, who);
     race.Paths = made ? &made->paths : own->paths;
     race.Course = &course;
+    remarkFinish = made && !made->finishes;
+    if (own && own->venue == ride::kVenueUntracked && !made) {
+      const auto marked = [&](int kind) {
+        for (int i = 0; i < race.Paths->NumTrackPaths; ++i) {
+          const ride::cEventPath& way = race.Paths->TrackPaths[i];
+          if (std::any_of(way.Events, way.Events + way.NumEvents, [&](const ride::tPathEventNode& e) { return e.Type == kind; })) return true;
+        }
+        return false;
+      };
+      remarkStart = !marked(ride::PE_StandingRemark), remarkFinish = !marked(ride::PE_FinishLine);
+    }
     // Gold, silver and bronze of a showoff (main/raceprogress.cpp). On another game's course those of the easiest here.
     constexpr std::array<int, 3> kMedals[] = {{100000, 50000, 10000}, {90000, 60000, 30000}, {}, {150000, 100000, 75000}, {120000, 80000, 50000}, {150000, 100000, 50000}, {}, {}, {90000, 60000, 40000}};
     const std::array<int, 3>& medals = own && own->venue >= 0 && static_cast<size_t>(own->venue) < std::size(kMedals) ? kMedals[own->venue] : kMedals[ride::kVenueSnowdream];
@@ -805,9 +820,14 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
       if (i == 0 && s.race.GameData.Roster.Mode == ride::kGameModePracticeShowoff && s.race.AI.EventTimer <= 0.0f) s.race.Audio.SayTimeUp();
       me.rider->doFinishEvent();
       // What the mark at the finish has them say, on a course that has none.
-      if (i == 0 && s.made && !s.made->finishes && s.race.GameData.Roster.Mode == ride::kGameModePracticeRace) s.race.Audio.SayPathRemark(ride::PE_FinishLine);
+      if (i == 0 && s.remarkFinish && s.race.GameData.Roster.Mode == ride::kGameModePracticeRace) s.race.Audio.SayPathRemark(ride::PE_FinishLine);
     }
     me.rider->update();
+    if (i == 0 && s.remarkStart && s.begun && s.race.GameData.Roster.Mode == ride::kGameModePracticeRace) {
+      const float left = me.rider->getDistanceLeft();
+      s.setOffAt = std::max(s.setOffAt, left);
+      if (left < s.setOffAt * 0.96f) s.remarkStart = false, s.race.Audio.SayPathRemark(ride::PE_StandingRemark);
+    }
     s.BackAtStart(me);
     s.HelpPast(me);
     // Nothing should make a place out of nothing, but a race shouldn't end by it either.
