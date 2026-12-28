@@ -42,9 +42,9 @@ public:
   // Whether there is something that lies on the ground, to be drawn before the riders are.
   bool AnyOnGround() const;
   // In a render pass on the course's colours, without its depth, which is read instead: what lies on the ground, or all the rest.
-  // `textures` are the course's.
+  // `textures` are the course's, and `plain` is all white, for what has no picture.
   void Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[4][4], Vec3 eye, float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
-            std::span<const rhi::TextureHandle> textures) const;
+            std::span<const rhi::TextureHandle> textures, rhi::TextureHandle plain) const;
 
 private:
   struct Vertex {
@@ -55,7 +55,7 @@ private:
     float edge[2];
   };
   struct Batch {
-    i32 texture;
+    i32 texture;  // below 0 for plain colour
     SpriteBlend blend;
     u32 firstIndex, indexCount;
     bool repeats = false;  // the picture, past its ends

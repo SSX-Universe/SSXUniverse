@@ -189,7 +189,7 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
   const auto texture = [&](i32 picture) { return picture >= 0 && static_cast<u32>(picture) < pictures ? static_cast<i32>(firstPicture) + picture : -1; };
   for (const RiderSpray::Ribbon& r : spray.ribbons) {
     const i32 at = texture(r.picture);
-    if (at < 0 || r.first > spray.edges.size() || r.count > spray.edges.size() - r.first) continue;
+    if ((at < 0 && r.picture >= 0) || r.first > spray.edges.size() || r.count > spray.edges.size() - r.first) continue;
     for (u32 i = r.first; i + 3 < r.first + r.count; i += 2) {
       const RiderSpray::Edge* e = &spray.edges[i];
       if (e[0].colour[3] + e[1].colour[3] + e[2].colour[3] + e[3].colour[3] <= 0.0f) continue;
@@ -488,7 +488,7 @@ bool Sprites::AnyOnGround() const {
 }
 
 void Sprites::Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[4][4], Vec3 eye, float nearPlane, rhi::TextureHandle depth, u32 width, u32 height,
-                   std::span<const rhi::TextureHandle> textures) const {
+                   std::span<const rhi::TextureHandle> textures, rhi::TextureHandle plain) const {
   if (batches_.empty()) return;
   SpriteUniforms u{};
   for (int r = 0; r < 4; ++r) std::copy_n(clipRows[r], 4, u.clipRows[r]);
@@ -509,7 +509,7 @@ void Sprites::Draw(rhi::CommandList& cl, bool onGround, const float (&clipRows)[
       cl.SetVertexSamplers(0, &behind, 1);
       cl.PushVertexUniforms(0, &u, sizeof(u));
     }
-    const rhi::TextureSamplerBinding pictures[2] = {{textures[static_cast<size_t>(b.texture)], b.repeats ? repeatSampler_ : pictureSampler_}, behind};
+    const rhi::TextureSamplerBinding pictures[2] = {{b.texture >= 0 ? textures[static_cast<size_t>(b.texture)] : plain, b.repeats ? repeatSampler_ : pictureSampler_}, behind};
     cl.SetFragmentSamplers(0, pictures, 2);
     cl.DrawIndexed(b.indexCount, b.firstIndex, 0);
   }
