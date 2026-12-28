@@ -243,6 +243,8 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
 namespace {
 constexpr double kNoticeSeconds = 3.0;
 constexpr double kNoticeFade = 0.25;
+constexpr float kNoticeLeft = 40.0f;
+constexpr float kNoticeBottom = 104.0f;  // what the buttons do is under them (DrawScreenHints)
 constexpr size_t kMaxNotices = 4;  // more at once would cover the picture; the oldest goes first
 }  // namespace
 
@@ -251,6 +253,7 @@ void LauncherApp::NoteController(const std::string& name, bool connected, double
 }
 
 void LauncherApp::Note(const std::string& title, const std::string& text, double now) {
+  std::erase_if(notices_, [&](const Notice& n) { return n.title == title && n.name == text; });
   notices_.push_back({title, text, now});
   if (notices_.size() > kMaxNotices) notices_.erase(notices_.begin());
 }
@@ -267,10 +270,11 @@ bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
   const float titlePx = 24.0f * s, namePx = 34.0f * s, pad = 18.0f * s, gap = 10.0f * s;
   const float h = pad * 2.0f + titlePx + namePx + 6.0f * s;
   const float maxW = size.x * 0.6f;
-  float y = 40.0f * s;
-  for (const Notice& n : notices_) {
+  float y = size.y - kNoticeBottom * s - h;  // the latest at the bottom
+  for (auto notice = notices_.rbegin(); notice != notices_.rend(); ++notice) {
+    const Notice& n = *notice;
     const double age = now - n.shown;
-    // Slides down and fades in, then fades out.
+    // Slides in from the side and fades in, then fades out.
     const float in = static_cast<float>(std::clamp(age / kNoticeFade, 0.0, 1.0));
     const float out = static_cast<float>(std::clamp((kNoticeSeconds - age) / kNoticeFade, 0.0, 1.0));
     const float a = std::min(in, out);
@@ -278,14 +282,14 @@ bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
     const float w = std::clamp(std::max(canvas.MeasureText(theme_.fontBold, namePx, name),
                                         canvas.MeasureText(theme_.fontSemiBold, titlePx, n.title)) + pad * 2.0f + 6.0f * s,
                                320.0f * s, maxW);
-    const float x = (size.x - w) * 0.5f, top = y - (1.0f - in) * 20.0f * s;
+    const float x = kNoticeLeft * s - (1.0f - in) * 30.0f * s, top = y;
     canvas.FillRect(Rect(x, top, w, h), theme_.panel.WithAlpha(0.94f * a), theme_.Round(10.0f * s));
     canvas.FillRect(Rect(x, top, 6.0f * s, h), theme_.accent.WithAlpha(a), theme_.Round(3.0f * s));
     canvas.DrawTextBaseline(theme_.fontSemiBold, titlePx, Vec2(x + pad + 6.0f * s, top + pad + titlePx * 0.85f),
                             theme_.textDim.WithAlpha(theme_.textDim.a * a), n.title);
     canvas.DrawTextBaseline(theme_.fontBold, namePx, Vec2(x + pad + 6.0f * s, top + pad + titlePx + 6.0f * s + namePx * 0.85f),
                             theme_.textPrimary.WithAlpha(a), name);
-    y += h + gap;
+    y -= h + gap;
   }
   return true;
 }

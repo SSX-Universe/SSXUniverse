@@ -128,12 +128,13 @@ public:
   const Settings& GetSettings() const { return settings_; }
   // Display > Show FPS counter, for the app's F3 key. The app draws the counter itself, over a running game too.
   void SetShowFps(bool show) { settings_.graphics.showFps = show; }
-  // A short notice that a controller was connected or disconnected, with its name, shown for a few seconds in the
-  // launcher, over a game and in SSX Online (DrawNotices). `now` is in seconds.
-  void NoteController(const std::string& name, bool connected, double now);
-  // The same with a text of the app's own: a short title and what it is about.
+  // A notice of something that happened: a short title and what it is about, shown for a few seconds in the launcher, over
+  // a game and in SSX Online (DrawNotices). Everything that pops up by itself and needs no answer is one of these. The
+  // same one again takes the place of the first. `now` is in seconds.
   void Note(const std::string& title, const std::string& text, double now);
-  // Draws the notices still showing, top centre of a picture of `size`, in the current style. False when there are none,
+  // That a controller was connected or disconnected, with its name.
+  void NoteController(const std::string& name, bool connected, double now);
+  // Draws the notices still showing, bottom left in a picture of `size`, in the current style. False when there are none,
   // so a game's picture needs no overlay for them.
   bool DrawNotices(render::Canvas& canvas, Vec2 size, double now);
   bool HasNotices(double now) const;
