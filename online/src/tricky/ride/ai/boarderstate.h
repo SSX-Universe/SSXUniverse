@@ -42,6 +42,18 @@ public:
     // Descriptive name: How often the other rider has knocked this one down.
     /* 0x1A */ unsigned short NumKnockdowns;
     /* 0x1C */ int AttackPoints; // how much the rider has gone after the other one
+    // ONLINE: a shove hits several times, each harder as the other one gives way. Of who is moved by another machine that shows
+    // only later, so this is how fast they go by what the hits so far have done, since when, and whether it threw them.
+    t4Vector ShovedVelocity;
+    int ShovedTick;
+    bool ShovedDown;
+    int ShovedAt; // the last hit: then this far away, and going away this fast
+    float ShovedDistance, ShovedSpeed;
+    float shovedTo(int tick) const
+    {
+        return tick - ShovedTick <= 30 ? ShovedDistance + ShovedSpeed * static_cast<float>(tick - ShovedAt) / 60.0f : 0.0f;
+    }
+    int FeltTick, NumFelt; // and of those that another machine tells of: since when, and how many
 };
 
 // Descriptive names: what has become of the grab in the air.

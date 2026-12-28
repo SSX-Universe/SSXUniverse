@@ -8,6 +8,7 @@
 #include "ai/boarderhandler.h"
 #include "input/input.h"
 #include "ai/animbanks.h"
+#include <algorithm> // ONLINE
 
 namespace ssx::online::tricky::ride {
 // Descriptive name: The spins of which a hard bump gives a rider one at random.
@@ -114,11 +115,25 @@ void cBoarder::checkOpponentCollisions()
             if (EA::Math::fAbs(height) > 150.0f) {
                 continue;
             }
-            if (~(toOther - height * RiderMatrix.getZAxis()) > 180.0f) {
+            float distance = ~(toOther - height * RiderMatrix.getZAxis());
+            if (other->Elsewhere) { // ONLINE
+                distance = std::max(distance, mine->shovedTo(getTick()));
+            }
+            if (distance > 180.0f) {
                 continue;
             }
             float angle = -EA::Math::fATan2(toOther * RiderMatrix.getXAxis(), toOther * RiderMatrix.getYAxis());
             if (EA::Math::fAbs(minradian(angle - PunchAngle)) < deg2rad(55)) {
+                t4Vector theirVelocity = other->Velocity;
+                if (other->Elsewhere) { // ONLINE
+                    if (mine->ShovedTick < getTick() - 30) {
+                        mine->ShovedTick = getTick(), mine->ShovedVelocity = other->Velocity, mine->ShovedDown = false, mine->ShovedSpeed = 0.0f;
+                    }
+                    if (mine->ShovedDown) {
+                        continue;
+                    }
+                    theirVelocity = mine->ShovedVelocity;
+                }
                 impulse = 108.58082f;
                 mass = getMass();
                 otherMass = other->getMass();
@@ -127,13 +142,21 @@ void cBoarder::checkOpponentCollisions()
                     impulse = 250.59537f;
                 }
                 t4Vector push = 6.6016498f * normal;
-                impulse += push * (other->Velocity - Velocity) * mass / (mass + otherMass);
+                impulse += push * (theirVelocity - Velocity) * mass / (mass + otherMass);
                 if (impulse > 0.0f) {
                     float strength = lerpByte(0.54663557f, 1.2865676f, Entry->Stats[kAbility_Collision]);
                     if (other->Elsewhere) { // ONLINE: their own machine works out what it does to them
                         cRace::Now->Blows.push_back({ AIIndex, other->AIIndex, impulse * strength, normal });
+                        float change = impulse * strength < 500.0f ? impulse * strength : 500.0f; // as doOpponentCollision has it
+                        t4Vector way = normal;
+                        if (other->MotionState != MS_Air) {
+                            way = !(normal - other->GroundNormal * (normal * other->GroundNormal));
+                        }
+                        mine->ShovedVelocity += change * way;
+                        mine->ShovedDistance = distance, mine->ShovedAt = getTick(), mine->ShovedSpeed += change;
                     }
                     if (other->doOpponentCollision(this, theirs, normal, impulse * strength)) {
+                        mine->ShovedDown = true; // ONLINE
                         awardKnockdown();
                         other->recordWipeout();
                     }
