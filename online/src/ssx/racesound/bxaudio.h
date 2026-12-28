@@ -330,6 +330,7 @@ public:
     /* 0x8BB74 */ int mTurboRef; // how many riders use their turbo (the name is in an assertion)
     /* 0xA4218 */ tRailSurface RailSurface; // the surface a rail sounds as (SSX 3's SetRailSurface sets it)
     /* 0xA421C */ int NextAmbienceTrack; // Untracked plays its sixteen in order; descriptive name
+    int IntroWait = 0; // ONLINE: updates since "Go!" on Untracked, whose introduction comes after it; 0: none is to come
     /* 0xA4220 */ int MenuSoundHandle; // the pause menu's last sound; descriptive name
     /* 0xA4224 */ int CharacterMoveHandle; // the front end's last PlayCharacterMove; descriptive name
     // The programs of HandleGlide, HandleAIGlide and HandleCarve, one per surface type.

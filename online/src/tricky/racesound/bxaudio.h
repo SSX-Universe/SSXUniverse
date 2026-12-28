@@ -558,6 +558,7 @@ public:
     int mTurboRef; // how many local riders have the turbo on (SSX 3's name)
     tRailSurface RailSurface; // what the rail under a rider is made of
     int NextAmbiencePiece; // the next piece of the track's stream
+    int IntroWait = 0; // ONLINE: updates since "Go!" on Untracked, whose introduction comes after it; 0: none is to come
     int MenuSoundHandle;
     int Unknown6E4C; // the handle of a sound that nothing starts, so always -1; func_00212378 would stop it
     int MusicSection; // the section (1 to 3) whose music plays, 0 for none

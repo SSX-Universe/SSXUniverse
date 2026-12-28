@@ -1886,6 +1886,17 @@ void SayUberTrick(cBXAudio* audio, cBoarder* rider)
 }
 
 // Descriptive name: Sends the announcer's speech events for the start of an event, by its type, track and round.
+// ONLINE: What the announcer says of Untracked as it is chosen in the game's menus (kFELine_Untracked in sound/fespeech.cpp),
+// the only lines on the disc that introduce it. Only one of the lines that wait at the same time is said, so this one waits
+// for "Go!" to be over.
+void SayWaitingIntro(cBXAudio* audio)
+{
+    if (audio->IntroWait > 0 && ++audio->IntroWait > 10 && audio->SPEECH_IsReady(SPEECH_NARRATOR)) {
+        audio->IntroWait = 0;
+        AddSpeechEvent0(0x100, 0x100, GetSpeechLanguageMask(audio));
+    }
+}
+
 void SayEventStart(cBXAudio* audio)
 {
     if (!ShouldSay(audio, REMARK_EVENT_START)) {
@@ -1972,6 +1983,9 @@ void SayEventStart(cBXAudio* audio)
         if (round & kSpeechRound_First && !known) {
             if (kind) {
                 addGoEvent();
+                if (gGameData.getRoster()->Course == kVenueUntracked) {
+                    audio->IntroWait = 1; // said in SayWaitingIntro
+                }
             }
         } else if (round & kSpeechRound_First) {
             addFirstRoundEvent(event, track, kind);
