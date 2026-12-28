@@ -1115,7 +1115,7 @@ void cBoardEmitters::update(cBoarder* boarder)
         throwing = boarder->Velocity;
     } else if (boarder->MotionState == MS_Railslide) {
         rate = 30.0f;
-        if (boarder->SurfaceType == eST_Metal_Surface) {
+        if (boarder->SurfaceType == eST_Metal_Surface || boarder->SurfaceType == eST_Slide) {
             rate = 0.0f;
         }
         IsInAir = 0;
@@ -1171,7 +1171,7 @@ void cBoardEmitters::update(cBoarder* boarder)
     }
 
     int onRail = boarder->MotionState == MS_Railslide; // whether the sparks come off a rail
-    if ((boarder->MotionState == MS_Ground || onRail) && boarder->SurfaceType == eST_Metal_Surface) {
+    if ((boarder->MotionState == MS_Ground || onRail) && (boarder->SurfaceType == eST_Metal_Surface || boarder->SurfaceType == eST_Slide)) {
         t4Vector position = boarder->SurfacePos + 0.02f * boarder->Velocity;
         if (onRail) {
             position += 0.02f * boarder->Velocity;
@@ -1335,6 +1335,7 @@ void cBoardTrailRing::update(cBoarder* boarder)
     case 11:
     case eST_Wood_Surface:
     case eST_Metal_Surface:
+    case eST_Slide:
     case eST_Glass_Surface:
     case eST_NoCollision:
     default:

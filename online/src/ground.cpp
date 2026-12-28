@@ -224,7 +224,7 @@ Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape>
       solid.place = solid.next = from.place;
       if (from.ridden) {
         solid.ground = static_cast<u32>(patches_.size() + solidGround_.size());
-        solidGround_.push_back({.c = {}, .kind = from.kind, .landing = from.landing});
+        solidGround_.push_back({.c = {}, .kind = from.kind, .landing = from.landing, .slide = from.slide});
       }
       Place(solid);
       if (moves) {

@@ -164,7 +164,7 @@ bool cBallTree::IsTreeCollision(const cBallTree& other, t4Vector& away, t4Vector
 
 bool cBallTree::IsRiderTreeCollision(const cBoarder& rider, t4Vector& away, t4Vector& ipos) const
 {
-    return meet(rider.Balls, 3, Balls.data(), Balls.size(), away, ipos);
+    return meet(rider.Balls, std::size(rider.Balls), Balls.data(), Balls.size(), away, ipos);
 }
 
 cCoursePlay::cCoursePlay(cCourseData* course, size_t scriptBytes, const std::vector<tInstanceRecord*>& things, const std::vector<bool>& awake, int rails, cCourseGround* ground)

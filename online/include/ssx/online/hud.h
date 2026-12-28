@@ -74,6 +74,7 @@ struct HudView {
   double limit = -1.0;   // how long the event lasts (Style::TimeLimit), below zero without a limit
   bool bestNow = false;  // whether this one beat an earlier one
   float distance = 0.0f, length = 0.0f;  // how far down the course they are, and how far that goes, in metres
+  i32 lap = 0, laps = 0;                 // which round they are on, from 1, and how many there are; 0 on a course without
   float speed = 0.0f;                    // m/s
   bool metric = false;                   // whether the player wants to read it in km/h, else in mph
   float flakes = 0.0f;                   // how hard it snows where the eye is (CourseSnowfall::Thickness)

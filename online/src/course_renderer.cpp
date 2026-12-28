@@ -899,7 +899,7 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
           marks_->Draw(cl, {view, aspect, clip.clipRows, kNear}, clothShapes_.vertices, clothShapes_.indices, picture_->Depth(), picture_->Width(),
                        picture_->Height(), look_.shadow);
         }
-        sprites_->Draw(cl, true, clip.clipRows, view.position, kNear, picture_->Depth(), picture_->Width(), picture_->Height(), textureHandles_);
+        sprites_->Draw(cl, true, clip.clipRows, view.position, kNear, picture_->Depth(), picture_->Width(), picture_->Height(), textureHandles_, white_);
         cl.EndRendering();
         cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load, .depth = picture_->Depth(), .depthLoad = rhi::LoadOp::Load});
         cl.PushVertexUniforms(0, &clip, sizeof(clip));
@@ -938,11 +938,15 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
   if (area.w >= 1.0f && area.h >= 1.0f) {
     cl.BeginRendering({.color = picture_->Colour(), .colorLoad = rhi::LoadOp::Load});
     sprites_->Draw(cl, false, ClipRows(view, area.w / area.h, false).clipRows, view.position, kNear, picture_->Depth(), picture_->Width(), picture_->Height(),
-                   textureHandles_);
+                   textureHandles_, white_);
     cl.EndRendering();
   }
   // Over everything, the riders too. A game that draws the course says how.
   picture_->Show(cl, shot_ ? coursePicture_->Shot().glow : around_.glow, shot_ ? coursePicture_->Shot().tint : around_.tint, area, mirrored_, view_ > 0);
+}
+
+void CourseRenderer::SetLastPicture(float share) {
+  if (picture_) picture_->SetLast(share);
 }
 
 }  // namespace ssx::online

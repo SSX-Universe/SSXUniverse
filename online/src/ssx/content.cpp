@@ -1049,10 +1049,19 @@ public:
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
   bool HasDressingRoom() const override { return true; }
   std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override { return OpenDressingRoom(filesDir_, KeyOf(id), error); }
-  std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string* error) const override { return LoadRiderVoices(filesDir_, riders, error); }
+  std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string_view course, std::string* error) const override {
+    return LoadRiderVoices(filesDir_, riders, AnnouncerOf(course), error);
+  }
 
 private:
   static constexpr const char* kEffects = "DATA/TEXTURES/PARTICLE.SSH";
+
+  static Announcer AnnouncerOf(std::string_view id) {
+    for (const games::ssx::EventCourse& c : games::ssx::EventCourses()) {
+      if (id.starts_with(kCoursePrefix) && id.substr(kCoursePrefix.size()) == c.code) return {TrackWord(c.code), c.id};
+    }
+    return {};
+  }
 
   static const games::ssx::EventCourse* Known(std::string_view id, std::string* error) {
     const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view();

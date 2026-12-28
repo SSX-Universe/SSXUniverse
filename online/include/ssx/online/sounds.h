@@ -85,6 +85,8 @@ public:
   // hands out what they would say.
   virtual void SetVoiced(std::vector<bool> riders) { (void)riders; }
   virtual std::vector<Remark> TakeRemarks() { return {}; }  // since it was last asked
+  // Whether it has an announcer for this course. The course's own game sends one otherwise (Content::LoadVoices).
+  virtual bool Announces() const { return true; }
   // A sound of the display's menus (Hud::TakeSounds).
   virtual void Play(i32 sound, audio::Stage& stage) { (void)sound, (void)stage; }
   // The race stands still from here on, or goes on: no steps come in between.

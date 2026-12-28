@@ -801,7 +801,7 @@ SSX_TEST(TrickyVoicesLeaveTheOthersSoundsAlone) {
   {
     std::string why;
     const std::vector<std::string> riders{"tricky/rider/eddie"};
-    const auto voices = content->LoadVoices(riders, &why);
+    const auto voices = content->LoadVoices(riders, "", &why);
     CHECK(voices != nullptr);
     if (!voices) return;
     for (int race = 0; race < 2; ++race) {
@@ -820,7 +820,7 @@ SSX_TEST(TrickyVoicesTakeNoHarmFromFiles) {
   const auto content = tricky::MakeOnlineContent(install.dir.string());
   const std::vector<std::string> riders{"tricky/rider/eddie", "ssx3/rider/mac", "tricky/rider/mmm", "tricky/rider/luther"}, others{"ssx3/rider/mac", "ssx3/rider/nate"};
   std::string why;
-  CHECK(!content->LoadVoices(riders, &why) && !why.empty());
+  CHECK(!content->LoadVoices(riders, "", &why) && !why.empty());
   why.clear();
   for (u32 seed = 1; seed <= 4; ++seed) {
     std::mt19937 random(seed);
@@ -836,9 +836,9 @@ SSX_TEST(TrickyVoicesTakeNoHarmFromFiles) {
     install.Write("DATA/AUDIO/MUSIC.BIG", Archive({{"data\\audio\\song.mus", noise("SCHl", 40)}}));
     install.Write("DATA/AUDIO/SPEECH.BIG", Archive({{"data\\speech\\mc\\headers.big", Archive({{"eventdat\\events.evt", noise(std::string_view("\x03\x08", 2), 700)}, {"Go.hdr", noise("", 300)}})},
                                                     {"data\\speech\\mc\\Go.dat", noise("SCHl", 2000)}}));
-    CHECK(!content->LoadVoices(others, &why) && why.empty());  // nobody of this game's: nothing to say, and nothing wrong
+    CHECK(!content->LoadVoices(others, "", &why) && why.empty());  // nobody of this game's: nothing to say, and nothing wrong
     audio::Stage stage(8000);
-    const auto voices = content->LoadVoices(riders, &why);
+    const auto voices = content->LoadVoices(riders, "", &why);
     CHECK(voices != nullptr);
     if (!voices) continue;
     CHECK(voices->Speaks(0) && !voices->Speaks(1) && !voices->Speaks(2) && voices->Speaks(3) && !voices->Speaks(4));  // the cheat's says nothing

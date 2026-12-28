@@ -82,6 +82,7 @@ constexpr bool RidersTurnTo(int surface) {
   return surface != game::eST_Undefined && surface != game::eST_Reset && surface != 6 && surface != game::eST_Rock_WipeOut && surface != game::eST_NoCollision;
 }
 
+constexpr bool IsSlide(int surface) { return surface == game::eST_Chute || surface == game::eST_Chute_Plain; }
 // The game's kinds of surface (util/surfprop.h). Those without a known name go by how they ride.
 constexpr GroundKind KindOf(int surface) {
   switch (surface) {

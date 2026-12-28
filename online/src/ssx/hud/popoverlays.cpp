@@ -188,6 +188,9 @@ void cPopFinishOverlay::updateOverlay()
             case kGameModePracticeRace:
             case kGameModeDemo: {
                 cBoarder* rider = gApplication.getGame()->getView(i)->Boarder;
+                if (rider->FinishTime == 0) { // ONLINE: whoever ran out of time has no place, and is told so
+                    break;
+                }
                 ShowsLines[i] = kTrue;
                 addPlace(rider->RaceRanking, i);
                 formatTime(rider->estimateFinishTime(), ViewPopText[i]);

@@ -156,14 +156,14 @@ private:
       to.Lean.X = s.lean, to.DigForce = s.dig, to.LastLandSpeed = s.landSpeed;
       to.BoostPowerBar = show->boost;
       to.MotionState = s.motion, to.ControlState = show->control, to.SurfaceType = show->surface;
-      to.RaceRanking = std::clamp(s.ranking, 1, count), to.FinishTime = s.finishTime;
+      to.RaceRanking = std::clamp(s.ranking, 0, count - 1), to.FinishTime = s.finishTime;
       to.AirPredictor.TotalAirTime = s.airTotal, to.AirPredictor.CurAirTime = s.airNow;
       to.AirPredictor.AirTimeLeft = s.airLeft, to.AirPredictor.ApexTimeLeft = s.airApex;
       entries_[i].Rider = s.rider, entries_[i].Speaker = s.speaker;
     }
-    if (now.place > 0) Me()->RaceRanking = std::min(now.place, count);  // as everybody else has it
+    Me()->RaceRanking = std::clamp(now.place > 0 ? now.place : now.standing, 1, count) - 1;  // from 0; as everybody else has it, and the display
     for (size_t p = 0; p < now.players.size(); ++p) {
-      if (now.players[p].place > 0 && static_cast<int>(p) + 1 < count) app_.Race.Riders[p + 1].RaceRanking = std::min(now.players[p].place, count);
+      if (static_cast<int>(p) + 1 < count) app_.Race.Riders[p + 1].RaceRanking = std::clamp(now.players[p].place > 0 ? now.players[p].place : now.players[p].standing, 1, count) - 1;
     }
     HearAll(now, app_.Race);
   }
@@ -299,7 +299,7 @@ int SpeakerNamed(std::string_view id) {
 // The riders' speech alone, for another game's race.
 class Voices final : public RiderVoices, SystemUser {
 public:
-  Voices(const std::string& filesDir, std::span<const std::string> riders) : library_(filesDir, kLibrary) {
+  Voices(const std::string& filesDir, std::span<const std::string> riders, Announcer announcer) : library_(filesDir, kLibrary), announcer_(std::move(announcer)) {
     for (const std::string& id : riders.first(std::min<size_t>(riders.size(), kMaxSoundRiders))) {
       speakers_.push_back(SpeakerNamed(id));
       speaks_.push_back(ContentGame(id) == "ssx" && speakers_.back() != kSpeaker_None);
@@ -309,7 +309,7 @@ public:
     if (Has()) GiveUp();
   }
   bool Open(std::string* error) { return library_.Open(error); }
-  bool Anybody() const { return std::find(speaks_.begin(), speaks_.end(), true) != speaks_.end(); }
+  bool Anybody() const { return !announcer_.track.empty() || std::find(speaks_.begin(), speaks_.end(), true) != speaks_.end(); }
   bool Speaks(size_t rider) const override { return rider < speaks_.size() && speaks_[rider]; }
 
   void Begin(audio::Stage& stage) override {
@@ -319,7 +319,8 @@ public:
     Enter();
     SSXAUDIO_Init();
     gpBXAudio->VoicesLoad();
-    paused_ = false;
+    if (!announcer_.track.empty()) gpBXAudio->AnnouncerLoad(announcer_.track.c_str());
+    paused_ = started_ = halfway_ = finished_ = fell_ = false;
   }
 
   void Step(std::span<const Remark> remarks, const SoundMoment& now, audio::Stage& stage) override {
@@ -330,6 +331,7 @@ public:
     for (const Remark& r : remarks) {
       if (Speaks(r.rider) && r.rider < static_cast<size_t>(app_.AI.NumberOfRiders)) Say(r);
     }
+    if (!announcer_.track.empty() && now.event != EventKind::Freeride) Announce(now);
     gpBXAudio->Update(now.step);
     library_.Advance(now.step);
     library_.Flush();
@@ -363,13 +365,30 @@ private:
       const bool here = i < static_cast<size_t>(app_.Race.NumViews);  // the game's players
       to.AIIndex = static_cast<int>(i), to.ViewIndex = to.Entry->SlotId = here ? static_cast<int>(i) : -1;
       to.Driver = here ? ride::kDriver_Player : ride::kDriver_Computer;
-      if (here && !now.players.empty()) to.RaceRanking = i ? now.players[i - 1].standing : now.standing;
+      if (here && !now.players.empty()) to.RaceRanking = std::max((i ? now.players[i - 1].standing : now.standing) - 1, 0);
       const Vec3 at = state ? state->board.offset * 100.0f : Vec3{0, 0, 1e7f}, velocity = state ? state->velocity * 100.0f : Vec3{};
       to.Position = t4Vector(at.x, at.y, at.z, 1.0f);
       to.Velocity = ThreeOf(velocity);
       to.MotionState = state && state->inAir ? ride::MS_Air : ride::MS_Ground;
     }
     HearAll(now, app_.Race);
+  }
+
+  // What the game's own race has him say (cBXAudio::StartEvent, cBoarder::handlePathEvent), told from outside.
+  void Announce(const SoundMoment& now) {
+    sound::cBXAudio& audio = *gpBXAudio;
+    cSoundBoarder* const me = &app_.Race.Riders[0];
+    app_.GameData.Roster.Track = app_.GameData.Roster.Announcer = announcer_.venue;
+    app_.GameData.Roster.Mode = now.event == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : ride::kGameModePracticeRace;
+    me->RaceRanking = std::max(now.place > 0 ? now.place : now.standing, 1) - 1;
+    if (!started_ && now.clock >= 0.0) started_ = true, audio.SayEventStart();
+    if (audio.IntroWait > 0 && ++audio.IntroWait > 10 && audio.SPEECH_IsReady(SPEECH_NARRATOR)) audio.IntroWait = 0, audio.SayEventIntro();
+    const bool fallen = now.rider.fallen && now.phase == RidePhase::Riding;
+    if (fallen && !fell_) audio.SayWipeout(me);
+    fell_ = fallen;
+    if (now.event != EventKind::Race) return;
+    if (!halfway_ && now.phase == RidePhase::Riding && now.done >= 0.5f) halfway_ = true, audio.SayPathRemark(game::PE_StandingRemark);
+    if (!finished_ && now.phase == RidePhase::Finished) finished_ = true, audio.SayPathRemark(game::PE_FinishLine);
   }
 
   // The game's riders speak of what happens to them, never to each other.
@@ -406,13 +425,22 @@ private:
   tSoundEntry entries_[kMaxSoundRiders];
   std::vector<int> speakers_;  // eSpeaker, by the riders' numbers
   std::vector<bool> speaks_;
+  const Announcer announcer_;
+  bool started_ = false, halfway_ = false, finished_ = false, fell_ = false;  // what he has spoken of
   bool paused_ = false;
 };
 
 }  // namespace
 
-std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::span<const std::string> riders, std::string* error) {
-  auto voices = std::make_unique<Voices>(filesDir, riders);
+std::string TrackWord(std::string_view code) {
+  constexpr std::pair<std::string_view, const char*> kNames[] = {{"snow", "snowdream"}, {"mesa", "mesablanca"}, {"elysium", "elysium"}, {"aloha", "aloha"},
+                                                                {"merquery", "merquery"}, {"megaplex", "megaplex"}, {"untrack", "untracked"}, {"pipe", "pipe"}};
+  const auto* named = std::find_if(std::begin(kNames), std::end(kNames), [&](const auto& n) { return n.first == code; });
+  return named != std::end(kNames) ? std::string(named->second) : std::string(code);
+}
+
+std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::span<const std::string> riders, Announcer announcer, std::string* error) {
+  auto voices = std::make_unique<Voices>(filesDir, riders, std::move(announcer));
   if (!voices->Anybody() || !voices->Open(error)) return nullptr;
   return voices;
 }
