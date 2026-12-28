@@ -18,7 +18,7 @@
 Nothing new to build: a ghost holds the outfit's text, and falls back like everything else. To check once `workshop` is in `main`:
 
 - a run ridden in a mod's outfit, validated and raced with the mod and without it: the same run to the last bit both times, as an outfit
-  from a mod may change only pictures, never the board or its abilities;
+  from a mod may change only pictures, never the board or its abilities (boards from mods: [online-boards.md](online-boards.md));
 - the same with a shared ghost file on a machine that never had the mod, and with a damaged ending of the text.
 
 The mod's id and folder name are in a shared ghost file. They are the maker's words, so they are never shown to anybody.

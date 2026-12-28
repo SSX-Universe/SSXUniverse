@@ -201,7 +201,7 @@ Boards/Checkers/Board.png
   are worked out as they are needed, so they get better as the rider wins boards.
 - What a player chose is kept per rider in `boards.txt` of the game's saves, by name, and never in the game's own save: that keeps the
   rider's own board, which they ride again while a mod is off, or when they pick one of their own.
-- SSX Online doesn't have these yet.
+- SSX Online doesn't have these yet: [online-boards.md](online-boards.md) is the plan.
 
 ## Outfits in SSX Online
 
