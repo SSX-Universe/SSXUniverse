@@ -11,6 +11,15 @@ To see it: `--play=ssx --game-option=quick_race=1` goes through the menus to a r
 race each time and logs "race check" lines to compare; a replay of it logs how far it is off. After the update at which `test_finish`
 ended the race a replay may drift, as that end is forced from outside. `test_rules=<bits>` sets what the cheats and settings change about
 a race: 1 unlimited boost, 2 uncapped speed, 4 no catching up, and 8, 16 or 24 for easy, medium or hard computer riders.
+`quick_race_ai=1` lets the computer ride for the player: the race has no player then, as in the game's demo, and the screen follows the
+last rider. With `test_seed` the same race comes out each time, to the last bit. `record_ride=<file>` and `record_view=<file>` write
+down what every rider did, and the camera and bones of whom the screen shows, at each update (columns in `port/game/tick.cpp`), to
+hold SSX Online's copy of the riding against. To record a race and check it:
+
+```powershell
+& "SSX Universe.exe" --play=ssx --game-option=quick_race=1 --game-option=quick_race_ai=1 --game-option=test_seed=7 --game-option=test_course=0 --game-option=frame_rate=60 --game-option=test_stay=true --game-option=test_speed=8 --game-option=record_ride=ride.txt --game-option=record_view=ride.txt.view --frames=24000 --background --mute --settings-file=<scratch> --no-save --no-disc-watch --saves=<scratch>
+& "SSX Universe.exe" --online-course=ssx/course/snow --online-rider=ssx/rider/mac --online-check-ride=ride.txt --frames=5 --background --mute --settings-file=<scratch> --no-save --no-disc-watch --saves=<scratch>
+```
 
 Races follow the launcher's Frame rate setting (`frame_rate=120` or `uncapped=true` for a test run), so new code that runs once an
 update has to go by `games/ssx/port/include/ps2/tick.h`. What counts frames, such as the race's states, the lessons and the

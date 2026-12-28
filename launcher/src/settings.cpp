@@ -227,6 +227,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("display.height = {}\n", s.display.height);
   out += std::format("display.aspect_ratio = {}\n", s.display.aspectRatio);
   out += std::format("launcher.style = {}\n", s.launcherStyle);
+  out += std::format("launcher.match_online_game = {}\n", s.matchOnlineGame);
   out += std::format("launcher.show_version = {}\n", s.showVersion);
   if (!s.lastGame.empty()) out += std::format("launcher.last_game = {}\n", s.lastGame);
   out += '\n';
@@ -242,6 +243,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("controls.stick_deadzone = {}\n", s.controls.stickDeadzone);
   out += std::format("controls.swap_confirm_back = {}\n", s.controls.swapConfirmBack);
   out += std::format("controls.button_prompts = {}\n", s.controls.buttonPrompts);
+  out += std::format("controls.in_background = {}\n", s.controls.inBackground);
   out += std::format("controls.touch_controls = {}\n", s.controls.touchControls);
   for (int i = 0; i < kMenuActionCount; ++i) {
     const auto a = static_cast<MenuAction>(i);
@@ -321,6 +323,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
       ok = !value.empty() && value.size() <= 300;
       if (ok) s.launcherStyle = std::string(value);
     }
+    else if (key == "launcher.match_online_game") ok = ParseBool(value, s.matchOnlineGame);
     else if (key == "launcher.last_game") {
       ok = IsGameOptionKey(value);
       if (ok) s.lastGame = std::string(value);
@@ -337,7 +340,8 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "controls.button_prompts") {
       s.controls.buttonPrompts = std::string(value);
       ok = std::any_of(kButtonPrompts.begin(), kButtonPrompts.end(), [&](const ButtonPromptPreset& p) { return value == p.id; });
-    } else if (key == "controls.touch_controls") ok = ParseBool(value, s.controls.touchControls);
+    } else if (key == "controls.in_background") ok = ParseBool(value, s.controls.inBackground);
+    else if (key == "controls.touch_controls") ok = ParseBool(value, s.controls.touchControls);
     else if (key == "online.username") s.online.username = std::string(value);
     else if (key == "online.join_address") s.online.joinAddress = std::string(value);
     else if (key == "online.character") s.online.character = std::string(value);

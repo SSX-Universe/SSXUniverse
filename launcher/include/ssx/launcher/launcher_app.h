@@ -126,7 +126,7 @@ public:
   void NoteGameLaunched(const std::string& gameId) {
     settings_.lastGame = gameId;
     SelectGame(gameId);  // the one the menus are on when it ends, also if it was started by the command line
-    previewing_ = false;
+    previewOn_.reset();
     SaveIfChanged();
   }
   Settings& MutableSettings() { return settings_; }
@@ -266,6 +266,7 @@ private:
     double shown = 0.0;
   };
   std::vector<Notice> notices_;
+  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards };
   ui::Theme baseTheme_;                              // the launcher's own look
   struct KeptStyle {
     LoadedStyle style;
@@ -275,12 +276,14 @@ private:
   };
   std::unordered_map<std::string, KeptStyle> styles_;  // loaded so far, by folder
   std::string styleDir_;                               // the one in use
-  // With kLastGameStyle the main screen shows the look of the game the player is on, until they go elsewhere without
-  // playing it. This is that game, or the one played last, and the one it changes to once they have stayed a moment.
-  const std::string& PreviewedGame(double now);
+  // The style to show where the player is now. With kLastGameStyle the main screen has the look of the game they are on, until
+  // they go elsewhere without playing it, and with Settings::matchOnlineGame SSX Online's have that of the game picked there.
+  std::string WantedStyle() const;
+  // That, once they have stayed on it a moment.
+  const std::string& SettledStyle(double now);
   std::string preview_, previewNext_;
   double previewSince_ = 0.0;
-  bool previewing_ = false;
+  std::optional<Screen> previewOn_;  // the screen that is of; none before the first look
   struct StyleSource {
     std::string id, dir, name;  // `id` as in the settings; the name is empty while it can't be read
     u64 stamp = 0;
@@ -314,7 +317,6 @@ private:
   Dialog dialog_;
   bool focusDialog_ = false;
   bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
-  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards };
   Screen screen_ = Screen::Main;
   Screen settingsFrom_ = Screen::Main;               // where the settings were opened, and what had the focus there
   ui::WidgetId settingsFocus_ = ui::kNoWidget;

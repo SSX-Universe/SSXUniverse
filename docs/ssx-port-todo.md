@@ -48,7 +48,6 @@ what they have on.
 | --- | --- | --- | --- |
 | Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; mostly the pieces of the course sent to the graphics card (23,000 of them and still rising when the count was stopped), which `sweep_patches` keeps for 20000 frames. To do: see whether it levels off over a whole course, and let go of what lies behind sooner. |
 | Testing | Android | open | Not built with the new drawing yet. |
-| Testing | Recordings of a race for SSX Online | open | `record_ride` and `record_view`, as in Tricky's `port/game/tick.cpp`: here they are only declared. Needed once SSX Online copies the riding. |
 | Decomp | Findings for the decomp's session | open | To be sent: the names of a rail piece's two flags are swapped (`isFirst` and `isLast` in `object/spline3d.h`; found by SSX Online, only the names are wrong); two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
 | Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
@@ -78,6 +77,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Rendering | Trails, spray, falling snow, the lights' halos | Halos fade when hidden; the original made one of their three squares smaller instead. |
 | Rendering | Loading screens in wide pictures | The picture is stretched across, as the owner asked. |
 | Race | A race from the gate to the records, and on to the next | Tried by a stand-in that only pushes forward. It has reached the finish on Snowdream; the other seven courses load and ran for their first half minute or so. |
+| Testing | Recordings of a race for SSX Online | `record_ride` and `record_view`, with `quick_race_ai=1` for a race that is the same each time. The same race recorded twice is the same but for the smoothed ground's normal in the first moments, off in its ninth digit. |
 | Controls | Tricks | The buttons for them were read wrongly; not tried by hand yet. |
 | Menus | The rider on character select | They stand in the panel, also on the other screens that show one. |
 | Rendering | Fades to black, and the last picture dissolving into the next | Not compared with the original picture by picture. |

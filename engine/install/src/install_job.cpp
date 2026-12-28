@@ -16,6 +16,11 @@ namespace {
 
 std::string Gigabytes(u64 bytes) { return std::format("{:.1f} GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0)); }
 
+// Out of the way at once; deleted later (RemoveLeftovers).
+void Discard(const InstallPaths& paths, const std::string& path) {
+  if (platform::PathExists(path) && SetAside(paths, path).empty()) platform::RemovePath(path);
+}
+
 }  // namespace
 
 InstallJob::InstallJob(InstallRequest request) : request_(std::move(request)) {}
@@ -142,8 +147,8 @@ bool InstallJob::Unpack(const InstallPaths& paths, const Manifest& manifest) {
     Fail(std::format("The working copy could not be read: {}", error));
     return false;
   }
-  platform::RemovePath(paths.filesPart);
-  platform::RemovePath(paths.artPart);
+  Discard(paths, paths.filesPart);
+  Discard(paths, paths.artPart);
   if (!platform::CreateDirectories(paths.filesPart) || !platform::CreateDirectories(paths.artPart)) {
     Fail(std::format("Could not create {}.", paths.filesPart));
     return false;
@@ -158,8 +163,8 @@ bool InstallJob::Unpack(const InstallPaths& paths, const Manifest& manifest) {
                     paths.artPart,
                     &kept};
   if (!request_.importer->Unpack(ctx)) {
-    platform::RemovePath(paths.filesPart);
-    platform::RemovePath(paths.artPart);
+    Discard(paths, paths.filesPart);
+    Discard(paths, paths.artPart);
     Fail(ctx.error.empty() ? std::string("Unpacking failed.") : ctx.error);
     return false;
   }
@@ -167,33 +172,30 @@ bool InstallJob::Unpack(const InstallPaths& paths, const Manifest& manifest) {
   // Swap the new files in only once they are complete.
   SetStage(JobStage::Finishing, "Finishing");
   // The old ones step aside in one go rather than being deleted first: where one is in use (the game runs in another copy
-  // of the launcher), nothing is lost and the install stays as it was.
-  const std::string old = paths.files + ".old";
-  platform::RemovePath(old);
+  // of the launcher), nothing is lost and the install stays as it was. They are deleted once the game can be played.
+  std::string old;
   const bool had = platform::PathExists(paths.files);
-  const bool aside = !had || platform::RenamePath(paths.files, old);
+  if (had) old = SetAside(paths, paths.files);
+  const bool aside = !had || !old.empty();
   if (!aside || !platform::RenamePath(paths.filesPart, paths.files)) {
-    if (had && aside) platform::RenamePath(old, paths.files);
-    platform::RemovePath(paths.filesPart);
-    platform::RemovePath(paths.artPart);
+    if (!old.empty()) platform::RenamePath(old, paths.files);
+    Discard(paths, paths.filesPart);
+    Discard(paths, paths.artPart);
     Fail(aside ? "Could not move the unpacked files into place."
                : "The game's files are in use, so they were left as they are. Close other copies of SSX Universe and start it again.");
     return false;
   }
-  platform::RemovePath(old);
   if (!kept.Save()) log::Warn("Could not write {}: the next rebuild unpacks every file", paths.unpacked);
   log::Info("{}: {} files, {} of them kept as they were", request_.importer->GameName(), kept.Count(), kept.Kept());
   // The same for the art, which the launcher may be reading at this moment.
-  const std::string oldArt = paths.art + ".old";
-  platform::RemovePath(oldArt);
+  std::string oldArt;
   const bool hadArt = platform::PathExists(paths.art);
-  const bool artAside = !hadArt || platform::RenamePath(paths.art, oldArt);
-  if (!artAside || !platform::RenamePath(paths.artPart, paths.art)) {
-    if (hadArt && artAside) platform::RenamePath(oldArt, paths.art);
-    platform::RemovePath(paths.artPart);
+  if (hadArt) oldArt = SetAside(paths, paths.art);
+  if ((hadArt && oldArt.empty()) || !platform::RenamePath(paths.artPart, paths.art)) {
+    if (!oldArt.empty()) platform::RenamePath(oldArt, paths.art);
+    Discard(paths, paths.artPart);
     log::Warn("Could not move the launcher art into place ({})", paths.art);  // cosmetic: keep going
   }
-  platform::RemovePath(oldArt);
   return true;
 }
 

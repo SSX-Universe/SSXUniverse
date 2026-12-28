@@ -3,6 +3,7 @@
 #include "ssx/core/types.h"
 
 #include <memory>
+#include <atomic>
 #include <optional>
 #include <string>
 #include <vector>
@@ -78,6 +79,8 @@ bool LinkFile(const std::string& from, const std::string& to);
 bool CopyPath(const std::string& from, const std::string& to);
 // Removes a file or a whole folder tree. True if it is gone afterwards.
 bool RemovePath(const std::string& path);
+// The same, but gives up between two files once `stop` is set: thousands of files can take a hard disk minutes.
+bool RemovePath(const std::string& path, const std::atomic<bool>& stop);
 // Removes a folder only if it is empty. True if it was removed.
 bool RemoveEmptyDirectory(const std::string& path);
 // Renames a file or folder, replacing an existing file target.

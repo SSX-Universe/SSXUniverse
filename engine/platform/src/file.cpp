@@ -297,6 +297,19 @@ bool RemovePath(const std::string& path) {
   return !std::filesystem::exists(ToPath(path), ec);
 }
 
+bool RemovePath(const std::string& path, const std::atomic<bool>& stop) {
+  if (stop) return false;
+  std::error_code ec;
+  const bool folder = std::filesystem::is_directory(std::filesystem::symlink_status(ToPath(path), ec));
+  if (folder) {
+    for (const DirectoryEntry& e : ListDirectory(path)) {
+      if (!RemovePath(JoinPath(path, e.name), stop) && stop) return false;
+    }
+  }
+  std::filesystem::remove(ToPath(path), ec);
+  return !std::filesystem::exists(ToPath(path), ec);
+}
+
 bool RemoveEmptyDirectory(const std::string& path) {
   std::error_code ec;
   if (!std::filesystem::is_directory(ToPath(path), ec) || !std::filesystem::is_empty(ToPath(path), ec)) return false;

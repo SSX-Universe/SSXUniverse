@@ -42,6 +42,9 @@ struct DisplayMode {
 // Without controllers none is opened, read or shaken (test runs, while somebody plays something else).
 bool Init(bool verbose = false, bool controllers = true);
 void Shutdown();
+// Whether controllers are heard while no window of ours has the focus; at first they aren't. Buttons let go always are.
+// Cheap to call every frame.
+void SetBackgroundControllers(bool on);
 // Whether the machine has a touch screen, as far as the system says; one may only be known of once it is touched.
 bool HasTouchScreen();
 

@@ -119,6 +119,29 @@ bool RemoveInstall(const std::string& libraryRoot, const Manifest& manifest, std
   return true;
 }
 
+std::string SetAside(const InstallPaths& paths, const std::string& path) {
+  for (int n = 0; n < 1000; ++n) {
+    std::string aside = platform::JoinPath(paths.root, std::format("old.{}", n));
+    if (platform::PathExists(aside)) continue;
+    return platform::RenamePath(path, aside) ? aside : std::string();
+  }
+  return {};
+}
+
+void RemoveLeftovers(const std::string& libraryRoot, const std::vector<const GameImporter*>& importers, const std::atomic<bool>& stop) {
+  for (const GameImporter* importer : importers) {
+    for (const KnownVersion& v : importer->Versions()) {
+      const std::string root = InstallPaths::For(libraryRoot, importer->GameId(), v.versionId).root;
+      for (const platform::DirectoryEntry& e : platform::ListDirectory(root)) {
+        // The latter two are from before this was done, when the launcher was closed at the wrong moment.
+        if (!e.name.starts_with("old.") && e.name != "files.old" && e.name != "art.old") continue;
+        if (stop) return;
+        if (platform::RemovePath(platform::JoinPath(root, e.name), stop)) log::Info("{}: deleted what was left of the files before ({})", importer->GameName(), e.name);
+      }
+    }
+  }
+}
+
 const Manifest* Library::Find(std::string_view gameId) const {
   for (const Manifest& m : installed_) {
     if (m.gameId == gameId) return &m;
