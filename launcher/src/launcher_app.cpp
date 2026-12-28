@@ -359,7 +359,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : screen_ == Screen::Workshop ? workshop_.AcceptName(ui) : screen_ == Screen::Studio ? studioScreen_.AcceptName(ui) : "Select"});
   hints.push_back({PromptButton::East, letters ? "Done" : carrying ? "Put back" : "Back"});
   if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
-  if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch maps", PromptButton::RightShoulder});
+  if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch game", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying && workshop_.OnMod(ui)) hints.push_back({PromptButton::West, "Move"});
   if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});

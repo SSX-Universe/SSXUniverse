@@ -18,6 +18,8 @@ constexpr float kTabsTop = 196.0f;
 constexpr float kTabHeight = 56.0f;
 constexpr float kTabGap = 10.0f;
 constexpr float kPageTop = 276.0f;
+constexpr float kEventTop = kTabsTop + kTabHeight + kTabGap;  // the second drop-down on the left
+constexpr float kMapsTop = kEventTop + kTabHeight + 18.0f;
 constexpr float kMapHeight = 60.0f;  // at least; as many as there is room for share it all
 constexpr float kMapGap = 6.0f;
 constexpr float kColumnGap = 36.0f;
@@ -107,6 +109,16 @@ std::vector<int> LeaderboardScreen::PlayedGames() const {
   return games;
 }
 
+std::vector<int> LeaderboardScreen::Listed() const {
+  std::vector<int> listed;
+  for (int i = 0; i < static_cast<int>(Maps().size()); ++i) {
+    if (MapFor(Maps(), i, type_) == i) listed.push_back(i);
+  }
+  return listed;
+}
+
+ui::WidgetId LeaderboardScreen::FirstChoiceOnRight() const { return PlayedGames().size() > 1 ? PlayedChoiceId() : WhoseChoiceId(); }
+
 std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& courseId, EventType type) const {
   std::vector<const LeaderboardRun*> found;
   const std::string played = PlayedAs();
@@ -132,7 +144,7 @@ void LeaderboardScreen::SetContent(LobbyContent content) {
 void LeaderboardScreen::Open() {
   tab_ = scroll_ = 0;
   open_ = Choice::None;
-  ShowMap(0);
+  map_ = MapFor(Maps(), 0, type_);
   focusMap_ = true;
   const auto latest = std::max_element(runs_.begin(), runs_.end(), [](const LeaderboardRun& a, const LeaderboardRun& b) { return a.when < b.when; });
   shared_ = latest != runs_.end() && latest->shared;
@@ -157,12 +169,7 @@ void LeaderboardScreen::ShowTab(int tab) {
   if (tab == tab_) return;
   tab_ = tab;
   scroll_ = 0;
-  ShowMap(0);
-}
-
-void LeaderboardScreen::ShowMap(int index) {
-  map_ = index;
-  if (index < static_cast<int>(Maps().size())) type_ = Maps()[static_cast<size_t>(index)].event;
+  map_ = MapFor(Maps(), 0, type_);
 }
 
 bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
@@ -219,32 +226,40 @@ void LeaderboardScreen::DrawChoices(const LeaderboardFrame& f) {
     Choice opens;
     const char* label;
     std::string value;
-    float x, width;
+    float x, y, width;
     int chosen;  // its entry
   };
   const std::vector<int> games = PlayedGames();
-  const float width = (f.boardWidth - 2 * kTabGap) / 3.0f;
+  const float width = (f.boardWidth - kTabGap) / 2.0f;
   std::vector<Button> buttons;
-  if (!content_.games.empty()) buttons.push_back({MapsChoiceId(), Choice::Maps, "Maps", content_.games[static_cast<size_t>(tab_)].name, kMargin, f.listWidth, tab_});
-  buttons.push_back({EventChoiceId(), Choice::Event, "Event", EventTypeName(type_), f.boardX, width, static_cast<int>(type_)});
+  if (!content_.games.empty()) buttons.push_back({MapsChoiceId(), Choice::Maps, "Game", content_.games[static_cast<size_t>(tab_)].name, kMargin, kTabsTop, f.listWidth, tab_});
+  buttons.push_back({EventChoiceId(), Choice::Event, "Mode", EventTypeName(type_), kMargin, kEventTop, f.listWidth, static_cast<int>(type_)});
   if (games.size() > 1) {
-    buttons.push_back({PlayedChoiceId(), Choice::Played, "Played as", content_.games[static_cast<size_t>(played_)].name, f.boardX + width + kTabGap, width,
+    buttons.push_back({PlayedChoiceId(), Choice::Played, "Played as", content_.games[static_cast<size_t>(played_)].name, f.boardX, kTabsTop, width,
                        static_cast<int>(std::find(games.begin(), games.end(), played_) - games.begin())});
   }
-  buttons.push_back({WhoseChoiceId(), Choice::Whose, "Runs", shared_ ? "Others'" : "Mine", f.boardX + f.boardWidth - width, width, shared_ ? 1 : 0});
+  buttons.push_back({WhoseChoiceId(), Choice::Whose, "Runs", shared_ ? "Others'" : "Mine", f.boardX + f.boardWidth - width, kTabsTop, width, shared_ ? 1 : 0});
   const bool any = !Runs(CourseId()).empty();
   for (size_t i = 0; i < buttons.size(); ++i) {
     const Button& b = buttons[i];
-    const Rect at(b.x, kTabsTop, b.width, kTabHeight);
+    const Rect at(b.x, b.y, b.width, kTabHeight);
     if (open_ == b.opens) openAt_ = at;
     if (detail::DropDownButton(f, theme_, b.id, at, b.label, b.value, open_ == b.opens)) {
       open_ = b.opens;
       openAt_ = at;
       focusNext_ = EntryId(b.chosen);
     }
-    if (i > 0) f.ui.LinkNav(b.id, ui::NavDirection::Left, buttons[i - 1].id);
+    const ui::WidgetId below = Maps().empty() ? BackId() : MapId(map_);
+    if (b.opens == Choice::Maps || b.opens == Choice::Event) {  // one over the other
+      f.ui.LinkNav(b.id, ui::NavDirection::Right, FirstChoiceOnRight());
+      f.ui.LinkNav(b.id, ui::NavDirection::Down, b.opens == Choice::Maps ? EventChoiceId() : below);
+      if (b.opens == Choice::Event && !content_.games.empty()) f.ui.LinkNav(b.id, ui::NavDirection::Up, MapsChoiceId());
+      continue;
+    }
+    const bool first = b.id == FirstChoiceOnRight();
+    f.ui.LinkNav(b.id, ui::NavDirection::Left, !first ? FirstChoiceOnRight() : content_.games.empty() ? EventChoiceId() : MapsChoiceId());
     if (i + 1 < buttons.size()) f.ui.LinkNav(b.id, ui::NavDirection::Right, buttons[i + 1].id);
-    f.ui.LinkNav(b.id, ui::NavDirection::Down, Maps().empty() ? BackId() : any && i > 0 ? RunId(0) : MapId(map_));
+    f.ui.LinkNav(b.id, ui::NavDirection::Down, any ? RunId(0) : below);
   }
 }
 
@@ -308,20 +323,21 @@ void LeaderboardScreen::DrawMaps(const LeaderboardFrame& f) {
   render::Canvas& c = f.canvas;
   const float s = f.s;
   const std::vector<LobbyMap>& maps = Maps();
-  const int count = static_cast<int>(maps.size());
-  const float height = f.pageBottom - kPageTop;
+  const std::vector<int> listed = Listed();
+  const int count = static_cast<int>(listed.size());
+  const float height = f.pageBottom - kMapsTop;
   if (count == 0) {
-    f.Say(theme_.fontSemiBold, 28, kMargin + f.listWidth * 0.5f, kPageTop + 60, f.listWidth, theme_.textDim, "This game has no maps for SSX Online.", LeaderboardFrame::Side::Centre);
+    f.Say(theme_.fontSemiBold, 28, kMargin + f.listWidth * 0.5f, kMapsTop + 60, f.listWidth, theme_.textDim, "This game has no maps for SSX Online.", LeaderboardFrame::Side::Centre);
     return;
   }
   const int visible = std::max(1, static_cast<int>((height + kMapGap) / (kMapHeight + kMapGap)));
   const float rowH = (height + kMapGap) / static_cast<float>(visible) - kMapGap;
-  if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && f.R(kMargin, kPageTop, f.listWidth, height).Contains(in.mousePos)) {
+  if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && f.R(kMargin, kMapsTop, f.listWidth, height).Contains(in.mousePos)) {
     scroll_ -= static_cast<int>(std::lround(in.wheel));
   }
   if (ui.FocusedId() != lastFocus_) {
     for (int i = 0; i < count; ++i) {
-      if (ui.FocusedId() == MapId(i)) scroll_ = std::clamp(scroll_, i - visible + 1, i);
+      if (ui.FocusedId() == MapId(listed[static_cast<size_t>(i)])) scroll_ = std::clamp(scroll_, i - visible + 1, i);
     }
   }
   lastFocus_ = ui.FocusedId();
@@ -329,37 +345,36 @@ void LeaderboardScreen::DrawMaps(const LeaderboardFrame& f) {
   const bool scrolls = count > visible;
   const float width = f.listWidth - (scrolls ? 20.0f : 0.0f);
 
-  c.PushClip(f.R(kMargin - 4, kPageTop - 4, f.listWidth + 8, height + 8));
+  c.PushClip(f.R(kMargin - 4, kMapsTop - 4, f.listWidth + 8, height + 8));
   // One more either side of the view, for the focus to step onto.
-  for (int i = std::max(0, scroll_ - 1); i <= std::min(count - 1, scroll_ + visible); ++i) {
+  for (int at = std::max(0, scroll_ - 1); at <= std::min(count - 1, scroll_ + visible); ++at) {
+    const int i = listed[static_cast<size_t>(at)];
     const LobbyMap& m = maps[static_cast<size_t>(i)];
-    const float y = kPageTop + static_cast<float>(i - scroll_) * (rowH + kMapGap);
+    const float y = kMapsTop + static_cast<float>(at - scroll_) * (rowH + kMapGap);
     const Rect rect = f.R(kMargin, y, width, rowH);
     const ui::WidgetId id = MapId(i);
-    const bool inView = i >= scroll_ && i < scroll_ + visible;
+    const bool inView = at >= scroll_ && at < scroll_ + visible;
     const ui::Interaction ia = ui.Interact(id, rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
-    if (((ia.focused && ui.UsingNav()) || ia.clicked) && i != map_) ShowMap(i);
+    if (((ia.focused && ui.UsingNav()) || ia.clicked) ) map_ = i;
     const bool shown = map_ == i;
     const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
     c.FillRect(rect, theme_.RowFill(theme_.Ink(0.04f + (shown ? 0.07f : 0.0f) + 0.06f * hot), hot), theme_.Round(10 * s));
     if (shown) c.FillRect(Rect(rect.x, rect.y + 14 * s, 5 * s, rect.h - 28 * s), theme_.accent, 2.5f * s);
     if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(10 * s));
-    // The best run on the right, in what the map is for if there is one; a map without any is dimmer.
-    std::vector<const LeaderboardRun*> runs = Runs(m.contentId, m.event);
-    for (int e = 0; e < static_cast<int>(EventType::Count) && runs.empty() && !HasMapForEach(maps, i); ++e) runs = Runs(m.contentId, static_cast<EventType>(e));
+    // The best run on the right; a map without any is dimmer.
+    const std::vector<const LeaderboardRun*> runs = Runs(m.contentId);
     const std::string best = runs.empty() ? kEmDash : MainText(*runs.front());
     const float middle = y + rowH * 0.5f, right = kMargin + width - 20;
     const float bestWidth = c.MeasureText(theme_.fontSemiBold, 28 * s, best) / s;
     f.Say(theme_.fontSemiBold, 28, right, middle, width * 0.4f, theme_.OnRow(runs.empty() ? theme_.textDim : theme_.accent, hot), best, LeaderboardFrame::Side::Right);
     f.Say(theme_.fontSemiBold, 30, kMargin + 24, middle, width - 64 - std::min(bestWidth, width * 0.4f),
           theme_.OnRow(shown || hot > 0.5f ? theme_.textPrimary : Color::Lerp(theme_.textDim, theme_.textPrimary, runs.empty() ? 0.3f : 0.7f), hot), m.name);
-    if (i == 0) ui.LinkNav(id, ui::NavDirection::Up, MapsChoiceId());
-    else ui.LinkNav(id, ui::NavDirection::Up, MapId(i - 1));
-    ui.LinkNav(id, ui::NavDirection::Down, i + 1 < count ? MapId(i + 1) : BackId());
-    ui.LinkNav(id, ui::NavDirection::Right, Runs(CourseId()).empty() ? EventChoiceId() : RunId(0));
+    ui.LinkNav(id, ui::NavDirection::Up, at == 0 ? EventChoiceId() : MapId(listed[static_cast<size_t>(at) - 1]));
+    ui.LinkNav(id, ui::NavDirection::Down, at + 1 < count ? MapId(listed[static_cast<size_t>(at) + 1]) : BackId());
+    ui.LinkNav(id, ui::NavDirection::Right, Runs(CourseId()).empty() ? FirstChoiceOnRight() : RunId(0));
   }
   c.PopClip();
-  if (scrolls) ui::ScrollBar(ui, c, theme_, ui::HashId("boards_scroll"), f.R(kMargin + f.listWidth - 8, kPageTop, 8, height), scroll_, visible, count);
+  if (scrolls) ui::ScrollBar(ui, c, theme_, ui::HashId("boards_scroll"), f.R(kMargin + f.listWidth - 8, kMapsTop, 8, height), scroll_, visible, count);
 }
 
 void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
@@ -385,9 +400,8 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
   }
   const float room = x + width - kPad - textX;
   f.Say(theme_.fontBold, 52, textX, kPageTop + kPad + head * 0.26f, room, theme_.textPrimary, map.name);
-  std::string about = map.detail;
-  if (const std::string& from = content_.games[static_cast<size_t>(tab_)].name; about.empty()) about = from;
-  else about = from + kDot + about;
+  // Not the map's own line, which may name the kind of event its game has it for.
+  const std::string about = content_.games[static_cast<size_t>(tab_)].name + kDot + EventTypeName(type_);
   f.Say(theme_.fontSemiBold, 26, textX, kPageTop + kPad + head * 0.60f, room, theme_.textDim, about);
   f.Say(theme_.fontSemiBold, 26, textX, kPageTop + kPad + head * 0.88f, room, theme_.accent,
         runs.empty() ? std::string(shared_ ? "No ghosts from others here" : "Not finished yet") : std::format("{}: {} by {}", shared_ ? "The best" : "Your best", ByPoints(runs.front()->type) ? MainText(*runs.front()) + " points" : MainText(*runs.front()), runs.front()->player.empty() ? runs.front()->character : runs.front()->player));
@@ -420,7 +434,7 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
       if (hot > 0.0f) c.FillRect(row, theme_.RowFill(theme_.Ink(0.10f * hot), hot), theme_.Round(8 * s));
       if (ia.focused && ui.UsingNav()) c.StrokeRect(row, theme_.accent, 2 * s, theme_.Round(8 * s));
       ui.LinkNav(RunId(i), ui::NavDirection::Left, MapId(map_));
-      ui.LinkNav(RunId(i), ui::NavDirection::Up, i > 0 ? RunId(i - 1) : EventChoiceId());
+      ui.LinkNav(RunId(i), ui::NavDirection::Up, i > 0 ? RunId(i - 1) : FirstChoiceOnRight());
       ui.LinkNav(RunId(i), ui::NavDirection::Down, i + 1 < std::min(static_cast<int>(runs.size()), kPlaces) ? RunId(i + 1) : BackId());
       if (ia.clicked && !runs[static_cast<size_t>(i)]->ghost.empty()) {
         // Its menu goes under it, or as low as there is room for.
