@@ -56,8 +56,8 @@ shared once it is seen to be; structures read from files as they lie never are.
    (`online/src/ssx/ride`), race display and results (`hud`), sounds, announcer, voices and music (`racesound`), and what a party
    sends (`kCompatibility` 23). A scripted rider finished every course of this game's alone, but for Aloha Ice Jam, where it only
    does so among computer riders, as the script never jumps. Races on courses of SSX 3's and SSX Tricky's with riders of all three
-   games finish as well. The port records rides now (`record_ride`, `record_view`; how is in [ssx-port.md](ssx-port.md)): on Snowdream
-   half of all steps on the snow are within 0.0003 cm/s of the game's. *Still open:* what is further off, in crashes and on Tokyo Megaplex.
+   games finish as well. Held against rides recorded in the port (`record_ride`, `record_view`; how is in [ssx-port.md](ssx-port.md)),
+   the riding is the game's to thousandths of a cm/s; what is left, crashes and Tokyo Megaplex, is in [online-todo.md](../online-todo.md).
 
 ## Found out about the levels
 
