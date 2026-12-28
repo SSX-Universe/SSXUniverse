@@ -161,6 +161,12 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 - The PS2 games' fonts are traced into outlines at install (`common::WriteVectorFonts`, `games/common/src/letter_trace.cpp`), a `.TTF` beside each `.SFN`, from the player's own disc: only the tracing and each importer's table of letters that are best traced in a way picked by eye (`kFonts`) are in the repository, never outlines. Look at every letter again after a change to the tracing, and bump the importers' versions.
 - Test with synthetic images (`tests/iso_builder.h`), never with game data.
 
+### Updates of SSX Universe itself (ADR 0011)
+
+- `engine/install/update.h` reads, checks and swaps them, `app/src/updater.cpp` gets them, and `LauncherApp::OfferUpdate` asks the player. Only a signed, higher version is let in, only the files it lists are touched, and all of them or none.
+- So far only for trying out, never for the owner's own copy: `--update-from=http://127.0.0.1:<port>/ --update-key=<file>`, with builds that `-DSSX_VERSION=<x.y.z>` gives other versions. A build for players has `-DSSX_RELEASE_BUILD=ON`, which takes neither option.
+- No private key ever goes into a repository, and no session holds the owner's.
+
 ### Game host API
 
 - C-compatible, versioned function table at the module boundary (`host/include/ssx/host/host_api.h`, version 23, ADR 0005). No C++ types, exceptions or STL across it. Games include only that header; the session and the frame player in `host/` are the engine's side.

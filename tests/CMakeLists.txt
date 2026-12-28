@@ -39,6 +39,7 @@ add_executable(ssx_tests
   test_ssx3_importer.cpp
   test_ssx3_lui.cpp
   test_touch_controls.cpp
+  test_update.cpp
   ${CMAKE_SOURCE_DIR}/app/src/button_prompts.cpp
   ${CMAKE_SOURCE_DIR}/app/src/input_mapper.cpp
   ${CMAKE_SOURCE_DIR}/app/src/pad_tracker.cpp

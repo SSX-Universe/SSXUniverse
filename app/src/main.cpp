@@ -18,6 +18,7 @@
 #include "screenshot.h"
 #include "shared_ghosts.h"
 #include "touch_controls.h"
+#include "updater.h"
 #include "ssx/core/log.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ontour/importer.h"
@@ -83,6 +84,7 @@ extern const unsigned kFontRegularSize, kFontSemiBoldSize, kFontBoldSize;
 
 // Written at every build (cmake/BuildVersion.cmake, app/CMakeLists.txt).
 extern const char kBuildVersion[];
+extern const char kVersionNumber[];  // of it, "0.0.1" alone
 extern const char kSsx3DecompCommit[];
 
 namespace {
@@ -166,6 +168,8 @@ struct Options {
   bool label = false;          // the picture says what is running, to tell screenshots apart (testing)
   bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
+  std::string updateFrom;      // look for updates of SSX Universe at this address (testing)
+  std::string updateKey;       // signed with the key in this file (testing)
   int renderScale = 0;         // a running game's frame is drawn this many times its own size, whatever the settings say
   std::vector<std::string> args;  // the command line, for starting the launcher again after a game
 };
@@ -238,6 +242,10 @@ void PrintUsage() {
       "  --all-games             list the games that aren't started yet (U toggles it)\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
       "  --label                 write on the picture what is running: the game itself, SSX Online or the launcher\n"
+#ifndef SSX_RELEASE_BUILD
+      "  --update-from=ADDRESS   look for a newer SSX Universe there: https, or http from 127.0.0.1 (testing)\n"
+      "  --update-key=FILE       the public key it has to be signed with, 65 bytes in hex; one or two, a line each\n"
+#endif
       "  --game-option=KEY=VAL   give the game this option, over its saved one (testing; e.g. SSX 3's\n"
       "                          quick_race=1 starts a race on Snow Jam at once)");
 }
@@ -468,6 +476,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
         }
         opt.gameKeys.emplace_back(std::atoi(item.c_str() + at + 1), bit);
       }
+    } else if (StartsWith(arg, "--update-from=", v)) {
+      opt.updateFrom = v;
+    } else if (StartsWith(arg, "--update-key=", v)) {
+      opt.updateKey = v;
     } else if (StartsWith(arg, "--render-scale=", v)) {
       opt.renderScale = std::clamp(std::atoi(v.c_str()), 1, 8);
     } else if (StartsWith(arg, "--play-again=", v)) {
@@ -703,19 +715,46 @@ const GameModuleInfo* FindGameModule(std::string_view gameId) {
   return nullptr;
 }
 
+// The command line for starting the launcher again: on its own menu, with no game and no scripted input carried over.
+std::vector<std::string> ArgsToStartAgain(const Options& opt) {
+  std::vector<std::string> args;
+  for (const std::string& a : opt.args) {
+    // With --log=, the new one would write over the log.
+    if (a.rfind("--play=", 0) == 0 || a.rfind("--select=", 0) == 0 || a.rfind("--game-keys=", 0) == 0 || a.rfind("--keys=", 0) == 0 || a.rfind("--log=", 0) == 0) continue;
+    args.push_back(a);
+  }
+  return args;
+}
+
+// An update of SSX Universe. What StartAfterUpdate found at this start, and whether the program is to be started again at the end.
+install::UpdateStarted g_updated;
+bool g_startAgain = false;
+
+// Where updates come from and who signs them. Until there are releases that is only what a test run says.
+std::optional<app::Updater::Setup> UpdateSource(const Options& opt) {
+#ifdef SSX_RELEASE_BUILD
+  if (!opt.updateFrom.empty() || !opt.updateKey.empty()) log::Warn("This build takes no --update-from and no --update-key");
+  return std::nullopt;
+#else
+  if (opt.updateFrom.empty()) return std::nullopt;
+  app::Updater::Setup setup{.from = opt.updateFrom, .keys = {}, .thisMachine = true, .channel = "test", .running = kVersionNumber, .program = platform::GetExecutablePath()};
+  if (!setup.from.ends_with('/')) setup.from += '/';
+  std::vector<u8> bytes;
+  if (!platform::ReadFile(opt.updateKey, bytes)) log::Error("--update-key: {} can't be read", opt.updateKey);
+  std::istringstream lines(std::string(bytes.begin(), bytes.end()));
+  for (std::string line; std::getline(lines, line) && setup.keys.size() < 2;) {
+    if (const auto key = install::ParseUpdateKey(line)) setup.keys.push_back(*key);
+  }
+  if (setup.keys.empty()) return log::Error("No updates: --update-key has no key"), std::nullopt;
+  return setup;
+#endif
+}
+
 // The way out of a game that would not stop (host::GameSession::Stop): the launcher starts again in a new process, with
 // the game's entry selected, and this one ends with the game (docs/adr/0005-decomp-integration.md).
 [[noreturn]] void RestartLauncher(const Options& opt, launcher::LauncherApp& app, int entryIndex) {
   app.SaveIfChanged();
-  std::vector<std::string> args;
-  for (const std::string& a : opt.args) {
-    // The new launcher starts on its own menu: no game, no scripted input or capture carried over.
-    if (a.rfind("--play=", 0) == 0 || a.rfind("--select=", 0) == 0 || a.rfind("--game-keys=", 0) == 0 ||
-        a.rfind("--keys=", 0) == 0 || a.rfind("--log=", 0) == 0) {  // the new one would write over the log
-      continue;
-    }
-    args.push_back(a);
-  }
+  std::vector<std::string> args = ArgsToStartAgain(opt);
   if (entryIndex >= 0) args.push_back(std::format("--select={}", entryIndex));
   log::Warn("Starting the launcher again");
   platform::StartProcess(platform::GetExecutablePath(), args);
@@ -1756,6 +1795,16 @@ int Run(Options opt) {
   double last = platform::NowSeconds();
   int exitCode = 0;
 
+  std::unique_ptr<app::Updater> updater;
+  if (auto source = UpdateSource(opt)) {
+    updater = std::make_unique<app::Updater>(std::move(*source));
+    updater->Check();
+  }
+  bool updateOffered = false;
+  int picturesShown = 0;
+  if (g_updated.what == install::UpdateStart::New) app.Note("SSX Universe is up to date", std::format("Version {}", g_updated.to), platform::NowSeconds());
+  if (g_updated.what == install::UpdateStart::Undone) app.OpenMessage("The update didn't work", {std::format("Version {} couldn't be put in place.", g_updated.to), std::format("This is still version {}. Nothing of yours has changed.", g_updated.from)});
+
   log::Debug("Startup: the first picture");
   bool shown = false;
   app.SetButtons(&menuButtons);
@@ -2437,6 +2486,39 @@ int Run(Options opt) {
       }
     }
 
+    // The new version works once it has shown the launcher for a moment: only then does the old one go.
+    if (g_updated.what == install::UpdateStart::New && ++picturesShown >= 60 && picturesShown % 60 == 0 && install::ConfirmUpdate(app::Updater::FolderOf(platform::GetExecutablePath()))) {
+      log::Info("Update: version {} works, and {} is gone", g_updated.to, g_updated.from);
+      g_updated.what = install::UpdateStart::Nothing;
+    }
+    if (updater) {
+      using State = app::Updater::State;
+      if (updater->Now() == State::Found && !updateOffered) {
+        updateOffered = true;
+        const install::UpdateInfo& info = updater->Info();
+        launcher::UpdateOffer offer{.version = info.version, .running = kVersionNumber, .about = std::format("{}  \xC2\xB7  {:.1f} MB", info.date, static_cast<double>(info.size) / (1024.0 * 1024.0)), .notes = info.notes, .rebuilds = {}};
+        for (const auto& [game, number] : info.importers) {
+          const install::GameImporter* const importer = installer.ImporterFor(game);
+          if (importer && installer.IsInstalled(game) && number > importer->ImporterVersion()) offer.rebuilds.push_back(importer->GameName());
+        }
+        app.OfferUpdate(std::move(offer));
+      }
+      if (app.TakeUpdateAnswer().value_or(false)) updater->Download();
+      if (updater->Now() == State::Downloading) {
+        app.ShowWait(std::format("Getting version {}", updater->Info().version), updater->Doing());
+        if (app.WaitCancelled()) updater.reset();
+      } else if (updater->Now() == State::Failed && updateOffered) {  // not when only the look for one failed
+        app.EndWait();
+        app.OpenMessage("The update didn't work", {updater->Error() + ".", "Nothing has changed."});
+        updater.reset();
+      } else if (updater->Now() == State::Ready) {
+        app.EndWait();
+        app.SaveIfChanged();
+        if (std::string error; updater->Swap(error)) g_startAgain = true, running = false;
+        else app.OpenMessage("The update didn't work", {error, "Nothing has changed."});
+        updater.reset();
+      }
+    }
     if (modsAhead && modsAhead->Wait(0.0)) {
       app.EndWait();
       const std::string gameId = modsAhead->GameId(), list = modsAhead->List(), error = modsAhead->Error();
@@ -2568,24 +2650,33 @@ int Run(Options opt) {
   }
 
   app.SaveIfChanged();
+  // Closed before that moment was over, which is no fault of the new version.
+  if (g_updated.what == install::UpdateStart::New && picturesShown > 0) install::ConfirmUpdate(app::Updater::FolderOf(platform::GetExecutablePath()));
   return exitCode;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::vector<std::string> args = platform::CommandLineArguments(argc, argv);
+  // Asked by an older version before it makes way for this one: that it starts here, and is what it was said to be.
+  if (constexpr std::string_view kAsked = "--is-version="; args.size() == 1 && args[0].starts_with(kAsked)) return args[0].substr(kAsked.size()) == kVersionNumber ? 0 : 3;
   Options opt;
-  if (!ParseOptions(platform::CommandLineArguments(argc, argv), opt)) return 2;
+  if (!ParseOptions(std::move(args), opt)) return 2;
   if (opt.logDetails) log::SetMinLevel(log::Level::Detail);
   if (opt.log) StartLogFile(opt);
   platform::LogCrashes(opt.background ? "" : opt.log ? "The log says where: " + g_logPath : "Starting it with --log writes a log that says where.");
   if (opt.log) {
     for (const std::string& line : platform::DescribeSystem()) log::Info("{}", line);
   }
+  const std::string program = platform::GetExecutablePath();
+  g_updated = install::StartAfterUpdate(app::Updater::FolderOf(program), kVersionNumber);
+  if (g_updated.what == install::UpdateStart::GoBack) return platform::StartProcess(program, ArgsToStartAgain(opt)) ? 0 : 1;
   log::Debug("Startup: windows and input");
   if (!platform::Init(opt.log, !opt.background)) return CantStart(opt, "The system gives it no window or input.");
   const int code = Run(opt);
   platform::Shutdown();
+  if (g_startAgain) platform::StartProcess(program, ArgsToStartAgain(opt));
   log::SetCopy(nullptr);
   return code;
 }
