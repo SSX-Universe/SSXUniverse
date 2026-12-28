@@ -3,6 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/math.h"
 
+#include <array>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -21,11 +22,30 @@ public:
 
   const Image& Picture() const { return picture_; }  // with all of its layers
 
+  struct Area {
+    u32 x = 0, y = 0, width = 0, height = 0;
+    bool Empty() const { return width == 0 || height == 0; }
+  };
+  // Where what is on a layer has been put, from where it was painted: moved, and about its own middle made larger or
+  // smaller (less than nothing: the other way round) and turned.
+  struct Placement {
+    Vec2 move;                      // pixels of the picture
+    float wide = 1.0f, high = 1.0f;
+    float degrees = 0.0f;           // clockwise, after that
+    float stretch = 1.0f;           // how much wider than high a pixel is shown: it is turned as it looks there
+    bool operator==(const Placement& o) const { return move.x == o.move.x && move.y == o.move.y && wide == o.wide && high == o.high && degrees == o.degrees && stretch == o.stretch; }
+  };
+
   struct Layer {
     std::shared_ptr<const Image> pixels;  // as large as the picture; its opacity is how much of it there is, but for the background's
     int number = 0;                       // which it was to be added; the background is 0
     bool shown = true;
     int opacity = 100;  // of a hundred
+    // Until it is painted on, a layer that was put elsewhere has what it was before, so that putting it anywhere again starts
+    // from that and it doesn't get worse every time.
+    std::shared_ptr<const Image> source = {};
+    Area content = {};  // the part of that with something on it
+    Placement placed = {};
   };
   int LayerCount() const { return static_cast<int>(layers_.size()); }
   const Layer& LayerAt(int index) const { return layers_[static_cast<size_t>(index)]; }  // from the lowest
@@ -40,6 +60,12 @@ public:
   void MergeDown();                       // into the one under it; it looks the same
   void SetShown(int index, bool shown);   // the background always is
   void SetOpacity(int index, int percent);
+  // What of the active layer has something on it, before it was placed; empty for the background, which stays where it is.
+  Area Content(float stretch);
+  Placement Placed(float stretch) const;
+  // Steps with the same `gesture`, one after the other, are undone at once.
+  void Place(const Placement& to, int gesture);
+  static std::array<Vec2, 4> Corners(const Area& content, const Placement& placed);  // from the upper left one, clockwise
   // The layers this picture was saved with. False, and nothing changes, unless together they are the very picture it is.
   bool Restore(std::vector<Layer> layers);
 
@@ -80,10 +106,6 @@ public:
   void Saved() { saved_ = state_, wasSaved_ = true; }
   bool WasSaved() const { return wasSaved_ && !Changed(); }  // since it was opened, and it is still as it was then
 
-  struct Area {
-    u32 x = 0, y = 0, width = 0, height = 0;
-    bool Empty() const { return width == 0 || height == 0; }
-  };
   // What of it changed since this was last asked. The size of the picture may have too: then it is all of it.
   Area TakeDirty();
   u32 Revision() const { return revision_; }  // goes up with every change
@@ -115,6 +137,11 @@ private:
   std::vector<Layer> layers_;
   int active_ = 0, lastNumber_ = 0;
   int fading_ = -1;  // the layer whose opacity the last step changed: more of that is the same step
+  int placing_ = 0;  // the gesture the last step was, if it placed a layer
+  bool StartsFrom(float stretch) const;  // whether the active layer's source is what it is placed from
+  const Image* contentOf_ = nullptr;     // what Content last looked at
+  u32 contentRevision_ = 0;
+  Area content_;
   std::deque<Step> undo_, redo_;
   size_t undoBytes_ = 0;
   u32 state_ = 0, saved_ = 0, lastState_ = 0, revision_ = 0;

@@ -21,7 +21,8 @@ constexpr float kBottom = 84.0f;  // for what the buttons do
 constexpr float kColumn = 640.0f;  // how high the tools are with three layers in sight
 constexpr float kShapeRow = 50.0f;  // one more of them, for what has a shape
 constexpr float kLayerRow = 46.0f;
-constexpr float kPanel = 440.0f, kPanelHeight = 654.0f;  // where a colour is picked
+constexpr float kPanel = 440.0f, kPanelHeight = 658.0f;  // where a colour is picked
+constexpr float kHandle = 16.0f, kTurnAway = 44.0f;  // how near a handle is taken, and how far over the box the one that turns it is
 constexpr float kMostZoom = 16.0f;
 constexpr float kPenSpeed = 0.55f;  // of the view's height, a second
 constexpr float kWidest = 0.35f;    // a brush of 100, of the picture's longer side
@@ -35,6 +36,28 @@ Color OfHue(float hue, float strength, float light) {
     return light - light * strength * std::clamp(std::min(k, 4.0f - k), 0.0f, 1.0f);
   };
   return Color(channel(5.0f), channel(3.0f), channel(1.0f), 1.0f);
+}
+
+Vec2 Turned(Vec2 p, float degrees) {
+  const float a = degrees * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
+  return {p.x * c - p.y * s, p.x * s + p.y * c};
+}
+
+float Dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
+
+// The box Transform shows, in the picture's pixels as they are shown.
+struct Box {
+  Vec2 middle, half;  // half: before it is turned; less than nothing where it is the other way round
+  float degrees = 0.0f;
+  Vec2 At(Vec2 side) const { return middle + Turned({side.x * half.x, side.y * half.y}, degrees); }
+  Vec2 Handle(float away) const { return middle + Turned({0.0f, -std::abs(half.y) - away}, degrees); }
+  // The one that turns it: over it, or in it where that is out of sight.
+  Vec2 Turn(float away, const Rect& seen) const { return seen.Contains(Handle(away)) ? Handle(away) : Handle(-away); }
+};
+
+Box BoxOf(const PaintSheet::Area& content, const PaintSheet::Placement& placed) {
+  const std::array<Vec2, 4> at = PaintSheet::Corners(content, placed);
+  return {{(at[0].x + at[2].x) * 0.5f * placed.stretch, (at[0].y + at[2].y) * 0.5f}, {static_cast<float>(content.width) * placed.wide * placed.stretch * 0.5f, static_cast<float>(content.height) * placed.high * 0.5f}, placed.degrees};
 }
 
 ui::WidgetId Id(const char* name, int index = 0) { return ui::HashId(name, index); }
@@ -93,7 +116,8 @@ ui::WidgetId PaintScreen::ColourId() { return ui::HashId("paint_colour"); }
 ui::WidgetId PaintScreen::LayerId(int index) { return ui::HashId("paint_layer", index); }
 
 void PaintScreen::Open() {
-  tool_ = Tool::Brush;
+  tool_ = back_ = Tool::Brush;
+  hold_ = Hold::None;
   zoom_ = 1.0f, middle_ = penAt_ = {0.5f, 0.5f};
   focusFirst_ = true;
   pen_ = penNew_ = penDown_ = colours_ = false;
@@ -158,13 +182,146 @@ void PaintScreen::Press(PaintSheet& sheet, Vec2 at) {
     }
     case Tool::Fill: sheet.Fill(at, colour, opacity); break;
     case Tool::Pick:
-      if (PaintSheet::Rgb found; sheet.ColourAt(at, found)) SetColour(found), tool_ = Tool::Brush;
+      if (PaintSheet::Rgb found; sheet.ColourAt(at, found)) SetColour(found), StopPicking();
       break;
-    default: break;
+    case Tool::Transform: Grab(sheet, at); break;
   }
 }
 
+void PaintScreen::Grab(PaintSheet& sheet, Vec2 at) {
+  const PaintSheet::Area content = sheet.Content(stretch_);
+  if (content.Empty()) return;
+  held_ = sheet.Placed(stretch_);
+  const Box box = BoxOf(content, held_);
+  const Vec2 p(at.x * stretch_, at.y);
+  float nearest = kHandle * unit_;
+  const auto near = [&](Vec2 handle) {
+    const float away = std::hypot(p.x - handle.x, p.y - handle.y);
+    return away <= nearest ? nearest = away, true : false;
+  };
+  hold_ = Hold::None;
+  if (near(box.Turn(kTurnAway * unit_, seen_))) hold_ = Hold::Turn;
+  for (int i = 0; i < 9; ++i) {
+    const Vec2 side(static_cast<float>(i % 3 - 1), static_cast<float>(i / 3 - 1));
+    if (i != 4 && near(box.At(side))) hold_ = Hold::Edge, side_ = side;
+  }
+  // A box that is small on the screen can still be moved, by its middle.
+  const Vec2 in = Turned(p - box.middle, -box.degrees);
+  const bool inside = std::abs(in.x) <= std::abs(box.half.x) && std::abs(in.y) <= std::abs(box.half.y);
+  if (inside && (hold_ == Hold::None || std::hypot(p.x - box.middle.x, p.y - box.middle.y) < nearest)) hold_ = Hold::Box;
+  heldAt_ = p, heldMiddle_ = box.middle, last_ = at;
+  ++gesture_;
+}
+
+void PaintScreen::DragBox(PaintSheet& sheet, Vec2 at) {
+  if (hold_ == Hold::None || (at.x == last_.x && at.y == last_.y)) return;
+  last_ = at;
+  const PaintSheet::Area content = sheet.Content(stretch_);
+  const Vec2 p(at.x * stretch_, at.y), size(static_cast<float>(content.width) * stretch_, static_cast<float>(content.height));
+  PaintSheet::Placement to = held_;
+  const auto put = [&](Vec2 middle) { to.move = {held_.move.x + (middle.x - heldMiddle_.x) / stretch_, held_.move.y + middle.y - heldMiddle_.y}; };
+  switch (hold_) {
+    case Hold::Box:
+      put(heldMiddle_ + p - heldAt_);
+      to.move = {std::round(to.move.x), std::round(to.move.y)};
+      break;
+    case Hold::Turn: {
+      const Vec2 from = heldAt_ - heldMiddle_, now = p - heldMiddle_;
+      if (now.x == 0.0f && now.y == 0.0f) return;
+      float degrees = held_.degrees + (std::atan2(now.y, now.x) - std::atan2(from.y, from.x)) * 180.0f / 3.14159265f;
+      if (const float straight = std::round(degrees / 45.0f) * 45.0f; std::abs(degrees - straight) < 3.0f) degrees = straight;
+      to.degrees = std::remainder(degrees, 360.0f);
+      break;
+    }
+    case Hold::Edge: {
+      // The edge or the corner across from it stays where it is.
+      const Box was{heldMiddle_, {size.x * held_.wide * 0.5f, size.y * held_.high * 0.5f}, held_.degrees};
+      const Vec2 still = was.At({-side_.x, -side_.y}), from = Turned(was.At(side_) - still, -held_.degrees), now = Turned(was.At(side_) + p - heldAt_ - still, -held_.degrees);
+      const float most = 8.0f * std::max(static_cast<float>(sheet.Picture().width) * stretch_, static_cast<float>(sheet.Picture().height));
+      const float longer = std::max(std::abs(from.x), std::abs(from.y));
+      const float times = std::clamp(Dot(now, from) / std::max(Dot(from, from), 1e-6f), 1.0f / std::max(longer, 1.0f), std::max(most / std::max(longer, 1.0f), 1.0f));
+      if (side_.x != 0.0f) to.wide = held_.wide * times;
+      if (side_.y != 0.0f) to.high = held_.high * times;
+      put(still + Turned(from * (times * 0.5f), held_.degrees));
+      break;
+    }
+    case Hold::None: return;
+  }
+  sheet.Place(to, gesture_);
+}
+
+void PaintScreen::DrawBox(render::Canvas& canvas, PaintSheet& sheet, const View& view, float s) const {
+  const PaintSheet::Area content = sheet.Content(stretch_);
+  if (content.Empty()) return;
+  const Box box = BoxOf(content, sheet.Placed(stretch_));
+  const auto on = [&](Vec2 p) { return Vec2(view.picture.x + p.x / stretch_ / view.size.x * view.picture.w, view.picture.y + p.y / view.size.y * view.picture.h); };
+  const Vec2 corners[] = {on(box.At({-1, -1})), on(box.At({1, -1})), on(box.At({1, 1})), on(box.At({-1, 1}))};
+  const Vec2 turn = on(box.Turn(kTurnAway * unit_, seen_)), from = on(box.Handle(0.0f));
+  for (const bool under : {true, false}) {
+    const Color colour = under ? Color(0, 0, 0, 1) : Color(1, 1, 1, 1);
+    const float more = under ? 2.0f * s : 0.0f;
+    for (int i = 0; i < 4; ++i) canvas.DrawLine(corners[i], corners[(i + 1) % 4], 2.0f * s + more, colour);
+    canvas.DrawLine(from, turn, 2.0f * s + more, colour);
+    canvas.FillCircle(turn, 9.0f * s + more, colour);
+    for (int i = 0; i < 9; ++i) {
+      if (i != 4) canvas.FillRotatedRect(on(box.At({static_cast<float>(i % 3 - 1), static_cast<float>(i / 3 - 1)})), Vec2(13.0f * s + 2.0f * more, 13.0f * s + 2.0f * more), box.degrees * 3.14159265f / 180.0f, colour);
+    }
+  }
+}
+
+// What Transform has where the brush has its size, its opacity and its colour.
+void PaintScreen::TransformRows(ui::Context& ui, render::Canvas& canvas, PaintSheet& sheet, Names& names, const Rect (&at)[3], float k, Rows& rows) {
+  const float s = ui.Scale();
+  const bool able = !sheet.Content(stretch_).Empty();
+  const PaintSheet::Placement now = sheet.Placed(stretch_);
+  PaintSheet::Placement to = now;
+  int gesture = 0;
+  if (able) {
+    // Each of them moved on and on is one step; what is dragged on the picture counts up from one.
+    const float larger = std::max(std::abs(now.wide), std::abs(now.high));
+    const int size = std::clamp(static_cast<int>(std::lround(larger * 100.0f)), 5, 400), turn = static_cast<int>(std::lround(now.degrees));
+    int newSize = size, newTurn = turn;
+    const ui::WidgetId sizeId = Id("paint_transform_size"), turnId = Id("paint_transform_turn");
+    ui::SliderRow(ui, canvas, theme_, sizeId, at[0], "Size", newSize, 5, 400, 5, "%");
+    ui::SliderRow(ui, canvas, theme_, turnId, at[1], "Turn", newTurn, -180, 180, 5, "\xC2\xB0");
+    if (newSize != size) {
+      const float times = static_cast<float>(newSize) / 100.0f / larger;
+      to.wide *= times, to.high *= times, gesture = -1;
+    }
+    if (newTurn != turn) to.degrees = static_cast<float>(newTurn), gesture = -2;
+    rows.push_back({sizeId}), rows.push_back({turnId});
+  } else {
+    const char* const why[] = {sheet.Active() == 0 ? "The background stays where it is." : "There is nothing on this layer yet.", sheet.Active() == 0 ? "Choose or add a layer to transform." : "Paint on it, or open an image."};
+    for (int i = 0; i < 2; ++i) {
+      float px = 25 * s * k;
+      if (const float w = canvas.MeasureText(theme_.fontRegular, px, why[i]); w > at[i].w - 8 * s) px *= (at[i].w - 8 * s) / w;
+      canvas.DrawTextBaseline(theme_.fontRegular, px, Vec2(at[i].x + 4 * s, names.f.CapBaseline(theme_.fontRegular, px, at[i].Center().y)), theme_.textDim, why[i]);
+    }
+  }
+  struct Act {
+    const char* id;
+    PaintIcon icon;
+    const char* name;
+  };
+  static constexpr Act kActs[] = {{"paint_flip_across", PaintIcon::FlipAcross, "Flip left and right"}, {"paint_flip_down", PaintIcon::FlipDown, "Flip upside down"}, {"paint_turn_right", PaintIcon::TurnRight, "Turn to the right"}, {"paint_put_back", PaintIcon::Reset, "Put it back as it was"}};
+  const PaintSheet::Placement back{.stretch = stretch_};
+  const float gap = kGap * s, width = (at[2].w - 3.0f * gap) / 4.0f;
+  rows.emplace_back();
+  for (int i = 0; i < 4; ++i) {
+    const ui::WidgetId id = Id(kActs[i].id);
+    rows.back().push_back(id);
+    if (!names.Button(id, Rect(at[2].x + static_cast<float>(i) * (width + gap), at[2].y, width, at[2].h), kActs[i].icon, kActs[i].name, "", false, able && (i < 3 || !(now == back)))) continue;
+    if (i == 0) to.wide = -to.wide, to.degrees = -to.degrees;
+    if (i == 1) to.high = -to.high, to.degrees = -to.degrees;
+    if (i == 2) to.degrees = std::remainder(to.degrees + 90.0f, 360.0f);
+    if (i == 3) to = back;
+    gesture = ++gesture_;
+  }
+  if (gesture != 0) sheet.SetShown(sheet.Active(), true), sheet.Place(to, gesture);
+}
+
 void PaintScreen::Drag(PaintSheet& sheet, Vec2 at) {
+  if (tool_ == Tool::Transform) return DragBox(sheet, at);
   if (!sheet.Stroking() || (at.x == last_.x && at.y == last_.y)) return;
   sheet.Line(last_, at);
   last_ = at;
@@ -225,7 +382,7 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
 
   // --- The tools ---
   if (focusFirst_) ui.SetFocus(ToolId(tool_)), focusFirst_ = false;
-  ui.SetDefaultFocus(ToolId(tool_));
+  ui.SetDefaultFocus(ToolId(tool_ == Tool::Pick ? back_ : tool_));
   const float shape = studio.SheetShape();
   const float k = std::min(1.0f, (f.H - kTop - kBottom) / (kColumn + (shape > 0.0f ? kShapeRow + kGap : 0.0f)));
   float y = kTop;
@@ -237,23 +394,30 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
     PaintIcon icon;
     const char* name;
   };
-  static constexpr Kind kKinds[] = {{PaintIcon::Brush, "Brush"}, {PaintIcon::Eraser, "Eraser"}, {PaintIcon::Fill, "Fill"}, {PaintIcon::Pick, "Pick a colour from the picture"}};
+  static constexpr Kind kKinds[] = {{PaintIcon::Brush, "Brush"}, {PaintIcon::Eraser, "Eraser"}, {PaintIcon::Fill, "Fill"}, {PaintIcon::Transform, "Transform the layer"}};
   float rowY = next(60);
   rows.emplace_back();
-  for (int i = 0; i < static_cast<int>(Tool::Count); ++i) {
+  for (int i = 0; i < 4; ++i) {
     const auto tool = static_cast<Tool>(i);
-    if (names.Button(ToolId(tool), of4(i, rowY, 60), kKinds[i].icon, kKinds[i].name, "", tool_ == tool)) tool_ = tool;
+    if (names.Button(ToolId(tool), of4(i, rowY, 60), kKinds[i].icon, kKinds[i].name, "", tool_ == tool)) tool_ = tool, hold_ = Hold::None;
     rows.back().push_back(ToolId(tool));
   }
   const ui::WidgetId widthId = Id("paint_width"), opacityId = Id("paint_opacity"), shapeId = Id("paint_shape");
-  ui::SliderRow(ui, canvas, theme_, widthId, f.R(kMargin, next(50), kTools, 50 * k), "Size", width_, 1, 100, 1, "");
-  ui::SliderRow(ui, canvas, theme_, opacityId, f.R(kMargin, next(50), kTools, 50 * k), "Opacity", opacity_, 5, 100, 5, "%");
-  rows.push_back({widthId}), rows.push_back({opacityId});
+  const bool transforms = tool_ == Tool::Transform;
+  Rect places[3] = {f.R(kMargin, next(50), kTools, 50 * k), f.R(kMargin, next(50), kTools, 50 * k), {}};
+  if (!transforms) {
+    ui::SliderRow(ui, canvas, theme_, widthId, places[0], "Size", width_, 1, 100, 1, "");
+    ui::SliderRow(ui, canvas, theme_, opacityId, places[1], "Opacity", opacity_, 5, 100, 5, "%");
+    rows.push_back({widthId}), rows.push_back({opacityId});
+  }
   if (shape > 0.0f) ui::ToggleRow(ui, canvas, theme_, shapeId, f.R(kMargin, next(kShapeRow), kTools, kShapeRow * k), "Board shape", shaped_), rows.push_back({shapeId});
 
   const Color now = OfHue(static_cast<float>(hue_), static_cast<float>(strength_) / 100.0f, static_cast<float>(light_) / 100.0f);
-  {
-    const Rect at = f.R(kMargin, next(54), kTools, 54 * k);
+  places[2] = f.R(kMargin, next(54), kTools, 54 * k);
+  if (transforms) {
+    TransformRows(ui, canvas, *sheet, names, places, k, rows);
+  } else {
+    const Rect& at = places[2];
     const ui::Interaction ia = ui.Interact(ColourId(), at);
     const float hot = ui.Animate(ColourId() ^ 0x51ED270Bu, ia.focused || picking ? 1.0f : 0.0f);
     canvas.FillRect(at, theme_.RowFill(theme_.Ink(0.08f + 0.08f * hot), hot), theme_.Round(10 * s));
@@ -283,6 +447,7 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
     if (raw.keyPressed == platform::Key::LeftBracket) width_ = std::max(1, width_ - 2);
     if (raw.keyPressed == platform::Key::RightBracket) width_ = std::min(100, width_ + 2);
   }
+  if (undo || redo) hold_ = Hold::None;
   if (undo) sheet->Undo();
   if (redo) sheet->Redo();
 
@@ -301,11 +466,18 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
     view.picture = Rect(view.area.Center().x - middle_.x * size.x, view.area.Center().y - middle_.y * size.y, size.x, size.y);
   };
   place();
+  unit_ = s * view.size.y / view.picture.h;
+  const float pixel = view.size.y / view.picture.h;
+  seen_ = Rect((view.area.x - view.picture.x) * pixel, (view.area.y - view.picture.y) * pixel, view.area.w * pixel, view.area.h * pixel);
 
   const ui::InputFrame& in = ui.Input();
   const ui::Interaction focus = ui.Interact(PictureId(), view.area, ui::InteractFlags::NavOnly);
   const ui::Interaction mouse = ui.Interact(Id("paint_mouse"), view.area, ui::InteractFlags::NoFocus);
-  if (pen_ && (raw.navCancel || in.mousePressed || !ui.InteractionEnabled())) pen_ = penDown_ = false, sheet->End(), ui.SetKeyCapture(false);
+  const bool putDown = pen_ && (raw.navCancel || in.mousePressed || !ui.InteractionEnabled());
+  if (putDown) {
+    pen_ = penDown_ = false, hold_ = Hold::None, sheet->End(), ui.SetKeyCapture(false);
+    if (raw.navCancel) StopPicking();
+  }
   const auto part = [&](Vec2 p) { return Vec2((p.x - view.area.Center().x) / view.picture.w, (p.y - view.area.Center().y) / view.picture.h); };
   if (mouse.hovered && in.wheel != 0.0f) ZoomBy(std::pow(1.25f, in.wheel), part(in.mousePos)), place();
   if (mouse.hovered && in.mousePressed) {
@@ -313,7 +485,7 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
   } else if (!pen_ && in.mouseDown) {
     Drag(*sheet, view.ToPicture(in.mousePos));
   }
-  if (!in.mouseDown && !pen_) sheet->End();
+  if (!in.mouseDown && !pen_) sheet->End(), hold_ = Hold::None;
 
   if (!pen_ && focus.clicked) {
     pen_ = penNew_ = true, penDown_ = false;  // from the next frame, so that this press doesn't paint
@@ -335,7 +507,7 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
     const Vec2 at(penAt_.x * view.size.x, penAt_.y * view.size.y);
     if (raw.navAccept) Press(*sheet, at), penDown_ = true;
     else if (penDown_ && pen.held) Drag(*sheet, at);
-    if (penDown_ && !pen.held) penDown_ = false, sheet->End();
+    if (penDown_ && !pen.held) penDown_ = false, hold_ = Hold::None, sheet->End();
   }
 
   canvas.FillRect(view.area, Color(0, 0, 0, 0.35f), theme_.Round(10 * s));
@@ -345,16 +517,23 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
     canvas.DrawImagePart(*picture, Rect((shown.x - view.picture.x) / view.picture.w, (shown.y - view.picture.y) / view.picture.h, shown.w / view.picture.w, shown.h / view.picture.h), shown);
   }
   if (pen_ || (focus.focused && ui.UsingNav())) canvas.StrokeRect(view.area, theme_.FillsFocus() ? theme_.focusFill : theme_.accent, 3 * s, theme_.Round(10 * s));
-  if (pen_ || (mouse.hovered && !ui.UsingNav())) {
+  if (transforms) canvas.PushClip(view.area.Inflated(9 * s)), DrawBox(canvas, *sheet, view, s), canvas.PopClip();
+  if (pen_ || (mouse.hovered && !ui.UsingNav() && !transforms)) {
     const Vec2 at = pen_ ? Vec2(view.picture.x + penAt_.x * view.picture.w, view.picture.y + penAt_.y * view.picture.h) : in.mousePos;
     const bool brush = tool_ == Tool::Brush || tool_ == Tool::Eraser;
     const float longer = std::max(view.picture.w, view.picture.h);
     const float radius = brush ? std::max(3.0f * s, longer * kWidest * static_cast<float>(width_ * width_) / 20000.0f) : 9.0f * s;
     canvas.StrokeCircle(at, radius + 1.5f * s, Color(0, 0, 0, 0.8f), 1.5f * s);
     canvas.StrokeCircle(at, radius, Color(1, 1, 1, 0.95f), 1.5f * s);
+    if (PaintSheet::Rgb there; tool_ == Tool::Pick && sheet->ColourAt(pen_ ? Vec2(penAt_.x * view.size.x, penAt_.y * view.size.y) : view.ToPicture(at), there)) {
+      const Vec2 beside(at.x + 34 * s, at.y - 34 * s);
+      canvas.FillCircle(beside, 24 * s, Color(0, 0, 0, 1)), canvas.FillCircle(beside, 22 * s, Color(1, 1, 1, 1));
+      canvas.FillCircle(beside, 19 * s, Color(static_cast<float>(there.r) / 255.0f, static_cast<float>(there.g) / 255.0f, static_cast<float>(there.b) / 255.0f, 1.0f));
+    }
     if (tool_ == Tool::Fill || tool_ == Tool::Brush) canvas.FillCircle(at, 3.0f * s, now);
   }
 
+  const ui::WidgetId toolId = ToolId(tool_ == Tool::Pick ? back_ : tool_);
   // --- Ways between them that the nearest one wouldn't be ---
   using ui::NavDirection;
   for (size_t r = 0; r < rows.size(); ++r) {
@@ -366,12 +545,12 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
       ui.LinkNav(rows[r][i], NavDirection::Right, i + 1 < rows[r].size() ? rows[r][i + 1] : PictureId());
     }
   }
-  ui.LinkNav(PictureId(), NavDirection::Left, ToolId(tool_));
+  ui.LinkNav(PictureId(), NavDirection::Left, toolId);
   ui.LinkNav(PictureId(), NavDirection::Up, SaveId());
   ui.LinkNav(PictureId(), NavDirection::Right, closeId);
   ui.LinkNav(PictureId(), NavDirection::Down, PictureId());
   for (const ui::WidgetId id : {OpenId(), exportId, SaveId(), closeId}) ui.LinkNav(id, NavDirection::Down, PictureId());
-  ui.LinkNav(OpenId(), NavDirection::Left, ToolId(Tool::Pick));
+  ui.LinkNav(OpenId(), NavDirection::Left, ToolId(Tool::Transform));
 
   names.Draw();
   lastFocus_ = ui.FocusedId();
@@ -383,7 +562,10 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
     if (outside || (picking && enabled && ui.Input().navCancel)) colours_ = false, ui.SetFocus(ColourId()), ui.AddCue(ui::Cue::Back);
     return Ask::None;
   }
-  if (!pen_ && ui.Input().navCancel) asked = Ask::Leave;
+  if (!pen_ && !putDown && ui.Input().navCancel) {
+    if (tool_ == Tool::Pick) StopPicking();
+    else asked = Ask::Leave;
+  }
   if (asked != Ask::None) sheet->End();
   return asked;
 }
@@ -519,7 +701,17 @@ void PaintScreen::DrawColours(ui::Context& ui, render::Canvas& canvas) {
     if (ia.focused) canvas.StrokeRect(swatch, theme_.FillsFocus() ? theme_.focusFill : theme_.accent, 4 * s, theme_.Round(8 * s));
     if (ia.clicked) SetColour({static_cast<u8>(kPalette[i] >> 16 & 255), static_cast<u8>(kPalette[i] >> 8 & 255), static_cast<u8>(kPalette[i] & 255)});
   }
-  const Rect last = next(44);
+  // What it is now, and to take one from the picture instead.
+  const Rect bottom = next(48);
+  const Rect last(bottom.x, bottom.y, bottom.w - 3.0f * (swatchW + kGap * s), bottom.h), pick(last.Right() + kGap * s, bottom.y, bottom.Right() - last.Right() - kGap * s, bottom.h);
+  const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
+  Names names{f, theme_};
+  const ui::WidgetId pickId = Id("paint_pick");
+  if (names.Button(pickId, pick, PaintIcon::Pick, "Pick a colour from the picture")) {
+    back_ = tool_, tool_ = Tool::Pick, colours_ = false;
+    ui.SetFocus(ui.UsingNav() ? PictureId() : ColourId());
+    if (ui.UsingNav()) pen_ = penNew_ = true, penDown_ = false, penAt_ = middle_, ui.SetKeyCapture(true);
+  }
   canvas.FillRect(last, now, theme_.Round(8 * s));
   canvas.StrokeRect(last, theme_.Ink(0.35f), 2 * s, theme_.Round(8 * s));
 
@@ -530,10 +722,13 @@ void PaintScreen::DrawColours(ui::Context& ui, render::Canvas& canvas) {
   }
   for (int i = 0; i < kSwatches; ++i) {
     ui.LinkNav(Id("paint_swatch", i), NavDirection::Up, i < kAcross ? rowIds[2] : Id("paint_swatch", i - kAcross));
-    ui.LinkNav(Id("paint_swatch", i), NavDirection::Down, Id("paint_swatch", i < kAcross ? i + kAcross : i));
+    ui.LinkNav(Id("paint_swatch", i), NavDirection::Down, i < kAcross ? Id("paint_swatch", i + kAcross) : pickId);
     ui.LinkNav(Id("paint_swatch", i), NavDirection::Left, Id("paint_swatch", i % kAcross > 0 ? i - 1 : i));
     ui.LinkNav(Id("paint_swatch", i), NavDirection::Right, Id("paint_swatch", i % kAcross + 1 < kAcross ? i + 1 : i));
   }
+  ui.LinkNav(pickId, NavDirection::Up, Id("paint_swatch", kSwatches - 2));
+  for (const NavDirection way : {NavDirection::Down, NavDirection::Left, NavDirection::Right}) ui.LinkNav(pickId, way, pickId);
+  names.Draw();
 }
 
 }  // namespace ssx::launcher

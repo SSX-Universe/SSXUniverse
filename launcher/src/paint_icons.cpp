@@ -123,6 +123,29 @@ void DrawPaintIcon(render::Canvas& canvas, PaintIcon icon, Vec2 centre, float si
       dot({12, 12}, 3.2f);
       if (icon == PaintIcon::Hidden) line({{4, 20}, {20, 4}});
       break;
+    case PaintIcon::Transform:
+      line({{5, 5}, {19, 5}, {19, 19}, {5, 19}}, true);
+      for (const Vec2 p : {Vec2(5, 5), Vec2(19, 5), Vec2(19, 19), Vec2(5, 19)}) canvas.FillRect(Rect(centre.x + (p.x - 15.0f) * k, centre.y + (p.y - 15.0f) * k, 6 * k, 6 * k), colour);
+      break;
+    case PaintIcon::FlipAcross:
+      line({{12, 3}, {12, 21}});
+      line({{8.5f, 6}, {8.5f, 18}, {2.5f, 18}}, true);
+      line({{15.5f, 6}, {15.5f, 18}, {21.5f, 18}}, true);
+      break;
+    case PaintIcon::FlipDown:
+      line({{3, 12}, {21, 12}});
+      line({{6, 8.5f}, {18, 8.5f}, {18, 2.5f}}, true);
+      line({{6, 15.5f}, {18, 15.5f}, {18, 21.5f}}, true);
+      break;
+    case PaintIcon::TurnRight:
+      line({{3, 12}, {12, 12}, {12, 21}, {3, 21}}, true);
+      arc({12, 12}, 7.5f, -100, 0);
+      line({{15.5f, 9.5f}, {19.5f, 13.5f}, {22.5f, 9}});
+      break;
+    case PaintIcon::Reset:
+      arc({12, 12.5f}, 7.5f, -140, 150);
+      line({{5.5f, 3}, {5.8f, 8.2f}, {11, 8}});
+      break;
     case PaintIcon::Next:
       line({{9, 5}, {16, 12}, {9, 19}});
       break;

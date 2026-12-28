@@ -352,7 +352,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   if (screen_ == Screen::Studio && studio_ && studio_->Posing()) return;
   if (paints) {
     const bool pen = paintScreen_.HoldsPen();
-    hints.push_back({PromptButton::South, pen || paintScreen_.OnPicture(ui) ? "Paint" : "Select"});
+    hints.push_back({PromptButton::South, pen || paintScreen_.OnPicture(ui) ? paintScreen_.PressDoes() : "Select"});
     hints.push_back({PromptButton::East, pen || paintScreen_.PicksColour() ? "Done" : "Back"});
     if (pen) hints.push_back({PromptButton::LeftShoulder, "Zoom", PromptButton::RightShoulder}), hints.push_back({PromptButton::West, "Undo"});
     detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, theme_.textPrimary, hints);

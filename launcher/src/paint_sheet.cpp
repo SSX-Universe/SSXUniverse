@@ -44,7 +44,85 @@ Image Resized(const Image& from, u32 width, u32 height, bool background) {
   return out;
 }
 
+// From a place on the layer as it was to where that is now: to = middle + (a b; c d) * (from - centre).
+struct Way {
+  Vec2 centre, middle;
+  float a = 1.0f, b = 0.0f, c = 0.0f, d = 1.0f;
+  Vec2 To(Vec2 p) const { return {middle.x + a * (p.x - centre.x) + b * (p.y - centre.y), middle.y + c * (p.x - centre.x) + d * (p.y - centre.y)}; }
+};
+
+Way WayOf(const PaintSheet::Area& content, const PaintSheet::Placement& placed) {
+  const float stretch = std::clamp(placed.stretch, 0.01f, 100.0f);
+  const int quarters = static_cast<int>(std::lround(placed.degrees / 90.0f));
+  const bool straight = placed.degrees == static_cast<float>(quarters) * 90.0f;
+  constexpr float kCos[] = {1, 0, -1, 0}, kSin[] = {0, 1, 0, -1};  // exactly
+  const float angle = placed.degrees * 3.14159265f / 180.0f, cos = straight ? kCos[quarters & 3] : std::cos(angle), sin = straight ? kSin[quarters & 3] : std::sin(angle);
+  Way way;
+  way.centre = {static_cast<float>(content.x) + static_cast<float>(content.width) * 0.5f, static_cast<float>(content.y) + static_cast<float>(content.height) * 0.5f};
+  way.middle = {way.centre.x + placed.move.x, way.centre.y + placed.move.y};
+  way.a = cos * placed.wide, way.b = -sin * placed.high / stretch;
+  way.c = sin * placed.wide * stretch, way.d = cos * placed.high;
+  if (straight) {  // its edges are where pixels begin, or all of it would be blurred
+    const Vec2 half((std::abs(way.a) * static_cast<float>(content.width) + std::abs(way.b) * static_cast<float>(content.height)) * 0.5f, (std::abs(way.c) * static_cast<float>(content.width) + std::abs(way.d) * static_cast<float>(content.height)) * 0.5f);
+    way.middle = {std::round(way.middle.x - half.x) + half.x, std::round(way.middle.y - half.y) + half.y};
+  }
+  return way;
+}
+
+// The pixels of a picture of that size which it is on, and those beside its edges.
+PaintSheet::Area Reach(const PaintSheet::Area& content, const PaintSheet::Placement& placed, u32 width, u32 height) {
+  const std::array<Vec2, 4> corners = PaintSheet::Corners(content, placed);
+  Vec2 low = corners[0], high = corners[0];
+  for (const Vec2& p : corners) low = {std::min(low.x, p.x), std::min(low.y, p.y)}, high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+  const auto within = [](float v, u32 of) { return static_cast<u32>(std::clamp(v, 0.0f, static_cast<float>(of))); };
+  const u32 x = within(std::floor(low.x) - 1.0f, width), y = within(std::floor(low.y) - 1.0f, height);
+  return {x, y, within(std::ceil(high.x) + 1.0f, width) - x, within(std::ceil(high.y) + 1.0f, height) - y};
+}
+
+void DrawPlaced(const Image& source, const PaintSheet::Area& content, const PaintSheet::Placement& placed, Image& out) {
+  const Way way = WayOf(content, placed);
+  const float all = way.a * way.d - way.b * way.c;
+  if (std::abs(all) < 1e-9f) return;
+  const float a = way.d / all, b = -way.b / all, c = -way.c / all, d = way.a / all;  // the way back
+  // Smaller than it was, a pixel shows several of its own: it looks at as many places.
+  const int places = std::clamp(static_cast<int>(std::ceil(std::max(std::hypot(a, c), std::hypot(b, d)) - 0.01f)), 1, 8);
+  const float each = 1.0f / static_cast<float>(places), share = each * each;
+  const int left = static_cast<int>(content.x), top = static_cast<int>(content.y), right = left + static_cast<int>(content.width), bottom = top + static_cast<int>(content.height);
+  const PaintSheet::Area area = Reach(content, placed, out.width, out.height);
+  for (u32 y = area.y; y < area.y + area.height; ++y) {
+    for (u32 x = area.x; x < area.x + area.width; ++x) {
+      float sum[4] = {};  // colours as much as there is of them
+      for (int i = 0; i < places * places; ++i) {
+        const Vec2 p(static_cast<float>(x) + (static_cast<float>(i % places) + 0.5f) * each - way.middle.x, static_cast<float>(y) + (static_cast<float>(i / places) + 0.5f) * each - way.middle.y);
+        const float u = way.centre.x + a * p.x + b * p.y - 0.5f, v = way.centre.y + c * p.x + d * p.y - 0.5f;
+        const float fu = std::floor(u), fv = std::floor(v);
+        if (fu < static_cast<float>(left - 1) || fv < static_cast<float>(top - 1) || fu >= static_cast<float>(right) || fv >= static_cast<float>(bottom)) continue;
+        const int iu = static_cast<int>(fu), iv = static_cast<int>(fv);
+        for (int n = 0; n < 4; ++n) {
+          const int sx = iu + (n & 1), sy = iv + (n >> 1);
+          const float much = ((n & 1) ? u - fu : 1.0f - (u - fu)) * ((n >> 1) ? v - fv : 1.0f - (v - fv)) * share;
+          if (much <= 0.0f || sx < left || sy < top || sx >= right || sy >= bottom) continue;
+          const u8* from = &source.rgba[(static_cast<size_t>(sy) * source.width + static_cast<size_t>(sx)) * 4];
+          const float there = much * static_cast<float>(from[3]);
+          for (size_t k = 0; k < 3; ++k) sum[k] += there * static_cast<float>(from[k]);
+          sum[3] += there;
+        }
+      }
+      if (sum[3] < 0.5f) continue;
+      u8* to = &out.rgba[(size_t{y} * out.width + x) * 4];
+      for (size_t k = 0; k < 3; ++k) to[k] = static_cast<u8>(std::min(sum[k] / sum[3] + 0.5f, 255.0f));
+      to[3] = static_cast<u8>(std::min(sum[3] + 0.5f, 255.0f));
+    }
+  }
+}
+
 }  // namespace
+
+std::array<Vec2, 4> PaintSheet::Corners(const Area& content, const Placement& placed) {
+  const Way way = WayOf(content, placed);
+  const float x = static_cast<float>(content.x), y = static_cast<float>(content.y), w = static_cast<float>(content.width), h = static_cast<float>(content.height);
+  return {way.To({x, y}), way.To({x + w, y}), way.To({x + w, y + h}), way.To({x, y + h})};
+}
 
 PaintSheet::PaintSheet(Image picture, Image original) : picture_(std::move(picture)), original_(std::move(original)) {
   layers_.push_back({.pixels = std::make_shared<Image>(picture_)});
@@ -90,7 +168,9 @@ void PaintSheet::ComposeAll() {
 }
 
 Image& PaintSheet::Paintable() {
-  std::shared_ptr<const Image>& pixels = layers_[static_cast<size_t>(active_)].pixels;
+  Layer& layer = layers_[static_cast<size_t>(active_)];
+  layer.source.reset();
+  std::shared_ptr<const Image>& pixels = layer.pixels;
   if (pixels.use_count() > 1) pixels = std::make_shared<Image>(*pixels);
   return const_cast<Image&>(*pixels);  // made here, never const itself
 }
@@ -102,7 +182,60 @@ void PaintSheet::KeepLayers(bool resized) {
 }
 
 void PaintSheet::SetActive(int index) {
-  if (!stroking_) active_ = std::clamp(index, 0, LayerCount() - 1);
+  if (!stroking_) active_ = std::clamp(index, 0, LayerCount() - 1), placing_ = 0;
+}
+
+// Turned as it looks with other pixels, it would change its shape if it were turned from there on.
+bool PaintSheet::StartsFrom(float stretch) const {
+  const Layer& layer = layers_[static_cast<size_t>(active_)];
+  return layer.source && (layer.placed.stretch == stretch || layer.placed.degrees == 0.0f);
+}
+
+PaintSheet::Placement PaintSheet::Placed(float stretch) const {
+  Placement placed = StartsFrom(stretch) ? layers_[static_cast<size_t>(active_)].placed : Placement{};
+  placed.stretch = stretch;
+  return placed;
+}
+
+PaintSheet::Area PaintSheet::Content(float stretch) {
+  if (active_ == 0) return {};
+  const Layer& layer = layers_[static_cast<size_t>(active_)];
+  if (StartsFrom(stretch)) return layer.content;
+  if (contentOf_ == layer.pixels.get() && contentRevision_ == revision_) return content_;
+  contentOf_ = layer.pixels.get(), contentRevision_ = revision_, content_ = {};
+  const Image& pixels = *layer.pixels;
+  for (u32 y = 0; y < pixels.height; ++y) {
+    const u8* row = &pixels.rgba[size_t{y} * pixels.width * 4];
+    u32 first = 0, end = pixels.width;
+    while (first < end && row[first * 4 + 3] == 0) ++first;
+    while (end > first && row[(end - 1) * 4 + 3] == 0) --end;
+    if (first < end) content_ = Both(content_, {first, y, end - first, 1});
+  }
+  return content_;
+}
+
+void PaintSheet::Place(const Placement& to, int gesture) {
+  const Placement now = Placed(to.stretch);
+  const Area content = Content(to.stretch);
+  if (stroking_ || content.Empty() || to == now) return;
+  if (placing_ != gesture) KeepLayers();
+  else state_ = ++lastState_;
+  placing_ = gesture;
+  Layer& layer = layers_[static_cast<size_t>(active_)];
+  if (!StartsFrom(to.stretch)) layer.source = layer.pixels, layer.content = content;
+  layer.placed = to;
+  if (to == Placement{.stretch = to.stretch}) {
+    layer.pixels = layer.source;
+  } else {
+    auto pixels = std::make_shared<Image>(Image{picture_.width, picture_.height, {}});
+    pixels->rgba.resize(size_t{picture_.width} * picture_.height * 4);
+    DrawPlaced(*layer.source, content, to, *pixels);
+    layer.pixels = std::move(pixels);
+  }
+  const Area area = Both(Reach(content, now, picture_.width, picture_.height), Reach(content, to, picture_.width, picture_.height));
+  if (area.Empty()) return;
+  Compose(area);
+  Touch(area);
 }
 
 void PaintSheet::AddLayer() {
@@ -191,7 +324,7 @@ PaintSheet::Step PaintSheet::Taken(const Image& from, const Area& area) const {
 
 void PaintSheet::Keep(Step step) {
   redo_.clear();
-  fading_ = -1;
+  fading_ = -1, placing_ = 0;
   undoBytes_ += step.bytes;
   undo_.push_back(std::move(step));
   while (undo_.size() > 1 && undoBytes_ > kMostUndo) undoBytes_ -= undo_.front().bytes, undo_.pop_front();
@@ -199,7 +332,7 @@ void PaintSheet::Keep(Step step) {
 }
 
 void PaintSheet::Swap(Step& step) {
-  fading_ = -1;
+  fading_ = -1, placing_ = 0;
   std::swap(step.state, state_);
   if (step.layers) {
     std::swap(*step.layers, layers_);
@@ -353,11 +486,11 @@ bool PaintSheet::Replace(Image image) {
     const u32 left = (picture_.width - width) / 2, top = (picture_.height - height) / 2;
     for (u32 y = 0; y < height; ++y) std::memcpy(&pixels->rgba[(size_t{top + y} * picture_.width + left) * 4], &part.rgba[size_t{y} * width * 4], size_t{width} * 4);
     KeepLayers();
-    layers_[static_cast<size_t>(active_)].pixels = std::move(pixels);
+    layers_[static_cast<size_t>(active_)].pixels = std::move(pixels), layers_[static_cast<size_t>(active_)].source.reset();
   } else {
     const bool resized = image.width != picture_.width || image.height != picture_.height;
     KeepLayers(resized);
-    for (size_t l = 1; resized && l < layers_.size(); ++l) layers_[l].pixels = std::make_shared<Image>(Resized(*layers_[l].pixels, image.width, image.height, false));
+    for (size_t l = 1; resized && l < layers_.size(); ++l) layers_[l].pixels = std::make_shared<Image>(Resized(*layers_[l].pixels, image.width, image.height, false)), layers_[l].source.reset();
     layers_.front().pixels = std::make_shared<Image>(std::move(image));
   }
   ComposeAll();
@@ -368,7 +501,7 @@ void PaintSheet::Enlarge() {
   if (!CanEnlarge() || stroking_) return;
   const u32 width = picture_.width * 2, height = picture_.height * 2;
   KeepLayers(true);
-  for (size_t l = 0; l < layers_.size(); ++l) layers_[l].pixels = std::make_shared<Image>(Resized(*layers_[l].pixels, width, height, l == 0));
+  for (size_t l = 0; l < layers_.size(); ++l) layers_[l].pixels = std::make_shared<Image>(Resized(*layers_[l].pixels, width, height, l == 0)), layers_[l].source.reset();
   ComposeAll();
 }
 

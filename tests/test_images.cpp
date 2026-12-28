@@ -450,6 +450,47 @@ SSX_TEST(PaintingHasLayers) {
   CHECK(sheet.LayerCount() == 1 && sheet.Picture().rgba == game.rgba && !sheet.Changed());
 }
 
+SSX_TEST(PaintedLayersCanBePlaced) {
+  using ssx::launcher::PaintSheet;
+  Image game{32, 32, std::vector<u8>(32 * 32 * 4, 60)};
+  PaintSheet sheet(game, game);
+  const auto red = [&](u32 x, u32 y) { return sheet.Picture().rgba[(size_t{y} * 32 + x) * 4]; };
+  sheet.Place({.move = {4, 0}}, 1);
+  CHECK(!sheet.CanUndo() && sheet.Content(1.0f).Empty());  // the background stays
+  sheet.AddLayer();
+  Image stripes{32, 32, std::vector<u8>(32 * 32 * 4)};  // eight wide and four high, brighter to the right
+  for (u32 y = 10; y < 14; ++y) {
+    for (u32 x = 8; x < 16; ++x) stripes.rgba[(size_t{y} * 32 + x) * 4] = static_cast<u8>(100 + (x - 8) * 20), stripes.rgba[(size_t{y} * 32 + x) * 4 + 3] = 255;
+  }
+  CHECK(sheet.Replace(stripes));
+  const Image was = sheet.Picture();
+  const PaintSheet::Area content = sheet.Content(1.0f);
+  CHECK(content.x == 8 && content.y == 10 && content.width == 8 && content.height == 4);
+
+  sheet.Place({.move = {3, 0}}, 1), sheet.Place({.move = {40, 0}}, 1), sheet.Place({.move = {5, 2}}, 1);
+  CHECK(red(13, 12) == 100 && red(20, 15) == 240 && red(12, 12) == 60 && red(8, 10) == 60);  // back from outside it, and sharp
+  sheet.Place({.wide = -1.0f}, 2);
+  CHECK(red(8, 10) == 240 && red(15, 13) == 100);
+  sheet.Place({.degrees = 90.0f}, 3);  // clockwise: the left end is up
+  CHECK(red(12, 8) == 100 && red(12, 15) == 240 && red(8, 11) == 60);
+  sheet.Place({.wide = 2.0f, .high = 0.5f}, 4);
+  CHECK(red(5, 11) < 130 && red(18, 11) > 215 && red(12, 10) == 60 && red(12, 13) == 60);
+  sheet.Place({}, 5);
+  CHECK(sheet.Picture().rgba == was.rgba);  // nothing was lost on the way
+
+  for (int i = 0; i < 4; ++i) sheet.Undo();
+  CHECK(red(13, 12) == 100 && sheet.Placed(1.0f).move.x == 5.0f);
+  sheet.Undo();  // all of the first drag
+  CHECK(sheet.Picture().rgba == was.rgba && sheet.Placed(1.0f) == PaintSheet::Placement{});
+  sheet.Redo();
+  sheet.Begin({.width = 3.0f, .colour = {250, 0, 0}}), sheet.Line({2, 2}, {2, 2}), sheet.End();
+  CHECK(sheet.Placed(1.0f) == PaintSheet::Placement{} && sheet.Content(1.0f).x <= 1);  // painted on, that is what it is
+  sheet.Undo();
+  CHECK(red(13, 12) == 100 && red(2, 2) == 60);
+  sheet.Place({.move = {1e6f, -1e6f}, .wide = 50.0f, .high = 0.001f, .degrees = 33.0f, .stretch = 3.0f}, 6);  // far outside
+  CHECK(sheet.Picture().rgba == game.rgba);
+}
+
 SSX_TEST(PaintingCanBeUndone) {
   using ssx::launcher::PaintSheet;
   Image game{32, 16, std::vector<u8>(32 * 16 * 4, 60)};
