@@ -729,7 +729,7 @@ const Placement* CourseRenderer::PlaceOf(const Draws& d) const {
     const size_t own = standing_[i].pieces.size(), at = d.copy * own + d.piece;
     const bool told = i < things_.things.size() && at < things_.things[i].pieces.size();
     if (!(told ? things_.things[i].shown : standing_[i].shown) || d.look != (told ? things_.things[i].look : 0)) return nullptr;
-    return &(told ? things_.things[i].pieces : standing_[i].pieces)[told ? at : d.piece];
+    if (d.motion < 0) return &(told ? things_.things[i].pieces : standing_[i].pieces)[told ? at : d.piece];
   }
   return d.motion >= 0 ? &placements_[static_cast<size_t>(d.motion)] : &kStill;
 }

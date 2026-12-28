@@ -78,7 +78,7 @@ struct CoursePart {
   Vec3 centre;  // what see-through parts are sorted by
   i32 motion = -1;  // in Course::motions: what moves it, its vertices and centre being in that one's space
   i32 thing = -1;   // in Course::things: what it is part of, its vertices and centre being in the space of the thing's
-  u32 piece = 0;    // piece
+  u32 piece = 0;    // piece. With a motion as well, that alone says where it is, and the thing only how it is seen
   u8 look = 0;      // only there while the thing has this look (ThingNow::look)
 };
 
