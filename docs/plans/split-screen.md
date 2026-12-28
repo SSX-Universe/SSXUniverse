@@ -1,0 +1,83 @@
+# Split screen in SSX Online, for up to four
+
+Asked for by the owner (28 December 2026). A plan: nothing of it is built. For Single Event first.
+
+## What there is
+
+- The lobby lets **one** guest join, not three (`kMaxLocalPlayers` is 2 in `launcher/event_lobby_screen.h`), on a controller of
+  their own, and pick a character. It goes no further: `AppResult` only has the first player's character, so an event starts
+  with one player and the guest is dropped without a word. Guests have no outfit screen.
+- `online::Riders` already takes an input for each rider and knows several as `MovedBy::Player`. What is there once: the camera,
+  its shaking and "next camera", the control layout and the vibration (`Watch`, `NextCamera`, `SetControlLayout`, `Rumble`).
+- `app::OnlineView` is written around rider 0 throughout: one camera, race display, set of sounds, input, finish and results.
+- `online::CourseRenderer` prepares and draws one view a frame. Its meshes and textures can be shared; its fog, glow, snowfall,
+  cables and riders' meshes are of one camera.
+- SSX 3 draws its courses itself (`CoursePicture`) and loads the mountain around rider 0 only. SSX Tricky and SSX (2000)
+  have the whole course there.
+- The games themselves have two views, with a race display for each: SSX (2000) and SSX Tricky one over the other or side by
+  side (`cGame::SideBySide`), SSX 3 side by side. None has four on a PS2. So two can look as in the game, and three and four are ours.
+
+## How it would work
+
+**The screen.** Four are quarters, each of the shape of the whole screen, so every game's one-player race display fits as it is,
+at half the size. Three have quarters too, with the fourth for the map or the standings. Two are halves, one over the other or
+side by side, a setting. The picture area comes from `FitAspect` as ever.
+
+**Players.** What `OnlineView` keeps for its player goes into a `LocalPlayer` (controller, layout, camera, display, race, results,
+what is watched), of which there are one to four; the race, the course and everybody's riders stay one. One player must come out
+the same as now to the last bit: ghosts and `--online-check-ride` hold that.
+
+**The style of play.** `Riders` gets those five for a given player rather than the first. In each game's stage that is a camera
+and a controller mapping for each: the games' own code has them by view already.
+
+**The renderer.** What is of a camera goes into a `CourseView`, one for each player, over shared meshes and textures. Riders'
+bones are worked out once. SSX 3's `CoursePicture` draws once for each view.
+
+**SSX 3's mountain.** The game loads what is near one camera (`CourseWorld::Focus`), on a single course too, and down a whole
+peak only the sections the first player has got to. With more players it has to be there under everybody: all of the event's
+sections kept, and each player's surroundings loaded. How much memory and time that takes is to be found out first in step 4.
+Until it is there, the way computer riders are carried where there is no snow (`Stage::Carry`) is nothing for a player.
+
+**Sound.** One mix, as the games have it: each player's own board and voice from their own `RideSounds`, everybody else by the
+nearest camera, and music, announcer and the course's sounds once. Four sets of a game's banks shouldn't be read four times.
+
+**Pausing.** Anybody's Start pauses for all, and who paused has the menu. A controller that goes away pauses too.
+
+**Finishing.** Who is through sees their place and watches on in their own part; the results come once, over the whole screen,
+when all players are through, and player 1 chooses what is next.
+
+**Records and ghosts.** Player 1's time counts as now. Guests' don't, as the board has one name for this machine. No ghosts are saved or
+raced: a ghost holds one player's controller, and the others touch them.
+
+## Steps
+
+Each can be tried by itself.
+
+1. **The lobby**: four seats, what they picked goes to the event, guests' outfits (by turns on the one outfit screen), who holds what controller. Starting
+   says plainly that guests can't ride yet, until step 2 is there.
+2. **Two players on a Tricky or SSX (2000) course**: `LocalPlayer`, `CourseView`, a camera and a controller each, in the style of the
+   game that is played. The biggest step. Looks right, with one set of sounds.
+3. **Three and four**, and the setting for two.
+4. **SSX 3's courses and mountain**: its own drawing once a view, and snow under everybody.
+5. **Race displays, finish, results and pausing** for each.
+6. **Sound** for each.
+7. **Speed**: measured with four on the heaviest courses. Rider detail and how far one sees can go by the size of a part.
+8. **Freeride, slopestyle, the map** in a player's own part.
+9. Later, if wanted: several players of one machine in an online party. That changes what a party sends, as a member is a machine now.
+
+Test runs need a script for each player (`--online-ride2=` to `4`) and a `--online-players=N`, or none of it can be tried
+without four controllers.
+
+## What may go wrong
+
+- **Speed.** Four views are up to four times the drawing, and SSX 3's course is worked out by its own code for each. Not measured yet; step 2 will say.
+- **The games' code kept once.** Copied code that has one of something (SSX 3's `cGameViewMan`, splashes on the camera, the
+  race display's state) needs one for each player.
+- **How many ride.** SSX 3's riding takes 16, so four players and the most opponents fit there; the other two are to be checked.
+
+## To be decided by the owner
+
+1. Two players: one over the other, or side by side, at first?
+2. Three players: what goes in the fourth quarter, the standings or a map?
+3. Single Event only for now, with online parties later?
+4. Should guests' times be kept, under a name they give?

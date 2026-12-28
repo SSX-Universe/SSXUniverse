@@ -564,6 +564,8 @@ struct OnlineGame {
   bool (*checkRide)(const std::string& filesDir, std::string_view characterId, std::string_view outfit, const online::Ground& ground, const online::CourseRoute& route,
                     const std::string& path);
 };
+constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
+
 constexpr OnlineGame kOnlineGames[] = {
     {"ssx", online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
     {"tricky", online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
@@ -937,6 +939,11 @@ int Run(Options opt) {
         for (online::LookOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name)});
         option.defaultChoice = std::move(o.standardChoice);
       }
+      // This is of the app's screens, and the same for every game.
+      launcher::GameOption& outfits = list.options.emplace_back();
+      outfits.key = kOutfitScreen, outfits.label = "Outfit screen", outfits.defaultChoice = "original";
+      outfits.about = "Where its riders are dressed, whichever game is played. Original is its own screen for that; Generic is the launcher's plain one, the same for every game.";
+      outfits.choices = {{"original", "Original"}, {"generic", "Generic"}};
     }
     app.SetOnlineLooks(onlineLooks);
     app.SetOnlineControls(onlineControls);
@@ -1210,10 +1217,15 @@ int Run(Options opt) {
     return found == outfits.end() ? std::string() : found->second;
   };
   std::unique_ptr<app::OutfitRoom> outfitRoom;  // while that screen is open
+  app::OutfitsAhead outfitsAhead;
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
     const OnlineGame* game = FindOnlineGame(gameId);
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     return installed ? game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
+  };
+  // Whether a character is dressed on their own game's screen (Settings > Games > SSX Online).
+  const auto ownOutfitScreen = [&](std::string_view characterId) {
+    return launcher::GameOptionText(app.GetSettings().gameOptions, std::string(online::ContentGame(characterId)), launcher::SettingsScreen::OnlineLookKey(kOutfitScreen), "original") != "generic";
   };
   const auto openOutfits = [&](const std::string& characterId) {
     const OnlineGame* game = FindOnlineGame(std::string(online::ContentGame(characterId)));
@@ -1221,9 +1233,16 @@ int Run(Options opt) {
     if (!installed) return app.OnNoOutfits("Its game isn't installed, or is being installed right now.");
     std::unique_ptr<online::Content> content = game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files);
     std::string error;
-    std::unique_ptr<online::Wardrobe> wardrobe = content->OpenWardrobe(characterId, outfitOf(characterId), &error);
-    if (!wardrobe) return app.OnNoOutfits(error);
-    outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(content), std::move(wardrobe), characterId, app.LobbyUi().CharacterName(0));
+    std::optional<app::OutfitParts> parts = outfitsAhead.Take(characterId, outfitOf(characterId));
+    if (!parts) {
+      parts.emplace();
+      parts->wardrobe = content->OpenWardrobe(characterId, outfitOf(characterId), &error);
+      if (!parts->wardrobe) return app.OnNoOutfits(error);
+      parts->content = std::move(content), parts->characterId = characterId;
+    }
+    parts->name = app.LobbyUi().CharacterName(0);
+    outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(*parts));
+    outfitRoom->SetOwnScreen(ownOutfitScreen(characterId));
     outfitRoom->SetButtons(&outfitButtons);
     app.OpenOutfits(*outfitRoom);
   };
@@ -2022,7 +2041,15 @@ int Run(Options opt) {
         if (lobbyRoom) lobbyRoom->OnEvent(e, static_cast<float>(pixelW), app.InLobby() && !outfitRoom && !app.InSettings());
       }
     }
-    if (outfitRoom) outfitRoom->Update(dt);
+    if (outfitRoom) {
+      outfitRoom->SetOwnScreen(ownOutfitScreen(outfitRoom->CharacterId()));
+      outfitRoom->Update(dt);
+    } else if (app.InLobby() && !onlineView) {
+      const std::string character = app.LobbyUi().CharacterContentId(0);
+      outfitsAhead.Update(character, outfitOf(character), ownOutfitScreen(character), contentOf, dt);
+    } else if (!app.LobbyOpen() || onlineView) {
+      outfitsAhead.Clear();
+    }
     // The party in their waiting room, which is that of the game that is played, so that all of them see the same, or of the
     // one this player's character is from where that one has none.
     const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online ? partyLink.Get() : nullptr;

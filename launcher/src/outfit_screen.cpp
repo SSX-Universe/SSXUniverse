@@ -154,7 +154,10 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
   const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
   const float s = f.s;
   if (open_.empty()) Open();
-  if (outfits.OwnScreen() == OutfitSource::Own::There) return UpdateOwn(ui, canvas, outfits);
+  // The setting can change while this is open, and what had the focus on one of the two may not be on the other.
+  const bool own = outfits.OwnScreen() == OutfitSource::Own::There;
+  if (std::exchange(wasOwn_, own) != own) focusFirst_ = true;
+  if (own) return UpdateOwn(ui, canvas, outfits);
   if (outfits.OwnScreen() == OutfitSource::Own::Coming) {
     canvas.FillRect(f.R(0, 0, f.W, f.H), Color(0, 0, 0, 1));
     canvas.DrawTextBaseline(theme_.fontSemiBold, 32 * s, Vec2(kMargin * s, (f.H - kMargin) * s), Color(1, 1, 1, 0.7f), "Loading\xE2\x80\xA6");
