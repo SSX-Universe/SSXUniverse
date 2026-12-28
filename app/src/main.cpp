@@ -8,6 +8,7 @@
 #include "lobby_room.h"
 #include "outfit_room.h"
 #include "memory_cards.h"
+#include "mod_files.h"
 #include "pad_tracker.h"
 #include "party_link.h"
 #include "ssx/net/transport.h"
@@ -1243,7 +1244,20 @@ int Run(Options opt) {
     game->SetVolume(masterVolume());
     game->SetSoundVolumes(static_cast<float>(a.music) / 100.0f, static_cast<float>(a.effects) / 100.0f, static_cast<float>(a.voice) / 100.0f);
   };
-  const auto startGame = [&](const std::string& gameId, int entryIndex) -> bool {
+  // Mods that are on are unpacked, and laid over the game's files in a list, before it starts: at once when they have been before.
+  const std::string dataFolder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
+  const std::string cacheFolder = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache");
+  std::unique_ptr<app::ModsAhead> modsAhead;  // the game that is waiting for them
+  int modsEntry = -1;
+  const auto prepareMods = [&](const std::string& gameId) {
+    const install::Manifest* installed = installer.InstalledVersion(gameId);
+    const auto& chosen = app.GetSettings().mods;
+    const auto mods = chosen.find(gameId);
+    if (!installed || mods == chosen.end()) return std::unique_ptr<app::ModsAhead>();
+    return std::make_unique<app::ModsAhead>(gameId, installed->versionId, mods->second, platform::JoinPath(platform::JoinPath(dataFolder, "Mods"), gameId),
+                                            install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).root + "/files", platform::JoinPath(cacheFolder, gameId));
+  };
+  const auto startGame = [&](const std::string& gameId, int entryIndex, const std::string& modList) -> bool {
     const GameModuleInfo* info = FindGameModule(gameId);
     if (!info) {
       log::Warn("{} cannot be played yet", gameId);
@@ -1263,6 +1277,7 @@ int Run(Options opt) {
     launch.memoryCardDir = platform::JoinPath(saves, app::kPs2MemoryCards) + "/";
     platform::CreateDirectories(launch.memoryCardDir);
     launch.options = gameOptionsFor(gameId);
+    launch.modList = modList;
     setGameKeys(gameId, launch.options);
     if (!gamePlayer) {
       gamePlayer = std::make_unique<host::GfxPlayer>(*device);
@@ -1289,13 +1304,20 @@ int Run(Options opt) {
     gameEntry = entryIndex;
     return true;
   };
+  // For a test run, which waits for the mods.
+  const auto startNow = [&](const std::string& gameId, int entryIndex) {
+    const auto mods = prepareMods(gameId);
+    if (mods) mods->Wait(1e9);
+    if (mods && !mods->Error().empty()) log::Error("The mods can't be used: {}", mods->Error());
+    return startGame(gameId, entryIndex, mods ? mods->List() : std::string());
+  };
   if (!opt.play.empty()) {
     int index = -1;
     const auto& entries = app.Main().Entries();
     for (size_t i = 0; i < entries.size(); ++i) {
       if (entries[i].id == opt.play) index = static_cast<int>(i);
     }
-    if (!startGame(opt.play, index)) return 1;
+    if (!startNow(opt.play, index)) return 1;
   }
 
   // What somebody wears in SSX Online, as chosen on the outfit screen.
@@ -1627,7 +1649,7 @@ int Run(Options opt) {
     frame = 0;
     if (opt.playAgain > 0) {  // scripted: the same again
       --opt.playAgain;
-      if (startGame(opt.play, gameEntry)) return;
+      if (startNow(opt.play, gameEntry)) return;
     }
     // Scripted input was for the game.
     opt.keys.clear();
@@ -2286,6 +2308,17 @@ int Run(Options opt) {
       }
     }
 
+    if (modsAhead && modsAhead->Wait(0.0)) {
+      app.EndWait();
+      const std::string gameId = modsAhead->GameId(), list = modsAhead->List(), error = modsAhead->Error();
+      modsAhead.reset();
+      if (!error.empty()) app.OpenMessage("The mods can't be used", {error, "Switch it off in the Workshop to play without it."});
+      else if (!startGame(gameId, modsEntry, list)) log::Warn("{} could not be started", gameId);
+    } else if (modsAhead) {
+      app.ShowWait("Getting the mods ready", modsAhead->Doing());
+      if (app.WaitCancelled()) modsAhead.reset();
+    }
+
     // Apply settings the player changed this frame.
     applySettings();
     const launcher::Settings& current = app.GetSettings();
@@ -2295,7 +2328,11 @@ int Run(Options opt) {
       case launcher::AppAction::Play: {
         const launcher::GameEntry& entry = app.Main().Entries()[static_cast<size_t>(result.entryIndex)];
         log::Info("Play: {}", entry.name);
-        if (!startGame(entry.id, result.entryIndex)) log::Warn("{} could not be started", entry.name);
+        if (modsAhead) break;
+        modsAhead = prepareMods(entry.id);
+        modsEntry = result.entryIndex;
+        if (modsAhead) modsAhead->Wait(0.25);  // no window for a moment
+        else if (!startGame(entry.id, result.entryIndex, {})) log::Warn("{} could not be started", entry.name);
         break;
       }
       case launcher::AppAction::StartEvent: {

@@ -619,6 +619,22 @@ void LauncherApp::SelectGame(const std::string& gameId) {
   }
 }
 
+void LauncherApp::ShowWait(std::string title, std::string line) {
+  if (dialog_.kind != DialogKind::Wait) {
+    dialog_ = {};
+    dialogReturnFocus_ = ui::kNoWidget;
+    dialog_.kind = DialogKind::Wait;
+    waitCancelled_ = false;
+    focusDialog_ = true;
+  }
+  dialog_.title = std::move(title);
+  dialog_.lines = {std::move(line)};
+}
+
+void LauncherApp::EndWait() {
+  if (dialog_.kind == DialogKind::Wait) CloseDialog();
+}
+
 void LauncherApp::OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus) {
   dialog_ = {};
   dialogReturnFocus_ = returnFocus;
@@ -868,7 +884,7 @@ void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
   } else if (asked.what == Ask::Remove && modLibrary_ && !asked.file.empty()) {
     modLibrary_->Remove(asked.gameId, asked.file);
   } else if (asked.what == Ask::OpenFolder && modLibrary_ && !workshop_.GameId().empty()) {
-    const std::string folder = modLibrary_->FolderOf(workshop_.GameId());
+    const std::string all = modLibrary_->FolderOf(workshop_.GameId()), folder = asked.file.empty() ? all : platform::JoinPath(all, asked.file);
     if (!platform::CreateDirectories(folder) || !platform::CanOpenFolders() || !platform::OpenFolder(folder)) OpenMessage("The mods folder", {"Put mods for this game in here:", folder}, dialogReturnFocus_);
   }
 }
@@ -988,7 +1004,7 @@ void LauncherApp::OnFilePickerUnavailable() {
 void LauncherApp::OnFileDropped(const std::string& path) {
   std::string end = path.size() < 4 ? std::string() : path.substr(path.size() - 4);
   std::transform(end.begin(), end.end(), end.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
-  if (end == ".zip" && modLibrary_) {
+  if (modLibrary_ && (end == ".zip" || (platform::IsDirectory(path) && platform::PathExists(platform::JoinPath(path, "mod.json"))))) {
     if ((screen_ != Screen::Main && screen_ != Screen::Workshop) || DialogOpen()) return;
     if (screen_ == Screen::Main) OpenWorkshop();
     modLibrary_->Add(path, false);
@@ -1348,6 +1364,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::LeaveParty:
       buttons = {{"Stay", true, 0}, {"Leave", false, 6}};
       break;
+    case DialogKind::Wait:
+      buttons = {{"Cancel", true, 0}};
+      break;
     case DialogKind::ReplaceMod:
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
       break;
@@ -1410,6 +1429,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
 
   switch (pressed) {
     case 0:
+      waitCancelled_ = dialog_.kind == DialogKind::Wait;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;

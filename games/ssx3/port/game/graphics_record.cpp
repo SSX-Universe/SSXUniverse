@@ -42,6 +42,7 @@
 #include "ssx/host/host_api.h"
 
 #include "../core/log.h"
+#include "../vfs/game_files.h"
 #include "../core/sys_alloc.h"
 #include "../core/threads.h"
 #include "port_game.h"
@@ -106,11 +107,13 @@ struct Texture {
     int height = 0;
     bool valid = false;
     bool dirty = false;
-    bool created = false;  // the host has a texture of hostWidth x hostHeight
+    bool created = false;  // the host has a texture of madeWidth x madeHeight
     bool target = false;   // a locked frame texture: no pixels, rendered into
     bool mipmapped = false;
     int hostWidth = 0;     // 2^TW x 2^TH
     int hostHeight = 0;
+    int madeWidth = 0;     // the same, or larger with a mod's picture in it
+    int madeHeight = 0;
 };
 
 // What a mesh command points to.
@@ -303,20 +306,29 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
         return t;
     }
     PORT_PROFILE("textures");
-    port::sys_vector<uint8_t> pixels((size_t)hostWidth * hostHeight * 4);
-    bool decoded = decode_texture(info, width, height, pixels.data(), hostWidth, hostHeight);
+    port::sys_vector<uint8_t> pixels;
+    int madeWidth = hostWidth, madeHeight = hostHeight;
+    bool decoded = false;
+    if (const port::ModPicture* mod = mod_picture_of(info)) {
+        decoded = port::make_mod_texture(*mod, port::mod_picture, width, height, hostWidth, hostHeight, pixels, madeWidth, madeHeight);
+    }
+    if (!decoded) {
+        madeWidth = hostWidth, madeHeight = hostHeight;
+        pixels.assign((size_t)hostWidth * hostHeight * 4, 0);
+        decoded = decode_texture(info, width, height, pixels.data(), hostWidth, hostHeight);
+    }
     bool target = !decoded && !info->mData;
     // The disc's mip levels aren't decoded; the host makes them from the top level (retail sampled its own: without
     // any, distant repeating textures such as fences alias into noise).
     bool mipmapped = decoded && info->mLastLevel > 0;
-    bool resize = !t->created || t->hostWidth != hostWidth || t->hostHeight != hostHeight || t->target != target ||
+    bool resize = !t->created || t->madeWidth != madeWidth || t->madeHeight != madeHeight || t->target != target ||
                   t->mipmapped != mipmapped;
     if (resize) {
         SsxGfxTextureCommand c = {};
         c.op = SSX_GFX_TEXTURE_CREATE;
         c.id = id;
-        c.width = hostWidth;
-        c.height = hostHeight;
+        c.width = madeWidth;
+        c.height = madeHeight;
         c.mipmaps = mipmapped ? 1 : 0;
         c.render_target = target ? 1 : 0;
         push_texture_command(c);
@@ -338,8 +350,8 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
         SsxGfxTextureCommand c = {};
         c.op = SSX_GFX_TEXTURE_UPLOAD;
         c.id = id;
-        c.width = hostWidth;
-        c.height = hostHeight;
+        c.width = madeWidth;
+        c.height = madeHeight;
         s.pixels.push_back(std::move(pixels));
         c.pixels = s.pixels.back().data();
         push_texture_command(c);
@@ -349,6 +361,8 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
     t->mipmapped = mipmapped;
     t->hostWidth = hostWidth;
     t->hostHeight = hostHeight;
+    t->madeWidth = madeWidth;
+    t->madeHeight = madeHeight;
     return t;
 }
 

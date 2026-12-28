@@ -248,7 +248,7 @@ Design hooks are needed earlier than this phase: the install pipeline's unpacked
 
 ### How it works
 
-The zip and its `mod.json` are being designed anew in [mod-format.md](docs/plans/mod-format.md), with the Workshop in the main menu in place of a page in the settings; where the two differ, the plan is newer.
+The zip and its `mod.json` are being designed anew in [mod-format.md](docs/plans/mod-format.md), with the Workshop in the main menu in place of a page in the settings; where the two differ, the plan is newer. Done: the Mod List, and mods in SSX (2000), SSX Tricky and SSX 3 (whole files, archives as folders, texture files as folders of PNGs; a mod can be a folder while it is made). To do: SSX Online, SSX 3's course textures, other modern formats, and the Workshop's other pages.
 
 - **Folders.** One folder per game, by game id, next to the library: `<user data>/SSX Universe/Mods/ssx/`, `tricky/`, `ssx3/`, `ontour/`, `blur/`, `ssx2012/`. Players drop `.zip` files in (or drop them on the launcher window). The launcher unpacks enabled mods into `Mods/_cache/` and redoes it when a zip's hash changes.
 - **The zip.**

@@ -57,17 +57,17 @@ bool GameFiles::open(const std::string& folder)
     m_open.clear();
     m_files.clear();
     m_folders.clear();
+    m_sources.clear();
+    m_pictures.clear();
     const std::filesystem::path root = std::filesystem::u8path(folder);
     std::error_code ec;
     std::filesystem::recursive_directory_iterator it(root, ec), end;
-    std::vector<std::string> keys;
     while (!ec && it != end) {
         if (it->is_regular_file(ec)) {
             auto file = std::make_unique<GameFile>();
             file->path = it->path();
             file->size = (uint32_t)it->file_size(ec);
             std::string key = normalise(it->path().lexically_relative(root).generic_u8string().c_str());
-            keys.push_back(key);
             m_files[key] = std::move(file);
         } else if (it->is_directory(ec)) {
             m_folders.insert(normalise(it->path().lexically_relative(root).generic_u8string().c_str()));
@@ -79,6 +79,50 @@ bool GameFiles::open(const std::string& folder)
         m_files.clear();
         return false;
     }
+    place();
+    PORT_LOGI("game files: %s, %zu files", folder.c_str(), m_files.size());
+    return true;
+}
+
+bool GameFiles::add_mods(const std::string& list)
+{
+    std::string text;
+    if (FILE* f = open_stream(std::filesystem::u8path(list))) {
+        char part[4096];
+        for (size_t got; (got = fread(part, 1, sizeof(part), f)) > 0;) text.append(part, got);
+        fclose(f);
+    }
+    ModList mods;
+    if (!read_mod_list(text, mods)) {
+        PORT_LOGE("game files: the list of the mods can't be read: %s", list.c_str());
+        return false;
+    }
+    for (const ModFile& m : mods.files) {
+        auto file = std::make_unique<GameFile>();
+        file->size = (uint32_t)m.size;
+        for (const ModPiece& p : m.pieces) {
+            std::unique_ptr<GameFile>& source = m_sources[p.path];
+            if (!source) {
+                source = std::make_unique<GameFile>();
+                source->path = std::filesystem::u8path(p.path);
+                std::error_code ec;
+                source->size = (uint32_t)std::filesystem::file_size(source->path, ec);
+            }
+            file->pieces.push_back({ p.at, p.size, p.offset, source.get() });
+        }
+        m_files[normalise(m.path.c_str())] = std::move(file);
+    }
+    m_pictures = std::move(mods.pictures);
+    place();
+    PORT_LOGI("game files: mods change %zu files and %zu pictures", mods.files.size(), m_pictures.size());
+    return true;
+}
+
+// Gives each file its sector.
+void GameFiles::place()
+{
+    std::vector<std::string> keys;
+    for (const auto& entry : m_files) keys.push_back(entry.first);
     // The folder's own order differs between file systems; the sectors shouldn't.
     std::sort(keys.begin(), keys.end());
     uint32_t sector = 0;
@@ -87,13 +131,12 @@ bool GameFiles::open(const std::string& folder)
         file.sector = sector;
         sector += (file.size + SECTOR - 1) / SECTOR;
     }
-    PORT_LOGI("game files: %s, %zu files", folder.c_str(), m_files.size());
-    return true;
 }
 
 void GameFiles::close_streams()
 {
-    for (auto& entry : m_files) {
+    for (auto* files : { &m_files, &m_sources })
+    for (auto& entry : *files) {
         GameFile& file = *entry.second;
         std::lock_guard<std::mutex> lock(file.lock);
         if (!file.stream) continue;
@@ -154,6 +197,21 @@ GameFile* GameFiles::find_member(const std::string& archive, const char* member)
 }
 
 size_t GameFiles::read(GameFile& file, uint64_t offset, void* dst, size_t size)
+{
+    if (offset >= file.size) return 0;
+    if (size > file.size - offset) size = (size_t)(file.size - offset);
+    if (file.pieces.empty()) return read_stream(file, offset, dst, size);
+    memset(dst, 0, size); // between the pieces
+    for (const GameFilePiece& p : file.pieces) {
+        const uint64_t from = std::max(offset, p.at), to = std::min(offset + size, p.at + p.size);
+        if (from >= to) continue;
+        const size_t part = (size_t)(to - from);
+        if (read_stream(*p.from, p.offset + (from - p.at), (char*)dst + (from - offset), part) != part) return 0;
+    }
+    return size;
+}
+
+size_t GameFiles::read_stream(GameFile& file, uint64_t offset, void* dst, size_t size)
 {
     if (offset >= file.size) return 0;
     if (size > file.size - offset) size = (size_t)(file.size - offset);

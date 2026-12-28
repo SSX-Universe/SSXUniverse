@@ -131,6 +131,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   the eye is up to 8 km from the middle, where a matrix with its place in it rounds by a millimetre and more, otherwise in
   every picture, and depths at 100 m by a third of a metre. SDL_GPU passes it with the draw's other numbers, and a CPU
   rasteriser takes it off each vertex.
+- Since version 22 a game gets the list of files that mods change (`mod_list`) and their pictures (`mod_picture`); see
+  [mod-format.md](../plans/mod-format.md).
 - A mesh kept by the host can bring its own colours, for models whose light was worked out beforehand
   (`SsxGfxSkin::vertex_colours`, in what was unused before, so 0 is as before). They take the place of the light map's
   coordinates, so SDL_GPU needs no other vertex layout or pipeline, and a CPU rasteriser multiplies one more colour. The

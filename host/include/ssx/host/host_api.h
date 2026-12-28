@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 21u
+#define SSX_HOST_API_VERSION 22u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -405,6 +405,14 @@ typedef struct SsxHostApi {
     /* How many pixels wide and high the host draws each pixel of a frame (the launcher's Graphics > Game resolution), for
      * what a game makes finer than its own: letters, say. It can change at any time. */
     int (*render_scale)(void* host);
+
+    /* The list of what the player's mods change in the game's files (games/common/port/mod_files.h), a path in UTF-8, or null
+     * when none is on. It and the files it names stay as they are while the game runs. */
+    const char* (*mod_list)(void* host);
+
+    /* Reads one of the list's pictures, a PNG file, into rgba: width x height pixels of 8-bit R, G, B, A, as the list has
+     * them, top row first. Returns 0 when it can't be read or has another size. Any thread may ask. */
+    int (*mod_picture)(void* host, const char* path, uint32_t width, uint32_t height, uint8_t* rgba);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

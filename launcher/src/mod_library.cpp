@@ -48,13 +48,44 @@ std::string Clean(std::string_view text, size_t most) {
   return out;
 }
 
-bool Runs(const std::string& name) {
-  const std::string lower = Lower(name);
-  for (const char* end : {".exe", ".dll", ".com", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".lnk", ".so", ".dylib"}) {
-    if (lower.ends_with(end)) return true;
+// Calls `with` for every file in a folder and those in it, by its path from there.
+template <typename With>
+void Walk(const std::string& folder, const std::string& inside, const With& with, int depth = 0) {
+  if (depth > 32) return;
+  std::vector<platform::DirectoryEntry> entries = platform::ListDirectory(folder);
+  std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+  for (const platform::DirectoryEntry& e : entries) {
+    if (e.isDirectory) Walk(platform::JoinPath(folder, e.name), inside + e.name + "/", with, depth + 1);
+    else with(inside + e.name, e);
   }
-  return false;
 }
+
+constexpr const char* kAdding = "adding.part";  // what is being copied into a mods folder
+
+// A mod's files, in a zip or a folder.
+class Source {
+public:
+  using Entry = vfs::ZipReader::Entry;
+  bool Open(const std::string& path, bool folder, std::string& error) {
+    if (!folder) return zip_.Open(path, error);
+    folder_ = path;
+    Walk(path, "", [&](const std::string& name, const platform::DirectoryEntry& e) { files_.push_back({.name = name, .size = e.size}); });
+    return true;
+  }
+  const std::vector<Entry>& Entries() const { return folder_.empty() ? zip_.Entries() : files_; }
+  bool Read(const Entry& e, u64 most, std::vector<u8>& out) {
+    if (folder_.empty()) return zip_.Read(e, most, out);
+    platform::FileReader file;
+    if (e.size > most || !file.Open(platform::JoinPath(folder_, e.name)) || file.Size() > most) return false;
+    out.resize(static_cast<size_t>(file.Size()));
+    return out.empty() || file.ReadAt(0, out.data(), out.size());
+  }
+
+private:
+  vfs::ZipReader zip_;
+  std::string folder_;
+  std::vector<Entry> files_;
+};
 
 // What of mod.json there is goes into `m`; false with m.fault if it is of no use.
 bool ReadDetails(std::string_view text, WorkshopMod& m) {
@@ -105,6 +136,14 @@ bool ReadDetails(std::string_view text, WorkshopMod& m) {
 
 }  // namespace
 
+bool IsModProgram(const std::string& name) {
+  const std::string lower = Lower(name);
+  for (const char* end : {".exe", ".dll", ".com", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".lnk", ".so", ".dylib"}) {
+    if (lower.ends_with(end)) return true;
+  }
+  return false;
+}
+
 const char* ModKindName(ModKind kind) {
   switch (kind) {
     case ModKind::Outfit: return "Outfit";
@@ -153,15 +192,34 @@ std::vector<ModChoice> ChoicesOf(const std::vector<WorkshopMod>& mods, const std
   return choices;
 }
 
-WorkshopMod ReadMod(const std::string& zipPath) {
+std::vector<ModPlace> FindMods(const std::string& folder) {
+  std::vector<ModPlace> places;
+  for (const platform::DirectoryEntry& e : platform::ListDirectory(folder)) {
+    if (e.name.starts_with('.') || (!e.isDirectory && !Lower(e.name).ends_with(".zip")) || e.name == kAdding) continue;
+    ModPlace place{platform::JoinPath(folder, e.name), e.name, e.isDirectory, std::format("{}/{}/{}", e.name, e.size, e.modifiedUnix)};
+    if (e.isDirectory) {
+      std::string all;
+      Walk(place.path, "", [&](const std::string& name, const platform::DirectoryEntry& file) { all += std::format("{}/{}/{}\n", name, file.size, file.modifiedUnix); });
+      u64 hash = 14695981039346656037ull;  // FNV-1a
+      for (const char c : all) hash = (hash ^ static_cast<u8>(c)) * 1099511628211ull;
+      place.stamp = std::format("{}/{:016x}", e.name, hash);
+    }
+    places.push_back(std::move(place));
+  }
+  std::sort(places.begin(), places.end(), [](const ModPlace& a, const ModPlace& b) { return a.folder != b.folder ? a.folder : a.name < b.name; });
+  return places;
+}
+
+WorkshopMod ReadMod(const std::string& path) {
   WorkshopMod m;
-  m.file = platform::FileName(zipPath);
+  m.file = platform::FileName(path);
   m.id = "zip:" + m.file;  // no mod's id: it can't be mistaken for one
   m.name = Clean(m.file, 64);
-  vfs::ZipReader zip;
-  if (!zip.Open(zipPath, m.fault)) return m;
+  Source zip;
+  m.folder = platform::IsDirectory(path);
+  if (!zip.Open(path, m.folder, m.fault)) return m;
 
-  // At the top, or all in one folder.
+  // At the top, or all in one folder of the zip.
   std::string top;
   const auto find = [&](const std::string& name) -> const vfs::ZipReader::Entry* {
     for (const auto& e : zip.Entries()) {
@@ -169,7 +227,7 @@ WorkshopMod ReadMod(const std::string& zipPath) {
     }
     return nullptr;
   };
-  if (!find("mod.json") && !zip.Entries().empty()) {
+  if (!m.folder && !find("mod.json") && !zip.Entries().empty()) {
     const std::string& first = zip.Entries().front().name;
     if (const size_t slash = first.find('/'); slash != std::string::npos) top = first.substr(0, slash + 1);
     if (!std::all_of(zip.Entries().begin(), zip.Entries().end(), [&](const auto& e) { return e.name.starts_with(top); })) top.clear();
@@ -191,7 +249,7 @@ WorkshopMod ReadMod(const std::string& zipPath) {
   m.iconPng = picture("icon.png");
   m.picturePng = picture("picture.png");
   const std::string files = Lower(top) + "files/";
-  for (const auto& e : zip.Entries()) m.files += Lower(e.name).starts_with(files) && !Runs(e.name) ? 1 : 0;
+  for (const auto& e : zip.Entries()) m.files += Lower(e.name).starts_with(files) && !IsModProgram(e.name) ? 1 : 0;
   return m;
 }
 
@@ -256,7 +314,7 @@ void ModLibrary::Work() {
     } else {
       const std::string path = platform::JoinPath(FolderOf(job.gameId), job.file);
       done.mod.gameId = job.gameId, done.mod.file = job.file;
-      done.what = platform::RemovePath(path) ? Done::What::Removed : Done::What::NotRemoved;
+      done.what = !platform::IsDirectory(path) && platform::RemovePath(path) ? Done::What::Removed : Done::What::NotRemoved;
       done.why = "The file couldn't be deleted. Another program may have it open.";
     }
     lock.lock();
@@ -268,13 +326,10 @@ std::vector<WorkshopMod> ModLibrary::List() {
   std::vector<WorkshopMod> mods;
   std::map<std::string, WorkshopMod> now;
   for (const std::string& gameId : gameIds_) {
-    std::vector<platform::DirectoryEntry> files = platform::ListDirectory(FolderOf(gameId));
-    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
     std::map<std::string, std::string> ids;  // with the file each is in
-    for (const platform::DirectoryEntry& file : files) {
-      if (file.isDirectory || !Lower(file.name).ends_with(".zip")) continue;
-      const std::string path = platform::JoinPath(FolderOf(gameId), file.name);
-      const std::string stamp = std::format("{}/{}/{}/{}", gameId, file.name, file.size, file.modifiedUnix);
+    for (const ModPlace& place : FindMods(FolderOf(gameId))) {
+      const std::string& path = place.path;
+      const std::string stamp = gameId + "/" + place.stamp;
       const auto had = read_.find(path);
       WorkshopMod m = had != read_.end() && had->second.stamp == stamp ? had->second : ReadMod(path);
       m.stamp = stamp;
@@ -293,6 +348,14 @@ std::vector<WorkshopMod> ModLibrary::List() {
 }
 
 bool ModLibrary::Copy(const std::string& from, const std::string& to) {
+  if (platform::IsDirectory(from)) {
+    bool good = platform::CreateDirectories(to);
+    Walk(from, "", [&](const std::string& name, const platform::DirectoryEntry&) {
+      const std::string file = platform::JoinPath(to, name);
+      good = good && platform::CreateDirectories(file.substr(0, file.find_last_of("/\\"))) && Copy(platform::JoinPath(from, name), file);
+    });
+    return good;
+  }
   platform::FileReader in;
   platform::FileWriter out;
   if (!in.Open(from) || !out.Open(to)) return false;
@@ -328,12 +391,14 @@ ModLibrary::Done ModLibrary::AddNow(const Job& job) {
     names.insert(Lower(m.file));
     if (unify(path) == unify(job.path)) return done.what = Done::What::Added, done;  // dragged out of the folder itself
     if (read_[path].id != done.mod.id) continue;
+    if (m.folder) return done.why = std::format("You have it as a folder already, {}. Take that out of the mods folder first.", Clean(m.file, 64)), done;
     older.push_back(path);
     if (m.fault.empty()) done.had = m.version;
   }
   if (!older.empty() && !job.replace) return done.what = Done::What::Exists, done;
 
-  const std::string part = platform::JoinPath(folder, "adding.part");
+  const std::string part = platform::JoinPath(folder, kAdding);
+  platform::RemovePath(part);  // of a copy that was cut off
   if (!Copy(job.path, part)) {
     platform::RemovePath(part);
     return done.why = "It couldn't be copied into the mods folder. Is the disk full?", done;
@@ -341,8 +406,8 @@ ModLibrary::Done ModLibrary::AddNow(const Job& job) {
   // Under its own name, or with a number when another mod has that.
   std::string name = done.mod.file;
   for (const std::string& path : older) names.erase(Lower(platform::FileName(path)));
-  const std::string stem = Lower(name).ends_with(".zip") ? name.substr(0, name.size() - 4) : name;
-  for (int n = 2; names.contains(Lower(name)); ++n) name = std::format("{} ({}).zip", stem, n);
+  const std::string stem = done.mod.folder ? name : name.substr(0, name.size() - 4);
+  for (int n = 2; names.contains(Lower(name)); ++n) name = std::format("{} ({}){}", stem, n, done.mod.folder ? "" : ".zip");
   const std::string to = platform::JoinPath(folder, name);
   if (!platform::RenamePath(part, to)) {
     platform::RemovePath(part);

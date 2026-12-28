@@ -19,6 +19,9 @@ bool in_game_heap(const void* block);
 // The host has asked the game to end.
 bool quit_requested();
 
+// Reads a picture of the player's mods (the host API's mod_picture).
+bool mod_picture(const char* path, uint32_t width, uint32_t height, uint8_t* rgba);
+
 // The shape the picture is shown at (the launcher's Display > Aspect ratio), width over height; 4:3 when not known.
 float display_aspect();
 

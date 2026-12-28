@@ -21,6 +21,7 @@
 #include "render/graphicsman.h"
 
 #include "../core/log.h"
+#include "../vfs/game_files.h"
 #include "graphics_mesh.h"
 #include "graphics_native.h"
 #include "ps2/tick.h"
@@ -157,7 +158,11 @@ bool ensure_texture(int id)
     rec.height = tex.Height;
     rec.changed = false;
     std::vector<uint8_t> px;
-    if (!decode(tex, px)) {
+    int width = tex.Width, height = tex.Height; // of what the host gets: a mod's picture can be larger
+    const port::ModPicture* const mod = tex.Data && tex.Width * tex.Height >= 32 ? port::game_files().picture_of(tex.Data) : nullptr;
+    const bool modded = mod && port::make_mod_texture(*mod, port::mod_picture, tex.Width, tex.Height, tex.Width, tex.Height, px, width, height);
+    if (!modded) width = tex.Width, height = tex.Height;
+    if (!modded && !decode(tex, px)) {
         rec.format = -1;
         static int noted;
         if (noted++ < 8)
@@ -171,8 +176,8 @@ bool ensure_texture(int id)
     SsxGfxTextureCommand create = {};
     create.op = SSX_GFX_TEXTURE_CREATE;
     create.id = id;
-    create.width = tex.Width;
-    create.height = tex.Height;
+    create.width = width;
+    create.height = height;
     create.mipmaps = tex.NumMipLevels ? 1 : 0;
     g.textureCommands.push_back(create);
     g.pixels.push_back(std::move(px));

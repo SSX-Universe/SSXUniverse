@@ -249,7 +249,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
     f.Say(theme_.fontSemiBold, 34, f.W * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, "No games installed", WorkshopFrame::Side::Centre);
   } else if (items.empty()) {
     f.Say(theme_.fontSemiBold, 34, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, kNothing[static_cast<int>(page_)], WorkshopFrame::Side::Centre);
-    f.Say(theme_.fontRegular, 28, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 200, f.W - 2 * kMargin, theme_.textDim, "Drop a mod's zip on this window to add it.", WorkshopFrame::Side::Centre);
+    f.Say(theme_.fontRegular, 28, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 200, f.W - 2 * kMargin, theme_.textDim, "Drop a mod's zip or folder on this window to add it.", WorkshopFrame::Side::Centre);
   } else {
     if (page_ == WorkshopPage::Mods) DrawList(f, items);
     else DrawGrid(f, items);
@@ -261,7 +261,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   int on = 0;
   for (const WorkshopMod& m : mods_) on += m.gameId == GameId() && m.enabled ? 1 : 0;
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, f.W - 2 * kMargin - (downloads ? 3 : 2) * (kBackWidth + 20) - 40, theme_.textDim,
-        !note_.empty() ? note_ : std::format("{} on. Drop a mod's zip on this window to add it.", on == 1 ? std::string("1 mod is") : std::format("{} mods are", on)));
+        !note_.empty() ? note_ : std::format("{} on. Drop a mod's zip or folder on this window to add it.", on == 1 ? std::string("1 mod is") : std::format("{} mods are", on)));
   const ui::WidgetId folder = ui::HashId("workshop_folder"), up = items.empty() ? AboveItems() : ItemId(item_);
   if (downloads) {
     if (ui::Button(ui, canvas, theme_, DownloadId(), f.R(f.W - kMargin - 3 * kBackWidth - 40, y, kBackWidth, kBackHeight), "Download mods", false)) asked_ = {Ask::Download, {}};
@@ -533,7 +533,9 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   if (item.rider) {
     actions = {{"Change outfit", true}};
   } else {
-    actions.push_back({sure_ ? "Press again to remove it" : "Remove"});
+    // A folder is somebody's work on a mod: it isn't deleted from here.
+    const bool folder = mods_[static_cast<size_t>(item.mod)].folder;
+    actions.push_back({folder ? "Open its folder" : sure_ ? "Press again to remove it" : "Remove"});
   }
   const float rows = static_cast<float>(actions.size());
   const float top = f.pageBottom - kPad - rows * kButtonHeight - (rows - 1.0f) * kGap;
@@ -545,7 +547,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   const WorkshopMod* m = item.rider ? nullptr : &mods_[static_cast<size_t>(item.mod)];
   f.Say(theme_.fontBold, 44, left, y, inner, theme_.textPrimary, m ? m->name : item.rider->name);
   y += 42;
-  f.Say(theme_.fontSemiBold, 25, left, y, inner, theme_.textDim, m ? (ByLine(*m).empty() ? std::string() : ByLine(*m) + kDot) + (m->fault.empty() ? ModKindName(m->kind) : "Can't be used") : content_.games[static_cast<size_t>(game_)].name);
+  f.Say(theme_.fontSemiBold, 25, left, y, inner, theme_.textDim, m ? (ByLine(*m).empty() ? std::string() : ByLine(*m) + kDot) + (m->fault.empty() ? ModKindName(m->kind) : "Can't be used") + (m->folder ? kDot + std::string("Folder") : "") : content_.games[static_cast<size_t>(game_)].name);
   y += 44;
   if (m && !m->tags.empty()) {
     float tagX = left;
@@ -586,6 +588,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   if (sure_ && ui.FocusedId() != ActionId(last)) sure_ = false;
   if (pressed < 0) return;
   if (item.rider) asked_ = {Ask::Dress, item.rider->contentId};
+  else if (m->folder) asked_ = {Ask::OpenFolder, m->id, m->gameId, m->file};
   else if (!sure_) sure_ = true;
   else asked_ = {Ask::Remove, m->id, m->gameId, m->file}, sure_ = false, focusNext_ = items.size() > 1 ? ItemId(std::min(item_, static_cast<int>(items.size()) - 2)) : AboveItems();
 }

@@ -40,7 +40,7 @@ public:
     Ask what = Ask::None;
     std::string id;      // of the mod, or the rider's content id
     std::string gameId;  // of the mod
-    std::string file;    // Remove: the zip
+    std::string file;    // Remove: the zip; OpenFolder: a mod that is a folder, or empty for all the mods'
   };
   Asked TakeAsked() { return std::exchange(asked_, {}); }
 

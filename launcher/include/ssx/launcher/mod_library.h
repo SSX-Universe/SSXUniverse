@@ -35,7 +35,8 @@ struct WorkshopMod {
   // --- Of one read from a zip ---
   std::vector<std::string> gameVersions = {};  // the discs it was made for; empty for all
   std::string fault = {};                      // why it can't be used, for the player; empty if it can
-  std::string file = {};                       // the zip's name in its game's folder
+  std::string file = {};                       // the name of the zip, or of the folder it is instead, in its game's folder
+  bool folder = false;                         // one that is being made: used as it is, and never deleted from here
   // The two pictures as they are in the zip (PNG), and what tells them from an older one's.
   std::shared_ptr<const std::vector<u8>> iconPng = nullptr, picturePng = nullptr;
   std::string stamp = {};
@@ -57,11 +58,22 @@ bool IsModId(std::string_view id);
 void ArrangeMods(std::vector<WorkshopMod>& mods, const std::string& gameId, const std::vector<ModChoice>& choices);
 std::vector<ModChoice> ChoicesOf(const std::vector<WorkshopMod>& mods, const std::string& gameId);
 
-// Reads a mod's mod.json, pictures and list of files (docs/plans/mod-format.md). What is wrong with one is in `fault`: it always
-// has an id and a name to show it by.
-WorkshopMod ReadMod(const std::string& zipPath);
+// Programs and libraries, by their name: mods never bring any, so those in one are left alone.
+bool IsModProgram(const std::string& name);
 
-// The mods folder: a folder of zips for each game, `<root>/<game id>/`. Reads and copies on a thread of its own, as a zip can be
+// Reads a mod's mod.json, pictures and list of files (docs/plans/mod-format.md) from a zip or a folder. What is wrong with one
+// is in `fault`: it always has an id and a name to show it by.
+WorkshopMod ReadMod(const std::string& path);
+
+// What is in a game's mods folder: its zips and folders, folders first, each part by name. `stamp` changes with anything in one.
+struct ModPlace {
+  std::string path, name;
+  bool folder = false;
+  std::string stamp;
+};
+std::vector<ModPlace> FindMods(const std::string& folder);
+
+// The mods folder: a folder of zips (and folders, for who makes a mod) for each game, `<root>/<game id>/`. Reads and copies on a thread of its own, as a zip can be
 // big and the disk slow.
 class ModLibrary {
 public:
@@ -74,7 +86,7 @@ public:
 
   // What was asked for comes back from Take once it is done.
   void Refresh();                                    // looks at the folders again; zips that haven't changed aren't read again
-  void Add(const std::string& path, bool replace);   // copies a zip into its game's folder
+  void Add(const std::string& path, bool replace);   // copies a zip or a folder into its game's folder
   void Remove(const std::string& gameId, const std::string& file);  // deletes a zip there
   bool Busy() const { return adding_ > 0; }          // copying
 

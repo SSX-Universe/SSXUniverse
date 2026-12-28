@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "../vfs/game_files.h"
 #include "graphics_native.h"
 
 namespace {
@@ -130,6 +131,23 @@ inline void gs_pixel32(int a, int bw, int* x, int* y)
 
 namespace port {
 namespace gfx {
+
+const ModPicture* mod_picture_of(const tPS2TexInfo* info)
+{
+    if (!info || !info->mData || info->mSize < 16) return nullptr;
+    const uint8_t* data = static_cast<const uint8_t*>(info->mData);
+    if (const ModPicture* picture = game_files().picture_of(data)) return picture;
+    if (info->mType != 10) return nullptr;
+    // One that cPS2TexMan::UploadMipLevels has put into the GS's order: the mark is in what were its first pixels.
+    const int texWidth = 1 << info->mTex0.TW;
+    uint8_t mark[16];
+    for (int i = 0; i < 16; i++) {
+        const int at = swizzled8_byte(i % texWidth, i / texWidth, texWidth);
+        if (at < 0 || at >= info->mSize) return nullptr;
+        mark[i] = data[at];
+    }
+    return game_files().picture_of(mark);
+}
 
 bool decode_texture(const tPS2TexInfo* info, int width, int height, uint8_t* out, int outWidth, int outHeight)
 {

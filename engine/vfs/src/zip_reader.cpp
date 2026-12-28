@@ -22,7 +22,7 @@ u32 Read32(const u8* p) { return p[0] | (u32{p[1]} << 8) | (u32{p[2]} << 16) | (
 
 // Whether every part of a path is a plain name that any of our systems can have.
 bool SafeName(const std::string& name) {
-  if (name.empty() || name.size() > 400) return false;
+  if (name.empty() || name.size() > 160) return false;
   for (size_t at = 0; at <= name.size();) {
     const size_t end = std::min(name.find('/', at), name.size());
     const std::string part = name.substr(at, end - at);
@@ -106,6 +106,8 @@ bool ZipReader::Open(const std::string& path, std::string& error) {
     std::string lower = e.name;
     for (char& c : lower) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
     if (!names.insert(std::move(lower)).second) return fail("The zip has two files of the same name.");
+    // Deflate makes nothing smaller than a 1032nd of what it was: one that says so would only fill the memory.
+    if (e.size > e.packed * 1032 + 64) return fail("The zip is damaged.");
     entries_.push_back(std::move(e));
   }
   return true;

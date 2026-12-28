@@ -56,9 +56,8 @@ bool RefPackDecompress(std::span<const u8> d, std::vector<u8>& out) {
   }
 }
 
-std::vector<u8> RefPackCompress(std::span<const u8> d) {
+std::vector<u8> RefPackCompress(std::span<const u8> d, int maxTries) {
   constexpr size_t kMaxDistance = 131072, kMaxLength = 1028;
-  constexpr int kMaxTries = 128;
   const size_t size = d.size();
   std::vector<u8> out = {0x10, 0xFB, static_cast<u8>(size >> 16), static_cast<u8>(size >> 8), static_cast<u8>(size)};
 
@@ -85,7 +84,7 @@ std::vector<u8> RefPackCompress(std::span<const u8> d) {
   while (at < size) {
     size_t length = 0, distance = 0;
     if (at + 3 <= size) {
-      int tries = kMaxTries;
+      int tries = maxTries;
       for (i32 from = head[hash(at)]; from >= 0 && tries-- > 0; from = previous[static_cast<size_t>(from)]) {
         const size_t dist = at - static_cast<size_t>(from);
         if (dist > kMaxDistance) break;

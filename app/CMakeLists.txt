@@ -7,6 +7,7 @@ set(ssx_app_sources
   src/hud_quads.cpp
   src/lobby_room.cpp
   src/memory_cards.cpp
+  src/mod_files.cpp
   src/online_view.cpp
   src/outfit_room.cpp
   src/pad_tracker.cpp

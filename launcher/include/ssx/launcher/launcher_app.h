@@ -162,6 +162,11 @@ public:
   void OpenMemoryCards();
   void OpenWorkshop(WorkshopPage page = WorkshopPage::Mods);
   WorkshopScreen& WorkshopUi() { return workshop_; }
+  // A window for as long as something takes before a game can start; the player can call it off (WaitCancelled).
+  void ShowWait(std::string title, std::string line);
+  void EndWait();
+  bool WaitCancelled() const { return waitCancelled_; }
+  void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
   void SetModLibrary(std::unique_ptr<ModLibrary> mods) { modLibrary_ = std::move(mods); }
   // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.
   void SetButtons(render::ButtonImages* buttons) { memoryCards_.SetButtons(buttons); }
@@ -243,7 +248,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, Wait };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -267,7 +272,6 @@ private:
   void LeaveSettings(ui::Context& ui);
   void NoteEvent();  // that what the lobby has selected is being played
   void OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& result);
-  void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
   void OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
                    const std::string& sourceName);
   void OpenConfirmUninstall(const std::string& gameId);
@@ -325,6 +329,7 @@ private:
   MemoryCardScreen memoryCards_;
   LeaderboardScreen leaderboards_;
   WorkshopScreen workshop_;
+  bool waitCancelled_ = false;
   std::unique_ptr<ModLibrary> modLibrary_;
   std::vector<WorkshopMod> foundMods_;              // as they are in the folders, before the player's order
   bool modsNew_ = false;                            // since they were listed last

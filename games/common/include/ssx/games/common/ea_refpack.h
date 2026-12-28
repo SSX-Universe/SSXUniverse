@@ -18,6 +18,6 @@ bool IsRefPack(std::span<const u8> data);
 bool RefPackDecompress(std::span<const u8> data, std::vector<u8>& out);
 
 // Packs `data` (under 16 MB) with a plain "10 FB" header.
-std::vector<u8> RefPackCompress(std::span<const u8> data);
+std::vector<u8> RefPackCompress(std::span<const u8> data, int maxTries = 128);  // fewer tries: sooner done, and somewhat bigger
 
 }  // namespace ssx::games::common

@@ -31,6 +31,7 @@ class cPS2TexMan;
 
 
 namespace port {
+struct ModPicture;
 namespace gfx {
 
 // One vertex: clip-space position (GL conventions: y up, z -1 near .. 1 far), texture coordinates (0..1 across the
@@ -241,6 +242,9 @@ void reset_frame();
 // game gave (its rows are width texels long); the rest is filled by repeating the last column and row. False when
 // the record has no pixels to read (a locked frame texture) or a format the port does not know.
 bool decode_texture(const tPS2TexInfo* info, int width, int height, uint8_t* out, int outWidth, int outHeight);
+
+// The picture that a mod has in this one's place, or null.
+const ModPicture* mod_picture_of(const tPS2TexInfo* info);
 
 } // namespace gfx
 } // namespace port
