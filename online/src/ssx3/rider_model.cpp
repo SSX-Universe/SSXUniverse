@@ -7,6 +7,7 @@
 #include "ssx/games/common/ps2_skin.h"
 
 #include <algorithm>
+#include <limits>
 #include <map>
 
 namespace ssx::online::ssx3 {
@@ -266,6 +267,18 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
     for (const online::FigurePart& p : figure.parts) board += isBoard(p) ? p.indexCount : 0;
     if (board <= 3 && std::any_of(figure.parts.begin(), figure.parts.end(), [](const online::FigurePart& p) { return p.binding; })) {
       std::erase_if(figure.parts, isBoard);
+      for (online::FigurePart& p : figure.parts) p.binding = false;
+    }
+    // Churchill's has its middle there: it reaches down to the snow, as no binding does.
+    const auto lowest = [&](bool binding) {
+      float low = std::numeric_limits<float>::max();
+      for (const online::FigurePart& p : figure.parts) {
+        for (u32 i = 0; p.underfoot && p.binding == binding && i < p.indexCount; ++i) low = std::min(low, figure.vertices[figure.indices[p.firstIndex + i]].position.z);
+      }
+      return low;
+    };
+    constexpr float kOnTop = 0.005f;
+    if (lowest(true) < lowest(false) + kOnTop) {
       for (online::FigurePart& p : figure.parts) p.binding = false;
     }
   };

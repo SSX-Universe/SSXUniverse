@@ -422,18 +422,18 @@ bool LoadRiderBoard(const std::string& filesDir, std::string_view key, int piece
 }
 
 bool LoadBoard(const std::string& filesDir, const BoardModel& type, const online::Painting& painting, online::Figure& out, std::string* error) {
-  const std::string named = std::format("_bord_{}", type.letter);
+  const std::string_view named = type.picture;
   for (const games::ssx3::EventCharacter& who : games::ssx3::EventCharacters()) {
     std::optional<Clothes> clothes;
     if (!ReadClothes(filesDir, who.id, {}, clothes)) break;
-    if (!clothes->HasChoice()) continue;
+    if (type.rider ? type.rider != std::string_view(who.artKey) : !clothes->HasChoice()) continue;
     const auto& pieces = clothes->Pieces();
     const auto piece = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.IsBoard() && p.CanBeChosen() && p.texture.find(named) != std::string::npos; });
-    if (piece == pieces.end() || (!piece->worn && !clothes->Wear(piece->id, true))) continue;
+    if (!type.rider && (piece == pieces.end() || (!piece->worn && !clothes->Wear(piece->id, true)))) continue;
     // How much a place shines is in the picture's opacity, and is nearly nothing on most of a board: that would make it all but
     // unseen in a painting program, and blinding with a picture that has none. So they are without, and get the game's.
     const auto paint = [&](const std::string& path, std::vector<games::common::ShapeImage>& shapes) {
-      if (path.find(named) == std::string::npos || shapes.empty() || shapes[0].image.Empty()) return;
+      if (path.find(named) == std::string::npos || shapes.empty() || shapes[0].image.Empty() || !painting.textures.empty()) return;
       games::common::ShapeImage& board = shapes[0];
       if (std::exchange(board.storedAlpha, false)) online::WidenAlpha(board.image);
       const Image shine = board.image;

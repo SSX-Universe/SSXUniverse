@@ -5,6 +5,7 @@
 #include "ssx/platform/png.h"
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <utility>
 
@@ -32,7 +33,11 @@ Worn Split(const std::string& text) {
 
 // The pictures of the boards of a game come after those of a character, under these names: which type's.
 constexpr std::string_view kBoardOf = "Board of type ";
-int BoardTypeOf(std::string_view picture) { return picture.starts_with(kBoardOf) ? picture.back() - '0' : -1; }
+int BoardTypeOf(std::string_view picture) {
+  int type = -1;
+  if (picture.starts_with(kBoardOf)) std::from_chars(picture.data() + kBoardOf.size(), picture.data() + picture.size(), type);
+  return type;
+}
 
 // As in the names of a game's files (ModOutfit::character).
 std::string KeyOf(const std::string& characterId) { return characterId.substr(characterId.rfind('/') + 1); }
@@ -66,7 +71,7 @@ void OutfitSharing::Work(Job& job) {
     std::string why = "its game isn't installed";
     if (!job.content || (job.content->CanPaint() && !job.content->LoadPainted(job.characterId, {}, character, textures, &why))) return log::Warn("SSX Online: the pictures of {} can't be read: {}", job.characterId, why);
     const std::vector<online::BoardType> types = job.content->BoardTypes();
-    for (size_t i = 0; i < types.size() && i < 10; ++i) {
+    for (size_t i = 0; i < types.size(); ++i) {
       online::Figure board;
       std::vector<online::OutfitTexture> its;
       if (!job.content->LoadBoard(types[i].id, {}, board, its, &why) || its.empty()) return log::Warn("SSX Online: the pictures of {} can't be read: {}", types[i].id, why);

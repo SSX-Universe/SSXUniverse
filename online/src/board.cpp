@@ -154,7 +154,8 @@ std::unique_ptr<Standing> StandBoard(Figure& board, u8 white) {
     part.firstIndex += indices;
     board.parts.push_back(part);
   }
-  return std::make_unique<BoardShown>(std::max(length, 0.5f), width, white);
+  constexpr float kNarrow = 0.38f;  // of its length: a wider one, such as a coffin, is looked at from farther away, for both sides to be seen
+  return std::make_unique<BoardShown>(std::max({length, width / kNarrow, 0.5f}), width, white);
 }
 
 }  // namespace ssx::online

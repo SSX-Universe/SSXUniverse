@@ -192,7 +192,8 @@ Boards/Checkers/Board.png
 
 - `type` is `BX`, `Freestyle` or `Alpine`. Each has a shape that all riders share, and its picture is laid out for that: the base on the
   left half, the top on the right, with the bindings where the type has them. So a board belongs to a type and not to a rider.
-- For SSX 3 a type is one of the models its boards have: `Snowboard`, `Skateboard Deck`, `Surfs Up`, `No Allowance`, `Snowskate` or `SSX 3000`
+- For SSX 3 a type is one of the models its boards have: `Snowboard`, `Skateboard Deck`, `Surfs Up`, `No Allowance`, `Snowskate`, `SSX 3000`,
+  or that of a cheat character with one of their own: `Cudmore the Cow`, `Bunny San`, `Churchill`, `Gutless`, `Snow Balls`, `Canhuck` or `Far East Myth`
   (`kBoardModels`), each with a layout of its own. Those are for SSX Online: SSX 3 itself has no menu to choose them from. How much a place
   shines is in the opacity of its pictures; a `Board.png` without any gets the game's.
 - `Board.png` can be of any size up to 4096 pixels a side (the games' own are 128 x 128), with the colours in the game's own range as
