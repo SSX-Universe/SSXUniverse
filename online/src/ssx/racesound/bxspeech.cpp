@@ -1478,6 +1478,11 @@ void cBXAudio::SayEventStart()
             venueBits = 0;
             break;
         }
+        // ONLINE: a race on a course that the announcer has no word for just starts.
+        if ((gGameData.Roster.Track < 0 || gGameData.Roster.Track == kVenueUntracked) && modeBits == kSpeechMode_Race) {
+            addGoEvent();
+            return;
+        }
         int round = getCircuitRound(&gGameData);
         SetRoundBits(&roundBits, round, gGameData.Roster.getTrack(), gGameData.Roster.getMode());
         if (roundBits & kSpeechRound_QuarterFinal) {
@@ -1549,7 +1554,8 @@ void cBXAudio::SayRankingChange(cBoarder* rider, int previous, int ranking)
 {
     if (getReplay() == 0 || getReplay()->AutoReplay == 0) {
         cGame* game = gApplication.getGame();
-        if (game->AI->getNumRiders() >= 2 && rider->Driver == kDriver_Player) {
+        if (game->AI->getNumRiders() >= 2 && rider->Driver == kDriver_Player &&
+            gGameData.getMode() != kGameModePracticeFreeride) { // ONLINE: nobody is placed there, and there can be several
             // The two terms matter: the join of their branches makes the compiler look the game up again.
             ASSERT(rider && rider->Driver);
             int places;

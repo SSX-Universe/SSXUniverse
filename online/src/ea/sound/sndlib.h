@@ -98,6 +98,8 @@ int SNDmastervol(int volume);
 
 // The banks: ONLINE, loaded by name. SNDbankready is 1 once a bank is there, 0 while it is being read, -1 if it can't be.
 int SNDbankload(const char* name);
+// Ours: what bank `bank` has nothing in the place of is played from `from` instead.
+void SNDbankfillfrom(int bank, const char* from);
 int SNDbankready(int bank);
 int SNDbankremove(int bank);
 int SNDbankinuse(int bank);

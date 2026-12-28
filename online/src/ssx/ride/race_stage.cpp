@@ -248,6 +248,7 @@ struct MadePaths {
   std::vector<ride::cEventPath> ways;
   std::vector<ride::cAIPath> lines;
   ride::cPathSys paths{};
+  bool finishes = false;  // whether the finish is marked on it
 
   MadePaths(const CourseRoute& route, std::span<const StageRider> riders) {
     std::vector<RouteLine> all = route.ways, down = route.lines;
@@ -270,6 +271,21 @@ struct MadePaths {
     paths.NumTrackPaths = static_cast<int>(ways.size()), paths.TrackPaths = ways.data();
     paths.NumAIPaths = static_cast<int>(lines.size()), paths.AIPaths = lines.data();
     paths.MainPath = &*std::max_element(ways.begin(), ways.end(), [](const auto& a, const auto& b) { return a.BaseDistanceLeft < b.BaseDistanceLeft; });
+    // Where the commentator says how a rider does: on nearly all of the game's own courses a little after the start. The course can
+    // be in pieces, some side by side.
+    float left = paths.MainPath->BaseDistanceLeft, aside = 1e9f;
+    for (size_t i = 0; !riders.empty() && i < all.size(); ++i) {
+      const NearestOnLine near = FindNearest(all[i], riders[0].start);
+      if (near.aside < aside) aside = near.aside, left = ways[i].BaseDistanceLeft - near.along * 100.0f;
+    }
+    left *= 0.96f;
+    for (size_t i = 0; route.Known() && i < ways.size(); ++i) {
+      const float at = ways[i].BaseDistanceLeft - left;
+      if (at < 0.0f || at >= LengthOf(all[i]) * 100.0f) continue;
+      events[i].push_back({ride::PE_StandingRemark, 0, at, at});
+      ways[i].NumEvents = static_cast<int>(events[i].size()), ways[i].Events = events[i].data();
+    }
+    for (const RouteLine& way : all) finishes |= std::any_of(way.marks.begin(), way.marks.end(), [](const RouteMark& m) { return m.kind == RouteMark::Kind::Finish; });
     for (ride::cAIPath*& start : paths.StartPaths) start = lines.data();
   }
 
@@ -788,6 +804,8 @@ void RaceStage::Step(std::span<const RideInput> inputs) {
       // cRaceHandler: the announcer calls the time.
       if (i == 0 && s.race.GameData.Roster.Mode == ride::kGameModePracticeShowoff && s.race.AI.EventTimer <= 0.0f) s.race.Audio.SayTimeUp();
       me.rider->doFinishEvent();
+      // What the mark at the finish has them say, on a course that has none.
+      if (i == 0 && s.made && !s.made->finishes && s.race.GameData.Roster.Mode == ride::kGameModePracticeRace) s.race.Audio.SayPathRemark(ride::PE_FinishLine);
     }
     me.rider->update();
     s.BackAtStart(me);

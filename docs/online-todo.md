@@ -95,7 +95,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Landing sounds | open | Asked for by the owner (27 December): sometimes a landing isn't heard. |
+| Landing sounds | open | Asked for by the owner (27 December): sometimes a landing isn't heard. Not found yet: in 164 landings on Garibaldi, Alaska and Snow Jam every one played its sound. Soft ones, where the board comes down along the slope, are very quiet (22 of 127), by the game's own curve. |
 | Its options and modifiers | open | Tricky's own list of event settings and cheats. SSX 3's are the port's for SSX 3 and don't carry over. |
 | Riding, tricks and points | partly | The ride from the gate leaves the game's after about 70 steps, not yet known why, and Eddie on Alaska is further off than Mac elsewhere (`--online-check-ride`, in the plan). |
 | Riders' faces | open | They don't move while riding: Tricky's own under either game, and SSX 3's in Tricky. |
@@ -122,6 +122,9 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Item | Notes |
 | --- | --- |
 | The last event in the lobby | Asked for by the owner (28 December): start an event, close the launcher and open the lobby again. The game, map, character, kind of event and number of opponents are those of the event started last, in Single Event and for a party's host. Difficulty and modifiers start as usual. |
+| Announcers on other games' courses | Asked for by the owner (28 December). Each game's announcer now speaks on the other games' courses as on its own: "go", tricks, falls, how the rider is placed and the finish. A course is introduced by name only where the played game has it as well (Snowdream, Elysium Alps, Mesablanca, Merqury City, Tokyo Megaplex, Aloha Ice Jam and Pipedream are in both SSX (2000) and SSX Tricky). Races on Untracked, which the games don't have, get theirs too, without its name. Which lines are played was read from the log, not listened to. |
+| Announcers' mistakes | SSX (2000)'s never called the start, on its own courses either; SSX 3's said that a player racing alone against computer riders was first, whatever their place; SSX Tricky's judged a run on another game's course as slow, with many resets and falls. In a freeride nobody is told their place any more. |
+| Silent sounds on Untracked | As SSX (2000), the countdown, other riders' boards and more weren't heard there. The game's own sound file for that course leaves them out, as it is only ridden alone there; they come from the file for the other courses now. |
 | All sound stopping | Found by the owner. With two games mixed, one's sound code stopped the other's sounds and took its music: in the first race already with a Tricky rider under SSX 3's rules, else when a race was set off again. Each stops only its own now. Played twice in a row both ways, the music goes on. A sound without a place can't silence the mix any more either. |
 | Riders' sounds with games mixed | Found by the owner. The same cause. In all mixes the board, jumps, boosts, crashes, wind and speech were compared with the unmixed games. |
 | Riders starting inside the mountain | Extra rows behind the start stood level, below the snow on a steep one: on the peaks four of six riders began in the ground, and under Tricky's rules fell for ever. They stand on the snow now. |

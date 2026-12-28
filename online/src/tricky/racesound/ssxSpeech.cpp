@@ -444,6 +444,10 @@ int GetResultBits(cBXAudio* audio, int id)
             COURSE_LIMITS(roster, kVenueBigAirDome, quick, 7715, slow, 23145, resets, 1, wipeouts, 2)
             COURSE_LIMITS(roster, kVenueMerquryCity, quick, 32000, slow, 96000, resets, 5, wipeouts, 10)
             COURSE_LIMITS(roster, kVenueUntracked, quick, 7715, slow, 23145, resets, 1, wipeouts, 2)
+            if (roster->Course < 0) { // ONLINE: no limits are known for another game's course
+                quick = -1;
+                slow = resets = wipeouts = 0x7FFFFFFF;
+            }
             if (record->SumTick <= quick) {
                 result |= kSpeechResult_Quick;
             }
@@ -1960,8 +1964,16 @@ void SayEventStart(cBXAudio* audio)
         }
         SetRoundBits(&round, gGameData.getHeat(), gGameData.getRoster()->Course,
                       gGameData.getRoster()->Mode);
-        addEventIntroEvent(event, track, kind);
-        if (round & kSpeechRound_First) {
+        // ONLINE: a course that the announcer has no word for isn't introduced: another game's, or one without races there.
+        const bool known = gGameData.getRoster()->Course >= 0 && gGameData.getRoster()->Course != kVenueUntracked;
+        if (known) {
+            addEventIntroEvent(event, track, kind);
+        }
+        if (round & kSpeechRound_First && !known) {
+            if (kind) {
+                addGoEvent();
+            }
+        } else if (round & kSpeechRound_First) {
             addFirstRoundEvent(event, track, kind);
         } else {
             addRoundEvent(event, kind, round);

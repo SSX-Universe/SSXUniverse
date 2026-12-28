@@ -68,7 +68,8 @@ void HearAll(const SoundMoment& now, cSoundGame& race) {
 
 class RaceSounds final : public RideSounds, SystemUser {
 public:
-  RaceSounds(const std::string& filesDir, std::string track, int venue) : library_(filesDir, kLibrary), track_(std::move(track)), venue_(venue) {}
+  RaceSounds(const std::string& filesDir, std::string track, int venue, int announcer)
+      : library_(filesDir, kLibrary), track_(std::move(track)), venue_(venue), announcer_(announcer) {}
   ~RaceSounds() override {
     if (Has()) GiveUp();
   }
@@ -142,7 +143,7 @@ private:
     app_.AI.NumberOfRiders = count;
     app_.AI.CurrentAIState = now.clock < 0.0 ? ride::AIS_Countdown : ride::AIS_Race;
     app_.TimerTick += now.step * 60.0f;
-    app_.GameData.Roster.Track = venue_;
+    app_.GameData.Roster.Track = venue_, app_.GameData.Roster.Announcer = announcer_;
     app_.GameData.Roster.Mode = now.event == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : now.event == EventKind::Freeride ? ride::kGameModePracticeFreeride : ride::kGameModePracticeRace;
     for (int i = 0; i < count; ++i) {
       const RiderState* state = i == 0 ? &now.rider : now.others[static_cast<size_t>(i - 1)];
@@ -280,7 +281,7 @@ private:
   cSoundAppMan app_;
   tSoundEntry entries_[kMaxSoundRiders];
   const std::string track_;
-  const int venue_;
+  const int venue_, announcer_;
   bool begins_ = false, paused_ = false;
   bool counting_ = false, started_ = false;  // whether the countdown and the race have been begun
 };
@@ -416,8 +417,8 @@ std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::s
   return voices;
 }
 
-std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, std::string* error) {
-  auto sounds = std::make_unique<RaceSounds>(filesDir, std::move(track), venue);
+std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, std::string* error) {
+  auto sounds = std::make_unique<RaceSounds>(filesDir, std::move(track), venue, announcer);
   if (!sounds->Open(error)) return nullptr;
   return sounds;
 }
