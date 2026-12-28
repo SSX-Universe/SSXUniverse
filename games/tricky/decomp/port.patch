@@ -2502,7 +2502,7 @@ index 2433c59..150827d 100644
  
  
 diff --git a/src/fe/fe3dstates_character.cpp b/src/fe/fe3dstates_character.cpp
-index 5841761..e290ca5 100644
+index 5841761..f73adb0 100644
 --- a/src/fe/fe3dstates_character.cpp
 +++ b/src/fe/fe3dstates_character.cpp
 @@ -18,6 +18,10 @@
@@ -2516,7 +2516,7 @@ index 5841761..e290ca5 100644
  
  cFE3DStateCharacterSelect::cFE3DStateCharacterSelect()
  {
-@@ -2073,13 +2077,174 @@ void cFE3DStateCustomBoard::showBoard(cFE3DWidget* widget)
+@@ -2073,13 +2077,177 @@ void cFE3DStateCustomBoard::showBoard(cFE3DWidget* widget)
      BoardType->setUnicodeStringByID(kind);
  }
  
@@ -2652,6 +2652,9 @@ index 5841761..e290ca5 100644
 +void cFE3DStateCustomBody::onUpdate()
 +{
 +    cFE3DState::onUpdate();
++    if (!MenuPanel) { // that closed the screen, and the list went with it
++        OutfitList = 0;
++    }
 +    if (!OutfitList) {
 +        return;
 +    }
@@ -2691,7 +2694,7 @@ index 5841761..e290ca5 100644
      cFE3DMenu* menu = Menu;
      for (int i = 0; i < kNumOutfits; i++) {
          cFE3DWSingleLineText* item = new ("f3wsngltxt", 0)
-@@ -2095,6 +2260,9 @@ void cFE3DStateCustomBody::onCreateScreen()
+@@ -2095,6 +2263,9 @@ void cFE3DStateCustomBody::onCreateScreen()
      char current = character->Body;
      PreviousOutfit = current;
      Menu->setSelectedByIndex(current);
@@ -2701,7 +2704,7 @@ index 5841761..e290ca5 100644
  }
  
  void cFE3DStateCustomBody::onGainFocus(cFE3DState* other)
-@@ -2105,6 +2273,9 @@ void cFE3DStateCustomBody::onGainFocus(cFE3DState* other)
+@@ -2105,6 +2276,9 @@ void cFE3DStateCustomBody::onGainFocus(cFE3DState* other)
      cFE3DCharacter* character = getChosenCharacter(scene, player);
      Menu->setSelectedByIndex(character->getOutfit());
      showBodyText(Menu->Selected);
@@ -2711,7 +2714,7 @@ index 5841761..e290ca5 100644
      cAppMan::TheAppMan->FE3D->Camera->moveForBody(0);
      enterCustomBody(&cAppMan::TheAppMan->FE3D->Stage);
      cFE3DState::onGainFocus(other);
-@@ -2120,7 +2291,16 @@ void cFE3DStateCustomBody::onBack(cFE3DWidget* widget)
+@@ -2120,7 +2294,16 @@ void cFE3DStateCustomBody::onBack(cFE3DWidget* widget)
      int player = UserNum;
      cFE3D* scene = cAppMan::TheAppMan->FE3D;
      gGameData.getSlotIdPointer(player); // the original looks this up and doesn't use it
@@ -2728,7 +2731,7 @@ index 5841761..e290ca5 100644
      cFE3DState::onBack(widget);
  }
  
-@@ -2131,8 +2311,29 @@ void cFE3DStateCustomBody::onSelectionChange(cFE3DWidget* previous, cFE3DWidget*
+@@ -2131,8 +2314,29 @@ void cFE3DStateCustomBody::onSelectionChange(cFE3DWidget* previous, cFE3DWidget*
          int player = UserNum;
          cFE3D* scene = cAppMan::TheAppMan->FE3D;
          gGameData.getSlotIdPointer(player); // the original looks this up and doesn't use it
@@ -2758,7 +2761,7 @@ index 5841761..e290ca5 100644
      showBodyText(next);
  }
  
-@@ -2141,12 +2342,31 @@ void cFE3DStateCustomBody::onSelect(cFE3DWidget* widget)
+@@ -2141,12 +2345,31 @@ void cFE3DStateCustomBody::onSelect(cFE3DWidget* widget)
      cFE3D* scene = cAppMan::TheAppMan->FE3D;
      char player = UserNum;
      char* slotId = gGameData.getSlotIdPointer(player);
