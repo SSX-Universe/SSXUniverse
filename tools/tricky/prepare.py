@@ -116,9 +116,9 @@ def to_lf(root):
         for name in files:
             p = os.path.join(d, name)
             b = open(p, 'rb').read()
-            if b'\r\n' in b:
+            if b'\r\n' in b:  # some doubled, as \r\r\n
                 with open(p, 'wb') as f:
-                    f.write(b.replace(b'\r\n', b'\n'))
+                    f.write(re.sub(rb'\r+\n', b'\n', b))
 
 
 def file_hash(*paths):
@@ -294,6 +294,7 @@ def save_patch(args):
     if os.path.exists(scratch):
         shutil.rmtree(scratch)
     shutil.copytree(game, scratch, ignore=shutil.ignore_patterns('.git', 'sources.cmake'))
+    to_lf(scratch)  # an editor may have left Windows' line endings, which made a patch that didn't apply
     # The file's end keeps the base's blank lines, so the patch has no hunks that only move them.
     for d, _, files in os.walk(scratch):
         for name in files:
