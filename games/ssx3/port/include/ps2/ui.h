@@ -40,6 +40,11 @@ static inline float portUIAnchorOffset(int anchor, float x)
     }
 }
 
+// How far the anchors of the groups being drawn, and of the element itself, have moved it so far. An icon that turns does
+// so round its place on the 4:3 screen, together with the offset it is drawn at, so it has to leave this out of that:
+// the menus' snowflakes, which spin as they cross, were swung back from the picture's sides.
+extern float port_ui_shift;
+
 // Whether an element from x to x + width is parked beside the screen.
 static inline bool portUIAnchorHides(int anchor, float x, float width)
 {

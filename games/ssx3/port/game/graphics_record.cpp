@@ -1656,6 +1656,7 @@ void flip(const float scale[3], bool filter, bool skip, unsigned int clearColour
 } // namespace gfx
 } // namespace port
 
+float port_ui_shift = 0.0f;
 float port_ui_margin() { return port::gfx::ui_margin(); }
 
 void port_ui_picture(int texture, unsigned int hashName, float left, float top, float right, float bottom)
