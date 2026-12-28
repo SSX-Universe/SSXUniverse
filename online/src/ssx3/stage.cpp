@@ -88,6 +88,11 @@ public:
     return still_ && instance >= still_ && instance < still_ + kStill && givesWay_[static_cast<size_t>(instance - still_)];
   }
 
+  // This game takes whatever is touched on a rail for something that stands across it, as its own rails are kept clear.
+  bool isByRails(const game::tInstanceRecord* instance) const override {
+    return still_ && instance >= still_ && instance < still_ + kStill && ground_.Shape(static_cast<u32>(solidOf_[static_cast<size_t>(instance - still_)])).byRails;
+  }
+
   int terrainIntersect(game::cWorldIntersectType& test, game::tIntersectInfo* info, int max, game::tIntHint*) override {
     int count = 0;
     if (const auto* line = dynamic_cast<const game::cWorldLine*>(&test)) {
@@ -211,7 +216,7 @@ private:
       if ((tree.sphMask >> i & 1) == 0) continue;
       balls_[count++] = {Three(tree.sphList[i].cen) * kMetres, tree.sphList[i].rad * kMetres};
     }
-    body_ = {{Three(tree.boundCen) * kMetres, tree.boundRad * kMetres}, {balls_.data(), count}};
+    body_ = {{Three(tree.boundCen) * kMetres, tree.boundRad * kMetres}, {balls_.data(), count}, true};
     return count > 0;
   }
 

@@ -344,7 +344,7 @@ private:
     const auto [found, added] = shapes_.try_emplace(key, -1);
     if (!added) return found->second;
     online::SolidShape shape;
-    shape.bothSides = bothSides;
+    shape.bothSides = bothSides, shape.frontOnly = shape.byRails = true;  // cBoarder::checkObjectCollisions
     if (faces) Faces(*faces, at, shape);
     else if (balls) Balls(*balls, at, shape);
     else Corners(ToVec3(drawn.Min), ToVec3(drawn.Max), at, shape);

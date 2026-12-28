@@ -141,7 +141,7 @@ void cRider::checkObjectCollisions(const t4Vector* oldPos)
             } else {
                 info.Inorm = flat / length;
             }
-        } else if (getMotionState() == 4) {
+        } else if (getMotionState() == 4 && !OverlapList->nash->isByRails(info.Inst)) { // ONLINE: isByRails
             const t4Vector& up = RiderHandler->RailNorm;
             if (info.Inorm * up > 0.0f) {
                 info.Inorm = up;

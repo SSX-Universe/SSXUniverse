@@ -100,9 +100,9 @@ bool BallMeetsTriangle(const Ball& ball, const Triangle& t, Vec3 dropped) {
          EdgeMeetsBall(ball.centre - t.b, t.c - t.b, square);
 }
 
-bool BodyMeetsTriangle(const Body& body, Triangle t, bool bothSides, Touch& touch) {
+bool BodyMeetsTriangle(const Body& body, Triangle t, bool bothSides, bool frontOnly, Touch& touch) {
   float away = Dot(t.normal, body.around.centre - t.a);
-  if (!(std::abs(away) <= body.around.radius)) return false;
+  if (!(std::abs(away) <= body.around.radius) || (frontOnly && !bothSides && away < 0.0f)) return false;
   if (bothSides && away < 0.0f) {
     away = -away;
     t = {t.a, t.c, t.b, t.normal * -1.0f};
@@ -327,7 +327,7 @@ void Ground::TouchesGround(const Body& body, Vec3 floor, std::vector<Touch>& tou
           const float size = Length(cross);
           if (!(size > 1e-5f)) return false;
           const Vec3 normal = cross * (1.0f / size);
-          return Dot(normal, floor) <= kFloor && BodyMeetsTriangle(body, {a, b, c, normal}, false, touch);
+          return Dot(normal, floor) <= kFloor && BodyMeetsTriangle(body, {a, b, c, normal}, false, false, touch);
         };
         bool met = false;
         for (u32 i = 0; i + 1 < kPoints && !met; ++i) {
@@ -435,12 +435,13 @@ void Ground::TouchesSolid(const Body& body, const Vec3* floor, const Standing& s
     return;
   }
   const Vec3 low = inside.around.centre - Wide(inside.around.radius), high = inside.around.centre + Wide(inside.around.radius);
+  const bool frontOnly = shape.frontOnly && body.rider && !floor;  // what is ridden on holds from below as well
   for (const auto& face : shape.faces) {
     Triangle t{shape.points[face[0]], shape.points[face[1]], shape.points[face[2]], {}};
     if (Apart(low, high, Least(Least(t.a, t.b), t.c), Most(Most(t.a, t.b), t.c))) continue;
     t.normal = Normalised(Cross(t.b - t.a, t.c - t.a));
     if (t.normal == Vec3{} || (floor && Dot(t.normal, up) > kFloor)) continue;
-    if (BodyMeetsTriangle(inside, t, shape.bothSides, touch)) add();
+    if (BodyMeetsTriangle(inside, t, shape.bothSides, frontOnly, touch)) add();
   }
 }
 

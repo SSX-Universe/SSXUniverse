@@ -158,6 +158,9 @@ public:
     std::vector<tGift> Gifts;
     int Deep = 0; // scripts running inside each other
     int Commands = 0; // run in this step
+    // Before this game's own countdown would begin, when the event's game has a longer one: what counts how long something is
+    // to be left alone, such as the wall behind a start gate that puts riders back, doesn't count yet.
+    bool IsEarly = false;
     std::vector<void*> Graves; // the memory of deleted nodes, kept to the end of the step
 
 private:
