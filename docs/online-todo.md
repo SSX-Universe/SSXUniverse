@@ -155,6 +155,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Notes |
 | --- | --- |
+| SSX 3's boost trails in a jump | Found by the owner: jump out of a boost and spin. The trail on the snow went on under the board and went out and came back, and those of the hands changed hands. The decomp is right, the game does this on the PS2 too, so ours differs from it here (`speedboostfx.cpp`, marked ONLINE). |
 | SSX 3's board trail on the other games' courses | Found by the owner. It was a stand-in of ours, thinner and paler than the game's and starting behind the board. It is the game's own now, from the board on, in the colour of the snow it lies in, and so is the snow that boards throw up there; what is scraped off ice is paler than the ice. |
 | Streamers over the whole screen in spins | Found by the owner. They hang in the air where the rider was, and the camera flew right through them. They fade away close to the camera now, in every game. |
 | The empty box after a race alone | Found by the owner. The box before the results shows the place as well now, as the game's does, next to the time and a new record. |

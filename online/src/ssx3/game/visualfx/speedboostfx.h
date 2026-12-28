@@ -53,6 +53,7 @@ public:
     /* 0x3A0 */ int mStreamBufLen;
     /* 0x3A4 */ int mMaxStreamerSegments;
     /* 0x3A8 */ int mWasInAir; // a bool in the PSP build; lw/sw here
+    int mOnlineHands; // ONLINE: 1 if the left hand has the streamer l, -1 if the right one; 0 before the first
     /* 0x3AC */ tSpeedBoostStreamerSeg* mStreamBuf;
 };
 
