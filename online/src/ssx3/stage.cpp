@@ -272,7 +272,7 @@ void FillPath(const online::RouteLine& line, game::cPath& path, PathParts& parts
       case Kind::Speed: event.Type = game::PE_SpeedZone, event.Arg = kmh; break;
       case Kind::Rail: event.Type = game::PE_Railslide; break;
       case Kind::Press: event.Type = game::PE_BoardPress, event.Arg = mark.back ? 1 : -1; break;
-      case Kind::Checkpoint: case Kind::Lap: case Kind::Finish: parts.events.pop_back(); continue;  // its races have none
+      case Kind::Checkpoint: case Kind::Lap: case Kind::Finish: parts.events.pop_back(); continue;  // a checkpoint is a gift of the event's (Take)
     }
     event.ParamStart = mark.from * 100.0f, event.ParamEnd = mark.to * 100.0f;
   }
@@ -828,6 +828,7 @@ void Stage::Give(const online::LifeGift& gift) {
       else r.TrickBoostSec = std::max(static_cast<float>(r.TrickBoostSec), gift.amount);
       break;
     case Kind::Shake: riders_[gift.rider].shake = std::clamp(gift.amount, 0.0f, 1.0f), riders_[gift.rider].shakes = std::clamp(gift.seconds, 0.0f, 60.0f); break;
+    case Kind::Checkpoint: r.RiderMetrix->evCheckpoint(static_cast<int>(std::clamp(gift.amount, 0.0f, 3600.0f))); break;
     case Kind::Time:  // the event has it already: this shows it, as a checkpoint's (cRiderMetrix::evCheckpoint)
       if (r.isHuman()) r.RiderMetrix->addHUDfx(game::kHFX_CheckpointTime, static_cast<int>(std::clamp(gift.amount, 0.0f, 3600.0f)), 2.5f, 0);
       break;

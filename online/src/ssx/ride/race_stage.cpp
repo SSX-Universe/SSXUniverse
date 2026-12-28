@@ -653,10 +653,11 @@ struct RaceStage::Set {
     using Kind = LifeGift::Kind;
     if (gift.rider >= riders.size()) return;
     if (!Mine(*riders[gift.rider])) {  // theirs is worked out elsewhere, but more time is everybody's
-      if (gift.kind == Kind::Time) race.AI.EventTimer += std::clamp(gift.amount, 0.0f, 3600.0f);
+      if (gift.kind == Kind::Time || gift.kind == Kind::Checkpoint) race.AI.EventTimer += std::clamp(gift.amount, 0.0f, 3600.0f);
       return;
     }
     ride::cBoarder& r = *riders[gift.rider]->rider;
+    if (gift.kind == Kind::Checkpoint) return r.flagEventCheckpointTime(static_cast<int>(std::clamp(gift.amount, 0.0f, 3600.0f)));
     if (r.ControlState == ride::CS_ResetWait) return;
     switch (gift.kind) {
       case Kind::Push:
@@ -676,6 +677,7 @@ struct RaceStage::Set {
       case Kind::SpeedBoost: r.extendSpeedBoost(gift.amount), race.Audio.SaySpeedBoost(&r); break;
       case Kind::TrickBoost: r.extendTrickBoost(gift.amount), race.Audio.SayTrickBoost(&r); break;
       case Kind::Shake: break;  // this game's courses don't shake its cameras
+      case Kind::Checkpoint: break;  // above
       case Kind::Time: r.flagEventTimeBonus(std::clamp(gift.amount, 0.0f, 3600.0f)); break;  // the event has it already: this shows it
     }
   }

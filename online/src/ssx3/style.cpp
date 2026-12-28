@@ -414,6 +414,8 @@ public:
 
   std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules) const override { return EventSeconds(filesDir_, courseId, rules.kind); }
 
+  bool ComputersTakeCheckpoints() const override { return false; }  // cRiderMetrix::evCheckpoint
+
   std::vector<online::EventOption> Options() const override {
     online::EventOption abilities{.key = kAbilities, .name = "Players' abilities", .choices = {{kByPeak, "Better on higher peaks", "Low on Peak 1 (level 1), middling on Peak 2 (4), good on Peak 3 (7), as SSX 3 has its own riders."}}, .standard = std::to_string(kMostAbility)};
     for (int i = 1; i <= kMostAbility; ++i) {

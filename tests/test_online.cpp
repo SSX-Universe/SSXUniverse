@@ -2529,6 +2529,26 @@ SSX_TEST(RoutesAreFollowed) {
   CHECK(!ValidRoute(bad));
 }
 
+SSX_TEST(CheckpointsGiveTimeOnce) {
+  CourseRoute route;
+  const auto way = [&](float left, std::vector<std::pair<float, float>> marks) {
+    RouteLine& line = route.ways.emplace_back();
+    line.left = left;
+    for (const auto& [at, seconds] : marks) line.marks.push_back({.kind = RouteMark::Kind::Checkpoint, .from = at, .to = at, .seconds = seconds});
+  };
+  way(1000, {{300, 60}, {700, 45}, {900, 0}});
+  way(980, {{290, 60}});  // beside the first: the same checkpoint
+  Checkpoints down(route, 1000);
+  CHECK(down.Places().size() == 2 && down.Places()[0].left == 700);
+  CHECK(down.Pass(701) == 0 && down.Pass(699) == 60 && down.Pass(650) == 0);
+  CHECK(down.Pass(900) == 0 && down.Pass(0) == 45 && down.Pass(0) == 0);
+  CHECK(Checkpoints(route, 1000).Pass(0) == 105);   // somebody of whom there was no word for long
+  CHECK(Checkpoints(route, 500).Places().size() == 1);  // set off from beyond the first
+  // Two more rounds of 1000 m give theirs again.
+  route.laps = {.rounds = 2, .line = 500, .length = 1000};
+  CHECK(Checkpoints(route, 3000).Places().size() == 6);
+}
+
 SSX_TEST(LapsAreRiddenRound) {
   // Twice more round a circle of 400 m; the lap line is 300 m before the finish, which is where the round begins.
   CourseRoute route;

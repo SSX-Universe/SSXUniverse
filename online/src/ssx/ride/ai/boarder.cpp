@@ -1620,24 +1620,22 @@ void cBoarder::flagEventTrickMultiplier(float value)
 void cBoarder::flagEventPathCheckpoint(int amount)
 {
     if (getMode() == kGameModePracticeShowoff || getMode() == kGameModeCircuitShowoff) {
-        if (FinishTime >= 0) {
-            debug_printf("Check Point past finish\n");
-            return;
-        }
-        NumCheckpoints++;
-        for (int i = 0; i < gApplication.getGame()->AI->NumberOfRidersAllocated; i++) {
-            cBoarder* other = gApplication.getGame()->getRider(i);
-            if (other != this && other->NumCheckpoints >= NumCheckpoints) {
-                return;
-            }
-        }
-        float value = amount;
-        getScoring()->evCheckpoint(1, value);
-        gApplication.getGame()->AI->EventTimer += value;
+        return; // ONLINE: riders of other machines count as well, so the event says who was first (flagEventCheckpointTime)
     } else if (getMode() == kGameModePracticeRace || getMode() == kGameModeCircuitRace) {
         int points = getLead();
         getScoring()->evCheckpoint(0, points);
     }
+}
+
+void cBoarder::flagEventCheckpointTime(int amount)
+{
+    if (FinishTime >= 0) {
+        debug_printf("Check Point past finish\n");
+        return;
+    }
+    float value = amount;
+    getScoring()->evCheckpoint(1, value);
+    gApplication.getGame()->AI->EventTimer += value;
 }
 
 // Seconds picked up on the course; only in the showoff modes.

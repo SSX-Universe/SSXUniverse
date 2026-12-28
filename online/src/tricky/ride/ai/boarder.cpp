@@ -1798,23 +1798,22 @@ void cBoarder::flagEventTrickMultiplier(float multiplier)
 void cBoarder::flagEventPathCheckpoint(int bonusSeconds)
 {
     if (gGameData.Roster.Mode == kGameModePracticeShowoff || gGameData.Roster.Mode == kGameModeCircuitShowoff) {
-        if (FinishTime >= 0) {
-            return;
-        }
-        NumCheckpoints++;
-        for (int i = 0; i < cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated; i++) {
-            cBoarder* other = cAppMan::TheAppMan->Game->getRider(i);
-            if (other != this && other->NumCheckpoints >= NumCheckpoints) {
-                return;
-            }
-        }
-        float seconds = bonusSeconds;
-        RiderMetrix.evCheckpoint(1, seconds);
-        cAppMan::TheAppMan->Game->AI->EventTimer += seconds;
+        return; // ONLINE: riders of other machines count as well, so the event says who was first (flagEventCheckpointTime)
     } else if (gGameData.Roster.Mode == kGameModePracticeRace || gGameData.Roster.Mode == kGameModeCircuitRace) {
         int lead = getLead();
         RiderMetrix.evCheckpoint(0, lead);
     }
+    gpBXAudio->SayCheckpoint(this);
+}
+
+void cBoarder::flagEventCheckpointTime(int bonusSeconds)
+{
+    if (FinishTime >= 0) {
+        return;
+    }
+    float seconds = bonusSeconds;
+    RiderMetrix.evCheckpoint(1, seconds);
+    cAppMan::TheAppMan->Game->AI->EventTimer += seconds;
     gpBXAudio->SayCheckpoint(this);
 }
 

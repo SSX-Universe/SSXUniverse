@@ -515,6 +515,7 @@ bool Party::AllDone() const {
 }
 
 std::optional<double> Party::EndsAt() const {
+  if (event_.kind == EventKind::Slopestyle && limit_) return std::nullopt;
   std::optional<double> first;
   for (const PartyMember& m : members_) {
     if (m.races && m.time && (!first || *m.time < *first)) first = m.time;

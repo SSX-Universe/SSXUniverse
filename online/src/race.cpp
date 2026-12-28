@@ -67,6 +67,32 @@ void Race::Stop() {
 
 float Race::Done() const { return whole_ > 0.0f ? std::clamp(1.0f - Left() / whole_, 0.0f, 1.0f) : 0.0f; }
 
+Checkpoints::Checkpoints(const CourseRoute& route, float whole) {
+  constexpr float kSame = 120.0f;  // m: ways side by side have marks of their own for one checkpoint, each by its own length
+  constexpr float kAtTheStart = 1.0f;
+  const CourseRoute::Laps& laps = route.laps;
+  const bool rounds = laps.rounds > 0 && laps.length > 0.0f;
+  for (const RouteLine& way : route.ways) {
+    for (const RouteMark& mark : way.marks) {
+      if (mark.kind != RouteMark::Kind::Checkpoint || !(mark.seconds > 0.0f)) continue;
+      const float left = way.left - mark.from;
+      const i32 last = rounds ? std::min(laps.rounds, 100) : 0;
+      // What lies before the first line is passed once, the rest on every round.
+      for (i32 k = rounds && left > laps.line + laps.length ? last : 0; k <= last; ++k) {
+        if (const float at = left + static_cast<float>(k) * laps.length; at > 0.0f && at < whole - kAtTheStart) places_.push_back({at, mark.seconds});
+      }
+    }
+  }
+  std::stable_sort(places_.begin(), places_.end(), [](const Place& a, const Place& b) { return a.left > b.left; });
+  places_.erase(std::unique(places_.begin(), places_.end(), [](const Place& a, const Place& b) { return a.left - b.left < kSame; }), places_.end());
+}
+
+float Checkpoints::Pass(float left) {
+  float seconds = 0.0f;
+  for (; next_ < places_.size() && left <= places_[next_].left; ++next_) seconds += places_[next_].seconds;
+  return seconds;
+}
+
 void ShownLeft::Step(float said, float speed, float seconds) {
   constexpr float kFar = 150.0f;     // m: somewhere else altogether, such as after being put back
   constexpr float kEases = 0.6f;     // s to make up most of a difference

@@ -126,7 +126,7 @@ struct cHUDWorld {
     tHUDIcon RadarIcons[11];
     tRadarRiderInfo RadarRiderInfo[PORT_MAX_RIDERS];
     tRadarCourse RadarHeader = {};
-    tRadarMarker RadarMarkers[2] = { { 0, 0.0f }, { 2, 0.0f } };
+    std::vector<tRadarMarker> RadarMarkers = { { 0, 0.0f }, { 2, 0.0f } }; // the start, the finish, then the checkpoints
     int TrackerShown = 0;
     tHUDPictureDB TextPictDB[10];
     tHUDResults Results;

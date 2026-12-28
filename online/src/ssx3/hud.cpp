@@ -212,8 +212,10 @@ public:
     rider.Velocity.x = std::isfinite(v.speed) ? std::min(v.speed, 1000.0f) * 100.0f : 0.0f;
     const float length = std::max(v.length, 0.0f) * 100.0f;
     w.RadarHeader.CourseLength = length;
-    w.RadarHeader.NumMarkers = 2;
+    w.RadarMarkers.resize(2);
     w.RadarMarkers[1].Distance = length;
+    for (const float at : v.checkpoints) w.RadarMarkers.push_back({1, std::clamp(at * 100.0f, 0.0f, length)});
+    w.RadarHeader.NumMarkers = static_cast<int>(w.RadarMarkers.size());
     w.RadarRiderInfo[0].Distance = std::clamp(v.distance * 100.0f, 0.0f, length);
     w.RadarRiderInfo[0].NeedsReset = 0;
     const size_t others = std::min(v.others.size(), std::size(w.RadarRiderInfo) - 1);

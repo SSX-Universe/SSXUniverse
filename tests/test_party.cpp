@@ -325,7 +325,7 @@ SSX_TEST(PartiesHaveComputerRiders) {
   const auto taken = host.TakeBlows();
   CHECK(taken.size() == 1 && taken[0].from == a.Me() && taken[0].to == first && a.TakeBlows().empty());
   // And they are there for this round alone.
-  host.SetEvent({"game", "game/course/one", "", EventKind::Race, 0});
+  host.SetEvent({"game", "game/course/one", "", EventKind::Slopestyle, 0});
   host.LeaveRace();
   a.SetMine("game/rider/y", "", false, true);
   t.Run(0.5);
@@ -334,4 +334,12 @@ SSX_TEST(PartiesHaveComputerRiders) {
   host.Start();
   t.Run(1.0);
   CHECK(!a.Find(first) && !host.Find(first) && a.Members().size() == 2);
+  // An event for points goes on to its limit after the first finish; without one it has the minute that a race has.
+  host.Loaded(1.0), a.Loaded(1.0);
+  t.Run(6.0);
+  host.Finish(3.0, 100);
+  t.Run(0.5);
+  CHECK(a.EndsAt() && host.EndsAt());
+  a.SetTimeLimit(90.0), host.SetTimeLimit(90.0);
+  CHECK(!a.EndsAt() && !host.EndsAt() && !a.Out(*a.Find(a.Me())));
 }
