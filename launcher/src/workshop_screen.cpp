@@ -65,6 +65,7 @@ ui::WidgetId WorkshopScreen::ItemId(int index) { return ui::HashId("workshop_ite
 ui::WidgetId WorkshopScreen::GripId(int index) { return ui::HashId("workshop_grip", index); }
 ui::WidgetId WorkshopScreen::GameTabId(int game) { return ui::HashId("workshop_game", game); }
 ui::WidgetId WorkshopScreen::DownloadId() { return ui::HashId("workshop_download"); }
+ui::WidgetId WorkshopScreen::ImportId() { return ui::HashId("workshop_import"); }
 ui::WidgetId WorkshopScreen::BackId() { return ui::HashId("workshop_back"); }
 
 std::string WorkshopScreen::GameId() const {
@@ -279,14 +280,20 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   const bool downloads = page_ == WorkshopPage::Mods;
   int on = 0;
   for (const WorkshopMod& m : mods_) on += m.gameId == GameId() && m.enabled ? 1 : 0;
-  f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, f.W - 2 * kMargin - (downloads ? 3 : 2) * (kBackWidth + 20) - 40, theme_.textDim,
-        !note_.empty() ? note_ : std::format("{} on. Drop a mod's zip or folder on this window to add it.", on == 1 ? std::string("1 mod is") : std::format("{} mods are", on)));
+  const float room = f.W - 2 * kMargin - (downloads ? 4 : 2) * (kBackWidth + 20) - 40;
+  const std::string count = on == 1 ? "1 mod is on." : std::format("{} mods are on.", on);
+  f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, room, theme_.textDim,
+        !note_.empty() ? note_ : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
   const ui::WidgetId folder = ui::HashId("workshop_folder"), up = items.empty() ? AboveItems() : ItemId(item_);
   if (downloads) {
-    if (ui::Button(ui, canvas, theme_, DownloadId(), f.R(f.W - kMargin - 3 * kBackWidth - 40, y, kBackWidth, kBackHeight), "Download mods", false)) asked_ = {Ask::Download, {}};
+    if (ui::Button(ui, canvas, theme_, DownloadId(), f.R(f.W - kMargin - 4 * kBackWidth - 60, y, kBackWidth, kBackHeight), "Download mods", false)) asked_ = {Ask::Download, {}};
     ui.LinkNav(DownloadId(), ui::NavDirection::Up, up);
     ui.LinkNav(DownloadId(), ui::NavDirection::Left, up);
-    ui.LinkNav(DownloadId(), ui::NavDirection::Right, folder);
+    ui.LinkNav(DownloadId(), ui::NavDirection::Right, ImportId());
+    if (ui::Button(ui, canvas, theme_, ImportId(), f.R(f.W - kMargin - 3 * kBackWidth - 40, y, kBackWidth, kBackHeight), "Import mods", false)) asked_ = {Ask::Import, {}};
+    ui.LinkNav(ImportId(), ui::NavDirection::Up, up);
+    ui.LinkNav(ImportId(), ui::NavDirection::Left, DownloadId());
+    ui.LinkNav(ImportId(), ui::NavDirection::Right, folder);
   }
   if (ui::Button(ui, canvas, theme_, folder, f.R(f.W - kMargin - 2 * kBackWidth - 20, y, kBackWidth, kBackHeight), "Mods folder", false)) asked_ = {Ask::OpenFolder, {}};
   bool leave = ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, y, kBackWidth, kBackHeight), "Back", false);
@@ -299,7 +306,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
     else leave = true;
   }
   ui.LinkNav(folder, ui::NavDirection::Up, up);
-  ui.LinkNav(folder, ui::NavDirection::Left, downloads ? DownloadId() : up);
+  ui.LinkNav(folder, ui::NavDirection::Left, downloads ? ImportId() : up);
   ui.LinkNav(folder, ui::NavDirection::Right, BackId());
   ui.LinkNav(BackId(), ui::NavDirection::Left, folder);
   ui.LinkNav(BackId(), ui::NavDirection::Up, items.empty() ? AboveItems() : ActionId(0));

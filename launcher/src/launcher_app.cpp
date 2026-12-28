@@ -16,6 +16,11 @@
 namespace ssx::launcher {
 namespace {
 
+std::string Lower(std::string text) {
+  for (char& c : text) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+  return text;
+}
+
 std::string Gigabytes(u64 bytes) { return std::format("{:.1f} GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0)); }
 
 // Shortens text from the middle ("C:\Users\...\Library") until it fits `maxWidth` pixels.
@@ -835,7 +840,13 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
     modLibrary_->Refresh();
   }
   using What = ModLibrary::Done::What;
-  for (ModLibrary::Done& d : modLibrary_->Take()) {
+  std::vector<ModLibrary::Done> done = std::exchange(modsWaiting_, {});
+  for (ModLibrary::Done& d : modLibrary_->Take()) done.push_back(std::move(d));
+  for (ModLibrary::Done& d : done) {
+    if (DialogOpen() && d.what != What::Listed && d.what != What::Added && d.what != What::Removed) {
+      modsWaiting_.push_back(std::move(d));
+      continue;
+    }
     const std::string version = d.mod.version.empty() ? std::string("another version") : "version " + d.mod.version;
     if (d.what == What::Listed) {
       foundMods_ = std::move(d.mods);
@@ -844,7 +855,6 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       modAdded_ = {d.mod.gameId, d.mod.id};
       modLibrary_->Refresh();
     } else if (d.what == What::Exists) {
-      if (DialogOpen()) continue;
       dialog_ = {};
       dialogReturnFocus_ = ui.FocusedId();
       dialog_.kind = DialogKind::ReplaceMod;
@@ -879,6 +889,8 @@ void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
   using Ask = WorkshopScreen::Ask;
   if (asked.what == Ask::Download) {
     OpenMessage("Download mods", {"Coming soon."}, WorkshopScreen::DownloadId());
+  } else if (asked.what == Ask::Import && modLibrary_) {
+    browseForMods_ = true;
   } else if (asked.what == Ask::Changed && modLibrary_) {
     settings_.mods[asked.gameId] = ChoicesOf(workshop_.Mods(), asked.gameId);
     SaveIfChanged();
@@ -995,17 +1007,24 @@ void LauncherApp::OnEventFailed(const std::string& reason) {
 
 void LauncherApp::OnFileChosen(const std::string& path) {
   if (path.empty()) return;  // cancelled
+  if (screen_ == Screen::Workshop && modLibrary_) {
+    // A folder can't be picked there, but the file with its mod's details can.
+    const std::string name = Lower(platform::FileName(path));
+    const bool details = name == "mod.json" || name == "modinfo.json";
+    if (details || name.ends_with(".zip")) modLibrary_->Add(details ? path.substr(0, path.find_last_of("/\\")) : path, false);
+    else OpenMessage("This isn't a mod", {"Mods are .zip files, or folders with a mod.json or ModInfo.json.", std::format("File: {}", platform::FileName(path))}, WorkshopScreen::ImportId());
+    return;
+  }
   OnFileDropped(path);
 }
 
 void LauncherApp::OnFilePickerUnavailable() {
+  if (screen_ == Screen::Workshop) return OpenMessage("Can't open a file picker here", {"Drop the mod's zip or folder onto this window instead,", "or put its zip in the Mods folder."}, WorkshopScreen::ImportId());
   OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso or .bin) onto this window instead,", "or put the disc in your disc drive."});
 }
 
 void LauncherApp::OnFileDropped(const std::string& path) {
-  std::string end = path.size() < 4 ? std::string() : path.substr(path.size() - 4);
-  std::transform(end.begin(), end.end(), end.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
-  if (modLibrary_ && (end == ".zip" || (platform::IsDirectory(path) && (platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
+  if (modLibrary_ && (Lower(path).ends_with(".zip") || (platform::IsDirectory(path) && (platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
     if ((screen_ != Screen::Main && screen_ != Screen::Workshop) || DialogOpen()) return;
     if (screen_ == Screen::Main) OpenWorkshop();
     modLibrary_->Add(path, false);
@@ -1324,6 +1343,8 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   }
   if (browseRequested_ && result.action == AppAction::None) result.action = AppAction::BrowseForImage;
   browseRequested_ = false;
+  if (browseForMods_ && result.action == AppAction::None) result.action = AppAction::BrowseForMods;
+  browseForMods_ = false;
   return result;
 }
 

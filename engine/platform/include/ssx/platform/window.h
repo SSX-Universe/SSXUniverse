@@ -78,10 +78,10 @@ public:
   // call or for `seconds`. Does nothing for a controller without motors or one that is gone.
   virtual void SetRumble(u32 gamepadId, float low, float high, double seconds) = 0;
 
-  // Opens the system's open-file dialog for one file without blocking. The result arrives
-  // later as a FileChosen event. A request while one is open is ignored. Returns false if
+  // Opens the system's open-file dialog for one file, or `several`, without blocking. The result arrives
+  // later as a FileChosen event, one for each file. A request while one is open is ignored. Returns false if
   // this platform has no such dialog; callers must offer another way in that case.
-  virtual bool ShowOpenFileDialog(const std::vector<FileFilter>& filters) = 0;
+  virtual bool ShowOpenFileDialog(const std::vector<FileFilter>& filters, bool several = false) = 0;
 
   // Returns nullptr on failure (the reason is logged).
   static std::unique_ptr<Window> Create(const WindowDesc& desc);

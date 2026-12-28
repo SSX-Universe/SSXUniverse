@@ -154,11 +154,12 @@ struct DialogRequest {
 
 void SDLCALL OnDialogClosed(void* userdata, const char* const* files, int) {
   std::unique_ptr<DialogRequest> request(static_cast<DialogRequest*>(userdata));
-  std::string chosen;
+  std::vector<std::string> chosen;
   if (!files) log::Error("[sdl] open-file dialog failed: {}", SDL_GetError());
-  else if (files[0]) chosen = files[0];
+  for (; files && *files; ++files) chosen.emplace_back(*files);
+  if (chosen.empty()) chosen.emplace_back();  // cancelled
   std::lock_guard lock(request->queue->mutex);
-  request->queue->results.push_back(std::move(chosen));
+  for (std::string& path : chosen) request->queue->results.push_back(std::move(path));
   request->queue->open = false;
 }
 
@@ -290,7 +291,7 @@ public:
     SDL_RumbleGamepad(it->second, level(low), level(high), static_cast<Uint32>(seconds * 1000.0));
   }
 
-  bool ShowOpenFileDialog(const std::vector<FileFilter>& filters) override {
+  bool ShowOpenFileDialog(const std::vector<FileFilter>& filters, bool several) override {
     {
       std::lock_guard lock(dialogs_->mutex);
       if (dialogs_->open) return true;  // one at a time; the open one will still report back
@@ -309,7 +310,7 @@ public:
     }
     DialogRequest* raw = request.release();  // owned by the callback from here on
     SDL_ShowOpenFileDialog(OnDialogClosed, raw, window_, raw->filters.data(), static_cast<int>(raw->filters.size()), nullptr,
-                           false);
+                           several);
     return true;
   }
 

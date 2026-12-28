@@ -2376,6 +2376,10 @@ int Run(Options opt) {
       case launcher::AppAction::BrowseForImage:
         if (!window->ShowOpenFileDialog({{"Disc images (.iso, .bin, .cue)", "iso;bin;cue"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
         break;
+      case launcher::AppAction::BrowseForMods:
+        if (opt.background) log::Info("Would ask for mods");  // test runs only say so
+        else if (!window->ShowOpenFileDialog({{"Mods (.zip, or the .json in a mod's folder)", "zip;json"}, {"All files", "*"}}, true)) app.OnFilePickerUnavailable();
+        break;
       case launcher::AppAction::OpenDiscord:
         // Test runs only say so.
         if (opt.background) log::Info("Would open {}", launcher::kDiscordLink);

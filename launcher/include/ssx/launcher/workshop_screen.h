@@ -21,7 +21,7 @@ enum class WorkshopPage { Mods, Outfits, Music, Levels, Textures, Count };
 //            dragging one by its grip changes (a controller picks it up there, left of the mod); the others as pictures;
 //            Outfits begins with the game's riders, to be dressed
 //   right    whatever has the focus, and what can be done with it
-//   bottom   on the list of all mods Download mods, then the Mods folder and Back
+//   bottom   on the list of all mods Download mods and Import mods, then the Mods folder and Back
 class WorkshopScreen {
 public:
   explicit WorkshopScreen(ui::Theme theme) : theme_(theme) {}
@@ -35,7 +35,7 @@ public:
 
   void Open(const std::string& gameId, WorkshopPage page = WorkshopPage::Mods);
 
-  enum class Ask { None, Download, OpenFolder, Dress, Changed, Remove };
+  enum class Ask { None, Download, Import, OpenFolder, Dress, Changed, Remove };
   struct Asked {
     Ask what = Ask::None;
     std::string id;      // of the mod, or the rider's content id
@@ -54,6 +54,7 @@ public:
   static ui::WidgetId GripId(int index);  // what a mod of the list is dragged by
   static ui::WidgetId GameTabId(int game);
   static ui::WidgetId DownloadId();  // on the list of all mods
+  static ui::WidgetId ImportId();    // beside it
   static ui::WidgetId BackId();
   WorkshopPage Page() const { return page_; }
   std::string GameId() const;

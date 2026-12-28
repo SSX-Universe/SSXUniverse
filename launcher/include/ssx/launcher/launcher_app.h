@@ -26,11 +26,12 @@ namespace ssx::launcher {
 
 // BrowseForImage: the player asked to pick a disc image; the app opens the system file
 // dialog and passes the result to OnFileChosen (or calls OnFilePickerUnavailable).
+// BrowseForMods: the same for mods, several at once.
 // StartEvent: an SSX Online event on AppResult::courseId, ridden as characterId.
 // HostParty, JoinParty (at the settings' joinAddress), LeaveParty: an online party, which the app tells of through SetParty.
 // StartParty: the host's, for everybody in it.
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
-enum class AppAction { None, Quit, Play, BrowseForImage, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -350,6 +351,8 @@ private:
   InstallController* installer_;
   Dialog dialog_;
   bool focusDialog_ = false;
+  bool browseForMods_ = false;    // the same for BrowseForMods
+  std::vector<ModLibrary::Done> modsWaiting_;  // to be told of once the dialog that is open closes
   bool browseRequested_ = false;  // reported as AppAction::BrowseForImage at the end of Update
   Screen screen_ = Screen::Main;
   Screen settingsFrom_ = Screen::Main;               // where the settings were opened, and what had the focus there

@@ -694,6 +694,51 @@ SSX_TEST(InstallDialogOffersAFilePickerAndCancelKeepsItOpen) {
   std::filesystem::remove_all(root, ec);
 }
 
+// Several files at once, one of them a mod that is there already: asked about, and what else there is to say comes after.
+SSX_TEST(ModsArePickedInTheWorkshop) {
+  std::random_device rd;
+  const std::string root = (std::filesystem::temp_directory_path() / ("ssx_universe_test_" + std::to_string(rd()))).string();
+  {
+    AppHarness h;
+    h.app->SetModLibrary(std::make_unique<ModLibrary>(platform::JoinPath(root, "Mods"), std::vector<std::string>{"ssx3"}));
+    h.app->OpenWorkshop();
+    h.Frame();
+    h.ctx.SetFocus(WorkshopScreen::ImportId());
+    CHECK(h.Press(false, false, false, false, true).action == AppAction::BrowseForMods);
+    CHECK(h.Frame().action == AppAction::None);
+    h.app->OnFileChosen("");  // cancelled
+    h.app->OnFileChosen(platform::JoinPath(root, "disc.iso"));
+    h.Frame();
+    CHECK(h.app->DialogOpen());  // that is no mod
+    h.Press(false, false, false, false, true);
+    CHECK(!h.app->DialogOpen());
+
+    const std::string made = platform::JoinPath(root, "made"), details = platform::JoinPath(made, "mod.json");
+    platform::CreateDirectories(made);
+    platform::WriteFile(details, "{\"format\": 1, \"id\": \"a.made\", \"name\": \"Made\", \"game\": \"ssx3\"}");
+    platform::WriteFile(platform::JoinPath(root, "bad.zip"), "junk");
+    const auto soon = [&](auto done) {
+      for (int i = 0; i < 1000 && !done(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        h.Frame();
+      }
+      return done();
+    };
+    h.app->OnFileChosen(details);
+    CHECK(soon([&] { return platform::PathExists(platform::JoinPath(root, "Mods/ssx3/made/mod.json")); }));
+    h.app->OnFileChosen(details);
+    h.app->OnFileChosen(platform::JoinPath(root, "bad.zip"));
+    for (int i = 0; i < 2; ++i) {
+      CHECK(soon([&] { return h.app->DialogOpen(); }));
+      h.Frame();
+      h.Press(false, false, false, false, true);  // Keep mine, then OK
+    }
+    CHECK(!h.app->DialogOpen());
+  }
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+}
+
 // --- Single Event lobby ------------------------------------------------------
 namespace {
 using Item = EventLobbyScreen::Item;
