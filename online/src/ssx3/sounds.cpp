@@ -712,6 +712,7 @@ public:
     }
     began_ = false;
     done_.clear();
+    remarked_.clear();
     painted_.reset();
     remarks_.clear();
     clock_ = 0.0;
@@ -744,8 +745,8 @@ public:
     const RideShow& show = static_cast<const RideShow&>(*now.rider.details);
     Enter(stage);
     library_.clock += now.step;
-    world_->Race = now.event != online::EventKind::Slopestyle;
-    world_->Rider.RaceRanking = now.players.empty() ? std::max(now.place - 1, 0) : now.standing - 1;
+    world_->Race = now.event == online::EventKind::Race;
+    world_->Rider.RaceRanking = now.standing - 1;
     Look(now, show);
     Others(now);
     if (!began_) {  // cSSXAudio::StartEvent's, as for the game's single events and multiplayer
@@ -753,6 +754,7 @@ public:
       if (world_->Location >= 0) audio_->PlayPAVenueIntro();
     }
     HearCourse();
+    if (world_->Location < 0 && world_->Race) RemarkHalfway(now);
     Race(now);
     for (const RideNoise::Call& call : show.noise.calls) Tell(call, world_->Rider);
     for (size_t i = 0; i < heard_.size(); ++i) {
@@ -827,6 +829,17 @@ private:
       const bool on = t.InUse() && t.m_iAudioHandle >= 0;
       if (on && !heardThings_.contains(t.m_iObjectRef << 4 | t.m_iVolNum)) log::Detail("SSX 3: thing {:x} sounds, kind {}", t.m_iObjectRef, t.m_eAudioTrigger);
       if (on) heardThings_.insert(t.m_iObjectRef << 4 | t.m_iVolNum);
+    }
+  }
+  // The game's own courses have places about half way down where the announcer says how a player is doing
+  // (kAUDIO_TRIGGER_PA_Trigger). On another game's course it is half way.
+  void RemarkHalfway(const online::SoundMoment& now) {
+    remarked_.resize(static_cast<size_t>(world_->NumViews));
+    for (size_t v = 0; v < remarked_.size(); ++v) {
+      const bool more = v > 0 && v - 1 < now.players.size();
+      if (v > 0 && !more) continue;
+      const bool rides = (more ? now.players[v - 1].phase : now.phase) == online::RidePhase::Riding;
+      if (rides && !world_->Others.empty() && !remarked_[v] && (more ? now.players[v - 1].done : now.done) >= 0.5f) remarked_[v] = audio_->FinishPASpeech(0, true, static_cast<int>(v));
     }
   }
   // A hundred times a second, whatever the race's steps are.
@@ -1161,6 +1174,7 @@ private:
   size_t players_ = 1;       // at this window
   bool began_ = false;
   std::vector<bool> done_;   // of the players here, who has finished
+  std::vector<bool> remarked_;  // whether the announcer has said how each of the players here does
   double clock_ = 0.0;
   float ticks_ = 0.0f;
 };

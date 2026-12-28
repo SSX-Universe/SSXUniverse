@@ -29,9 +29,11 @@ struct SoundMoment {
     RidePhase phase = RidePhase::Riding;
     i32 place = 0;     // as `place`
     i32 standing = 1;  // in the standings now, from 1
+    float done = 0.0f;  // as `done`
   };
   std::span<const Player> players = {};
-  i32 standing = 1;  // this rider's now, with several players
+  i32 standing = 1;  // this rider's now
+  float done = 0.0f;  // how much of the way this rider has behind them, 0 to 1
 };
 
 // Something a rider from another game has to say, which their own game has the words for (RiderVoices).

@@ -60,6 +60,7 @@ struct BankSound {
   }
 };
 struct Bank {
+  std::string file;
   std::vector<BankSound> sounds;
   std::atomic<int> ready = 0;  // 1 once it is there, -1 if it can't be read
 };
@@ -302,6 +303,7 @@ struct SoundLibrary::Inside {
 
   // ---- Banks and their sounds
   std::map<int, std::shared_ptr<Bank>> banks;
+  std::map<int, int> fills;  // the bank that stands in where another has nothing (SNDbankfillfrom)
   std::map<std::string, std::weak_ptr<Bank>> known;
   struct Sound {
     std::shared_ptr<const audio::Patch> patch;  // until it plays
@@ -592,6 +594,7 @@ int SNDbankload(const char* name) {
   std::shared_ptr<Bank> bank = in.known[name].lock();
   if (!bank) {
     bank = std::make_shared<Bank>();
+    bank->file = name;
     in.known[name] = bank;
     in.Later([&in, bank, path = std::string(name)] {
       std::vector<u8> bytes;
@@ -603,6 +606,9 @@ int SNDbankload(const char* name) {
   in.banks[in.next] = std::move(bank);
   return in.next++;
 }
+void SNDbankfillfrom(int bank, const char* from) {
+  if (L().banks.contains(bank) && !L().fills.contains(bank)) L().fills[bank] = SNDbankload(from);
+}
 int SNDbankready(int bank) {
   const auto it = L().banks.find(bank);
   return it == L().banks.end() ? -1 : it->second->ready.load();
@@ -612,19 +618,39 @@ int SNDbankremove(int bank) {
     if (s.bank == bank) s.stop = 0.0f;
   }
   L().banks.erase(bank);
+  if (const auto fill = L().fills.find(bank); fill != L().fills.end()) {
+    const int with = fill->second;
+    L().fills.erase(fill);
+    L().banks.erase(with);
+  }
   return 0;
 }
 int SNDbankinuse(int bank) {
   return std::any_of(L().sounds.begin(), L().sounds.end(), [&](const auto& s) { return s.second.bank == bank && s.second.stop < 0.0f; }) ? 1 : 0;
 }
 namespace {
-const BankSound* PatchOf(int bank, int patch) {
+const BankSound* PatchIn(int bank, int patch) {
   const auto it = L().banks.find(bank);
   if (it == L().banks.end() || it->second->ready <= 0 || patch < 0 || static_cast<size_t>(patch) >= it->second->sounds.size()) return nullptr;
   const BankSound& s = it->second->sounds[static_cast<size_t>(patch)];
   return s.patch ? &s : nullptr;
 }
+const BankSound* PatchOf(int bank, int patch) {
+  if (const BankSound* s = PatchIn(bank, patch)) return s;
+  const auto fill = L().fills.find(bank);
+  return fill == L().fills.end() ? nullptr : PatchIn(fill->second, patch);
+}
 }  // namespace
+// Why a sound isn't there, for the log.
+static std::string WhyNot(int bank, int patch) {
+  const auto it = L().banks.find(bank);
+  if (it == L().banks.end()) return "no such bank";
+  const Bank& b = *it->second;
+  const std::string_view name = std::string_view(b.file).substr(b.file.find_last_of("/\\") + 1);
+  if (const int ready = b.ready; ready <= 0) return std::format("{} {}", name, ready == 0 ? "is still being read" : "can't be read");
+  if (patch < 0 || static_cast<size_t>(patch) >= b.sounds.size()) return std::format("{} has {}", name, b.sounds.size());
+  return std::format("{} has none in that place", name);
+}
 int SNDBANK_patchinfo(int bank, int patch, void* format, void*, unsigned int* samples) {
   const BankSound* s = PatchOf(bank, patch);
   if (!s) return SNDERR_BADPARAM;
@@ -637,7 +663,14 @@ int SNDBANK_patchinfo(int bank, int patch, void* format, void*, unsigned int* sa
 int SNDBANK_play(int bank, int patch, SNDPLAYOPTS* opts) {
   const BankSound* sound = PatchOf(bank, patch);
   if (!sound) {
-    if (bank >= 0 && L().missing.insert({std::to_string(bank), patch}).second) log::Debug("{}: sound {} of bank {} isn't there", L().game.name, patch, bank);
+    if (bank >= 0 && L().missing.insert({std::to_string(bank), patch}).second) {
+      // The games ask for sounds that their own banks have an empty place for, too.
+      const auto it = L().banks.find(bank);
+      const bool leftOut = it != L().banks.end() && it->second->ready > 0 && patch >= 0 && static_cast<size_t>(patch) < it->second->sounds.size();
+      const std::string why = std::format("{}: sound {} of bank {} isn't there: {}", L().game.name, patch, bank, WhyNot(bank, patch));
+      if (leftOut) log::Detail("{}", why);
+      else log::Debug("{}", why);
+    }
     return -1;
   }
   const int key = std::clamp<int>(opts->keynum, 0, 127), velocity = std::clamp<int>(opts->velocity, 0, 127);
@@ -769,6 +802,7 @@ int SNDSTRM_queuefile(int stream, int holdtime, const char* name, int offset) {
   r.id = in.next++;
   r.hold = holdtime;
   r.piece = std::make_shared<Piece>();
+  if (c->voice) log::Detail("{}: says {} at {}", in.game.name, name, offset);
   in.Later([&in, piece = r.piece, mixer = in.mixer, path = std::string(name), offset] {
     std::vector<u8> bytes;
     games::common::EaSound sound;

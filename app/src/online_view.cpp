@@ -494,10 +494,11 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   const online::CameraView ear = one ? View() : now.camera;
   playersHeard_.clear(), ears_.assign(1, ear);
   for (size_t p = 1; p <= guests_; ++p) {
-    playersHeard_.push_back({.ear = one ? ear : riders_->State(p).camera, .phase = Phase(p)});
+    const auto& race = others_[p - 1].race;
+    playersHeard_.push_back({.ear = one ? ear : riders_->State(p).camera, .phase = Phase(p), .done = race ? race->Done() : 0.0f});
     if (!one) ears_.push_back(playersHeard_.back().ear);
   }
-  if ((phase == online::RidePhase::Finished || guests_) && !others_.empty() && race_) {
+  if (!others_.empty() && race_) {
     const auto all = Standings();
     for (size_t i = 0; i < all.size(); ++i) {
       const i32 at = static_cast<i32>(i) + 1;
@@ -514,7 +515,7 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   if (sounds_) {
     const online::SoundMoment moment{.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
                                      .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
-                                     .others = othersHeard_, .players = playersHeard_, .standing = standing};
+                                     .others = othersHeard_, .players = playersHeard_, .standing = standing, .done = race_ ? race_->Done() : 0.0f};
     sounds_->Step(moment, stage_);
     const std::vector<online::Remark> remarks = sounds_->TakeRemarks();
     for (const online::Remark& r : remarks) log::Detail("SSX Online: rider {} has something to say ({}, {})", r.rider, static_cast<int>(r.kind), r.other);

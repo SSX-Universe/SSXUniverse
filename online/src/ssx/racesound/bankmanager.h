@@ -78,6 +78,7 @@ public:
     cBankManager(int MaxBanks);
     ~cBankManager();
     void BANK_Load(int Bank, const char* Filename); // in the time it takes
+    void BANK_FillFrom(int Bank, const char* Filename) { SNDbankfillfrom(mBank[Bank].mBankHandle, Filename); } // ONLINE: what it has nothing for
     void BANK_SyncLoad(int Bank, const char* Filename, int) { BANK_Load(Bank, Filename); } // it is there soon, and nothing plays before
     void BANK_UnLoad(int Bank);
     void BANK_Validate() {}

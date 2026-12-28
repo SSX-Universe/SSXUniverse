@@ -212,13 +212,18 @@ public:
   std::vector<LookOption> LookOptions() const override { return {ea::FontsOption()}; }
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
   std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
-    // The game's sound lists go by the names of its course files. Another game's course sounds like one of them, always the same.
+    // The game's sound lists go by the names of its course files. SSX (2000) has most of this game's places too, under nearly the same
+    // codes; any other course sounds like one that races are held on, always the same.
     const std::vector<games::tricky::EventCourse>& all = games::tricky::EventCourses();
     const std::string_view code = courseId.substr(courseId.rfind('/') + 1);
-    size_t pick = std::accumulate(courseId.begin(), courseId.end(), size_t{0}, [](size_t sum, char c) { return sum + static_cast<unsigned char>(c); }) % all.size();
+    std::vector<size_t> raced;
+    for (size_t i = 0; i < all.size(); ++i) {
+      if (std::string_view(all[i].code) != "untrack" && std::string_view(all[i].code) != "pipe") raced.push_back(i);
+    }
+    size_t pick = raced[std::accumulate(courseId.begin(), courseId.end(), size_t{0}, [](size_t sum, char c) { return sum + static_cast<unsigned char>(c); }) % raced.size()];
     int venue = -1;
-    for (size_t i = 0; i < all.size() && ContentGame(courseId) == GameId(); ++i) {
-      if (code == all[i].code) pick = i, venue = all[i].id;
+    for (size_t i = 0; i < all.size(); ++i) {
+      if (ContentGame(courseId) == GameId() ? code == all[i].code : ContentGame(courseId) == "ssx" && code.starts_with(all[i].code)) pick = i, venue = all[i].id;
     }
     std::string track = all[pick].code;
     std::transform(track.begin(), track.end(), track.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });

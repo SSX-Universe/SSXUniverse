@@ -109,6 +109,7 @@ struct tSoundRoster {
     int getMode() const { return Mode; }
     int getTrack() const { return Track; }
     int Mode = kGameModePracticeRace, Track = -1;
+    int Announcer = -1; // ONLINE: the course whose announcer speaks, on another game's course too
 };
 struct cSoundGameData {
     int getMode() const { return Roster.Mode; }
@@ -133,7 +134,7 @@ struct cSoundAppMan {
     static cSoundAppMan* TheAppMan;
 };
 enum tCircuitRound { kRoundTimeTrial = 0, kRoundQuarterFinal = 1, kRoundSemiFinal = 2, kRoundFinal = 3 };
-inline int getCircuitRound(cSoundGameData*) { return kRoundTimeTrial; } // ONLINE: no race here is part of a circuit
+inline int getCircuitRound(cSoundGameData*) { return kRoundQuarterFinal; } // ONLINE: as in the game for a race that is no part of a circuit
 inline const char* getModelEntryName(char (*names)[0x40], int) { return *names; }
 
 enum tLanguage { kLanguageAmerican = 0, kLanguageBritish = 1, kLanguageGerman = 2, kLanguageFrench = 3, kLanguageJapanese = 4 };

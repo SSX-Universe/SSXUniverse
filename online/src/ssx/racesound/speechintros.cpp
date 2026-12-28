@@ -256,13 +256,16 @@ void cBXAudio::SayTrackIntro()
 // nor when he rides alone. There is no bit for the seventh place.
 void cBXAudio::SayPathRemark(int kind)
 {
+    if (gGameData.getMode() == kGameModePracticeFreeride) { // ONLINE: nobody is placed there, and there can be several
+        return;
+    }
     if (getReplay() == 0 || getReplay()->AutoReplay == 0) {
         if (gApplication.getGame()->AI->getNumRiders() != 1) {
             int tracks = 0;
             int kinds = 0;
             int events = 0;
             int places = 0;
-            tracks |= getTrackSpeechBit(gGameData.getTrack());
+            tracks |= getTrackSpeechBit(gGameData.Roster.Announcer); // ONLINE: getTrack() in the game
             switch (kind) {
             case PE_StandingRemark:
                 kinds |= 9;
