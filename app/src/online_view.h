@@ -150,6 +150,7 @@ public:
     std::optional<double> time;      // at the finish now; nothing if it doesn't get there
     u32 points = 0;
     std::optional<double> partedAt;  // by the race's clock: from when on it goes another way than the run did
+    std::vector<std::string> why;    // where it first became otherwise and how, as far as that is known; none if it is the same
     bool Holds() const;
   };
   std::optional<Verdict> TakeVerdict() { return std::exchange(verdict_, std::nullopt); }
@@ -375,6 +376,13 @@ private:
   // An earlier run that is seen beside this one. It is ridden again before the race, by all that a race has, with nobody
   // seeing or hearing it, and how its rider moved is kept; the race then finds the course as it always is. So the ghost can't
   // touch anybody or anything.
+  // A replay beside its run, and when by the race's clock it began to be otherwise.
+  struct Compared {
+    online::GhostCheck check;
+    double at = 0.0, othersAt = 0.0;
+  };
+  void Compare(const online::Ghost& run, Compared& to, u16 others) const;
+  std::vector<std::string> WhyOtherwise(const online::Ghost& run, const Compared& it) const;  // also in the log, at length
   struct Rival {
     online::Ghost run;
     std::vector<Other> others;  // of its race
@@ -384,6 +392,7 @@ private:
     float apart = 0.0f;                      // m: the furthest from where the run was
     std::optional<double> partedAt;          // by the race's clock, when that got to be more than a little
     std::optional<std::pair<double, u32>> finish;  // time and points
+    Compared compared;
     bool ridden = false;
     bool old = false;                        // it can't be ridden the same way any more
     double took = 0.0;                       // seconds
@@ -413,6 +422,7 @@ private:
   std::string ghostTo_;
   std::unique_ptr<online::Ghost> check_;
   float checkApart_ = 0.0f;  // m: the furthest so far
+  Compared checked_;
   bool watching_ = false;    // `check_` is shown at its own pace
   bool validating_ = false;
   std::optional<Verdict> verdict_;

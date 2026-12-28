@@ -1938,7 +1938,8 @@ int Run(Options opt) {
         std::vector<std::string> lines;
         if (verdict->Holds()) lines = {std::format("Ridden again it finishes with the same result: {}.", result(run.time, run.points))};
         else lines = {std::format("The run says {}.", result(run.time, run.points)), verdict->time ? std::format("Ridden again it finishes with {}.", result(*verdict->time, verdict->points)) : "Ridden again it doesn't finish."};
-        if (verdict->partedAt) lines.push_back(std::format("It goes another way from {} on, as runs do from before the riding was changed.", launcher::RunTimeText(*verdict->partedAt)));
+        lines.insert(lines.end(), verdict->why.begin(), verdict->why.end());
+        if (verdict->partedAt) lines.push_back(std::format("It is more than half a metre off from {} on.", launcher::RunTimeText(*verdict->partedAt)));
         app.OnRunValidated(verdict->Holds(), std::move(lines));
         shake({});
         onlineView.reset();

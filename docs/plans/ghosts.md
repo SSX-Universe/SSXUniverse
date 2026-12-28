@@ -13,9 +13,12 @@ riding comes from a seed. So the same input from the same start gives the same r
   (`Quantised`), so that the ghost has exactly what the run had;
 - where the board was at every sixth step. A replay that isn't there goes another way, which shows when riding has changed since,
   and the way the run went is still known;
-- the time, the points and when it was. No game data, only content ids.
+- beside each of those places the rest of how the rider was (`Ghost::Condition`): speed, in the air, on a rail, fallen or being put
+  back, points, what they were doing, and a sum over everybody else; and after every single step a sum over the rider
+  (`Ghost::SumOf`). Nothing is ridden by these: they are there to find out why a run isn't valid (the owner's request, 28 December);
+- the time, the points, when it was and the program's version. No game data, only content ids.
 
-About 25 KB for a minute. The files may be anybody's: they carry a sum against damage, and everything in them is checked.
+About 45 KB for a minute. The files may be anybody's: they carry a sum against damage, and everything in them is checked.
 
 What moves on a course goes by the count of steps as well now, where it went by the clock since the course showed.
 
@@ -51,7 +54,10 @@ frame, and logs whether it was the same run.
    far as it can be ridden: the time shown in the race is the one that its replay comes to, and one with modifiers isn't raced.
    The board shows what the file says. The menu also has Watch replay, which shows the run as its player saw it, with the
    race display and the sound (`OnlineView::Watch`; `--online-watch=<file>`), and Validate run, which rides it unseen and says
-   whether it finishes with the same result (`OnlineView::Validate`; `--online-validate=<file>`). `--install=<file>.ghost` drops one in a test run.
+   whether it finishes with the same result (`OnlineView::Validate`; `--online-validate=<file>`). If it goes another way it says
+   from which step on, how far off place, speed and direction are at the next mark, what the rider was doing in each, whether the
+   computer riders were first, and whether another version made it (`online::GhostCheck`); the log has both side by side, from
+   just before that step on. `--online-check-ghost` logs the same. `--install=<file>.ghost` drops one in a test run.
 5. Later: online leaderboards that check a run by riding it again.
 
 ## Limits so far
@@ -59,6 +65,8 @@ frame, and logs whether it was the same run.
 - Ghosts are for Single Event only (the owner's decision, 27 December): parties neither record nor show them, as every other
   player's input would have to be kept too.
 - Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
+- Ghosts from before 28 December (file version 2 and older) have only the places: they are validated as before, without the reason.
+- What a file says of itself can be made up like everything in it. Only riding it again proves a run.
 - Runs from before ghosts were kept are on the leaderboard without one.
 - An old ghost's points on the way aren't known, so against one of those a slopestyle shows no gap.
 - A ghost is ridden again only until it is half a metre off; from there on it glides where it was. What is kept of its poses

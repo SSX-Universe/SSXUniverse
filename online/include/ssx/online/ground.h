@@ -57,6 +57,8 @@ struct SolidShape {
   std::vector<std::array<u32, 3>> faces;  // in `points`, counter-clockwise from outside
   std::vector<Ball> balls;
   bool bothSides = false;  // the triangles are as hard from behind
+  bool frontOnly = false;  // riders only run into triangles whose front their middle is at, as some games have it for everything
+  bool byRails = false;    // rails pass so close to such things that riders brush against them, which is no crash
   Vec3 low, high;          // the box around all of it
 };
 
@@ -117,6 +119,7 @@ struct Touch {
 struct Body {
   Ball around;
   std::span<const Ball> balls;
+  bool rider = false;  // see SolidShape::frontOnly
 };
 
 // A course's ground and the solid things on it, made to be asked where a line or a body meets them. Safe to ask from

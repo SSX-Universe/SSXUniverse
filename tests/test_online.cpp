@@ -1112,11 +1112,27 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   const auto again = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
   float apart = 0.0f;
   int marks = 0;
+  online::GhostCheck same;
   for (int i = 0; i < kSteps; ++i) {
     again->Step(read.InputAt(static_cast<size_t>(i)));
     if (const auto off = read.Apart(static_cast<size_t>(i), again->State())) apart = std::max(apart, *off), ++marks;
+    same.Step(read, static_cast<size_t>(i), again->State(), 0);
   }
+  CHECK(read.conditions == run.conditions && read.sums == run.sums && !same.Parted() && !same.OthersParted());
   CHECK(apart == 0.0f && marks == 67 && Length(again->State().board.offset - Vec3{5, 165, 0}) > 50.0f);
+
+  // One that goes another way: the very step is found, and what became otherwise.
+  const auto astray = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
+  online::GhostCheck check;
+  for (int i = 0; i < kSteps; ++i) {
+    RideInput held = read.InputAt(static_cast<size_t>(i));
+    if (i >= 80) held.left.x = 1.0f;
+    astray->Step(held);
+    check.Step(read, static_cast<size_t>(i), astray->State(), i < 60 ? 0 : 1);
+  }
+  CHECK(check.Parted() && *check.Parted() >= 80 && *check.Parted() < 100 && check.OthersParted() == size_t{60});
+  CHECK(check.Differences().size() > 2 && check.Differences().front().step < *check.Parted() && check.Differences().front().was.offset == check.Differences().front().is.offset);
+  CHECK(Length(check.Differences().back().was.offset - check.Differences().back().is.offset) > 0.01f);
 
   // How it moved is there for any moment, and roughly so from where it is known to have been.
   online::GhostTrack track;
