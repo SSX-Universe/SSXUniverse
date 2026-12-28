@@ -1188,9 +1188,9 @@ SSX_TEST(SecondControllerJoinsWithStartAndLeavesWithBack) {
 
 SSX_TEST(TheHostsOwnControllerCannotJoinAsAGuest) {
   AppHarness h;
+  h.Frame(From(3));  // host driving the menus with gamepad 2, from before the lobby
   h.app->OpenSingleEvent();
-  h.Frame(From(3));  // host driving the menus with gamepad 2
-  ui::InputFrame start = From(3);
+  ui::InputFrame start;
   start.startPressed = {3};
   h.Frame(start);
   CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);

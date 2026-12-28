@@ -1590,6 +1590,7 @@ public:
     out.id = std::string(kRiderPrefix) + std::string(key);
     return LoadRider(filesDir_, key, outfit, out, error);
   }
+  u8 PaintWhite() const override { return 128; }  // the most that its riders wear; only what they mirror gets brighter
 
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
     return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error);

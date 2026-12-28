@@ -253,6 +253,9 @@ struct cSoundWorld {
     };
     tView Views[kMostViews]; // each player's
     int NumViews = 1;
+    bool LeftAndRight = false; // whether the players' halves are, as the game's always are, and not one above the other
+    // The azimuth of a player's own sounds, by their view: of four, those with the right half are on the right.
+    int SideAzimuth(int view) const { return LeftAndRight ? (view & 1 ? 0x4000 : 0xC000) : 0; }
 
     // What guests (cSoundRider::Guest) would say: the speech event's id, or kGrunt.
     enum { kGrunt = -1 };

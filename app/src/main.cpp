@@ -2004,7 +2004,10 @@ int Run(Options opt) {
     app.SetParty(partyView);
 
     if (onlineView) {
-      input.SetClaimedSources({});
+      const std::vector<u32> notTheirs = menuOpen ? onlineView->PadsWithoutMenu(menuPlayer) : std::vector<u32>{};
+      std::vector<ui::InputSource> claimed;
+      for (const u32 pad : notTheirs) claimed.push_back(app::InputMapper::PadSource(pad));
+      input.SetClaimedSources(std::move(claimed));
       input.BeginFrame();  // so that nothing pressed here reaches the launcher afterwards
       events.clear();
       bool toggleMenu = menuAsked(frame);
@@ -2018,6 +2021,7 @@ int Run(Options opt) {
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F11 && !e.repeat) app.ToggleFullScreen();
         else if (picturePressed(e)) pictureAsked = true;
+        else if (menuOpen && e.type == platform::EventType::GamepadButtonDown && std::find(notTheirs.begin(), notTheirs.end(), e.gamepadId) != notTheirs.end()) continue;
         else if ((e.type == platform::EventType::KeyDown && e.key == platform::Key::F1 && !e.repeat) ||
                  (e.type == platform::EventType::GamepadButtonDown &&
                   (e.gamepadButton == platform::GamepadButton::Guide ||

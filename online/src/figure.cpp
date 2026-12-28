@@ -40,6 +40,17 @@ bool ValidFigure(const Figure& figure, std::string* error) {
   return true;
 }
 
+void Repaint(Figure& figure, u8 white, u8 wanted) {
+  if (white == wanted || white == 0) return;
+  std::array<u8, 256> to{};
+  for (u32 i = 0; i < to.size(); ++i) to[i] = static_cast<u8>(std::min((i * wanted + white / 2u) / white, 255u));
+  for (Image& image : figure.textures) {
+    for (size_t i = 0; i < image.rgba.size(); ++i) {
+      if (i % 4 != 3) image.rgba[i] = to[image.rgba[i]];
+    }
+  }
+}
+
 bool ValidAnatomy(const Anatomy& anatomy, const Figure& figure, std::string* error) {
   const auto fail = [&](const char* what) {
     if (error) *error = what;

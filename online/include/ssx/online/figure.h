@@ -92,6 +92,10 @@ struct Character {
   Anatomy anatomy;
 };
 
+// Makes a figure from a game whose white is `white` as bright as those of one whose white is `wanted` (Content::PaintWhite),
+// for that one's light.
+void Repaint(Figure& figure, u8 white, u8 wanted);
+
 // Checks every index in a figure. Content comes from files, so nothing is drawn without this.
 bool ValidFigure(const Figure& figure, std::string* error);
 // The same for what goes with one: an anatomy that has every part once but for BodyPart::Other.

@@ -1138,6 +1138,10 @@ void LauncherApp::OnFileDropped(const std::string& path) {
 AppResult LauncherApp::Update(ui::Context& ui, render::Canvas& canvas) {
   const Screen screen = screen_;
   const DialogKind dialog = dialog_.kind;
+  if (const ui::InputSource by = ui.Input().navSource; by != ui::kNoInputSource && Under() != Screen::Lobby && Under() != Screen::Outfit) {
+    const std::vector<ui::InputSource> guests = lobby_.GuestSources();  // of a lobby that was open before
+    if (std::find(guests.begin(), guests.end(), by) == guests.end()) lobby_.SetHost(by);
+  }
   const AppResult result = UpdateScreens(ui, canvas);
   DrawScreenHints(ui, canvas);
   if (ui.Input().navCancel && (screen_ != screen || dialog_.kind != dialog)) ui.AddCue(ui::Cue::Back);
