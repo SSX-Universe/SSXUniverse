@@ -244,6 +244,7 @@ private:
   // SSX Online has nothing to show without a game: back to the main screen, saying so.
   void LeaveOnlineWithoutGames();
   void LeaveSettings(ui::Context& ui);
+  void NoteEvent();  // that what the lobby has selected is being played
   void OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& result);
   void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
   void OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
