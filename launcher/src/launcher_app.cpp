@@ -52,6 +52,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       memoryCards_(theme),
       serverScreen_(theme),
       leaderboards_(theme),
+      workshop_(theme),
       settings_(settings),
       saved_(settings),
       settingsPath_(std::move(settingsPath)),
@@ -123,7 +124,7 @@ std::string LauncherApp::WantedStyle() const {
     return std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == id && !s.name.empty(); });
   };
   const Screen on = Under();
-  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards) {
+  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop) {
     if (std::string game = lobby_.ThisEvent().game; has(game)) return game;
   }
   if (settings_.launcherStyle != kLastGameStyle) return settings_.launcherStyle;
@@ -224,6 +225,7 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
   outfit_.SetTheme(theme_);
   memoryCards_.SetTheme(theme_);
   leaderboards_.SetTheme(theme_);
+  workshop_.SetTheme(theme_);
   serverScreen_.SetTheme(theme_);
 }
 
@@ -337,6 +339,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   hints.push_back({PromptButton::East, letters ? "Done" : "Back"});
   if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
   if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch maps", PromptButton::RightShoulder});
+  if (screen_ == Screen::Workshop) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
   if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
   detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, letters ? Color(1, 1, 1, 0.9f) : theme_.textPrimary, hints);
 }
@@ -780,6 +783,13 @@ void LauncherApp::OpenMemoryCards() {
   screen_ = Screen::MemoryCards;
 }
 
+void LauncherApp::OpenWorkshop(WorkshopPage page) {
+  if (installer_) installer_->Update(main_.MutableEntries());  // opened at once (--workshop) it comes before any Update
+  workshop_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  workshop_.Open(settings_.lastGame, page);
+  screen_ = Screen::Workshop;
+}
+
 void LauncherApp::OpenLeaderboards() {
   boardsOverLobby_ = screen_ == Screen::Lobby;
   leaderboards_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
@@ -944,7 +954,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   }
 
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
-  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards) {
+  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop) {
     const auto& entries = main_.Entries();
     if (std::none_of(entries.begin(), entries.end(), [](const GameEntry& e) { return e.kind == EntryKind::Game && e.state == InstallState::Installed; })) LeaveOnlineWithoutGames();
   }
@@ -1033,6 +1043,14 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         ui.SetInteractionEnabled(true);
         return result;
       }
+    } else if (screen_ == Screen::Workshop) {
+      LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);  // games can finish installing meanwhile
+      const auto same = [](const LobbyGame& a, const LobbyGame& b) { return a.id == b.id; };
+      if (const auto& had = workshop_.Content().games; !std::equal(content.games.begin(), content.games.end(), had.begin(), had.end(), same)) workshop_.SetContent(std::move(content));
+      if (!workshop_.Update(ui, canvas)) {
+        screen_ = Screen::Main;
+        ui.SetFocus(LauncherScreen::RowId(main_.Selected()));
+      }
     } else if (screen_ == Screen::Leaderboards) {
       if (boardsOverLobby_ && lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile
       const LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);  // games can be installed or uninstalled meanwhile
@@ -1085,6 +1103,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case LauncherAction::Quit: result.action = AppAction::Quit; break;
         case LauncherAction::Play:
           if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) OpenOnline();
+          else if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Workshop) OpenWorkshop();
           else result = {AppAction::Play, r.entryIndex};
           break;
         case LauncherAction::Install: OnInstallPressed(r.entryIndex); break;

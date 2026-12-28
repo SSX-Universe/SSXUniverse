@@ -5,6 +5,7 @@
 #include "ssx/launcher/install_controller.h"
 #include "ssx/launcher/launcher_screen.h"
 #include "ssx/launcher/leaderboard_screen.h"
+#include "ssx/launcher/workshop_screen.h"
 #include "ssx/launcher/online_screen.h"
 #include "ssx/launcher/memory_card_screen.h"
 #include "ssx/launcher/outfit_screen.h"
@@ -157,6 +158,8 @@ public:
   // again after each copy or delete.
   void SetSaveSource(std::function<std::vector<SaveShelf>()> source) { saveSource_ = std::move(source); }
   void OpenMemoryCards();
+  void OpenWorkshop(WorkshopPage page = WorkshopPage::Mods);
+  WorkshopScreen& WorkshopUi() { return workshop_; }
   // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.
   void SetButtons(render::ButtonImages* buttons) { memoryCards_.SetButtons(buttons); }
   bool InMemoryCards() const { return screen_ == Screen::MemoryCards; }
@@ -278,7 +281,7 @@ private:
     double shown = 0.0;
   };
   std::vector<Notice> notices_;
-  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards };
+  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Workshop };
   ui::Theme baseTheme_;                              // the launcher's own look
   struct KeptStyle {
     LoadedStyle style;
@@ -315,6 +318,7 @@ private:
   OutfitScreen outfit_;
   MemoryCardScreen memoryCards_;
   LeaderboardScreen leaderboards_;
+  WorkshopScreen workshop_;
   render::ButtonImages* hintButtons_ = nullptr;
   bool boardsOverLobby_ = false;  // else they were opened from SSX Online's menu
   std::function<std::vector<SaveShelf>()> saveSource_;

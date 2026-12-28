@@ -1,0 +1,438 @@
+#include "ssx/launcher/workshop_screen.h"
+
+#include "screen_common.h"
+#include "ssx/ui/widgets.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <sstream>
+
+namespace ssx::launcher {
+namespace {
+
+// Virtual layout units.
+constexpr float kMargin = 80.0f;
+constexpr float kBottom = 64.0f;
+constexpr float kTabsTop = 172.0f;
+constexpr float kTabHeight = 68.0f;
+constexpr float kPageTop = 268.0f;
+constexpr float kColumnGap = 36.0f;
+constexpr float kGap = 10.0f;
+constexpr float kRowHeight = 92.0f;
+constexpr float kCardGap = 16.0f;
+constexpr float kCardText = 84.0f;  // under a card's picture
+constexpr float kButtonHeight = 68.0f;
+constexpr float kBackWidth = 260.0f;
+constexpr float kBackHeight = 76.0f;
+
+const char* const kDot = "  \xC2\xB7  ";
+const char* const kPageNames[] = {"Mod List", "Outfits", "Music", "Levels", "Textures"};
+const char* const kNothing[] = {"No mods yet", "Nobody to dress here", "No music mods yet", "No level mods yet", "No texture mods yet"};
+
+ui::WidgetId ActionId(int which) { return ui::HashId("workshop_action", which); }
+
+}  // namespace
+
+const char* ModKindName(ModKind kind) {
+  switch (kind) {
+    case ModKind::Outfit: return "Outfit";
+    case ModKind::Music: return "Music";
+    case ModKind::Level: return "Level";
+    case ModKind::Texture: return "Textures";
+    case ModKind::Other: break;
+  }
+  return "Other";
+}
+
+struct WorkshopFrame : detail::ScreenFrame {
+  float listWidth = 0.0f, detailX = 0.0f, detailWidth = 0.0f, pageBottom = 0.0f;
+
+  enum class Side { Left, Right, Centre };
+  // A line of text centred on `y` (virtual units, as `x` and `room`), made smaller if it is wider than `room`.
+  void Say(render::FontId font, float px, float x, float y, float room, Color colour, const std::string& text, Side side = Side::Left) const {
+    px *= s;
+    if (const float w = canvas.MeasureText(font, px, text); w > room * s && w > 0.0f) px *= std::max(0.0f, room * s) / w;
+    const float w = side == Side::Left ? 0.0f : canvas.MeasureText(font, px, text);
+    canvas.DrawTextBaseline(font, px, Vec2(x * s - (side == Side::Right ? w : side == Side::Centre ? w * 0.5f : 0.0f), CapBaseline(font, px, y * s)), colour, text);
+  }
+};
+
+ui::WidgetId WorkshopScreen::TabId(WorkshopPage page) { return ui::HashId("workshop_tab", static_cast<int>(page)); }
+ui::WidgetId WorkshopScreen::ItemId(int index) { return ui::HashId("workshop_item", index); }
+ui::WidgetId WorkshopScreen::GameChoiceId() { return ui::HashId("workshop_game"); }
+ui::WidgetId WorkshopScreen::EntryId(int entry) { return ui::HashId("workshop_entry", entry); }
+ui::WidgetId WorkshopScreen::BackId() { return ui::HashId("workshop_back"); }
+
+std::string WorkshopScreen::GameId() const {
+  return game_ < static_cast<int>(content_.games.size()) ? content_.games[static_cast<size_t>(game_)].id : std::string();
+}
+
+void WorkshopScreen::SetContent(LobbyContent content) {
+  const std::string game = GameId();
+  content_ = std::move(content);
+  game_ = 0;
+  for (size_t i = 0; i < content_.games.size(); ++i) {
+    if (content_.games[i].id == game) game_ = static_cast<int>(i);
+  }
+}
+
+void WorkshopScreen::Open(const std::string& gameId, WorkshopPage page) {
+  for (size_t i = 0; i < content_.games.size(); ++i) {
+    if (content_.games[i].id == gameId) game_ = static_cast<int>(i);
+  }
+  choosing_ = false;
+  page_ = page;
+  item_ = scroll_ = 0;
+  focusNext_ = TabId(page);
+}
+
+void WorkshopScreen::ShowPage(WorkshopPage page) {
+  if (page == page_) return;
+  page_ = page;
+  item_ = scroll_ = 0;
+  sure_ = false;
+}
+
+std::vector<WorkshopScreen::Item> WorkshopScreen::Items() const {
+  std::vector<Item> items;
+  const std::string game = GameId();
+  if (page_ == WorkshopPage::Outfits && game_ < static_cast<int>(content_.games.size())) {
+    for (const LobbyCharacter& c : content_.games[static_cast<size_t>(game_)].characters) {
+      if (!c.contentId.empty()) items.push_back({.rider = &c});
+    }
+  }
+  constexpr ModKind kKinds[] = {ModKind::Other, ModKind::Outfit, ModKind::Music, ModKind::Level, ModKind::Texture};
+  for (size_t i = 0; i < mods_.size(); ++i) {
+    if (mods_[i].gameId != game) continue;
+    if (page_ == WorkshopPage::Mods || mods_[i].kind == kKinds[static_cast<size_t>(page_)]) items.push_back({.mod = static_cast<int>(i)});
+  }
+  return items;
+}
+
+void WorkshopScreen::Toggle(int mod) {
+  WorkshopMod& m = mods_[static_cast<size_t>(mod)];
+  m.enabled = !m.enabled;
+  asked_ = {Ask::Changed, m.id};
+}
+
+// The one that is shown, past its neighbour in the same game.
+void WorkshopScreen::Move(const std::vector<Item>& items, int by) {
+  const int to = item_ + by;
+  if (to < 0 || to >= static_cast<int>(items.size())) return;
+  std::swap(mods_[static_cast<size_t>(items[static_cast<size_t>(item_)].mod)], mods_[static_cast<size_t>(items[static_cast<size_t>(to)].mod)]);
+  item_ = to;
+  asked_ = {Ask::Changed, mods_[static_cast<size_t>(items[static_cast<size_t>(to)].mod)].id};
+}
+
+bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
+  WorkshopFrame f{detail::MakeFrame(ui, canvas)};
+  const float s = f.s;
+  detail::DrawBackground(f, theme_, true);
+  f.detailWidth = std::min(560.0f, (f.W - 2 * kMargin) * 0.36f);
+  f.detailX = f.W - kMargin - f.detailWidth;
+  f.listWidth = f.detailX - kColumnGap - kMargin;
+  f.pageBottom = f.H - kBottom - kBackHeight - 28.0f;
+
+  constexpr int kPages = static_cast<int>(WorkshopPage::Count);
+  if (const int step = (ui.Input().navNextTab ? 1 : 0) - (ui.Input().navPrevTab ? 1 : 0); step != 0 && !choosing_ && ui.InteractionEnabled()) {
+    ShowPage(static_cast<WorkshopPage>((static_cast<int>(page_) + step + kPages) % kPages));
+    focusNext_ = Items().empty() ? TabId(page_) : ItemId(0);
+    ui.AddCue(ui::Cue::Move);
+  }
+  if (focusNext_ != ui::kNoWidget) ui.SetFocus(std::exchange(focusNext_, ui::kNoWidget));
+  // Everything behind an open drop-down is inert.
+  const bool enabled = ui.InteractionEnabled(), choosing = choosing_;
+  if (choosing) ui.SetInteractionEnabled(false);
+  ui.SetDefaultFocus(TabId(page_));
+
+  const float titlePx = 80 * s;
+  canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2(kMargin * s, f.CapBaseline(theme_.fontBold, titlePx, 92 * s)), theme_.textPrimary, "WORKSHOP");
+
+  // The game whose mods and riders these are.
+  const Rect gameAt(f.detailX, 64, f.detailWidth, 60);
+  if (!content_.games.empty() &&
+      detail::DropDownButton(f, theme_, GameChoiceId(), gameAt, "Game", content_.games[static_cast<size_t>(game_)].name, choosing)) {
+    choosing_ = true;
+    focusNext_ = EntryId(game_);
+  }
+
+  std::vector<Item> items = Items();
+  item_ = std::clamp(item_, 0, std::max(0, static_cast<int>(items.size()) - 1));
+  DrawTabs(f, !items.empty());
+  items = Items();  // of the page it is now
+  item_ = std::clamp(item_, 0, std::max(0, static_cast<int>(items.size()) - 1));
+  if (items.empty()) {
+    f.Say(theme_.fontSemiBold, 34, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, kNothing[static_cast<int>(page_)], WorkshopFrame::Side::Centre);
+    f.Say(theme_.fontRegular, 28, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 200, f.W - 2 * kMargin, theme_.textDim, "Drop a mod's zip on this window to add it.", WorkshopFrame::Side::Centre);
+  } else {
+    if (page_ == WorkshopPage::Mods) DrawList(f, items);
+    else DrawGrid(f, items);
+    DrawDetails(f, items);
+  }
+
+  const float y = f.H - kBottom - kBackHeight;
+  int on = 0;
+  for (const WorkshopMod& m : mods_) on += m.gameId == GameId() && m.enabled ? 1 : 0;
+  f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, f.W - 2 * kMargin - 2 * kBackWidth - 100, theme_.textDim,
+        std::format("{} on. Drop a mod's zip on this window to add it.", on == 1 ? std::string("1 mod is") : std::format("{} mods are", on)));
+  const ui::WidgetId folder = ui::HashId("workshop_folder"), up = items.empty() ? TabId(page_) : ItemId(item_);
+  if (ui::Button(ui, canvas, theme_, folder, f.R(f.W - kMargin - 2 * kBackWidth - 20, y, kBackWidth, kBackHeight), "Mods folder", false)) asked_ = {Ask::OpenFolder, {}};
+  bool leave = ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, y, kBackWidth, kBackHeight), "Back", false);
+  if (!choosing && ui.Input().navCancel) {
+    // From something on the right to what it is about, as everywhere: one level up.
+    bool acting = false;
+    for (int i = 0; i < 4; ++i) acting = acting || ui.FocusedId() == ActionId(i);
+    if (acting && ui.UsingNav()) focusNext_ = up;
+    else leave = true;
+  }
+  ui.LinkNav(folder, ui::NavDirection::Up, up);
+  ui.LinkNav(folder, ui::NavDirection::Left, up);
+  ui.LinkNav(folder, ui::NavDirection::Right, BackId());
+  ui.LinkNav(BackId(), ui::NavDirection::Left, folder);
+  ui.LinkNav(BackId(), ui::NavDirection::Up, items.empty() ? TabId(page_) : ActionId(0));
+  lastFocus_ = ui.FocusedId();
+  if (choosing) {
+    ui.SetInteractionEnabled(enabled);
+    std::vector<std::string> names;
+    for (const LobbyGame& g : content_.games) names.push_back(g.name);
+    const detail::DropDownPick pick = detail::DropDownList(f, theme_, gameAt, names, game_, &EntryId);
+    if (pick.entry >= 0 && pick.entry != game_) game_ = pick.entry, item_ = scroll_ = 0;
+    if (pick.close) choosing_ = false, focusNext_ = GameChoiceId();
+    leave = false;
+  }
+  return !leave;
+}
+
+void WorkshopScreen::DrawTabs(const WorkshopFrame& f, bool any) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const float s = f.s, width = f.W - 2 * kMargin;
+  constexpr int kPages = static_cast<int>(WorkshopPage::Count);
+  c.FillRect(f.R(kMargin, kTabsTop, width, kTabHeight), theme_.Ink(0.05f), theme_.Round(12 * s));
+  const float tabW = width / static_cast<float>(kPages);
+  const WorkshopPage before = page_;
+  for (int i = 0; i < kPages; ++i) {
+    const auto page = static_cast<WorkshopPage>(i);
+    const Rect rect = f.R(kMargin + tabW * static_cast<float>(i), kTabsTop, tabW, kTabHeight);
+    const ui::Interaction ia = ui.Interact(TabId(page), rect);
+    const bool shown = before == page;
+    const float hot = ui.Animate(TabId(page) ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
+    c.FillRect(rect, theme_.RowFill(theme_.Ink((shown ? 0.10f : 0.0f) + 0.06f * hot), hot), theme_.Round(12 * s));
+    if (shown) c.FillRect(Rect(rect.x + 20 * s, rect.y + rect.h - 6 * s, rect.w - 40 * s, 5 * s), theme_.accent, theme_.Round(2.5f * s));
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(12 * s));
+    f.Say(theme_.fontSemiBold, 32, kMargin + tabW * (static_cast<float>(i) + 0.5f), kTabsTop + kTabHeight * 0.5f, tabW - 24,
+          theme_.OnRow(shown || hot > 0.5f ? theme_.textPrimary : theme_.textDim, hot), kPageNames[i], WorkshopFrame::Side::Centre);
+    if (ia.clicked || (ia.focused && ui.UsingNav())) ShowPage(page);
+    if (ia.clicked && ui.AcceptedByNav(TabId(page)) && any) focusNext_ = ItemId(0);
+    if (i > 0) ui.LinkNav(TabId(page), ui::NavDirection::Left, TabId(static_cast<WorkshopPage>(i - 1)));
+    if (i + 1 < kPages) ui.LinkNav(TabId(page), ui::NavDirection::Right, TabId(static_cast<WorkshopPage>(i + 1)));
+    ui.LinkNav(TabId(page), ui::NavDirection::Up, GameChoiceId());
+    ui.LinkNav(TabId(page), ui::NavDirection::Down, any ? ItemId(item_) : BackId());
+  }
+  ui.LinkNav(GameChoiceId(), ui::NavDirection::Down, TabId(page_));
+}
+
+void WorkshopScreen::Scroll(const WorkshopFrame& f, int lines, int visible, int columns, int count) {
+  if (const ui::InputFrame& in = f.ui.Input(); in.wheel != 0.0f && f.R(kMargin, kPageTop, f.listWidth, f.pageBottom - kPageTop).Contains(in.mousePos)) {
+    scroll_ -= static_cast<int>(std::lround(in.wheel));
+  }
+  if (f.ui.FocusedId() != lastFocus_) {
+    for (int i = 0; i < count; ++i) {
+      if (f.ui.FocusedId() == ItemId(i)) scroll_ = std::clamp(scroll_, i / columns - visible + 1, i / columns);
+    }
+  }
+  scroll_ = std::clamp(scroll_, 0, std::max(0, lines - visible));
+}
+
+// The switch at the right of a mod; whether it was clicked. With a controller the mod itself is pressed.
+bool WorkshopScreen::DrawSwitch(const WorkshopFrame& f, float right, float middle, bool on, int index, float hot) {
+  constexpr float kW = 64.0f, kH = 34.0f;
+  const float s = f.s, slid = f.ui.Animate(ui::HashId("workshop_slide", index), on ? 1.0f : 0.0f);
+  const Rect at = f.R(right - kW, middle - kH * 0.5f, kW, kH);
+  const Color off = theme_.OnRow(theme_.Ink(0.22f), hot), lit = theme_.FillsFocus() ? Color::Lerp(theme_.accent, theme_.focusText.WithAlpha(0.45f), hot) : theme_.accent;
+  f.canvas.FillRect(at, Color::Lerp(off, lit, slid), kH * 0.5f * s);
+  f.canvas.FillCircle(Vec2(at.x + (kH * 0.5f + (kW - kH) * slid) * s, at.Center().y), 13 * s, Color(1, 1, 1, 1));
+  return f.ui.Interact(ui::HashId("workshop_switch", index), at, ui::InteractFlags::NoFocus).clicked;
+}
+
+// Its picture, whole; without one, its first letter.
+void WorkshopScreen::DrawPicture(const WorkshopFrame& f, const Rect& at, const Item& item) {
+  render::Canvas& c = f.canvas;
+  c.FillRect(at, theme_.Ink(0.07f), theme_.Round(8 * f.s));
+  const std::string& file = item.rider ? item.rider->image : mods_[static_cast<size_t>(item.mod)].image;
+  if (const render::CanvasImage* picture = file.empty() ? nullptr : c.LoadImageFile(file); picture && picture->width > 0 && picture->height > 0) {
+    const float k = std::min(at.w / static_cast<float>(picture->width), at.h / static_cast<float>(picture->height));
+    const Vec2 size(static_cast<float>(picture->width) * k, static_cast<float>(picture->height) * k);
+    c.DrawImage(*picture, Rect(at.Center().x - size.x * 0.5f, at.Center().y - size.y * 0.5f, size.x, size.y));
+    return;
+  }
+  const std::string& name = item.rider ? item.rider->name : mods_[static_cast<size_t>(item.mod)].name;
+  size_t first = 1;
+  while (first < name.size() && (static_cast<u8>(name[first]) & 0xC0) == 0x80) ++first;  // a whole letter, whatever the alphabet
+  f.Say(theme_.fontBold, at.h / f.s * 0.5f, at.Center().x / f.s, at.Center().y / f.s, at.w / f.s, theme_.Ink(0.35f), name.substr(0, first), WorkshopFrame::Side::Centre);
+}
+
+void WorkshopScreen::DrawList(const WorkshopFrame& f, const std::vector<Item>& items) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const float s = f.s, height = f.pageBottom - kPageTop;
+  const int count = static_cast<int>(items.size()), visible = std::max(1, static_cast<int>((height + kGap) / (kRowHeight + kGap)));
+  const float rowH = (height + kGap) / static_cast<float>(visible) - kGap;
+  Scroll(f, count, visible, 1, count);
+  const float width = f.listWidth - (count > visible ? 22.0f : 0.0f);
+  c.PushClip(f.R(kMargin - 4, kPageTop - 4, f.listWidth + 8, height + 8));
+  for (int i = std::max(0, scroll_ - 1); i <= std::min(count - 1, scroll_ + visible); ++i) {
+    const int mod = items[static_cast<size_t>(i)].mod;
+    const WorkshopMod m = mods_[static_cast<size_t>(mod)];
+    const float y = kPageTop + static_cast<float>(i - scroll_) * (rowH + kGap), middle = y + rowH * 0.5f;
+    const Rect rect = f.R(kMargin, y, width, rowH);
+    const bool inView = i >= scroll_ && i < scroll_ + visible;
+    const ui::Interaction ia = ui.Interact(ItemId(i), rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
+    if (((ia.focused && ui.UsingNav()) || ia.clicked) && i != item_) item_ = i, sure_ = false;
+    const bool shown = item_ == i;
+    const float hot = ui.Animate(ItemId(i) ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
+    c.FillRect(rect, theme_.RowFill(theme_.Ink(0.05f + (shown ? 0.06f : 0.0f) + 0.05f * hot), hot), theme_.Round(10 * s));
+    if (shown) c.FillRect(Rect(rect.x, rect.y + 16 * s, 5 * s, rect.h - 32 * s), theme_.accent, 2.5f * s);
+    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(10 * s));
+    f.Say(theme_.fontBold, 28, kMargin + 38, middle, 44, theme_.OnRow(theme_.textDim, hot), std::to_string(i + 1), WorkshopFrame::Side::Centre);
+    const float art = rowH - 20;
+    DrawPicture(f, f.R(kMargin + 68, y + 10, art, art), items[static_cast<size_t>(i)]);
+    const float textX = kMargin + 68 + art + 22, right = kMargin + width - 24;
+    const float room = right - 64 - 180 - textX;
+    f.Say(theme_.fontSemiBold, 31, textX, middle - 15, room, theme_.OnRow(m.enabled || hot > 0.5f ? theme_.textPrimary : Color::Lerp(theme_.textDim, theme_.textPrimary, 0.3f), hot), m.name);
+    f.Say(theme_.fontRegular, 24, textX, middle + 18, room, theme_.OnRow(theme_.textDim, hot), m.author + kDot + m.version);
+    f.Say(theme_.fontSemiBold, 24, right - 64 - 24, middle, 150, theme_.OnRow(theme_.textDim, hot), ModKindName(m.kind), WorkshopFrame::Side::Right);
+    if (DrawSwitch(f, right, middle, m.enabled, i, hot) || (ia.clicked && ui.AcceptedByNav(ItemId(i)))) Toggle(mod), item_ = i;
+    ui.LinkNav(ItemId(i), ui::NavDirection::Up, i > 0 ? ItemId(i - 1) : TabId(page_));
+    ui.LinkNav(ItemId(i), ui::NavDirection::Down, i + 1 < count ? ItemId(i + 1) : BackId());
+    ui.LinkNav(ItemId(i), ui::NavDirection::Right, ActionId(0));
+  }
+  c.PopClip();
+  ui::ScrollBar(ui, c, theme_, ui::HashId("workshop_scroll"), f.R(kMargin + f.listWidth - 8, kPageTop, 8, height), scroll_, visible, count);
+}
+
+void WorkshopScreen::DrawGrid(const WorkshopFrame& f, const std::vector<Item>& items) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const float s = f.s, height = f.pageBottom - kPageTop;
+  const int count = static_cast<int>(items.size());
+  const int columns = std::max(2, static_cast<int>((f.listWidth + kCardGap) / 260.0f));
+  const float room = f.listWidth - 22.0f;
+  const float cardW = (room - kCardGap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+  const int lines = (count + columns - 1) / columns;
+  const int visible = std::max(1, static_cast<int>((height + kCardGap) / (cardW * 0.62f + kCardText + kCardGap)));
+  const float cardH = (height + kCardGap) / static_cast<float>(visible) - kCardGap;
+  Scroll(f, lines, visible, columns, count);
+  c.PushClip(f.R(kMargin - 4, kPageTop - 4, f.listWidth + 8, height + 8));
+  for (int i = std::max(0, (scroll_ - 1) * columns); i < std::min(count, (scroll_ + visible + 1) * columns); ++i) {
+    const Item& item = items[static_cast<size_t>(i)];
+    const int line = i / columns, column = i % columns;
+    const float x = kMargin + static_cast<float>(column) * (cardW + kCardGap), y = kPageTop + static_cast<float>(line - scroll_) * (cardH + kCardGap);
+    const Rect rect = f.R(x, y, cardW, cardH);
+    const bool inView = line >= scroll_ && line < scroll_ + visible;
+    const ui::Interaction ia = ui.Interact(ItemId(i), rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
+    if (((ia.focused && ui.UsingNav()) || ia.clicked) && i != item_) item_ = i, sure_ = false;
+    const bool shown = item_ == i;
+    const float hot = ui.Animate(ItemId(i) ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
+    c.FillRect(rect, theme_.RowFill(theme_.Ink(0.05f + (shown ? 0.07f : 0.0f) + 0.05f * hot), hot), theme_.Round(12 * s));
+    if (shown || (ia.focused && ui.UsingNav())) c.StrokeRect(rect, theme_.accent.WithAlpha(ia.focused ? 1.0f : 0.45f), 2 * s, theme_.Round(12 * s));
+    DrawPicture(f, f.R(x + 10, y + 10, cardW - 20, cardH - kCardText - 14), item);
+    const float textY = y + cardH - kCardText;
+    const bool accepted = ia.clicked && ui.AcceptedByNav(ItemId(i));
+    if (item.rider) {
+      f.Say(theme_.fontSemiBold, 28, x + 18, textY + 26, cardW - 36, theme_.OnRow(theme_.textPrimary, hot), item.rider->name);
+      f.Say(theme_.fontRegular, 23, x + 18, textY + 58, cardW - 36, theme_.OnRow(theme_.textDim, hot), "Rider");
+      if (accepted) asked_ = {Ask::Dress, item.rider->contentId};
+    } else {
+      const WorkshopMod m = mods_[static_cast<size_t>(item.mod)];
+      f.Say(theme_.fontSemiBold, 28, x + 18, textY + 26, cardW - 36, theme_.OnRow(theme_.textPrimary, hot), m.name);
+      f.Say(theme_.fontRegular, 23, x + 18, textY + 58, cardW - 36 - 76, theme_.OnRow(theme_.textDim, hot), m.author);
+      if (DrawSwitch(f, x + cardW - 14, textY + 58, m.enabled, i, hot) || accepted) Toggle(item.mod), item_ = i;
+    }
+    ui.LinkNav(ItemId(i), ui::NavDirection::Up, line > 0 ? ItemId(i - columns) : TabId(page_));
+    ui.LinkNav(ItemId(i), ui::NavDirection::Down, line + 1 < lines ? ItemId(std::min(i + columns, count - 1)) : BackId());
+    ui.LinkNav(ItemId(i), ui::NavDirection::Left, column > 0 ? ItemId(i - 1) : ItemId(i));
+    ui.LinkNav(ItemId(i), ui::NavDirection::Right, column + 1 < columns && i + 1 < count ? ItemId(i + 1) : ActionId(0));
+  }
+  c.PopClip();
+  ui::ScrollBar(ui, c, theme_, ui::HashId("workshop_scroll"), f.R(kMargin + f.listWidth - 8, kPageTop, 8, height), scroll_, visible, lines);
+}
+
+void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>& items) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  constexpr float kPad = 24.0f;
+  const float s = f.s, x = f.detailX, width = f.detailWidth, inner = width - 2 * kPad, left = x + kPad;
+  const Item item = items[static_cast<size_t>(item_)];
+  c.FillRect(f.R(x, kPageTop, width, f.pageBottom - kPageTop), theme_.Ink(0.05f), theme_.Round(14 * s));
+
+  struct Action {
+    std::string text;
+    bool primary = false, half = false;
+  };
+  std::vector<Action> actions;
+  if (item.rider) {
+    actions = {{"Change outfit", true}};
+  } else {
+    actions.push_back({mods_[static_cast<size_t>(item.mod)].enabled ? "Turn off" : "Turn on", true});
+    if (page_ == WorkshopPage::Mods) actions.push_back({"Move up", false, true}), actions.push_back({"Move down", false, true});
+    actions.push_back({sure_ ? "Press again to remove it" : "Remove"});
+  }
+  const float rows = page_ == WorkshopPage::Mods ? 3.0f : static_cast<float>(actions.size());
+  const float buttonH = page_ == WorkshopPage::Mods ? 58.0f : kButtonHeight;  // more of them: smaller, to leave room for the words
+  const float top = f.pageBottom - kPad - rows * buttonH - (rows - 1.0f) * kGap;
+
+  // --- What it is ---
+  const float art = std::min(inner * 0.56f, (top - kPageTop) * (page_ == WorkshopPage::Mods ? 0.28f : 0.46f));
+  DrawPicture(f, f.R(left, kPageTop + kPad, inner, art), item);
+  float y = kPageTop + kPad + art + 40;
+  const WorkshopMod* m = item.rider ? nullptr : &mods_[static_cast<size_t>(item.mod)];
+  f.Say(theme_.fontBold, 44, left, y, inner, theme_.textPrimary, m ? m->name : item.rider->name);
+  y += 42;
+  f.Say(theme_.fontSemiBold, 25, left, y, inner, theme_.textDim, m ? std::format("{}{}{}{}{}", m->author, kDot, m->version, kDot, ModKindName(m->kind)) : content_.games[static_cast<size_t>(game_)].name);
+  y += 44;
+  std::istringstream words(m ? m->about : std::string("What they wear in SSX Online. The game keeps its own outfits."));
+  std::string line, word;
+  const auto say = [&] {
+    if (y < top - 34) f.Say(theme_.fontRegular, 26, left, y, inner, theme_.textPrimary, line);
+    y += 34, line.clear();
+  };
+  while (words >> word) {
+    if (const std::string longer = line.empty() ? word : line + " " + word; c.MeasureText(theme_.fontRegular, 26 * s, longer) <= inner * s) line = longer;
+    else say(), line = word;
+  }
+  if (!line.empty()) say();
+  if (m && m->files > 0 && y + 6 < top - 20) f.Say(theme_.fontSemiBold, 24, left, y + 6, inner, theme_.accent, m->files == 1 ? std::string("Changes 1 file") : std::format("Changes {} files", m->files));
+
+  // --- What can be done with it ---
+  y = top;
+  float ax = left;
+  int pressed = -1;
+  for (int i = 0; i < static_cast<int>(actions.size()); ++i) {
+    const Action& a = actions[static_cast<size_t>(i)];
+    const float w = a.half ? (inner - kGap) * 0.5f : inner;
+    if (ui::Button(ui, c, theme_, ActionId(i), f.R(ax, y, w, buttonH), a.text, a.primary)) pressed = i;
+    const bool second = a.half && ax > left;
+    ui.LinkNav(ActionId(i), ui::NavDirection::Left, second ? ActionId(i - 1) : ItemId(item_));
+    if (a.half && !second) ui.LinkNav(ActionId(i), ui::NavDirection::Right, ActionId(i + 1)), ax += w + kGap;
+    else ax = left, y += buttonH + kGap;
+  }
+  const int last = static_cast<int>(actions.size()) - 1;
+  ui.LinkNav(ActionId(0), ui::NavDirection::Up, TabId(page_));
+  ui.LinkNav(ActionId(last), ui::NavDirection::Down, BackId());
+  if (last == 3) {  // with the pair between
+    ui.LinkNav(ActionId(0), ui::NavDirection::Down, ActionId(1));
+    for (const int i : {1, 2}) ui.LinkNav(ActionId(i), ui::NavDirection::Up, ActionId(0)), ui.LinkNav(ActionId(i), ui::NavDirection::Down, ActionId(3));
+    ui.LinkNav(ActionId(3), ui::NavDirection::Up, ActionId(1));
+  }
+  if (sure_ && ui.FocusedId() != ActionId(last)) sure_ = false;
+  if (pressed < 0) return;
+  if (item.rider) asked_ = {Ask::Dress, item.rider->contentId};
+  else if (pressed == 0) Toggle(item.mod);
+  else if (pressed != last) Move(items, pressed == 1 ? -1 : 1);
+  else if (!sure_) sure_ = true;
+  else asked_ = {Ask::Remove, m->id}, sure_ = false, focusNext_ = items.size() > 1 ? ItemId(std::min(item_, static_cast<int>(items.size()) - 2)) : TabId(page_);
+}
+
+}  // namespace ssx::launcher

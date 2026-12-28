@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "ssx/launcher/launcher_screen.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/rhi/device.h"
@@ -130,8 +131,10 @@ SSX_TEST(ButtonWhileCopyingReportsInstallSoTheAppCanOfferToStop) {
 
 SSX_TEST(UnavailableEntriesCannotBePlayed) {
   Harness h;
-  h.screen->MutableEntries().back().available = false;
-  h.screen->Select(static_cast<int>(h.screen->Entries().size()) - 1);
+  auto& entries = h.screen->MutableEntries();
+  const auto online = std::find_if(entries.begin(), entries.end(), [](const GameEntry& e) { return e.kind == EntryKind::Online; });
+  online->available = false;
+  h.screen->Select(static_cast<int>(online - entries.begin()));
   h.Frame();
   h.Frame(Nav(false, false, false, true, false));  // list -> the icons, as Play cannot take focus
   h.Frame(Nav(false, true, false, false, false));  // the disabled Play button cannot take focus

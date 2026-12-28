@@ -15,6 +15,7 @@ add_library(ssx_launcher STATIC
   src/settings_screen.cpp
   src/style.cpp
   src/text_keyboard.cpp
+  src/workshop_screen.cpp
 )
 target_include_directories(ssx_launcher PUBLIC include PRIVATE src)
 target_link_libraries(ssx_launcher PUBLIC ssx_ui ssx_install)

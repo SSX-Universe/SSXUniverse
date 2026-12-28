@@ -1,0 +1,99 @@
+#pragma once
+
+#include "ssx/launcher/event_lobby_screen.h"
+#include "ssx/render/canvas.h"
+#include "ssx/ui/context.h"
+#include "ssx/ui/theme.h"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ssx::launcher {
+
+// What a mod is mostly about, which says on which page of the Workshop it is beside the list of all.
+enum class ModKind { Outfit, Music, Level, Texture, Other };
+const char* ModKindName(ModKind kind);
+
+struct WorkshopMod {
+  std::string id;
+  std::string gameId;
+  std::string name;
+  std::string author;
+  std::string version;
+  std::string about;
+  ModKind kind = ModKind::Other;
+  std::string image = {};  // a picture file; empty for none
+  int files = 0;           // of the game's that it changes
+  bool enabled = false;
+};
+
+enum class WorkshopPage { Mods, Outfits, Music, Levels, Textures, Count };
+
+// The Workshop, opened from the main menu:
+//   top      a bar with its pages: the list of all mods, outfits, music, levels and textures; the game at the right
+//   left     the mods of that page. The list of all has them in the order they are used in, the others as pictures;
+//            Outfits begins with the game's riders, to be dressed
+//   right    whatever has the focus, and what can be done with it
+//   bottom   the Mods folder and Back
+class WorkshopScreen {
+public:
+  explicit WorkshopScreen(ui::Theme theme) : theme_(theme) {}
+  void SetTheme(const ui::Theme& theme) { theme_ = theme; }
+  void SetContent(LobbyContent content);  // the installed games with their riders
+  const LobbyContent& Content() const { return content_; }
+  void SetMods(std::vector<WorkshopMod> mods) { mods_ = std::move(mods); }
+  const std::vector<WorkshopMod>& Mods() const { return mods_; }  // in the order they are used in, a later one winning
+
+  void Open(const std::string& gameId, WorkshopPage page = WorkshopPage::Mods);
+
+  enum class Ask { None, OpenFolder, Dress, Changed, Remove };
+  struct Asked {
+    Ask what = Ask::None;
+    std::string id;  // of the mod, or the rider's content id
+  };
+  Asked TakeAsked() { return std::exchange(asked_, {}); }
+
+  // False once the player leaves.
+  bool Update(ui::Context& ui, render::Canvas& canvas);
+
+  static ui::WidgetId TabId(WorkshopPage page);
+  static ui::WidgetId ItemId(int index);
+  static ui::WidgetId GameChoiceId();
+  static ui::WidgetId EntryId(int entry);
+  static ui::WidgetId BackId();
+  WorkshopPage Page() const { return page_; }
+  std::string GameId() const;
+
+private:
+  struct Item {
+    int mod = -1;                             // index into mods_, or
+    const LobbyCharacter* rider = nullptr;    // one of the game's
+  };
+  std::vector<Item> Items() const;
+  void ShowPage(WorkshopPage page);
+  void Toggle(int mod);
+  void Move(const std::vector<Item>& items, int by);
+  void DrawTabs(const struct WorkshopFrame& f, bool any);
+  void DrawList(const struct WorkshopFrame& f, const std::vector<Item>& items);
+  void DrawGrid(const struct WorkshopFrame& f, const std::vector<Item>& items);
+  void DrawDetails(const struct WorkshopFrame& f, const std::vector<Item>& items);
+  void DrawPicture(const struct WorkshopFrame& f, const Rect& at, const Item& item);
+  bool DrawSwitch(const struct WorkshopFrame& f, float right, float middle, bool on, int index, float hot);
+  void Scroll(const struct WorkshopFrame& f, int lines, int visible, int columns, int count);
+
+  ui::Theme theme_;
+  LobbyContent content_;
+  std::vector<WorkshopMod> mods_;
+  Asked asked_;
+  WorkshopPage page_ = WorkshopPage::Mods;
+  int game_ = 0;
+  int item_ = 0;
+  int scroll_ = 0;  // lines
+  bool choosing_ = false;  // the list of games is open
+  bool sure_ = false;      // Remove was pressed once
+  ui::WidgetId focusNext_ = ui::kNoWidget;
+  ui::WidgetId lastFocus_ = ui::kNoWidget;
+};
+
+}  // namespace ssx::launcher

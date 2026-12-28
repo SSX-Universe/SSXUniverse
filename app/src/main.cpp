@@ -142,6 +142,8 @@ struct Options {
   bool leaderboards = false;    // start on SSX Online's leaderboards (testing)
   bool serverPreview = false;   // start on the official server's screen, with made-up parties (testing)
   bool serverSignedIn = false;  // and signed in
+  bool workshop = false, workshopPreview = false;  // start in the Workshop, also with made-up mods (testing)
+  int workshopPage = 0;
   bool memoryCards = false;     // start on the memory cards (testing)
   std::string stylesPath;      // the player's own launcher styles; empty = <user data>/Styles
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
@@ -224,6 +226,7 @@ void PrintUsage() {
       "  --log-details           log the play-by-play too: each time a controller shakes, what a course sounds like, ...\n"
       "  --background            never show the window, take the focus or use a controller (for test runs)\n"
       "  --mute                  a running game plays no sound\n"
+      "  --workshop              start in the Workshop; --workshop-preview=N on its page N, with made-up mods\n"
       "  --all-games             list the games that aren't started yet (U toggles it)\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
       "  --label                 write on the picture what is running: the game itself, SSX Online or the launcher\n"
@@ -387,6 +390,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (arg == "--server-preview" || arg == "--server-preview=signed-in") {
       opt.serverPreview = true;
       opt.serverSignedIn = arg.ends_with("signed-in");
+    } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
+      opt.workshop = true;
+      opt.workshopPreview = arg != "--workshop";
+      if (opt.workshopPreview) opt.workshopPage = std::clamp(std::atoi(std::string(v).c_str()), 0, static_cast<int>(launcher::WorkshopPage::Count) - 1);
     } else if (arg == "--memory-cards") {
       opt.memoryCards = true;
     } else if (StartsWith(arg, "--game-option=", v)) {
@@ -613,6 +620,40 @@ launcher::ServerView PreviewServer(const std::vector<launcher::GameEventLists>& 
     ++i;
   }
   return server;
+}
+
+// Made-up mods for every game, to see the Workshop filled (--workshop-preview). Levels borrow the pictures of the game's own maps.
+std::vector<launcher::WorkshopMod> PreviewMods(const launcher::LobbyContent& content) {
+  using launcher::ModKind;
+  struct Sample {
+    const char *name, *author, *version, *about;
+    ModKind kind;
+    int files;
+    bool on;
+  };
+  constexpr Sample kSamples[] = {
+      {"Steadier Menus", "SnowOwl", "1.0.2", "Small fixes to the menus. Loads first so that other mods can change the same screens.", ModKind::Other, 3, true},
+      {"Sharp Boards", "PowderHound", "2.1.0", "Every board redrawn at four times the size, with the scratches and stickers kept where they were.", ModKind::Texture, 48, true},
+      {"Winter Jackets", "Juno", "1.3.0", "Six heavier jackets for the cold end of the mountain, in colours that fit the boards.", ModKind::Outfit, 24, true},
+      {"Late Night Mix", "Backside", "1.0.0", "Ten slower songs for riding after dark. Adds to the playlist and replaces nothing.", ModKind::Music, 10, false},
+      {"Moonlit Run", "Kaz", "0.9.1", "The first course at night, with lamps along the way down and a clear sky.", ModKind::Level, 61, true},
+      {"Deeper Snow", "IceBreaker", "1.1.0", "Softer snow with more grain in it, near and far.", ModKind::Texture, 32, false},
+      {"Retro Suits", "RailRunner", "2.0.0", "One-piece suits in loud colours, one for each rider.", ModKind::Outfit, 20, false},
+      {"Crowd Noise", "Tuck", "1.0.0", "Louder crowds at the start gate and at the finish.", ModKind::Music, 4, true},
+      {"Open Gates", "Summit", "0.4.0", "A shorter way down with the fences moved. Still being worked on.", ModKind::Level, 17, false},
+      {"Clear Signs", "Moss", "1.2.0", "Signs along the course that can be read from further away.", ModKind::Texture, 12, true},
+      {"Long Way Round", "Rook", "1.0.0", "Opens the closed path at the top of the course.", ModKind::Level, 9, true},
+  };
+  std::vector<launcher::WorkshopMod> mods;
+  for (const launcher::LobbyGame& g : content.games) {
+    size_t map = 0;
+    for (const Sample& s : kSamples) {
+      std::string image;
+      if (s.kind == ModKind::Level && !g.maps.empty()) image = g.maps[std::min(map++ * 3, g.maps.size() - 1)].image;
+      mods.push_back({g.id + "." + s.name, g.id, s.name, s.author, s.version, s.about, s.kind, image, s.files, s.on});
+    }
+  }
+  return mods;
 }
 
 const OnlineGame* FindOnlineGame(std::string_view id) {
@@ -980,6 +1021,10 @@ int Run(Options opt) {
   if (opt.settingsPage) app.OpenSettings(*opt.settingsPage);
   if (opt.openOnline || opt.leaderboards || opt.serverPreview) app.OpenOnline();
   if (opt.leaderboards) app.OpenLeaderboards();
+  if (opt.workshop) {
+    app.OpenWorkshop(static_cast<launcher::WorkshopPage>(opt.workshopPage));
+    if (opt.workshopPreview) app.WorkshopUi().SetMods(PreviewMods(app.WorkshopUi().Content()));
+  }
   if (opt.serverPreview) app.OpenOnlinePlay();
   if (opt.openSingleEvent) app.OpenSingleEvent();
 

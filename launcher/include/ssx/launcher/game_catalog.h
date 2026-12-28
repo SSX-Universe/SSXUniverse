@@ -5,8 +5,8 @@
 
 namespace ssx::launcher {
 
-// Games and SSX Online share one selection list.
-enum class EntryKind { Game, Online };
+// Games, SSX Online and the Workshop share one selection list.
+enum class EntryKind { Game, Online, Workshop };
 
 // Stages of the install pipeline (see ROADMAP "Install pipeline"). The player only ever
 // sees Install -> Copying -> Unpacking -> Play. Queued waits for another game's turn to end,

@@ -26,6 +26,13 @@ std::vector<GameEntry> CreateDefaultCatalog() {
   online.state = InstallState::Installed;
   online.versionLabel = "Preview";  // menus only until the hosted games can run
   games.push_back(std::move(online));
+
+  GameEntry workshop;
+  workshop.id = "workshop";
+  workshop.name = "Workshop";
+  workshop.kind = EntryKind::Workshop;
+  workshop.state = InstallState::Installed;
+  games.push_back(std::move(workshop));
   return games;
 }
 
