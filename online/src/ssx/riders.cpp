@@ -57,7 +57,7 @@ std::optional<Outfit> Outfit::Read(std::string_view text) {
   out.mod = online::CutModOutfit(text);
   out.other = online::CutOtherBoard(text, kBoardTypes);
   const auto& all = games::ssx::EventCharacters();
-  if (!out.other.rider.empty() && (out.other.number >= kBoards || !std::any_of(all.begin(), all.end(), [&](const auto& c) { return c.id < games::ssx::kOwnRiders && out.other.rider == c.artKey; }))) out.other = {};
+  if (!out.other.rider.empty() && !std::any_of(all.begin(), all.end(), [&](const auto& c) { return out.other.rider == c.artKey && out.other.number < (c.id < games::ssx::kOwnRiders ? kBoards : 1); })) out.other = {};
   const char* const end = text.data() + text.size();
   const auto [dash, bad] = std::from_chars(text.data(), end, out.suit);
   if (bad != std::errc() || dash == end || *dash != '-') return std::nullopt;
@@ -168,7 +168,7 @@ online::RiderBoards BoardsOf(const RiderFacts& facts) {
 std::vector<online::RiderBoards> EveryonesBoards(const std::string& filesDir) {
   std::vector<online::RiderBoards> all;
   for (const auto& rider : games::ssx::EventCharacters()) {
-    const std::optional<RiderFacts> facts = rider.id < games::ssx::kOwnRiders ? FactsOf(filesDir, rider.artKey) : std::nullopt;
+    const std::optional<RiderFacts> facts = FactsOf(filesDir, rider.artKey);
     if (facts) all.push_back(BoardsOf(*facts));
   }
   return all;
@@ -240,13 +240,14 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     if (painting && painting->board == file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read, !shared && file.ends_with("_helm"));  // bare-headed in the menus
     std::move(read.begin(), read.end(), std::back_inserter(textures));
   };
+  const std::string boardFile = rides.rider.find("_npc") != std::string::npos ? rides.rider + "_bord" : std::format("{}{}_bord", rides.rider, rides.number + 1);  // who has only one has no number to it
   if (shared) {
-    picture("Suit", facts->key + "_suit", true), picture("Boots", facts->key + "_boot", true), picture("Board", rides.rider == facts->key ? facts->key + "_bord" : std::format("{}{}_bord", rides.rider, rides.number + 1), true), picture("Headwear", facts->key + "_helm", true);
+    picture("Suit", facts->key + "_suit", true), picture("Boots", facts->key + "_boot", true), picture("Board", boardFile, true), picture("Headwear", facts->key + "_helm", true);
     picture("Head", std::string(shared->face) + "_head", true);
   } else {
     picture("Suit", std::format("{}{}_suit", facts->key, outfit.suit + 1), true), picture("Boots", std::format("{}{}_boot", facts->key, outfit.suit + 1), true);
     for (const auto& [name, part] : {std::pair{"Face", "face"}, {"Hair", "hair"}, {"Head", "head"}, {"Headwear", "helm"}}) picture(name, std::format("{}_{}", facts->key, part), false);
-    picture("Board", std::format("{}{}_bord", rides.rider, rides.number + 1), true);
+    picture("Board", boardFile, true);
   }
 
   auto parts = std::make_shared<RiderParts>();
@@ -364,7 +365,7 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
     if (error) *error = std::format("SSX (2000) has no rider {}", key);
     return nullptr;
   }
-  online::MoreBoards more(facts->key, EveryonesBoards(filesDir), boards, kBoardTypes, std::move(games));
+  online::MoreBoards more(facts->key, "ssx", EveryonesBoards(filesDir), boards, kBoardTypes, std::move(games));
   return std::make_unique<RiderWardrobe>(std::move(*facts), Outfit::Read(outfit).value_or(Outfit{}), mods, std::move(more));
 }
 

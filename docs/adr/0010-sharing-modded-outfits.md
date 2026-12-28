@@ -12,6 +12,7 @@ pictures are mostly the game's own textures with something painted over them. Wh
 
 - Everything here goes for boards from mods as well (project owner, 2026-12-28): what is painted on one is sent with the outfit, as one more
   picture, never a board of a game's. Who doesn't get it sees one of the game's own boards of that type.
+  A board from a mod for another game than the rider's is sent the same way, and needs that game to be installed where it is shown.
 - Two players of a party over a direct connection can exchange the outfits from mods that they wear, if **both** of them chose to. The
   setting is Off, Ask (the default: each party asks once, with a word on the risk) or On.
 - **Only what was painted is sent.** Pixels that are the game's own are left out, and the other machine takes those from its own copy of the

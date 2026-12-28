@@ -10,7 +10,7 @@ namespace ssx::online {
 namespace {
 
 constexpr i32 kOwners = kMoreBoards + 1;      // a list for each rider
-constexpr i32 kModOwner = kMoreBoards + 99;   // and the mods'
+constexpr i32 kOwnGame = kMoreBoards + 98, kModOwner = kMoreBoards + 99;  // the lists of this game's riders, and of its mods' boards
 constexpr i32 kBoards = kMoreBoards + 100, kEach = 20;  // the boards of each
 constexpr size_t kMostRiders = 30;            // for whom there are ids
 constexpr i32 kEachGame = 1000000, kEachRider = 1000;  // from kGameBoards on: a game, its riders, their boards
@@ -108,13 +108,27 @@ RiddenBoard FindBoard(const RiderBoards& rider, int own, const OtherBoard& other
   return out;
 }
 
-MoreBoards::MoreBoards(std::string rider, std::vector<RiderBoards> all, std::span<const ModBoard> mods, BoardTypeNames types, std::vector<BoardGame> games)
+std::optional<RidersBoards> ModBoardsForOthers(std::span<const ModBoard> mods, std::span<const BoardType> types) {
+  RidersBoards out{.name = "Mods", .boards = {}};
+  for (const ModBoard& m : mods) {
+    if (m.name.empty() || m.type < 0 || static_cast<size_t>(m.type) >= types.size()) continue;  // one that was sent has no name
+    const std::string& of = types[static_cast<size_t>(m.type)].id;
+    const std::string type = of.substr(of.rfind('/') + 1);
+    out.boards.push_back({std::format("{}:{}", type, m.id), m.name, type});
+  }
+  return out.boards.empty() ? std::nullopt : std::optional(std::move(out));
+}
+
+MoreBoards::MoreBoards(std::string rider, std::string_view game, std::vector<RiderBoards> all, std::span<const ModBoard> mods, BoardTypeNames types, std::vector<BoardGame> games)
     : rider_(std::move(rider)), all_(std::move(all)), types_(types) {
   if (all_.size() > kMostRiders) log::Error("More boards: only the first {} riders' are listed", kMostRiders), all_.resize(kMostRiders);
   std::copy_if(mods.begin(), mods.end(), std::back_inserter(mods_), [&](const ModBoard& m) { return m.type >= 0 && static_cast<size_t>(m.type) < types_.size(); });
   for (BoardGame& g : games) {
-    if (g.content) games_.push_back({std::move(g), {}});
+    if (!g.content) continue;
+    const bool own = !game.empty() && game == g.content->GameId();
+    games_.push_back({.of = std::move(g), .own = own, .boards = {}});
   }
+  if ((!all_.empty() || !mods_.empty()) && std::none_of(games_.begin(), games_.end(), [](const Game& g) { return g.own; })) games_.insert(games_.begin(), Game{.of = {.name = "This game", .content = {}}, .own = true, .boards = {}});
 }
 
 const std::vector<RidersBoards>& MoreBoards::Game::Boards() const {
@@ -137,12 +151,17 @@ std::vector<Wardrobe::Entry> MoreBoards::List(i32 id, int own, const OtherBoard&
   std::vector<Wardrobe::Entry> list;
   const auto type = [&](int t) { return t >= 0 && static_cast<size_t>(t) < types_.size() ? types_[static_cast<size_t>(t)].second : ""; };
   if (id == kMoreBoards) {
+    for (size_t i = 0; i < games_.size(); ++i) {
+      const Game& g = games_[i];
+      const bool worn = g.own ? other.guest.empty() : !other.guest.empty() && ContentGame(other.guest) == g.of.content->GameId();
+      list.push_back({.id = g.own ? kOwnGame : kGameBoards + static_cast<i32>(i) * kEachGame, .name = g.of.name, .opens = true, .worn = worn});
+    }
+  } else if (id == kOwnGame) {
     for (size_t i = 0; i < all_.size(); ++i) list.push_back({.id = kOwners + static_cast<i32>(i), .name = all_[i].name, .opens = true, .worn = other.None() ? all_[i].key == rider_ : all_[i].key == other.rider});
-    for (size_t i = 0; i < games_.size(); ++i) list.push_back({.id = kGameBoards + static_cast<i32>(i) * kEachGame, .name = games_[i].of.name, .opens = true, .worn = !other.guest.empty() && ContentGame(other.guest) == games_[i].of.content->GameId()});
     if (!mods_.empty()) list.push_back({.id = kModOwner, .name = "Mods", .opens = true, .worn = !other.mod.empty()});
   } else if (id >= kGameBoards) {
     const size_t game = static_cast<size_t>((id - kGameBoards) / kEachGame), rider = static_cast<size_t>((id - kGameBoards) % kEachGame / kEachRider);
-    if (game >= games_.size()) return list;
+    if (game >= games_.size() || games_[game].own) return list;
     const std::vector<RidersBoards>& all = games_[game].Boards();
     const std::string prefix = std::string(games_[game].of.content->GameId()) + "/";
     const auto worn = [&](const RidersBoards::Board& b) { return !other.guest.empty() && other.guest == prefix + b.id; };
@@ -195,7 +214,7 @@ bool MoreBoards::Press(i32 id, int& own, OtherBoard& other) const {
   int mine = own;
   if (id >= kGameBoards) {
     const size_t game = static_cast<size_t>((id - kGameBoards) / kEachGame), rider = static_cast<size_t>((id - kGameBoards) % kEachGame / kEachRider), board = static_cast<size_t>((id - kGameBoards) % kEachRider);
-    if (game >= games_.size() || rider == 0 || board == 0) return false;
+    if (game >= games_.size() || games_[game].own || rider == 0 || board == 0) return false;
     const std::vector<RidersBoards>& all = games_[game].Boards();
     if (rider > all.size() || board > all[rider - 1].boards.size()) return false;
     const RidersBoards::Board& b = all[rider - 1].boards[board - 1];

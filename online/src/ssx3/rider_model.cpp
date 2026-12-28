@@ -257,6 +257,21 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
         if (drawn.indexCount > 0) figure.parts.push_back(drawn);
       }
     }
+    // The boards of another kind (a surfboard, a skateboard's deck, a snowskate) come where the others have their bindings,
+    // with next to nothing in the board's own place.
+    constexpr float kNothing = 0.1f;  // metres
+    float longest = 0.0f;
+    std::optional<Vec3> from;
+    for (const online::FigurePart& p : figure.parts) {
+      for (u32 i = 0; p.underfoot && !p.binding && i < p.indexCount; ++i) {
+        const Vec3 at = figure.vertices[figure.indices[p.firstIndex + i]].position;
+        if (!from) from = at;
+        longest = std::max(longest, Length(at - *from));
+      }
+    }
+    if (longest < kNothing) {
+      for (online::FigurePart& p : figure.parts) p.binding = false;
+    }
   };
   skin(parts, out.figure);
   for (size_t farther = 0; farther < std::size(ModelFile{}.simpler); ++farther) {

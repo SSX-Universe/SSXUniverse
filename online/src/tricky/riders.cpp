@@ -49,6 +49,10 @@ void ReadShapes(std::span<const u8> file, std::vector<games::common::ShapeImage>
   std::move(read.begin(), read.end(), std::back_inserter(out));
 }
 
+// Whom a cheat makes of Elise: another suit and another board's picture (gCheatMallora in cRosterFiller::setupPlayer). Only
+// the board is here, of the type of Elise's first.
+constexpr std::string_view kMallora = "mallora";
+
 }  // namespace
 
 std::optional<Outfit> Outfit::Read(std::string_view text) {
@@ -57,7 +61,7 @@ std::optional<Outfit> Outfit::Read(std::string_view text) {
   out.mod = online::CutModOutfit(text);
   out.other = online::CutOtherBoard(text, kBoardTypes);
   const auto& all = games::tricky::EventCharacters();
-  if (!out.other.rider.empty() && (out.other.number >= kBoards || !std::any_of(all.begin(), all.end(), [&](const auto& c) { return !c.cheat && out.other.rider == c.artKey; }))) out.other = {};
+  if (!out.other.rider.empty() && out.other.number >= (out.other.rider == kMallora ? 1 : 0) && !std::any_of(all.begin(), all.end(), [&](const auto& c) { return out.other.rider == c.artKey && out.other.number < (c.cheat ? 1 : kBoards); })) out.other = {};
   const char* const end = text.data() + text.size();
   const auto [dash, bad] = std::from_chars(text.data(), end, out.suit);
   if (bad != std::errc() || dash == end || *dash != '-') return std::nullopt;
@@ -149,8 +153,16 @@ online::RiderBoards BoardsOf(const RiderFacts& facts) {
 std::vector<online::RiderBoards> EveryonesBoards(const std::string& filesDir) {
   std::vector<online::RiderBoards> all;
   for (const auto& rider : games::tricky::EventCharacters()) {
-    const std::optional<RiderFacts> facts = !rider.cheat ? FactsOf(filesDir, rider.artKey) : std::nullopt;
-    if (facts) all.push_back(BoardsOf(*facts));
+    const std::optional<RiderFacts> facts = FactsOf(filesDir, rider.artKey);
+    if (!facts) continue;
+    online::RiderBoards& boards = all.emplace_back(BoardsOf(*facts));
+    if (rider.cheat) boards.boards.resize(1);
+  }
+  const auto elise = std::find_if(all.begin(), all.end(), [](const online::RiderBoards& r) { return r.key == "elise"; });
+  if (elise != all.end()) {
+    online::RiderBoards::Board board = elise->boards.front();
+    board.name = "Mallora";
+    all.push_back({.key = std::string(kMallora), .name = "Mallora", .boards = {std::move(board)}});
   }
   return all;
 }
@@ -203,7 +215,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::vector<games::common::ShapeImage> textures, maps, effects;
   const online::ModOutfit* const modOutfit = online::FindModOutfit(mods, facts->key, outfit.mod);
   const std::pair<const char*, std::string> dressed[] = {{"Suit", std::format("{}{}_suit", facts->key, suit)}, {"Boots", std::format("{}{}_boot", facts->key, suit)},
-                                                         {"Head", facts->key + "_head"}, {"Headwear", facts->key + "_helm"}, {"Board", std::format("{}{}_bord", rides.rider, rides.number + 1)}};
+                                                         {"Head", facts->key + "_head"}, {"Headwear", facts->key + "_helm"}, {"Board", rides.rider == kMallora ? std::format("{}_bord", kMallora) : std::format("{}{}_bord", rides.rider, rides.number + 1)}};
   for (const auto& [name, file] : dressed) {
     std::vector<u8> bytes;
     if (!pictures.Read(file + ".ssh", bytes)) {
@@ -330,7 +342,7 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
     return nullptr;
   }
   const Outfit worn = Outfit::Read(outfit).value_or(Outfit{});
-  online::MoreBoards more(facts->key, EveryonesBoards(filesDir), boards, kBoardTypes, std::move(games));
+  online::MoreBoards more(facts->key, "tricky", EveryonesBoards(filesDir), boards, kBoardTypes, std::move(games));
   return std::make_unique<TrickyWardrobe>(std::move(*facts), worn, mods, std::move(more));
 }
 

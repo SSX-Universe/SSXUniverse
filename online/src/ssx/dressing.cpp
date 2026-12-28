@@ -69,7 +69,7 @@ public:
     const auto add = [&](Spot::Does does, i32 entry, const Rect& at) { spots.push_back({does, entry, Vec2(at.x, at.y), Vec2(at.w, at.h)}); };
     if (!state.modList.empty()) {
       for (int i = 0; i < static_cast<int>(std::min(view.entries.size(), state.modList.size())); ++i) {
-        const int line = std::clamp(i - state.modFirst, -1, CharCustScreen::kModsShown);
+        const int line = i - state.modFirst;  // those out of view too, or going up would skip to the first
         const Rect at = screen_->ModRow(state, line);
         spots.push_back({Spot::Does::Entry, view.entries[static_cast<size_t>(i)].id, Vec2(at.x, at.y), Vec2(at.w, at.h), line >= 0 && line < CharCustScreen::kModsShown});
       }

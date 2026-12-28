@@ -66,18 +66,44 @@ inline void WearModOutfit(const ModOutfit* outfit, const std::string& name, std:
   shapes[0].image = std::move(picture), shapes[0].storedAlpha = false;
 }
 
+// What a mod's board looks like; empty if it can't be read.
+inline Image PictureOf(const ModBoard& board) {
+  if (board.image) return *board.image;
+  std::vector<u8> bytes;
+  Image picture;
+  if (!platform::ReadFile(board.picture, bytes) || !platform::DecodePng(bytes, 4096, picture) || picture.Empty()) {
+    log::Warn("Mods: {} can't be read", board.picture);
+    return {};
+  }
+  return picture;
+}
+
 // The same for the picture just read from the file of a board.
 inline void WearModBoard(const ModBoard* board, std::vector<games::common::ShapeImage>& shapes) {
   if (!board || shapes.empty() || shapes[0].image.Empty()) return;
-  Image picture;
-  if (board->image) {
-    picture = *board->image;
-  } else {
-    std::vector<u8> bytes;
-    if (!platform::ReadFile(board->picture, bytes) || !platform::DecodePng(bytes, 4096, picture)) picture = {};
-  }
-  if (picture.Empty()) return log::Warn("Mods: {} can't be read", board->picture);
+  Image picture = PictureOf(*board);
+  if (picture.Empty()) return;
   shapes[0].image = std::move(picture), shapes[0].storedAlpha = false;
+}
+
+// A mod's board by itself, for Content::LoadRiderBoard, by what the game has for the Board Studio (Content::LoadBoard). `id`:
+// from ModBoardsForOthers.
+inline bool LoadModBoard(const Content& content, std::span<const ModBoard> mods, std::string_view id, Figure& out, std::string* error) {
+  const size_t colon = id.find(':');
+  const std::vector<BoardType> types = content.BoardTypes();
+  for (const ModBoard& m : mods) {
+    if (colon == std::string_view::npos || m.id != id.substr(colon + 1) || m.type < 0 || static_cast<size_t>(m.type) >= types.size()) continue;
+    const std::string& type = types[static_cast<size_t>(m.type)].id;
+    if (type.substr(type.rfind('/') + 1) != id.substr(0, colon)) continue;
+    const Image picture = PictureOf(m);
+    std::vector<OutfitTexture> textures;
+    if (picture.Empty() || !content.LoadBoard(type, {}, out, textures, error) || textures.empty()) return false;
+    const std::map<std::string, Image> paint{{textures[0].path, picture}};
+    textures.clear();
+    return content.LoadBoard(type, paint, out, textures, error);
+  }
+  if (error) *error = "there is no such board";
+  return false;
 }
 
 }  // namespace ssx::online
