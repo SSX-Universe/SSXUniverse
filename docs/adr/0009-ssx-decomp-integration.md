@@ -1,6 +1,6 @@
 # ADR 0009: SSX (2000) decomp integration
 
-- **Status:** Accepted (2026-12-27): the project owner asked for the port to start. The decomp has no licence file yet; that is the owner's to settle before anything built from it is given to others (ADR 0003).
+- **Status:** Accepted (2026-12-27): the project owner asked for the port to start. The decomp has been under GPL-3.0 since its commit `73fdb8e7` (2026-12-27), as ADR 0003 asks.
 
 ## Context
 
