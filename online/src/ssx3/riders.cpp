@@ -390,16 +390,26 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   if (!ReadClothes(filesDir, who->id, outfit, clothes)) return fail("The riders' outfits can't be read.");
   if (!clothes->HasChoice()) return fail(std::format("{} has no other clothes to wear.", who->name));
   ClothesPictures icons = ReadClothesPictures(filesDir, key);
-  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, std::move(boardGames)));
+  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, {}, std::move(boardGames)));
 }
+
+// Every rider has the same models of the boards, which lie as for a regular rider, but for the surfboard: the goofy ones have
+// theirs the other way round (BoardFlexH and BindingsH, the others M).
+bool LiesGoofy(const OutfitFiles& outfit) {
+  return std::any_of(outfit.models.begin(), outfit.models.end(), [](const OutfitFiles::Model& m) { return m.file.ends_with("board_bindingsh.mpf"); });
+}
+
+constexpr int kHiddenBoard = 1;  // the only one of a hidden character, which isn't a piece of its own
 
 std::vector<online::RidersBoards> EveryonesBoards(const std::string& filesDir) {
   std::vector<online::RidersBoards> all;
   for (const games::ssx3::EventCharacter& who : games::ssx3::EventCharacters()) {
     std::optional<Clothes> clothes;
     if (!ReadClothes(filesDir, who.id, {}, clothes)) return all;
-    if (!clothes->HasChoice()) continue;
+    const bool hidden = !clothes->HasChoice();
+    if (std::string_view(who.artKey) == "legend") continue;  // on his bare feet
     online::RidersBoards& to = all.emplace_back(online::RidersBoards{.name = who.name, .boards = {}});
+    if (hidden) to.boards.push_back({std::format("{}/{}", who.artKey, kHiddenBoard), "Board", ""});  // with everything that they have on
     for (const Piece& p : clothes->Pieces()) {
       if (p.IsBoard() && p.CanBeChosen()) to.boards.push_back({std::format("{}/{}", who.artKey, p.id), p.name, ""});
     }
@@ -410,15 +420,19 @@ std::vector<online::RidersBoards> EveryonesBoards(const std::string& filesDir) {
 bool LoadRiderBoard(const std::string& filesDir, std::string_view key, int piece, online::Figure& out, std::string* error) {
   const games::ssx3::EventCharacter* who = Find(key);
   std::optional<Clothes> clothes;
-  const Piece* board = who && ReadClothes(filesDir, who->id, {}, clothes) ? clothes->Find(piece) : nullptr;
-  if (!board || !board->IsBoard() || !board->CanBeChosen() || (!board->worn && !clothes->Wear(piece, true))) {
+  const bool read = who && ReadClothes(filesDir, who->id, {}, clothes), hidden = read && !clothes->HasChoice() && piece == kHiddenBoard;
+  const Piece* board = read && !hidden ? clothes->Find(piece) : nullptr;
+  if (!hidden && (!board || !board->IsBoard() || !board->CanBeChosen() || (!board->worn && !clothes->Wear(piece, true)))) {
     if (error) *error = "there is no such board";
     return false;
   }
   RiderModel model;
   if (!ReadModel(filesDir, who->name, clothes->Files(), false, model, error) || !online::ValidFigure(model.figure, error)) return false;
   out = online::BoardOf(model.figure);
-  return true;
+  if (LiesGoofy(clothes->Files())) online::TurnBoard(out);
+  if (!out.vertices.empty()) return true;
+  if (error) *error = "it can't be seen";
+  return false;
 }
 
 bool LoadBoard(const std::string& filesDir, const BoardModel& type, const online::Painting& painting, online::Figure& out, std::string* error) {
@@ -456,6 +470,7 @@ bool LoadBoard(const std::string& filesDir, const BoardModel& type, const online
     RiderModel model;
     if (!ReadModel(filesDir, who.name, clothes->Files(), false, model, error, paint)) return false;
     out = online::BoardOf(model.figure);
+    if (LiesGoofy(clothes->Files())) online::TurnBoard(out);
     if (!out.vertices.empty() && !painting.textures.empty()) return online::ValidFigure(out, error);
     painting.textures.clear();
   }

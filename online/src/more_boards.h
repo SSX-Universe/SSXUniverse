@@ -64,15 +64,19 @@ RiddenBoard FindBoard(const RiderBoards& rider, int own, const OtherBoard& other
 // A game's boards as others can have them (Content::Boards), and which one of them an id means: whose, and the number from 0 on.
 std::vector<RidersBoards> BoardsForOthers(std::span<const RiderBoards> all, BoardTypeNames types);
 std::optional<std::pair<std::string_view, int>> BoardFor(std::string_view id);
+// The boards that mods have for it, listed after its riders; their ids are "<type>:<mod's>". Nothing if there are none.
+std::optional<RidersBoards> ModBoardsForOthers(std::span<const ModBoard> mods, std::span<const BoardType> types);
 
 // The lists of a wardrobe for them. Theirs are the ids from kMoreBoards on: up to kMoreBoardsEnd the game's own, then mods', then other games'.
 inline constexpr i32 kMoreBoards = 200000, kMoreBoardsEnd = 200700, kModBoards = 300000, kGameBoards = 1000000;
 class MoreBoards {
 public:
-  // `rider`: who chooses. `types` have to outlive this. `games`: whose boards there are besides.
-  MoreBoards(std::string rider, std::vector<RiderBoards> all, std::span<const ModBoard> mods, BoardTypeNames types, std::vector<BoardGame> games);
+  // `rider`: who chooses, of `game`. `all`, `mods`: that one's boards. `types` have to outlive this. `games`: all there are to
+  // choose from, in the order in which they are listed; `game` has its place among them. A game whose own boards aren't
+  // chosen in this way leaves `game` empty, and is one like the others.
+  MoreBoards(std::string rider, std::string_view game, std::vector<RiderBoards> all, std::span<const ModBoard> mods, BoardTypeNames types, std::vector<BoardGame> games);
 
-  bool Any() const { return !all_.empty() || !mods_.empty() || !games_.empty(); }
+  bool Any() const { return !games_.empty(); }
 
   // The entry for them at the end of the rider's own boards.
   Wardrobe::Entry Way() const { return {.id = kMoreBoards, .name = "More boards", .opens = true}; }
@@ -96,6 +100,7 @@ private:
   BoardTypeNames types_;
   struct Game {
     BoardGame of;
+    bool own = false;  // `all_` and `mods_`
     mutable std::optional<std::vector<RidersBoards>> boards;  // once they were asked for
     const std::vector<RidersBoards>& Boards() const;
   };

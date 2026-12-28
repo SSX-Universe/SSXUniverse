@@ -7,8 +7,10 @@
 
 ## What a player gets
 
-- The board list of a rider's outfit screen has More boards: a list for every rider of that game, then one for each other game that is
-  installed, with its riders and their boards, then Mods. SSX 3's own riders have the games there, SSX 3 itself among them.
+- The board list of a rider's outfit screen has More boards: the installed games, SSX (2000), SSX Tricky and SSX 3, the rider's own among them
+  (the owner's order). In each are its riders and their boards, and then Mods, with the boards that mods have for that game.
+- The riders include those with a single board: SSX (2000)'s other sixteen, SSX Tricky's Mix Master Mike and Mallora (whose board has the type of
+  Elise's first), and SSX 3's hidden characters, except the North West Legend, who rides on his feet.
 - A board of another game keeps its own shape and pictures. SSX 3's boards have no type: under a rider of the others such a board rides as the
   rider's own one underneath does. SSX 3's riders ride every board alike, as they do their own.
 - Such a board brings its looks and its type (BX, Freestyle or Alpine: shape, tricks, handling), never its stats.
@@ -34,6 +36,7 @@ The outfit's text gets a part for the board, before a mod outfit's `+`:
 | `3-7@bx:a.b/checkers` | a mod's, of the type BX |
 | `3-7@bx=tricky/eddie/3` | SSX Tricky's Eddie's third, which is a BX |
 | `3-7@=ssx3/mac/202` | SSX 3's Mac's, by the number of the piece in the game's table; without a type |
+| `3-7@bx=tricky/bx:a.b/checkers` | a mod's for SSX Tricky, under a rider of another game |
 | `+564-458@=tricky/eddie/3` | the same for an SSX 3 rider, after what they wear |
 
 - A mod's and another game's name the type, so whoever doesn't have the mod or that game still rides and sees the right type. They see the rider's own best board of
@@ -57,7 +60,11 @@ The outfit's text gets a part for the board, before a mod outfit's `+`:
 - `Content::SetModBoards`, beside `SetModOutfits`: id, name, a type's id (`BoardType`) and a picture. The shared engine knows no types.
 - `Content::Boards` and `LoadRiderBoard`: what a game has for riders of any game. `Content::SetBoardGames`, from the app, says whose there are.
   `Character::otherBoard` is the one somebody chose, and `RideOtherBoard` (`course.cpp`, `StandOnBoard` in `board.cpp`) puts it under them, in place of
-  the board that their own game gave them. SSX 3's riders keep their bindings, as those are models of their own.
+  the board that their own game gave them. SSX 3's riders keep their bindings, as those are models of their own. Its surfboards, skateboard
+  decks and snowskates are kept where the others have the bindings, with a speck in the board's place: `BuildRider` takes them for the board then. All its
+  riders have the same models, but for the surfboard, which the goofy ones have the other way round (`LiesGoofy`).
+- `ModBoardsForOthers` lists a game's boards from mods for the others, by `Content::BoardTypes`. SSX 3's go through
+  `LoadModBoard`: a type is a shape there, and what they ride as is up to the rider.
 - `online/src/more_boards.cpp`: the lists and the texts, for all three games.
 - `app::OnlineOutfits` reads mods' with `games::common::FindBoards`.
 - Each game's `riders.cpp` (text, wardrobe, model and picture) and `riderstats.cpp`. The type goes to the ride apart from the number of
@@ -78,10 +85,8 @@ All done; what was checked is in the commits.
 
 ## Not part of this
 
-- Mods' boards of one game under a rider of another.
 - A rider in another game's style of play rides the first board of whoever stands in for them there, whatever they chose. It is so for their
   own boards already, and More boards doesn't change it. What the board looks like is always what they chose.
-- The riders with a single board (SSX (2000)'s other characters, SSX Tricky's from a cheat): to be looked at in step 1.
 
 ## Decided by the owner
 

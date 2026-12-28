@@ -12,6 +12,7 @@
 //   object/effectmodifier.cpp and render/particle.cpp (halos, sun, clouds, snow, particles), object/splinemodifier.cpp,
 //   keyframeanim.cpp, flagnode.cpp and uvscrollmodifier.cpp (what moves).
 #include "../more_boards.h"
+#include "../outfit_paint.h"
 #include "ssx/online/ssx3/content.h"
 
 #include "at_once.h"
@@ -1596,6 +1597,12 @@ public:
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
     return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error, BoardGames());
   }
+  void SetModBoards(std::vector<online::ModBoard> boards) override { modBoards_ = std::move(boards); }
+  std::vector<online::RidersBoards> Boards() const override {
+    std::vector<online::RidersBoards> all = EveryonesBoards(filesDir_);
+    if (std::optional<online::RidersBoards> mods = online::ModBoardsForOthers(modBoards_, BoardTypes())) all.push_back(std::move(*mods));
+    return all;
+  }
   std::vector<online::BoardType> BoardTypes() const override {
     std::vector<online::BoardType> types;
     for (const BoardModel& m : kBoardModels) types.push_back({std::string(kBoardPrefix) + m.code, m.name});
@@ -1609,12 +1616,10 @@ public:
     if (error) *error = std::format("SSX 3 has no boards called {}", typeId);
     return false;
   }
-  std::vector<online::RidersBoards> Boards() const override { return EveryonesBoards(filesDir_); }
   bool LoadRiderBoard(std::string_view id, online::Figure& out, std::string* error) const override {
     const auto which = online::BoardFor(id);
     if (which) return ssx3::LoadRiderBoard(filesDir_, which->first, which->second + 1, out, error);
-    if (error) *error = "there is no such board";
-    return false;
+    return online::LoadModBoard(*this, modBoards_, id, out, error);
   }
 
   bool HasDressingRoom() const override { return true; }
@@ -2038,6 +2043,7 @@ private:
   }
 
   std::string filesDir_;
+  std::vector<online::ModBoard> modBoards_;
 };
 
 }  // namespace

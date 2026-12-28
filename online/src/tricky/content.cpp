@@ -1134,23 +1134,26 @@ public:
     return false;
   }
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
-    return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error, modOutfits_, modBoards_, OtherGames());
+    return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error, modOutfits_, modBoards_, BoardGames());
   }
-  // Its own are in every rider's list already.
-  std::vector<online::BoardGame> OtherGames() const {
-    std::vector<online::BoardGame> games = BoardGames();
-    std::erase_if(games, [&](const online::BoardGame& g) { return !g.content || std::string_view(g.content->GameId()) == GameId(); });
-    return games;
+  std::vector<online::RidersBoards> Boards() const override {
+    std::vector<online::RidersBoards> all = online::BoardsForOthers(EveryonesBoards(filesDir_), kBoardTypes);
+    if (std::optional<online::RidersBoards> mods = online::ModBoardsForOthers(modBoards_, BoardTypes())) all.push_back(std::move(*mods));
+    return all;
   }
-  std::vector<online::RidersBoards> Boards() const override { return online::BoardsForOthers(EveryonesBoards(filesDir_), kBoardTypes); }
   bool LoadRiderBoard(std::string_view id, online::Figure& out, std::string* error) const override {
-    const auto which = online::BoardFor(id);
-    online::Character rider;
-    if (!which) {
+    // Under somebody who takes it as they would another rider's of this game, or a mod's.
+    const std::string text = std::format("@{}", id);
+    std::string_view cut = text;
+    const Outfit under{.other = online::CutOtherBoard(cut, kBoardTypes)};
+    const std::optional<Outfit> there = Outfit::Read(under.Text());
+    const online::OtherBoard& other = under.other;
+    if (!other.guest.empty() || !there || there->other.None() || (!other.mod.empty() && std::none_of(modBoards_.begin(), modBoards_.end(), [&](const online::ModBoard& m) { return m.id == other.mod && m.type == other.type; }))) {
       if (error) *error = "there is no such board";
       return false;
     }
-    if (!LoadRider(filesDir_, which->first, Outfit{.board = which->second}.Text(), rider, error)) return false;
+    online::Character rider;
+    if (!LoadRider(filesDir_, "mac", under.Text(), rider, error, nullptr, {}, modBoards_)) return false;
     out = online::BoardOf(rider.figure);
     if (rider.anatomy.goofy) online::TurnBoard(out);
     return true;

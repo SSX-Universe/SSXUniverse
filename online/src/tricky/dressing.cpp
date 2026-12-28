@@ -214,7 +214,7 @@ public:
       const auto inView = [&](int i) { return i >= modFirst_ && i < last && kModTop + static_cast<float>(i - modFirst_ + 1) * kModRow + 28.0f <= bar_; };
       for (int i = 0; i < static_cast<int>(mods_.size()); ++i) {
         const online::Wardrobe::Entry& e = mods_[static_cast<size_t>(i)];
-        const float y = plateY + kModTop + static_cast<float>(std::clamp(i, modFirst_ - 1, last) - modFirst_) * kModRow;
+        const float y = plateY + kModTop + static_cast<float>(i - modFirst_) * kModRow;  // those out of view too, or going up would skip to the first
         if (open) spots.push_back({Spot::Does::Entry, e.id, Vec2(320.0f + side - 160.0f, y), Vec2(320.0f, kModRow), i >= modFirst_ && i < last});
         if (!inView(i)) continue;
         const std::u16string text = Wide(e.name);
