@@ -46,7 +46,8 @@ public:
   //   4: the menus' own sound for a pressed button in that style.
   //   5: pictures of the riders and courses for SSX Online's lobby, from the loading screens.
   //   6: outlines of the fonts (vector_font.h), which the launcher style's letters are drawn from too.
-  int ImporterVersion() const override { return 6; }
+  //   7: that style without the oval panel behind the logo.
+  int ImporterVersion() const override { return 7; }
 
   bool Unpack(install::ImportContext& ctx) const override {
     if (!install::ExtractFiles(ctx, [](const vfs::IsoEntry&) { return true; })) return false;

@@ -29,8 +29,6 @@ constexpr const char* kFrontEnd = "DATA/FEART/TRACK/BXFE3D.SSH";
 constexpr size_t kShapeCount = 138;
 // The logo in two halves side by side, "SS" and "X", with the copyright line below from row 200.
 constexpr size_t kLogoLeft = 0, kLogoRight = 88;
-// The panel of character select, in two halves.
-constexpr size_t kPanelLeft = 2, kPanelRight = 1;
 // The panel along the bottom, chrome along its top from row 165 to 174: its rounded left end, and what goes on from there.
 constexpr size_t kBarLeft = 73, kBar = 72;
 constexpr u32 kBarTop = 165, kChromeRows = 10;
@@ -40,8 +38,8 @@ constexpr size_t kBackdropTopLeft = 134, kBackdropTopRight = 133, kBackdropBotto
 constexpr size_t kBadges[] = {112, 110, 113, 109, 111, 108, 106, 107};
 constexpr u32 kBadgeSize = 128, kBadgeGap = 24;
 
-// The menus as the game draws them, held against it running: the spheres, the blue panels edged with chrome (the one of
-// character select behind the game's logo, the one with the help along the bottom), yellow for what is chosen.
+// The menus as the game draws them, held against it running: the spheres, the blue panel edged with chrome that has the
+// help along the bottom, yellow for what is chosen. The oval one of character select isn't wanted here (the owner).
 constexpr const char* kStyle = R"(<?xml version="1.0" encoding="UTF-8"?>
 <!-- Made from the installed game. Format: docs/launcher-styles.md -->
 <style name="SSX">
@@ -66,7 +64,6 @@ constexpr const char* kStyle = R"(<?xml version="1.0" encoding="UTF-8"?>
   <background>
     <stop at="0" color="0A0820"/>
     <picture file="backdrop.tga" color="FFFFFF" x="0" y="-110" width="fill" height="1300"/>
-    <picture file="panel.tga" color="FFFFFF" x="-1256" y="150" width="1240" height="620" from="right"/>
     <picture file="bar_end.tga" color="FFFFFF" x="330" y="-216" width="640" height="228" from="bottom"/>
     <picture file="bar.tga" color="FFFFFF" x="970" y="-216" width="fill" height="228" from="bottom"/>
     <picture file="badges.tga" color="FFFFFFE0" x="-1024" y="-158" width="552" height="59" from="right bottom"/>
@@ -121,7 +118,6 @@ bool WriteStylePictures(const std::vector<ShapeImage>& shapes, const std::string
   Image backdrop = common::JoinPictures(quarters);
   common::MakeOpaque(backdrop);
   bool all = write("backdrop.tga", backdrop);
-  all = write("panel.tga", SideBySide(Picture(shapes, kPanelLeft), Picture(shapes, kPanelRight))) && all;
 
   const Image bar = Picture(shapes, kBar), end = Picture(shapes, kBarLeft);
   all = write("bar_end.tga", Crop(end, 0, kBarTop, end.width, end.height - kBarTop)) && all;
