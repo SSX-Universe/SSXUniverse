@@ -80,6 +80,13 @@ public:
         return id != 0 && id <= m_pictures.size() ? &m_pictures[id - 1] : nullptr;
     }
 
+    // Marks a texture that came out of an archive's stream, by its number, if a mod has a picture for it.
+    void mark_numbered(uint32_t number, void* pixels) const
+    {
+        const auto it = m_numbered.find(number);
+        if (it != m_numbered.end()) write_picture_mark(static_cast<uint8_t*>(pixels), it->second);
+    }
+
     static std::string normalise(const char* path);
 
 private:
@@ -92,6 +99,7 @@ private:
 
     std::unordered_map<std::string, std::unique_ptr<GameFile>> m_sources; // what the pieces are of, by path
     std::vector<ModPicture> m_pictures;
+    std::unordered_map<uint32_t, uint32_t> m_numbered; // the world's textures (BAM.BIG): number -> picture, from 1
 
     std::mutex m_open_lock; // taken after a file's own lock
     std::list<GameFile*> m_open; // the files with a stream, the last one read first

@@ -16,12 +16,17 @@ launcher::Conversion ConvertOtherMods(const std::string& path, const std::string
 // Writes the texts of an installed game (its .LOC files) as tables that a mod can have, by the same paths. Returns how many.
 int ExportTexts(const std::string& files, const std::string& to);
 
+// Writes the pictures of an installed game's texture files as PNGs, by the paths and numbers that a mod has them under; SSX 3's
+// courses' too. Returns how many.
+int ExportTextures(const std::string& files, const std::string& to);
+
 // Makes the mods of a game that are on ready for it, on a thread of its own: each is unpacked once into the cache, and what
 // they change is worked out (games::common::BuildModOverlay). Mods that are off or gone leave the cache.
+// Large PNGs are packed for the graphics card there too (ssx/core/packed_image.h), if `pack`: they are read many times.
 class ModsAhead {
 public:
   // `mods` is the folder with the game's zips, `files` its installed files and `cache` a folder that is this one's alone.
-  ModsAhead(std::string gameId, std::string versionId, std::vector<launcher::ModChoice> choices, std::string mods, std::string files, std::string cache);
+  ModsAhead(std::string gameId, std::string versionId, std::vector<launcher::ModChoice> choices, std::string mods, std::string files, std::string cache, bool pack);
   ~ModsAhead();  // gives up what is under way
 
   // Waits up to so many seconds; true once it is done.
@@ -36,11 +41,13 @@ public:
 private:
   void Work();
   bool Unpack(const std::string& zip, const std::string& name, const std::string& to);
+  bool PackPictures(const std::string& list);
   void Say(std::string doing);
 
   const std::string gameId_, versionId_;
   const std::vector<launcher::ModChoice> choices_;
   const std::string mods_, files_, cache_;
+  const bool pack_;
   std::string list_, error_;
   mutable std::mutex mutex_;
   std::string doing_;

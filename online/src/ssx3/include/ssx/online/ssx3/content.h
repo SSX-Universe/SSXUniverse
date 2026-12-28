@@ -2,6 +2,7 @@
 
 #include "ssx/online/content.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -22,5 +23,8 @@ std::string OnlineRiderId(std::string_view key);
 
 // SSX 3's content for SSX Online, from an install's unpacked files (install::InstallPaths::files).
 std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir);
+
+// All textures of the mountain by their numbers, for who makes mods; alpha 255 is solid. Nothing where there is no mountain.
+void WorldTextures(const std::string& filesDir, const std::function<void(u32 number, Image image)>& with);
 
 }  // namespace ssx::online::ssx3

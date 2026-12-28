@@ -36,6 +36,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <unordered_map>
 
 namespace ssx::online::ssx3 {
@@ -2026,6 +2027,24 @@ std::string OnlineRiderId(std::string_view key) { return std::string(kRiderPrefi
 
 std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir) {
   return std::make_unique<OnlineContent>(std::move(filesDir));
+}
+
+void WorldTextures(const std::string& filesDir, const std::function<void(u32 number, Image image)>& with) {
+  WorldFile world;
+  std::string error;
+  if (!world.Open(platform::JoinPath(filesDir, "DATA/WORLDS/BAM.BIG"), &error)) return;
+  std::set<u32> done;  // sections repeat those they share
+  std::vector<WorldResource> resources;
+  for (const std::string& section : world.SectionNames()) {
+    resources.clear();
+    if (!world.ReadSection(section, resources, &error)) log::Warn("SSX 3: {}", error);
+    for (const WorldResource& r : resources) {
+      Image image;
+      if (r.type != WorldResourceType::Shape || !done.insert(r.id >> 8).second || !DecodeTexture(r.data, image, &error)) continue;
+      WidenAlpha(image);
+      with(r.id >> 8, std::move(image));
+    }
+  }
 }
 
 }  // namespace ssx::online::ssx3

@@ -21,6 +21,7 @@ SDL_GPUTextureFormat ToSdl(Format f) {
     case Format::RGBA8_Unorm: return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     case Format::BGRA8_Unorm: return SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
     case Format::D32_Float: return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    case Format::BC7_Unorm: return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
     default: return SDL_GPU_TEXTUREFORMAT_INVALID;
   }
 }
@@ -77,7 +78,7 @@ SDL_GPULoadOp ToSdl(LoadOp op) {
   return SDL_GPU_LOADOP_LOAD;
 }
 
-u32 BytesPerPixel(Format f) { return f == Format::R8_Unorm ? 1u : 4u; }  // D32_Float is 4 too
+u32 BytesPerPixel(Format f) { return f == Format::R8_Unorm || f == Format::BC7_Unorm ? 1u : 4u; }  // D32_Float is 4 too
 
 SDL_GPUVertexElementFormat ToSdl(VertexFormat f) {
   switch (f) {
@@ -172,6 +173,7 @@ public:
   TextureHandle CreateTexture(const TextureDesc& desc) override;
   void DestroyTexture(TextureHandle h) override;
   void UpdateTexture(TextureHandle h, const TextureRegion& region, const void* data, size_t size) override;
+  bool SupportsFormat(Format format) const override;
   SamplerHandle CreateSampler(const SamplerDesc& desc) override;
   void DestroySampler(SamplerHandle h) override;
   ShaderHandle CreateShader(const ShaderDesc& desc) override;
@@ -392,6 +394,10 @@ void SdlGpuDevice::DestroyBuffer(BufferHandle h) {
   if (buffers_.Destroy(h, &r)) SDL_ReleaseGPUBuffer(device_, r.buffer);  // SDL defers until unused
 }
 
+bool SdlGpuDevice::SupportsFormat(Format format) const {
+  return SDL_GPUTextureSupportsFormat(device_, ToSdl(format), SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+}
+
 TextureHandle SdlGpuDevice::CreateTexture(const TextureDesc& desc) {
   SDL_GPUTextureCreateInfo ci{};
   ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -418,7 +424,7 @@ void SdlGpuDevice::DestroyTexture(TextureHandle h) {
 void SdlGpuDevice::UpdateTexture(TextureHandle h, const TextureRegion& region, const void* data, size_t size) {
   const TextureRes* t = textures_.Get(h);
   SSX_ASSERT(t != nullptr);
-  SSX_ASSERT(region.x + region.width <= t->width && region.y + region.height <= t->height);
+  SSX_ASSERT(region.level < t->mipLevels && region.x + region.width <= std::max(t->width >> region.level, 1u) && region.y + region.height <= std::max(t->height >> region.level, 1u));
   const size_t bytes = static_cast<size_t>(region.width) * region.height * BytesPerPixel(t->format);
   SSX_ASSERT(size >= bytes);
   if (bytes == 0) return;
@@ -473,6 +479,7 @@ void SdlGpuDevice::UpdateTexture(TextureHandle h, const TextureRegion& region, c
   src.rows_per_layer = region.height;
   SDL_GPUTextureRegion dst{};
   dst.texture = t->texture;
+  dst.mip_level = region.level;
   dst.x = region.x;
   dst.y = region.y;
   dst.w = region.width;

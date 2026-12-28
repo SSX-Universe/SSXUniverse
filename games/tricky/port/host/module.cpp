@@ -275,11 +275,6 @@ uint32_t button_pictures()
     return g_host && g_host->button_pictures ? g_host->button_pictures(g_host->host) : 0;
 }
 
-bool mod_picture(const char* path, uint32_t width, uint32_t height, uint8_t* rgba)
-{
-    return g_host && g_host->mod_picture && g_host->mod_picture(g_host->host, path, width, height, rgba) != 0;
-}
-
 bool button_picture(int button, uint32_t width, uint32_t height, uint8_t* rgba)
 {
     return g_host && g_host->button_picture && g_host->button_picture(g_host->host, button, width, height, rgba) != 0;

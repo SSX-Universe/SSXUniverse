@@ -203,6 +203,11 @@ struct Builder {
     u32 width = 0, height = 0;
   };
   std::vector<Picture> marked;  // by id, from 1
+  struct Numbered {
+    u32 number = 0, id = 0;
+    std::string archive;
+  };
+  std::vector<Numbered> numbered;
   platform::FileWriter made;  // what is written goes into one file: thousands of them take their time
   u64 madeSize = 0;
   std::string madePath;
@@ -366,6 +371,39 @@ struct Builder {
     return Part{madePath, madeSize - bytes.size(), bytes.size()};
   }
 
+  // A PNG's place in `marked`, from 1; 0 if it can't be used. Its size is what its header says: the host reads the rest.
+  u32 AddPicture(const Png& png) {
+    Bytes head;
+    constexpr u8 kStart[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+    const bool read = ReadPart({png.path, 0, 24}, head) && std::memcmp(head.data(), kStart, sizeof(kStart)) == 0;
+    const u32 width = read ? Be(head, 16, 4) : 0, height = read ? Be(head, 20, 4) : 0;
+    if (width == 0 || height == 0 || width > kLongestSide || height > kLongestSide) {
+      result.notes.push_back(png.shown + (read ? ": it is larger than 4096 pixels" : ": it isn't a PNG"));
+      return 0;
+    }
+    marked.push_back({png.path, width, height});
+    return static_cast<u32>(marked.size());
+  }
+
+  // SSX 3's courses are one stream in an archive (".ssb") that shares its textures, each with a number of its own. The folder
+  // "textures" in the archive's stands for them: the port changes them as they arrive. The archive, or none.
+  std::string Streamed(const std::string& archive, const std::string& texture) {
+    constexpr std::string_view kFolder = "textures.ssh";
+    if (texture != kFolder && !texture.ends_with("/" + std::string(kFolder))) return {};
+    // With the archive unpacked to a folder, this is a path of the install.
+    const std::string folder = archive.empty() ? texture.substr(0, texture.size() - std::min(texture.size(), kFolder.size() + 1)) : "";
+    const std::string name = archive.empty() ? folder + ".big" : archive;
+    if (Whole(name)) {
+      const Table& t = TableOf(name);
+      return std::any_of(t.entries.begin(), t.entries.end(), [](const Table::Entry& e) { return e.name.ends_with(".ssb"); }) ? name : "";
+    }
+    const auto in = installed.lower_bound(folder + "/");
+    for (auto it = in; !folder.empty() && it != installed.end() && it->first.starts_with(folder + "/"); ++it) {
+      if (it->first.ends_with(".ssb")) return name;
+    }
+    return {};
+  }
+
   // A texture file with the marks of its PNGs. Nothing if there is no such file, or it isn't one.
   std::optional<Bytes> Marked(const Part& from, const std::map<u32, Png>& pngs, bool& packed) {
     Bytes bytes;
@@ -377,17 +415,7 @@ struct Builder {
     }
     std::map<u32, Mark> marks;
     for (const auto& [index, png] : pngs) {
-      // The size as the header has it; the host reads the rest when the game shows it.
-      Bytes head;
-      constexpr u8 kStart[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
-      const bool read = ReadPart({png.path, 0, 24}, head) && std::memcmp(head.data(), kStart, sizeof(kStart)) == 0;
-      const u32 width = read ? Be(head, 16, 4) : 0, height = read ? Be(head, 20, 4) : 0;
-      if (width == 0 || height == 0 || width > kLongestSide || height > kLongestSide) {
-        result.notes.push_back(png.shown + (read ? ": it is larger than 4096 pixels" : ": it isn't a PNG"));
-        continue;
-      }
-      marked.push_back({png.path, width, height});
-      marks[index] = {static_cast<u32>(marked.size()), png.shown};
+      if (const u32 id = AddPicture(png); id != 0) marks[index] = {id, png.shown};
     }
     if (!MarkShapes(bytes, marks, result.notes)) return {};
     return bytes;
@@ -494,6 +522,12 @@ struct Builder {
       const auto none = [&] { result.notes.push_back(std::format("{}{}{}: the game has no such texture file", archive, archive.empty() ? "" : "/", name)); };
       Part from;
       std::string written = name;
+      if (const std::string stream = Streamed(archive, name); !stream.empty()) {
+        for (const auto& [number, png] : pngs) {
+          if (const u32 id = AddPicture(png); id != 0) numbered.push_back({number, id, stream});
+        }
+        continue;
+      }
       if (archive.empty()) {
         const Part* const whole = Whole(name);
         if (!whole) {
@@ -569,6 +603,7 @@ struct Builder {
       put(key, {{0, part}});
     }
     for (size_t i = 0; i < marked.size(); ++i) list += std::format("picture {} {} {} {}\n", i + 1, marked[i].width, marked[i].height, marked[i].path);
+    for (const Numbered& n : numbered) list += std::format("numbered {} {} 0 {}\n", n.number, n.id, n.archive);
     result.pictures = static_cast<int>(marked.size());
     if (Stopped()) return error = "it was called off", false;
     if (!madePath.empty() && !made.Close()) return error = "a file can't be written", false;
@@ -582,7 +617,7 @@ struct Builder {
 bool BuildModOverlay(const std::string& installFiles, const std::vector<std::string>& mods, const std::string& out, ModOverlay& result, std::string& error,
                      const std::atomic<bool>* stop) {
   result = {};
-  Builder builder{installFiles, out, result, {}, {}, {}, {}, {}, {}, {}, 0, {}, stop, {}, {}};
+  Builder builder{installFiles, out, result, {}, {}, {}, {}, {}, {}, {}, {}, 0, {}, stop, {}, {}};
   return builder.Build(mods, error);
 }
 

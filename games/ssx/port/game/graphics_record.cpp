@@ -158,11 +158,9 @@ bool ensure_texture(int id)
     rec.height = tex.Height;
     rec.changed = false;
     std::vector<uint8_t> px;
-    int width = tex.Width, height = tex.Height; // of what the host gets: a mod's picture can be larger
+    // The mods' picture that the host shows in place of the game's as soon as it has read it.
     const port::ModPicture* const mod = tex.Data && tex.Width * tex.Height >= 32 ? port::game_files().picture_of(tex.Data) : nullptr;
-    const bool modded = mod && port::make_mod_texture(*mod, port::mod_picture, tex.Width, tex.Height, tex.Width, tex.Height, px, width, height);
-    if (!modded) width = tex.Width, height = tex.Height;
-    if (!modded && !decode(tex, px)) {
+    if (!decode(tex, px)) {
         rec.format = -1;
         static int noted;
         if (noted++ < 8)
@@ -170,20 +168,21 @@ bool ensure_texture(int id)
                       tex.TexelFormat, tex.Width, tex.Height);
         return false;
     }
-    rec.seeThrough = false;
+    rec.seeThrough = mod != nullptr; // it may be
     for (size_t i = 3; i < px.size() && !rec.seeThrough; i += 4) rec.seeThrough = px[i] < 0x80;
     rec.format = tex.TexelFormat;
     SsxGfxTextureCommand create = {};
     create.op = SSX_GFX_TEXTURE_CREATE;
     create.id = id;
-    create.width = width;
-    create.height = height;
+    create.width = tex.Width;
+    create.height = tex.Height;
     create.mipmaps = tex.NumMipLevels ? 1 : 0;
     g.textureCommands.push_back(create);
     g.pixels.push_back(std::move(px));
     SsxGfxTextureCommand upload = create;
     upload.op = SSX_GFX_TEXTURE_UPLOAD;
     upload.pixels = g.pixels.back().data();
+    if (mod) port::set_mod_picture(upload, *mod);
     g.textureCommands.push_back(upload);
     return true;
 }

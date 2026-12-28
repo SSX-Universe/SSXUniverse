@@ -104,6 +104,7 @@ struct Options {
   bool noSave = false;
   std::string libraryPath;     // empty = <local data>/Library
   std::string exportText;      // --export-text: a folder for the installed games' texts as tables, for who makes mods
+  std::string exportTextures;  // --export-textures: the same for their textures, as PNGs
   std::string installPath;     // offer to install this image at start (like dropping it on the window)
   bool watchDiscs = true;
   bool openOnline = false;     // start on the SSX Online menu
@@ -176,6 +177,7 @@ void PrintUsage() {
       "  --settings-file=PATH    read and write settings here instead of the user data folder\n"
       "  --no-save               never write the settings file\n"
       "  --export-text=PATH      write the installed games' texts to a folder as CSV files, for mods, and stop\n"
+      "  --export-textures=PATH  the same for their textures, as PNG files\n"
       "  --library=PATH          game library folder (default: local app data)\n"
       "  --install=PATH          offer to install this disc image, as if dropped on the window\n"
       "  --no-disc-watch         do not watch the optical drives\n"
@@ -278,6 +280,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.noSave = true;
     } else if (StartsWith(arg, "--export-text=", v)) {
       opt.exportText = v;
+    } else if (StartsWith(arg, "--export-textures=", v)) {
+      opt.exportTextures = v;
     } else if (StartsWith(arg, "--library=", v)) {
       opt.libraryPath = v;
     } else if (StartsWith(arg, "--install=", v)) {
@@ -861,13 +865,14 @@ int Run(Options opt) {
   if (libraryPath.empty()) libraryPath = platform::JoinPath(platform::GetLocalDataPath(), "Library");
   launcher::InstallController installer(libraryPath, {&games::ssx::Importer(), &games::tricky::Importer(), &games::ssx3::Importer(), &games::ontour::Importer()});
   installer.Start(opt.watchDiscs);
-  if (!opt.exportText.empty()) {
+  if (const bool texts = !opt.exportText.empty(); texts || !opt.exportTextures.empty()) {
     int count = 0;
+    const std::string& to = texts ? opt.exportText : opt.exportTextures;
     for (const char* game : {"ssx", "tricky", "ssx3", "ontour"}) {
       const install::Manifest* const installed = installer.InstalledVersion(game);
-      if (installed) count += app::ExportTexts(install::InstallPaths::For(installer.LibraryRoot(), game, installed->versionId).root + "/files", platform::JoinPath(opt.exportText, game));
+      if (installed) count += (texts ? app::ExportTexts : app::ExportTextures)(install::InstallPaths::For(installer.LibraryRoot(), game, installed->versionId).root + "/files", platform::JoinPath(to, game));
     }
-    log::Info("{} files of texts written to {}", count, opt.exportText);
+    log::Info("{} files written to {}", count, to);
     return count > 0 ? 0 : 1;
   }
   log::Debug("Startup: the launcher");
@@ -1269,7 +1274,7 @@ int Run(Options opt) {
     const auto mods = chosen.find(gameId);
     if (!installed || mods == chosen.end()) return std::unique_ptr<app::ModsAhead>();
     return std::make_unique<app::ModsAhead>(gameId, installed->versionId, mods->second, platform::JoinPath(platform::JoinPath(dataFolder, "Mods"), gameId),
-                                            install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).root + "/files", platform::JoinPath(cacheFolder, gameId));
+                                            install::InstallPaths::For(installer.LibraryRoot(), gameId, installed->versionId).root + "/files", platform::JoinPath(cacheFolder, gameId), device->SupportsFormat(rhi::Format::BC7_Unorm));
   };
   const auto startGame = [&](const std::string& gameId, int entryIndex, const std::string& modList) -> bool {
     const GameModuleInfo* info = FindGameModule(gameId);

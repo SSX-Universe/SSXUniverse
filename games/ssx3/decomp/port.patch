@@ -31619,15 +31619,16 @@ index 796c91b..a4da586 100644
  cIrradiance* getInstanceLights(tInstanceRecord* instance)
  {
 diff --git a/src/world/chunkresolve.cpp b/src/world/chunkresolve.cpp
-index f5d8e42..62ceed8 100644
+index f5d8e42..c5a7eaa 100644
 --- a/src/world/chunkresolve.cpp
 +++ b/src/world/chunkresolve.cpp
-@@ -23,19 +23,21 @@
+@@ -23,19 +23,22 @@
  #include "main/occlude.h"
  #include "ai/ai.h"
  #include "visualfx/avalanche.h"
 +#ifdef SSX3_PORT
 +void portWorldModelChanged();
++void portWorldTexture(int number, char* record);
 +#endif
  
 -extern unsigned int D_00508F58[]; // colliderecord.Collide.InstanceScriptId (unnamed split of the shared record)
@@ -31648,7 +31649,7 @@ index f5d8e42..62ceed8 100644
      *reinterpret_cast<int*>(&colliderecord.Collide.CollideModel) = -1;
      colliderecord.Collide.Method = 0;
      for (int i = 0; i < 24; i++) {
-@@ -52,8 +54,8 @@ cChunkResolve::cChunkResolve()
+@@ -52,8 +55,8 @@ cChunkResolve::cChunkResolve()
  
  bool cChunkResolve::resolveModel(tModelRecord* pModel)
  {
@@ -31659,7 +31660,7 @@ index f5d8e42..62ceed8 100644
      resolveModelHeirarchy(pModel);
      return true;
  }
-@@ -62,19 +64,19 @@ bool cChunkResolve::resolveModel(tModelRecord* pModel)
+@@ -62,19 +65,19 @@ bool cChunkResolve::resolveModel(tModelRecord* pModel)
  bool cChunkResolve::resolveModelHeirarchy(tModelRecord* pModel)
  {
      int iNum = pModel->m_iNumMeshes;
@@ -31683,7 +31684,7 @@ index f5d8e42..62ceed8 100644
              resolveAnimation(pMeshHeirarchy->m_MeshAnim.m_pAnim, pModel);
          }
      }
-@@ -84,10 +86,10 @@ bool cChunkResolve::resolveModelHeirarchy(tModelRecord* pModel)
+@@ -84,10 +87,10 @@ bool cChunkResolve::resolveModelHeirarchy(tModelRecord* pModel)
  // The context list and each of its contexts are stored as offsets from the start of the model.
  bool cChunkResolve::resolveMesh(tMeshRecord* pMesh, tModelRecord* pModel)
  {
@@ -31696,7 +31697,7 @@ index f5d8e42..62ceed8 100644
          resolveMeshContext(context->m_pContext, pModel);
          context++;
      }
-@@ -96,7 +98,7 @@ bool cChunkResolve::resolveMesh(tMeshRecord* pMesh, tModelRecord* pModel)
+@@ -96,7 +99,7 @@ bool cChunkResolve::resolveMesh(tMeshRecord* pMesh, tModelRecord* pModel)
  
  bool cChunkResolve::resolveParticleModel(tParticleModelRecord* pModel)
  {
@@ -31705,7 +31706,7 @@ index f5d8e42..62ceed8 100644
      resolveParticleModelHeirarchy(pModel);
      return true;
  }
-@@ -108,16 +110,16 @@ bool cChunkResolve::resolveParticleModelHeirarchy(tParticleModelRecord* pModel)
+@@ -108,16 +111,16 @@ bool cChunkResolve::resolveParticleModelHeirarchy(tParticleModelRecord* pModel)
      tParticleMeshHeirarchyRecord* pMeshHeirarchy = pModel->m_ParticleMeshHeirarchy.m_pMeshHeirarchy;
      for (int i = 0; i < iNum; i++, pMeshHeirarchy++) {
          if (pMeshHeirarchy->m_ParticleMesh.m_iParticleMesh != 0) {
@@ -31725,7 +31726,7 @@ index f5d8e42..62ceed8 100644
              resolveAnimation(pMeshHeirarchy->m_ParticleMeshAnim.m_pAnim, 0);
          }
      }
-@@ -127,7 +129,7 @@ bool cChunkResolve::resolveParticleModelHeirarchy(tParticleModelRecord* pModel)
+@@ -127,7 +130,7 @@ bool cChunkResolve::resolveParticleModelHeirarchy(tParticleModelRecord* pModel)
  // The volume list is stored as an offset from the start of the mesh record.
  bool cChunkResolve::resolveParticleMesh(tParticleMeshRecord* pMesh)
  {
@@ -31734,7 +31735,7 @@ index f5d8e42..62ceed8 100644
      return true;
  }
  
-@@ -169,10 +171,10 @@ bool cChunkResolve::resolveMaterialBlocks(int iNumBlocks, tMaterialBlockRecord*
+@@ -169,10 +172,10 @@ bool cChunkResolve::resolveMaterialBlocks(int iNumBlocks, tMaterialBlockRecord*
  // The channel list and each of its channels are stored as offsets from the start of the chunk.
  bool cChunkResolve::resolveAnimation(tAnimRecord* pAnimation, void* pBase)
  {
@@ -31747,7 +31748,7 @@ index f5d8e42..62ceed8 100644
          resolveChannel(pChannelID->m_pChannel, pBase);
          pChannelID++;
      }
-@@ -182,7 +184,7 @@ bool cChunkResolve::resolveAnimation(tAnimRecord* pAnimation, void* pBase)
+@@ -182,7 +185,7 @@ bool cChunkResolve::resolveAnimation(tAnimRecord* pAnimation, void* pBase)
  // The segment list is stored as an offset from the start of the chunk.
  bool cChunkResolve::resolveChannel(tChannelRecord* pChannel, void* pBase)
  {
@@ -31756,7 +31757,7 @@ index f5d8e42..62ceed8 100644
      return true;
  }
  
-@@ -203,12 +205,12 @@ bool cChunkResolve::resolveSpline(tSplineRecord* pSpline)
+@@ -203,12 +206,12 @@ bool cChunkResolve::resolveSpline(tSplineRecord* pSpline)
      int previous = pSpline->mNumSegments - 1;
      int next = 1;
      for (int i = 0; i < pSpline->mNumSegments; i++) {
@@ -31771,7 +31772,7 @@ index f5d8e42..62ceed8 100644
              segments[i].mpNext = &segments[next];
          } else {
              segments[i].mpNext = 0;
-@@ -233,23 +235,23 @@ bool cChunkResolve::resolveCollideModel(tResourceID RID, tCollideModelRecord* pC
+@@ -233,23 +236,23 @@ bool cChunkResolve::resolveCollideModel(tResourceID RID, tCollideModelRecord* pC
      if (pCollideModel->Unknown4Offset == -1) {
          pCollideModel->Unknown4Offset = 0;
      } else {
@@ -31799,7 +31800,7 @@ index f5d8e42..62ceed8 100644
          for (int i = 0; i < list->NumMesh; i++) {
              list->MeshTree[i].init();
          }
-@@ -261,15 +263,15 @@ bool cChunkResolve::resolveCollideModel(tResourceID RID, tCollideModelRecord* pC
+@@ -261,15 +264,15 @@ bool cChunkResolve::resolveCollideModel(tResourceID RID, tCollideModelRecord* pC
          tPolyModelList* list = pCollideModel->m_pPolyModelList;
          list->init();
          list->NumMesh = pCollideModel->m_usNumMesh;
@@ -31821,7 +31822,7 @@ index f5d8e42..62ceed8 100644
              mesh = reinterpret_cast<tPolyModelMesh*>(mesh->Normal + mesh->NumFaces);
          }
      }
-@@ -373,6 +375,9 @@ void cPS2ChunkResolve::purge() {}
+@@ -373,6 +376,9 @@ void cPS2ChunkResolve::purge() {}
  // owners.
  char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID RID, char* data)
  {
@@ -31831,7 +31832,17 @@ index f5d8e42..62ceed8 100644
      switch (type) {
      case kBxStreamData_Patch: {
          tPatchRecord* patch = reinterpret_cast<tPatchRecord*>(data);
-@@ -498,6 +503,9 @@ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID RID, char* d
+@@ -382,6 +388,9 @@ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID RID, char* d
+         break;
+     }
+     case kBxStreamData_Image:
++#ifdef SSX3_PORT
++        portWorldTexture(RID.m_bfRID.m_uiUID, data); // PORT: mods can have another picture for it (graphics_texdecode.cpp)
++#endif
+         GrMan->AddTexture(reinterpret_cast<const SHAPE*>(data), "strm_tex", GM_TEXTYPE_DYNAMIC, false,
+                                RID.m_bfRID.m_uiUID);
+         break;
+@@ -498,6 +507,9 @@ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID RID, char* d
  // rest to drop them.
  char* cPS2ChunkResolve::unresolve(eBxStreamDataType type, tResourceID RID, char* data)
  {

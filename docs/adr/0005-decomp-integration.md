@@ -131,8 +131,12 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   the eye is up to 8 km from the middle, where a matrix with its place in it rounds by a millimetre and more, otherwise in
   every picture, and depths at 100 m by a third of a metre. SDL_GPU passes it with the draw's other numbers, and a CPU
   rasteriser takes it off each vertex.
-- Since version 22 a game gets the list of files that mods change (`mod_list`) and their pictures (`mod_picture`); see
-  [mod-format.md](../plans/mod-format.md).
+- Since version 22 a game gets the list of files that mods change (`mod_list`); see [mod-format.md](../plans/mod-format.md).
+- Since version 23 a texture can name a mod's picture to be shown in its place (`SsxGfxTextureCommand::picture`), which the host
+  reads by itself, so a large one never holds the game up; the game no longer gets its pixels (`mod_picture` is gone). For
+  these the RHI has a packed format, `BC7_Unorm`, uploads to one level of a texture, and `Device::SupportsFormat`: in SDL_GPU they are the
+  format of that name, `mip_level` and `SDL_GPUTextureSupportsFormat`. A CPU rasteriser says it doesn't support the format, and gets the
+  pictures unpacked, as does any other device without it.
 - A mesh kept by the host can bring its own colours, for models whose light was worked out beforehand
   (`SsxGfxSkin::vertex_colours`, in what was unused before, so 0 is as before). They take the place of the light map's
   coordinates, so SDL_GPU needs no other vertex layout or pipeline, and a CPU rasteriser multiplies one more colour. The

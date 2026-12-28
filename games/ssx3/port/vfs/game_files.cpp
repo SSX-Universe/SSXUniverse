@@ -59,6 +59,7 @@ bool GameFiles::open(const std::string& folder)
     m_folders.clear();
     m_sources.clear();
     m_pictures.clear();
+    m_numbered.clear();
     const std::filesystem::path root = std::filesystem::u8path(folder);
     std::error_code ec;
     std::filesystem::recursive_directory_iterator it(root, ec), end;
@@ -113,6 +114,9 @@ bool GameFiles::add_mods(const std::string& list)
         m_files[normalise(m.path.c_str())] = std::move(file);
     }
     m_pictures = std::move(mods.pictures);
+    for (const ModNumbered& n : mods.numbered) {
+        if (n.archive == "data/worlds/bam.big") m_numbered[n.number] = n.id;
+    }
     place();
     PORT_LOGI("game files: mods change %zu files and %zu pictures", mods.files.size(), m_pictures.size());
     return true;

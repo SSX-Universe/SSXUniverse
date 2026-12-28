@@ -134,18 +134,6 @@ struct GameSession::Impl {
     const std::string& path = From(host).launch.modList;
     return path.empty() ? nullptr : path.c_str();
   }
-  static int ModPicture(void*, const char* path, uint32_t width, uint32_t height, uint8_t* rgba) {
-    platform::FileReader file;
-    if (!path || !rgba || !file.Open(path)) return 0;
-    std::vector<u8> bytes(static_cast<size_t>(file.Size()));
-    Image image;
-    if (bytes.empty() || !file.ReadAt(0, bytes.data(), bytes.size()) || !platform::DecodePng(bytes, 4096, image) || image.width != width || image.height != height) {
-      log::Warn("A mod's picture can't be read: {}", path);
-      return 0;
-    }
-    std::memcpy(rgba, image.rgba.data(), image.rgba.size());
-    return 1;
-  }
 
   static void OpenMenu(void* host) { From(host).menuRequest = true; }
   static void SavePicture(void* host) { From(host).pictureRequest = true; }
@@ -231,7 +219,6 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.button_picture = &Impl::ButtonPicture;
   api.render_scale = &Impl::RenderScale;
   api.mod_list = &Impl::ModListPath;
-  api.mod_picture = &Impl::ModPicture;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
   s.thread = std::thread([&s] {

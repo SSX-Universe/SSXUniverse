@@ -169,6 +169,22 @@ bool OpenFolder(const std::string& path) {
 #endif
 }
 
+unsigned long long GraphicsMemory(const std::string& card) {
+#if defined(_WIN32)
+  // Where DescribeWindows finds the cards' names.
+  const std::wstring adapters = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+  for (int i = 0; i < 16; ++i) {
+    const std::wstring key = adapters + std::format(L"\\{:04}", i);
+    if (RegistryText(HKEY_LOCAL_MACHINE, key, L"DriverDesc") != card) continue;
+    unsigned long long memory = 0;
+    DWORD size = sizeof(memory);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), L"HardwareInformation.qwMemorySize", RRF_RT_REG_QWORD, nullptr, &memory, &size) == ERROR_SUCCESS) return memory;
+  }
+#endif
+  (void)card;
+  return 0;
+}
+
 bool CanOpenFolders() {
 #if defined(__ANDROID__)
   return false;

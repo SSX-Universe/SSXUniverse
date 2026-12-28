@@ -1,3 +1,5 @@
+#include "../host/src/picture_loader.h"
+#include "ssx/core/packed_image.h"
 #include "test_framework.h"
 
 #include "ssx/core/json.h"
@@ -253,6 +255,62 @@ SSX_TEST(ModsAreAddedReplacedAndRemoved) {
   platform::RemovePath(folder);
 }
 
+SSX_TEST(ModPicturesStayWithinTheMemory) {
+  const std::string folder = Folder("pictures"), file = platform::JoinPath(folder, "big.png"), bad = platform::JoinPath(folder, "bad.png");
+  std::vector<u8> pixels(256 * 128 * 4, 200);
+  int size = 0;
+  unsigned char* const made = stbi_write_png_to_mem(pixels.data(), 256 * 4, 256, 128, 4, &size);
+  platform::CreateDirectories(folder);
+  CHECK(platform::WriteFile(file, std::string(reinterpret_cast<char*>(made), static_cast<size_t>(size))) && platform::WriteFile(bad, "junk"));
+  free(made);
+  const auto load = [](host::PictureLoader& loader, host::PictureRequest request) {
+    host::LoadedPicture p;
+    loader.Ask(std::move(request));
+    loader.Wait(20000);
+    CHECK(loader.Take(p));
+    return p;
+  };
+  // With room for it, at its own size, the edge repeated where the game's picture didn't fill its texture.
+  host::PictureLoader wide(u64{1} << 30, true);
+  host::LoadedPicture p = load(wide, {1, file, 1.0f, 0.5f, 0.5f, 64});
+  CHECK(p.width == 256 && p.height == 256 && p.pixels.size() == 256 * 256 * 4 && p.pixels[0] == 200 && p.pixels[3] == 100 && p.pixels.back() == 100);
+  CHECK(load(wide, {2, bad, 1, 1, 1, 64}).pixels.empty());
+  // Without, smaller, and in the end the size of the game's own.
+  const u64 room = host::PictureLoader::Bytes(256, 128) * 32;
+  host::PictureLoader narrow(room, true);
+  CHECK_EQ(load(narrow, {1, file, 1, 1, 1, 32}).width, 256u);
+  CHECK_EQ(load(narrow, {2, file, 1, 1, 1, 32}).width, 128u);
+  narrow.Forget(2, host::PictureLoader::Bytes(128, 64));
+  narrow.Forget(1, host::PictureLoader::Bytes(256, 128));
+  CHECK_EQ(load(narrow, {3, file, 1, 1, 1, 32}).width, 256u);
+  host::PictureLoader none(0, true);
+  CHECK_EQ(load(none, {1, file, 1, 1, 1, 32}).width, 32u);
+
+  // Packed ahead: much the same colours, all levels, and a file that is cut short is refused.
+  Image image{256, 128, {}};
+  for (u32 y = 0; y < 128; ++y) {
+    for (u32 x = 0; x < 256; ++x) image.rgba.insert(image.rgba.end(), {static_cast<u8>(x), static_cast<u8>(y * 2), static_cast<u8>(255 - x), static_cast<u8>(x < 128 ? 255 : 0)});
+  }
+  std::vector<u8> packed = PackImage(image, 128);
+  const std::string dds = platform::JoinPath(folder, "big.dds");
+  CHECK(platform::WriteFile(dds, std::string(packed.begin(), packed.end())));
+  p = load(wide, {3, dds, 1, 1, 0.5f, 64});
+  CHECK(p.width == 256 && p.packedLevels == 6 && p.pixels.size() == packed.size() - kPackedHeader);
+  Image back;
+  UnpackImage(p.pixels, 256, 128, back);
+  int worst = 0;
+  for (size_t i = 0; i < back.rgba.size(); ++i) worst = std::max(worst, std::abs(int{back.rgba[i]} - (i % 4 == 3 ? (image.rgba[i] == 255 ? 128 : 0) : int{image.rgba[i]})));
+  CHECK(worst <= 6);
+  // Where the device doesn't take them, or the game's picture fills only a part, it is unpacked.
+  host::PictureLoader plain(u64{1} << 30, false);
+  CHECK(load(plain, {1, dds, 1, 1, 0.5f, 64}).pixels == back.rgba);
+  CHECK_EQ(load(narrow, {4, dds, 1, 1, 1, 32}).packedLevels, 6u);  // a quarter of the memory
+  packed.pop_back();
+  CHECK(platform::WriteFile(dds, std::string(packed.begin(), packed.end())));
+  CHECK(load(wide, {5, dds, 1, 1, 1, 64}).pixels.empty());
+  platform::RemovePath(folder);
+}
+
 SSX_TEST(OnlyFairPngsAreRead) {
   std::vector<u8> pixels(6 * 4 * 4);
   for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = static_cast<u8>(i * 5 + 40);
@@ -358,6 +416,7 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("install/DATA/TEX.SSH", Shapes());
   put("install/DATA/CHAR.BIG", Big({{"a.txt", "aaaa"}, {"sub\\b.txt", "bb"}, {"tex.ssh", Shapes()}, {"packed.txt", std::string(packed.begin(), packed.end())}}));
   put("install/DATA/OLD.BIG", Big({{"a.txt", "aaaa"}, {"data/c.txt", "bb"}}, true));
+  put("install/DATA/WORLD.BIG", Big({{"data/world.ssb", "a stream"}, {"data/world.sdb", "its index"}}));
   put("install/DATA/WHOLE.BIG", Big({{"a.txt", "aaaa"}, {"b.txt", "bb"}}));
 
   put("one/data/plain.txt", "changed by the first");
@@ -371,6 +430,7 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("one/DATA/OLD.BIG/C.TXT", "in a folder named in full");
   put("one/DATA/TEX.SSH/0000.png", png);
   put("one/DATA/NONE/0000.png", png);
+  put("one/DATA/WORLD/textures/0123.png", png);
   put("one/DATA/WHOLE/a.txt", "gone with the whole one after it");
   put("two/DATA/PLAIN.TXT", "changed by the second");
   put("two/DATA/CHAR/sub/b.txt", "second");
@@ -383,7 +443,12 @@ SSX_TEST(ModsLieOverTheInstall) {
   std::string error;
   const std::string out = platform::JoinPath(folder, "out"), list = platform::JoinPath(out, "files.txt");
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {platform::JoinPath(folder, "one"), platform::JoinPath(folder, "two")}, out, result, error));
-  CHECK_EQ(result.pictures, 3);
+  CHECK_EQ(result.pictures, 4);
+  // One for a streamed course goes by its number, and leaves the archive alone.
+  std::vector<u8> listed;
+  port::ModList mods;
+  CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
+  CHECK(mods.numbered.size() == 1 && mods.numbered[0].number == 123 && mods.numbered[0].archive == "data/world.big" && Overlaid(list, "data/world.big").empty());
   CHECK_EQ(result.notes.size(), size_t{3});  // no such picture, no such file, not a PNG
   CHECK_EQ(Overlaid(list, "data/plain.txt"), std::string("changed by the second"));
   CHECK_EQ(Overlaid(list, "data/new.txt"), std::string("new"));
@@ -421,13 +486,6 @@ SSX_TEST(ModsLieOverTheInstall) {
       CHECK_EQ(shapes[i].longName, std::string("name"));
     }
   }
-
-  // At its own size, and with the edge repeated where the game's picture didn't fill its texture.
-  std::vector<u8> texture;
-  int width = 0, height = 0;
-  const auto load = [&](const char*, u32, u32, u8* rgba) { return std::copy(pixels.begin(), pixels.end(), rgba), true; };
-  CHECK(port::make_mod_texture({16, 16, ""}, load, 8, 4, 8, 8, texture, width, height) && width == 16 && height == 32 && texture.size() == 16 * 32 * 4);
-  CHECK(texture[0] == 200 && texture[3] == 100 && texture.back() == 100);
 
   // A damaged archive or texture file is left alone.
   put("install/DATA/CHAR.BIG", "BIGF" + std::string(12, '\xFF'));

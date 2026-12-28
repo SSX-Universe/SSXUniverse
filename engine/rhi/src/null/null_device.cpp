@@ -78,8 +78,9 @@ public:
   BufferHandle CreateBuffer(const BufferDesc& desc) override { return buffers_.Create(NullBuffer{desc.size, desc.usage}); }
   void DestroyBuffer(BufferHandle h) override { buffers_.Destroy(h); }
 
+  bool SupportsFormat(Format format) const override { return format != Format::Undefined; }
   TextureHandle CreateTexture(const TextureDesc& desc) override {
-    SSX_ASSERT(desc.mipLevels <= 1 || HasFlag(desc.usage, TextureUsage::ColorTarget));
+    SSX_ASSERT(desc.mipLevels <= 1 || desc.format == Format::BC7_Unorm || HasFlag(desc.usage, TextureUsage::ColorTarget));
     SSX_ASSERT((desc.format == Format::D32_Float) == HasFlag(desc.usage, TextureUsage::DepthTarget));
     return textures_.Create(NullTexture{desc.width, desc.height, desc.usage, std::max(desc.mipLevels, 1u)});
   }
@@ -87,7 +88,7 @@ public:
   void UpdateTexture(TextureHandle h, const TextureRegion& r, const void*, size_t) override {
     const NullTexture* t = textures_.Get(h);
     SSX_ASSERT(t != nullptr);
-    SSX_ASSERT(r.x + r.width <= t->width && r.y + r.height <= t->height);
+    SSX_ASSERT(r.level < t->mipLevels && r.x + r.width <= std::max(t->width >> r.level, 1u) && r.y + r.height <= std::max(t->height >> r.level, 1u));
   }
 
   SamplerHandle CreateSampler(const SamplerDesc&) override { return samplers_.Create(Dummy{}); }

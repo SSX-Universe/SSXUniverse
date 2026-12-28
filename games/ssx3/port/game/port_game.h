@@ -39,9 +39,6 @@ bool host_holding();
 // True once the player has asked to leave the game.
 bool quit_requested();
 
-// Reads a picture of the player's mods (the host API's mod_picture).
-bool mod_picture(const char* path, uint32_t width, uint32_t height, uint8_t* rgba);
-
 // The shape the host shows the picture in (width / height).
 float display_aspect();
 

@@ -6,6 +6,8 @@
 //   file <size> <path, lower case>             a file that is changed or new, made of the pieces after it
 //   piece <at> <size> <offset> <path>          `size` bytes of another file from `offset`, that are its bytes from `at`
 //   picture <id> <width> <height> <path>       a PNG in place of the texture with its mark
+//   numbered <number> <id> 0 <archive>         such a picture for a texture that the game streams out of an archive, by the
+//                                              number the game has for it; the port puts the mark into it as it arrives
 #pragma once
 
 #include <stdint.h>
@@ -33,9 +35,15 @@ struct ModPicture {
     std::string path;
 };
 
+struct ModNumbered {
+    uint32_t number = 0, id = 0;
+    std::string archive;
+};
+
 struct ModList {
     std::vector<ModFile> files;
     std::vector<ModPicture> pictures; // by id, from 1
+    std::vector<ModNumbered> numbered;
 };
 
 inline bool read_mod_list(const std::string& text, ModList& out)
@@ -51,7 +59,7 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         const size_t space = line.find(' ');
         if (space == std::string::npos) continue;
         const std::string kind = line.substr(0, space);
-        const int numbers = kind == "file" ? 1 : kind == "piece" || kind == "picture" ? 3 : 0;
+        const int numbers = kind == "file" ? 1 : kind == "piece" || kind == "picture" || kind == "numbered" ? 3 : 0;
         const char* p = line.c_str() + space;
         uint64_t n[3] = {};
         for (int i = 0; i < numbers; i++) {
@@ -67,6 +75,9 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         } else if (kind == "piece") {
             if (out.files.empty()) return false;
             out.files.back().pieces.push_back({ n[0], n[1], n[2], path });
+        } else if (kind == "numbered") {
+            if (n[0] > 0xFFFFFFFF || n[1] == 0 || n[1] > out.pictures.size()) return false;
+            out.numbered.push_back({ (uint32_t)n[0], (uint32_t)n[1], path });
         } else {
             if (n[0] != out.pictures.size() + 1) return false;
             out.pictures.push_back({ (uint32_t)n[1], (uint32_t)n[2], path });
@@ -96,33 +107,15 @@ inline uint32_t read_picture_mark(const uint8_t* bytes)
     return id == ~other ? id : 0;
 }
 
-// A mod's picture as the texture that the game asked for. Of a texture of texWidth x texHeight the game's picture fills only
-// width x height, from the top left corner, and what is beyond repeats its edge; this one does the same at its own size.
-// `load` reads it (mod_picture). The console's alpha goes to 128: `out` has that. False when it can't be read.
-template <typename Load, typename Pixels>
-bool make_mod_texture(const ModPicture& picture, Load load, int width, int height, int texWidth, int texHeight, Pixels& out,
-                      int& outWidth, int& outHeight)
+// Has the host show a mod's picture in place of a texture that goes to it (SsxGfxTextureCommand). The game's own picture may
+// fill only a part of its texture, from the top left. What is solid is 128 on the console.
+template <typename Command>
+void set_mod_picture(Command& upload, const ModPicture& picture, float across = 1.0f, float down = 1.0f)
 {
-    constexpr int kLongest = 8192; // of a texture on the oldest machines that can run this
-    if (width <= 0 || height <= 0) return false;
-    const int w = (int)picture.width, h = (int)picture.height;
-    Pixels own((size_t)w * h * 4);
-    if (!load(picture.path.c_str(), picture.width, picture.height, own.data())) return false;
-    for (size_t i = 3; i < own.size(); i += 4) own[i] = (uint8_t)((own[i] * 128 + 127) / 255);
-    outWidth = (int)((int64_t)texWidth * w / width);
-    outHeight = (int)((int64_t)texHeight * h / height);
-    if (outWidth < 1 || outHeight < 1 || outWidth > kLongest || outHeight > kLongest) return false;
-    if (outWidth == w && outHeight == h) {
-        out = static_cast<Pixels&&>(own);
-        return true;
-    }
-    out.resize((size_t)outWidth * outHeight * 4);
-    for (int y = 0; y < outHeight; y++) {
-        const uint8_t* from = own.data() + (size_t)(y < h ? y : h - 1) * w * 4;
-        uint8_t* to = out.data() + (size_t)y * outWidth * 4;
-        for (int x = 0; x < outWidth; x++) memcpy(to + x * 4, from + (x < w ? x : w - 1) * 4, 4);
-    }
-    return true;
+    upload.picture = picture.path.c_str();
+    upload.picture_across = across;
+    upload.picture_down = down;
+    upload.picture_alpha = 128.0f / 255.0f;
 }
 
 } // namespace port

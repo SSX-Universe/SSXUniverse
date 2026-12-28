@@ -254,3 +254,12 @@ bool decode_texture(const tPS2TexInfo* info, int width, int height, uint8_t* out
 
 } // namespace gfx
 } // namespace port
+
+// A texture of the mountain's has come in: a 128-byte header, with its format and size as a texture file's have them, and the
+// pixels. Mods name them by their number (docs/plans/mod-format.md).
+void portWorldTexture(int number, char* record)
+{
+    const uint8_t* const head = reinterpret_cast<const uint8_t*>(record);
+    const int kind = head[0] & 0x7F, pixels = (head[4] | head[5] << 8) * (head[6] | head[7] << 8);
+    if ((kind == 1 ? pixels / 2 : pixels) >= 16) port::game_files().mark_numbered((uint32_t)number, record + 128);
+}

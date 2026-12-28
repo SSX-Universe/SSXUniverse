@@ -46,7 +46,9 @@ enum class ShaderFormat : u8 { None, SPIRV, DXIL, MSL };
 enum class ShaderStage : u8 { Vertex, Fragment };
 
 // D32_Float is a depth format: a texture of it can be a depth target and be sampled (its red channel).
-enum class Format : u8 { Undefined, R8_Unorm, RGBA8_Unorm, BGRA8_Unorm, D32_Float };
+// BC7_Unorm is packed in blocks of 4x4 pixels: only sampled, filled level by level with whole blocks, and not on every device
+// (Device::SupportsFormat). CPU rasteriser: unpack it as it is uploaded (ssx/core/packed_image.h).
+enum class Format : u8 { Undefined, R8_Unorm, RGBA8_Unorm, BGRA8_Unorm, D32_Float, BC7_Unorm };
 enum class VertexFormat : u8 { Float2, Float3, Float4, UByte4_Unorm };
 enum class IndexType : u8 { U16, U32 };
 
@@ -111,6 +113,7 @@ struct TextureRegion {
   u32 y = 0;
   u32 width = 0;
   u32 height = 0;
+  u32 level = 0;  // in whose own pixels the rest is
 };
 
 struct SamplerDesc {

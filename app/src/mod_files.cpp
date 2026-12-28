@@ -1,19 +1,30 @@
 #include "mod_files.h"
 
+#include "screenshot.h"
 #include "ssx/core/log.h"
+#include "ssx/core/packed_image.h"
+#include "ssx/games/common/ea_archive.h"
+#include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/loc.h"
 #include "ssx/games/common/manager_mod.h"
 #include "ssx/games/common/mod_overlay.h"
+#include "ssx/online/course_build.h"
+#include "ssx/online/ssx3/content.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
+#include "ssx/platform/png.h"
 #include "ssx/vfs/file_set.h"
 #include "ssx/vfs/zip_reader.h"
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <deque>
 #include <format>
 #include <map>
 #include <set>
+#include <thread>
 
 namespace ssx::app {
 namespace {
@@ -53,8 +64,70 @@ int ExportTexts(const std::string& files, const std::string& to) {
   return count;
 }
 
-ModsAhead::ModsAhead(std::string gameId, std::string versionId, std::vector<launcher::ModChoice> choices, std::string mods, std::string files, std::string cache)
-    : gameId_(std::move(gameId)), versionId_(std::move(versionId)), choices_(std::move(choices)), mods_(std::move(mods)), files_(std::move(files)), cache_(std::move(cache)), doing_("...") {
+int ExportTextures(const std::string& files, const std::string& to) {
+  // Packing PNGs takes nearly all of the time, so others do that.
+  struct Picture {
+    std::string path;
+    rhi::ImageData image;
+  };
+  constexpr size_t kMostWaiting = 256;
+  std::mutex mutex;
+  std::condition_variable more, room;
+  std::deque<Picture> waiting;
+  bool last = false;
+  std::atomic<int> count{0};
+  const auto work = [&] {
+    std::unique_lock lock(mutex);
+    for (;;) {
+      more.wait(lock, [&] { return last || !waiting.empty(); });
+      if (waiting.empty()) return;
+      const Picture picture = std::move(waiting.front());
+      waiting.pop_front();
+      lock.unlock();
+      room.notify_one();
+      if (WritePng(picture.path, picture.image)) ++count;
+      lock.lock();
+    }
+  };
+  std::vector<std::thread> threads;
+  for (u32 i = 0; i < std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u); ++i) threads.emplace_back(work);
+  const auto write = [&](const std::string& folder, size_t number, Image image) {
+    if (image.Empty() || !platform::CreateDirectories(folder)) return;
+    std::unique_lock lock(mutex);
+    room.wait(lock, [&] { return waiting.size() < kMostWaiting; });
+    waiting.push_back({platform::JoinPath(folder, std::format("{:04}.png", number)), {image.width, image.height, std::move(image.rgba)}});
+    more.notify_one();
+  };
+  online::ssx3::WorldTextures(files, [&](u32 number, Image image) { write(platform::JoinPath(to, "DATA/WORLDS/BAM/textures"), number, std::move(image)); });
+  const auto shapes = [&](const std::string& name, const std::vector<u8>& bytes) {
+    std::vector<games::common::ShapeImage> all;
+    if (!games::common::ReadShapeFile(bytes, all)) return;
+    for (size_t i = 0; i < all.size(); ++i) {
+      if (all[i].storedAlpha) online::WidenAlpha(all[i].image);
+      write(platform::JoinPath(to, name.substr(0, name.size() - 4)), i, std::move(all[i].image));
+    }
+  };
+  vfs::WalkFolder(files, [&](const std::string& name, const platform::DirectoryEntry&) {
+    std::vector<u8> bytes;
+    const std::string low = Lower(name), path = platform::JoinPath(files, name);
+    if (low.ends_with(".ssh") && platform::ReadFile(path, bytes)) shapes(name, bytes);
+    games::common::EaArchive archive;
+    if (!low.ends_with(".big") || !archive.Open(path)) return;
+    for (const games::common::EaArchive::File& f : archive.Files()) {
+      if (Lower(f.path).ends_with(".ssh") && archive.Read(f, bytes)) shapes(platform::JoinPath(name.substr(0, name.size() - 4), f.path), bytes);
+    }
+  });
+  {
+    const std::lock_guard lock(mutex);
+    last = true;
+  }
+  more.notify_all();
+  for (std::thread& t : threads) t.join();
+  return count;
+}
+
+ModsAhead::ModsAhead(std::string gameId, std::string versionId, std::vector<launcher::ModChoice> choices, std::string mods, std::string files, std::string cache, bool pack)
+    : gameId_(std::move(gameId)), versionId_(std::move(versionId)), choices_(std::move(choices)), mods_(std::move(mods)), files_(std::move(files)), cache_(std::move(cache)), pack_(pack), doing_("...") {
   done_ = std::async(std::launch::async, [this] { Work(); });
 }
 
@@ -114,6 +187,73 @@ bool ModsAhead::Unpack(const std::string& path, const std::string& name, const s
   return true;
 }
 
+// Packs the list's large pictures, each once, and has it name those instead. False if it was called off.
+bool ModsAhead::PackPictures(const std::string& list) {
+  constexpr u32 kLarge = 512 * 512;  // smaller ones are read at once and take little as they are
+  constexpr u32 kSolid = 128;        // on the PS2, for whose games the ports ask (set_mod_picture)
+  std::vector<u8> bytes;
+  if (!platform::ReadFile(list, bytes)) return true;
+  struct Line {
+    std::string start, png, packed;
+  };
+  std::vector<std::string> lines;
+  std::map<size_t, Line> pictures;  // by line
+  const std::string folder = platform::JoinPath(cache_, "pictures"), text(bytes.begin(), bytes.end());
+  std::set<std::string> wanted;
+  for (size_t at = 0; at < text.size();) {
+    const size_t end = std::min(text.find('\n', at), text.size());
+    lines.push_back(text.substr(at, end - at));
+    at = end + 1;
+    unsigned id = 0, width = 0, height = 0;
+    int length = 0;
+    if (std::sscanf(lines.back().c_str(), "picture %u %u %u %n", &id, &width, &height, &length) != 3 || length == 0 || u64{width} * height < kLarge || !CanPack(width, height)) continue;
+    const std::string png = lines.back().substr(static_cast<size_t>(length));
+    const auto stamp = platform::StampOf(png);
+    if (!stamp) continue;
+    const std::string name = std::format("{:016x}.dds", Hash(std::format("{}/{}/{}/1", png, stamp->size, stamp->time)));  // the last number goes up when the packing changes
+    wanted.insert(name);
+    pictures[lines.size() - 1] = {lines.back().substr(0, static_cast<size_t>(length)), png, platform::JoinPath(folder, name)};
+  }
+  for (const platform::DirectoryEntry& e : platform::ListDirectory(folder)) {
+    if (!wanted.contains(e.name)) platform::RemovePath(platform::JoinPath(folder, e.name));
+  }
+  std::vector<const Line*> missing;
+  std::set<std::string> asked;
+  for (const auto& [at, line] : pictures) {
+    if (!platform::PathExists(line.packed) && asked.insert(line.packed).second) missing.push_back(&line);
+  }
+  if (!missing.empty() && platform::CreateDirectories(folder)) {
+    const auto started = std::chrono::steady_clock::now();
+    std::atomic<size_t> next{0}, done{0};
+    const auto work = [&] {
+      for (size_t i; !stop_ && (i = next++) < missing.size();) {
+        std::vector<u8> png;
+        Image image;
+        if (platform::ReadFile(missing[i]->png, png) && platform::DecodePng(png, 4096, image)) {
+          const std::vector<u8> packed = PackImage(image, kSolid);
+          const std::string part = missing[i]->packed + ".part";
+          if (packed.empty() || !platform::WriteFile(part, {reinterpret_cast<const char*>(packed.data()), packed.size()}) || !platform::RenamePath(part, missing[i]->packed)) platform::RemovePath(part);
+        }
+        Say(std::format("Preparing pictures ({} of {})", ++done, missing.size()));
+      }
+    };
+    // One of 4096 pixels a side takes some 150 MB while it is worked on.
+    std::vector<std::future<void>> others;
+    for (u32 i = 1; i < std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u); ++i) others.push_back(std::async(std::launch::async, work));
+    work();
+    for (std::future<void>& f : others) f.wait();
+    if (stop_) return false;
+    log::Info("Mods: {} pictures packed in {:.1f} s", missing.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+  }
+  std::string out;
+  for (size_t i = 0; i < lines.size(); ++i) {
+    const auto it = pictures.find(i);
+    out += (it != pictures.end() && platform::PathExists(it->second.packed) ? it->second.start + it->second.packed : lines[i]) + "\n";  // one that wouldn't is shown from its PNG
+  }
+  platform::WriteFile(list, out);
+  return true;
+}
+
 void ModsAhead::Work() {
   const auto started = std::chrono::steady_clock::now();
   struct Zip {
@@ -129,7 +269,7 @@ void ModsAhead::Work() {
     if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.name, std::format("{:016x}", Hash(place.stamp)), place.folder});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + "\n3\n";  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n4 packed\n" : "\n4\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);
@@ -138,7 +278,7 @@ void ModsAhead::Work() {
     if (!it->second.loose) keep.insert(it->second.folder);
     signature += it->second.folder + "\n";
   }
-  if (!on.empty()) keep.insert("overlay");
+  if (!on.empty()) keep.insert({"overlay", "pictures"});
   for (const platform::DirectoryEntry& e : platform::ListDirectory(cache_)) {
     if (!keep.contains(e.name) && !stop_) platform::RemovePath(platform::JoinPath(cache_, e.name));
   }
@@ -176,6 +316,7 @@ void ModsAhead::Work() {
   if (!platform::CreateDirectories(overlay) || !games::common::BuildModOverlay(files_, folders, overlay, result, why, &stop_)) return void(error_ = std::format("The game's files couldn't be changed: {}.", why));
   for (const std::string& note : result.notes) log::Warn("Mods: {}", note);
   log::Info("Mods: {} on, {} files and {} pictures, made ready in {:.2f} s", on.size(), result.files, result.pictures, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+  if (pack_ && !PackPictures(list)) return;
   platform::WriteFile(signed_, signature);
   list_ = list;
 }

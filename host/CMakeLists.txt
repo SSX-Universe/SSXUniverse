@@ -4,6 +4,7 @@
 add_library(ssx_host STATIC
   src/game_session.cpp
   src/gfx_player.cpp
+  src/picture_loader.cpp
 )
 target_include_directories(ssx_host PUBLIC include)
 target_link_libraries(ssx_host PUBLIC ssx_rhi ssx_platform ssx_core)

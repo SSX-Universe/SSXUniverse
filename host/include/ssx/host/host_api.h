@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 22u
+#define SSX_HOST_API_VERSION 23u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -89,6 +89,12 @@ typedef struct SsxGfxTextureCommand {
     int32_t mipmaps;
     int32_t render_target;
     const uint8_t* pixels;
+
+    /* For an upload, or null: a PNG file (a path in UTF-8, of the mods' list) that the host shows in place of these pixels as
+     * soon as it has read it, at its own size or as much of it as the graphics memory allows. */
+    const char* picture;
+    float picture_across, picture_down; /* the part of the texture it covers, 0..1 from the top left; the rest repeats its edge */
+    float picture_alpha;                /* what alpha its solid parts get, 0..1 */
 } SsxGfxTextureCommand;
 
 /* A mesh: triangles that stay with the host from frame to frame, moved by bones (SsxGfxSkin). The module names meshes
@@ -407,12 +413,9 @@ typedef struct SsxHostApi {
     int (*render_scale)(void* host);
 
     /* The list of what the player's mods change in the game's files (games/common/port/mod_files.h), a path in UTF-8, or null
-     * when none is on. It and the files it names stay as they are while the game runs. */
+     * when none is on. It and the files it names stay as they are while the game runs. Its pictures go to the host with the
+     * textures they are for (SsxGfxTextureCommand::picture). */
     const char* (*mod_list)(void* host);
-
-    /* Reads one of the list's pictures, a PNG file, into rgba: width x height pixels of 8-bit R, G, B, A, as the list has
-     * them, top row first. Returns 0 when it can't be read or has another size. Any thread may ask. */
-    int (*mod_picture)(void* host, const char* path, uint32_t width, uint32_t height, uint8_t* rgba);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

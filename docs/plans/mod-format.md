@@ -75,6 +75,7 @@ By the paths of the install, whatever case they are in. A file there replaces th
 | The first picture of a texture file | `files/DATA/TEXTURES/HUD/0000.png` |
 | The third picture of one in an archive | `files/DATA/CHAR/MACTXP/board01/0002.png` |
 | Some texts of `FEAMER.LOC` | `files/DATA/LOCALE/FEAMER.csv` |
+| A texture of SSX 3's courses | `files/DATA/WORLDS/BAM/textures/0000.png` |
 | SSX 3's songs or playlist, by adding to them | `files/DATA/CONFIG/MUSIC.add.inf`, `PLAYLIST.add.inf` |
 
 - **Archives as folders:** the folder has the archive's name, with or without `.BIG`. What the archive doesn't have is added to it.
@@ -94,13 +95,18 @@ By the paths of the install, whatever case they are in. A file there replaces th
   `[charsel]`, where the songs for races end. The songs' own files go in `files/DATA/AUDIO/MUSIC/`, wherever the game has them:
   a file that is in `MUSIC2.BIG` is changed there, a new one goes in both (the same for any archive with a second half).
 - A file under the whole path that it has in an archive (`files/DATA/MODELS/aloha.pbd`) goes into every archive that has it.
-- **Large pictures:** each takes as much graphics memory as its size says, uncompressed: 5 MB at 1024 pixels a side, 21 MB at 2048 and
-  85 MB at 4096, with its smaller levels. A course has 100 to 200 of them, so 4096 is for a few, not for all. They are also read when
-  the game first uses them, which is felt with many large ones. What a real pack of 4K pictures needs is still to be built: packing them
-  when the game's mods are made ready (BC7 or the like, a quarter of the size or less), reading them on another thread, and smaller ones where
-  the memory is short.
-- **Not yet:** SSX 3's courses keep their textures in files of another kind, which take only the games' own formats, and SSX On Tour's
-  newer texture files ("ShpS") don't either. glTF, OGG and WAV are to follow (ADR 0004).
+- **SSX 3's courses** share one set of textures, in `BAM.BIG`, each with a number of its own (the same that SSX-Library gives them):
+  `files/DATA/WORLDS/BAM/textures/0000.png` to `0787.png`. One that is replaced is so on every course that uses it. Their light maps
+  can't be replaced yet.
+- **Which number is which:** `--export-textures=<folder>` writes the textures of all installed games as PNGs, by the paths that a mod
+  has them under. It takes a few minutes for all three.
+- **Large pictures** may be used for everything: from 512x512 up they are packed for the graphics card (BC7, a quarter of the size, with
+  the smaller sizes made ahead) once, the first time a game starts with them. 121 pictures of 4096x4096, all of Garibaldi, took
+  43 seconds and then 2.3 GB of graphics memory, at 60 frames a second and starting as quickly as without. For that their sides have
+  to be powers of two (512, 1024, 2048, 4096); others are used as they are, which takes four times the memory. Together they get at
+  most half of the card's memory, and where that isn't enough they are shown at half their size or less, never below the
+  game's own. The originals stay as they are; what is packed can be deleted and is made again.
+- **Not yet:** SSX On Tour's newer texture files ("ShpS") take only the game's own format. glTF, OGG and WAV are to follow (ADR 0004).
 - What can't be used (a picture of a number that isn't there, a PNG that is none) is left out and noted in the log (`--log`).
 
 ### How it gets into the game
@@ -110,12 +116,16 @@ When a game starts, `app::ModsAhead` unpacks each zip that is on once into `Mod 
 one file of its own (`changed.bin`: archive tables, and texture files that had to be packed again). The install itself never changes. It is kept until a mod,
 their order or the install changes. The game's module gets that list through the host API (`mod_list`) and reads the pieces as if they
 were one file (`port/vfs/game_files.cpp`). A picture with a PNG has a mark in its first pixels, by which the drawing code knows to ask the
-host for the PNG instead (`mod_picture`), so the game itself never sees another size.
+host for the PNG instead (`SsxGfxTextureCommand::picture`), so the game itself never sees another size. SSX 3's course textures get theirs
+as they come in, by their numbers (`portWorldTexture`). The host reads the pictures on threads of its own
+(`host/src/picture_loader.h`) and shows the game's own texture until one is there. `ModsAhead` packs the large ones into
+`Mod Cache/<game id>/pictures/` (`ssx/core/packed_image.h`).
 
 ## The Mod List
 
 - Numbered from the top. **A mod further down wins** where two change the same file.
-- Drop a zip, or a mod's folder, on the window: it is checked, copied to the folder of its game, put at the end of the list, and is off until it is switched on.
+- Drop a zip, or a mod's folder, on the window, or pick them with Import mods (several at once; for a folder its `mod.json` or
+  `ModInfo.json`): each is checked, copied to the folder of its game, put at the end of the list, and is off until it is switched on.
   One with an id that is there already asks whether to replace it, and keeps its place and its switch.
 - Square (West; M on a keyboard) picks up the mod that has the focus, up and down move it, Confirm or Square puts it down, Back puts it back.
 - Zips put into the folder by hand are found while the Workshop is open.
@@ -154,4 +164,4 @@ JSON reader of ours, `ssx/core/json.h`. `launcher/mod_library.h` puts them toget
 1. Done: readers, `mod.json`, and tests with damaged and hostile zips.
 2. Done: the Mod List with real mods: folder, dropping, switches, order, Remove.
 3. Done: all three games use them, and SSX Mod Manager's are converted.
-4. To do: packs of large textures (see above).
+4. Done: packs of large textures, and those of SSX 3's courses.

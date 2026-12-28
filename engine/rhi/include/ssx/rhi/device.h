@@ -28,6 +28,7 @@ public:
   virtual BufferHandle CreateBuffer(const BufferDesc& desc) = 0;
   virtual void DestroyBuffer(BufferHandle buffer) = 0;
 
+  virtual bool SupportsFormat(Format format) const = 0;  // for a texture that is sampled
   virtual TextureHandle CreateTexture(const TextureDesc& desc) = 0;
   virtual void DestroyTexture(TextureHandle texture) = 0;
   // Uploads pixels (tightly packed). Takes effect before any frame submitted afterwards.

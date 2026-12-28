@@ -6,13 +6,17 @@
 // sampling, which a CPU rasteriser can do; the shaders are small enough to have hand-written CPU versions.
 #include "ssx/host/gfx_player.h"
 
+#include "picture_loader.h"
 #include "ssx/core/log.h"
+#include "ssx/platform/file.h"
+#include "ssx/platform/system_info.h"
 #include "ssx/rhi/embedded_shader.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -402,6 +406,9 @@ private:
   u32 morphsUsed_ = 0;
 };
 
+// How many levels a texture has down to one pixel.
+u32 Levels(i32 width, i32 height) { return 1 + static_cast<u32>(std::floor(std::log2(static_cast<double>(std::max(width, height))))); }
+
 struct GameTexture {
   rhi::TextureHandle handle;
   i32 width = 0;
@@ -409,7 +416,18 @@ struct GameTexture {
   bool renderTarget = false;
   i32 scale = 1;  // render targets are made renderScale times the module's size, like the frame
   bool mipmaps = false;
+  // A mod's picture that is shown in place of the game's pixels, or will be.
+  u64 ticket = 0;       // 0: none
+  std::string picture;
+  float across = 1, down = 1;
+  u64 pictureMemory = 0;  // once it is there
 };
+
+// Pictures up to this size, as the file has it, are worth a short wait: they are there before the game's own is ever seen.
+constexpr u64 kSmallPicture = 512 * 1024;
+constexpr int kPictureWait = 8;                         // milliseconds, in a picture that brings such ones
+constexpr size_t kPicturesAtOnce = size_t{16} << 20;    // bytes handed to the graphics card in one picture, or one that is larger
+constexpr u64 kUnknownMemory = u64{2} << 30;            // a graphics card's, where it can't be asked
 
 }  // namespace
 
@@ -422,6 +440,11 @@ struct GfxPlayer::Impl {
   std::unordered_map<u64, rhi::PipelineHandle> pipelines;
   std::unordered_map<u32, rhi::SamplerHandle> samplers;
   std::vector<GameTexture> textures = std::vector<GameTexture>(SSX_GFX_MAX_TEXTURES);
+  std::unique_ptr<PictureLoader> pictures;     // from the first one on
+  std::unordered_map<u64, i32> pictureOf;      // asked for and not yet shown: which texture's
+  u64 lastTicket = 0;
+  std::vector<rhi::TextureHandle> mips;        // this frame's textures whose smaller levels are to be made
+  bool smallPictures = false;                  // some of this frame's
   rhi::TextureHandle white;
   rhi::BufferHandle vertices, indices;
   u64 vertexCapacity = 0, indexCapacity = 0;
@@ -442,6 +465,9 @@ struct GfxPlayer::Impl {
   void EnsureTargets(i32 width, i32 height);
   void EnsureBuffers(const SsxGfxFrame& frame);
   void ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFrame& frame);
+  void DropTexture(GameTexture& t);
+  void AskForPicture(i32 id, GameTexture& t, const SsxGfxTextureCommand& c);
+  void ShowPictures();
   rhi::TextureHandle TargetTexture(i32 target) const;
   void BeginTarget(rhi::CommandList& cl, i32 target, rhi::LoadOp load, bool withDepth);
   void ScissorRect(rhi::CommandList& cl, i32 target, const i32 rect[4]);
@@ -638,22 +664,89 @@ void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   cl.DrawIndexed(mesh->indexCount, mesh->firstIndex, static_cast<i32>(mesh->firstVertex));
 }
 
+void GfxPlayer::Impl::DropTexture(GameTexture& t) {
+  if (t.handle) {
+    std::erase(mips, t.handle);
+    device.DestroyTexture(t.handle);
+  }
+  if (t.ticket != 0) {
+    pictures->Forget(t.ticket, t.pictureMemory);
+    pictureOf.erase(t.ticket);
+  }
+  t = {};
+}
+
+void GfxPlayer::Impl::AskForPicture(i32 id, GameTexture& t, const SsxGfxTextureCommand& c) {
+  if (!pictures) {
+    // Half of the graphics memory: the rest is the screen's, the course's and other programs'.
+    const u64 memory = platform::GraphicsMemory(device.GetAdapterName());
+    pictures = std::make_unique<PictureLoader>((memory > 0 ? memory : kUnknownMemory) / 2, device.SupportsFormat(rhi::Format::BC7_Unorm));
+    log::Info("Mods: their pictures can take {} MB of the graphics memory{}", (memory > 0 ? memory : kUnknownMemory) >> 21, memory > 0 ? "" : ", whose size isn't known");
+  }
+  t.ticket = ++lastTicket;
+  t.picture = c.picture;
+  t.across = c.picture_across;
+  t.down = c.picture_down;
+  pictureOf[t.ticket] = id;
+  pictures->Ask({t.ticket, t.picture, t.across, t.down, c.picture_alpha, static_cast<u32>(std::max(c.width, c.height))});
+  if (const auto stamp = platform::StampOf(t.picture); stamp && stamp->size <= kSmallPicture) smallPictures = true;
+}
+
+// Puts what has been read by now in place of the games' own.
+void GfxPlayer::Impl::ShowPictures() {
+  if (smallPictures) pictures->Wait(kPictureWait);
+  smallPictures = false;
+  size_t shown = 0;
+  LoadedPicture p;
+  while (shown < kPicturesAtOnce && pictures->Take(p)) {
+    const auto wanted = pictureOf.find(p.ticket);
+    if (wanted == pictureOf.end()) {  // its texture went while it was on its way
+      if (!p.pixels.empty()) pictures->Forget(p.ticket, p.Memory());
+      continue;
+    }
+    GameTexture& t = textures[static_cast<size_t>(wanted->second)];
+    pictureOf.erase(wanted);
+    if (p.pixels.empty()) continue;
+    const bool packed = p.packedLevels > 0, draw = t.mipmaps && !packed;  // whose smaller levels are still to be made
+    const rhi::TextureHandle handle = device.CreateTexture({.width = p.width,
+                                                            .height = p.height,
+                                                            .format = packed ? rhi::Format::BC7_Unorm : kColourFormat,
+                                                            .usage = draw ? rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget : rhi::TextureUsage::Sampled,
+                                                            .mipLevels = packed ? p.packedLevels : draw ? Levels(static_cast<i32>(p.width), static_cast<i32>(p.height)) : 1,
+                                                            .debugName = "mod picture"});
+    if (!handle) {  // no memory left after all: the game's own stays
+      pictures->Forget(p.ticket, p.Memory());
+      t.ticket = 0;
+      continue;
+    }
+    size_t from = 0;
+    for (u32 level = 0; level < std::max(p.packedLevels, 1u); ++level) {
+      const u32 w = p.width >> level, h = p.height >> level;
+      const size_t bytes = size_t{w} * h * (packed ? 1 : 4);
+      device.UpdateTexture(handle, {0, 0, w, h, level}, p.pixels.data() + from, bytes);
+      from += bytes;
+    }
+    std::erase(mips, t.handle);
+    device.DestroyTexture(t.handle);
+    t.handle = handle;
+    t.pictureMemory = p.Memory();
+    if (draw) mips.push_back(handle);
+    shown += p.pixels.size();
+  }
+}
+
 void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFrame& frame) {
   std::vector<rhi::TextureHandle> clears;
-  std::vector<rhi::TextureHandle> mips;
+  mips.clear();
   for (u32 i = 0; i < frame.texture_count; ++i) {
     const SsxGfxTextureCommand& c = frame.textures[i];
     if (c.id < 0 || c.id >= SSX_GFX_MAX_TEXTURES) continue;
     GameTexture& t = textures[static_cast<size_t>(c.id)];
     switch (c.op) {
       case SSX_GFX_TEXTURE_CREATE: {
-        if (t.handle) device.DestroyTexture(t.handle);
-        t = {};
+        DropTexture(t);
         if (c.width <= 0 || c.height <= 0) break;
-        u32 levels = 1;
-        if (c.mipmaps) {
-          levels = 1 + static_cast<u32>(std::floor(std::log2(static_cast<double>(std::max(c.width, c.height)))));
-        }
+        const u32 levels = c.mipmaps ? Levels(c.width, c.height) : 1;
         rhi::TextureUsage usage = rhi::TextureUsage::Sampled;
         if (c.render_target || levels > 1) usage = usage | rhi::TextureUsage::ColorTarget;
         // Textures drawn into (shadows, screen grabs) get the frame's extra resolution too; they are only ever
@@ -675,18 +768,33 @@ void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFra
       }
       case SSX_GFX_TEXTURE_UPLOAD:
         if (t.handle && t.scale == 1 && c.pixels && c.width == t.width && c.height == t.height) {
+          if (c.picture && t.ticket != 0 && t.picture == c.picture && t.across == c.picture_across && t.down == c.picture_down) break;  // it has it
+          if (t.ticket != 0) {
+            const GameTexture before = t;
+            DropTexture(t);
+            t.handle = device.CreateTexture({.width = static_cast<u32>(before.width),
+                                             .height = static_cast<u32>(before.height),
+                                             .format = kColourFormat,
+                                             .usage = before.mipmaps ? rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget : rhi::TextureUsage::Sampled,
+                                             .mipLevels = before.mipmaps ? Levels(before.width, before.height) : 1,
+                                             .debugName = "game texture"});
+            t.width = before.width;
+            t.height = before.height;
+            t.mipmaps = before.mipmaps;
+          }
           const size_t bytes = static_cast<size_t>(c.width) * static_cast<size_t>(c.height) * 4;
           device.UpdateTexture(t.handle, {0, 0, static_cast<u32>(c.width), static_cast<u32>(c.height)}, c.pixels, bytes);
           if (t.mipmaps) mips.push_back(t.handle);
+          if (c.picture) AskForPicture(c.id, t, c);
         }
         break;
       case SSX_GFX_TEXTURE_DESTROY:
-        if (t.handle) device.DestroyTexture(t.handle);
-        t = {};
+        DropTexture(t);
         break;
       default: break;
     }
   }
+  if (pictures) ShowPictures();
   for (rhi::TextureHandle h : mips) cl.GenerateMipmaps(h);
   // New render targets start out clear.
   for (rhi::TextureHandle h : clears) {
