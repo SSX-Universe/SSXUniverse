@@ -14,6 +14,8 @@
 #include <format>
 #include <random>
 
+extern const char kBuildVersion[];  // cmake/BuildVersion.cmake
+
 namespace ssx::app {
 namespace {
 
@@ -601,7 +603,7 @@ void OnlineView::StartRace() {
   stepsDue_ = 0.0;
   steps_ = 0;
   bestNow_ = again_ = false;
-  checkApart_ = 0.0f;
+  checkApart_ = 0.0f, checked_ = {};
   for (size_t p = 0; p <= guests_ && p < setups_.size(); ++p) seats_[p].backSince = -1.0, seats_[p].offTo = {setups_[p].start, setups_[p].direction};
   counted_ = script_.empty() || party_ || check_ || rehearsing_ || Scripted("race");
   if (coming_ && coming_->ridden) rival_ = std::move(coming_);
@@ -612,6 +614,7 @@ void OnlineView::StartRace() {
     run_->gameId = style_->GameId(), run_->courseId = courseId_, run_->characterId = characterId_, run_->outfit = outfit_;
     for (const Other& other : others_) run_->opponents.push_back(other.characterId);
     run_->rules = rules_;
+    run_->madeBy = kBuildVersion;
     run_->stepsPerSecond = static_cast<u32>(std::lround(1.0 / style_->StepSeconds()));
     if (raceBest_ && look_.ghost && records_) coming_ = std::make_unique<Rival>();
   }
@@ -776,13 +779,18 @@ void OnlineView::Ride(float dt) {
       }
     }
     riders_->Step(inputs);
+    u16 others = 0;
+    if (run_ || rehearsing_ || check_) {
+      for (size_t i = 0; i < others_.size(); ++i) others = online::Ghost::SumOf(riders_->State(i + 1), others);
+    }
     if (run_ && run_->inputs.size() < online::kLongestGhost) {
       if (run_->layouts.empty() || run_->layouts.back().second != layout_) run_->layouts.emplace_back(static_cast<u32>(run_->inputs.size()), layout_);
-      run_->Note(inputs[0], Me());
+      run_->Note(inputs[0], Me(), others);
     } else {
       run_.reset();
     }
     if (rehearsing_) {
+      Compare(rival_->run, rival_->compared, others);
       if (const auto apart = rival_->run.Apart(static_cast<size_t>(steps_), Me())) {
         rival_->apart = std::max(rival_->apart, *apart);
         if (*apart > kStillTheirs && !rival_->partedAt) rival_->partedAt = race_ ? std::max(race_->Clock(), 0.0) : 0.0;
@@ -794,6 +802,7 @@ void OnlineView::Ride(float dt) {
       if (!race_ || race_->Clock() < race_->Time() + kRollsOut) coming_->track.Keep(Me());
     }
     if (!rehearsing_ && check_) {
+      Compare(*check_, checked_, others);
       if (const auto apart = check_->Apart(static_cast<size_t>(steps_), Me()); apart && *apart > checkApart_) {
         if (checkApart_ == 0.0f) log::Info("SSX Online: the ghost's replay first goes another way at step {}", steps_);
         checkApart_ = *apart;
@@ -968,6 +977,51 @@ bool OnlineView::Verdict::Holds() const {
   return time && std::abs(*time - run.time) < 0.005 && points == run.points && !partedAt;
 }
 
+void OnlineView::Compare(const online::Ghost& run, Compared& to, u16 others) const {
+  const bool had = to.check.Parted().has_value(), othersHad = to.check.OthersParted().has_value();
+  to.check.Step(run, static_cast<size_t>(steps_), Me(), others);
+  const double now = race_ ? std::max(race_->Clock(), 0.0) : 0.0;
+  if (!had && to.check.Parted()) to.at = now;
+  if (!othersHad && to.check.OthersParted()) to.othersAt = now;
+}
+
+std::vector<std::string> OnlineView::WhyOtherwise(const online::Ghost& run, const Compared& it) const {
+  using Condition = online::Ghost::Condition;
+  std::vector<std::string> lines;
+  if (run.sums.empty()) return {"It is from before runs kept what is needed to say why."};
+  const auto parted = it.check.Parted(), othersParted = it.check.OthersParted();
+  if (!parted && !othersParted) return lines;
+  const auto in = [](const Condition& c) {
+    return c.is & Condition::kPutBack ? "being put back" : c.is & Condition::kFallen ? "fallen" : c.is & Condition::kOnRail ? "on a rail" : c.is & Condition::kInAir ? "in the air" : "on the ground";
+  };
+  // How far their fronts or tops point apart, whichever is more.
+  const auto turned = [](const online::Placement& a, const online::Placement& b) { return std::acos(std::clamp(std::min(Dot(a.y, b.y), Dot(a.z, b.z)), -1.0f, 1.0f)) * 57.29578f; };
+  if (othersParted && (!parted || *othersParted <= *parted + online::Ghost::kMarkEvery)) lines.push_back(std::format("The computer riders were the first to go another way, by {}.", TimeText(it.othersAt)));
+  if (parted) {
+    // The first that can be seen to be otherwise, not only by the sum.
+    const auto& all = it.check.Differences();
+    const auto differs = [&](const online::GhostCheck::Difference& d) { return d.step >= *parted && (d.was.offset != d.is.offset || d.wasIn.velocity != d.isIn.velocity || d.wasIn.is != d.isIn.is || d.wasIn.points != d.isIn.points); };
+    const auto first = std::find_if(all.begin(), all.end(), differs);
+    std::string text = std::format("It is otherwise from {} on (step {})", TimeText(it.at), *parted);
+    if (first != all.end()) {
+      const float speed = Length(first->isIn.velocity - first->wasIn.velocity) * 3.6f;
+      text += std::format(": {:.3f} m, {:.2f} km/h and {:.1f} degrees off", Length(first->is.offset - first->was.offset), speed, turned(first->was, first->is));
+      text += first->wasIn.is != first->isIn.is ? std::format(", {} and not {} as it was", in(first->isIn), in(first->wasIn)) : std::format(", {}", in(first->isIn));
+    }
+    lines.push_back(text + ".");
+  }
+  if (!run.madeBy.empty() && run.madeBy != kBuildVersion) lines.push_back(std::format("It was ridden in version {}, and this is {}.", run.madeBy, std::string(kBuildVersion)));
+  for (const std::string& line : lines) log::Info("SSX Online: {}", line);
+  for (const auto& d : it.check.Differences()) {
+    const auto row = [&](const char* which, const online::Placement& at, const Condition& c) {
+      log::Info("SSX Online:   step {} {}: at {:.3f} {:.3f} {:.3f}, front {:.3f} {:.3f} {:.3f}, top {:.3f} {:.3f} {:.3f}, {:.3f} {:.3f} {:.3f} m/s, {}, {} points, doing {:x}, others {:04x}", d.step, which, at.offset.x, at.offset.y, at.offset.z,
+                at.y.x, at.y.y, at.y.z, at.z.x, at.z.y, at.z.z, c.velocity.x, c.velocity.y, c.velocity.z, in(c), c.points, c.doing, c.others);
+    };
+    row("was", d.was, d.wasIn), row("is ", d.is, d.isIn);
+  }
+  return lines;
+}
+
 void OnlineView::Watch(online::Ghost run) {
   best_ = run.time;  // it is no new record
   check_ = std::make_unique<online::Ghost>(std::move(run));
@@ -990,7 +1044,7 @@ void OnlineView::Rehearse() {
   rival_->took += platform::NowSeconds() - start;
   if (!done()) return;
   if (validating_) {
-    verdict_ = Verdict{rival_->run, {}, 0, rival_->partedAt};
+    verdict_ = Verdict{rival_->run, {}, 0, rival_->partedAt, WhyOtherwise(rival_->run, rival_->compared)};
     if (rival_->finish) verdict_->time = rival_->finish->first, verdict_->points = rival_->finish->second;
     log::Info("SSX Online: the run of {} with {} points {}: ridden again it {}{}", TimeText(verdict_->run.time), verdict_->run.points, verdict_->Holds() ? "is valid" : "isn't valid",
               verdict_->time ? std::format("finishes in {} with {}", TimeText(*verdict_->time), verdict_->points) : "doesn't finish",
@@ -1376,6 +1430,7 @@ void OnlineView::FinishRun(double time, u32 points) {
     const bool same = time == check_->time && points == check_->points && checkApart_ == 0.0f;
     log::Info("SSX Online: the ghost's replay {}: {} with {} points, the run {} with {}; at most {:.4f} m apart", same ? "is the same" : "is another", TimeText(time), points,
               TimeText(check_->time), check_->points, checkApart_);
+    WhyOtherwise(*check_, checked_);
   }
   if (!run_) return;
   run_->time = time, run_->points = points, run_->when = static_cast<i64>(std::time(nullptr));

@@ -4,13 +4,14 @@
 #include "ssx/net/wire.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace ssx::online {
 namespace {
 
 constexpr std::string_view kMagic = "SSXGHOST";
-constexpr u16 kVersion = 2;  // 1 had no player
+constexpr u16 kVersion = 3;  // 1 had no player, 2 no conditions, sums or program
 constexpr float kStick = 32767.0f;
 constexpr size_t kMostOpponents = 127, kMostLayouts = 1000, kLongestText = 4000;
 constexpr u32 kButtons = (1u << static_cast<u32>(PadButton::Count)) - 1;
@@ -60,8 +61,29 @@ RideInput Quantised(RideInput input) {
   return input;
 }
 
-void Ghost::Note(const RideInput& input, const RiderState& after) {
-  if (inputs.size() % kMarkEvery == 0) marks.push_back(after.board);
+Ghost::Condition Ghost::ConditionOf(const RiderState& after, u16 others) {
+  const int is = (after.inAir ? Condition::kInAir : 0) | (after.fallen ? Condition::kFallen : 0) | (after.onRail ? Condition::kOnRail : 0) | (after.fade > 0.0f ? Condition::kPutBack : 0);
+  return {after.velocity, static_cast<u8>(is), after.points, after.doing, others};
+}
+
+// FNV-1a, folded.
+u16 Ghost::SumOf(const RiderState& after, u16 before) {
+  u32 sum = 2166136261u;
+  const auto add = [&](u32 v) {
+    for (int shift = 0; shift < 32; shift += 8) sum = (sum ^ (v >> shift & 0xFF)) * 16777619u;
+  };
+  add(before);
+  for (const Vec3& v : {after.board.offset, after.board.x, after.board.y, after.velocity}) {
+    for (const float f : {v.x, v.y, v.z}) add(std::bit_cast<u32>(f));
+  }
+  add(ConditionOf(after, 0).is);
+  add(after.points);
+  return static_cast<u16>(sum >> 16 ^ sum);
+}
+
+void Ghost::Note(const RideInput& input, const RiderState& after, u16 others) {
+  if (inputs.size() % kMarkEvery == 0) marks.push_back(after.board), conditions.push_back(ConditionOf(after, others));
+  sums.push_back(SumOf(after));
   inputs.push_back(Quantised(input));
   inputs.back().phase = {}, inputs.back().waits = 0.0f;
 }
@@ -78,6 +100,16 @@ const std::string& Ghost::LayoutAt(size_t step) const {
 std::optional<float> Ghost::Apart(size_t step, const RiderState& after) const {
   if (step % kMarkEvery != 0 || step / kMarkEvery >= marks.size()) return std::nullopt;
   return Length(after.board.offset - marks[step / kMarkEvery].offset);
+}
+
+void GhostCheck::Step(const Ghost& run, size_t step, const RiderState& after, u16 others) {
+  if (!parted_ && step < run.sums.size() && Ghost::SumOf(after) != run.sums[step]) parted_ = step;
+  const size_t mark = step / Ghost::kMarkEvery;
+  if (step % Ghost::kMarkEvery != 0 || mark >= run.marks.size() || mark >= run.conditions.size()) return;
+  if (!othersParted_ && run.conditions[mark].others != others) othersParted_ = step;
+  if (differences_.size() > kMost) return;
+  if (!parted_) differences_.clear();  // only the last one before
+  differences_.push_back({step, run.marks[mark], after.board, run.conditions[mark], Ghost::ConditionOf(after, others)});
 }
 
 void GhostTrack::Keep(const RiderState& after) {
@@ -134,6 +166,7 @@ std::vector<u8> WriteGhost(const Ghost& ghost) {
   w.U32(ghost.points);
   w.U64(static_cast<u64>(ghost.when));
   w.Text(ghost.player);
+  w.Text(ghost.madeBy);
   w.U16(static_cast<u16>(ghost.layouts.size()));
   for (const auto& [from, layout] : ghost.layouts) w.U32(from), w.Text(layout);
 
@@ -158,6 +191,15 @@ std::vector<u8> WriteGhost(const Ghost& ghost) {
   for (const Placement& mark : ghost.marks) {  // as many as the steps have
     w.F32(mark.offset.x), w.F32(mark.offset.y), w.F32(mark.offset.z);
     for (const float v : {mark.x.x, mark.x.y, mark.x.z, mark.y.x, mark.y.y, mark.y.z}) w.U16(static_cast<u16>(Short(v)));
+  }
+  const bool whole = ghost.conditions.size() == ghost.marks.size() && ghost.sums.size() == ghost.inputs.size();  // one of an older file has none
+  w.U8(whole);
+  if (whole) {
+    for (const Ghost::Condition& c : ghost.conditions) {
+      w.F32(c.velocity.x), w.F32(c.velocity.y), w.F32(c.velocity.z);
+      w.U8(c.is), w.U32(c.points), w.U32(c.doing), w.U16(c.others);
+    }
+    for (const u16 sum : ghost.sums) w.U16(sum);
   }
   const Sha1::Digest sum = Sum(out);
   w.Bytes(sum);
@@ -190,7 +232,8 @@ bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
   g.points = r.U32();
   g.when = static_cast<i64>(r.U64());
   if (version >= 2) g.player = r.Text();
-  if (g.player.size() > kLongestText) return Fail(error, "it makes no sense");
+  if (version >= 3) g.madeBy = r.Text();
+  if (g.player.size() > kLongestText || g.madeBy.size() > kLongestText) return Fail(error, "it makes no sense");
   const size_t layouts = r.U16();
   if (g.stepsPerSecond == 0 || !std::isfinite(g.time) || g.time < 0.0 || g.time > static_cast<double>(kLongestGhost) || layouts > kMostLayouts) return Fail(error, "it makes no sense");
   for (size_t i = 0; i < layouts && r.Ok(); ++i) {
@@ -218,6 +261,16 @@ bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
     mark.z = Cross(mark.x, mark.y);
     if (!std::isfinite(mark.offset.x) || !std::isfinite(mark.offset.y) || !std::isfinite(mark.offset.z)) return Fail(error, "it makes no sense");
     g.marks.push_back(mark);
+  }
+  if (version >= 3 && r.U8() != 0) {
+    for (size_t i = 0; i < g.marks.size() && r.Ok(); ++i) {
+      Ghost::Condition c;
+      c.velocity.x = r.F32(), c.velocity.y = r.F32(), c.velocity.z = r.F32();
+      c.is = r.U8(), c.points = r.U32(), c.doing = r.U32(), c.others = r.U16();
+      if (!std::isfinite(c.velocity.x) || !std::isfinite(c.velocity.y) || !std::isfinite(c.velocity.z) || c.is > Ghost::Condition::kAll) return Fail(error, "it makes no sense");
+      g.conditions.push_back(c);
+    }
+    for (size_t i = 0; i < steps && r.Ok(); ++i) g.sums.push_back(r.U16());
   }
   if (!r.Ok() || !r.AtEnd()) return Fail(error, "it makes no sense");
   out = std::move(g);

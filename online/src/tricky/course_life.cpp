@@ -93,6 +93,7 @@ public:
     constexpr float kCountdown = 2.5f;
     if (phase == RidePhase::Waiting && waits <= kCountdown && !counting_) counting_ = true, Begin("StartCountdown");
     if (phase != RidePhase::Waiting && !begun_) begun_ = true, Begin("EndCountdown");
+    play_.IsEarly = phase == RidePhase::Waiting && waits > kCountdown;
     Wake();
     for (size_t i = 0; i < play_.Riders.size(); ++i) Touch(play_.Riders[i]);
     play_.update();
@@ -193,7 +194,7 @@ private:
   struct BodyOf {
     std::vector<Ball> balls;
     Body body;
-    explicit BodyOf(std::span<const cBoarder::tBall> from) {
+    BodyOf(std::span<const cBoarder::tBall> from, bool rider) {
       Vec3 low{1e9f, 1e9f, 1e9f}, high = low * -1.0f;
       for (const cBoarder::tBall& b : from) {
         const Vec3 at = ToVec3(b.Center) * kMetres;
@@ -205,7 +206,7 @@ private:
       const Vec3 middle = (low + high) * 0.5f;
       float reach = 0.0f;
       for (const Ball& b : balls) reach = std::max(reach, Length(b.centre - middle) + b.radius);
-      body = {{middle, reach}, balls};
+      body = {{middle, reach}, balls, rider};
     }
     BodyOf(const BodyOf&) = delete;
     BodyOf& operator=(const BodyOf&) = delete;
@@ -259,7 +260,7 @@ private:
   // What a rider is in: what nobody bumps into, and for one of another machine what they bump into there.
   void Touch(cBoarder& rider) {
     if (!rider.IsKnown) return;
-    const BodyOf body(rider.Balls);
+    const BodyOf body(rider.Balls, true);
     touches_.clear();
     ground_.PassesThings(body.body, touches_);
     if (!rider.IsHere) ground_.TouchesThings(body.body, touches_);
@@ -438,7 +439,7 @@ private:
     return true;
   }
   float riderIn(const cBoarder& rider, tInstanceRecord* inst, tIntersectInfo* info) override {
-    const BodyOf body(rider.Balls);
+    const BodyOf body(rider.Balls, true);
     float depth = 0.0f;
     for (const u32 solid : solids_[static_cast<size_t>(play_.indexOf(inst))]) {
       online::Touch t;
@@ -458,13 +459,13 @@ private:
     return depth * 100.0f;
   }
   float ballsInTerrain(const game::cBallTree& tree, tIntersectInfo* info) override {
-    const BodyOf body(tree.Balls);
+    const BodyOf body(tree.Balls, false);
     touches_.clear();
     ground_.TouchesGround(body.body, {}, touches_);
     return Deepest(info);
   }
   float ballsInThings(const game::cBallTree& tree, tIntersectInfo* info) override {
-    const BodyOf body(tree.Balls);
+    const BodyOf body(tree.Balls, false);
     touches_.clear();
     ground_.TouchesThings(body.body, touches_);
     return Deepest(info);

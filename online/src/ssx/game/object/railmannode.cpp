@@ -329,6 +329,7 @@ cDebounceNode::cDebounceNode(const int bucket, tInstanceRecord* inst, const tMak
 // Expires the node once its time has run out.
 void cDebounceNode::update()
 {
+    if (cCoursePlay::Playing->IsEarly) return; // ONLINE
     if (tickFrame60() && Life > 0 && --Life == 0) {
         expire(true);
     }
