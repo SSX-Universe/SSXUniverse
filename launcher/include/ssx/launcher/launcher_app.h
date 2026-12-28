@@ -8,6 +8,7 @@
 #include "ssx/launcher/workshop_screen.h"
 #include "ssx/launcher/online_screen.h"
 #include "ssx/launcher/memory_card_screen.h"
+#include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/outfit_screen.h"
 #include "ssx/launcher/server_screen.h"
 #include "ssx/launcher/settings.h"
@@ -15,6 +16,7 @@
 #include "ssx/launcher/style.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -160,6 +162,7 @@ public:
   void OpenMemoryCards();
   void OpenWorkshop(WorkshopPage page = WorkshopPage::Mods);
   WorkshopScreen& WorkshopUi() { return workshop_; }
+  void SetModLibrary(std::unique_ptr<ModLibrary> mods) { modLibrary_ = std::move(mods); }
   // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.
   void SetButtons(render::ButtonImages* buttons) { memoryCards_.SetButtons(buttons); }
   bool InMemoryCards() const { return screen_ == Screen::MemoryCards; }
@@ -240,7 +243,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -253,6 +256,9 @@ private:
   };
 
   void OnInstallPressed(int entryIndex);
+  void UpdateMods(ui::Context& ui);
+  void ListMods();  // as the player has them, in the Workshop
+  void OnWorkshopAsked(const WorkshopScreen::Asked& asked);
   void CloseLeaderboards();  // to where they were opened
   void OnOnlineModeChosen(OnlineMode mode);
   void OnServerChoice(ui::Context& ui, const ServerResult& choice);
@@ -319,6 +325,12 @@ private:
   MemoryCardScreen memoryCards_;
   LeaderboardScreen leaderboards_;
   WorkshopScreen workshop_;
+  std::unique_ptr<ModLibrary> modLibrary_;
+  std::vector<WorkshopMod> foundMods_;              // as they are in the folders, before the player's order
+  bool modsNew_ = false;                            // since they were listed last
+  bool forgetModPictures_ = false;
+  double modsLooked_ = -10.0;                       // when the folders were last looked at
+  std::pair<std::string, std::string> modAdded_;    // game and id, to be shown once it is listed
   render::ButtonImages* hintButtons_ = nullptr;
   bool boardsOverLobby_ = false;  // else they were opened from SSX Online's menu
   std::function<std::vector<SaveShelf>()> saveSource_;

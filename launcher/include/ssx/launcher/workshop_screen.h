@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/event_lobby_screen.h"
+#include "ssx/launcher/mod_library.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
@@ -10,24 +11,6 @@
 #include <vector>
 
 namespace ssx::launcher {
-
-// What a mod is mostly about, which says on which page of the Workshop it is beside the list of all.
-enum class ModKind { Outfit, Music, Level, Texture, Other };
-const char* ModKindName(ModKind kind);
-
-struct WorkshopMod {
-  std::string id;
-  std::string gameId;
-  std::string name;
-  std::string author;
-  std::string version;
-  std::string about;
-  ModKind kind = ModKind::Other;
-  std::string icon = {};     // a square picture file, for the list; empty for none
-  std::string picture = {};  // and a wide one, for cards and beside the list. Each stands in for the other
-  int files = 0;           // of the game's that it changes
-  bool enabled = false;
-};
 
 enum class WorkshopPage { Mods, Outfits, Music, Levels, Textures, Count };
 
@@ -45,7 +28,9 @@ public:
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
   void SetContent(LobbyContent content);  // the installed games with their riders
   const LobbyContent& Content() const { return content_; }
-  void SetMods(std::vector<WorkshopMod> mods) { mods_ = std::move(mods); }
+  void SetMods(std::vector<WorkshopMod> mods);  // the one that is shown stays, wherever it is now
+  void Show(const std::string& gameId, const std::string& modId);  // in the list of all
+  void SetNote(std::string note) { note_ = std::move(note); }  // in place of the line under the list, while something is done
   const std::vector<WorkshopMod>& Mods() const { return mods_; }  // in the order they are used in, a later one winning
 
   void Open(const std::string& gameId, WorkshopPage page = WorkshopPage::Mods);
@@ -53,12 +38,16 @@ public:
   enum class Ask { None, Download, OpenFolder, Dress, Changed, Remove };
   struct Asked {
     Ask what = Ask::None;
-    std::string id;  // of the mod, or the rider's content id
+    std::string id;      // of the mod, or the rider's content id
+    std::string gameId;  // of the mod
+    std::string file;    // Remove: the zip
   };
   Asked TakeAsked() { return std::exchange(asked_, {}); }
 
   // False once the player leaves.
   bool Update(ui::Context& ui, render::Canvas& canvas);
+
+  static constexpr const char* kPictures = "workshop-mods";  // what the canvas keeps mods' pictures under, as a folder
 
   static ui::WidgetId TabId(WorkshopPage page);
   static ui::WidgetId ItemId(int index);
@@ -101,6 +90,7 @@ private:
   LobbyContent content_;
   std::vector<WorkshopMod> mods_;
   Asked asked_;
+  std::string note_;
   WorkshopPage page_ = WorkshopPage::Mods;
   int game_ = 0;
   int item_ = 0;

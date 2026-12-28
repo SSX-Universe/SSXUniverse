@@ -653,7 +653,12 @@ std::vector<launcher::WorkshopMod> PreviewMods(const launcher::LobbyContent& con
       std::string icon, picture;
       if (s.kind == ModKind::Level && !g.maps.empty()) picture = g.maps[std::min(map++ * 3, g.maps.size() - 1)].image;
       if (s.kind == ModKind::Outfit && !g.characters.empty()) icon = g.characters.front().image;
-      mods.push_back({g.id + "." + s.name, g.id, s.name, s.author, s.version, s.about, s.kind, icon, picture, s.files, s.on});
+      launcher::WorkshopMod m;
+      m.id = g.id + "." + s.name, m.gameId = g.id;
+      m.name = s.name, m.author = s.author, m.version = s.version, m.about = s.about, m.kind = s.kind;
+      if (s.files > 20) m.tags = {"Preview", s.files > 40 ? "Large" : "Medium"};
+      m.icon = icon, m.picture = picture, m.files = s.files, m.enabled = s.on;
+      mods.push_back(std::move(m));
     }
   }
   return mods;
@@ -1009,6 +1014,13 @@ int Run(Options opt) {
     }
     app.SetOnlineLooks(onlineLooks);
     app.SetOnlineControls(onlineControls);
+  }
+  if (!opt.workshopPreview) {  // the mods of a test run are with its saves
+    std::vector<std::string> games;
+    for (const launcher::GameEntry& e : app.Main().Entries()) {
+      if (e.kind == launcher::EntryKind::Game) games.push_back(e.id);
+    }
+    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games)));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);

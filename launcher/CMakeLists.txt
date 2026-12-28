@@ -7,6 +7,7 @@ add_library(ssx_launcher STATIC
   src/leaderboard_screen.cpp
   src/launcher_screen.cpp
   src/memory_card_screen.cpp
+  src/mod_library.cpp
   src/online_screen.cpp
   src/outfit_screen.cpp
   src/screen_common.cpp

@@ -4,6 +4,7 @@
 #include "ssx/core/log.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
+#include "ssx/platform/system_info.h"
 #include "ssx/launcher/style.h"
 #include "ssx/ui/widgets.h"
 
@@ -788,7 +789,88 @@ void LauncherApp::OpenWorkshop(WorkshopPage page) {
   if (installer_) installer_->Update(main_.MutableEntries());  // opened at once (--workshop) it comes before any Update
   workshop_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
   workshop_.Open(settings_.lastGame, page);
+  if (modLibrary_) modLibrary_->Refresh();
   screen_ = Screen::Workshop;
+}
+
+void LauncherApp::ListMods() {
+  std::vector<WorkshopMod> mods = foundMods_;
+  for (WorkshopMod& m : mods) {
+    const install::Manifest* const installed = installer_ ? installer_->InstalledVersion(m.gameId) : nullptr;
+    if (m.fault.empty() && installed && !m.gameVersions.empty() && std::find(m.gameVersions.begin(), m.gameVersions.end(), installed->versionId) == m.gameVersions.end())
+      m.fault = "It was made for another version of the game than the one you have installed.";
+  }
+  std::vector<std::string> games;
+  for (const WorkshopMod& m : mods) {
+    if (std::find(games.begin(), games.end(), m.gameId) == games.end()) games.push_back(m.gameId);
+  }
+  for (const std::string& game : games) {
+    const auto it = settings_.mods.find(game);
+    ArrangeMods(mods, game, it == settings_.mods.end() ? std::vector<ModChoice>{} : it->second);
+  }
+  workshop_.SetMods(std::move(mods));
+}
+
+void LauncherApp::UpdateMods(ui::Context& ui) {
+  if (!modLibrary_) return;
+  if (screen_ == Screen::Workshop && ui.Time() - modsLooked_ > 2.0) {  // zips put into the folder or taken out meanwhile
+    modsLooked_ = ui.Time();
+    modLibrary_->Refresh();
+  }
+  using What = ModLibrary::Done::What;
+  for (ModLibrary::Done& d : modLibrary_->Take()) {
+    const std::string version = d.mod.version.empty() ? std::string("another version") : "version " + d.mod.version;
+    if (d.what == What::Listed) {
+      foundMods_ = std::move(d.mods);
+      modsNew_ = true;
+    } else if (d.what == What::Added) {
+      modAdded_ = {d.mod.gameId, d.mod.id};
+      modLibrary_->Refresh();
+    } else if (d.what == What::Exists) {
+      if (DialogOpen()) continue;
+      dialog_ = {};
+      dialogReturnFocus_ = ui.FocusedId();
+      dialog_.kind = DialogKind::ReplaceMod;
+      dialog_.title = std::format("Replace {}?", d.mod.name);
+      dialog_.lines = {std::format("You have {}. This is {}.", d.had.empty() ? std::string("it already") : "version " + d.had, version), "It keeps its place in the list, and stays on or off."};
+      dialog_.sourcePath = d.path;
+      focusDialog_ = true;
+    } else if (d.what == What::Refused) {
+      OpenMessage("This mod can't be added", {d.why, std::format("File: {}", platform::FileName(d.path))}, ui.FocusedId());
+    } else if (d.what == What::Removed) {
+      modLibrary_->Refresh();
+    } else {
+      OpenMessage("The mod can't be removed", {d.why, std::format("File: {}", d.mod.file)}, ui.FocusedId());
+    }
+  }
+  if (modsNew_ && !workshop_.Carrying()) {  // one that is being dragged isn't taken out of the player's hand
+    modsNew_ = false;
+    ListMods();
+    if (const auto [game, id] = std::exchange(modAdded_, {}); !id.empty()) {
+      const auto& games = workshop_.Content().games;
+      if (std::none_of(games.begin(), games.end(), [&](const LobbyGame& g) { return g.id == game; })) {
+        OpenMessage("Mod added", {"Its game isn't installed here, so it will be in the list once that is."}, ui.FocusedId());
+      } else if (screen_ == Screen::Workshop) {
+        workshop_.Show(game, id);
+      }
+    }
+  }
+  workshop_.SetNote(modLibrary_->Busy() ? "Adding the mod..." : "");
+}
+
+void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
+  using Ask = WorkshopScreen::Ask;
+  if (asked.what == Ask::Download) {
+    OpenMessage("Download mods", {"Coming soon."}, WorkshopScreen::DownloadId());
+  } else if (asked.what == Ask::Changed && modLibrary_) {
+    settings_.mods[asked.gameId] = ChoicesOf(workshop_.Mods(), asked.gameId);
+    SaveIfChanged();
+  } else if (asked.what == Ask::Remove && modLibrary_ && !asked.file.empty()) {
+    modLibrary_->Remove(asked.gameId, asked.file);
+  } else if (asked.what == Ask::OpenFolder && modLibrary_ && !workshop_.GameId().empty()) {
+    const std::string folder = modLibrary_->FolderOf(workshop_.GameId());
+    if (!platform::CreateDirectories(folder) || !platform::CanOpenFolders() || !platform::OpenFolder(folder)) OpenMessage("The mods folder", {"Put mods for this game in here:", folder}, dialogReturnFocus_);
+  }
 }
 
 void LauncherApp::OpenLeaderboards() {
@@ -904,6 +986,14 @@ void LauncherApp::OnFilePickerUnavailable() {
 }
 
 void LauncherApp::OnFileDropped(const std::string& path) {
+  std::string end = path.size() < 4 ? std::string() : path.substr(path.size() - 4);
+  std::transform(end.begin(), end.end(), end.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
+  if (end == ".zip" && modLibrary_) {
+    if ((screen_ != Screen::Main && screen_ != Screen::Workshop) || DialogOpen()) return;
+    if (screen_ == Screen::Main) OpenWorkshop();
+    modLibrary_->Add(path, false);
+    return;
+  }
   if (!installer_ || screen_ != Screen::Main) return;
   if (installer_->Busy()) {
     OpenMessage("Another install is running", {"Wait for it to finish, then drop the file again."});
@@ -934,6 +1024,8 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
 
   if (installer_) installer_->Update(main_.MutableEntries());
   RefreshStyle(canvas, ui.Time(), true);
+  if (std::exchange(forgetModPictures_, false)) canvas.ForgetImageFiles(WorkshopScreen::kPictures);  // now that none is in the frame
+  UpdateMods(ui);
   if (installer_) {
     if ((screen_ == Screen::Online || screen_ == Screen::Join) && !lobby_.CurrentGame()) FillLobby();  // opened before the installs were known
     if (auto f = installer_->TakeFinished(); f && !f->ok && (f->uninstall || screen_ != Screen::Settings)) {
@@ -1049,10 +1141,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       const auto same = [](const LobbyGame& a, const LobbyGame& b) { return a.id == b.id; };
       if (const auto& had = workshop_.Content().games; !std::equal(content.games.begin(), content.games.end(), had.begin(), had.end(), same)) workshop_.SetContent(std::move(content));
       const bool stays = workshop_.Update(ui, canvas);
-      if (workshop_.TakeAsked().what == WorkshopScreen::Ask::Download) OpenMessage("Download mods", {"Coming soon."}, WorkshopScreen::DownloadId());
+      OnWorkshopAsked(workshop_.TakeAsked());
       if (!stays) {
         screen_ = Screen::Main;
         ui.SetFocus(LauncherScreen::RowId(main_.Selected()));
+        forgetModPictures_ = true;
       }
     } else if (screen_ == Screen::Leaderboards) {
       if (boardsOverLobby_ && lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile
@@ -1255,6 +1348,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::LeaveParty:
       buttons = {{"Stay", true, 0}, {"Leave", false, 6}};
       break;
+    case DialogKind::ReplaceMod:
+      buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
+      break;
     case DialogKind::Message:
       buttons = {{"OK", true, 0}};
       break;
@@ -1337,6 +1433,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     }
     case 5:
       browseRequested_ = true;  // the dialog stays open; a chosen image replaces it
+      break;
+    case 7:
+      if (modLibrary_) modLibrary_->Add(dialog_.sourcePath, true);
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_);
+      dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 6:
       leaveParty_ = true;

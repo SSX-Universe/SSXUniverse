@@ -1,0 +1,119 @@
+#pragma once
+
+#include "ssx/core/types.h"
+
+#include <condition_variable>
+#include <deque>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+namespace ssx::launcher {
+
+// What a mod is mostly about, which says on which page of the Workshop it is beside the list of all.
+enum class ModKind { Outfit, Music, Level, Texture, Other };
+const char* ModKindName(ModKind kind);
+
+struct WorkshopMod {
+  std::string id;
+  std::string gameId;
+  std::string name;
+  std::string author;
+  std::string version;
+  std::string about;
+  ModKind kind = ModKind::Other;
+  std::vector<std::string> tags = {};  // its maker's own words for what it does
+  std::string icon = {};     // a square picture file, for the list; empty for none
+  std::string picture = {};  // and a wide one, for cards and beside the list. Each stands in for the other
+  int files = 0;           // of the game's that it changes
+  bool enabled = false;
+
+  // --- Of one read from a zip ---
+  std::vector<std::string> gameVersions = {};  // the discs it was made for; empty for all
+  std::string fault = {};                      // why it can't be used, for the player; empty if it can
+  std::string file = {};                       // the zip's name in its game's folder
+  // The two pictures as they are in the zip (PNG), and what tells them from an older one's.
+  std::shared_ptr<const std::vector<u8>> iconPng = nullptr, picturePng = nullptr;
+  std::string stamp = {};
+};
+
+// What the player has chosen about a game's mods: which are on, in the order they are used in.
+struct ModChoice {
+  std::string id;
+  bool enabled = false;
+  bool operator==(const ModChoice&) const = default;
+};
+using ModChoices = std::map<std::string, std::vector<ModChoice>>;  // by game
+
+// Small letters, digits, '.' and '-', beginning and ending with a letter or digit, up to 64 of them.
+bool IsModId(std::string_view id);
+
+// Puts a game's mods in the player's order and switches them on as they chose. Ones they have no choice of yet come after, by
+// name, and are off; ones that can't be used come last. Mods of other games stay where they are.
+void ArrangeMods(std::vector<WorkshopMod>& mods, const std::string& gameId, const std::vector<ModChoice>& choices);
+std::vector<ModChoice> ChoicesOf(const std::vector<WorkshopMod>& mods, const std::string& gameId);
+
+// Reads a mod's mod.json, pictures and list of files (docs/plans/mod-format.md). What is wrong with one is in `fault`: it always
+// has an id and a name to show it by.
+WorkshopMod ReadMod(const std::string& zipPath);
+
+// The mods folder: a folder of zips for each game, `<root>/<game id>/`. Reads and copies on a thread of its own, as a zip can be
+// big and the disk slow.
+class ModLibrary {
+public:
+  ModLibrary(std::string root, std::vector<std::string> gameIds);
+  ~ModLibrary();  // a copy under way is given up
+  ModLibrary(const ModLibrary&) = delete;
+  ModLibrary& operator=(const ModLibrary&) = delete;
+
+  std::string FolderOf(const std::string& gameId) const;
+
+  // What was asked for comes back from Take once it is done.
+  void Refresh();                                    // looks at the folders again; zips that haven't changed aren't read again
+  void Add(const std::string& path, bool replace);   // copies a zip into its game's folder
+  void Remove(const std::string& gameId, const std::string& file);  // deletes a zip there
+  bool Busy() const { return adding_ > 0; }          // copying
+
+  struct Done {
+    enum class What { Listed, Added, Exists, Refused, Removed, NotRemoved };
+    What what = What::Listed;
+    std::vector<WorkshopMod> mods;  // Listed: all there are
+    WorkshopMod mod;                // the one it is about
+    std::string had;                // Exists: the version that is there
+    std::string path;               // the file that was to be added
+    std::string why;                // Refused, NotRemoved
+  };
+  std::vector<Done> Take();
+
+private:
+  struct Job {
+    enum class What { Refresh, Add, Remove } what = What::Refresh;
+    std::string path, gameId, file;
+    bool replace = false;
+  };
+  void Work();
+  void Ask(Job job);
+  // On the thread:
+  std::vector<WorkshopMod> List();
+  Done AddNow(const Job& job);
+  bool Copy(const std::string& from, const std::string& to);
+
+  const std::string root_;
+  const std::vector<std::string> gameIds_;
+  std::map<std::string, WorkshopMod> read_;  // by path, with their stamps; the thread's
+  int adding_ = 0;                            // the caller's
+  bool refreshing_ = false;
+
+  std::mutex mutex_;
+  std::condition_variable wake_;
+  std::deque<Job> jobs_;
+  std::vector<Done> done_;
+  bool stop_ = false;
+  std::thread thread_;
+};
+
+}  // namespace ssx::launcher

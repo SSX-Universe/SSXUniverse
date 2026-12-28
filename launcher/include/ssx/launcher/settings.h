@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/launcher/mod_library.h"
 #include "ssx/platform/input.h"
 #include "ssx/platform/window.h"
 
@@ -171,6 +172,7 @@ struct Settings {
   ControlSettings controls;
   OnlineSettings online;
   GameOptionValues gameOptions;
+  ModChoices mods;  // the mods of each game, in order, and which are on
   bool operator==(const Settings&) const = default;
 };
 

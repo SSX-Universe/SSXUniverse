@@ -30,6 +30,7 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.controls.buttonPrompts = "gamecube";
   s.controls.inBackground = false;
   s.controls.touchControls = false;
+  s.mods["ssx3"] = {{"powderhound.sharp-boards", true}, {"juno.jackets-2", false}};
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Up)] = platform::Key::W;
   s.controls.menuKeys[static_cast<size_t>(MenuAction::Confirm)] = platform::Key::Space;
 

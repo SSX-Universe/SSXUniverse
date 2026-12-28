@@ -310,6 +310,11 @@ const CanvasImage* Canvas::ImageFromPixels(const std::string& key, const Image& 
   return raw;
 }
 
+const CanvasImage* Canvas::ImageFrom(const std::string& key, const std::function<Image()>& make) {
+  if (auto it = images_.find(key); it != images_.end()) return it->second.get();
+  return ImageFromPixels(key, make());
+}
+
 const CanvasImage* Canvas::LiveImage(const std::string& key, const Image& image) {
   if (image.Empty() || image.rgba.size() != static_cast<size_t>(image.width) * image.height * 4) return nullptr;
   std::unique_ptr<CanvasImage>& slot = images_[key];

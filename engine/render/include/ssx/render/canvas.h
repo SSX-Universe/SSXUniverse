@@ -5,6 +5,7 @@
 #include "ssx/render/font_atlas.h"
 #include "ssx/rhi/device.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -85,6 +86,8 @@ public:
   void ForgetImageFiles(const std::string& folder);
   // The same for a picture made in memory, cached by `key` (which must change when the picture does).
   const CanvasImage* ImageFromPixels(const std::string& key, const Image& image);
+  // The same, with `make` asked for the pixels only when there is none under `key` yet. ForgetImageFiles lets go of these too.
+  const CanvasImage* ImageFrom(const std::string& key, const std::function<Image()>& make);
   // A picture that changes from frame to frame (one drawn on the CPU): made the first time, its pixels replaced on
   // each call after. A new size makes it again.
   const CanvasImage* LiveImage(const std::string& key, const Image& image);

@@ -265,6 +265,13 @@ std::string SerializeSettings(const Settings& s) {
   for (const auto& [who, outfit] : s.online.outfits) out += std::format("outfit.{} = {}\n", who, outfit);
   if (!s.gameOptions.empty()) out += "\n";
   for (const auto& [key, value] : s.gameOptions) out += std::format("game.{} = {}\n", key, value);
+  if (!s.mods.empty()) out += "\n";
+  for (const auto& [game, mods] : s.mods) {
+    // In the order they are used in, "+" on and "-" off.
+    out += std::format("mods.{} =", game);
+    for (const ModChoice& m : mods) out += std::format("{} {}{}", &m == &mods.front() ? "" : ",", m.enabled ? '+' : '-', m.id);
+    out += '\n';
+  }
 
   return out;
 }
@@ -373,6 +380,20 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
       if (ok && ParseBool(value, v)) s.gameOptions[std::string(rest)] = v ? "true" : "false";
       else if (ok && (IsGameOptionKey(value) || platform::KeyFromId(value) != platform::Key::Unknown)) s.gameOptions[std::string(rest)] = std::string(value);
       else ok = false;
+    }
+    else if (key.starts_with("mods.")) {
+      ok = IsGameOptionKey(key.substr(5));
+      std::vector<ModChoice> mods;
+      for (size_t from = 0; ok && from < value.size();) {
+        const size_t comma = std::min(value.find(',', from), value.size());
+        const std::string_view word = Trim(value.substr(from, comma - from));
+        from = comma + 1;
+        const std::string_view id = word.empty() ? word : word.substr(1);
+        const bool twice = std::any_of(mods.begin(), mods.end(), [&](const ModChoice& m) { return m.id == id; });
+        if (!word.empty() && (word[0] == '+' || word[0] == '-') && IsModId(id) && !twice) mods.push_back({std::string(id), word[0] == '+'});
+        else if (!word.empty()) warn(std::format("line {}: '{}' isn't a mod's id with + or -", lineNo, word));
+      }
+      if (ok && !mods.empty()) s.mods[std::string(key.substr(5))] = std::move(mods);
     }
     else if (key.starts_with("controls.key.")) {
       const std::string_view action = key.substr(13);

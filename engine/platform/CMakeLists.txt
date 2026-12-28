@@ -7,6 +7,7 @@ add_library(ssx_platform STATIC
   src/time.cpp
   src/udp.cpp
   src/sdl/sdl_audio.cpp
+  src/sdl/sdl_png.cpp
   src/sdl/sdl_window.cpp
 )
 target_include_directories(ssx_platform PUBLIC include)

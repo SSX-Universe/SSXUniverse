@@ -1,11 +1,11 @@
 # Plan: the mod format
 
-- **Status:** design, being gone through with the owner. Nothing reads it yet.
+- **Status:** agreed with the owner on 2026-12-28. The Mod List reads it; no game uses the mods yet.
 - **Decided (the owner, 2026-12-28):** a mod has one icon, one regular picture and a JSON file with its details. Its place in the
   Mod List is changed by dragging it. The Mod List comes first, the Workshop's other pages after it.
 - **Decided before** ([ADR 0004](../adr/0004-mod-system.md)): a mod is a zip in `Mods/<game id>/` of the user data; its files lie over
   the install, which never changes; no native code; the launcher downloads no mods.
-- Everything else here is **proposed**.
+- What `files/` takes besides the games' own formats is still **proposed**.
 
 ## The zip
 
@@ -31,6 +31,7 @@ files/...      what it changes, by the paths of the install
   "author": "PowderHound",
   "version": "2.1.0",
   "type": "texture",
+  "tags": ["Boards", "HD"],
   "description": "Every board redrawn at four times the size."
 }
 ```
@@ -44,10 +45,11 @@ files/...      what it changes, by the paths of the install
 | `author` | no | Several in one line, as they are to be shown |
 | `version` | no | Shown, and compared with one that is added over it |
 | `type` | no | `outfit`, `music`, `level`, `texture` or `other` (the default): the word in the list, and later its page in the Workshop |
+| `tags` | no | What it does, in words of its maker's own: up to 8, each up to 20 letters. Shown beside the list |
 | `description` | no | Plain text |
 | `gameVersions` | no | Such as `["ps2-ntsc-u"]`: the discs it was made for. Without it, all |
 
-What isn't known is ignored, so a later version can add to this. How many files a mod changes is counted, not written down.
+What isn't known is ignored, so a later version can add to this. A comma after the last item does no harm. How many files a mod changes is counted, not written down.
 
 This replaces the longer list in ROADMAP Phase 13 for now. Left out until something needs them: `requires`, `conflicts`, `data` and
 scripts. `priority` goes, as players drag mods into order, and the 13 categories become the five types.
@@ -68,9 +70,9 @@ First in the games' own formats. PNG, glTF, OGG and WAV follow (ADR 0004), under
 - Numbered from the top. **A mod further down wins** where two change the same file.
 - Drop a zip on the window: it is checked, copied to the folder of its game, put at the end of the list, and is off until it is switched on.
   One with an id that is there already asks whether to replace it, and keeps its place and its switch.
-- Zips put into the folder by hand are found when the Workshop opens and when the window gets the focus back.
+- Zips put into the folder by hand are found while the Workshop is open.
 - Remove deletes the zip from the folder.
-- The order and which are on are saved in the settings file (`mods.<game id>`). A mod that isn't there any more is left out.
+- The order and which are on are saved in the settings file (`mods.ssx3 = +id, -id`, `+` for on). A mod that isn't there any more is left out.
 - What is switched or moved holds from the next time the game starts.
 
 ## What can be wrong with one
@@ -84,11 +86,11 @@ switched on; it never stops the launcher or a game.
 
 ## What it needs
 
-A reader each for zip, JSON and PNG, none of which the project has: miniz (MIT) and stb_image (public domain, from the same
-place as the stb parts used now) are the candidates, and a small JSON reader of ours, as only this file needs it.
+`vfs::ZipReader`, over the inflate of miniz (`third_party/miniz`, the copy that SDL brings); `platform::DecodePng`, by SDL; and a small
+JSON reader of ours, `ssx/core/json.h`. `launcher/mod_library.h` puts them together.
 
 ## Steps
 
-1. Readers, `mod.json`, and tests with damaged and hostile zips.
-2. The Mod List with real mods: folder, dropping, switches, order, Remove.
+1. Done: readers, `mod.json`, and tests with damaged and hostile zips.
+2. Done: the Mod List with real mods: folder, dropping, switches, order, Remove.
 3. SSX 3 uses them (`locate` in `games/ssx3/port/game/filesys_queue.cpp`), then SSX Tricky and SSX (2000).
