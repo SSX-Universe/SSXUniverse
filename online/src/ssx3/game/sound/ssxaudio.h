@@ -107,7 +107,9 @@ public:
     void PauseSFX();
     void ResumeSFX();
     cSoundRider* GetFocusRider(int view);
-    int GetClosestCamera(const void*) { return 0; }
+    int GetClosestCamera(const t4Vector* position);
+    int GetClosestCamera(const cSoundRider* rider);
+    void PanPlayer(const cSoundRider* rider);
     int CameraInRange(const t4Vector& position, float range);
     // The course's own sounds' swap bank (sound/ssxSFX.cpp): 1 once the named bank is there.
     int LoadTriggerBank(char* name, int& bank);
@@ -264,7 +266,7 @@ public:
     void STREAM_Create(int, float* volume, int, int) { mStreamVolume = volume; }
     void STREAM_Destroy(int) {} // what is said ends with the library
     void STREAM_SetBigFile(int, const char*) {}
-    int STREAM_Queue(int, int, const char* name, int offset) { return SoundWorld->Library->STREAM_queue(name, offset, mStreamVolume ? *mStreamVolume : 1.0f); }
+    int STREAM_Queue(int, int, const char* name, int offset, int azimuth) { return SoundWorld->Library->STREAM_queue(name, offset, mStreamVolume ? *mStreamVolume : 1.0f, azimuth); }
     int STREAM_Requests(int) { return SoundWorld->Library->STREAM_requests(); }
     bool STREAM_Playing(int) { return SoundWorld->Library->STREAM_playing(); }
     float STREAM_TimeRemaining(int) { return SoundWorld->Library->STREAM_timeremaining(); }
@@ -396,15 +398,15 @@ public:
     int mUberSpinHandle = -1;
     int mAvalancheInstanceCount = 0, mpAvalancheRiderIndex = 0, mAvalancheLoopHandle = -1, mThunderHandle = -1;
     int mAvalancheHitHandles[3] = { -1, -1, -1 };
-    float mCurTrickPower[2] = {};
+    float mCurTrickPower[kMostViews] = {};
     int mNumInstances = 0;
     tCrowdInstance* mpCrowdInstances = 0;
     tCrowdLevelData CrowdData[3];
     tAvalancheNear mAvalancheData;
-    int mBoostBarPreviousValue[1] = {};
-    unsigned short mBoostBarPitchMult[1] = { 0x1000 };
-    int mUberSecPreviousValue[1] = {};
-    float mLastWipeoutRecoverPercent[1] = {};
+    int mBoostBarPreviousValue[kMostViews] = {};
+    unsigned short mBoostBarPitchMult[kMostViews] = { 0x1000, 0x1000, 0x1000, 0x1000 };
+    int mUberSecPreviousValue[kMostViews] = {};
+    float mLastWipeoutRecoverPercent[kMostViews] = {};
     float Unknown60A0 = 0.0f;
     float Unknown6244 = 0.0f, Unknown6248 = 0.0f, Unknown624C = 0.0f;
     int Unknown627C = 1;

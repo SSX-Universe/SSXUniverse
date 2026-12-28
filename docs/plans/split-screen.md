@@ -12,7 +12,7 @@ Asked for by the owner (28 December 2026). For Single Event. Steps 1 to 5 are do
   `Content::Players` say how many of one machine a game's riding and its courses are ready for: one, unless they say more.
   The control layout is one for all: guests have the buttons as player 1 set them.
 - `app::OnlineView` has the first player as before, so that alone nothing is different, and guests as the first of `others_`
-  (`Other::guest`: their controller, script and way along the course). Sounds are player 1's only;
+  (`Other::guest`: their controller, script and way along the course).
   `DrawGuest` is for when a game's own race display can't be read.
 - `online::CourseRenderer` prepares and draws one view after the other in a frame, over the same meshes, and keeps the fog,
   glow and the like of each by its number. Riders are placed again for each view, which is cheap.
@@ -34,8 +34,8 @@ at once than on a PS2: the world's memory and the game's lists of rails, flags, 
 weather, fog and light are each view's own, by the section its rider is on; the sky is one for all, that of whoever is
 furthest down.
 
-**Sound.** One mix, as the games have it: each player's own board and voice from their own `RideSounds`, everybody else by the
-nearest camera, and music, announcer and the course's sounds once. Four sets of a game's banks shouldn't be read four times.
+**Sound.** One mix from one `RideSounds`, as the games have it: each player's own board and voice, everybody else by the nearest
+camera, and music, announcer and the course's sounds once. A game's banks are read once.
 
 **Pausing.** Anybody's Start pauses for all, and who paused has the menu. A controller that goes away pauses too.
 
@@ -56,7 +56,10 @@ Each can be tried by itself.
 4. **SSX 3's courses and mountain**, and its riding: its own drawing once a view, and snow under everybody. Done, 28 December.
 5. **Race displays, finish, results and pausing** for each: done, 28 December. Every player has the played game's own race display
    (`OnlineView::Seat`), watches on in their own part once they are through, and the results have the whole window when all are.
-6. **Sound** for each.
+6. **Sound** for each: done, 28 December. The games' sound code knows the two players of their own split screen, so guests are
+   local players with a view there (`RideSounds::SetPlayers`, `SoundMoment::players`), up to four. SSX 3 has each player's own
+   sounds from their side, as in its multiplayer: of four, those with the left half on the left. The other two games don't. Music and
+   mix follow whichever player here is ahead, as in the games, and what all race displays say in one step is heard once.
 7. **Speed**: measured with four on the heaviest courses. Rider detail and how far one sees can go by the size of a part.
 8. **Freeride, slopestyle, the map** in a player's own part.
 9. Later, if wanted: several players of one machine in an online party. That changes what a party sends, as a member is a machine now.

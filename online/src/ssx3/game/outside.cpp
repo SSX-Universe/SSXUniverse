@@ -71,10 +71,19 @@ void cSoundNotes::PlayBumpSpeech(cRider* attacker, cRider* victim, int arg3, int
 }
 
 // cSSXAudio's of that name (sound/ssxAudio.cpp); what comes of it is the sounds' (../sounds.cpp).
+// ONLINE: with several players here only for the first of them in the race, whom the mix and the music go by in the game too
+// (GetFocusRider(-1)).
 void cSoundNotes::UpdateAudioWorldPainter(cRider* pRider)
 {
-    if (pRider->AIIndex != 0 || !pRider->isLocalHuman() || !MusicQuery || !MixQuery) {
+    if (!pRider->isLocalHuman() || !MusicQuery || !MixQuery) {
         return;
+    }
+    cAI* ai = SSXApp->Game->AI;
+    for (int i = 0; i < ai->getNumRiders(); i++) {
+        cRider* other = ai->getRider(i);
+        if (other && other != pRider && other->isLocalHuman() && (other->RaceRanking < pRider->RaceRanking || (other->RaceRanking == pRider->RaceRanking && other->AIIndex < pRider->AIIndex))) {
+            return;
+        }
     }
     t4Vector position = pRider->getPosition();
     tWPInGameData* music = MusicQuery->queryPosition(position.x, position.y, -99999.0f);

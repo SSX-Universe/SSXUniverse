@@ -114,16 +114,29 @@ struct cSoundReplay {
     bool isCameraTarget(cSoundBoarder*) const { return false; }
     int Loaded = 0;
 };
+enum { kMostViews = 4 }; // ONLINE: as many as play at one window, where the game has two
 struct cSoundGame {
     cSoundBoarder* getRider(int index) { return &Riders[index]; }
-    tSoundView* getView(int) { return &View; }
-    bool isFocusRider(int id) const { return id == 0; }
+    tSoundView* getView(int index) { return &Views[index]; }
+    // The leader of those whose views there are.
+    bool isFocusRider(int id) const
+    {
+        int leader = 0, best = 30000;
+        for (int i = 0; i < NumViews; i++) {
+            const cSoundBoarder* rider = Views[i].Boarder;
+            if (rider && rider->RaceRanking < best) {
+                leader = rider->AIIndex;
+                best = rider->RaceRanking;
+            }
+        }
+        return id == leader;
+    }
 
     cSoundAI* AI = 0;
     cSoundReplay* Replay = 0;
     int NumViews = 1, CourseIndex = 0;
-    tSoundView View;
-    cSoundBoarder Riders[kMaxSoundRiders]; // the first is this player's
+    tSoundView Views[kMostViews];
+    cSoundBoarder Riders[kMaxSoundRiders]; // the first are the players' here
 };
 
 // ---- What is raced, and how it went
@@ -142,7 +155,6 @@ struct tEventResults {
 struct cSoundGameData {
     tSoundRoster* getRoster() { return &Roster; }
     int getHeat() const { return 0; }
-    int countPlayers() const { return 1; }
     int* getSlotIdPointer(int) { return &NoSlot; }
     tSoundRoster Roster;
     tEventResults Results;

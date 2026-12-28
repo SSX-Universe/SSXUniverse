@@ -51,9 +51,10 @@ public:
     audio_.reset();
   }
 
-  void Step(std::span<const LifeNoise> noises, const CameraView& ear, Stage& stage) override {
+  void Step(std::span<const LifeNoise> noises, std::span<const CameraView> ears, Stage& stage) override {
     library_.Reach(stage);
-    if (paused_ || !std::isfinite(ear.position.x + ear.position.y + ear.position.z + ear.yaw + ear.pitch)) return;
+    const auto lost = [](const CameraView& ear) { return !std::isfinite(ear.position.x + ear.position.y + ear.position.z + ear.yaw + ear.pitch); };
+    if (paused_ || ears.empty() || std::any_of(ears.begin(), ears.end(), lost)) return;
     const game::cBXAudio::tEnter enter(audio_);
     for (const LifeNoise& n : noises) {
       if (n.thing < 0 || static_cast<size_t>(n.thing) >= files_->things.size()) continue;
@@ -62,8 +63,12 @@ public:
       else audio_.CollisionSound({n.place.x * 100.0f, n.place.y * 100.0f, n.place.z * 100.0f, 1.0f}, n.speed * 100.0f, inst);
     }
     const auto three = [](Vec3 v, float times = 1.0f) { return game::t3Vector(v.x * times, v.y * times, v.z * times); };
-    const Vec3 ahead = ear.Forward(), right = ear.Right();
-    audio_.update({three(ear.position, 100.0f), three(right), three(ahead), three(Cross(right, ahead))});
+    std::vector<game::tEar> from;
+    for (const CameraView& ear : ears) {
+      const Vec3 ahead = ear.Forward(), right = ear.Right();
+      from.push_back({three(ear.position, 100.0f), three(right), three(ahead), three(Cross(right, ahead))});
+    }
+    audio_.update(from);
   }
 
   void Pause(bool paused, Stage& stage) override {

@@ -296,7 +296,7 @@ public:
     if (!said_.empty() && stage_->Waits()) reader_.Wait(said_.front().saying->ready);
     if (!STREAM_playing() && !said_.empty() && said_.front().saying->ready > 0) {
       const Said& next = said_.front();
-      saying_ = stage_->Play(next.saying->patch, {.volume = std::clamp(next.volume, 0.0f, 1.0f) * master_, .group = Stage::Group::Voice});
+      saying_ = stage_->Play(next.saying->patch, {.volume = std::clamp(next.volume, 0.0f, 1.0f) * master_, .azimuth = Around(next.azimuth), .group = Stage::Group::Voice});
       sayingHandle_ = next.handle;
       sayingEnds_ = clock + next.saying->seconds;
       said_.pop_front();
@@ -436,14 +436,14 @@ public:
   }
 
   // A sound of a speech file: "data/audio/speech.big|data\\speech\\char\\Arcade_Uber.dat" at offset, an EA stream.
-  int STREAM_queue(const char* name, int offset, float volume) override {
+  int STREAM_queue(const char* name, int offset, float volume, int azimuth) override {
     const std::string key = std::string(name ? name : "") + "@" + std::to_string(offset);
     auto it = sayings_.find(key);
     if (it == sayings_.end()) it = sayings_.emplace(key, ReadSaying(name ? name : "", offset)).first;
     if (!it->second || it->second->ready < 0) return -1;
     log::Detail("SSX 3: says {} at {}", name, offset);
     const int handle = next_++;
-    said_.push_back({handle, it->second, volume});
+    said_.push_back({handle, it->second, volume, azimuth});
     return handle;
   }
   int STREAM_requests() override { return static_cast<int>(said_.size()) + (STREAM_playing() ? 1 : 0); }
@@ -515,11 +515,12 @@ private:
     const auto it = sounds_.find(handle);
     return it == sounds_.end() ? nullptr : &it->second;
   }
+  static float Around(int azimuth) { return static_cast<float>(azimuth & 0xFFFF) / 65536.0f * 6.2831853f; }
   Stage::Playing Now(const Sound& s) const {
     const float bend = static_cast<float>(s.bend - 64) * s.bendCents / 64.0f;  // iSNDcalcpitch
     return {.volume = std::clamp(static_cast<float>(s.volume) / kFull, 0.0f, 1.0f) * s.loudness * master_,
             .pitch = static_cast<float>(s.pitch) / 4096.0f * s.keyPitch * std::exp2(bend / 1200.0f),
-            .azimuth = static_cast<float>(s.azimuth & 0xFFFF) / 65536.0f * 6.2831853f, .group = s.voice ? Stage::Group::Voice : Stage::Group::Effects};
+            .azimuth = Around(s.azimuth), .group = s.voice ? Stage::Group::Voice : Stage::Group::Effects};
   }
 
   // The game's archives that "|name" files are in, as its file system has them open: the sounds, then the speech.
@@ -565,6 +566,7 @@ private:
     int handle;
     std::shared_ptr<Saying> saying;
     float volume;
+    int azimuth;  // as SNDPLAYOPTS'
   };
 
   Stage* stage_ = nullptr;
@@ -676,6 +678,7 @@ public:
     world_->SongGroup = group_;
     world_->Location = location_;
     world_->Rider.Identity = identity_;
+    world_->NumViews = static_cast<int>(players_);
     game::SoundWorld = world_.get();
     audio_ = std::make_unique<game::cSSXAudio>();
     world_->Audio = audio_.get();
@@ -689,7 +692,8 @@ public:
     audio_->SPEECH_CreateChannel(0, 0, "CHAR", audio_->GetCurrAppliedVolumePtr(game::keVolumeControl_Character, 0), 1, -1);
     char config[] = "data\\config\\crowd.inf";
     audio_->LoadMixes();
-    audio_->CROWD_Init(config, "WORLD", 1, kCrowdBank);  // InGameLoad's: one crowd for the one view
+    // InGameLoad's: a crowd for each view. How many there are is only told with a step for the course alone (StepCourse).
+    audio_->CROWD_Init(config, "WORLD", courseOnly_ ? static_cast<int>(game::kMostViews) : world_->NumViews, kCrowdBank);
     if (!triggers_.empty()) world_->Triggers.LoadTriggerInfo(reinterpret_cast<char*>(triggers_.data()));
     world_->WorldSound.Areas = areas_;
     for (game::tInstanceAudio& a : world_->WorldSound.Areas) world_->WorldSound.CalcInstAudioBoundingBox(&a, a.Min, a.Max);
@@ -706,7 +710,8 @@ public:
       audio_->mNumFESongs = audio_->mNumSongs = static_cast<int>(audio_->mSongs.size());
       audio_->MUSIC_AddActiveSong(audio_->mNumSongs - 1);
     }
-    began_ = done_ = false;
+    began_ = false;
+    done_.clear();
     painted_.reset();
     remarks_.clear();
     clock_ = 0.0;
@@ -740,7 +745,7 @@ public:
     Enter(stage);
     library_.clock += now.step;
     world_->Race = now.event != online::EventKind::Slopestyle;
-    world_->Rider.RaceRanking = std::max(now.place - 1, 0);
+    world_->Rider.RaceRanking = now.players.empty() ? std::max(now.place - 1, 0) : now.standing - 1;
     Look(now, show);
     Others(now);
     if (!began_) {  // cSSXAudio::StartEvent's, as for the game's single events and multiplayer
@@ -756,16 +761,16 @@ public:
     RunOn(now.step);
     // cSSXAudio::UpdateAudioWorldPainter, each step of the ride; not before the gate opens or after the finish, when the song
     // follows the race.
-    if (painted_ && now.phase == online::RidePhase::Riding && now.clock >= 0.0) {
-      audio_->ReactToWPMusicEvent(&world_->Rider, painted_->type, painted_->value);
+    if (painted_ && now.phase == online::RidePhase::Riding && now.clock >= 0.0 && std::find(done_.begin(), done_.end(), true) == done_.end()) {
+      audio_->ReactToWPMusicEvent(audio_->GetFocusRider(-1), painted_->type, painted_->value);
       audio_->ReactToWPMixEvent(painted_->mix);
     }
     Finish(now.step);
   }
 
   // For the course alone: nothing is known of its riders but what they did to it (RideShow's noise, null for nothing).
-  void StepCourse(const RideShow* show, const online::CameraView& ear, float step, Stage& stage) {
-    if (!audio_) return;
+  void StepCourse(const RideShow* show, std::span<const online::CameraView> ears, float step, Stage& stage) {
+    if (!audio_ || ears.empty()) return;
     Enter(stage);
     library_.clock += step;
     RideShow still;
@@ -773,8 +778,10 @@ public:
     still.noise.motion = game::MS_Static;
     still.boost = 0.0f;
     online::RiderState nobody;
-    online::SoundMoment now{.rider = nobody, .ear = ear, .phase = online::RidePhase::Riding, .step = step};
+    online::SoundMoment now{.rider = nobody, .ear = ears[0], .phase = online::RidePhase::Riding, .step = step};
     Look(now, still);
+    world_->NumViews = static_cast<int>(std::min<size_t>(ears.size(), game::kMostViews));
+    for (int v = 1; v < world_->NumViews; ++v) LookFrom(ears[static_cast<size_t>(v)], v);
     HearCourse();
     for (const RideNoise::Call& call : still.noise.calls) {
       switch (static_cast<game::eSoundCall>(call.what)) {
@@ -798,6 +805,7 @@ public:
     Finish(step);
   }
 
+  void SetPlayers(size_t players) override { players_ = std::clamp<size_t>(players, 1, game::kMostViews); }
   void SetVoiced(std::vector<bool> riders) override { voiced_ = std::move(riders); }
   std::vector<online::Remark> TakeRemarks() override { return std::exchange(remarks_, {}); }
 
@@ -813,7 +821,7 @@ public:
 private:
   // What the camera is in on the course (cGame's update, then its render).
   void HearCourse() {
-    world_->WorldSound.TriggerWorldAudio(world_->CameraPos, 0);
+    for (int v = 0; v < world_->NumViews; ++v) world_->WorldSound.TriggerWorldAudio(world_->Views[v].CameraPos, v);
     world_->Triggers.Update();
     for (const game::cWorldTriggerInstance& t : world_->Triggers.m_aWorldTriggerInstances) {
       const bool on = t.InUse() && t.m_iAudioHandle >= 0;
@@ -872,33 +880,50 @@ private:
     game::cSoundRider& r = world_->Rider;
     Hear(r, show.noise);
     r.Guest = Guest(0, r.Identity);
+    HearOwn(r, show, now.phase);
+    // For as long as anybody here rides.
+    const auto rides = [](const auto& p) { return p.phase == online::RidePhase::Riding; };
+    world_->State = rides(now) || std::any_of(now.players.begin(), now.players.end(), rides) ? 4 : 0;
+    LookFrom(now.ear, 0);
+  }
+  // What of a player here only the game's local human has.
+  static void HearOwn(game::cSoundRider& r, const RideShow& show, online::RidePhase phase) {
     const RideNoise& n = show.noise;
-    world_->AvalancheNear = {.m_averagePosition = game::t4Vector(n.avalancheAt.x, n.avalancheAt.y, n.avalancheAt.z, 1.0f),
-                             .m_averageScale = n.avalancheScale, .m_distance = n.avalancheDistance, .m_numNodes = n.avalancheParts};
+    r.AvalancheNear = {.m_averagePosition = game::t4Vector(n.avalancheAt.x, n.avalancheAt.y, n.avalancheAt.z, 1.0f),
+                       .m_averageScale = n.avalancheScale, .m_distance = n.avalancheDistance, .m_numNodes = n.avalancheParts};
     r.BoostBar = show.boost;
     for (const Effect& e : show.effects) {
       if (e.id == game::kHFX_CurrentPower && e.lasts > 0.0f) r.BoostBar = e.Part();
     }
-    r.PostFinishSec = now.phase == online::RidePhase::Finished ? 0.0f : -1.0f;
-    world_->State = now.phase == online::RidePhase::Riding ? 4 : 0;
-    const Vec3 right = now.ear.Right(), forward = now.ear.Forward(), up = Cross(right, forward), at = now.ear.position * 100.0f;
+    r.PostFinishSec = phase == online::RidePhase::Finished ? 0.0f : -1.0f;
+  }
+  // Where a view is heard from.
+  void LookFrom(const online::CameraView& ear, int view) {
+    const Vec3 right = ear.Right(), forward = ear.Forward(), up = Cross(right, forward), at = ear.position * 100.0f;
     const auto three = [](Vec3 v) { return game::t3Vector(v.x, v.y, v.z); };
-    world_->CamMat.Right = three(right), world_->CamMat.Up = three(up), world_->CamMat.Forward = three(forward), world_->CamMat.P = three(at);
-    world_->CameraPos = game::t4Vector(at.x, at.y, at.z, 1.0f);
+    game::cSoundWorld::tView& to = world_->Views[view];
+    to.CamMat.Right = three(right), to.CamMat.Up = three(up), to.CamMat.Forward = three(forward), to.CamMat.P = three(at);
+    to.CameraPos = game::t4Vector(at.x, at.y, at.z, 1.0f);
   }
 
-  // The others, as the game hears riders who aren't its local human: their glide loops, landings, wipeouts and grunts, only
+  // The further players here are the game's local humans as well, each with a view. The others are as the game hears riders who
+  // aren't its local human: their glide loops, landings, wipeouts and grunts, only
   // near the camera. Computer riders here say all they did; of those whom another machine moves, only how they move is
   // known, so lifting off and landing are made out from that.
   void Others(const online::SoundMoment& now) {
     while (world_->Others.size() < now.others.size()) {
       game::cSoundRider& r = world_->Others.emplace_back();
-      r.Human = false, r.Local = false;
+      const bool here = world_->Others.size() < static_cast<size_t>(world_->NumViews);
+      r.Human = here, r.Local = here;
       r.AIIndex = static_cast<int>(std::min<size_t>(world_->Others.size(), PORT_MAX_RIDERS - 1));
-      r.ViewIndex = -1;
+      r.ViewIndex = here ? static_cast<int>(world_->Others.size()) : -1;
       r.Orientation.P = game::t4Vector(0.0f, 0.0f, -1.0e7f, 1.0f);  // nowhere to be heard until they are there
       r.Motion = game::MS_Static;
       if (began_) audio_->BeginRiderSound(&r);
+    }
+    for (size_t i = 0; i < now.players.size() && i + 1 < static_cast<size_t>(world_->NumViews); ++i) {
+      LookFrom(now.players[i].ear, static_cast<int>(i) + 1);
+      world_->Others[i].RaceRanking = now.players[i].standing - 1;
     }
     heard_.resize(world_->Others.size());
     fallSpeed_.resize(world_->Others.size());
@@ -911,8 +936,10 @@ private:
         continue;
       }
       if (them->details && std::string_view(them->details->GameId()) == "ssx3") {
-        const RideNoise& n = static_cast<const RideShow&>(*them->details).noise;
+        const RideShow& show = static_cast<const RideShow&>(*them->details);
+        const RideNoise& n = show.noise;
         Hear(r, n);
+        if (r.isLocalHuman() && i < now.players.size()) HearOwn(r, show, now.players[i].phase);
         r.Guest = Guest(i + 1, r.Identity);
         heard_[i] = n.calls;
         continue;
@@ -948,9 +975,11 @@ private:
     } else if (!began_) {
       audio_->MUSIC_EventIfChanged(0);
     }
-    if (!done_ && now.phase == online::RidePhase::Finished) {
-      done_ = true;
-      audio_->OnFinishEvent(&world_->Rider);
+    done_.resize(now.players.size() + 1);
+    for (size_t p = 0; p < done_.size(); ++p) {
+      if (done_[p] || (p ? now.players[p - 1].phase : now.phase) != online::RidePhase::Finished) continue;
+      done_[p] = true;
+      audio_->OnFinishEvent(world_->getRider(static_cast<int>(p)));
     }
   }
 
@@ -1086,7 +1115,7 @@ private:
       case game::kSC_DetachSound: a.DetachSound(c.id, c.b, 0); break;
       case game::kSC_CollisionSound: {
         const game::cSoundRider* by = RiderAt(c.with) ? RiderAt(c.with) : r;
-        a.CollisionSound(by, c.id, c.b, by == &world_->Rider && c.with2 <= 0);  // with2: who it was, from StepCourse
+        a.CollisionSound(by, c.id, c.b, by->isLocalHuman() && c.with2 <= 0);  // with2: who it was, from StepCourse
         break;
       }
       case game::kSC_AttachAudioBank:
@@ -1129,7 +1158,9 @@ private:
   std::vector<bool> voiced_;              // riders with a voice of their own game's
   std::vector<online::Remark> remarks_;
   std::optional<Painted> painted_;  // what the course asks for where this player is
-  bool began_ = false, done_ = false;
+  size_t players_ = 1;       // at this window
+  bool began_ = false;
+  std::vector<bool> done_;   // of the players here, who has finished
   double clock_ = 0.0;
   float ticks_ = 0.0f;
 };
@@ -1181,12 +1212,12 @@ class OnlyCourse final : public online::CourseSounds {
 public:
   Sounds sounds{true};
   void Begin(Stage& stage) override { sounds.Begin(stage); }
-  void Step(std::span<const online::LifeNoise> noises, const online::CameraView& ear, Stage& stage) override {
+  void Step(std::span<const online::LifeNoise> noises, std::span<const online::CameraView> ears, Stage& stage) override {
     const RideShow* show = nullptr;
     for (const online::LifeNoise& n : noises) {
       if (n.details && std::string_view(n.details->GameId()) == "ssx3") show = static_cast<const RideShow*>(n.details.get());
     }
-    sounds.StepCourse(show, ear, 1.0f / 60.0f, stage);
+    sounds.StepCourse(show, ears, 1.0f / 60.0f, stage);
   }
   void Pause(bool paused, Stage& stage) override { sounds.Pause(paused, stage); }
   void Play(i32 sound, Stage& stage) override { sounds.Play(sound, stage); }

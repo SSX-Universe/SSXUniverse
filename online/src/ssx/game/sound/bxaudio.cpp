@@ -3,7 +3,9 @@
 #include "common.h"
 #include "sound/bxaudio.h"
 
+#include <algorithm>
 #include <math.h>
+#include <utility>
 
 namespace ssx::online::ssx1::game {
 
@@ -157,14 +159,32 @@ int cBXAudio::SFX_End()
     return handle;
 }
 
+// Which of those who hear it is nearest to a place.
+const tEar& cBXAudio::nearestEar(const t4Vector& at) const
+{
+    const tEar* nearest = &Ears[0];
+    float best = 0.0f;
+    for (const tEar& ear : Ears) {
+        t3Vector to(at.Vector.X - ear.Position.Vector.X, at.Vector.Y - ear.Position.Vector.Y,
+                    at.Vector.Z - ear.Position.Vector.Z);
+        float distance = dot3(to, to);
+        if (&ear == nearest || distance < best) {
+            nearest = &ear;
+            best = distance;
+        }
+    }
+    return *nearest;
+}
+
 // ---- sound/bxaudio.cpp
 
 float cBXAudio::Calc3DPos(const cBankMonitorInstance* instance, int* azimuth)
 {
     const t4Vector& at = instance->mPosition;
-    t3Vector to(at.Vector.X - Ear.Position.Vector.X, at.Vector.Y - Ear.Position.Vector.Y,
-                at.Vector.Z - Ear.Position.Vector.Z);
-    t3Vector pos(dot3(to, Ear.Right), dot3(to, Ear.Up), dot3(to, Ear.Forward));
+    const tEar& ear = nearestEar(at);
+    t3Vector to(at.Vector.X - ear.Position.Vector.X, at.Vector.Y - ear.Position.Vector.Y,
+                at.Vector.Z - ear.Position.Vector.Z);
+    t3Vector pos(dot3(to, ear.Right), dot3(to, ear.Up), dot3(to, ear.Forward));
     pos.Vector.Z += -100.0f;
     pos.Vector.Y += 25.0f;
     pos *= 0.01f;
@@ -176,8 +196,9 @@ int cBXAudio::CameraInRange(const t4Vector& Pos, float Dist)
 {
     float rangeSq = Dist * 100.0f;
     rangeSq *= rangeSq;
-    t3Vector offset(Ear.Position.Vector.X - Pos.Vector.X, Ear.Position.Vector.Y - Pos.Vector.Y,
-                    Ear.Position.Vector.Z - Pos.Vector.Z);
+    const tEar& ear = nearestEar(Pos);
+    t3Vector offset(ear.Position.Vector.X - Pos.Vector.X, ear.Position.Vector.Y - Pos.Vector.Y,
+                    ear.Position.Vector.Z - Pos.Vector.Z);
     return dot3(offset, offset) < rangeSq;
 }
 
@@ -284,9 +305,14 @@ int cBXAudio::PlayEmitterSound(tSoundBox* emitter)
 
 // For the first rider: starts the sounds of the sound boxes that the current view's camera is in. ONLINE: the cell is the
 // camera's own, where the game takes the one it was in at the frame before.
-void cBXAudio::startNearbyEmitters(float speed)
+// With several players it goes by all of their cameras.
+void cBXAudio::startNearbyEmitters(const tEar& ear, float speed)
 {
-    const float position[3] = { Ear.Position.Vector.X, Ear.Position.Vector.Y, Ear.Position.Vector.Z };
+    const auto inside = [](const tSoundBox* box, const tEar& who) {
+        const float at[3] = { who.Position.Vector.X, who.Position.Vector.Y, who.Position.Vector.Z };
+        return isPointInVolume(&box->Volume, at);
+    };
+    const float position[3] = { ear.Position.Vector.X, ear.Position.Vector.Y, ear.Position.Vector.Z };
     const tSoundBoxCell* list = findBoxCell(&SoundBoxes, position);
     if (!list) {
         return;
@@ -309,7 +335,7 @@ void cBXAudio::startNearbyEmitters(float speed)
                     node.releaseTarget();
                 }
             }
-        } else {
+        } else if (std::none_of(Ears.begin(), Ears.end(), [&](const tEar& who) { return inside(object, who); })) {
             object->Flags &= ~kSoundBox_RiderInside;
         }
     }
@@ -333,17 +359,21 @@ void cBXAudio::reset()
     Heard = false;
 }
 
-void cBXAudio::update(const tEar& ear)
+void cBXAudio::update(const std::vector<tEar>& ears)
 {
-    t3Vector moved(ear.Position.Vector.X - Ear.Position.Vector.X, ear.Position.Vector.Y - Ear.Position.Vector.Y,
-                   ear.Position.Vector.Z - Ear.Position.Vector.Z);
-    float speed = Heard ? sqrtf(dot3(moved, moved)) * 60.0f : 0.0f; // the rider's: whoever is heard with is on them
-    Ear = ear;
+    const std::vector<tEar> before = std::exchange(Ears, ears);
+    const bool moves = Heard && before.size() == ears.size();
     Heard = true;
     Ticks += 100.0f / 60.0f;
     mCounter += static_cast<int>(Ticks);
     Ticks -= static_cast<int>(Ticks);
-    startNearbyEmitters(speed);
+    for (size_t i = 0; i < Ears.size(); i++) {
+        t3Vector moved(Ears[i].Position.Vector.X - before[moves ? i : 0].Position.Vector.X,
+                       Ears[i].Position.Vector.Y - before[moves ? i : 0].Position.Vector.Y,
+                       Ears[i].Position.Vector.Z - before[moves ? i : 0].Position.Vector.Z);
+        // The rider's: whoever is heard with is on them.
+        startNearbyEmitters(Ears[i], moves ? sqrtf(dot3(moved, moved)) * 60.0f : 0.0f);
+    }
     for (std::list<cActiveAudio>::iterator it = Nodes.begin(); it != Nodes.end();) {
         if (it->update()) {
             ++it;

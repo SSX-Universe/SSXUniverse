@@ -85,8 +85,8 @@ public:
 
     // Silent, and as at the start of a race.
     void reset();
-    // A step of the course's time, a 60th of a second, heard from there.
-    void update(cWorldSound* world, const tEar& ear);
+    // A step of the course's time, a 60th of a second, heard from there: one for each player here, in the same order.
+    void update(cWorldSound* world, const std::vector<tEar>& ears);
 
     // The game's.
     void WorldSound(tInstanceRecord* inst, int sound);
@@ -159,7 +159,8 @@ private:
     int LoadedBank = -1;
     int mCounter = 0; // hundredths of a second
     float Ticks = 0.0f;
-    tEar Ear;
+    std::vector<tEar> Ears = std::vector<tEar>(1); // never none
+    const tEar& nearestEar(const t4Vector& at) const;
     cRandom Random; // what is heard must not change what the course does (BXrandom)
 };
 

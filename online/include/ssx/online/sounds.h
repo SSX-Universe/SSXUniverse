@@ -23,6 +23,15 @@ struct SoundMoment {
   i32 place = 0;          // this rider's in the standings once they are finished, from 1; 0 before, or when nobody else rides
   // Everybody else in the race, in the same order at every step; null for who isn't there just now.
   std::span<const RiderState* const> others = {};
+  // The further players at this window, who are the first of `others` (RideSounds::SetPlayers).
+  struct Player {
+    CameraView ear;
+    RidePhase phase = RidePhase::Riding;
+    i32 place = 0;     // as `place`
+    i32 standing = 1;  // in the standings now, from 1
+  };
+  std::span<const Player> players = {};
+  i32 standing = 1;  // this rider's now, with several players
 };
 
 // Something a rider from another game has to say, which their own game has the words for (RiderVoices).
@@ -62,6 +71,9 @@ public:
 class RideSounds {
 public:
   virtual ~RideSounds() = default;
+  // How many play at this window, told before the first race: with several there is one mix of all they hear, as the games
+  // have it with a split screen, with each one's own board and voice, everybody else from the nearest camera, and one music.
+  virtual void SetPlayers(size_t players) { (void)players; }
   // A race is about to begin, or begins again: what still plays from the last one is its own to stop.
   virtual void Begin(audio::Stage& stage) = 0;
   virtual void Step(const SoundMoment& now, audio::Stage& stage) = 0;
@@ -84,8 +96,9 @@ public:
   virtual ~CourseSounds() = default;
   // After RideSounds::Begin.
   virtual void Begin(audio::Stage& stage) = 0;
-  // After every step, a sixtieth of a second.
-  virtual void Step(std::span<const LifeNoise> noises, const CameraView& ear, audio::Stage& stage) = 0;
+  // After every step, a sixtieth of a second. Each of the players here has an ear, always in the same order: what is heard
+  // of a place is as the nearest of them hears it.
+  virtual void Step(std::span<const LifeNoise> noises, std::span<const CameraView> ears, audio::Stage& stage) = 0;
   virtual void Pause(bool paused, audio::Stage& stage) = 0;
   // A sound that the course's own map asks for (CourseMap::TakeSounds), also while paused.
   virtual void Play(i32, audio::Stage&) {}

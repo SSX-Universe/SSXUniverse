@@ -158,7 +158,7 @@ public:
     int CameraInRange(const t4Vector& Pos, float Dist);
     // The same, with Pos below the camera.
     int InCameraView(const t4Vector& Pos, float Dist);
-    int GetClosestCamera(t4vect* Pos); // which of the first two views' cameras is nearer to Pos
+    int GetClosestCamera(t4vect* Pos); // which view's camera is nearest to Pos
     int GetClosestCamera(const cBoarder* rider);
     void BeginChatter(cBoarder* rider);
     void BeginGlide(cBoarder* rider, int surface);

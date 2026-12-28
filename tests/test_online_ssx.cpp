@@ -425,7 +425,7 @@ struct Listener final : game::cSoundLibrary {
   void SNDstop(int handle, float seconds) override { playing.erase(handle), stopped.push_back(seconds); }
 };
 
-game::tEar At(float x, float y) { return {{x * 100, y * 100, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}}; }
+std::vector<game::tEar> At(float x, float y) { return {{{x * 100, y * 100, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}; }
 
 }  // namespace
 
@@ -444,6 +444,11 @@ SSX_TEST(SsxSurroundingsAreHeardWhereTheyAre) {
   for (int i = 0; i < 5; ++i) audio.update(At(50, 45));
   CHECK(library.loaded == std::vector<std::string>{"river"} && library.playing.size() == 1);
   const int near = library.playing.begin()->second;
+  // Of several players the nearest hears it, whichever that is.
+  std::vector<game::tEar> two = At(10, 10);
+  two.push_back(At(50, 45)[0]);
+  audio.update(two);
+  CHECK(library.playing.size() == 1 && library.playing.begin()->second == near);
   audio.update(At(50, 31));
   CHECK(library.playing.size() == 1 && library.playing.begin()->second < near && near <= 100);
   for (int i = 0; i < 60; ++i) audio.update(At(10, 10));

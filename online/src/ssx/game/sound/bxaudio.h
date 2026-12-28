@@ -78,14 +78,14 @@ public:
 
     // Silent, and as at the start of a race.
     void reset();
-    // A step of the course's time, a 60th of a second, heard from there.
-    void update(const tEar& ear);
+    // A step of the course's time, a 60th of a second, heard from there: one for each player here, in the same order.
+    void update(const std::vector<tEar>& ears);
 
     // The game's.
     void WorldSound(tInstanceRecord* inst, int sound);
     void CollisionSound(const t4Vector& position, float speed, tInstanceRecord* inst);
     int PlayEmitterSound(tSoundBox* emitter);
-    void startNearbyEmitters(float speed); // ai/boardersound.cpp
+    void startNearbyEmitters(const tEar& ear, float speed); // ai/boardersound.cpp
     int PlayHistoryExists(int instance);
     void PlayHistoryUpdate();
     void PlayHistoryAdd(int instance, int handle, int time, int stop);
@@ -134,8 +134,9 @@ private:
     int LoadedBank = -1;
     int mCounter = 0; // hundredths of a second
     float Ticks = 0.0f;
-    tEar Ear;
-    bool Heard = false; // Ear is of the step before
+    std::vector<tEar> Ears = std::vector<tEar>(1); // never none
+    const tEar& nearestEar(const t4Vector& at) const;
+    bool Heard = false; // Ears are of the step before
 };
 
 #define gpBXAudio (cBXAudio::Playing)

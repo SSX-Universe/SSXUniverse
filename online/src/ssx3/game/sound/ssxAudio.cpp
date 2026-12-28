@@ -32,13 +32,20 @@ static float gDeiterScaling = 1.0f;
 float cSSXAudio::Calc3DPos(const cBankMonitorInstance* instance, SNDPLAYOPTS* opts)
 {
     const t4Vector* pos = instance->mPosition;
-    t3Vector rel(SoundWorld->CamMat * t4Vector(pos->x, pos->y, pos->z, 1.0f));
+    // ONLINE: what isn't a player's own is heard from the camera that is nearest to it now, not from the one that was as it
+    // began; the game has those of computer riders and of what moves on the course from the first view alone.
+    int view = instance->mTwoPlayerPan ? instance->mViewport : GetClosestCamera(pos);
+    t3Vector rel(SoundWorld->Views[view].CamMat * t4Vector(pos->x, pos->y, pos->z, 1.0f));
     rel.z += -100.0f;
     rel.y += 25.0f;
     rel.x *= 0.01f;
     rel.y *= 0.01f;
     rel.z *= 0.01f;
-    opts->azimuth = static_cast<int>(EA::Math::fATan2(rel.x, rel.z) * (32768.0f / EA::Math::kPi));
+    if (instance->mTwoPlayerPan) {
+        opts->azimuth = instance->mTwoPlayerSide & 1 ? 0x4000 : 0xC000; // ONLINE: of four, those with the right half
+    } else {
+        opts->azimuth = static_cast<int>(EA::Math::fATan2(rel.x, rel.z) * (32768.0f / EA::Math::kPi));
+    }
     opts->elevation = static_cast<int>(
         EA::Math::fATan2(rel.y, EA::Math::fSqrt(rel.x * rel.x + rel.z * rel.z)) * (32768.0f / EA::Math::kPi));
     return rel.x * rel.x + rel.y * rel.y + rel.z * rel.z;
@@ -274,13 +281,46 @@ float* cSSXAudio::GetCurrAppliedVolumePtr(eVolumeControl control, int channel)
     return &mCharacterAppliedVolume[channel];
 }
 
+int cSSXAudio::GetClosestCamera(const t4Vector* position)
+{
+    int closest = 0;
+    float best = 0.0f;
+    for (int view = 0; view < SoundWorld->NumViews; view++) { // ONLINE: of any number, where the game has two
+        t4Vector to = SoundWorld->Views[view].CameraPos - *position;
+        float distance = to * to;
+        if (view == 0 || distance < best) {
+            closest = view;
+            best = distance;
+        }
+    }
+    return closest;
+}
+
+// A local human rider's own view, else the camera closest to the rider.
+int cSSXAudio::GetClosestCamera(const cSoundRider* rider)
+{
+    if (rider->isLocalHuman()) {
+        return rider->ViewIndex;
+    }
+    return GetClosestCamera(&rider->getPosition());
+}
+
+// With several players here, a player's own sounds come from their side (the game writes this out wherever it does so).
+void cSSXAudio::PanPlayer(const cSoundRider* rider)
+{
+    if (SoundWorld->NumViews > 1 && rider->isLocalHuman()) {
+        GetStreamSys()->OPTS_TwoPlayerPan(true);
+        GetStreamSys()->OPTS_TwoPlayerSide(rider->ViewIndex);
+    }
+}
+
 // The first view whose camera is within range (in metres) of position, or -1.
 int cSSXAudio::CameraInRange(const t4Vector& position, float range)
 {
     float rangeSq = range * 100.0f;
     rangeSq *= rangeSq;
-    for (int view = 0; view < 1; view++) {
-        t4Vector offset = SoundWorld->CameraPos - position;
+    for (int view = 0; view < SoundWorld->NumViews; view++) {
+        t4Vector offset = SoundWorld->Views[view].CameraPos - position;
         if (offset * offset < rangeSq) {
             return view;
         }
@@ -394,7 +434,9 @@ int cSSXAudio::PlayPositional(int stream, const char* name, int offset, t4Vector
                              float radius, int pan, int side)
 {
     // ONLINE: what is said is heard as loud wherever it is said, after what was said before it (the library's stream).
-    int handle = GetStreamSys()->STREAM_Queue(stream, priority, name, offset);
+    // From the side of the player who says it, with several here.
+    int azimuth = SoundWorld->NumViews > 1 && pan && side >= 0 ? (side & 1 ? 0x4000 : 0xC000) : 0;
+    int handle = GetStreamSys()->STREAM_Queue(stream, priority, name, offset, azimuth);
     if (handle < 0) {
         return handle;
     }
