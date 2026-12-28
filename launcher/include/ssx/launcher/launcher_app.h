@@ -286,6 +286,7 @@ private:
   void FinalizeAsked(AppResult& result);
   void OnPaintAsked(PaintScreen::Ask asked, AppResult& result);
   void LeavePaint(bool save);
+  bool SavePainted();  // and says so, or why not
   void ListMods();
   void AddMod(const std::string& path);  // as the player has them, in the Workshop
   void OnWorkshopAsked(const WorkshopScreen::Asked& asked);

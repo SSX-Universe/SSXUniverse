@@ -154,7 +154,7 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
   for (char& c : name) c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
   const float titleRoom = buttonsX - kMargin - 24.0f;
   text(theme_.fontBold, 60, kMargin, 62, theme_.textPrimary, "PAINT " + name, titleRoom);
-  text(theme_.fontSemiBold, 26, kMargin, 118, theme_.textDim, std::format("{}  \xC2\xB7  {} x {}{}", studio.Name(), sheet->Picture().width, sheet->Picture().height, sheet->Changed() ? "  \xC2\xB7  Not saved" : ""), titleRoom);
+  text(theme_.fontSemiBold, 26, kMargin, 118, theme_.textDim, std::format("{}  \xC2\xB7  {} x {}{}", studio.Name(), sheet->Picture().width, sheet->Picture().height, sheet->Changed() ? "  \xC2\xB7  Not saved" : sheet->WasSaved() ? std::format("  \xC2\xB7  Saved. Finalize {} makes it a mod.", studio.Thing()) : ""), titleRoom);
   const ui::WidgetId exportId = Id("paint_export"), closeId = Id("paint_close");
   if (ui::Button(ui, canvas, theme_, OpenId(), f.R(buttonsX, 34, kButtonW, kButtonH), "Open image", false)) asked = Ask::OpenImage;
   if (ui::Button(ui, canvas, theme_, exportId, f.R(buttonsX + kButtonW + kGap, 34, kButtonW, kButtonH), "Export image", false)) asked = Ask::ExportImage;

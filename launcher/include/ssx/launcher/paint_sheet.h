@@ -50,7 +50,8 @@ public:
 
   // Whether it is another picture than when it was last saved, or opened.
   bool Changed() const { return state_ != saved_; }
-  void Saved() { saved_ = state_; }
+  void Saved() { saved_ = state_, wasSaved_ = true; }
+  bool WasSaved() const { return wasSaved_ && !Changed(); }  // since it was opened, and it is still as it was then
 
   struct Area {
     u32 x = 0, y = 0, width = 0, height = 0;
@@ -80,6 +81,7 @@ private:
   std::deque<Step> undo_, redo_;
   size_t undoBytes_ = 0;
   u32 state_ = 0, saved_ = 0, lastState_ = 0, revision_ = 0;
+  bool wasSaved_ = false;
   Area dirty_;
 
   bool stroking_ = false;

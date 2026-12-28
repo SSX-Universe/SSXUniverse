@@ -5,6 +5,7 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/system_info.h"
+#include "ssx/platform/time.h"
 #include "ssx/launcher/style.h"
 #include "ssx/ui/widgets.h"
 
@@ -1050,16 +1051,22 @@ void LauncherApp::OnPaintAsked(PaintScreen::Ask asked, AppResult& result) {
   const PaintSheet* const sheet = studio_->Sheet();
   if (asked == Ask::OpenImage) result.action = AppAction::BrowseForPicture, studioAsked_ = studio_->SheetRow();
   else if (asked == Ask::ExportImage) result.action = AppAction::ExportSheet;
-  else if (asked == Ask::SaveImage && !studio_->SaveSheet()) OpenMessage("The picture couldn't be saved", {"Is there room on the disk?"}, PaintScreen::SaveId());
+  else if (asked == Ask::SaveImage) SavePainted();
   else if (asked == Ask::Leave && sheet && sheet->Changed()) {
     OpenMessage("Save what you painted?", {"It isn't saved yet."}, PaintScreen::PictureId());
     dialog_.kind = DialogKind::LeavePaint;
   } else if (asked == Ask::Leave) LeavePaint(false);
 }
 
+bool LauncherApp::SavePainted() {
+  if (!studio_->SaveSheet()) return OpenMessage("The picture couldn't be saved", {"Is there room on the disk?"}, PaintScreen::SaveId()), false;
+  Note("Image saved", studio_->SheetName(), platform::NowSeconds());
+  return true;
+}
+
 void LauncherApp::LeavePaint(bool save) {
   if (!studio_) return;
-  if (save && !studio_->SaveSheet()) return OpenMessage("The picture couldn't be saved", {"Is there room on the disk?"}, PaintScreen::SaveId());
+  if (save && !SavePainted()) return;
   studio_->CloseSheet();
 }
 
