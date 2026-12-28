@@ -154,6 +154,7 @@ public:
 private:
   struct Set;
   struct Riding {
+    int setsOffIn = -1;  // the mountain's location it was sent to last (SetOff)
     std::unique_ptr<game::cPlayer> rider;
     std::vector<std::vector<game::tMdfBone>> bones;  // what the model is made of, which it keeps to
     std::vector<std::vector<int>> shapes;

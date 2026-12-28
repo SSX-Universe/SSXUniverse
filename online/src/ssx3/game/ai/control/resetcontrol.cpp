@@ -37,7 +37,7 @@ void cResetControl::update(const tResetCmd& cmd)
         StartsOver = false;
         if (over) {
             if (SSXApp->OnStartOver) {
-                SSXApp->OnStartOver(StartsAt); // the mountain there comes in first
+                SSXApp->OnStartOver(*this, StartsAt); // the mountain there comes in first
             }
             Orientation.P = StartsAt;
             initPath(false);

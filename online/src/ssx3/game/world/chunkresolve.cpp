@@ -471,7 +471,8 @@ char* cPS2ChunkResolve::resolve(eBxStreamDataType type, tResourceID id, char* da
         onlineResolve(type, id, data); // ONLINE
         break;
     case kBxStreamData_Avalanche:
-        cAvalanche::resolve(data);
+        cAvalanche::m_keepsAll ? cAvalanche::resolveSection(id.m_Section, data) : cAvalanche::resolve(data); // ONLINE
+        cAvalanche::m_fileSection = static_cast<int>(id.m_Section);                                                   // ONLINE
         break;
     }
     return data;
@@ -567,7 +568,7 @@ char* cPS2ChunkResolve::unresolve(eBxStreamDataType type, tResourceID id, char* 
         onlineUnresolve(type, id, data); // ONLINE
         break;
     case kBxStreamData_Avalanche:
-        cAvalanche::reset();
+        cAvalanche::m_keepsAll ? cAvalanche::unresolveSection(id.m_Section) : cAvalanche::reset(); // ONLINE
         break;
     case kBxStreamData_Material:
     case kBxStreamData_Model:

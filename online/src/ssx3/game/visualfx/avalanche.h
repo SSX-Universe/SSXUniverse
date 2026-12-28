@@ -187,6 +187,8 @@ struct tAvalanche {
     void init(int id)
     {
         m_id = id;
+        m_section = -1;
+        m_hasData = false;
         m_next = 0;
         m_numCollisions = 0;
         m_numGroundCollisions = 0;
@@ -200,6 +202,9 @@ struct tAvalanche {
     /* 0x00E */ unsigned short m_numGroundCollisions;
     /* 0x010 */ tAvalancheCollision m_collisions[32];
     /* 0x110 */ tAvalancheGroundCollision m_groundCollisions[64];
+    // ONLINE: while every section is kept (cAvalanche::m_keepsAll), the one it is in, and whether its part of that one's file was found.
+    int m_section;
+    bool m_hasData;
 };
 
 // Where the active avalanches are relative to a point (PSP name and layout). Size 0x20.
@@ -275,6 +280,16 @@ public:
     static void resolve(void* data);
     static void unresolve() { reset(); }
     static void resolveDataPointers();
+    // ONLINE: retail has the avalanches of one section at a time, as it lets go of the last one before the next. With several
+    // players every section stays (cSectionMan::KeepsAll), so each has its own file and avalanches then.
+    static bool m_keepsAll;
+    static int m_fileSection;  // whose m_filedata is
+    static void* m_files[256]; // by section: tResourceID has eight bits for it
+    static void keepAll(bool keeps);
+    static void resolveSection(int section, void* data);
+    static void unresolveSection(int section);
+    static bool resolveSectionPointers(int section);
+    static tAvalanche* nearest(int id);
     static void* m_filedata;
     static bool m_fileDataDeleteable;
     static bool m_badCookie;

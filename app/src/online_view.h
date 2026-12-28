@@ -79,6 +79,10 @@ public:
   const std::string& Error() const { return error_; }  // Failed
   bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
+  // Whose menu the next one is, 0 for the first player's; `AskedBy` is for a button that the app opens it with itself.
+  bool HasGuests() const { return guests_ > 0; }
+  size_t TakeMenuPlayer() { return std::exchange(menuPlayer_, 0); }
+  void AskedBy(const platform::Event& e) { menuPlayer_ = guests_ ? padOwners_.Of(e) : 0; }
   // Chosen on the results: back to where the event was set up, or out of it altogether.
   bool TakeLobbyRequest() { return std::exchange(lobby_, false); }
   bool TakeQuitRequest() { return std::exchange(quit_, false); }
@@ -87,10 +91,10 @@ public:
   // Paused, nothing moves and nothing but buttons being let go is heard of. A party's race goes on, with nobody at the controls.
   void SetPaused(bool paused);
   void Restart();  // the race from its start, and not paused
-  // The pages of the course's map, for the menu, and one of them for the player to pick a place on to ride on from. None where
+  // The pages of the course's map, for a player's menu, and one of them for them to pick a place on to ride on from. None where
   // there is no map, or while it is up already. A race that nobody else is in stands still meanwhile.
-  std::vector<online::CourseMap::Page> MapPages() const;
-  void OpenMap(const std::string& page);
+  std::vector<online::CourseMap::Page> MapPages(size_t player = 0) const;
+  void OpenMap(const std::string& page, size_t player = 0);
   // Puts the camera somewhere (test runs).
   void SetCamera(const online::CameraView& view) { fixedView_ = std::make_unique<online::CameraView>(view); }
   // Rides by a script instead of the player, one step for every frame (test runs): "right@60-120,jump@200-230", with
@@ -181,6 +185,7 @@ private:
     online::Vec3 followedFrom;  // where they were a while ago, to see that they are stuck
     const online::RiderState& state;
     const online::Race* race;
+    bool onMap;  // and holds nothing for the ride
   };
   online::RideInput ReadRiding(const Driver& by) const;
   void Ride(float dt);
@@ -206,12 +211,13 @@ private:
   void SpectateFrom(size_t player);
   bool Freeride() const { return rules_.kind == online::EventKind::Freeride; }
   online::RidePhase Phase(size_t player = 0) const;  // a player's at this window, as the race display, the sounds and the riding have it
-  void RideOn(const online::RiderState& now);
-  void SetOffTo(online::Vec3 place, online::Vec3 direction);
-  bool MapUp() const { return map_ && map_->Up(); }
-  void StepMap(float dt);
+  void RideOn(size_t player);
+  void SetOffTo(size_t player, online::Vec3 place, online::Vec3 direction);
+  bool MapUp(size_t player = 0) const { return seats_[player].map && seats_[player].map->Up(); }
+  void StepMaps(float dt);
+  void StepMap(size_t player, float dt);
   // Nothing moves: this machine's player has the menu or the map up, and is on their own.
-  bool Halted() const { return !party_ && (paused_ || MapUp()); }
+  bool Halted() const { return !party_ && (paused_ || (!guests_ && MapUp())); }
   void Quieten();  // the sounds, while nothing moves
   void WatchNext(size_t player, int way);
   void RaceAgain();
@@ -220,6 +226,7 @@ private:
   bool Scripted(std::string_view what) const { return Scripted(script_, what); }
   bool Scripted(const std::vector<Held>& script, std::string_view what) const;
   void DrawHud(render::Canvas& canvas, size_t player, const Rect& part, std::vector<std::string> lines);
+  void DrawMap(render::Canvas& canvas, size_t player, const Rect& part);
   online::HudView Told(size_t player, const online::RiderState& rider) const;  // what a player's display is told of the race
   void DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   float BetweenSteps() const;
@@ -229,7 +236,6 @@ private:
   // Their part of a picture of this size, in whole pixels.
   Rect PartOf(size_t player, Vec2 size) const;
   void DrawGuest(render::Canvas& canvas, const ui::Theme& theme, size_t player, const Rect& part) const;
-  void StepGuest(Other& other, size_t rider);
   void OnGuestEvent(size_t player, const platform::Event& e);
 
   rhi::Device& device_;
@@ -260,7 +266,7 @@ private:
       std::vector<Held> script;
       std::unique_ptr<online::RouteFollower> line;  // the script's
       online::Vec3 followedFrom;
-      double backSince = -1.0;  // in a freeride: as backSince_
+      int leans = 0;  // the left stick, for the map: as Pad::leans
     };
     std::unique_ptr<Guest> guest;
     bool Here() const { return id == net::kNobody || hosted; }  // moved on this machine
@@ -281,7 +287,14 @@ private:
     float hudWidth = 640.0f;           // of their part, in the display's units
     std::optional<size_t> watched;     // the rider whom they watch after their finish
     double watchedSince = 0.0;         // when that one was last seen riding, by the race's clock
+    // In a freeride: when they were sent to `offTo` (Race::Clock), else less than 0; where they set off last, and which way.
+    double backSince = -1.0;
+    std::pair<online::Vec3, online::Vec3> offTo;
+    std::unique_ptr<online::CourseMap> map;  // where the course has one
+    double mapDue = 0.0;                     // steps of the map's
+    int mapSteps = 0;                        // since it came up
   };
+  std::shared_ptr<const online::CourseDetails> mapOf_;  // the seats' maps, which it has to outlive
   std::array<Seat, online::kMostPlayersHere> seats_;
   const online::Race* RaceOf(size_t rider) const { return rider ? others_[rider - 1].race.get() : race_.get(); }
   const online::ShownLeft& LeftOf(size_t rider) const { return rider ? others_[rider - 1].left : left_; }
@@ -323,8 +336,6 @@ private:
   online::Ground ground_;
   online::Character character_;
   bool hasCharacter_ = false;
-  std::shared_ptr<const online::CourseDetails> mapOf_;
-  std::unique_ptr<online::CourseMap> map_;  // in a freeride, where the course has one
   std::string error_;
   bool ok_ = false;
   std::atomic<bool> loaded_{false};
@@ -346,10 +357,6 @@ private:
   bool bestNow_ = false;                      // and whether this race beat an earlier one
   bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again
-  double backSince_ = -1.0;                   // in a freeride: when this player was sent to `offTo_` (Race::Clock), else less than 0
-  std::pair<online::Vec3, online::Vec3> offTo_;  // where they set off last, and which way
-  double mapDue_ = 0.0;                       // steps of the map's
-  int mapSteps_ = 0;                          // since it came up
   bool quiet_ = false;
   std::unique_ptr<online::CourseLife> life_;  // of another game's course than the one that is played
   std::unique_ptr<online::Riders> riders_;  // this player, then the others; none if there is nothing to ride on
@@ -431,6 +438,7 @@ private:
 
   State state_ = State::Loading;
   bool leave_ = false, menu_ = false, lobby_ = false, quit_ = false, paused_ = false;
+  size_t menuPlayer_ = 0;  // who asked for the menu
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
   std::vector<Pad> pads_;
   bool looking_ = false;  // the mouse button is held

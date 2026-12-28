@@ -62,7 +62,12 @@ Each can be tried by itself.
    mix follow whichever player here is ahead, as in the games, and what all race displays say in one step is heard once.
 7. **Speed**: done, 28 December. Three and four players always have the games' own render distance and rider detail, whatever the
    settings say (`OnlineView::SetLook`; the owner's decision). One and two have what is set. Not tried on a slower machine.
-8. **Freeride, slopestyle, the map** in a player's own part.
+8. **Freeride, slopestyle, the map** in a player's own part: done, 28 December. Everybody goes back up by themselves, and nobody's
+   end stops a freeride. Each player has a map of the mountain (`OnlineView::Seat::map`), which comes up in their part for whoever
+   opened the in-game menu, while the others ride on. The mountain is loaded around each of them: every part sees its own peak's
+   sky (`CourseWorld::FindSkies`), avalanches keep to their own section's file (`cAvalanche::m_keepsAll`), and when somebody
+   travels, what nobody is near goes (`CourseWorld::LetGo`). While somebody is put somewhere, that part is read at once, so
+   the others wait as well; not measured on a hard disk.
 9. Later, if wanted: several players of one machine in an online party. That changes what a party sends, as a member is a machine now.
 
 Test runs add players with `--online-rider2=<rider id>` (to `4`), and `--online-ride2=<script>` is how that one rides.
