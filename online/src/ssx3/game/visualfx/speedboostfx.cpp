@@ -43,6 +43,7 @@ void cSpeedBoostFX::reset()
     }
     mMaxStreamerSegments = maxSegments;
     mWasInAir = 0;
+    mOnlineHands = 0;
 }
 
 // update (PSP cSpeedBoostFX::update(cRider*, eBoardTrailType)): the trail size and texture follow the boost and
@@ -111,6 +112,11 @@ void cSpeedBoostFX::update()
             }
         } else {
             mStreamBufLen = rateslide(mStreamBufLen, 0, 1);
+            // ONLINE: they go on behind the hands as they get shorter. In the game only the newest point did, with a longer
+            // and longer straight piece after it, which swung round in a spin.
+            const int prev = mStreamBufHead++;
+            mStreamBufHead %= 20;
+            mStreamBuf[mStreamBufHead] = mStreamBuf[prev];
         }
         if (mStreamBufLen > 0) {
             // One reference per bone matrix, as in cTrickBoostFX::update (retail recomputes each address with
@@ -121,7 +127,18 @@ void cSpeedBoostFX::update()
             t4Vector lHand = lHandMatrix.getOffset();
             const t4Matrix& rHandMatrix = AnimModel->SkelMatrices[RHandSkelIndex];
             t4Vector rHand = rHandMatrix.getOffset();
-            if (lHand * side < rHand * side) {
+            // ONLINE: which hand is on which side changes as the body turns in a spin. The game's trails then went over to
+            // the other hand, right across the rider; here what is behind them changes places as well.
+            const int order = lHand * side < rHand * side ? 1 : -1;
+            if (mOnlineHands == -order) {
+                for (int i = 0; i < 20; i++) {
+                    const t4Vector l = mStreamBuf[i].l;
+                    mStreamBuf[i].l = mStreamBuf[i].r;
+                    mStreamBuf[i].r = l;
+                }
+            }
+            mOnlineHands = order;
+            if (order > 0) {
                 mStreamBuf[mStreamBufHead].l = lHand - hip * 0.7f;
                 mStreamBuf[mStreamBufHead].r = rHand - hip * 0.7f;
             } else {
@@ -150,7 +167,8 @@ void cSpeedBoostFX::update()
 void cSpeedBoostFX::UpdateSpeedBoostTrail()
 {
     if (0.0f < mTrailLength || 0.0f < mSpeedBoostTrailCurrentLength) {
-        if (0.0f < ~Velocity) {
+        // ONLINE: in the air it stays on the snow where they left it. The game's went on under the board, and turned with it.
+        if (0.0f < ~Velocity && getMotionState() != MS_Air) {
             tSpeedBoostTrailSeg* ring;
 #ifdef SSX3_PORT
             // PORT: the trail gets a segment 60 times a second, as on the PS2, or its 30 wouldn't reach back as far;
@@ -355,15 +373,17 @@ void cSpeedBoostFX::render()
         int k;
         int vert = 0;
         for (k = 0; k < mSpeedBoostTrailNumSegs; k++) {
-            dist += mSpeedBoostTrail[k].mLength;
+            // ONLINE: from the newest one on. The game took them as they lie in the ring, so that it went out and came back.
+            int idx = (mSpeedBoostTrailCurrentSeg + k) % 30;
+            dist += mSpeedBoostTrail[idx].mLength;
             float t = t4Divide(dist, length);
             float v = mVOffset + t;
             tARGB c(bracket(0.0f, bracket(0.0f, mAlpha * (1.0f - t), 1.0f), 1.0f), 1.0f, 1.0f, 1.0f);
-            int idx = (mSpeedBoostTrailCurrentSeg + k) % 30;
             makebxvert(tv[vert++], t4Vector(mSpeedBoostTrail[idx].mLeft, 1.0f), c, 0.0f, v);
             makebxvert(tv[vert++], t4Vector(mSpeedBoostTrail[idx].mRight, 1.0f), c, 1.0f, v);
         }
-        drawStrip(mCurrentTexture, vert, tv, step, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), true, true, to);
+        const t4Vector newest = getMotionState() == MS_Air ? t4Vector(0.0f, 0.0f, 0.0f, 0.0f) : step;
+        drawStrip(mCurrentTexture, vert, tv, newest, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), true, true, to);
     }
 }
 
