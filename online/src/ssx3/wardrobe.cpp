@@ -268,7 +268,7 @@ private:
       return;
     }
     constexpr int kFirstWait = 20, kWait = 45;  // steps
-    if (const bool ubers = look.list >= kUbers; ubers != ubers_) {
+    if (const bool ubers = look.list >= kUbers && !online::MoreBoards::Has(look.list); ubers != ubers_) {
       ubers_ = ubers;
       anim_->reset();
       anim_->play(ubers ? kStandsOnBoard : kStands, false, -1.0f);
