@@ -140,6 +140,8 @@ void cBoarder::initAlways()
     GrabHoldTicks = 0;
     for (int i = 0; i < kMaxRiders; i++) { // ONLINE: six in the game
         Slots[i].CollideTick = 0;
+        Slots[i].ShovedTick = Slots[i].FeltTick = -1000; // ONLINE
+        Slots[i].ShovedDown = false, Slots[i].NumFelt = 0;
         Slots[i].XYDist = 1e10f;
         Slots[i].Theta = 0.0f;
         Slots[i].NumHits = 0;

@@ -43,6 +43,18 @@ public:
     /* 0x04 */ float Theta; // checked. the direction to him
     /* 0x08 */ int CollideTick;   // checked
     /* 0x0C */ int NumHits; // checked. how often the two have hit each other or he has punched him; descriptive name
+    // ONLINE: a shove hits several times, each harder as the other one gives way. Of who is moved by another machine that shows
+    // only later, so this is how fast they go by what the hits so far have done, since when, and whether it threw them.
+    t4Vector ShovedVelocity;
+    int ShovedTick;
+    bool ShovedDown;
+    int ShovedAt; // the last hit: then this far away, and going away this fast
+    float ShovedDistance, ShovedSpeed;
+    float shovedTo(int tick) const
+    {
+        return tick - ShovedTick <= 30 ? ShovedDistance + ShovedSpeed * static_cast<float>(tick - ShovedAt) / 60.0f : 0.0f;
+    }
+    int FeltTick, NumFelt; // and of those that another machine tells of: since when, and how many
 };
 
 // Each of these rider values starts with equal X and Z and a zero Y.

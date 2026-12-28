@@ -146,6 +146,8 @@ public:
   bool Do(std::string_view what, RideInput& in) const override {
     using enum PadButton;
     if (what == "grab2") in.leftTrigger = 1.0f;
+    else if (what == "shove-left") in.right.x = -1.0f;
+    else if (what == "shove-right") in.right.x = 1.0f;
     else if (what == "grab4") in.rightTrigger = 1.0f;
     else {
       constexpr std::pair<std::string_view, PadButton> kWords[] = {{"jump", South}, {"boost", West}, {"reset", Back}, {"spin-left", Left}, {"spin-right", Right},

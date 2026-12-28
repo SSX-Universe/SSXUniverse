@@ -110,6 +110,8 @@ void cBoarder::initAlways()
     SnowDensity = cAppMan::TheAppMan->Game->SnowDensity;
     for (int i = 0; i < kMaxRiders; i++) {
         Slots[i].CollideTick = 0;
+        Slots[i].ShovedTick = Slots[i].FeltTick = -1000; // ONLINE
+        Slots[i].ShovedDown = false, Slots[i].NumFelt = 0;
         Slots[i].PunchTick = 0;
         Slots[i].XYDist = 1e10f;
         Slots[i].Theta = 0.0f;

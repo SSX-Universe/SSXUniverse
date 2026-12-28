@@ -10,6 +10,7 @@
 #include "ai/ridermetrix.h"
 #include "main/gametable.h"
 #include "outside.h"
+#include <algorithm> // ONLINE
 
 namespace ssx::online::ssx1::ride {
 // The animation mixer at 0x20 of the player (ai/boarderanim).
@@ -114,7 +115,11 @@ void cBoarder::checkOpponentCollisions()
         if (static_cast<unsigned int>(ExtraAnim - 2) >= 2) {
             continue;
         }
-        if (Entry->Scale * 158.32506f < theirs->XYDist) {
+        float distance = theirs->XYDist;
+        if (other->Elsewhere) { // ONLINE
+            distance = std::max(distance, mine->shovedTo(getTick()));
+        }
+        if (Entry->Scale * 158.32506f < distance) {
             continue;
         }
         if (150.0f < EA::Math::fAbs(Position.Vector.Z - other->Position.Vector.Z)) {
@@ -134,6 +139,16 @@ void cBoarder::checkOpponentCollisions()
         if (!(0.26043791f < angle && angle < 2.5065284f)) {
             continue;
         }
+        t4Vector theirVelocity = other->Velocity;
+        if (other->Elsewhere) { // ONLINE
+            if (mine->ShovedTick < getTick() - 30) {
+                mine->ShovedTick = getTick(), mine->ShovedVelocity = other->Velocity, mine->ShovedDown = false, mine->ShovedSpeed = 0.0f;
+            }
+            if (mine->ShovedDown) {
+                continue;
+            }
+            theirVelocity = mine->ShovedVelocity;
+        }
         mass = getMass();
         otherMass = other->getMass();
         normal = !(other->Position - Position);
@@ -142,13 +157,21 @@ void cBoarder::checkOpponentCollisions()
             reach = 249.59549f;
         }
         t4Vector push = 7.1016445f * normal;
-        impulse = reach + push * (other->Velocity - Velocity) * mass / (mass + otherMass);
+        impulse = reach + push * (theirVelocity - Velocity) * mass / (mass + otherMass);
         if (impulse > 0.0f) {
             float strength = lerpByte(0.54663557f, 1.28656757f, Entry->Stats[kAbility_Collision]);
             if (other->Elsewhere) { // ONLINE: their own machine works out what it does to them
                 cRace::Now->Blows.push_back({ AIIndex, other->AIIndex, impulse * strength, normal });
+                float change = impulse * strength < 500.0f ? impulse * strength : 500.0f; // as doOpponentCollision has it
+                t4Vector way = normal;
+                if (other->MotionState != MS_Air) {
+                    way = !(normal - other->GroundNormal * (normal * other->GroundNormal));
+                }
+                mine->ShovedVelocity += change * way;
+                mine->ShovedDistance = distance, mine->ShovedAt = getTick(), mine->ShovedSpeed += change;
             }
             if (other->doOpponentCollision(this, theirs, normal, impulse * strength)) {
+                mine->ShovedDown = true; // ONLINE
                 awardKnockdown();
                 other->recordWipeout();
             }

@@ -685,9 +685,11 @@ struct RaceStage::Set {
     if (hit.from >= riders.size() || hit.to >= riders.size() || Mine(*riders[hit.from]) || !Mine(*riders[hit.to]) || !riders[hit.from]->there) return;
     ride::cBoarder &from = *riders[hit.from]->rider, &to = *riders[hit.to]->rider;
     constexpr float kReach = 1000.0f;  // cm: what is seen of the others is a little off
-    constexpr int kBetween = 20;       // steps
+    constexpr int kShove = 20, kHits = 6;  // steps, and how often a shove hits in them at most: every third while the arm is out
     ride::tOpponentInfo& last = to.Slots[from.AIIndex];
-    if (~(from.Position - to.Position) > kReach || (last.CollideTick > 0 && last.CollideTick >= race.AI.Tick - kBetween)) return;
+    if (~(from.Position - to.Position) > kReach) return;
+    if (last.FeltTick < race.AI.Tick - kShove) last.FeltTick = race.AI.Tick, last.NumFelt = 0;
+    if (++last.NumFelt > kHits) return;
     last.CollideTick = race.AI.Tick;
     const bool punches = std::exchange(from.ElsewherePunches, true);
     if (to.doOpponentCollision(&from, &last, Way4(hit.way), hit.impulse)) to.recordWipeout();
@@ -876,7 +878,7 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
     const float back = 1.0f / parts.size;
     to.Rows[0] = Way4(from.x, back), to.Rows[1] = Way4(from.y, back), to.Rows[2] = Way4(from.z, back), to.Rows[3] = Place4(from.offset);
   }
-  if (posed) r.BoardMatrix = r.DefaultBones[parts.board];
+  if (posed) r.BoardMatrix = r.DefaultBones[parts.board], r.updateCollideInfo();  // for whoever runs into them or shoves them
   r.updateBoardCorners();
   r.Heading = std::atan2(-state->board.y.x, state->board.y.y);
   r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
