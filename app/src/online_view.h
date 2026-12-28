@@ -150,7 +150,6 @@ public:
     std::optional<double> time;      // at the finish now; nothing if it doesn't get there
     u32 points = 0;
     std::optional<double> partedAt;  // by the race's clock: from when on it goes another way than the run did
-    std::vector<std::string> why;    // where it first became otherwise and how, as far as that is known; none if it is the same
     bool Holds() const;
   };
   std::optional<Verdict> TakeVerdict() { return std::exchange(verdict_, std::nullopt); }
@@ -382,7 +381,8 @@ private:
     double at = 0.0, othersAt = 0.0;
   };
   void Compare(const online::Ghost& run, Compared& to, u16 others) const;
-  std::vector<std::string> WhyOtherwise(const online::Ghost& run, const Compared& it) const;  // also in the log, at length
+  // Only with --log-details: players aren't told, as that would help to make runs up.
+  void LogWhyOtherwise(const online::Ghost& run, const Compared& it) const;
   struct Rival {
     online::Ghost run;
     std::vector<Other> others;  // of its race
