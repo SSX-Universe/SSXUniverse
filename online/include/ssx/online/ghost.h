@@ -27,6 +27,7 @@ struct Ghost {
   u32 points = 0;
   i64 when = 0;       // Unix time
   std::string player;  // what they call themselves, in one that is handed to others; empty if it isn't said
+  std::string madeBy;  // the version of the program it was ridden in; empty in files from before that was kept
   std::vector<std::pair<u32, std::string>> layouts;  // Riders::SetControlLayout, from which step on; the first from 0
 
   std::vector<RideInput> inputs;  // of every step from the first of the countdown; what isn't the controller's isn't kept
@@ -36,13 +37,50 @@ struct Ghost {
   static constexpr u32 kMarkEvery = 6;
   std::vector<Placement> marks;
 
-  // After each step, with what was held for it.
-  void Note(const RideInput& input, const RiderState& after);
+  // The rest of how they were then, beside each mark: only to find out what became otherwise in a replay that goes another way.
+  struct Condition {
+    enum : u8 { kInAir = 1, kFallen = 2, kOnRail = 4, kPutBack = 8, kAll = 15 };
+    Vec3 velocity;   // m/s
+    u8 is = 0;       // kInAir and so on
+    u32 points = 0;
+    u32 doing = 0;   // RiderState::doing
+    u16 others = 0;  // the sums of all other riders, in one
+    bool operator==(const Condition&) const = default;
+  };
+  static Condition ConditionOf(const RiderState& after, u16 others);
+  // Of where somebody is, how fast and in what condition, to the last bit.
+  static u16 SumOf(const RiderState& after, u16 before = 0);
+  std::vector<Condition> conditions;  // none in files from before they were kept, as with `sums`
+  std::vector<u16> sums;              // after every step
+
+  // After each step, with what was held for it. `others` is SumOf the other riders, each going on from the one before.
+  void Note(const RideInput& input, const RiderState& after, u16 others = 0);
   // For a replay's step: nothing is held once the run is over.
   RideInput InputAt(size_t step) const { return step < inputs.size() ? inputs[step] : RideInput{}; }
   const std::string& LayoutAt(size_t step) const;
   // How far a replay is from it after a step, in metres; nothing where there is no mark.
   std::optional<float> Apart(size_t step, const RiderState& after) const;
+};
+
+// Where a replay stops being the run it was: the very step, and how the two differ at the next mark. It is told of every step of
+// the replay in order.
+class GhostCheck {
+public:
+  struct Difference {
+    size_t step = 0;  // of the mark
+    Placement was, is;
+    Ghost::Condition wasIn, isIn;
+  };
+  void Step(const Ghost& run, size_t step, const RiderState& after, u16 others);
+  std::optional<size_t> Parted() const { return parted_; }              // the first step after which the rider isn't the same
+  std::optional<size_t> OthersParted() const { return othersParted_; }  // and the first mark at which somebody else isn't
+  // From just before the rider parted, the first few.
+  const std::vector<Difference>& Differences() const { return differences_; }
+
+private:
+  static constexpr size_t kMost = 20;
+  std::optional<size_t> parted_, othersParted_;
+  std::vector<Difference> differences_;
 };
 
 // How a ghost's rider moved, to be shown beside a race: what is to be seen of them after each step.
