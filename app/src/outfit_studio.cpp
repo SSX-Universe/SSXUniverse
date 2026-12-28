@@ -12,6 +12,7 @@
 #include <cmath>
 #include <format>
 #include <map>
+#include <sstream>
 #include <utility>
 
 namespace ssx::app {
@@ -22,6 +23,7 @@ constexpr float kLookEvery = 0.4f;  // seconds between looks at the player's fil
 constexpr float kShowEvery = 0.1f;  // and before what is painted shows on them
 constexpr u32 kTrial = 1024;
 constexpr const char* kNameFile = "name.txt";
+constexpr const char* kLayersFile = "layers.txt";  // a line for each, from the lowest: its number, whether it is shown, its opacity
 constexpr const char* kRangeFile = "colours.txt";  // says that the pictures beside it go up to 255
 
 std::string Trimmed(std::string s) {
@@ -293,7 +295,40 @@ bool OutfitStudio::Paint(int row) {
   if (!platform::PathExists(files_[static_cast<size_t>(row)].path) || !ReadPicture(files_[static_cast<size_t>(row)].path, picture)) picture = game;
   sheet_ = std::make_unique<launcher::PaintSheet>(std::move(picture), game);
   sheetRow_ = row, sheetSaved_ = false, shownRevision_ = 0;
+  FindLayers();
   return true;
+}
+
+std::string OutfitStudio::LayersFolder() const { return platform::JoinPath(platform::JoinPath(setup_.folder, "Layers"), SheetName()); }
+
+// The layers of what was just saved, beside it: the picture itself has them all in one, as other programs and the mod want it.
+bool OutfitStudio::KeepLayers() const {
+  const std::string folder = LayersFolder();
+  if (platform::PathExists(folder)) platform::RemovePath(folder);
+  if (sheet_->LayerCount() < 2) return true;
+  if (!platform::CreateDirectories(folder)) return false;
+  std::string list;
+  for (int i = 0; i < sheet_->LayerCount(); ++i) {
+    const launcher::PaintSheet::Layer& layer = sheet_->LayerAt(i);
+    if (!WritePng(platform::JoinPath(folder, std::format("{}.png", i)), {layer.pixels->width, layer.pixels->height, layer.pixels->rgba})) return false;
+    list += std::format("{} {} {}\n", layer.number, layer.shown ? 1 : 0, layer.opacity);
+  }
+  return platform::WriteFile(platform::JoinPath(folder, kLayersFile), list);
+}
+
+// If the picture was changed elsewhere since, they aren't its own any more, and it is one layer (PaintSheet::Restore).
+void OutfitStudio::FindLayers() {
+  std::vector<u8> bytes;
+  const std::string folder = LayersFolder();
+  if (!platform::ReadFile(platform::JoinPath(folder, kLayersFile), bytes)) return;
+  std::istringstream list(std::string(bytes.begin(), bytes.end()));
+  std::vector<launcher::PaintSheet::Layer> layers;
+  for (int number = 0, shown = 0, opacity = 0; list >> number >> shown >> opacity;) {
+    auto pixels = std::make_shared<Image>();
+    if (!ReadPicture(platform::JoinPath(folder, std::format("{}.png", layers.size())), *pixels)) return;
+    layers.push_back({.pixels = std::move(pixels), .number = std::max(number, 0), .shown = shown != 0, .opacity = opacity});
+  }
+  sheet_->Restore(std::move(layers));
 }
 
 // The largest a side of the picture on the screen is: small ones are made larger with hard edges, so that their pixels can
@@ -343,6 +378,7 @@ bool OutfitStudio::SaveSheet() {
   f.source.clear(), f.copied.reset();
   sheetSaved_ = true;
   sheet_->Saved();
+  if (!KeepLayers()) log::Warn("The layers of {} couldn't be kept", f.path);
   sinceLook_ = kLookEvery;
   return true;
 }

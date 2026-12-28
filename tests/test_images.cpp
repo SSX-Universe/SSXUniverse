@@ -391,6 +391,65 @@ SSX_TEST(C0fbArchiveListsItsMembersAndRefusesDamage) {
   CHECK_EQ(members.size(), 1u);
 }
 
+SSX_TEST(PaintingHasLayers) {
+  using ssx::launcher::PaintSheet;
+  Image game{32, 16, std::vector<u8>(32 * 16 * 4, 60)};
+  PaintSheet sheet(game, game);
+  const auto at = [&](u32 x, u32 y) { return &sheet.Picture().rgba[(size_t{y} * sheet.Picture().width + x) * 4]; };
+  const auto stroke = [&](bool erase, PaintSheet::Rgb colour) {
+    sheet.Begin({.width = 6.0f, .erase = erase, .colour = colour});
+    sheet.Line({4, 8}, {20, 8});
+    sheet.End();
+  };
+  CHECK(!sheet.CanRemove() && !sheet.CanMerge());  // the background stays
+  sheet.AddLayer();
+  stroke(false, {200, 0, 0});
+  sheet.AddLayer();
+  stroke(false, {0, 200, 0});
+  CHECK(at(10, 8)[1] == 200 && at(10, 8)[3] == 60 && at(10, 1)[0] == 60);
+  CHECK(sheet.LayerAt(0).pixels->rgba == game.rgba);
+  sheet.SetOpacity(2, 40), sheet.SetOpacity(2, 50);
+  CHECK(at(10, 8)[0] == 100 && at(10, 8)[1] == 100);
+  sheet.Undo();  // both at once
+  CHECK(at(10, 8)[1] == 200 && sheet.LayerCount() == 3);
+  sheet.Redo();
+  const Image mixed = sheet.Picture();
+  const auto alike = [](const Image& a, const Image& b) {  // but for what eight bits can't hold
+    return std::equal(a.rgba.begin(), a.rgba.end(), b.rgba.begin(), b.rgba.end(), [](u8 x, u8 y) { return std::abs(x - y) <= 2; });
+  };
+
+  sheet.MergeDown();
+  CHECK(sheet.LayerCount() == 2 && sheet.Active() == 1 && alike(sheet.Picture(), mixed));
+  stroke(true, {});
+  CHECK(at(10, 8)[0] == 60 && at(10, 8)[1] == 60);  // rubbed out, down to what is under it
+  sheet.Undo(), sheet.Undo();
+  CHECK(sheet.LayerCount() == 3 && sheet.Picture().rgba == mixed.rgba);
+  sheet.MoveLayer(-1);
+  CHECK(sheet.Active() == 1 && at(10, 8)[0] == 200 && !sheet.CanMove(-1));
+  sheet.SetShown(2, false);
+  CHECK(at(10, 8)[1] == 130);
+  sheet.RemoveLayer();
+  CHECK(sheet.Picture().rgba == game.rgba);
+  sheet.Undo(), sheet.Undo(), sheet.Undo();
+  CHECK(sheet.Picture().rgba == mixed.rgba);
+
+  // As it was saved, and beside a picture that isn't theirs.
+  std::vector<PaintSheet::Layer> layers;
+  for (int i = 0; i < sheet.LayerCount(); ++i) layers.push_back(sheet.LayerAt(i));
+  PaintSheet again(mixed, game), other(game, game);
+  CHECK(again.Restore(layers) && again.LayerCount() == 3 && !again.Changed() && again.Picture().rgba == mixed.rgba);
+  CHECK(!other.Restore(layers) && other.LayerCount() == 1 && other.Picture().rgba == game.rgba);
+  layers[1].pixels = std::make_shared<Image>(Image{4, 4, std::vector<u8>(64)});
+  CHECK(!again.Restore(layers));
+
+  sheet.Enlarge();
+  CHECK(sheet.LayerCount() == 3 && sheet.LayerAt(2).pixels->width == 64 && at(20, 16)[0] == 100);
+  CHECK(sheet.Replace({4, 4, std::vector<u8>(64, 255)}));  // on this layer, in the middle
+  CHECK(sheet.Picture().width == 64 && at(32, 16)[0] > 120 && at(2, 2)[0] == 60);
+  while (sheet.CanUndo()) sheet.Undo();
+  CHECK(sheet.LayerCount() == 1 && sheet.Picture().rgba == game.rgba && !sheet.Changed());
+}
+
 SSX_TEST(PaintingCanBeUndone) {
   using ssx::launcher::PaintSheet;
   Image game{32, 16, std::vector<u8>(32 * 16 * 4, 60)};
