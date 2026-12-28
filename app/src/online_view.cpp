@@ -208,6 +208,14 @@ OnlineView::~OnlineView() {
   }
 }
 
+std::vector<u32> OnlineView::PadsWithoutMenu(size_t player) const {
+  std::vector<u32> pads;
+  for (size_t i = 0; i < guests_; ++i) {
+    if (const u32 pad = padOwners_.Guest(i); pad && i + 1 != player) pads.push_back(pad);
+  }
+  return pads;
+}
+
 OnlineView::Pad& OnlineView::FindPad(u32 id) {
   for (Pad& p : pads_) {
     if (p.id == id) return p;
@@ -239,12 +247,12 @@ void OnlineView::OnEvent(const platform::Event& e) {
   // upper button goes back as well, as it does in the games.
   using platform::PadInput;
   const bool accepts = controls_.Plays(e, PadInput::South), goesBack = controls_.Plays(e, PadInput::East), looksOn = controls_.Plays(e, PadInput::North);
-  const auto menu = [&] { (state_ == State::Showing && !waiting_ && !rehearsing_ ? menu_ : leave_) = true; };
+  const bool shows = state_ == State::Showing && !waiting_ && !rehearsing_;
   switch (e.type) {
     case EventType::KeyDown:
     case EventType::KeyUp:
       if (e.key < platform::Key::Count) keys_[static_cast<size_t>(e.key)] = e.type == EventType::KeyDown;
-      if (e.type == EventType::KeyDown && e.key == platform::Key::Escape) menu();
+      if (e.type == EventType::KeyDown && e.key == platform::Key::Escape) (shows ? menu_ : leave_) = true;
       if (e.type == EventType::KeyDown && e.key == platform::Key::Enter) again_ = true;
       if (e.type == EventType::KeyDown) {
         if (e.key == Key::Up || e.key == Key::W) Press(online::HudKey::Up);
@@ -284,7 +292,8 @@ void OnlineView::OnEvent(const platform::Event& e) {
       const bool down = e.type == EventType::GamepadButtonDown;
       if (down) usedPad_ = e.gamepadId;
       if (const size_t button = static_cast<size_t>(e.gamepadButton); button < std::size(FindPad(e.gamepadId).down)) FindPad(e.gamepadId).down[button] = down;
-      if (down && e.gamepadButton == GamepadButton::Start) menu();
+      if (down && e.gamepadButton == GamepadButton::Start && shows) menu_ = true;
+      if (down && e.gamepadButton == GamepadButton::East && !shows) leave_ = true;  // Start does nothing yet: it isn't a button to go back with
       if (down && accepts) again_ = true;
       if (down) {
         switch (e.gamepadButton) {
@@ -522,7 +531,7 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   if (sounds_) {
     const online::SoundMoment moment{.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
                                      .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
-                                     .others = othersHeard_, .players = playersHeard_, .standing = standing, .done = race_ ? race_->Done() : 0.0f};
+                                     .others = othersHeard_, .players = playersHeard_, .leftAndRight = LeftAndRight(), .standing = standing, .done = race_ ? race_->Done() : 0.0f};
     sounds_->Step(moment, stage_);
     const std::vector<online::Remark> remarks = sounds_->TakeRemarks();
     for (const online::Remark& r : remarks) log::Detail("SSX Online: rider {} has something to say ({}, {})", r.rider, static_cast<int>(r.kind), r.other);
@@ -1240,7 +1249,7 @@ OnlineView::State OnlineView::Update(float dt) {
 // Two have a half each, three and four a quarter.
 Rect OnlineView::PartOf(size_t player, Vec2 size) const {
   if (Players() < 2) return Rect(0, 0, size.x, size.y);
-  const bool wide = Players() > 2 || look_.sideBySide, high = Players() > 2 || !look_.sideBySide;
+  const bool wide = LeftAndRight(), high = Players() > 2 || !look_.sideBySide;
   const size_t column = wide ? player % 2 : 0, row = wide ? player / 2 : player;
   const float w = wide ? std::floor(size.x * 0.5f) : size.x, h = high ? std::floor(size.y * 0.5f) : size.y;
   return Rect(column ? w : 0.0f, row ? h : 0.0f, column ? size.x - w : w, row ? size.y - h : h);
