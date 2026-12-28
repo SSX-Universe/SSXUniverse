@@ -78,7 +78,7 @@ public:
     // The speech stream (cStreamSys's, of which speech uses one): each request is a sound of a .dat file in one of the
     // game's archives ("data/audio/speech.big|data\speech\char\Arcade_Uber.dat") at offset, played after the ones
     // before it, as loud as volume (0 to 1). The handle, or -1 if it can't be read.
-    virtual int STREAM_queue(const char* name, int offset, float volume) = 0;
+    virtual int STREAM_queue(const char* name, int offset, float volume, int azimuth) = 0;
     virtual int STREAM_requests() = 0;       // the one that plays and those after it
     virtual bool STREAM_playing() = 0;
     virtual float STREAM_timeremaining() = 0; // of the one that plays, in thousandths of a second
@@ -201,6 +201,7 @@ struct cSoundRider {
     bool NeedLift = false; // still to know how long its flight is (cSSXAudio::mNeedLift)
     int PatchSection = -1, SectionID = 0; // the world's section of the ground under them, and its eBESectionID
     float PathHeading = 0.0f; // the way down the course where they are (radians)
+    tAvalancheNear AvalancheNear;
 
     eMotionState getMotionState() const { return Motion; }
     const t4Vector& getPosition() const { return Orientation.P; }
@@ -221,7 +222,8 @@ struct cSoundRider {
     void SetWipeoutSlideHandle(int handle) { mWipeoutSlideHandle = handle; }
 };
 
-// The race: this machine's player, whose sounds are heard as the game's local human's, and the others.
+// The race: this machine's player, whose sounds are heard as the game's local human's, and the others, the first of whom can
+// be further players here.
 struct cSoundWorld {
     cSoundLibrary* Library = 0;
     cSSXAudio* Audio = 0; // what plays the course's own sounds
@@ -235,9 +237,7 @@ struct cSoundWorld {
     int Location = -1; // of the course (eBELocationID), for the announcer
     bool Race = true;
     int RaceTicks = 0; // sixtieths of a second since the gate  // a race, not an event that goes by points
-    tAvalancheNear AvalancheNear; // near this machine's player
     SNDMIDISTATE Midi = {};       // the MIDI player's (sndms)
-    t4Vector CameraPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
     struct tCamera { // its view matrix, from its axes
         t3Vector Right, Up, Forward, P;
         t4Vector operator*(const t4Vector& p) const
@@ -246,7 +246,13 @@ struct cSoundWorld {
             return t4Vector(Right.x * x + Right.y * y + Right.z * z, Up.x * x + Up.y * y + Up.z * z,
                             Forward.x * x + Forward.y * y + Forward.z * z, 1.0f);
         }
-    } CamMat;
+    };
+    struct tView {
+        t4Vector CameraPos = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+        tCamera CamMat;
+    };
+    tView Views[kMostViews]; // each player's
+    int NumViews = 1;
 
     // What guests (cSoundRider::Guest) would say: the speech event's id, or kGrunt.
     enum { kGrunt = -1 };
@@ -257,7 +263,7 @@ struct cSoundWorld {
     std::vector<tRemark> Remarks;
 
     int getNumRiders() const { return 1 + static_cast<int>(Others.size()); }
-    int getNumPlayers() const { return 1; }
+    int getNumPlayers() const { return NumViews; }
     cSoundRider* getRider(int i) { return i <= 0 || i > static_cast<int>(Others.size()) ? &Rider : &Others[static_cast<size_t>(i - 1)]; }
 };
 extern cSoundWorld* SoundWorld; // the one that is played

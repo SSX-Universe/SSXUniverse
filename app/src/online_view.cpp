@@ -150,6 +150,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       if (sounds_) log::Info("SSX Online: sounds read in {:.0f} ms", (platform::NowSeconds() - soundStart) * 1000.0);
       else log::Warn("SSX Online: a silent race: {}", why);
       if (sounds_) {
+        sounds_->SetPlayers(guests_ + 1);
         std::vector<std::string> riders{hasCharacter_ ? character_.id : characterId_};
         for (const Other& other : others_) riders.push_back(other.characterId);
         std::vector<bool> voiced(riders.size());
@@ -472,23 +473,38 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
   othersHeard_.clear();
   for (size_t i = 0; i < others_.size(); ++i) othersHeard_.push_back(others_[i].Here() || !party_ ? &riders_->State(i + 1) : others_[i].known ? &others_[i].now : nullptr);
   i32 place = 0;  // at the finish, which is when it is heard
-  if (phase == online::RidePhase::Finished && !others_.empty() && race_) {
+  i32 standing = 1;
+  const bool one = fixedView_ || flying_;  // one picture, from where nobody is
+  const online::CameraView ear = one ? View() : now.camera;
+  playersHeard_.clear(), ears_.assign(1, ear);
+  for (size_t p = 1; p <= guests_; ++p) {
+    playersHeard_.push_back({.ear = one ? ear : riders_->State(p).camera, .phase = Phase(p)});
+    if (!one) ears_.push_back(playersHeard_.back().ear);
+  }
+  if ((phase == online::RidePhase::Finished || guests_) && !others_.empty() && race_) {
     const auto all = Standings();
     for (size_t i = 0; i < all.size(); ++i) {
-      if (all[i].me) place = static_cast<i32>(i) + 1;
+      const i32 at = static_cast<i32>(i) + 1;
+      if (all[i].me) {
+        standing = at;
+        if (phase == online::RidePhase::Finished) place = at;
+      } else if (all[i].rider > 0 && all[i].rider <= guests_) {
+        online::SoundMoment::Player& player = playersHeard_[all[i].rider - 1];
+        player.standing = at;
+        if (player.phase == online::RidePhase::Finished) player.place = at;
+      }
     }
   }
-  const online::CameraView ear = fixedView_ || flying_ ? View() : now.camera;
   if (sounds_) {
     const online::SoundMoment moment{.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
                                      .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
-                                     .others = othersHeard_};
+                                     .others = othersHeard_, .players = playersHeard_, .standing = standing};
     sounds_->Step(moment, stage_);
     const std::vector<online::Remark> remarks = sounds_->TakeRemarks();
     for (const online::Remark& r : remarks) log::Detail("SSX Online: rider {} has something to say ({}, {})", r.rider, static_cast<int>(r.kind), r.other);
     for (const auto& voices : voices_) voices->Step(remarks, moment, stage_);
   }
-  if (courseSounds_) courseSounds_->Step(life_ ? life_->TakeNoises() : std::vector<online::LifeNoise>{}, ear, stage_);
+  if (courseSounds_) courseSounds_->Step(life_ ? life_->TakeNoises() : std::vector<online::LifeNoise>{}, ears_, stage_);
   RecordSound(step);
 }
 
@@ -826,6 +842,7 @@ void OnlineView::Ride(float dt) {
     if (rehearsing_) continue;  // nobody sees or hears it
     if (race_) StepShownLeft();
     Sound(now, Phase());
+    hudSoundsHeard_.clear();
     if (online::Hud* const hud = seats_[0].hud.get(); hud && race_) {
       for (const auto& [word, key] : {std::pair{"menu-up", online::HudKey::Up}, {"menu-down", online::HudKey::Down}, {"menu-accept", online::HudKey::Accept}, {"menu-back", online::HudKey::Back}}) {
         if (Scripted(word)) Press(key);
@@ -835,6 +852,7 @@ void OnlineView::Ride(float dt) {
       hudSounds_.clear();
       hud->TakeSounds(hudSounds_);
       if (sounds_) std::for_each(hudSounds_.begin(), hudSounds_.end(), [&](i32 sound) { sounds_->Play(sound, stage_); });
+      hudSoundsHeard_ = hudSounds_;
     }
     for (size_t p = 1; p <= guests_ && !resultsUp_; ++p) {
       online::Hud* const hud = seats_[p].hud.get();
@@ -842,7 +860,11 @@ void OnlineView::Ride(float dt) {
       if (settled_ && !seats_[p].watched) continue;  // the first player's has the results: their finish stays up until then
       hud->Step(Told(p, riders_->State(p)));
       hudSounds_.clear();
-      hud->TakeSounds(hudSounds_);  // not heard yet (docs/plans/split-screen.md, step 6)
+      hud->TakeSounds(hudSounds_);
+      for (const i32 sound : hudSounds_) {  // once for what all of them say, such as the countdown
+        if (sounds_ && std::find(hudSoundsHeard_.begin(), hudSoundsHeard_.end(), sound) == hudSoundsHeard_.end()) sounds_->Play(sound, stage_);
+      }
+      hudSoundsHeard_.insert(hudSoundsHeard_.end(), hudSounds_.begin(), hudSounds_.end());
     }
     if (party_) party_->SendRider(now, RaceClock() + step, race_ ? race_->Left() : 0.0f);
     for (size_t i = 0; party_ && i < others_.size(); ++i) {

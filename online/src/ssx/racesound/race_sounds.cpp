@@ -57,6 +57,14 @@ void Hear(const CameraView& ear, cSoundBoarder* whose, tSoundView& view) {
   view.View.Matrix = {ThreeOf(right), ThreeOf(up), ThreeOf(ahead), ThreeOf(from)};
   view.View.Position = t4Vector(from.x, from.y, from.z, 1.0f);
 }
+// For each of the players here.
+void HearAll(const SoundMoment& now, cSoundGame& race) {
+  Hear(now.ear, &race.Riders[0], race.Views[0]);
+  for (int v = 1; v < race.NumViews; ++v) {
+    const size_t p = static_cast<size_t>(v) - 1;
+    Hear(p < now.players.size() ? now.players[p].ear : now.ear, &race.Riders[v], race.Views[v]);
+  }
+}
 
 class RaceSounds final : public RideSounds, SystemUser {
 public:
@@ -65,6 +73,8 @@ public:
     if (Has()) GiveUp();
   }
   bool Open(std::string* error) { return library_.Open(error); }
+
+  void SetPlayers(size_t players) override { app_.Race.NumViews = static_cast<int>(std::clamp<size_t>(players, 1, sound::kMostViews)); }
 
   void Begin(audio::Stage& stage) override {
     TakeOver();
@@ -151,15 +161,19 @@ private:
       entries_[i].Rider = s.rider, entries_[i].Speaker = s.speaker;
     }
     if (now.place > 0) Me()->RaceRanking = std::min(now.place, count);  // as everybody else has it
-    ssx1::Hear(now.ear, Me(), app_.Race.Views[0]);
+    for (size_t p = 0; p < now.players.size(); ++p) {
+      if (now.players[p].place > 0 && static_cast<int>(p) + 1 < count) app_.Race.Riders[p + 1].RaceRanking = std::min(now.players[p].place, count);
+    }
+    HearAll(now, app_.Race);
   }
   // What there is to know of any game's rider.
   void Place(int i, const RiderState* state, cSoundBoarder& to) {
     to.Entry = &entries_[i];
     to.AIIndex = i;
-    to.ViewIndex = i == 0 ? 0 : -1;
-    to.Driver = i == 0 ? ride::kDriver_Player : ride::kDriver_Computer;
-    to.Entry->SlotId = i == 0 ? 0 : -1;
+    const bool here = i < app_.Race.NumViews;  // the game's players
+    to.ViewIndex = here ? i : -1;
+    to.Driver = here ? ride::kDriver_Player : ride::kDriver_Computer;
+    to.Entry->SlotId = here ? i : -1;
     const Vec3 at = state ? state->board.offset * 100.0f : Vec3{0, 0, 1e7f}, velocity = state ? state->velocity * 100.0f : Vec3{};
     to.Position = t4Vector(at.x, at.y, at.z, 1.0f);
     to.Velocity = ThreeOf(velocity);
@@ -339,20 +353,22 @@ private:
   void Take(const SoundMoment& now) {
     const size_t count = std::min(now.others.size() + 1, speakers_.size());
     app_.AI.NumberOfRiders = static_cast<int>(count);
+    app_.Race.NumViews = static_cast<int>(std::min<size_t>({now.players.size() + 1, count, sound::kMostViews}));
     for (size_t i = 0; i < count; ++i) {
       const RiderState* state = i == 0 ? &now.rider : now.others[i - 1];
       cSoundBoarder& to = app_.Race.Riders[i];
       to.Entry = &entries_[i];
       to.Entry->Speaker = speakers_[i];
-      to.Entry->SlotId = i == 0 ? 0 : -1;
-      to.AIIndex = static_cast<int>(i), to.ViewIndex = i == 0 ? 0 : -1;
-      to.Driver = i == 0 ? ride::kDriver_Player : ride::kDriver_Computer;
+      const bool here = i < static_cast<size_t>(app_.Race.NumViews);  // the game's players
+      to.AIIndex = static_cast<int>(i), to.ViewIndex = to.Entry->SlotId = here ? static_cast<int>(i) : -1;
+      to.Driver = here ? ride::kDriver_Player : ride::kDriver_Computer;
+      if (here && !now.players.empty()) to.RaceRanking = i ? now.players[i - 1].standing : now.standing;
       const Vec3 at = state ? state->board.offset * 100.0f : Vec3{0, 0, 1e7f}, velocity = state ? state->velocity * 100.0f : Vec3{};
       to.Position = t4Vector(at.x, at.y, at.z, 1.0f);
       to.Velocity = ThreeOf(velocity);
       to.MotionState = state && state->inAir ? ride::MS_Air : ride::MS_Ground;
     }
-    Hear(now.ear, &app_.Race.Riders[0], app_.Race.Views[0]);
+    HearAll(now, app_.Race);
   }
 
   // The game's riders speak of what happens to them, never to each other.

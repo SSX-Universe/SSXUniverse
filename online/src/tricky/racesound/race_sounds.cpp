@@ -57,6 +57,14 @@ void Hear(const CameraView& ear, cSoundBoarder* whose, tSoundView& view) {
   view.View.Matrix = {ThreeOf(right), ThreeOf(up), ThreeOf(ahead), ThreeOf(from)};
   view.View.Position = t4Vector(from.x, from.y, from.z, 1.0f);
 }
+// For each of the players here.
+void HearAll(const SoundMoment& now, cSoundGame& race) {
+  Hear(now.ear, &race.Riders[0], race.Views[0]);
+  for (int v = 1; v < race.NumViews; ++v) {
+    const size_t p = static_cast<size_t>(v) - 1;
+    Hear(p < now.players.size() ? now.players[p].ear : now.ear, &race.Riders[v], race.Views[v]);
+  }
+}
 
 class RaceSounds final : public RideSounds, SystemUser {
 public:
@@ -65,6 +73,8 @@ public:
     if (Has()) GiveUp();
   }
   bool Open(std::string* error) { return library_.Open(error); }
+
+  void SetPlayers(size_t players) override { app_.Race.NumViews = static_cast<int>(std::clamp<size_t>(players, 1, sound::kMostViews)); }
 
   void Begin(audio::Stage& stage) override {
     TakeOver();
@@ -140,10 +150,11 @@ private:
       cSoundBoarder& to = app_.Race.Riders[i];
       tSoundEntry& entry = roster.Entries[i];
       to.Entry = &entry;
+      const bool here = i < app_.Race.NumViews;  // the game's players
       to.AIIndex = i;
-      to.ViewIndex = i == 0 ? 0 : -1;
-      to.Driver = i == 0 ? kDriver_Player : kDriver_Computer;
-      entry.SlotId = i == 0 ? 0 : -1;
+      to.ViewIndex = here ? i : -1;
+      to.Driver = here ? kDriver_Player : kDriver_Computer;
+      entry.SlotId = here ? i : -1;
       if (!state) {
         to.Position = t4Vector(0.0f, 0.0f, 1e7f, 1.0f);
         continue;
@@ -183,15 +194,19 @@ private:
       }
     }
     std::stable_sort(app_.GameData.Results.Order, app_.GameData.Results.Order + count, [&](int a, int b) { return app_.Race.Riders[a].RaceRanking < app_.Race.Riders[b].RaceRanking; });
-    if (now.place > 0) {  // as everybody else has it
+    const auto came = [&](int who, i32 place) {  // as everybody else has it
+      if (place <= 0) return;
       int* const order = app_.GameData.Results.Order;
-      int* const to = order + std::min(now.place, count) - 1;
-      int* const me = std::find(order, order + count, 0);
-      if (me < to) std::rotate(me, me + 1, to + 1);
-      else std::rotate(to, me, me + 1);
+      int* const to = order + std::min(place, count) - 1;
+      int* const from = std::find(order, order + count, who);
+      if (from < to) std::rotate(from, from + 1, to + 1);
+      else std::rotate(to, from, from + 1);
+    };
+    came(0, now.place);
+    for (int v = 1; v < app_.Race.NumViews; ++v) {
+      if (static_cast<size_t>(v) <= now.players.size() && v < count) came(v, now.players[static_cast<size_t>(v - 1)].place);
     }
-    sound::cSoundBoarder* const me = Me();
-    tricky::Hear(now.ear, me, app_.Race.View);
+    HearAll(now, app_.Race);
   }
 
   void SetUp(const SoundMoment& now) {
@@ -392,6 +407,7 @@ private:
   void Take(const SoundMoment& now) {
     const size_t count = std::min(now.others.size() + 1, speakers_.size());
     app_.AI.NumberOfRidersAllocated = static_cast<int>(count);
+    app_.Race.NumViews = static_cast<int>(std::min<size_t>({now.players.size() + 1, count, sound::kMostViews}));
     app_.AI.Tick++;
     tSoundRoster& roster = app_.GameData.Roster;
     roster.Count = static_cast<int>(count);
@@ -402,15 +418,16 @@ private:
       cSoundBoarder& to = app_.Race.Riders[i];
       to.Entry = &roster.Entries[i];
       to.Entry->Speaker = to.Entry->Rider = speakers_[i];
-      to.Entry->SlotId = i == 0 ? 0 : -1;
-      to.AIIndex = static_cast<int>(i), to.ViewIndex = i == 0 ? 0 : -1;
-      to.Driver = i == 0 ? kDriver_Player : kDriver_Computer;
+      const bool here = i < static_cast<size_t>(app_.Race.NumViews);  // the game's players
+      to.AIIndex = static_cast<int>(i), to.ViewIndex = to.Entry->SlotId = here ? static_cast<int>(i) : -1;
+      to.Driver = here ? kDriver_Player : kDriver_Computer;
+      if (here && !now.players.empty()) to.RaceRanking = i ? now.players[i - 1].standing : now.standing;
       const Vec3 at = state ? state->board.offset * 100.0f : Vec3{0, 0, 1e7f}, velocity = state ? state->velocity * 100.0f : Vec3{};
       to.Position = t4Vector(at.x, at.y, at.z, 1.0f);
       to.Velocity = ThreeOf(velocity);
       to.MotionState = state && state->inAir ? MS_Air : MS_Ground;
     }
-    Hear(now.ear, &app_.Race.Riders[0], app_.Race.View);
+    HearAll(now, app_.Race);
   }
 
   void Say(const Remark& r) {

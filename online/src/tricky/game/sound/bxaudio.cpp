@@ -173,14 +173,32 @@ void cBXAudio::CROWD_Stop(int handle, float fadeTime)
     }
 }
 
+// Which of those who hear it is nearest to a place.
+const tEar& cBXAudio::nearestEar(const t4Vector& at) const
+{
+    const tEar* nearest = &Ears[0];
+    float best = 0.0f;
+    for (const tEar& ear : Ears) {
+        t3Vector to(at.Vector.X - ear.Position.Vector.X, at.Vector.Y - ear.Position.Vector.Y,
+                    at.Vector.Z - ear.Position.Vector.Z);
+        float distance = dot3(to, to);
+        if (&ear == nearest || distance < best) {
+            nearest = &ear;
+            best = distance;
+        }
+    }
+    return *nearest;
+}
+
 // ---- sound/bxaudio.cpp
 
 float cBXAudio::Calc3DPos(const cBankMonitorInstance* instance, int* azimuth)
 {
     const t4Vector& at = instance->mPosStatic ? instance->mStaticPosition : *instance->mPosition;
-    t3Vector to(at.Vector.X - Ear.Position.Vector.X, at.Vector.Y - Ear.Position.Vector.Y,
-                at.Vector.Z - Ear.Position.Vector.Z);
-    t3Vector pos(dot3(to, Ear.Right), dot3(to, Ear.Up), dot3(to, Ear.Forward));
+    const tEar& ear = nearestEar(at);
+    t3Vector to(at.Vector.X - ear.Position.Vector.X, at.Vector.Y - ear.Position.Vector.Y,
+                at.Vector.Z - ear.Position.Vector.Z);
+    t3Vector pos(dot3(to, ear.Right), dot3(to, ear.Up), dot3(to, ear.Forward));
     pos.Vector.Z += -100.0f;
     pos.Vector.Y += 25.0f;
     pos *= 0.01f;
@@ -199,8 +217,9 @@ int cBXAudio::CameraInRange(const t4Vector& Pos, float Dist)
 {
     float rangeSq = Dist * 100.0f;
     rangeSq *= rangeSq;
-    t3Vector offset(Ear.Position.Vector.X - Pos.Vector.X, Ear.Position.Vector.Y - Pos.Vector.Y,
-                    Ear.Position.Vector.Z - Pos.Vector.Z);
+    const tEar& ear = nearestEar(Pos);
+    t3Vector offset(ear.Position.Vector.X - Pos.Vector.X, ear.Position.Vector.Y - Pos.Vector.Y,
+                    ear.Position.Vector.Z - Pos.Vector.Z);
     return dot3(offset, offset) < rangeSq ? 0 : -1;
 }
 
@@ -321,14 +340,16 @@ void cBXAudio::reset()
     Crowd = tCrowdInstance();
 }
 
-void cBXAudio::update(cWorldSound* world, const tEar& ear)
+void cBXAudio::update(cWorldSound* world, const std::vector<tEar>& ears)
 {
-    Ear = ear;
+    Ears = ears;
     Ticks += 100.0f / 60.0f;
     mCounter += static_cast<int>(Ticks);
     Ticks -= static_cast<int>(Ticks);
     if (world) {
-        world->TriggerWorldAudio(t4Vector(ear.Position, 1.0f), 0); // cBoarder::updateWorldSounds
+        for (size_t view = 0; view < Ears.size(); view++) { // cBoarder::updateWorldSounds
+            world->TriggerWorldAudio(t4Vector(Ears[view].Position, 1.0f), static_cast<int>(view));
+        }
     }
     Triggers.Update();
     Crowd.Update();

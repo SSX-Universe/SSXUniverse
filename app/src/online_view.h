@@ -303,6 +303,8 @@ private:
   std::optional<double> limit_;  // how long the event may last (Style::TimeLimit)
   std::vector<Other> others_;
   std::vector<const online::RiderState*> othersHeard_;  // the others, for the sounds
+  std::vector<online::SoundMoment::Player> playersHeard_;  // likewise the guests
+  std::vector<online::CameraView> ears_;                   // and where all players hear from
   std::map<std::pair<std::string, std::string>, online::Character> otherCharacters_;  // by who and in what; the loader's
   bool waiting_ = false;   // for the others, once ready
   bool readying_ = false;
@@ -424,7 +426,7 @@ private:
   std::vector<render::CanvasImage> hudImages_, mapImages_;
   render::ButtonImages* buttons_ = nullptr;
   std::vector<online::HudQuad> hudQuads_;
-  std::vector<i32> hudSounds_;
+  std::vector<i32> hudSounds_, hudSoundsHeard_;  // those of the display in hand, and of the step so far
   bool musicHeard_ = false;
 
   State state_ = State::Loading;

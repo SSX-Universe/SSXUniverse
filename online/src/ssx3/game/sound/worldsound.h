@@ -12,6 +12,8 @@
 
 namespace ssx::online::ssx3::game {
 
+enum { kMostViews = cGameViewMan::kMostViews }; // ONLINE: as many as play at one window, where the game has two
+
 // The volume types (PSP eAudioVolumeType).
 enum eAudioVolumeType {
     kAUDIO_VOLUME_SPHERE = 0,
@@ -91,7 +93,7 @@ public:
     void CalcInstAudioBoundingBox(tInstanceAudio* audio, t3Vector& min, t3Vector& max);
     void CalcAudioVolumeBox(tAudioVolume* volume, t3Vector& min, t3Vector& max);
 
-    cAudioOverlapList m_OverlapLists[1]; // ONLINE: one view
+    cAudioOverlapList m_OverlapLists[kMostViews]; // one for each view
     std::vector<tInstanceAudio> Areas;   // ONLINE: the course's, with their bounds
     void GetAudioVolumeTriggers(tInstanceAudio* audio, int& trigger0, int& trigger1, int& trigger2, int& trigger3);
     // ONLINE: a thing's places, by its resource id; null for a thing that has none.

@@ -160,6 +160,7 @@ void cSSXAudio::BeginChatter(cSoundRider* rider)
         GetStreamSys()->OPTS_Callback(kCB_HandleChatter);
         GetStreamSys()->OPTS_Ptr(rider);
         GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+        PanPlayer(rider);
         GetStreamSys()->OPTS_Radius(100.0f, -1.0f);
         GetStreamSys()->OPTS_CloseOnEnd(false);
         SFX_End();
@@ -178,6 +179,7 @@ void cSSXAudio::BeginGlide(cSoundRider* rider, int surface)
         GetStreamSys()->OPTS_Callback(kCB_HandleGlide);
         GetStreamSys()->OPTS_Ptr(rider);
         GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+        PanPlayer(rider);
         GetStreamSys()->OPTS_CloseOnEnd(false);
         GetStreamSys()->OPTS_Radius(100.0f, -1.0f);
         SFX_End();
@@ -206,6 +208,7 @@ void cSSXAudio::BeginCarve(cSoundRider* rider, int surface)
         GetStreamSys()->OPTS_CloseOnEnd(false);
         GetStreamSys()->OPTS_Ptr(rider);
         GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+        PanPlayer(rider);
         GetStreamSys()->OPTS_Radius(100.0f, -1.0f);
         SFX_End();
     }
@@ -690,6 +693,7 @@ void cSSXAudio::Lift(cSoundRider* rider)
         GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_Board, 0));
         GetStreamSys()->OPTS_Position(rider->getPositionPointer());
         GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+        PanPlayer(rider);
         mCharLiftHandle = SFX_End();
     }
     LiftWithAirTime(rider);
@@ -779,6 +783,7 @@ void cSSXAudio::Land(cSoundRider* rider, float speed)
     GetStreamSys()->OPTS_Radius(30.0f, -1.0f);
     GetStreamSys()->OPTS_Position(&rider->Orientation.P);
     GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+    PanPlayer(rider);
     rider->mPortLandHandle = SFX_End();
 }
 
@@ -944,6 +949,7 @@ void cSSXAudio::WipeoutHit(cSoundRider* rider)
     GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
     GetStreamSys()->OPTS_Position(&rider->Orientation.P);
     GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+    PanPlayer(rider);
     SFX_End();
 }
 
@@ -976,6 +982,7 @@ void cSSXAudio::WipeoutSlideStart(cSoundRider* wipeout)
     GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
     GetStreamSys()->OPTS_Position(wipeout->getPositionPointer());
     GetStreamSys()->OPTS_Viewport(GetClosestCamera(wipeout));
+    PanPlayer(wipeout);
     GetStreamSys()->OPTS_Ptr(wipeout);
     GetStreamSys()->OPTS_Callback(kCB_HandleWipeoutSlide);
     GetStreamSys()->OPTS_CloseOnEnd(false);
@@ -1025,6 +1032,7 @@ void cSSXAudio::WipeoutTumbleStart(cSoundRider* control)
     GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
     GetStreamSys()->OPTS_Position(&control->Orientation.P);
     GetStreamSys()->OPTS_Viewport(GetClosestCamera(control));
+    PanPlayer(control);
     GetStreamSys()->OPTS_Ptr(control);
     GetStreamSys()->OPTS_Callback(kCB_HandleWipeoutTumble);
     GetStreamSys()->OPTS_CloseOnEnd(false);
@@ -1433,7 +1441,7 @@ void cSSXAudio::BoostBar(cSoundRider* rider, float bar, float amount)
 // on each half second in the last two, while the race runs unpaused.
 void cSSXAudio::UpdateBoostBar()
 {
-    int count = 1;
+    int count = SoundWorld->getNumPlayers();
     for (int i = 0; i < count; i++) {
         if (!SoundWorld->getRider(i)->isLocalHuman()) {
             continue;
@@ -1750,7 +1758,7 @@ void cSSXAudio::Avalanche(bool start)
         if (++mAvalancheInstanceCount == 1) {
             cSoundRider* rider = GetFocusRider(-1);
             mpAvalancheRiderIndex = rider->getAIIndex();
-            mAvalancheData = SoundWorld->AvalancheNear;
+            mAvalancheData = rider->AvalancheNear;
             SFX_Begin(8, 2);
             GetStreamSys()->OPTS_Vol(GetAvalancheVolume(&mAvalancheData));
             GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX, 0));
@@ -1783,7 +1791,7 @@ void cSSXAudio::HandleAvalanche(cBankMonitorInstance* Inst, float Time)
 {
     if (mpAvalancheRiderIndex < SoundWorld->getNumRiders()) {
         cSoundRider* pRider = SoundWorld->getRider(mpAvalancheRiderIndex);
-        mAvalancheData = SoundWorld->AvalancheNear;
+        mAvalancheData = pRider->AvalancheNear;
         Inst->UpdateVol(GetAvalancheVolume(&mAvalancheData));
     }
 }
@@ -1973,6 +1981,7 @@ void cSSXAudio::PlayGrunt(cSoundRider* rider, int kind, int force)
         SFX_Begin(bank, patch);
         GetStreamSys()->OPTS_Vol(volume);
         GetStreamSys()->OPTS_Viewport(GetClosestCamera(rider));
+        PanPlayer(rider);
         GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_Character, rider->getIdentity()));
         if (rider->isLocalHuman()) {
             GetStreamSys()->OPTS_Radius(kCharSpeechRadius, -1.0f);

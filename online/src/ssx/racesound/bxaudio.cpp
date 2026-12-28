@@ -238,8 +238,19 @@ float cBXAudio::Calc3DPos(const cBankMonitorInstance* instance, SNDPLAYOPTS* opt
     if (game == 0) {
         return 1.0f;
     }
+    // ONLINE: a player's own are heard from their view and all else from the nearest, not from the one that was it as they
+    // began.
+    int view = 0;
+    if (game->NumViews > 1) {
+        while (view < game->NumViews && instance->mPosition != &game->getView(view)->Boarder->Position) {
+            view++;
+        }
+        if (view == game->NumViews) {
+            view = GetClosestCamera(const_cast<t4vect*>(static_cast<const t4vect*>(instance->mPosition)));
+        }
+    }
     t3Vector pos;
-    pos = game->getView(instance->mViewport)->View.Matrix *
+    pos = game->getView(view)->View.Matrix *
           t4Vector(asVector3(static_cast<const t4Vector&>(*instance->mPosition)), 1.0f);
     pos.Vector.Z += -100.0f;
     pos.Vector.Y += 25.0f;
@@ -470,12 +481,22 @@ int cBXAudio::InCameraView(const t4Vector& Pos, float Dist)
     return 0;
 }
 
-// Which of the first two views' cameras is nearer to the point.
+// Which view's camera is nearest to the point.
 int cBXAudio::GetClosestCamera(t4vect* Pos)
 {
     const t4Vector& pos = *static_cast<t4Vector*>(Pos);
     cGame* game = gApplication.getGame();
-    return 0; // ONLINE: there is one view
+    int closest = 0;
+    float best = 0.0f;
+    for (int view = 0; view < game->NumViews; view++) { // ONLINE: of any number, where the game has two
+        t3Vector to = asVector3(*static_cast<t4Vector*>(static_cast<t4vect*>(&game->getView(view)->View.Position)) - pos);
+        float distance = to.Vector.X * to.Vector.X + to.Vector.Y * to.Vector.Y + to.Vector.Z * to.Vector.Z;
+        if (view == 0 || distance < best) {
+            closest = view;
+            best = distance;
+        }
+    }
+    return closest;
 }
 
 // The view that hears a rider: a player's own, else the nearest.
