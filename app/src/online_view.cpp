@@ -804,7 +804,7 @@ void OnlineView::Ride(float dt) {
     if (!rehearsing_ && check_) {
       Compare(*check_, checked_, others);
       if (const auto apart = check_->Apart(static_cast<size_t>(steps_), Me()); apart && *apart > checkApart_) {
-        if (checkApart_ == 0.0f) log::Info("SSX Online: the ghost's replay first goes another way at step {}", steps_);
+        if (checkApart_ == 0.0f) log::Detail("SSX Online: the ghost's replay first goes another way at step {}", steps_);
         checkApart_ = *apart;
       }
     }
@@ -985,12 +985,12 @@ void OnlineView::Compare(const online::Ghost& run, Compared& to, u16 others) con
   if (!othersHad && to.check.OthersParted()) to.othersAt = now;
 }
 
-std::vector<std::string> OnlineView::WhyOtherwise(const online::Ghost& run, const Compared& it) const {
+void OnlineView::LogWhyOtherwise(const online::Ghost& run, const Compared& it) const {
   using Condition = online::Ghost::Condition;
   std::vector<std::string> lines;
-  if (run.sums.empty()) return {"It is from before runs kept what is needed to say why."};
+  if (run.sums.empty()) return log::Detail("SSX Online: the run is from before they kept what is needed to say why");
   const auto parted = it.check.Parted(), othersParted = it.check.OthersParted();
-  if (!parted && !othersParted) return lines;
+  if (!parted && !othersParted) return;
   const auto in = [](const Condition& c) {
     return c.is & Condition::kPutBack ? "being put back" : c.is & Condition::kFallen ? "fallen" : c.is & Condition::kOnRail ? "on a rail" : c.is & Condition::kInAir ? "in the air" : "on the ground";
   };
@@ -1011,15 +1011,14 @@ std::vector<std::string> OnlineView::WhyOtherwise(const online::Ghost& run, cons
     lines.push_back(text + ".");
   }
   if (!run.madeBy.empty() && run.madeBy != kBuildVersion) lines.push_back(std::format("It was ridden in version {}, and this is {}.", run.madeBy, std::string(kBuildVersion)));
-  for (const std::string& line : lines) log::Info("SSX Online: {}", line);
+  for (const std::string& line : lines) log::Detail("SSX Online: {}", line);
   for (const auto& d : it.check.Differences()) {
     const auto row = [&](const char* which, const online::Placement& at, const Condition& c) {
-      log::Info("SSX Online:   step {} {}: at {:.3f} {:.3f} {:.3f}, front {:.3f} {:.3f} {:.3f}, top {:.3f} {:.3f} {:.3f}, {:.3f} {:.3f} {:.3f} m/s, {}, {} points, doing {:x}, others {:04x}", d.step, which, at.offset.x, at.offset.y, at.offset.z,
+      log::Detail("SSX Online:   step {} {}: at {:.3f} {:.3f} {:.3f}, front {:.3f} {:.3f} {:.3f}, top {:.3f} {:.3f} {:.3f}, {:.3f} {:.3f} {:.3f} m/s, {}, {} points, doing {:x}, others {:04x}", d.step, which, at.offset.x, at.offset.y, at.offset.z,
                 at.y.x, at.y.y, at.y.z, at.z.x, at.z.y, at.z.z, c.velocity.x, c.velocity.y, c.velocity.z, in(c), c.points, c.doing, c.others);
     };
     row("was", d.was, d.wasIn), row("is ", d.is, d.isIn);
   }
-  return lines;
 }
 
 void OnlineView::Watch(online::Ghost run) {
@@ -1044,9 +1043,11 @@ void OnlineView::Rehearse() {
   rival_->took += platform::NowSeconds() - start;
   if (!done()) return;
   if (validating_) {
-    verdict_ = Verdict{rival_->run, {}, 0, rival_->partedAt, WhyOtherwise(rival_->run, rival_->compared)};
+    verdict_ = Verdict{rival_->run, {}, 0, rival_->partedAt};
+    LogWhyOtherwise(rival_->run, rival_->compared);
     if (rival_->finish) verdict_->time = rival_->finish->first, verdict_->points = rival_->finish->second;
-    log::Info("SSX Online: the run of {} with {} points {}: ridden again it {}{}", TimeText(verdict_->run.time), verdict_->run.points, verdict_->Holds() ? "is valid" : "isn't valid",
+    log::Info("SSX Online: the run of {} with {} points {}", TimeText(verdict_->run.time), verdict_->run.points, verdict_->Holds() ? "is valid" : "isn't valid");
+    log::Detail("SSX Online: the run of {} with {} points {}: ridden again it {}{}", TimeText(verdict_->run.time), verdict_->run.points, verdict_->Holds() ? "is valid" : "isn't valid",
               verdict_->time ? std::format("finishes in {} with {}", TimeText(*verdict_->time), verdict_->points) : "doesn't finish",
               verdict_->partedAt ? std::format(", and goes another way after {:.1f} s", *verdict_->partedAt) : "");
     return;
@@ -1071,7 +1072,7 @@ void OnlineView::Rehearse() {
   }
   rival_->ridden = true;
   log::Info("SSX Online: the ghost's run of {} was ridden again in {:.1f} s: {}", TimeText(rival_->run.time), rival_->took,
-            same ? "it is the same" : std::format("it goes another way after {:.1f} s, so it glides where it was", static_cast<double>(steps_) * style_->StepSeconds()));
+            same ? "it is the same" : std::string("it goes another way, so it glides where it was"));
   SwapRival();
   rehearsing_ = false;
   ReadyRace();
@@ -1428,9 +1429,9 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
 void OnlineView::FinishRun(double time, u32 points) {
   if (check_) {
     const bool same = time == check_->time && points == check_->points && checkApart_ == 0.0f;
-    log::Info("SSX Online: the ghost's replay {}: {} with {} points, the run {} with {}; at most {:.4f} m apart", same ? "is the same" : "is another", TimeText(time), points,
+    if (!watching_) log::Info("SSX Online: the ghost's replay {}: {} with {} points, the run {} with {}; at most {:.4f} m apart", same ? "is the same" : "is another", TimeText(time), points,
               TimeText(check_->time), check_->points, checkApart_);
-    WhyOtherwise(*check_, checked_);
+    LogWhyOtherwise(*check_, checked_);
   }
   if (!run_) return;
   run_->time = time, run_->points = points, run_->when = static_cast<i64>(std::time(nullptr));

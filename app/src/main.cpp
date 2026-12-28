@@ -2039,9 +2039,7 @@ int Run(Options opt) {
         const auto result = [&](double time, u32 scored) { return points ? launcher::PointsText(scored) + " points in " + launcher::RunTimeText(time) : launcher::RunTimeText(time); };
         std::vector<std::string> lines;
         if (verdict->Holds()) lines = {std::format("Ridden again it finishes with the same result: {}.", result(run.time, run.points))};
-        else lines = {std::format("The run says {}.", result(run.time, run.points)), verdict->time ? std::format("Ridden again it finishes with {}.", result(*verdict->time, verdict->points)) : "Ridden again it doesn't finish."};
-        lines.insert(lines.end(), verdict->why.begin(), verdict->why.end());
-        if (verdict->partedAt) lines.push_back(std::format("It is more than half a metre off from {} on.", launcher::RunTimeText(*verdict->partedAt)));
+        else lines = {"Ridden again it isn't the same run."};  // no more than that, which would only help who made it up; the detailed log has it
         app.OnRunValidated(verdict->Holds(), std::move(lines));
         shake({});
         onlineView.reset();
