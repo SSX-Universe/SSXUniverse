@@ -2,7 +2,7 @@
 
 - **Status:** step 2 is built (the owner, 28 December 2026: "build sharing for now ... but make it so we can strip it out later"). Step 3 waits for a
   server.
-- **There already** (branch `workshop`, `docs/plans/mod-format.md`, "Outfits in SSX Online"): SSX Online has a list of outfit mods of its own,
+- **There already** (branch `workshop`, `docs/plans/mod-format.md`, "Outfits and boards in SSX Online"): SSX Online has a list of outfit and board mods of its own,
   SSX (2000)'s and SSX Tricky's riders wear them, and an outfit's text ends with `+<mod id>/<folder>` when one is worn. Only that text
   is saved, sent in a party or kept in a ghost. Who doesn't have the mod sees the rider's default outfit. SSX 3 has no outfit mods.
 

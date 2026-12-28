@@ -1,7 +1,7 @@
 # Plan: the mod format
 
 - **Status:** agreed with the owner on 2026-12-28. The Mod List reads it, and SSX (2000), SSX Tricky and SSX 3 are played with
-  the mods that are on. SSX Online uses outfits alone.
+  the mods that are on. SSX Online uses outfits and boards alone.
 - **Decided (the owner, 2026-12-28):** a mod has one icon, one regular picture and a JSON file with its details. Its place in the
   Mod List is changed by dragging it. The Mod List comes first. The Workshop's pages for music, levels and
   textures are hidden until then, and Outfits is to become the place where outfits are made, not chosen.
@@ -203,9 +203,9 @@ Boards/Checkers/Board.png
   rider's own board, which they ride again while a mod is off, or when they pick one of their own.
 - SSX Online has them too, with the boards of every game: [online-boards.md](online-boards.md).
 
-## Outfits in SSX Online
+## Outfits and boards in SSX Online
 
-- **Decided (the owner, 2026-12-28):** the Mod List has a tab for SSX Online, which lists the mods of every game that bring outfits. A mod with
+- **Decided (the owner, 2026-12-28):** the Mod List has a tab for SSX Online, which lists the mods of every game that bring outfits or boards. A mod with
   a `files` folder changes a game and is never taken there. It has switches and an order of its own (`mods.online` in the settings); the
   mods stay in their games' folders, and are removed in their games' lists.
 - On the launcher's plain outfit screen they stand after the game's own. The screens taken from the games have a list for them as the
@@ -250,7 +250,7 @@ The Workshop's third page: the same studio and painter as for outfits, for one o
 - One begins with a board of the game's: in SSX Tricky the Uberboard, which is bare metal with the bindings of its type; in SSX (2000),
   where there is none like it, the first board of the first rider who starts with that type.
 - What is painted lies in `Boards/<game>/<type>/Board.png` of the user data. Finalize board writes a mod of the type `board`
-  and switches it on. It isn't listed for SSX Online, which takes outfits alone.
+  and switches it on. SSX Online's list has it too, switched on.
 
 ## Steps
 

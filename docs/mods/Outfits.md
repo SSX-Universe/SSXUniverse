@@ -54,4 +54,4 @@ Outfits/
 
 A player who doesn't have the mod sees the rider's default outfit, and so does a ghost. Nothing breaks, and it's back once the mod is.
 
-In a party over **Direct Connect**, players can also send each other the pictures of the outfits they wear, if both choose to. **Share modded outfits** in the settings of SSX Online can be Off, Ask or On. Nobody checks those pictures, so share only with people you trust.
+In a party over **Direct Connect**, players can also send each other the pictures of their modded outfits and boards, if both choose to. **Share modded outfits** in the settings of SSX Online can be Off, Ask or On. Nobody checks those pictures, so share only with people you trust.

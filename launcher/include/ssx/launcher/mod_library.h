@@ -53,7 +53,7 @@ struct ModChoice {
   bool operator==(const ModChoice&) const = default;
 };
 using ModChoices = std::map<std::string, std::vector<ModChoice>>;  // by game, and kOnlineMods
-// SSX Online's own list: the outfit mods of all games, switched on there apart from in their games.
+// SSX Online's own list: the outfit and board mods of all games, switched on there apart from in their games.
 inline constexpr const char* kOnlineMods = "online";
 
 // Small letters, digits, '.' and '-', beginning and ending with a letter or digit, up to 64 of them.

@@ -21,8 +21,9 @@ A mod is a **zip file** with a small text file that says what it is, and the thi
 | --- | :---: | :---: | :---: | :---: |
 | Textures and other files | Yes | Yes | Yes | No |
 | Outfits of their own | Yes | Yes | Not yet | Yes, from the other games' mods |
+| Boards of their own | Yes | Yes | Not yet | Yes, from the other games' mods |
 
-SSX Online only uses outfits. A mod with a `files` folder can't be added to its list.
+SSX Online only uses outfits and boards. A mod with a `files` folder can't be added to its list.
 
 ## Before you share a mod
 
