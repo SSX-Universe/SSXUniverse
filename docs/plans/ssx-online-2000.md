@@ -77,6 +77,10 @@ shared once it is seen to be; structures read from files as they lie never are.
   come out again (under SSX Tricky's riding it does, 6:06 rather than about 2 minutes); that is the script, which only follows the line.
 - Untracked has a bank of sounds of its own without the countdown's beep and others, so it is quieter there, as in the game.
 
+- Untracked's helicopter is one thing with four meshes: its body, its bay and two rotors, whose records turn them once in 30 frames, played at
+  three times the usual pace. The floor that riders stand on in it is another, unseen thing. The party's waiting room is made of the first
+  alone (`LoadWaitingRoom` in `online/src/ssx/content.cpp`); its bank `helicopt.bnk` has one sound, which goes round.
+
 ## Found out about the riders
 
 - The menus have models of their own, bare-headed and finer (`*_hi.mpf`, "5000"); races use the plainer ones in hats and helmets

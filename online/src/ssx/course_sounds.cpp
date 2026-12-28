@@ -123,4 +123,15 @@ std::unique_ptr<CourseSounds> LoadCourseSounds(std::shared_ptr<CourseFiles> file
   return sounds;
 }
 
+std::shared_ptr<const audio::Patch> HelicopterSound(const std::string& filesDir) {
+  Library library{"SSX (2000)"};
+  std::string why;
+  if (!library.archive.Open(platform::JoinPath(filesDir, "DATA/AUDIO/AUDIO.BIG"), &why)) {
+    log::Warn("SSX (2000): the helicopter can't be heard: {}", why);
+    return nullptr;
+  }
+  const Library::Patches* sounds = library.Read("|data\\audio\\helicopt.bnk");  // the only one in there
+  return sounds && !sounds->empty() ? sounds->front() : nullptr;
+}
+
 }  // namespace ssx::online::ssx1

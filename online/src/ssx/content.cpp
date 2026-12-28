@@ -9,6 +9,7 @@
 #include "course_life.h"
 #include "effect_pictures.h"
 #include "course_scripts.h"
+#include "course_sounds.h"
 #include "course_split.h"
 #include "intersect/bxtree.h"
 #include "intersect/patchrecord.h"
@@ -732,6 +733,134 @@ void AddRoute(game::cPathSys& paths, Course& course) {
   else log::Warn("SSX (2000): {} has a broken way down", course.id);
 }
 
+// --- The helicopter ---
+
+// It brings riders up to Untracked, whose starts are in it, and is one thing of that course, with two rotors that are
+// animated (cAnimObjectNode).
+constexpr std::string_view kHelicopterCourse = "untrack";
+
+// Which of the course's things that is: what riders start inside of and moves by itself. -1 for none.
+int FindHelicopter(CourseFiles& files) {
+  const game::cAIPath* const path = files.paths.getStartPath(0);
+  if (!path) return -1;
+  const Vec3 start = ToVec3(path->getStart());
+  for (size_t i = 0; i < files.things.size(); ++i) {
+    const game::tInstanceRecord& thing = *files.things[i];
+    const Vec3 low = ToVec3(thing.m_fvMin), high = ToVec3(thing.m_fvMax);
+    if (start.x < low.x || start.y < low.y || start.z < low.z || start.x > high.x || start.y > high.y || start.z > high.z) continue;
+    if (files.ModelOf(thing).AnimLength > 0.0f) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+// A rotor's frames (cMeshAnimFrame::evaluate) as a motion, over and over, `pace` of the animation's frames a second.
+online::CourseMotion RotorOf(const game::tAnimRecord& record, float length, float pace, const Placement& on) {
+  online::CourseMotion motion;
+  motion.base = on;
+  motion.keyed = true;
+  motion.from = 1.0f, motion.to = std::max(length, motion.from);  // cAnimObjectNode's, for a script that names no frames
+  motion.rate = pace;
+  const game::tAnimFrameChannel* channel = record.Channels;
+  for (size_t k = 0; k < motion.curves.size(); ++k) {
+    if ((record.ChannelMask >> k & 1) == 0) continue;
+    const float unit = k < 3 ? kMetres : -1.0f;  // its angles go the other way round than FromAngles'
+    for (int i = 0; i < channel->NumSegments; ++i) {
+      const game::tAnimFrameSegment& s = channel->Segments[i];
+      const float* c = s.Coefficients;
+      if (!std::all_of(c, c + 4, [](float v) { return std::isfinite(v); }) || !std::isfinite(s.Start) || !std::isfinite(s.End)) continue;
+      auto& pieces = motion.curves[k].pieces;
+      if (pieces.empty() || s.Start >= pieces.back().start) pieces.push_back({{c[0] * unit, c[1] * unit, c[2] * unit, c[3] * unit}, s.Start, s.End});
+    }
+    ++channel;
+  }
+  return motion;
+}
+
+// Its bay, from where the thing is, as the course goes: riders look out along y through a door on each side, and the tail is towards -x.
+constexpr Vec3 kBay{-4.55f, 0.0f, -4.23f};             // the middle of its floor
+constexpr float kBayLong = 2.69f, kBayHigh = 2.61f;    // m: from the middle to each end, and from the floor to the roof
+enum BayPart : u32 { kTail, kNose, kRoof, kBayParts };
+
+// A piece of a mesh with straight edges.
+using Shape = std::vector<CourseVertex>;
+CourseVertex Between(const CourseVertex& a, const CourseVertex& b, float t) {
+  CourseVertex out = a;
+  out.position = a.position + (b.position - a.position) * t;
+  out.uv = a.uv + (b.uv - a.uv) * t;
+  for (size_t c = 0; c < 4; ++c) out.colour[c] = static_cast<u8>(std::lround(std::lerp(static_cast<float>(a.colour[c]), static_cast<float>(b.colour[c]), t)));
+  return out;
+}
+
+// What of a convex shape is on the side of a plane that `out` points to, or on the other one.
+Shape Cut(const Shape& shape, Vec3 at, Vec3 out, bool beyond) {
+  Shape kept;
+  const auto over = [&](const CourseVertex& v) { return online::Dot(v.position - at, out) * (beyond ? 1.0f : -1.0f); };
+  for (size_t i = 0; i < shape.size(); ++i) {
+    const CourseVertex &a = shape[i], &b = shape[(i + 1) % shape.size()];
+    const float da = over(a), db = over(b);
+    if (da >= 0.0f) kept.push_back(a);
+    if ((da > 0.0f && db < 0.0f) || (da < 0.0f && db > 0.0f)) kept.push_back(Between(a, b, da / (da - db)));
+  }
+  return kept;
+}
+
+// Makes the tail, the nose and the roof things of their own (`first` and on), so that each can be left out while it is in
+// the way of who is in the bay, whose floor is around `middle`.
+void SplitBay(Vec3 middle, i32 first, Course& course) {
+  constexpr float kIn = 0.02f;  // m: the bay's own walls and ceiling go with what is behind them
+  const std::array<std::pair<Vec3, Vec3>, kBayParts> planes{{{middle - Vec3{kBayLong - kIn, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}},
+                                                             {middle + Vec3{kBayLong - kIn, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}},
+                                                             {middle + Vec3{0.0f, 0.0f, kBayHigh - kIn}, {0.0f, 0.0f, 1.0f}}}};
+  CourseMesh from = std::move(course.world), to;
+  for (const online::CoursePart& part : from.parts) {
+    std::array<std::vector<Shape>, kBayParts + 1> split;  // the last is what always stays
+    for (u32 i = 0; i + 2 < part.indexCount; i += 3) {
+      const u32* corner = &from.indices[part.firstIndex + i];
+      Shape rest{from.vertices[corner[0]], from.vertices[corner[1]], from.vertices[corner[2]]};
+      if (part.motion >= 0) {  // a rotor goes with the end it is over
+        const Vec3 over = course.motions[static_cast<size_t>(part.motion)].base.offset + Vec3{course.motions[static_cast<size_t>(part.motion)].curves[0].At(1.0f), 0.0f, 0.0f};
+        split[over.x < middle.x ? kTail : kNose].push_back(std::move(rest));
+        continue;
+      }
+      for (size_t p = 0; p < planes.size() && rest.size() > 2; ++p) {
+        split[p].push_back(Cut(rest, planes[p].first, planes[p].second, true));
+        rest = Cut(rest, planes[p].first, planes[p].second, false);
+      }
+      split.back().push_back(std::move(rest));
+    }
+    for (size_t p = 0; p < split.size(); ++p) {
+      online::CoursePart next = part;
+      const size_t firstVertex = to.vertices.size();
+      next.firstIndex = static_cast<u32>(to.indices.size());
+      for (const Shape& shape : split[p]) {
+        const u32 at = static_cast<u32>(to.vertices.size());
+        if (shape.size() < 3) continue;
+        to.vertices.insert(to.vertices.end(), shape.begin(), shape.end());
+        for (u32 k = 1; k + 1 < shape.size(); ++k) to.indices.insert(to.indices.end(), {at, at + k, at + k + 1});
+      }
+      next.indexCount = static_cast<u32>(to.indices.size()) - next.firstIndex;
+      if (next.indexCount == 0) continue;
+      next.centre = online::PartCentre(to, firstVertex);
+      if (p < kBayParts) next.thing = first + static_cast<i32>(p), next.piece = 0;
+      to.parts.push_back(next);
+    }
+  }
+  course.world = std::move(to);
+}
+
+// How it hangs in the air and what is heard of it: a place to wait in for a long time, so all of it is only the background.
+online::WaitingRoom::Ride HelicopterRide(const std::string& filesDir) {
+  constexpr float kRound = 16.0f, kTurn = 6.2831855f, kLoudness = 0.24f;
+  constexpr size_t kMoments = 480;
+  online::WaitingRoom::Ride ride{.seconds = kRound};
+  for (size_t i = 0; i < kMoments; ++i) {
+    const float t = kTurn * static_cast<float>(i) / static_cast<float>(kMoments);  // whole numbers of waves in a round
+    ride.moments.push_back({0.022f * std::sin(t * 2.0f) + 0.009f * std::sin(t * 5.0f + 1.0f), 0.0035f * std::sin(t) + 0.0015f * std::sin(t * 3.0f + 2.0f)});
+  }
+  if (auto sound = HelicopterSound(filesDir)) ride.sounds.push_back({std::move(sound), kLoudness, 0.0f, kRound});
+  return ride;
+}
+
 // --- Content ---
 
 class OnlineContent final : public online::Content {
@@ -819,6 +948,69 @@ public:
       return false;
     }
     return online::ValidCourse(out, error);
+  }
+
+  // The helicopter over Untracked, and nothing else of that course, in the sky of the course that is chosen.
+  bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override {
+    CourseFiles files;
+    if (!files.Load(filesDir_, kHelicopterCourse, error)) return false;
+    const int which = FindHelicopter(files);
+    if (which < 0) {
+      if (error) *error = "Untracked has no helicopter";
+      return false;
+    }
+    const game::tInstanceRecord& thing = *files.things[static_cast<size_t>(which)];
+    const game::tMdrModelFile& model = files.ModelOf(thing);
+    const Split hangs(thing.m_fmTransform);
+    if (!hangs.good || !hangs.Even(1.0f)) {
+      if (error) *error = "Untracked's helicopter is bent";
+      return false;
+    }
+    const Vec3 middle = hangs.place.offset + kBay;
+    out = {};
+    Course& course = out.course;
+    course.name = "Helicopter";
+    std::vector<Spot> spots = StillSpots(model, thing.m_fmTransform);
+    for (size_t i = 0; i < spots.size(); ++i) {
+      constexpr float kPace = 3.0f * 30.0f;  // as its script has them turn
+      const game::tAnimRecord* own = model.Meshes[i]->getAnim();
+      if (!own) continue;
+      spots[i] = {.motion = static_cast<i32>(course.motions.size()), .place = t4Matrix::Identity};
+      course.motions.push_back(RotorOf(*own, model.AnimLength, kPace, hangs.place));
+    }
+    Textures textures(files.textures, false, course.textures);
+    Models(files.code, &files.data, textures, course).Add(model, files.data.Materials, spots, &thing.LightMats, 0, false, course.world);
+    const i32 first = static_cast<i32>(course.things.size());
+    course.things.resize(course.things.size() + kBayParts, {.pieces = {Placement{}}});
+    SplitBay(middle, first, course);
+    AddLights(files, course);
+
+    // Over a course of another game it hangs in that one's sky (LoadSky), and until that is there in its own.
+    const games::ssx::EventCourse* under = Known(courseId, nullptr);
+    Course sky;
+    course.id = "ssx/room/helicopter";
+    if (LoadSky(OnlineCourseId(under ? under->code : kHelicopterCourse), sky, error)) online::HangIn(course, sky);
+    else return false;
+    out.underCourseSky = true;
+    out.ride = HelicopterRide(filesDir_);
+
+    // Seen through the door from which its lettering reads the right way round.
+    out.origin = middle;
+    out.middle = middle + Vec3{0.0f, 0.0f, 0.95f};
+    out.camera = {.position = middle + Vec3{-1.9f, -8.0f, 0.95f}, .yaw = 1.5707963f, .pitch = 0.075f, .fieldOfView = 0.74f};
+    out.lowest = -0.1f, out.highest = 0.8f;  // the sky has no bottom
+    constexpr float kHides = 4.4f;  // m from the middle, where the camera would look past the bay's end from
+    out.walls = {{first + i32{kTail}, middle - Vec3{kHides, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}},
+                 {first + i32{kNose}, middle + Vec3{kHides, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}},
+                 {first + i32{kRoof}, middle + Vec3{0.0f, 0.0f, kBayHigh + 0.9f}, {0.0f, 0.0f, 1.0f}}};
+    // Two rows, the back one seen between those in front.
+    constexpr Vec3 kPlaces[] = {{0.0f, -0.7f}, {-0.95f, -0.65f}, {0.95f, -0.65f}, {0.48f, 0.5f}, {-0.48f, 0.5f}, {1.9f, -0.6f}, {-1.9f, -0.6f}, {1.43f, 0.5f}, {-1.43f, 0.5f}, {2.3f, 0.6f}};
+    for (const Vec3 place : kPlaces) {
+      const Vec3 at = middle + place, way = out.camera.position - at;
+      out.places.push_back({at, std::atan2(way.y, way.x)});
+    }
+    course.start = out.places[0].at, course.startDirection = {0.0f, -1.0f, 0.0f};
+    return online::ValidCourse(course, error);
   }
 
   bool LoadCharacter(std::string_view id, std::string_view outfit, online::Character& out, std::string* error) const override {
