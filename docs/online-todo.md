@@ -121,6 +121,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Notes |
 | --- | --- |
+| The last event in the lobby | Asked for by the owner (28 December): start an event, close the launcher and open the lobby again. The game, map, character, kind of event and number of opponents are those of the event started last, in Single Event and for a party's host. Difficulty and modifiers start as usual. |
 | All sound stopping | Found by the owner. With two games mixed, one's sound code stopped the other's sounds and took its music: in the first race already with a Tricky rider under SSX 3's rules, else when a race was set off again. Each stops only its own now. Played twice in a row both ways, the music goes on. A sound without a place can't silence the mix any more either. |
 | Riders' sounds with games mixed | Found by the owner. The same cause. In all mixes the board, jumps, boosts, crashes, wind and speech were compared with the unmixed games. |
 | Riders starting inside the mountain | Extra rows behind the start stood level, below the snow on a steep one: on the peaks four of six riders began in the ground, and under Tricky's rules fell for ever. They stand on the snow now. |

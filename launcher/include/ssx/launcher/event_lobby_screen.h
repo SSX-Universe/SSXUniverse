@@ -212,6 +212,11 @@ public:
   // Whom the player chose last, by content id. SetContent selects them if they are there; if not, they are still remembered.
   void SetLastCharacter(std::string contentId) { lastCharacter_ = std::move(contentId); }
   const std::string& LastCharacter() const { return lastCharacter_; }
+  // The event played last, which SetContent selects as far as it is there, until the player has picked something else.
+  // Only the first one counts: after that the lobby itself knows.
+  void SetLastEvent(const OnlineSettings::LastEvent& last);
+  // What is selected now, to be kept as that.
+  OnlineSettings::LastEvent ThisEvent() const;
 
   // Single Event's ghost: none, the best run there is, or one picked for this map, game and kind of event.
   void SetGhosts(std::vector<LobbyGhost> ghosts) { ghosts_ = std::move(ghosts); }
@@ -321,6 +326,8 @@ private:
   };
   std::vector<Tag> tags_;  // as party_.players
   std::string lastCharacter_;
+  OnlineSettings::LastEvent last_;
+  bool mapChosen_ = false;
   std::vector<LobbyGhost> ghosts_;
   bool raceGhost_ = true;
   std::string pickedGhost_;

@@ -115,6 +115,13 @@ struct OnlineSettings {
   std::string username;  // empty = not set; see SanitizeUsername
   std::string joinAddress;  // the last one joined; see SanitizeAddress
   std::string character;    // whom the player chose last in a lobby, by content id; empty = nobody yet
+  // The event started last, to go back to: the played game, the course by content id, the kind of event (such as "race"),
+  // and how many computer riders. Empty: none yet.
+  struct LastEvent {
+    std::string game, course, event;
+    int opponents = 5;
+    bool operator==(const LastEvent&) const = default;
+  } last;
   // What each character wears, by their content id, as their game writes it. Those in their usual clothes aren't here.
   std::map<std::string, std::string> outfits;
   int renderDistance = 1;          // how many times as far as the course's own game sees: one of kRenderDistances

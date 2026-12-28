@@ -177,6 +177,8 @@ void Sanitize(Settings& s) {
   s.online.username = SanitizeUsername(s.online.username);
   s.online.joinAddress = SanitizeAddress(s.online.joinAddress);
   if (!IsCharacterId(s.online.character)) s.online.character.clear();
+  if (OnlineSettings::LastEvent& last = s.online.last; !IsGameOptionKey(last.game) || !IsCharacterId(last.course) || !IsGameOptionKey(last.event)) last = {};
+  s.online.last.opponents = std::clamp(s.online.last.opponents, 0, 5);
   s.online.renderDistance = Nearest(kRenderDistances, s.online.renderDistance);
   std::erase_if(s.online.outfits, [](const auto& o) { return !IsOutfit(o.first, o.second); });
 
@@ -248,6 +250,9 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("\nonline.username = {}\n", s.online.username);
   out += std::format("online.join_address = {}\n", s.online.joinAddress);
   out += std::format("online.character = {}\n", s.online.character);
+  if (const OnlineSettings::LastEvent& last = s.online.last; !last.game.empty()) {
+    out += std::format("online.last_game = {}\nonline.last_course = {}\nonline.last_event = {}\nonline.last_opponents = {}\n", last.game, last.course, last.event, last.opponents);
+  }
   out += std::format("online.render_distance = {}\n", s.online.renderDistance);
   out += std::format("online.full_rider_detail = {}\n", s.online.fullRiderDetail);
   out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
@@ -336,6 +341,10 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.username") s.online.username = std::string(value);
     else if (key == "online.join_address") s.online.joinAddress = std::string(value);
     else if (key == "online.character") s.online.character = std::string(value);
+    else if (key == "online.last_game") s.online.last.game = std::string(value);
+    else if (key == "online.last_course") s.online.last.course = std::string(value);
+    else if (key == "online.last_event") s.online.last.event = std::string(value);
+    else if (key == "online.last_opponents") ok = ParseInt(value, s.online.last.opponents);
     else if (key == "online.render_distance") ok = ParseInt(value, s.online.renderDistance);
     else if (key == "online.full_rider_detail") ok = ParseBool(value, s.online.fullRiderDetail);
     else if (key == "online.names_show_through") ok = ParseBool(value, s.online.namesShowThrough);

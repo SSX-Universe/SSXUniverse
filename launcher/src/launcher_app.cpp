@@ -556,6 +556,7 @@ void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& err
 
 void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
+  lobby_.SetLastEvent(settings_.online.last);
   lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
 }
 
@@ -778,6 +779,12 @@ void LauncherApp::OpenLeaderboards() {
   if (boardsOverLobby_) leaderboards_.OpenAt(lobby_.MapContentId(), lobby_.Settings().type, lobby_.CurrentGame() ? lobby_.CurrentGame()->id : std::string());
   else leaderboards_.Open();
   screen_ = Screen::Leaderboards;
+}
+
+void LauncherApp::NoteEvent() {
+  settings_.online.last = lobby_.ThisEvent();
+  if (const std::string id = lobby_.CharacterContentId(0); !id.empty()) settings_.online.character = id, lobby_.SetLastCharacter(id);
+  SaveIfChanged();
 }
 
 void LauncherApp::OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& result) {
@@ -1090,10 +1097,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           if (const std::string course = lobby_.MapContentId(), notYet = lobby_.NotYet(); notYet.empty() && !course.empty()) {
             if (lobby_.Kind() == LobbyKind::Online) {
               const auto holdsUp = std::find_if(party_.players.begin(), party_.players.end(), [](const PartyPlayer& p) { return !p.host && (!p.ready || !p.canPlay); });
-              if (holdsUp == party_.players.end()) result.action = AppAction::StartParty;
+              if (holdsUp == party_.players.end()) result.action = AppAction::StartParty, NoteEvent();
               else OpenMessage("Not everybody is ready", {std::format("{} {}", holdsUp->name, holdsUp->canPlay ? "hasn't pressed Ready yet." : "doesn't have this game or map.")}, EventLobbyScreen::StartId());
               break;
             }
+            NoteEvent();
             result.action = AppAction::StartEvent;
             result.courseId = course;
             result.gameId = lobby_.CurrentGame()->id;

@@ -200,6 +200,23 @@ bool HasMapForEach(const std::vector<LobbyMap>& maps, int index) {
   return !map.contentId.empty() && std::any_of(maps.begin(), maps.end(), [&](const LobbyMap& m) { return m.contentId == map.contentId && m.event != map.event; });
 }
 
+// As the settings file has them.
+constexpr const char* kEventIds[] = {"race", "slopestyle", "mirror_race", "mirror_slopestyle", "freeride"};
+static_assert(std::size(kEventIds) == static_cast<size_t>(EventType::Count));
+
+void EventLobbyScreen::SetLastEvent(const OnlineSettings::LastEvent& last) {
+  if (!last_.game.empty() || gameChosen_ || mapChosen_) return;
+  last_ = last;
+  for (size_t i = 0; i < std::size(kEventIds); ++i) {
+    if (last.event == kEventIds[i]) settings_ = {static_cast<EventType>(i), std::clamp(last.opponents, 0, kMaxOpponents)};
+  }
+}
+
+OnlineSettings::LastEvent EventLobbyScreen::ThisEvent() const {
+  const LobbyGame* game = CurrentGame();
+  return {game ? game->id : std::string(), MapContentId(), kEventIds[static_cast<size_t>(settings_.type)], settings_.opponents};
+}
+
 void EventLobbyScreen::SetEventType(EventType type) {
   settings_.type = type;
   if (const std::vector<LobbyMap>* maps = TabMaps(map_.tab)) map_.index = MapFor(*maps, map_.index, type);
@@ -221,6 +238,7 @@ bool EventLobbyScreen::PickMap(const std::string& contentId) {
     for (size_t i = 0; i < maps.size(); ++i) {
       if (maps[i].contentId != contentId) continue;
       map_ = {tab, MapFor(maps, static_cast<int>(i), settings_.type)};
+      mapChosen_ = true;
       return true;
     }
   }
@@ -254,6 +272,9 @@ std::string EventLobbyScreen::NotYet() const {
 
 int EventLobbyScreen::FirstGame() const {
   int playable = -1;
+  for (int i = 0; i < CustomTab(); ++i) {
+    if (const LobbyGame& g = content_.games[static_cast<size_t>(i)]; g.id == last_.game && !g.listedOnly) return i;
+  }
   for (int i = 0; i < CustomTab(); ++i) {
     const LobbyGame& g = content_.games[static_cast<size_t>(i)];
     const bool plays = !g.listedOnly && std::any_of(g.maps.begin(), g.maps.end(), [](const LobbyMap& m) { return !m.contentId.empty(); });
@@ -371,6 +392,7 @@ void EventLobbyScreen::SetContent(LobbyContent content) {
       if (maps[i].name == mapName) map_ = {tab, static_cast<int>(i)};
     }
   }
+  if (!mapChosen_) PickMap(last_.course);
 
   // A character that is gone falls back to one from the event's game, a different one per seat.
   const int fallbackCount = CurrentGame() ? static_cast<int>(CurrentGame()->characters.size()) : 0;
@@ -922,6 +944,7 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     }
     if (ia.clicked) {
       map_ = {pickerTab_, index};
+      mapChosen_ = true;
       if (HasMapForEach(maps, index) && MapEvent(settings_.type) != map.event) settings_.type = map.event;
       ClosePanel();
     }
