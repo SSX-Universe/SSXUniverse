@@ -19,7 +19,7 @@ struct EventOption {
   };
   std::string key, name;
   std::vector<Choice> choices;
-  std::string standard;        // one of their ids
+  std::string standard;        // one of their ids: what the lobby starts with. Choices without this option mean what they always did (old ghosts)
   bool forOpponents = false;   // about computer riders alone
   bool modifier = false;       // turns the game into another one: listed apart, and such runs aren't among the best
 };

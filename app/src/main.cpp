@@ -1489,6 +1489,7 @@ int Run(Options opt) {
                                : std::format("Split screen is for {} players so far. Have the others leave with their back button.", there);
       return false;
     }
+    log::Info("SSX Online: {} on {}, with {}", playId, courseId, rules.choices.empty() ? "everything as that game has it" : online::WriteChoices(rules.choices));
     if (against && !run && online::Modified(style->Options(), against->rules.choices)) {
       log::Warn("SSX Online: the ghost rode with modifiers, which isn't the same game");
       against.reset();

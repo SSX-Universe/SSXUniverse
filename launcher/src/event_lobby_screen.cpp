@@ -318,7 +318,12 @@ std::vector<const LobbyOption*> EventLobbyScreen::Options() const {
 std::map<std::string, std::string> EventLobbyScreen::Choices() const {
   const LobbyGame* game = CurrentGame();
   const auto found = game ? choices_.find(game->id) : choices_.end();
-  return found != choices_.end() ? found->second : std::map<std::string, std::string>{};
+  std::map<std::string, std::string> all = found != choices_.end() ? found->second : std::map<std::string, std::string>{};
+  // Said even where nobody changed it: what a run was ridden with has to stay the same when the usual choice becomes another.
+  for (const LobbyOption* o : Options()) {
+    if (!o->modifier) all.try_emplace(o->key, o->standard);
+  }
+  return all;
 }
 
 std::string EventLobbyScreen::EventSummary() const {
