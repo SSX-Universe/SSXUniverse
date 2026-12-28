@@ -582,9 +582,7 @@ struct OnlineGame {
   bool (*checkRide)(const std::string& filesDir, std::string_view characterId, std::string_view outfit, const online::Ground& ground, const online::CourseRoute& route,
                     const std::string& path);
 };
-// Among each game's look options in SSX Online, for what is the app's and not the style's.
-constexpr const char* kOutfitScreen = "outfit_screen";
-constexpr const char* kSplitScreen = "split_screen";
+constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
     {"ssx", online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
@@ -959,11 +957,7 @@ int Run(Options opt) {
         for (online::LookOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name)});
         option.defaultChoice = std::move(o.standardChoice);
       }
-      // These are the app's, and the same for every game.
-      launcher::GameOption& split = list.options.emplace_back();
-      split.key = kSplitScreen, split.label = "Split screen for two", split.defaultChoice = "stacked";
-      split.about = "How two players share the screen. Three and four have a quarter each.";
-      split.choices = {{"stacked", "Top and bottom"}, {"side_by_side", "Side by side"}};
+      // This is of the app's screens, and the same for every game.
       launcher::GameOption& outfits = list.options.emplace_back();
       outfits.key = kOutfitScreen, outfits.label = "Outfit screen", outfits.defaultChoice = "original";
       outfits.about = "Where its riders are dressed, whichever game is played. Original is its own screen for that; Generic is the launcher's plain one, the same for every game.";
@@ -1927,8 +1921,7 @@ int Run(Options opt) {
         onlineView->OnEvent(e);
       }
       const launcher::OnlineSettings& look = app.GetSettings().online;
-      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, look.ghost,
-                                  launcher::GameOptionText(app.GetSettings().gameOptions, onlineView->GameId(), launcher::SettingsScreen::OnlineLookKey(kSplitScreen), "stacked") == "side_by_side", {}};
+      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, look.ghost, look.sideBySide, {}};
       for (const launcher::GameOptionList& list : onlineLooks) {
         if (list.gameId != onlineView->GameId()) continue;
         for (const launcher::GameOption& o : list.options) {
