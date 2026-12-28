@@ -54,9 +54,9 @@ frame, and logs whether it was the same run.
    far as it can be ridden: the time shown in the race is the one that its replay comes to, and one with modifiers isn't raced.
    The board shows what the file says. The menu also has Watch replay, which shows the run as its player saw it, with the
    race display and the sound (`OnlineView::Watch`; `--online-watch=<file>`), and Validate run, which rides it unseen and says
-   whether it finishes with the same result (`OnlineView::Validate`; `--online-validate=<file>`). If it goes another way it says
-   from which step on, how far off place, speed and direction are at the next mark, what the rider was doing in each, whether the
-   computer riders were first, and whether another version made it (`online::GhostCheck`); the log has both side by side, from
+   whether it finishes with the same result (`OnlineView::Validate`; `--online-validate=<file>`). The player is told
+   no more than that, as the reason would help who makes runs up (the owner's decision, 28 December). With `--log-details` the log says from which step on, how far off place, speed and direction are at the next mark, what the rider was doing in each, whether the
+   computer riders were first, and whether another version made it (`online::GhostCheck`), with both side by side from
    just before that step on. `--online-check-ghost` logs the same. `--install=<file>.ghost` drops one in a test run.
 5. Later: online leaderboards that check a run by riding it again.
 
