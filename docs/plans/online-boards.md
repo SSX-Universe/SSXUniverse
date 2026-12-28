@@ -1,13 +1,16 @@
 # Plan: More boards in SSX Online
 
-- **Status:** planned, nothing built. For SSX (2000)'s and SSX Tricky's riders; SSX 3 has no More boards and stays as it is.
+- **Status:** built: other riders' boards, those of the other games, mods' boards, and sharing those in a party. Not tried between two computers.
 - **Asked for** by the owner on 28 December 2026, as the manager session passed it on. What the games do is in
-  [mod-format.md](mod-format.md), "Boards"; outfits from mods are in [online-mod-outfits.md](online-mod-outfits.md).
+  [mod-format.md](mod-format.md), "Boards". Boards of any game under any game's rider were asked for the same day; outfits from mods are in [online-mod-outfits.md](online-mod-outfits.md).
 - Built on `workshop`, so it reaches `main` with or after the Workshop.
 
 ## What a player gets
 
-- The board list of a rider's outfit screen has More boards: a list for every rider of that game, then Mods, and the boards in each.
+- The board list of a rider's outfit screen has More boards: a list for every rider of that game, then one for each other game that is
+  installed, with its riders and their boards, then Mods. SSX 3's own riders have the games there, SSX 3 itself among them.
+- A board of another game keeps its own shape and pictures. SSX 3's boards have no type: under a rider of the others such a board rides as the
+  rider's own one underneath does. SSX 3's riders ride every board alike, as they do their own.
 - Such a board brings its looks and its type (BX, Freestyle or Alpine: shape, tricks, handling), never its stats.
 - The rider's own board stays chosen underneath. They ride it again when they pick one of their own.
 
@@ -29,8 +32,11 @@ The outfit's text gets a part for the board, before a mod outfit's `+`:
 | `3-7` | their own seventh, as now |
 | `3-7@eddie/3` | Eddie's third |
 | `3-7@bx:a.b/checkers` | a mod's, of the type BX |
+| `3-7@bx=tricky/eddie/3` | SSX Tricky's Eddie's third, which is a BX |
+| `3-7@=ssx3/mac/202` | SSX 3's Mac's, by the number of the piece in the game's table; without a type |
+| `+564-458@=tricky/eddie/3` | the same for an SSX 3 rider, after what they wear |
 
-- A mod's names its type, so whoever doesn't have the mod still rides and sees the right type. They see the rider's own best board of
+- A mod's and another game's name the type, so whoever doesn't have the mod or that game still rides and sees the right type. They see the rider's own best board of
   it, or the first in the game's order of riders where the rider has none.
 - The text comes from others: the type has to be one of the game's three, the rider and number have to exist, and a mod's id is escaped so that
   it can't hold an `@` or `+`. Anything else is the board before the `@`. Stats are never in the text; each machine takes them from its own copy of the game.
@@ -43,12 +49,17 @@ The outfit's text gets a part for the board, before a mod outfit's `+`:
 - A ghost keeps the text, so it has the type, and gives the same run with or without the mod. Its file version goes up, as an older
   launcher would ride the wrong board; older files are still read.
 - In a party the text travels as now. `kCompatibility` goes up (30 with outfit sharing, so 31).
-- No board's picture is sent: ADR 0010 is about outfits alone. The mod's id and folder name are in the text, as with outfits, and never shown.
+- What is painted on a mod's board is sent like what is painted on an outfit, under the same setting and in the same piece (ADR 0010; the owner's
+  decision). The mod's id and folder name are in the text, as with outfits, and never shown.
 
 ## Where it goes
 
 - `Content::SetModBoards`, beside `SetModOutfits`: id, name, a type's id (`BoardType`) and a picture. The shared engine knows no types.
-- `app::OnlineOutfits` reads them with `games::common::FindBoards`.
+- `Content::Boards` and `LoadRiderBoard`: what a game has for riders of any game. `Content::SetBoardGames`, from the app, says whose there are.
+  `Character::otherBoard` is the one somebody chose, and `RideOtherBoard` (`course.cpp`, `StandOnBoard` in `board.cpp`) puts it under them, in place of
+  the board that their own game gave them. SSX 3's riders keep their bindings, as those are models of their own.
+- `online/src/more_boards.cpp`: the lists and the texts, for all three games.
+- `app::OnlineOutfits` reads mods' with `games::common::FindBoards`.
 - Each game's `riders.cpp` (text, wardrobe, model and picture) and `riderstats.cpp`. The type goes to the ride apart from the number of
   the board, since tricks and handling go by it and stats by the rider's own.
 - `Wardrobe` lists can hold lists, so the plain outfit screen needs little. In the screens taken from the games, Square opens More boards, as
@@ -56,20 +67,23 @@ The outfit's text gets a part for the board, before a mod outfit's `+`:
 
 ## Steps
 
+All done; what was checked is in the commits.
+
 1. The text, the stats and the ride: other riders' boards, chosen on the plain screen. Checks: a run for each game with a borrowed type,
    recorded and ridden again to the last bit; a rider without the type; damaged texts; old ghosts.
 2. More boards on SSX (2000)'s and SSX Tricky's own outfit screens.
 3. Boards from mods, with the fallback, and a ghost validated with the mod and without it.
-4. If the owner wants it: sharing what is painted on them in a party (extends ADR 0010).
+4. Boards of the other games.
+5. Sharing what is painted on them in a party (extends ADR 0010).
 
 ## Not part of this
 
-- Boards of one game under a rider of another: their shapes and pictures differ.
+- Mods' boards of one game under a rider of another.
 - A rider in another game's style of play rides the first board of whoever stands in for them there, whatever they chose. It is so for their
-  own boards already, and More boards doesn't change it.
+  own boards already, and More boards doesn't change it. What the board looks like is always what they chose.
 - The riders with a single board (SSX (2000)'s other characters, SSX Tricky's from a cheat): to be looked at in step 1.
 
-## For the owner to decide
+## Decided by the owner
 
-- Does the Workshop's SSX Online tab take board mods too? Step 3 needs that.
-- May players of a party send each other what is painted on their boards, as with outfits?
+- The Workshop's SSX Online tab takes board mods too.
+- Players of a party can send each other what is painted on their boards, under the setting for outfits.

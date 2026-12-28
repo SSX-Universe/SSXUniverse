@@ -919,7 +919,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
     page.Toggle(OnlineRowId(OnlineRow::Ghost), "Ghost in Single Event", online.ghost, first.ghost,
                 "Race against your best run, or another one picked in the lobby. An event that began without one has it once you beat your best.", [&online](bool on) { online.ghost = on; });
     page.Choice(OnlineRowId(OnlineRow::ShareOutfits), "Share modded outfits", {"Off", "Ask", "On"}, online.shareOutfits, first.shareOutfits,
-                "In Direct Connect, players who both share send each other the pictures of their modded outfits. Nobody checks them, so do it only with people you trust.",
+                "In Direct Connect, players who both share send each other the pictures of their modded outfits and boards. Nobody checks them, so do it only with people you trust.",
                 [&online](int i) { online.shareOutfits = i; });
     page.Heading("HUD and camera");
     page.Choice(OnlineRowId(OnlineRow::Speed), "Speed units", {"mph", "km/h"}, online.metricSpeed ? 1 : 0, first.metricSpeed ? 1 : 0, "What the speed in the HUD is shown in.",

@@ -1354,14 +1354,28 @@ int Run(Options opt) {
   app::OutfitsAhead outfitsAhead;
   int outfitSeat = 0;  // whose they are, in the lobby
   app::OnlineOutfits onlineOutfits(platform::JoinPath(dataFolder, "Mods"), platform::JoinPath(cacheFolder, launcher::kOnlineMods));
-  // A game's content, with the outfits that mods have for it.
+  // A game's content, with the outfits and boards that mods have for it.
   const auto ownOutfits = [&](const std::string& gameId) {
     const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
     return mods == app.GetSettings().mods.end() ? std::vector<online::ModOutfit>{} : onlineOutfits.Of(gameId, mods->second);
   };
+  const auto ownBoards = [&](const std::string& gameId) {
+    const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
+    return mods == app.GetSettings().mods.end() ? std::vector<online::ModBoard>{} : onlineOutfits.Boards(gameId, mods->second);
+  };
   const auto makeContent = [&](const OnlineGame& of, const std::string& files) {
     std::unique_ptr<online::Content> content = of.content(files);
-    if (content) content->SetModOutfits(ownOutfits(of.id));
+    if (!content) return content;
+    content->SetModOutfits(ownOutfits(of.id));
+    content->SetModBoards(ownBoards(of.id));
+    std::vector<online::BoardGame> boards;  // of every game that is here
+    for (const OnlineGame& g : kOnlineGames) {
+      const install::Manifest* installed = !installer.Working(g.id) ? installer.InstalledVersion(g.id) : nullptr;
+      const auto& entries = app.Main().Entries();
+      const auto entry = std::find_if(entries.begin(), entries.end(), [&](const launcher::GameEntry& e) { return e.id == g.id; });
+      if (installed) boards.push_back({entry == entries.end() ? g.id : entry->name, g.content(install::InstallPaths::For(installer.LibraryRoot(), g.id, installed->versionId).files)});
+    }
+    content->SetBoardGames(std::move(boards));
     return content;
   };
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
@@ -1370,13 +1384,16 @@ int Run(Options opt) {
     return installed ? makeContent(*game, install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
   };
   // Also what others in the party wear and sent, for where they are seen: never on the outfit screen, as those aren't this player's.
-  app::OutfitSharing outfitSharing(contentOf, ownOutfits);
+  app::OutfitSharing outfitSharing(contentOf, ownOutfits, ownBoards);
   std::optional<bool> sharesHere;  // what the player said for this party
   const auto withOthers = [&](std::unique_ptr<online::Content> content) {
     if (!content) return content;
     std::vector<online::ModOutfit> all = ownOutfits(content->GameId());
     for (online::ModOutfit& o : outfitSharing.Of(content->GameId())) all.push_back(std::move(o));
     content->SetModOutfits(std::move(all));
+    std::vector<online::ModBoard> boards = ownBoards(content->GameId());
+    for (online::ModBoard& b : outfitSharing.Boards(content->GameId())) boards.push_back(std::move(b));
+    content->SetModBoards(std::move(boards));
     return content;
   };
   // Whether a character is dressed on their own game's screen (Settings > Games > SSX Online).

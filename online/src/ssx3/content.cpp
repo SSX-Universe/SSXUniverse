@@ -11,6 +11,7 @@
 //   graphics_3d.cpp (what the glow and tint settings do), visualfx/lensfx.cpp, sunfx.cpp, fog.cpp, snowfall.cpp,
 //   object/effectmodifier.cpp and render/particle.cpp (halos, sun, clouds, snow, particles), object/splinemodifier.cpp,
 //   keyframeanim.cpp, flagnode.cpp and uvscrollmodifier.cpp (what moves).
+#include "../more_boards.h"
 #include "ssx/online/ssx3/content.h"
 
 #include "at_once.h"
@@ -1593,7 +1594,14 @@ public:
   u8 PaintWhite() const override { return 128; }  // the most that its riders wear; only what they mirror gets brighter
 
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
-    return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error);
+    return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error, BoardGames());
+  }
+  std::vector<online::RidersBoards> Boards() const override { return EveryonesBoards(filesDir_); }
+  bool LoadRiderBoard(std::string_view id, online::Figure& out, std::string* error) const override {
+    const auto which = online::BoardFor(id);
+    if (which) return ssx3::LoadRiderBoard(filesDir_, which->first, which->second + 1, out, error);
+    if (error) *error = "there is no such board";
+    return false;
   }
 
   bool HasDressingRoom() const override { return true; }

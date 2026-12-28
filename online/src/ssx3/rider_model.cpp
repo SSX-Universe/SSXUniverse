@@ -192,7 +192,7 @@ bool BuildRider(std::span<const ModelFile> models, std::span<const std::vector<u
         const size_t group = part.groups + g * 20;
         const u32 flags = d.U32(group), tracks = d.U32(group + 12);
         const std::string name = Name(d, size_t{d.U32(group + 4)} * 32, 4);
-        online::FigurePart drawn{.texture = texture(name), .seeThrough = name == "alph" || name.starts_with("ea"), .underfoot = id == 1 || id == 2, .firstIndex = static_cast<u32>(figure.indices.size())};
+        online::FigurePart drawn{.texture = texture(name), .seeThrough = name == "alph" || name.starts_with("ea"), .underfoot = id == 1 || id == 2, .binding = id == 1, .firstIndex = static_cast<u32>(figure.indices.size())};
         // Its shine (cPS2GraphicsMan::DrawCharModel's second pass): the specular map the name record's second name
         // ("envN") picks, env0 without one, added by the frame's alpha, which the first pass wrote from the texture's
         // (blend 0x11); a see-through one (flag 0x8000) adds it by the record's own alpha instead (blend 0xC), so not at all

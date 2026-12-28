@@ -170,6 +170,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   out.name = facts->name;
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
+  out.otherBoard = outfit.other.guest;
 
   Archive models, boards, pictures;
   if (!models.Open(filesDir, "MDLPS2.BIG") || !boards.Open(filesDir, "BRDPS2.BIG") || !pictures.Open(filesDir, "TEXPS2.BIG")) return fail("the riders' files can't be read");
@@ -318,7 +319,7 @@ private:
 }  // namespace
 
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods,
-                                               std::span<const online::ModBoard> boards) {
+                                               std::span<const online::ModBoard> boards, std::vector<online::BoardGame> games) {
   std::optional<RiderFacts> facts = FactsOf(filesDir, key);
   if (!facts) {
     if (error) *error = std::format("SSX Tricky has no rider {}", key);
@@ -329,7 +330,7 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
     return nullptr;
   }
   const Outfit worn = Outfit::Read(outfit).value_or(Outfit{});
-  online::MoreBoards more(facts->key, EveryonesBoards(filesDir), boards, kBoardTypes);
+  online::MoreBoards more(facts->key, EveryonesBoards(filesDir), boards, kBoardTypes, std::move(games));
   return std::make_unique<TrickyWardrobe>(std::move(*facts), worn, mods, std::move(more));
 }
 

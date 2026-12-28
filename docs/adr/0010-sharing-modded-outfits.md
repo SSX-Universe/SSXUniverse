@@ -1,4 +1,4 @@
-# ADR 0010: Players of a direct connection can send each other their modded outfits
+# ADR 0010: Players of a direct connection can send each other their modded outfits and boards
 
 - **Status:** Accepted (project owner, 2026-12-28), for as long as there is no official server. Meant to be taken out again: see "Taking it out".
 
@@ -10,6 +10,7 @@ pictures are mostly the game's own textures with something painted over them. Wh
 
 ## Decision
 
+- Everything here goes for boards from mods as well (project owner, later the same day): they are sent with the outfit, as one more picture.
 - Two players of a party over a direct connection can exchange the outfits from mods that they wear, if **both** of them chose to. The
   setting is Off, Ask (the default: each party asks once, with a word on the risk) or On.
 - **Only what was painted is sent.** Pixels that are the game's own are left out, and the other machine takes those from its own copy of the

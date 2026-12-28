@@ -48,7 +48,7 @@ public:
     if (!over) return;
     for (size_t i = 0; i < view.entries.size(); ++i) {
       const online::Wardrobe::Entry& e = view.entries[i];
-      state_.modList.push_back(e.id >= online::kModBoards ? std::format("{} ({})", e.name, e.note) : e.name);  // the game's own names say the type
+      state_.modList.push_back(e.id >= online::kModBoards && !e.note.empty() && !e.name.ends_with(')') ? std::format("{} ({})", e.name, e.note) : e.name);  // the game's own names say the type
       if (view.entries[i].id == view.entry) state_.modChosen = static_cast<int>(i);
     }
     state_.modChosen = std::min(state_.modChosen, std::max(static_cast<int>(view.entries.size()) - 1, 0));

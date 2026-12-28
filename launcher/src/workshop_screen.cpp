@@ -280,9 +280,9 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   if (content_.games.empty()) {
     f.Say(theme_.fontSemiBold, 34, f.W * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, "No games installed", WorkshopFrame::Side::Centre);
   } else if (items.empty()) {
-    f.Say(theme_.fontSemiBold, 34, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, online ? "No outfit mods yet" : kNothing[static_cast<int>(page_)], WorkshopFrame::Side::Centre);
+    f.Say(theme_.fontSemiBold, 34, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, online ? "No outfit or board mods yet" : kNothing[static_cast<int>(page_)], WorkshopFrame::Side::Centre);
     f.Say(theme_.fontRegular, 28, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 200, f.W - 2 * kMargin, theme_.textDim,
-          online ? "The outfit mods in your games' lists are shown here. Mods that change a game's files can't be used in SSX Online." : "Drop a mod's zip or folder on this window to add it.",
+          online ? "The outfit and board mods in your games' lists are shown here. Mods that change a game's files can't be used in SSX Online." : "Drop a mod's zip or folder on this window to add it.",
           WorkshopFrame::Side::Centre);
   } else {
     if (page_ == WorkshopPage::Mods) DrawList(f, items);
@@ -297,7 +297,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   const float room = f.W - 2 * kMargin - (downloads ? 4 : 2) * (kBackWidth + 20) - 40;
   const std::string count = on == 1 ? "1 mod is on." : std::format("{} mods are on.", on);
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, room, theme_.textDim,
-        !note_.empty() ? note_ : online ? count + " Only outfits can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
+        !note_.empty() ? note_ : online ? count + " Only outfits and boards can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
   const ui::WidgetId folder = ui::HashId("workshop_folder"), up = items.empty() ? AboveItems() : ItemId(item_);
   if (downloads) {
     if (ui::Button(ui, canvas, theme_, DownloadId(), f.R(f.W - kMargin - 4 * kBackWidth - 60, y, kBackWidth, kBackHeight), "Download mods", false)) asked_ = {Ask::Download, {}};

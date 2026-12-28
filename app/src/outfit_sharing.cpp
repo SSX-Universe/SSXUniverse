@@ -13,11 +13,26 @@ namespace {
 
 constexpr char kSent = '~';  // before the hash, where an outfit's text has a mod's id, which can't have one
 
-// An outfit's text without the mod's, and that by itself.
-std::pair<std::string, std::string> Split(const std::string& outfit) {
-  const size_t plus = outfit.find('+');
-  return plus == std::string::npos ? std::pair{outfit, std::string()} : std::pair{outfit.substr(0, plus), outfit.substr(plus + 1)};
+// What of an outfit's text is from mods (Content::LoadCharacter): "<own>@<type>:<board>+<outfit>", either of which may be missing.
+struct Worn {
+  std::string own, boardType, board, outfit;
+  bool Any() const { return !board.empty() || !outfit.empty(); }
+};
+Worn Split(const std::string& text) {
+  Worn w{.own = text, .boardType = {}, .board = {}, .outfit = {}};
+  // A mod's always has its folder's name behind a '/'. SSX 3's texts have a '+' before each piece of clothing.
+  const size_t plus = text.find('+');
+  if (plus != std::string::npos && text.find('/', plus) != std::string::npos && text.find("@=", plus) == std::string::npos) w.own = text.substr(0, plus), w.outfit = text.substr(plus + 1);
+  if (const size_t at = w.own.find('@'); at != std::string::npos) {
+    const size_t colon = w.own.find_first_of(":=/", at);
+    if (colon != std::string::npos && w.own[colon] == ':') w.boardType = w.own.substr(at + 1, colon - at - 1), w.board = w.own.substr(colon + 1), w.own.resize(at);
+  }
+  return w;
 }
+
+// The pictures of the boards of a game come after those of a character, under these names: which type's.
+constexpr std::string_view kBoardOf = "Board of type ";
+int BoardTypeOf(std::string_view picture) { return picture.starts_with(kBoardOf) ? picture.back() - '0' : -1; }
 
 // As in the names of a game's files (ModOutfit::character).
 std::string KeyOf(const std::string& characterId) { return characterId.substr(characterId.rfind('/') + 1); }
@@ -25,6 +40,11 @@ std::string KeyOf(const std::string& characterId) { return characterId.substr(ch
 const online::ModOutfit* Find(const std::vector<online::ModOutfit>& outfits, const std::string& characterId, const std::string& id) {
   const auto at = std::find_if(outfits.begin(), outfits.end(), [&](const online::ModOutfit& o) { return o.id == id && o.character == KeyOf(characterId); });
   return at == outfits.end() ? nullptr : &*at;
+}
+
+const online::ModBoard* Find(const std::vector<online::ModBoard>& boards, const std::string& id) {
+  const auto at = std::find_if(boards.begin(), boards.end(), [&](const online::ModBoard& b) { return b.id == id; });
+  return at == boards.end() ? nullptr : &*at;
 }
 
 }  // namespace
@@ -36,7 +56,7 @@ OutfitSharing::~OutfitSharing() {
 bool OutfitSharing::Wanted(const online::Party& party) {
   const std::vector<online::PartyMember>& all = party.Members();
   return std::count_if(all.begin(), all.end(), [](const online::PartyMember& m) { return !m.computer; }) > 1 &&
-         std::any_of(all.begin(), all.end(), [](const online::PartyMember& m) { return !m.computer && !Split(m.outfit).second.empty(); });
+         std::any_of(all.begin(), all.end(), [](const online::PartyMember& m) { return !m.computer && Split(m.outfit).Any(); });
 }
 
 void OutfitSharing::Work(Job& job) {
@@ -45,6 +65,14 @@ void OutfitSharing::Work(Job& job) {
     std::vector<online::OutfitTexture> textures;
     std::string why = "its game isn't installed";
     if (!job.content || !job.content->LoadPainted(job.characterId, {}, character, textures, &why)) return log::Warn("SSX Online: the pictures of {} can't be read: {}", job.characterId, why);
+    const std::vector<online::BoardType> types = job.content->BoardTypes();
+    for (size_t i = 0; i < types.size() && i < 10; ++i) {
+      online::Figure board;
+      std::vector<online::OutfitTexture> its;
+      if (!job.content->LoadBoard(types[i].id, {}, board, its, &why) || its.empty()) return log::Warn("SSX Online: the pictures of {} can't be read: {}", types[i].id, why);
+      its[0].name = std::format("{}{}", kBoardOf, i);
+      textures.push_back(std::move(its[0]));
+    }
     job.textures = std::make_shared<const std::vector<online::OutfitTexture>>(std::move(textures));
   }
   std::map<std::string, Image> images;
@@ -76,7 +104,7 @@ void OutfitSharing::Finish() {
   if (job_.textures) textures_[job_.characterId] = job_.textures;
   if (job_.hash.empty()) {
     if (exchange_ && job_.characterId == mineCharacter_) {
-      log::Info("SSX Online: this player's outfit is {} bytes for the others", job_.packed.size());
+      log::Info("SSX Online: this player's outfit and board are {} bytes for the others", job_.packed.size());
       exchange_->SetMine(job_.characterId, std::move(job_.packed));
     }
   } else {
@@ -91,7 +119,7 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
   Finish();
   if (!party || party->GetStage() == online::Party::Stage::Closed) {
     if (!sent_.empty()) ++revision_;
-    exchange_.reset(), sent_.clear(), textures_.clear(), has_.clear(), lacks_.clear();
+    exchange_.reset(), sent_.clear(), textures_.clear(), has_.clear();
     mineCharacter_.clear(), mineOutfit_.clear();
     return;
   }
@@ -102,9 +130,14 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
   if (const online::PartyMember* me = party->Find(party->Me()); on && me && !thread_.joinable() && (me->characterId != mineCharacter_ || me->outfit != mineOutfit_)) {
     mineCharacter_ = me->characterId, mineOutfit_ = me->outfit;
     exchange_->SetMine({}, {});
-    if (const std::string id = Split(mineOutfit_).second; !id.empty()) {
-      const std::vector<online::ModOutfit> own = own_(std::string(online::ContentGame(mineCharacter_)));
-      if (const online::ModOutfit* outfit = Find(own, mineCharacter_, id)) Start({.characterId = mineCharacter_, .content = {}, .textures = {}, .files = outfit->pictures, .hash = {}, .packed = {}, .images = {}});
+    if (const Worn mine = Split(mineOutfit_); mine.Any()) {
+      const std::string game(online::ContentGame(mineCharacter_));
+      std::map<std::string, std::string> files;
+      const std::vector<online::ModOutfit> outfits = own_(game);
+      if (const online::ModOutfit* outfit = Find(outfits, mineCharacter_, mine.outfit)) files = outfit->pictures;
+      const std::vector<online::ModBoard> boards = ownBoards_(game);
+      if (const online::ModBoard* board = Find(boards, mine.board)) files.emplace(std::format("{}{}", kBoardOf, board->type), board->picture);
+      if (!files.empty()) Start({.characterId = mineCharacter_, .content = {}, .textures = {}, .files = std::move(files), .hash = {}, .packed = {}, .images = {}});
     }
   }
   if (!on) mineCharacter_.clear(), mineOutfit_.clear();
@@ -112,13 +145,19 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
   std::set<std::string> worn;
   for (const online::PartyMember& m : std::vector<online::PartyMember>(party->Members())) {
     if (m.computer || m.id == party->Me()) continue;
-    const auto [wear, id] = Split(m.outfit);
+    const Worn wears = Split(m.outfit);
     std::string shown = m.outfit;
-    if (const online::OutfitExchange::Outfit* theirs = exchange_->Of(m.id); theirs && !id.empty() && theirs->characterId == m.characterId) {
+    if (const online::OutfitExchange::Outfit* theirs = exchange_->Of(m.id); theirs && wears.Any() && theirs->characterId == m.characterId) {
       // Who has the mod sees it from there, as without any of this.
-      const std::string key = m.characterId + " " + m.outfit;
-      if (!has_.contains(key) && !lacks_.contains(key)) (Find(own_(std::string(online::ContentGame(m.characterId))), m.characterId, id) ? has_ : lacks_).insert(key);
-      if (lacks_.contains(key)) {
+      const std::string game(online::ContentGame(m.characterId));
+      const auto lacks = [&](const std::string& what, const auto& find) {
+        const std::string key = m.characterId + " " + what;
+        if (!has_.contains(key)) has_[key] = find();
+        return !has_[key];
+      };
+      const bool outfit = !wears.outfit.empty() && lacks("+" + wears.outfit, [&] { return Find(own_(game), m.characterId, wears.outfit) != nullptr; });
+      const bool board = !wears.board.empty() && lacks("@" + wears.board, [&] { return Find(ownBoards_(game), wears.board) != nullptr; });
+      if (outfit || board) {
         worn.insert(theirs->hash);
         const auto got = sent_.find(theirs->hash);
         if (got == sent_.end()) {
@@ -126,7 +165,11 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
         } else if (!got->second.images) {
           exchange_->Refuse(m.id);
         } else if (got->second.characterId == m.characterId) {
-          shown = std::format("{}+{}{}", wear, kSent, theirs->hash);
+          const auto sent = [&](bool ofBoard) { return std::any_of(got->second.images->begin(), got->second.images->end(), [&](const auto& i) { return (BoardTypeOf(i.first) >= 0) == ofBoard; }); };
+          const std::string id = kSent + theirs->hash;
+          shown = wears.own;
+          if (!wears.board.empty()) shown += std::format("@{}:{}", wears.boardType, board && sent(true) ? id : wears.board);
+          if (!wears.outfit.empty()) shown += "+" + (outfit && sent(false) ? id : wears.outfit);
         }
       }
     }
@@ -140,6 +183,17 @@ std::vector<online::ModOutfit> OutfitSharing::Of(const std::string& gameId) cons
   std::vector<online::ModOutfit> out;
   for (const auto& [hash, s] : sent_) {
     if (s.images && online::ContentGame(s.characterId) == gameId) out.push_back({.id = kSent + hash, .character = KeyOf(s.characterId), .name = {}, .pictures = {}, .images = s.images});
+  }
+  return out;
+}
+
+std::vector<online::ModBoard> OutfitSharing::Boards(const std::string& gameId) const {
+  std::vector<online::ModBoard> out;
+  for (const auto& [hash, s] : sent_) {
+    if (!s.images || online::ContentGame(s.characterId) != gameId) continue;
+    for (const auto& [name, image] : *s.images) {
+      if (const int type = BoardTypeOf(name); type >= 0) out.push_back({.id = kSent + hash, .name = {}, .type = type, .picture = {}, .image = std::shared_ptr<const Image>(s.images, &image)});
+    }
   }
   return out;
 }

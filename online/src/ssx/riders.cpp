@@ -192,6 +192,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   out.name = facts->name;
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
+  out.otherBoard = outfit.other.guest;
 
   // The first are those of the menus, bare-headed; the others race, in their hats and helmets (setForFrontEnd, setForRace).
   Archive near, far, pictures;
@@ -357,13 +358,13 @@ private:
 }  // namespace
 
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods,
-                                               std::span<const online::ModBoard> boards) {
+                                               std::span<const online::ModBoard> boards, std::vector<online::BoardGame> games) {
   std::optional<RiderFacts> facts = FactsOf(filesDir, key);
   if (!facts) {
     if (error) *error = std::format("SSX (2000) has no rider {}", key);
     return nullptr;
   }
-  online::MoreBoards more(facts->key, EveryonesBoards(filesDir), boards, kBoardTypes);
+  online::MoreBoards more(facts->key, EveryonesBoards(filesDir), boards, kBoardTypes, std::move(games));
   return std::make_unique<RiderWardrobe>(std::move(*facts), Outfit::Read(outfit).value_or(Outfit{}), mods, std::move(more));
 }
 

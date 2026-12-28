@@ -2,6 +2,7 @@
 // into an online::Course. What the pieces are drawn, lit and hit by is as in the decomp (render/ps2graphicsman.cpp,
 // intersect/intersect.cpp, object/instancenode.cpp, path/) and its port (games/tricky/port/game/graphics_patch.cpp,
 // graphics_model.cpp, graphics_light.h).
+#include "ssx/online/board.h"
 #include "ssx/online/tricky/content.h"
 
 #include "effect_pictures.h"
@@ -1133,7 +1134,26 @@ public:
     return false;
   }
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
-    return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error, modOutfits_, modBoards_);
+    return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error, modOutfits_, modBoards_, OtherGames());
+  }
+  // Its own are in every rider's list already.
+  std::vector<online::BoardGame> OtherGames() const {
+    std::vector<online::BoardGame> games = BoardGames();
+    std::erase_if(games, [&](const online::BoardGame& g) { return !g.content || std::string_view(g.content->GameId()) == GameId(); });
+    return games;
+  }
+  std::vector<online::RidersBoards> Boards() const override { return online::BoardsForOthers(EveryonesBoards(filesDir_), kBoardTypes); }
+  bool LoadRiderBoard(std::string_view id, online::Figure& out, std::string* error) const override {
+    const auto which = online::BoardFor(id);
+    online::Character rider;
+    if (!which) {
+      if (error) *error = "there is no such board";
+      return false;
+    }
+    if (!LoadRider(filesDir_, which->first, Outfit{.board = which->second}.Text(), rider, error)) return false;
+    out = online::BoardOf(rider.figure);
+    if (rider.anatomy.goofy) online::TurnBoard(out);
+    return true;
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
   bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override { return LoadVenueRing(filesDir_, courseId, out, error); }

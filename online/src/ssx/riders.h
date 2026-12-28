@@ -82,7 +82,7 @@ std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const 
 
 inline constexpr i32 kSuitList = 100, kBoardList = 200, kModSuits = 1000;  // the wardrobe's lists, and the mods' outfits, after none of them, which is kModSuits - 1
 std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods = {},
-                                               std::span<const online::ModBoard> boards = {});
+                                               std::span<const online::ModBoard> boards = {}, std::vector<online::BoardGame> games = {});
 // Whether a list of it is one of boards.
 inline bool ListsBoards(i32 list) { return list == kBoardList || online::MoreBoards::Has(list); }
 

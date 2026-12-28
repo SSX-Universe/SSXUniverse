@@ -44,8 +44,8 @@ UberEntry UberOf(i32 id) {
 
 class Equipment final : public online::Wardrobe {
 public:
-  Equipment(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& names)
-      : clothes_(std::move(clothes)), rider_(rider), ubers_(ubers), pictures_(std::move(pictures)) {
+  Equipment(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& names, const online::OtherBoard& board, online::MoreBoards more)
+      : clothes_(std::move(clothes)), rider_(rider), ubers_(ubers), pictures_(std::move(pictures)), more_(std::move(more)), other_(more_.Checked(board)) {
     const Words words(filesDir);
     for (const Piece& p : clothes_.Pieces()) {
       if (!p.IsList() || lists_.contains(p.id)) continue;
@@ -57,6 +57,7 @@ public:
 
   // cFEStateCharEquip::buildItemList
   std::vector<Entry> List(i32 id) const override {
+    if (online::MoreBoards::Has(id)) return more_.List(id, 0, other_);
     if (id >= kUbers) return ListUbers(id);
     std::vector<const Piece*> found;
     for (const Piece& p : clothes_.Pieces()) {
@@ -73,27 +74,43 @@ public:
         continue;
       }
       e.name = p->name;
-      e.worn = p->worn;
+      e.under = p->worn && p->IsBoard() && !other_.None();
+      e.worn = p->worn && !e.under;
       Clothes then = clothes_;  // cFEStateCharEquip::drawEquipRow tries it on as well
-      e.allowed = then.Wear(p->id, !p->worn);
+      e.allowed = then.Wear(p->id, !p->worn) || e.under;
       if (const auto icon = icons_.find(p->icon); icon != icons_.end()) e.picture = icon->second;
+    }
+    if (id == kBoards && more_.Any()) {
+      if (std::optional<Entry> ridden = more_.Ridden(other_)) entries.push_back(std::move(*ridden));
+      entries.push_back(more_.Way());
     }
     if (id == kTop) entries.push_back({.id = kUbers, .name = "Ubers", .opens = true});
     return entries;
   }
 
   bool Press(i32 id) override {
+    if (online::MoreBoards::Has(id)) {
+      int own = 0;
+      online::OtherBoard then = other_;
+      if (!more_.Press(id, own, then) || (clothes_.Text() + UbersText(ubers_) + online::OtherBoardText(then, {})).size() > kLongestOutfit) return false;
+      other_ = std::move(then);
+      return true;
+    }
     if (id >= kUbers) return ChooseUber(id);
     const Piece* p = clothes_.Find(id);
     if (!p || !p->CanBeChosen()) return false;
+    if (p->IsBoard() && !other_.None()) {  // their own again
+      other_ = {};
+      if (p->worn) return true;
+    }
     Clothes then = clothes_;
-    if (!then.Wear(id, !p->worn) || then.Text().size() + UbersText(ubers_).size() > kLongestOutfit) return false;
+    if (!then.Wear(id, !p->worn) || (then.Text() + UbersText(ubers_) + online::OtherBoardText(other_, {})).size() > kLongestOutfit) return false;
     clothes_ = std::move(then);
     return true;
   }
 
   const std::vector<Image>& Pictures() const override { return pictures_; }
-  std::string Outfit() const override { return clothes_.Text() + UbersText(ubers_); }
+  std::string Outfit() const override { return clothes_.Text() + UbersText(ubers_) + online::OtherBoardText(other_, {}); }
 
 private:
   std::vector<Entry> ListUbers(i32 id) const {
@@ -114,7 +131,7 @@ private:
     UberChoices then = ubers_;
     then.second[static_cast<size_t>(grab)] = -1;
     if (ChosenUber(rider_, then, grab) != variant) then.second[static_cast<size_t>(grab)] = static_cast<i8>(variant);
-    if (clothes_.Text().size() + UbersText(then).size() > kLongestOutfit) return false;
+    if ((clothes_.Text() + UbersText(then) + online::OtherBoardText(other_, {})).size() > kLongestOutfit) return false;
     ubers_ = then;
     return true;
   }
@@ -132,6 +149,8 @@ private:
   std::map<i32, std::string> lists_;
   std::map<std::string, i32> icons_;
   std::vector<Image> pictures_;
+  online::MoreBoards more_;
+  online::OtherBoard other_;  // over the one of theirs that is worn
 };
 
 online::Vec3 Three(const game::t4Vector& v) { return {v.x, v.y, v.z}; }
@@ -273,7 +292,7 @@ private:
   bool ShowsBoard(const Look& look) const {
     constexpr i32 kFirstOnBoard = 22;  // cAttachedEmitterFX::findBones
     const auto& effects = moves_.Who().effects;
-    return look.list == kBoards || std::find(boardLists_.begin(), boardLists_.end(), look.list) != boardLists_.end() || std::any_of(effects.begin(), effects.end(), [&](const Build::Effect& e) {
+    return look.list == kBoards || online::MoreBoards::Has(look.list) || std::find(boardLists_.begin(), boardLists_.end(), look.list) != boardLists_.end() || std::any_of(effects.begin(), effects.end(), [&](const Build::Effect& e) {
       return e.piece == look.entry && std::max(e.places[0], e.places[1]) >= kFirstOnBoard;
     });
   }
@@ -484,8 +503,9 @@ private:
 
 }  // namespace
 
-std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames) {
-  return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames);
+std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames,
+                                               online::OtherBoard board, online::MoreBoards more) {
+  return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames, board, std::move(more));
 }
 
 std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures, std::shared_ptr<const online::Figure> finer, std::vector<i32> boardLists) {

@@ -378,9 +378,21 @@ void ModsAhead::Work() {
 }
 
 std::vector<online::ModOutfit> OnlineOutfits::Of(const std::string& gameId, const std::vector<launcher::ModChoice>& choices) {
+  Look(choices);
+  const auto of = outfits_.find(gameId);
+  return of == outfits_.end() ? std::vector<online::ModOutfit>{} : of->second;
+}
+
+std::vector<online::ModBoard> OnlineOutfits::Boards(const std::string& gameId, const std::vector<launcher::ModChoice>& choices) {
+  Look(choices);
+  const auto of = boards_.find(gameId);
+  return of == boards_.end() ? std::vector<online::ModBoard>{} : of->second;
+}
+
+void OnlineOutfits::Look(const std::vector<launcher::ModChoice>& choices) {
   std::string wanted;
   for (const launcher::ModChoice& c : choices) wanted += c.enabled ? c.id + "\n" : "";
-  if (wanted.empty() && wanted_.empty()) return {};
+  if (wanted.empty() && wanted_.empty()) return;
   std::vector<std::pair<std::string, launcher::ModPlace>> places;  // and whose
   std::string signature = wanted;
   for (const platform::DirectoryEntry& game : wanted.empty() ? std::vector<platform::DirectoryEntry>{} : platform::ListDirectory(mods_)) {
@@ -389,17 +401,17 @@ std::vector<online::ModOutfit> OnlineOutfits::Of(const std::string& gameId, cons
   }
   if (signature != signature_) {
     wanted_ = wanted, signature_ = signature;
-    outfits_.clear();
+    outfits_.clear(), boards_.clear();
     const std::atomic<bool> stop{false};
     std::set<std::string> keep;
     struct On {
       std::string game;
-      games::common::ModOutfits::Folder folder;
+      games::common::ModOutfits::Folder folder, boards;
     };
     std::multimap<std::string, On> found;  // by the mod's id, which one of each game may have
     for (const auto& [game, place] : places) {
       const launcher::WorkshopMod m = launcher::ReadMod(place.path);
-      if (!m.fault.empty() || m.gameId != game || !m.onlyOutfits || ("\n" + wanted).find("\n" + m.id + "\n") == std::string::npos) continue;
+      if (!m.fault.empty() || m.gameId != game || !m.onlyLooks || ("\n" + wanted).find("\n" + m.id + "\n") == std::string::npos) continue;
       std::string folder = place.path;
       if (!place.folder) {
         const std::string name = std::format("{:016x}", Hash(game + "/" + place.stamp));
@@ -411,31 +423,39 @@ std::vector<online::ModOutfit> OnlineOutfits::Of(const std::string& gameId, cons
           continue;
         }
       }
-      found.emplace(m.id, On{game, {m.id, FolderIn(folder, "outfits")}});
+      found.emplace(m.id, On{game, {m.id, FolderIn(folder, "outfits")}, {m.id, FolderIn(folder, "boards")}});
     }
     for (const platform::DirectoryEntry& e : platform::ListDirectory(cache_)) {
       if (!keep.contains(e.name)) platform::RemovePath(platform::JoinPath(cache_, e.name));
     }
-    size_t count = 0;
+    size_t count = 0, boards = 0;
+    // As an outfit's text can have them: '%' stands for others, and '+' comes before an outfit's.
+    const auto idOf = [](const std::string& id, char notThis) {
+      std::string out;
+      for (const char ch : id) out += ch > ' ' && ch < 0x7F && ch != '%' && ch != notThis ? std::string(1, ch) : std::format("%{:02x}", static_cast<u8>(ch));
+      return out;
+    };
     for (const launcher::ModChoice& c : choices) {  // in the order of the list
       if (!c.enabled) continue;
       for (auto [on, last] = found.equal_range(c.id); on != last; ++on) {
         std::vector<std::string> notes;
         const games::common::OutfitRules rules = OutfitRulesOf(on->second.game);
         for (const games::common::FoundOutfit& o : games::common::FindOutfits(rules, on->second.folder, notes)) {
-          online::ModOutfit outfit{.character = o.character, .name = o.name};
-          for (const char ch : o.id) outfit.id += ch > ' ' && ch < 0x7F && ch != '%' ? std::string(1, ch) : std::format("%{:02x}", static_cast<u8>(ch));
+          online::ModOutfit outfit{.id = idOf(o.id, '%'), .character = o.character, .name = o.name};
           for (const auto& [texture, png] : o.pictures) outfit.pictures.emplace(texture->name, png);
           if (outfit.id.size() > kLongestId) notes.push_back(o.name + ": the name of its folder is too long for SSX Online");
           else outfits_[on->second.game].push_back(std::move(outfit)), ++count;
         }
+        for (const games::common::FoundBoard& b : games::common::FindBoards(rules, on->second.boards, notes)) {
+          online::ModBoard board{.id = idOf(b.id, '+'), .name = b.name, .type = b.type, .picture = b.picture};
+          if (board.id.size() > kLongestId) notes.push_back(b.name + ": the name of its folder is too long for SSX Online");
+          else boards_[on->second.game].push_back(std::move(board)), ++boards;
+        }
         for (const std::string& note : notes) log::Warn("Mods: {}: {}", c.id, note);
       }
     }
-    log::Info("SSX Online: {} outfits from mods", count);
+    log::Info("SSX Online: {} outfits and {} boards from mods", count, boards);
   }
-  const auto of = outfits_.find(gameId);
-  return of == outfits_.end() ? std::vector<online::ModOutfit>{} : of->second;
 }
 
 }  // namespace ssx::app

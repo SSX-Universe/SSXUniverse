@@ -1,5 +1,7 @@
 #include "ssx/online/course.h"
 
+#include "ssx/core/log.h"
+#include "ssx/online/board.h"
 #include "ssx/online/content.h"
 
 #include <algorithm>
@@ -231,7 +233,23 @@ std::unique_ptr<Standing> LoadStanding(const Content& content, std::string_view 
 std::unique_ptr<Standing> StandUp(const Content& content, Character& character, std::string* error) {
   std::unique_ptr<Standing> standing = content.Stand(character, error);
   if (const std::shared_ptr<const Figure> finer = standing ? standing->Finer() : nullptr) character.figure = *finer;
+  RideOtherBoard(content, character);
   return standing;
+}
+
+void RideOtherBoard(const Content& content, Character& character) {
+  const std::string_view id = character.otherBoard, game = ContentGame(id);
+  if (game.empty()) return;
+  const auto from = std::find_if(content.BoardGames().begin(), content.BoardGames().end(), [&](const BoardGame& g) { return g.content && game == g.content->GameId(); });
+  const auto bone = std::find_if(character.anatomy.bones.begin(), character.anatomy.bones.end(), [](const Anatomy::Bone& b) { return b.part == BodyPart::Board; });
+  if (from == content.BoardGames().end() || bone == character.anatomy.bones.end()) return;
+  Figure board;
+  if (std::string why; !from->content->LoadRiderBoard(id.substr(game.size() + 1), board, &why)) return log::Warn("{} can't ride {}: {}", character.id, id, why);
+  Repaint(board, from->content->PaintWhite(), content.PaintWhite());
+  if (character.anatomy.goofy) TurnBoard(board);
+  const size_t on = static_cast<size_t>(bone - character.anatomy.bones.begin());
+  StandOnBoard(character.figure, on, board);
+  for (Figure& figure : character.simpler) StandOnBoard(figure, on, board);
 }
 
 std::string_view ContentGame(std::string_view id) {

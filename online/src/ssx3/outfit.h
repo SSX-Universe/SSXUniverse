@@ -49,6 +49,7 @@ struct Piece {
   std::array<std::string, 2> simplerNames;  // the models for farther away (tCharBolt::ModelNames, whose fourth is never used)
   bool worn = false;
 
+  bool IsBoard() const { return kind == 4; }
   bool IsList() const { return (flags & kList) != 0; }
   bool Shows() const { return !model.empty() || (kind != 255 && !texture.empty()) || effect != -1; }
   bool CanBeChosen() const { return (flags & kForSale) != 0 && !IsList() && !name.empty() && Shows(); }

@@ -35,7 +35,11 @@ struct ClothesPictures {
 ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_view key);
 
 // What they have to choose from, with `outfit` on. Null (with `error`) for who has nothing else to wear.
-std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error);
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::vector<online::BoardGame> boardGames = {});
+
+// Content::Boards and LoadRiderBoard: every rider's that can be bought, by the piece's number in the table.
+std::vector<online::RidersBoards> EveryonesBoards(const std::string& filesDir);
+bool LoadRiderBoard(const std::string& filesDir, std::string_view key, int piece, online::Figure& out, std::string* error);
 
 // The game's own screen for choosing among it (dressing.cpp).
 std::unique_ptr<online::DressingRoom> LoadEquipScreen(const std::string& filesDir, std::string_view key, std::string* error);

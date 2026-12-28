@@ -28,6 +28,7 @@ struct FigurePart {
   i32 texture = -1;  // in Figure::textures, or -1 for plain white
   bool seeThrough = false;
   bool underfoot = false;  // what they stand on: it has no shadow of its own while it is on the ground
+  bool binding = false;    // of that, what holds their feet: it stays with them on another board (StandOnBoard)
   // A picture it mirrors (in Figure::textures, or -1 for none), as a sphere would show what is around, tinted by its light
   // and added: as much as `shineBy`, and with `shinesByAlpha` as much as its texture is opaque too.
   i32 shine = -1;
@@ -90,6 +91,7 @@ struct Character {
   std::vector<Figure> simpler;  // on the same bones, for farther away: each simpler than the one before; which when, Riders::Detail says
   std::shared_ptr<const Moves> moves;
   Anatomy anatomy;
+  std::string otherBoard;  // another's that they chose to stand on, for RideOtherBoard: "<game>/<rider>/<which>"; empty for the one in the figure
 };
 
 // Makes a figure from a game whose white is `white` as bright as those of one whose white is `wanted` (Content::PaintWhite),

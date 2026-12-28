@@ -357,6 +357,14 @@ SSX_TEST(SsxOutfitsAreRead) {
   const Outfit one{.suit = 3, .board = 10};
   CHECK_EQ(one.Text(), std::string("4-11"));
   CHECK(Outfit::Read(one.Text()) == one);
+  // Boards of others: another rider's, a mod's and another game's, which may have none of our types.
+  for (const char* text : {"3-7@moby/3", "3-7@bx:a.b/checkers", "3-7@alpine=other/rider/2", "3-7@=other/rider/202", "3-7@freestyle:a@b/c=d+a.b/suit"}) {
+    const std::optional<Outfit> worn = Outfit::Read(text);
+    CHECK(worn && worn->suit == 2 && worn->board == 6 && !worn->other.None());
+    if (worn) CHECK_EQ(worn->Text(), std::string(text));
+  }
+  CHECK_EQ(Outfit::Read("3-7@alpine=other/rider/2").value_or(Outfit{}).other.type, 2);
+  for (const char* own : {"3-7@", "3-7@nobody/3", "3-7@moby/99", "3-7@moby/0", "3-7@moby/x", "3-7@skis:a.b/c", "3-7@skis=other/rider/2", "3-7@bx:", "3-7@="}) CHECK(Outfit::Read(own) == (Outfit{.suit = 2, .board = 6}));
   for (const char* bad : {"0-1", "1-0", "5-1", "1-12", "-", "1", "1-", "-1", "1-1 ", "a-b", "99999999999-1", "1--1"}) CHECK(!Outfit::Read(bad));
 }
 

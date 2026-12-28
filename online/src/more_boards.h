@@ -11,18 +11,21 @@
 #include <vector>
 
 // More boards (docs/plans/online-boards.md): a rider on another rider's board, or on a mod's. It brings its looks and its type;
-// its stats are those of the rider's own best board of that type. For the games whose riders have boards of their own of a few types.
+// its stats are those of the rider's own best board of that type. Another game's can be ridden too, and brings its type
+// where both games have it; otherwise it only looks different from their own.
 namespace ssx::online {
 
-// Such a board, as the end of an outfit's text: "@<rider>/<number from 1 on>", or "@<type>:<id>" for a mod's. The type stands
-// there so that everybody agrees on the ride, whether they have the mod or not.
+// Such a board, as the end of an outfit's text: "@<rider>/<number from 1 on>", "@<type>:<id>" for a mod's, or
+// "@<type>=<game>/<rider>/<which>" for another game's, there maybe without a type. The type stands there so that everybody agrees on
+// the ride, whether they have the mod or that game or not.
 struct OtherBoard {
   std::string rider;  // whose it is, by the key of their files
   int number = 0;     // from 0 on
-  int type = -1;      // a mod's: which of the game's
-  std::string mod;    // and its id
+  int type = -1;      // a mod's or another game's: which of this game's; -1 for that of their own board
+  std::string mod;    // a mod's: its id
+  std::string guest;  // another game's: Character::otherBoard
 
-  bool None() const { return rider.empty() && mod.empty(); }
+  bool None() const { return rider.empty() && mod.empty() && guest.empty(); }
   bool operator==(const OtherBoard&) const = default;
 };
 
@@ -58,19 +61,25 @@ struct RiddenBoard {
 // `own`: the number of their own board, which they ride if `other` isn't there. `all`: every rider of the game who has boards.
 RiddenBoard FindBoard(const RiderBoards& rider, int own, const OtherBoard& other, std::span<const RiderBoards> all, std::span<const ModBoard> mods);
 
-// The lists of a wardrobe for them. Theirs are the ids from kMoreBoards up to kMoreBoardsEnd, and from kModBoards on.
-inline constexpr i32 kMoreBoards = 300, kMoreBoardsEnd = 1000, kModBoards = 100000;
+// A game's boards as others can have them (Content::Boards), and which one of them an id means: whose, and the number from 0 on.
+std::vector<RidersBoards> BoardsForOthers(std::span<const RiderBoards> all, BoardTypeNames types);
+std::optional<std::pair<std::string_view, int>> BoardFor(std::string_view id);
+
+// The lists of a wardrobe for them. Theirs are the ids from kMoreBoards on: up to kMoreBoardsEnd the game's own, then mods', then other games'.
+inline constexpr i32 kMoreBoards = 200000, kMoreBoardsEnd = 200700, kModBoards = 300000, kGameBoards = 1000000;
 class MoreBoards {
 public:
-  // `rider`: who chooses. `types` have to outlive this.
-  MoreBoards(std::string rider, std::vector<RiderBoards> all, std::span<const ModBoard> mods, BoardTypeNames types);
+  // `rider`: who chooses. `types` have to outlive this. `games`: whose boards there are besides.
+  MoreBoards(std::string rider, std::vector<RiderBoards> all, std::span<const ModBoard> mods, BoardTypeNames types, std::vector<BoardGame> games);
+
+  bool Any() const { return !all_.empty() || !mods_.empty() || !games_.empty(); }
 
   // The entry for them at the end of the rider's own boards.
   Wardrobe::Entry Way() const { return {.id = kMoreBoards, .name = "More boards", .opens = true}; }
   // And the one that they ride, to stand there before it. None if it is their own.
   std::optional<Wardrobe::Entry> Ridden(const OtherBoard& other) const;
   // Whether a list is one of these, and whether there is a board to be chosen in it.
-  static bool Has(i32 list) { return (list >= kMoreBoards && list < kMoreBoardsEnd) || list >= kModBoards; }
+  static bool Has(i32 list) { return list >= kMoreBoards; }
   // `own`, `other`: what they ride. Empty for a list that isn't one of these.
   std::vector<Wardrobe::Entry> List(i32 id, int own, const OtherBoard& other) const;
   // Takes what was pressed. False if it was nothing of these, or is ridden already.
@@ -85,6 +94,13 @@ private:
   std::vector<RiderBoards> all_;
   std::vector<ModBoard> mods_;
   BoardTypeNames types_;
+  struct Game {
+    BoardGame of;
+    mutable std::optional<std::vector<RidersBoards>> boards;  // once they were asked for
+    const std::vector<RidersBoards>& Boards() const;
+  };
+  int TypeOf(std::string_view type) const;  // -1 if this game hasn't it
+  std::vector<Game> games_;
 };
 
 }  // namespace ssx::online

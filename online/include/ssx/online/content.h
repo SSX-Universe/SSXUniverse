@@ -103,6 +103,24 @@ struct ModBoard {
   std::shared_ptr<const Image> image = {};  // or this, of somebody else's (OutfitExchange)
 };
 
+// What a game has for riders of any game to stand on: the boards of one of its riders.
+struct RidersBoards {
+  struct Board {
+    std::string id;  // "<rider>/<which>", for Content::LoadRiderBoard
+    std::string name;
+    std::string type;  // as at the end of a BoardType's id; empty in a game without types
+  };
+  std::string name;  // whose
+  std::vector<Board> boards;
+};
+
+class Content;
+// A game whose boards can be chosen.
+struct BoardGame {
+  std::string name;  // for the player
+  std::shared_ptr<const Content> content;
+};
+
 class Content {
 public:
   virtual ~Content() = default;
@@ -146,6 +164,17 @@ public:
   virtual void SetModOutfits(std::vector<ModOutfit> /*outfits*/) {}
   // The same for boards, which go with any of its riders who have boards of their own.
   virtual void SetModBoards(std::vector<ModBoard> /*boards*/) {}
+  // Its riders' boards, for anybody to stand on, and one of them by itself (BoardOf), as it lies under somebody who
+  // doesn't ride goofy. Reads files, as LoadCharacter does.
+  virtual std::vector<RidersBoards> Boards() const { return {}; }
+  virtual bool LoadRiderBoard(std::string_view /*id*/, Figure& /*out*/, std::string* error) const {
+    if (error) *error = "its game has no boards";
+    return false;
+  }
+  // The games whose boards its own riders can choose besides theirs, itself maybe among them. An outfit's text names one and what type
+  // it is ridden as, so whoever doesn't have that game sees the rider's own, and the ride is the same. Before anything is loaded.
+  void SetBoardGames(std::vector<BoardGame> games) { boardGames_ = std::move(games); }
+  const std::vector<BoardGame>& BoardGames() const { return boardGames_; }
   // The clothes there are for somebody, with `outfit` on. Null (with `error`) for who has none to choose from.
   virtual std::unique_ptr<Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const = 0;
   // Has a character that this read stand there, to be looked at. Null if that can't be. Slow, as LoadCharacter is, and
@@ -174,7 +203,14 @@ public:
     if (error) *error = "its game has no waiting room";
     return false;
   }
+
+private:
+  std::vector<BoardGame> boardGames_;
 };
+
+// Puts the board of another game's that somebody chose (Character::otherBoard) under them, as LoadCharacter gave them. `content` is
+// theirs. Without that game they keep the one they have.
+void RideOtherBoard(const Content& content, Character& character);
 
 // LoadCharacter and Stand in one: `out` gets the figure that goes with how they stand (Standing::Finer), not the one to
 // ride with. Null (with `error`) if either can't be.

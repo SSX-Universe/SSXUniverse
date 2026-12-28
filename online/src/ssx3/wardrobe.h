@@ -4,6 +4,7 @@
 // how they stand there meanwhile. Everything is theirs already, as SSX Online has no shop and no money.
 #include "animations.h"
 #include "outfit.h"
+#include "../more_boards.h"
 #include "ssx/online/outfit.h"
 
 #include <memory>
@@ -12,7 +13,8 @@
 
 namespace ssx::online::ssx3 {
 
-std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames);
+std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames,
+                                               online::OtherBoard board, online::MoreBoards more);
 
 // What a rider does in the gondola in one of the game's scenes of riding up in it, over and over.
 struct GondolaScene {

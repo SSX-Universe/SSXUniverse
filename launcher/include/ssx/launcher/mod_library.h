@@ -32,7 +32,7 @@ struct WorkshopMod {
   std::string icon = {};     // a square picture file, for the list; empty for none
   std::string picture = {};  // and a wide one, for cards and beside the list. Each stands in for the other
   int files = 0;           // of the game's that it changes
-  bool onlyOutfits = false;  // it brings outfits and changes nothing of the game's: SSX Online takes only such ones
+  bool onlyLooks = false;  // it brings outfits or boards and changes nothing of the game's: SSX Online takes only such ones
   std::string listedFrom = {}, listedFromName = {};  // in SSX Online's list: the game whose list it is from
   bool enabled = false;
 

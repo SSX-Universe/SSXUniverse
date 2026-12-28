@@ -287,6 +287,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
   out.name = who->name;
 
+  out.otherBoard = online::CutOtherBoard(wear, {}).guest;
   const UberChoices ubers = TakeUbers(wear);
   std::optional<Clothes> clothes;
   if (!ReadClothes(filesDir, who->id, wear, clothes)) return fail("the riders' outfits can't be read");
@@ -371,7 +372,7 @@ ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_vie
   return out;
 }
 
-std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error) {
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::vector<online::BoardGame> boardGames) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return nullptr;
@@ -379,11 +380,40 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   const games::ssx3::EventCharacter* who = Find(key);
   std::optional<Clothes> clothes;
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
+  const online::OtherBoard board = online::CutOtherBoard(outfit, {});
   const UberChoices ubers = TakeUbers(outfit);
   if (!ReadClothes(filesDir, who->id, outfit, clothes)) return fail("The riders' outfits can't be read.");
   if (!clothes->HasChoice()) return fail(std::format("{} has no other clothes to wear.", who->name));
   ClothesPictures icons = ReadClothesPictures(filesDir, key);
-  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names);
+  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, std::move(boardGames)));
+}
+
+std::vector<online::RidersBoards> EveryonesBoards(const std::string& filesDir) {
+  std::vector<online::RidersBoards> all;
+  for (const games::ssx3::EventCharacter& who : games::ssx3::EventCharacters()) {
+    std::optional<Clothes> clothes;
+    if (!ReadClothes(filesDir, who.id, {}, clothes)) return all;
+    if (!clothes->HasChoice()) continue;
+    online::RidersBoards& to = all.emplace_back(online::RidersBoards{.name = who.name, .boards = {}});
+    for (const Piece& p : clothes->Pieces()) {
+      if (p.IsBoard() && p.CanBeChosen()) to.boards.push_back({std::format("{}/{}", who.artKey, p.id), p.name, ""});
+    }
+  }
+  return all;
+}
+
+bool LoadRiderBoard(const std::string& filesDir, std::string_view key, int piece, online::Figure& out, std::string* error) {
+  const games::ssx3::EventCharacter* who = Find(key);
+  std::optional<Clothes> clothes;
+  const Piece* board = who && ReadClothes(filesDir, who->id, {}, clothes) ? clothes->Find(piece) : nullptr;
+  if (!board || !board->IsBoard() || !board->CanBeChosen() || (!board->worn && !clothes->Wear(piece, true))) {
+    if (error) *error = "there is no such board";
+    return false;
+  }
+  RiderModel model;
+  if (!ReadModel(filesDir, who->name, clothes->Files(), false, model, error) || !online::ValidFigure(model.figure, error)) return false;
+  out = online::BoardOf(model.figure);
+  return true;
 }
 
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& rider, const online::LightAround& light, std::string* error) {

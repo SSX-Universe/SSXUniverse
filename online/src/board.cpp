@@ -58,7 +58,7 @@ Figure BoardOf(const Figure& rider) {
   };
   Vec3 low, high;
   for (const FigurePart& from : rider.parts) {
-    if (!from.underfoot) continue;
+    if (!from.underfoot || from.binding) continue;
     FigurePart part = from;
     part.texture = texture(from.texture), part.shine = texture(from.shine);
     part.firstIndex = static_cast<u32>(board.indices.size());
@@ -79,6 +79,61 @@ Figure BoardOf(const Figure& rider) {
   }
   for (FigureVertex& v : board.vertices) v.position = v.position - (low + high) * 0.5f;
   return board;
+}
+
+void TurnBoard(Figure& board) {
+  for (FigureVertex& v : board.vertices) v.position = {-v.position.x, -v.position.y, v.position.z}, v.normal = {-v.normal.x, -v.normal.y, v.normal.z};
+}
+
+void StandOnBoard(Figure& rider, size_t bone, const Figure& board) {
+  const auto isBoard = [](const FigurePart& p) { return p.underfoot && !p.binding; };
+  const auto own = std::find_if(rider.parts.begin(), rider.parts.end(), isBoard);
+  if (own == rider.parts.end() || board.vertices.empty() || bone >= rider.intoBones.size() || bone > 0xFF) return;
+  // Its middle, and how low it is there: the ends are bent up, by more or less.
+  struct Lies {
+    Vec3 low, high;
+    float base = 0.0f;
+    Vec3 Middle() const { return {(low.x + high.x) * 0.5f, (low.y + high.y) * 0.5f, base}; }
+  };
+  const auto liesOf = [&](const Figure& of) {
+    Lies l;
+    std::vector<Vec3> at;
+    for (const FigurePart& p : of.parts) {
+      for (u32 i = 0; isBoard(p) && i < p.indexCount; ++i) at.push_back(of.vertices[of.indices[p.firstIndex + i]].position);
+    }
+    if (at.empty()) return l;
+    l.low = l.high = at.front();
+    for (const Vec3 v : at) {
+      l.low = {std::min(l.low.x, v.x), std::min(l.low.y, v.y), std::min(l.low.z, v.z)};
+      l.high = {std::max(l.high.x, v.x), std::max(l.high.y, v.y), std::max(l.high.z, v.z)};
+    }
+    l.base = l.high.z;
+    for (const Vec3 v : at) {
+      if (std::abs(v.x - (l.low.x + l.high.x) * 0.5f) < (l.high.x - l.low.x) * 0.3f) l.base = std::min(l.base, v.z);
+    }
+    if (l.base == l.high.z) l.base = l.low.z;
+    return l;
+  };
+  const Vec3 by = liesOf(rider).Middle() - liesOf(board).Middle();
+
+  const size_t where = static_cast<size_t>(own - rider.parts.begin());
+  std::erase_if(rider.parts, isBoard);
+  const u32 firstVertex = static_cast<u32>(rider.vertices.size()), firstIndex = static_cast<u32>(rider.indices.size());
+  const i32 firstTexture = static_cast<i32>(rider.textures.size());
+  for (FigureVertex v : board.vertices) {
+    v.position = v.position + by;
+    v.bones.fill(static_cast<u8>(bone)), v.shares = {1.0f, 0.0f, 0.0f};
+    rider.vertices.push_back(v);
+  }
+  for (const u32 i : board.indices) rider.indices.push_back(firstVertex + i);
+  rider.textures.insert(rider.textures.end(), board.textures.begin(), board.textures.end());
+  std::vector<FigurePart> parts = board.parts;
+  for (FigurePart& p : parts) {
+    p.firstIndex += firstIndex;
+    if (p.texture >= 0) p.texture += firstTexture;
+    if (p.shine >= 0) p.shine += firstTexture;
+  }
+  rider.parts.insert(rider.parts.begin() + static_cast<std::ptrdiff_t>(where), parts.begin(), parts.end());
 }
 
 std::unique_ptr<Standing> StandBoard(Figure& board, u8 white) {

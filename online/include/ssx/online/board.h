@@ -20,6 +20,13 @@ struct BoardType {
 // they have none.
 Figure BoardOf(const Figure& rider);
 
+// Turns a board (BoardOf) end for end: its nose is the other way for who rides goofy.
+void TurnBoard(Figure& board);
+
+// Puts another board (BoardOf) under a rider in place of theirs, where that one's base is. `bone` is the one it goes along with.
+// What else the figure can do with its own board, such as bend it, that one doesn't.
+void StandOnBoard(Figure& rider, size_t bone, const Figure& board);
+
 // Has a board stand there upright, to be looked at from both sides: `board` becomes two of it, the left one with its base
 // to the camera and the right one with its top. `white` is the brightest that its textures get (Content::PaintWhite).
 std::unique_ptr<Standing> StandBoard(Figure& board, u8 white);

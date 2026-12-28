@@ -844,12 +844,12 @@ void LauncherApp::ListMods() {
     const auto it = settings_.mods.find(game);
     ArrangeMods(mods, game, it == settings_.mods.end() ? std::vector<ModChoice>{} : it->second);
   }
-  // SSX Online's list is of the outfit mods in the others.
+  // SSX Online's list is of the outfit and board mods in the others.
   std::vector<WorkshopMod> online;
   for (const WorkshopMod& m : mods) {
     const auto& shown = workshop_.Content().games;
     const auto game = std::find_if(shown.begin(), shown.end(), [&](const LobbyGame& g) { return g.id == m.gameId; });
-    if (!m.onlyOutfits || !m.fault.empty() || game == shown.end()) continue;
+    if (!m.onlyLooks || !m.fault.empty() || game == shown.end()) continue;
     WorkshopMod& copy = online.emplace_back(m);
     copy.listedFrom = m.gameId, copy.listedFromName = game->name, copy.gameId = kOnlineMods;
   }
@@ -899,7 +899,7 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
   if (modsNew_ && !newOutfit_.second.empty() && newOutfit_ == modAdded_) {  // after the others, so that it wins
     const auto made = std::find_if(foundMods_.begin(), foundMods_.end(), [&](const WorkshopMod& m) { return m.gameId == newOutfit_.first && m.id == newOutfit_.second; });
     for (const std::string& list : {newOutfit_.first, std::string(kOnlineMods)}) {
-      if (list == kOnlineMods && (made == foundMods_.end() || !made->onlyOutfits)) continue;
+      if (list == kOnlineMods && (made == foundMods_.end() || !made->onlyLooks)) continue;
       std::vector<ModChoice>& choices = settings_.mods[list];
       if (std::none_of(choices.begin(), choices.end(), [&](const ModChoice& c) { return c.id == newOutfit_.second; })) choices.push_back({newOutfit_.second, true});
     }
@@ -1108,10 +1108,10 @@ void LauncherApp::OnEventFailed(const std::string& reason) {
   OpenMessage("The event couldn't start", {reason}, EventLobbyScreen::StartId());
 }
 
-// SSX Online's list takes outfits alone; any other list takes whatever mod there is, for its own game's.
+// SSX Online's list takes outfits and boards alone; any other list takes whatever mod there is, for its own game's.
 void LauncherApp::AddMod(const std::string& path) {
-  if (screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Mods && workshop_.GameId() == kOnlineMods && !ReadMod(path).onlyOutfits) {
-    return OpenMessage("SSX Online only takes outfit mods", {"A mod with a files folder changes a game, so it can only be added to that game's own list.", std::format("File: {}", platform::FileName(path))},
+  if (screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Mods && workshop_.GameId() == kOnlineMods && !ReadMod(path).onlyLooks) {
+    return OpenMessage("SSX Online only takes outfit and board mods", {"A mod with a files folder changes a game, so it can only be added to that game's own list.", std::format("File: {}", platform::FileName(path))},
                        WorkshopScreen::ImportId());
   }
   modLibrary_->Add(path, false);
@@ -1277,11 +1277,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       if (party_.askSharing && !shareAnswer_ && lobby_.Kind() == LobbyKind::Online && !modal) {
         dialog_ = {};
         dialog_.kind = DialogKind::ShareOutfits;
-        dialog_.title = "Share modded outfits?";
-        dialog_.lines = {"Somebody here wears an outfit from a mod. Players who share send each other the",
-                         "pictures, straight from their machines. Nobody has checked what is in them, so",
+        dialog_.title = "Share modded outfits and boards?";
+        dialog_.lines = {"Somebody here has an outfit or a board from a mod. Players who share send each other",
+                         "the pictures, straight from their machines. Nobody has checked what is in them, so",
                          "only do this with people you trust.",
-                         "Otherwise, outfits you don't have are shown as the rider's default one."};
+                         "Otherwise, those you don't have are shown as the rider's own."};
         dialogReturnFocus_ = ui.FocusedId();
         focusDialog_ = true;
       }

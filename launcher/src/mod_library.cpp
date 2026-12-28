@@ -248,7 +248,7 @@ WorkshopMod ReadMod(const std::string& path) {
   const std::string files = Lower(top) + "files/", outfits = Lower(top) + "outfits/", boards = Lower(top) + "boards/";
   for (const auto& e : zip.Entries()) m.files += (Lower(e.name).starts_with(files) || Lower(e.name).starts_with(outfits) || Lower(e.name).starts_with(boards)) && !IsModProgram(e.name) ? 1 : 0;
   const auto has = [&](const std::string& start) { return std::any_of(zip.Entries().begin(), zip.Entries().end(), [&](const auto& e) { return Lower(e.name).starts_with(start); }); };
-  m.onlyOutfits = has(outfits) && !has(files);
+  m.onlyLooks = (has(outfits) || has(boards)) && !has(files);
   return m;
 }
 
