@@ -1,12 +1,13 @@
 # Split screen in SSX Online, for up to four
 
-Asked for by the owner (28 December 2026). A plan: nothing of it is built. For Single Event first.
+Asked for by the owner (28 December 2026). For Single Event. Step 1 is done; nobody but player 1 rides yet.
 
 ## What there is
 
-- The lobby lets **one** guest join, not three (`kMaxLocalPlayers` is 2 in `launcher/event_lobby_screen.h`), on a controller of
-  their own, and pick a character. It goes no further: `AppResult` only has the first player's character, so an event starts
-  with one player and the guest is dropped without a word. Guests have no outfit screen.
+- The lobby (step 1) has four seats. A guest joins with Start on a controller of their own, picks a character of any game and
+  dresses them on the one outfit screen, which meanwhile hears of the host and them alone. What they put on is theirs until they
+  leave, and never the host's saved outfits. `AppResult::guests` has their controllers, characters and outfits as an event
+  starts; the app only logs them so far, and the lobby says so. A controller that is unplugged gives up its seat, also during a race.
 - `online::Riders` already takes an input for each rider and knows several as `MovedBy::Player`. What is there once: the camera,
   its shaking and "next camera", the control layout and the vibration (`Watch`, `NextCamera`, `SetControlLayout`, `Rumble`).
 - `app::OnlineView` is written around rider 0 throughout: one camera, race display, set of sounds, input, finish and results.
@@ -20,7 +21,7 @@ Asked for by the owner (28 December 2026). A plan: nothing of it is built. For S
 ## How it would work
 
 **The screen.** Four are quarters, each of the shape of the whole screen, so every game's one-player race display fits as it is,
-at half the size. Three have quarters too, with the fourth for the map or the standings. Two are halves, one over the other or
+at half the size. Three have quarters too, with the standings in the fourth. Two are halves, one over the other or
 side by side, a setting. The picture area comes from `FitAspect` as ever.
 
 **Players.** What `OnlineView` keeps for its player goes into a `LocalPlayer` (controller, layout, camera, display, race, results,
@@ -53,8 +54,7 @@ raced: a ghost holds one player's controller, and the others touch them.
 
 Each can be tried by itself.
 
-1. **The lobby**: four seats, what they picked goes to the event, guests' outfits (by turns on the one outfit screen), who holds what controller. Starting
-   says plainly that guests can't ride yet, until step 2 is there.
+1. **The lobby**: done, 28 December.
 2. **Two players on a Tricky or SSX (2000) course**: `LocalPlayer`, `CourseView`, a camera and a controller each, in the style of the
    game that is played. The biggest step. Looks right, with one set of sounds.
 3. **Three and four**, and the setting for two.
@@ -75,9 +75,10 @@ without four controllers.
   race display's state) needs one for each player.
 - **How many ride.** SSX 3's riding takes 16, so four players and the most opponents fit there; the other two are to be checked.
 
-## To be decided by the owner
+## Decided by the owner (28 December)
 
-1. Two players: one over the other, or side by side, at first?
-2. Three players: what goes in the fourth quarter, the standings or a map?
-3. Single Event only for now, with online parties later?
-4. Should guests' times be kept, under a name they give?
+- With three players the fourth quarter shows the standings.
+- Single Event only; online parties not for now.
+- Guests' times aren't kept.
+
+Not said yet: how two players share the screen at first. Until then one over the other, with side by side in the settings.

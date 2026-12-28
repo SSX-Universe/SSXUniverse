@@ -831,8 +831,16 @@ void LauncherApp::CloseLeaderboards() {
   boardsOverLobby_ = false;
 }
 
-void LauncherApp::OpenOutfits(OutfitSource& outfits) {
+std::vector<ui::InputSource> LauncherApp::ClaimedSources() const {
+  if (Under() != Screen::Lobby && Under() != Screen::Outfit) return {};
+  std::vector<ui::InputSource> guests = lobby_.GuestSources();
+  if (Under() == Screen::Outfit && outfitSeat_ > 0) std::erase(guests, lobby_.Seat(outfitSeat_).source);
+  return guests;
+}
+
+void LauncherApp::OpenOutfits(OutfitSource& outfits, int seat) {
   if (screen_ != Screen::Lobby) return;
+  outfitSeat_ = seat;
   outfits_ = &outfits;
   outfit_.Open();
   screen_ = Screen::Outfit;
@@ -1017,7 +1025,8 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       }
     } else if (screen_ == Screen::Outfit) {
       if (lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile
-      if (!outfit_.Update(ui, canvas, *outfits_)) {
+      const bool left = outfitSeat_ > 0 && !lobby_.Seat(outfitSeat_).taken;  // their controller is gone
+      if (!outfit_.Update(ui, canvas, *outfits_) || left) {
         CloseOutfits();
         ui.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Outfits));
         SaveIfChanged();
@@ -1113,6 +1122,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             result.courseId = course;
             result.gameId = lobby_.CurrentGame()->id;
             result.characterId = lobby_.CharacterContentId(0);
+            for (int i = 1; i < kMaxLocalPlayers; ++i) {
+              if (!lobby_.Seat(i).taken) continue;
+              const std::string character = lobby_.CharacterContentId(i);
+              result.guests.push_back({lobby_.Seat(i).source, character, lobby_.GuestOutfit(i, character)});
+            }
             result.opponents = lobby_.Settings().type == EventType::Freeride ? 0 : lobby_.Settings().opponents;
             result.eventType = lobby_.Settings().type;
             result.choices = lobby_.Choices();
@@ -1123,11 +1137,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           }
           break;
         case LobbyAction::Outfits:
-          if (lobby_.CharacterContentId(0).empty()) {
-            OnNoOutfits(std::format("{} has no outfits to choose from yet.", lobby_.CharacterName(0)));
+          if (lobby_.CharacterContentId(lobby.seat).empty()) {
+            OnNoOutfits(std::format("{} has no outfits to choose from yet.", lobby_.CharacterName(lobby.seat)));
           } else {
             result.action = AppAction::OpenOutfits;
-            result.characterId = lobby_.CharacterContentId(0);
+            result.characterId = lobby_.CharacterContentId(lobby.seat);
+            result.seat = lobby.seat;
           }
           break;
         case LobbyAction::Leaderboard: OpenLeaderboards(); break;

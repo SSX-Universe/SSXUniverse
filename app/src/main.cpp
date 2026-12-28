@@ -204,7 +204,7 @@ void PrintUsage() {
       "  --frames=N              frame to capture with --screenshot (default 40)\n"
       "  --select=N              preselect launcher entry N (for testing)\n"
       "  --memory-cards          start on the memory cards\n"
-      "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join (Start on a second controller)\n"
+      "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join, join2, join3 (Start on another controller)\n"
       "                          pad-added shows the controller notice\n"
       "  --play=GAME             start an installed game at once (its id, e.g. ssx3)\n"
       "  --play-again=N          start --play's game again N times after leaving it (for testing)\n"
@@ -469,10 +469,20 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
   else if (key == "back") mapper.Inject(app::NavAction::Cancel);
   else if (key == "prev-tab") mapper.Inject(app::NavAction::PrevTab);
   else if (key == "next-tab") mapper.Inject(app::NavAction::NextTab);
-  else if (key == "join") mapper.InjectJoin();  // Start on a second controller
-  else if (key == "guest-left") mapper.InjectGuest(app::NavAction::Left);
-  else if (key == "guest-right") mapper.InjectGuest(app::NavAction::Right);
-  else if (key == "guest-back") mapper.InjectGuest(app::NavAction::Cancel);
+  else if (key.starts_with("join") || key.starts_with("guest")) {
+    // Start on a second controller, "join2" and "join3" on others; "guest-left", "guest2-left" and so on press on them.
+    size_t at = key.starts_with("join") ? 4 : 5;
+    const u32 guest = at < key.size() && key[at] >= '1' && key[at] <= '3' ? static_cast<u32>(key[at++] - '1') : 0;
+    const std::string rest = key.substr(at);
+    if (key.starts_with("join") && rest.empty()) mapper.InjectJoin(guest);
+    else if (rest == "-left") mapper.InjectGuest(app::NavAction::Left, guest);
+    else if (rest == "-right") mapper.InjectGuest(app::NavAction::Right, guest);
+    else if (rest == "-up") mapper.InjectGuest(app::NavAction::Up, guest);
+    else if (rest == "-down") mapper.InjectGuest(app::NavAction::Down, guest);
+    else if (rest == "-accept") mapper.InjectGuest(app::NavAction::Accept, guest);
+    else if (rest == "-back") mapper.InjectGuest(app::NavAction::Cancel, guest);
+    else return false;
+  }
   else if (key == "wheel-up") mapper.InjectWheel(1.0f);
   else if (key == "wheel-down") mapper.InjectWheel(-1.0f);
   else return false;
@@ -1218,6 +1228,7 @@ int Run(Options opt) {
   };
   std::unique_ptr<app::OutfitRoom> outfitRoom;  // while that screen is open
   app::OutfitsAhead outfitsAhead;
+  int outfitSeat = 0;  // whose they are, in the lobby
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
     const OnlineGame* game = FindOnlineGame(gameId);
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
@@ -1227,24 +1238,26 @@ int Run(Options opt) {
   const auto ownOutfitScreen = [&](std::string_view characterId) {
     return launcher::GameOptionText(app.GetSettings().gameOptions, std::string(online::ContentGame(characterId)), launcher::SettingsScreen::OnlineLookKey(kOutfitScreen), "original") != "generic";
   };
-  const auto openOutfits = [&](const std::string& characterId) {
+  const auto openOutfits = [&](const std::string& characterId, int seat) {
+    const std::string outfit = app.LobbyUi().GuestOutfit(seat, characterId).value_or(outfitOf(characterId));
     const OnlineGame* game = FindOnlineGame(std::string(online::ContentGame(characterId)));
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     if (!installed) return app.OnNoOutfits("Its game isn't installed, or is being installed right now.");
     std::unique_ptr<online::Content> content = game->content(install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files);
     std::string error;
-    std::optional<app::OutfitParts> parts = outfitsAhead.Take(characterId, outfitOf(characterId));
+    std::optional<app::OutfitParts> parts = outfitsAhead.Take(characterId, outfit);
     if (!parts) {
       parts.emplace();
-      parts->wardrobe = content->OpenWardrobe(characterId, outfitOf(characterId), &error);
+      parts->wardrobe = content->OpenWardrobe(characterId, outfit, &error);
       if (!parts->wardrobe) return app.OnNoOutfits(error);
       parts->content = std::move(content), parts->characterId = characterId;
     }
-    parts->name = app.LobbyUi().CharacterName(0);
+    parts->name = app.LobbyUi().CharacterName(seat);
+    outfitSeat = seat;
     outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(*parts));
     outfitRoom->SetOwnScreen(ownOutfitScreen(characterId));
     outfitRoom->SetButtons(&outfitButtons);
-    app.OpenOutfits(*outfitRoom);
+    app.OpenOutfits(*outfitRoom, seat);
   };
 
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
@@ -1386,6 +1399,7 @@ int Run(Options opt) {
       if (e.type == platform::EventType::GamepadButtonDown || e.type == platform::EventType::GamepadConnected) lastUsed = LastUsed::Pad;
       if (e.type == platform::EventType::GamepadAxisMotion && std::fabs(e.axisValue) > 0.5f) lastUsed = LastUsed::Pad;
       if (e.type == platform::EventType::TouchDown) lastUsed = LastUsed::Touch;
+      if (e.type == platform::EventType::GamepadDisconnected) app.DropGuest(app::InputMapper::PadSource(e.gamepadId));  // whatever is on the screen
       if (starting && e.type == platform::EventType::GamepadConnected) continue;
       if (e.type == platform::EventType::GamepadConnected || e.type == platform::EventType::GamepadDisconnected)
         app.NoteController(e.text, e.type == platform::EventType::GamepadConnected, platform::NowSeconds());
@@ -2161,7 +2175,8 @@ int Run(Options opt) {
 
     if (outfitRoom) {
       auto& outfits = app.MutableSettings().online.outfits;
-      if (const std::string outfit = outfitRoom->Outfit(); outfit.empty()) outfits.erase(outfitRoom->CharacterId());
+      if (const std::string outfit = outfitRoom->Outfit(); outfitSeat > 0) app.LobbyUi().SetGuestOutfit(outfitSeat, outfitRoom->CharacterId(), outfit);  // the host's stay
+      else if (outfit.empty()) outfits.erase(outfitRoom->CharacterId());
       else if (opt.onlineOutfit.empty()) outfits[outfitRoom->CharacterId()] = outfit;
       if (!app.InOutfits()) {
         outfitRoom.reset();
@@ -2183,6 +2198,8 @@ int Run(Options opt) {
       }
       case launcher::AppAction::StartEvent:
         log::Info("SSX Online: {}", result.courseId);
+        // They ride along once there is split screen (docs/plans/split-screen.md).
+        for (const launcher::LocalGuest& g : result.guests) log::Info("SSX Online: a guest on controller {} would ride as {} '{}'", g.source, g.characterId, g.outfit.value_or(outfitOf(g.characterId)));
         if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices), nullptr, result.ghost, result.raceBest)) frame = 0;
         else app.OnEventFailed("Its game isn't installed, or is being installed right now.");
         break;
@@ -2194,7 +2211,7 @@ int Run(Options opt) {
       case launcher::AppAction::RemoveGhost:
         if (sharedGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
         break;
-      case launcher::AppAction::OpenOutfits: openOutfits(result.characterId); break;
+      case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
       case launcher::AppAction::HostParty: partyLink.Host(current.online.username); break;
       case launcher::AppAction::JoinParty: partyLink.Join(current.online.joinAddress, current.online.username); break;
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;

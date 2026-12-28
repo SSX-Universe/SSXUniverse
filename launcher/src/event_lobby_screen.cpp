@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <format>
 #include <string>
+#include <utility>
 
 namespace ssx::launcher {
 namespace {
@@ -521,7 +522,23 @@ void EventLobbyScreen::ClosePanel() {
 // app then claims that controller: its Left/Right change the guest's character, and its
 // back button (or unplugging it) gives the seat up.
 // ---------------------------------------------------------------------------
-void EventLobbyScreen::HandleSeats(const ui::InputFrame& in) {
+std::optional<std::string> EventLobbyScreen::GuestOutfit(int seat, const std::string& characterId) const {
+  const LobbySeat& s = seats_[static_cast<size_t>(seat)];
+  const auto found = s.outfits.find(characterId);
+  return found == s.outfits.end() ? std::nullopt : std::optional(found->second);
+}
+
+void EventLobbyScreen::SetGuestOutfit(int seat, const std::string& characterId, std::string outfit) {
+  if (LobbySeat& s = seats_[static_cast<size_t>(seat)]; seat > 0 && s.taken) s.outfits[characterId] = std::move(outfit);
+}
+
+void EventLobbyScreen::DropGuest(ui::InputSource source) {
+  for (size_t i = 1; i < seats_.size(); ++i) {
+    if (seats_[i].taken && seats_[i].source == source) seats_[i] = {};
+  }
+}
+
+void EventLobbyScreen::HandleSeats(const ui::InputFrame& in, bool enabled, LobbyResult& result) {
   if (kind_ == LobbyKind::Online) return;  // one player a machine so far
   auto guestWith = [&](ui::InputSource source) -> LobbySeat* {
     for (size_t i = 1; i < seats_.size(); ++i) {
@@ -534,7 +551,7 @@ void EventLobbyScreen::HandleSeats(const ui::InputFrame& in) {
   if (in.navSource != ui::kNoInputSource && !guestWith(in.navSource)) hostSource_ = in.navSource;
 
   for (ui::InputSource source : in.disconnected) {
-    if (LobbySeat* seat = guestWith(source)) *seat = {};
+    DropGuest(source);
   }
 
   for (const ui::NavPress& press : in.claimedNav) {
@@ -545,8 +562,25 @@ void EventLobbyScreen::HandleSeats(const ui::InputFrame& in) {
     switch (press.button) {
       case ui::NavButton::Left: seat->character.index = Wrap(seat->character.index - 1, count); break;
       case ui::NavButton::Right: seat->character.index = Wrap(seat->character.index + 1, count); break;
+      case ui::NavButton::Up:
+      case ui::NavButton::Down: {
+        const int way = press.button == ui::NavButton::Up ? -1 : 1;
+        for (int tab = seat->character.tab, i = 1; i < TabCount(); ++i) {
+          tab = Wrap(tab + way, TabCount());
+          if (const std::vector<LobbyCharacter>* there = TabCharacters(tab); there && !there->empty()) {
+            seat->character = {tab, 0};
+            break;
+          }
+        }
+        break;
+      }
+      case ui::NavButton::Accept: {
+        // Not while the host is in the middle of something, which the screen would cover.
+        const int number = static_cast<int>(seat - seats_.data());
+        if (enabled && panel_ == Panel::None && !CharacterContentId(number).empty()) result = {LobbyAction::Outfits, number};
+        break;
+      }
       case ui::NavButton::Cancel: *seat = {}; break;
-      default: break;
     }
   }
 
@@ -574,7 +608,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // can't also activate whatever it puts focus on.
   const Panel panel = panel_;
 
-  HandleSeats(in);
+  HandleSeats(in, ui.InteractionEnabled(), result);
   if (HasScene()) {
     // The rows' side is washed out, for them to be read over any picture.
     const Color wash = theme_.panel;
@@ -1162,7 +1196,7 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
 void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
   render::Canvas& c = f.canvas;
   const float s = f.s;
-  const float x = f.W - kMargin - kLobbyWidth;
+  const float x = std::max(f.W - kMargin - kLobbyWidth, kMargin + kListWidth + 32.0f), width = f.W - kMargin - x;  // narrower on a 4:3 screen
 
   const float headPx = 24 * s;
   c.DrawTextBaseline(theme_.fontSemiBold, headPx, Vec2(x * s, f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s)),
@@ -1170,7 +1204,7 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
   const std::string count = std::format("{} / {}", PlayerCount(), kMaxLocalPlayers);
   const float cw = c.MeasureText(theme_.fontSemiBold, headPx, count);
   c.DrawTextBaseline(theme_.fontSemiBold, headPx,
-                     Vec2((x + kLobbyWidth) * s - cw, f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s)), theme_.textDim, count);
+                     Vec2((x + width) * s - cw, f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s)), theme_.textDim, count);
 
   auto chevron = [&](Vec2 centre, bool right, Color color) {
     const float d = 6 * s;
@@ -1179,16 +1213,18 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
     c.DrawLine(centre + Vec2(d * dir * 0.5f, 0), centre + Vec2(-d * dir * 0.5f, d), 2.5f * s, color);
   };
 
+  bool asksToJoin = true;  // the first that is free
   for (int i = 0; i < kMaxLocalPlayers; ++i) {
     const LobbySeat& seat = seats_[static_cast<size_t>(i)];
     const float y = kListTop + static_cast<float>(i) * (kSeatHeight + kSeatGap);
-    const Rect rect = f.R(x, y, kLobbyWidth, kSeatHeight);
+    const Rect rect = f.R(x, y, width, kSeatHeight);
 
     if (!seat.taken) {
+      const bool next = std::exchange(asksToJoin, false);
       c.FillRect(rect, theme_.Ink(0.02f), theme_.Round(12 * s));
       c.StrokeRect(rect, theme_.Ink(0.10f), 1.5f * s, theme_.Round(12 * s));
       const float px = 30 * s;
-      const char* text = "Press START on another controller to join";
+      const char* text = next ? "Press START on another controller to join" : "Open";
       const float w = c.MeasureText(theme_.fontSemiBold, px, text);
       c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.Center().x - w * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y)),
                          theme_.textDim, text);
@@ -1226,7 +1262,7 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
       const float tw = c.MeasureText(theme_.fontSemiBold, subPx, character);
       c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(tx, subY), theme_.textPrimary, character);
       chevron(Vec2(tx + tw + 15 * s, capMid), true, theme_.accent);
-      c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(tx + tw + 30 * s, subY), theme_.textDim, std::string(kDot) + "Splitscreen");
+      c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(tx + tw + 30 * s, subY), theme_.textDim, kDot + CharacterSourceName(i));
     }
 
     // Blank until the host's first press shows which device they are on.
@@ -1240,10 +1276,11 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
 
   const float noteY = kListTop + kMaxLocalPlayers * (kSeatHeight + kSeatGap) + 14;
   if (PlayerCount() > 1) {
-    detail::DrawNote(f, theme_, x, noteY, "Guests pick a character with Left/Right on their controller,");
-    detail::DrawNote(f, theme_, x, noteY + 36, "and leave with its back button.");
+    detail::DrawNote(f, theme_, x, noteY, "Guests: left and right pick a character, up and down another game's.");
+    detail::DrawNote(f, theme_, x, noteY + 34, "Their accept button opens the outfits, and back leaves.");
+    detail::DrawNote(f, theme_, x, noteY + 74, "Split screen isn't ready yet: only player 1 rides for now.");
   } else {
-    detail::DrawNote(f, theme_, x, noteY, "Splitscreen: up to two players on this machine.");
+    detail::DrawNote(f, theme_, x, noteY, "Split screen: up to four players on this machine.");
   }
 }
 
