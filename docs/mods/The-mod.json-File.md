@@ -1,0 +1,40 @@
+# The mod.json File
+
+Every mod needs a `mod.json`. It is the only file a mod must have.
+
+```json
+{
+  "format": 1,
+  "id": "powderhound.sharp-boards",
+  "game": "ssx3",
+  "name": "Sharp Boards",
+  "author": "PowderHound",
+  "version": "2.1.0",
+  "type": "texture",
+  "tags": ["Boards", "HD"],
+  "description": "Every board redrawn at four times the size."
+}
+```
+
+| Line | Needed | What to put |
+| --- | :---: | --- |
+| `format` | Yes | Always `1` for now |
+| `id` | Yes | Small letters, digits, `.` and `-`, starting with your name. **Never change it:** the same id with another version is an update |
+| `game` | Yes | `ssx` for SSX (2000), `tricky` or `ssx3`. One mod is for one game |
+| `name` | Yes | The name people see |
+| `author` | No | You, and whoever helped |
+| `version` | No | Such as `1.0.0`. Raise it with each update |
+| `type` | No | `outfit`, `music`, `level`, `texture` or `other` |
+| `tags` | No | Up to 8 short words, each up to 20 letters |
+| `description` | No | A sentence or two |
+| `gameVersions` | No | Which discs it was made for, such as `["ps2-ntsc-u"]`. Leave it out for all |
+
+This is how it looks in the list:
+
+![Name, author, version, tags and description beside the list](images/mod-list.png)
+
+## Easy mistakes
+
+- Every line but the last ends with a comma.
+- Text goes in straight quotes: `"like this"`. Word processors turn them into curly ones, so use a plain text editor.
+- Windows may hide the ending of a file. If the mod isn't recognised, check that the file isn't called `mod.json.txt`.

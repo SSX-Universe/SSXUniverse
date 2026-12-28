@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 250" font-family="Segoe UI, Arial, sans-serif" font-size="17">
+<rect width="900" height="250" rx="12" fill="#0d2138"/>
+<g fill="#1b3a59" stroke="#5f7d99" stroke-width="2"><rect x="30" y="30" width="500" height="55" rx="8"/><rect x="30" y="97" width="500" height="55" rx="8"/><rect x="30" y="164" width="500" height="55" rx="8" stroke="#33d6ff"/></g>
+<g fill="#fff"><text x="50" y="64">1   Midnight Sky: changes the sky</text><text x="50" y="131">2   Clear HUD: changes the race display</text><text x="50" y="198">3   Sunset: changes the sky too</text></g>
+<g fill="#ffb3b3"><text x="560" y="64">its sky is replaced by Sunset's</text></g><g fill="#7dff9b"><text x="560" y="131">used, nothing else changes this</text><text x="560" y="198">used, as it is further down</text></g>
+</svg>

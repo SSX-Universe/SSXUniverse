@@ -1,0 +1,29 @@
+# Modding SSX Universe
+
+A mod is a **zip file** with a small text file that says what it is, and the things it changes. SSX Universe puts it over your installed game while the game runs. The installed game itself never changes, so a mod can always be switched off again.
+
+![A mod's files replace the game's while it runs](images/how-it-works.svg)
+
+## Start here
+
+| Page | What it covers |
+| --- | --- |
+| [Your First Mod](Your-First-Mod.md) | Make an outfit mod from start to finish |
+| [The mod.json File](The-mod.json-File.md) | A mod's name, author, game and description |
+| [Changing Game Files](Changing-Game-Files.md) | Textures, texts, music and whole files |
+| [Outfits](Outfits.md) | New outfits for riders, beside the game's own |
+| [The Mod List](The-Mod-List.md) | Adding mods, switching them on and putting them in order |
+| [When Something Doesn't Work](Troubleshooting.md) | The usual mistakes and how to find them |
+
+## What can be modded
+
+| | SSX (2000) | SSX Tricky | SSX 3 | SSX Online |
+| --- | :---: | :---: | :---: | :---: |
+| Textures and other files | Yes | Yes | Yes | No |
+| Outfits of their own | Yes | Yes | Not yet | Yes, from the other games' mods |
+
+SSX Online only uses outfits. A mod with a `files` folder can't be added to its list.
+
+## Before you share a mod
+
+Share only what you made or have permission to use. Don't put a game's own files in a mod: leave out everything you didn't change, and players use those from their own copy.
