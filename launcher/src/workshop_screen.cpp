@@ -31,8 +31,8 @@ constexpr float kBackWidth = 260.0f;
 constexpr float kBackHeight = 76.0f;
 
 const char* const kDot = "  \xC2\xB7  ";
-const char* const kPageNames[] = {"Mod List", "Outfit Studio", "Music", "Levels", "Textures"};
-const char* const kNothing[] = {"No mods yet", "Nobody to dress here", "No music mods yet", "No level mods yet", "No texture mods yet"};
+const char* const kPageNames[] = {"Mod List", "Outfit Studio", "Board Studio", "Music", "Levels", "Textures"};
+const char* const kNothing[] = {"No mods yet", "Nobody to dress here", "No boards to make here yet", "No music mods yet", "No level mods yet", "No texture mods yet"};
 
 // Red that can be read on this look's plates, which are light where its text is dark.
 Color FaultColor(const ui::Theme& theme) {
@@ -133,7 +133,10 @@ std::vector<WorkshopScreen::Item> WorkshopScreen::Items() const {
       if (!c.contentId.empty() && !c.extra) items.push_back({.rider = &c});
     }
   }
-  constexpr ModKind kKinds[] = {ModKind::Other, ModKind::Outfit, ModKind::Music, ModKind::Level, ModKind::Texture};
+  if (page_ == WorkshopPage::Boards && game_ < static_cast<int>(content_.games.size())) {
+    for (const LobbyBoard& b : content_.games[static_cast<size_t>(game_)].boards) items.push_back({.board = &b});
+  }
+  constexpr ModKind kKinds[] = {ModKind::Other, ModKind::Outfit, ModKind::Board, ModKind::Music, ModKind::Level, ModKind::Texture};
   for (size_t i = 0; i < mods_.size(); ++i) {
     if (mods_[i].gameId != game) continue;
     if (page_ == WorkshopPage::Mods || mods_[i].kind == kKinds[static_cast<size_t>(page_)]) items.push_back({.mod = static_cast<int>(i)});
@@ -179,8 +182,9 @@ const char* WorkshopScreen::AcceptName(const ui::Context& ui) const {
   for (int i = 0; i < static_cast<int>(items.size()); ++i) {
     if (ui.FocusedId() != ItemId(i)) continue;
     const Item& item = items[static_cast<size_t>(i)];
-    if (!item.rider && !mods_[static_cast<size_t>(item.mod)].fault.empty()) return "Select";
-    return item.rider ? "Create outfit" : mods_[static_cast<size_t>(item.mod)].enabled ? "Turn off" : "Turn on";
+    if (item.rider || item.board) return item.rider ? "Create outfit" : "Create board";
+    if (!mods_[static_cast<size_t>(item.mod)].fault.empty()) return "Select";
+    return mods_[static_cast<size_t>(item.mod)].enabled ? "Turn off" : "Turn on";
   }
   return "Select";
 }
@@ -403,9 +407,15 @@ bool WorkshopScreen::DrawSwitch(const WorkshopFrame& f, float right, float middl
 void WorkshopScreen::DrawPicture(const WorkshopFrame& f, const Rect& at, const Item& item, bool small) {
   render::Canvas& c = f.canvas;
   c.FillRect(at, theme_.Ink(0.07f), theme_.Round(8 * f.s));
-  const WorkshopMod* m = item.rider ? nullptr : &mods_[static_cast<size_t>(item.mod)];
-  const std::string& file = !m ? item.rider->image : m->picture.empty() || (small && !m->icon.empty()) ? m->icon : m->picture;
+  const WorkshopMod* m = item.mod < 0 ? nullptr : &mods_[static_cast<size_t>(item.mod)];
+  const std::string none;
+  const std::string& file = item.board ? none : !m ? item.rider->image : m->picture.empty() || (small && !m->icon.empty()) ? m->icon : m->picture;
   const render::CanvasImage* picture = file.empty() ? nullptr : c.LoadImageFile(file);
+  if (item.board && boardPictures_) {
+    const auto of = boardPictures_->find(item.board->contentId);
+    picture = of != boardPictures_->end() ? &of->second : nullptr;
+    if (!picture) return;  // on its way
+  }
   if (m && (m->iconPng || m->picturePng)) {
     const bool icon = !m->picturePng || (small && m->iconPng);
     picture = c.ImageFrom(kPictures + ("/" + m->stamp) + (icon ? "/icon" : "/picture"), [&] {
@@ -420,7 +430,7 @@ void WorkshopScreen::DrawPicture(const WorkshopFrame& f, const Rect& at, const I
     c.DrawImage(*picture, Rect(at.Center().x - size.x * 0.5f, at.Center().y - size.y * 0.5f, size.x, size.y));
     return;
   }
-  const std::string& name = item.rider ? item.rider->name : mods_[static_cast<size_t>(item.mod)].name;
+  const std::string& name = item.mod < 0 ? item.Name() : mods_[static_cast<size_t>(item.mod)].name;
   size_t first = 1;
   while (first < name.size() && (static_cast<u8>(name[first]) & 0xC0) == 0x80) ++first;  // a whole letter, whatever the alphabet
   f.Say(theme_.fontBold, at.h / f.s * 0.5f, at.Center().x / f.s, at.Center().y / f.s, at.w / f.s, theme_.Ink(0.35f), name.substr(0, first), WorkshopFrame::Side::Centre);
@@ -534,10 +544,10 @@ void WorkshopScreen::DrawGrid(const WorkshopFrame& f, const std::vector<Item>& i
     DrawPicture(f, f.R(x + 10, y + 10, cardW - 20, cardH - kCardText - 14), item, false);
     const float textY = y + cardH - kCardText;
     const bool accepted = ia.clicked && ui.AcceptedByNav(ItemId(i));
-    if (item.rider) {
-      f.Say(theme_.fontSemiBold, 28, x + 18, textY + 26, cardW - 36, theme_.OnRow(theme_.textPrimary, hot), item.rider->name);
-      f.Say(theme_.fontRegular, 23, x + 18, textY + 58, cardW - 36, theme_.OnRow(theme_.textDim, hot), "Rider");
-      if (accepted) asked_ = {Ask::Dress, item.rider->contentId};
+    if (item.mod < 0) {
+      f.Say(theme_.fontSemiBold, 28, x + 18, textY + 26, cardW - 36, theme_.OnRow(theme_.textPrimary, hot), item.Name());
+      f.Say(theme_.fontRegular, 23, x + 18, textY + 58, cardW - 36, theme_.OnRow(theme_.textDim, hot), item.rider ? "Rider" : "Board type");
+      if (accepted) asked_ = {Ask::Dress, item.ContentId()};
     } else {
       const WorkshopMod m = mods_[static_cast<size_t>(item.mod)];
       f.Say(theme_.fontSemiBold, 28, x + 18, textY + 26, cardW - 36, theme_.OnRow(theme_.textPrimary, hot), m.name);
@@ -566,8 +576,8 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     bool primary = false;
   };
   std::vector<Action> actions;
-  if (item.rider) {
-    actions = {{"Create outfit", true}};
+  if (item.mod < 0) {
+    actions = {{item.rider ? "Create outfit" : "Create board", true}};
   } else {
     // A folder is somebody's work on a mod: it isn't deleted from here.
     const bool folder = mods_[static_cast<size_t>(item.mod)].folder;
@@ -578,11 +588,11 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   const float top = f.pageBottom - kPad - rows * kButtonHeight - (rows - 1.0f) * kGap;
 
   // --- What it is ---
-  const float art = std::min(inner * 0.56f, (top - kPageTop) * (item.rider || mods_[static_cast<size_t>(item.mod)].tags.empty() ? 0.5f : 0.42f));
+  const float art = std::min(inner * 0.56f, (top - kPageTop) * (item.mod < 0 || mods_[static_cast<size_t>(item.mod)].tags.empty() ? 0.5f : 0.42f));
   DrawPicture(f, f.R(left, kPageTop + kPad, inner, art), item, false);
   float y = kPageTop + kPad + art + 40;
-  const WorkshopMod* m = item.rider ? nullptr : &mods_[static_cast<size_t>(item.mod)];
-  f.Say(theme_.fontBold, 44, left, y, inner, theme_.textPrimary, m ? m->name : item.rider->name);
+  const WorkshopMod* m = item.mod < 0 ? nullptr : &mods_[static_cast<size_t>(item.mod)];
+  f.Say(theme_.fontBold, 44, left, y, inner, theme_.textPrimary, m ? m->name : item.Name());
   y += 42;
   f.Say(theme_.fontSemiBold, 25, left, y, inner, theme_.textDim, m ? (ByLine(*m).empty() ? std::string() : ByLine(*m) + kDot) + (m->fault.empty() ? ModKindName(m->kind) : "Can't be used") + (m->folder ? kDot + std::string("Folder") : "") : content_.games[static_cast<size_t>(game_)].name);
   y += 44;
@@ -597,7 +607,8 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     }
     y += 44;
   }
-  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string("Paint them an outfit of your own. It becomes a mod, and you pick it on their Customize Outfit screen in the game."));
+  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string(item.rider ? "Paint them an outfit of your own. It becomes a mod, and you pick it on their Customize Outfit screen in the game."
+                                                                                         : "Paint a board of this type. All riders share its shape, so it isn't made for any one of them. It becomes a mod."));
   std::string line, word;
   const auto say = [&](bool last) {  // the last there is room for ends with dots if there is more
     if (y < top - 34) f.Say(theme_.fontRegular, 26, left, y, inner, m && !m->fault.empty() ? FaultColor(theme_) : theme_.textPrimary, y + 34 < top - 34 || last ? line : line + " \xE2\x80\xA6");
@@ -624,7 +635,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   ui.LinkNav(ActionId(last), ui::NavDirection::Down, BackId());
   if (sure_ && ui.FocusedId() != ActionId(last)) sure_ = false;
   if (pressed < 0) return;
-  if (item.rider) asked_ = {Ask::Dress, item.rider->contentId};
+  if (item.mod < 0) asked_ = {Ask::Dress, item.ContentId()};
   else if (!m->listedFrom.empty()) Show(std::string(m->listedFrom), std::string(m->id));
   else if (m->folder) asked_ = {Ask::OpenFolder, m->id, m->gameId, m->file};
   else if (!sure_) sure_ = true;

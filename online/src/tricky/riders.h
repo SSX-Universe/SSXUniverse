@@ -58,6 +58,9 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
 bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error, const online::Painting* painting = nullptr,
                std::span<const online::ModOutfit> mods = {});
 
+// A board of one kind (tBoardKind) by itself (Content::LoadBoard).
+bool LoadBoard(const std::string& filesDir, int kind, const online::Painting& painting, online::Figure& out, std::string* error);
+
 // They stand there (standing.h), as LoadRider gave them.
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& character, std::string* error);
 

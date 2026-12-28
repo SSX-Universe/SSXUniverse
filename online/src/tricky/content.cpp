@@ -57,7 +57,8 @@ using online::GroundKind;
 using online::Placement;
 using online::Vec3;
 
-constexpr std::string_view kCoursePrefix = "tricky/course/", kRiderPrefix = "tricky/rider/";
+constexpr std::string_view kCoursePrefix = "tricky/course/", kRiderPrefix = "tricky/rider/", kBoardPrefix = "tricky/board/";
+constexpr std::pair<const char*, const char*> kBoardTypes[] = {{"bx", "BX"}, {"freestyle", "Freestyle"}, {"alpine", "Alpine"}};  // tBoardKind
 
 // --- Pictures ---
 
@@ -1111,6 +1112,19 @@ public:
     out.id = OnlineRiderId(key);
     const online::Painting painting{paint, textures};
     return LoadRider(filesDir_, key, {}, out, error, &painting);
+  }
+  std::vector<online::BoardType> BoardTypes() const override {
+    std::vector<online::BoardType> types;
+    for (const auto& [code, name] : kBoardTypes) types.push_back({std::string(kBoardPrefix) + code, name});
+    return types;
+  }
+  bool LoadBoard(std::string_view typeId, const std::map<std::string, Image>& paint, online::Figure& out, std::vector<online::OutfitTexture>& textures, std::string* error) const override {
+    out = {}, textures.clear();
+    for (size_t kind = 0; kind < std::size(kBoardTypes); ++kind) {
+      if (typeId.starts_with(kBoardPrefix) && typeId.substr(kBoardPrefix.size()) == kBoardTypes[kind].first) return tricky::LoadBoard(filesDir_, static_cast<int>(kind), {paint, textures, true}, out, error);
+    }
+    if (error) *error = std::format("SSX Tricky has no boards called {}", typeId);
+    return false;
   }
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
     return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error, modOutfits_);

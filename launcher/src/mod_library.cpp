@@ -71,7 +71,7 @@ bool ReadDetails(std::string_view text, WorkshopMod& m) {
   const std::string* const game = json.Text("game");
   if (game && std::find(std::begin(kGames), std::end(kGames), *game) != std::end(kGames)) m.gameId = *game;
   if (const std::string* type = json.Text("type")) {
-    constexpr std::pair<const char*, ModKind> kKinds[] = {{"outfit", ModKind::Outfit}, {"music", ModKind::Music}, {"level", ModKind::Level}, {"texture", ModKind::Texture}};
+    constexpr std::pair<const char*, ModKind> kKinds[] = {{"outfit", ModKind::Outfit}, {"board", ModKind::Board}, {"music", ModKind::Music}, {"level", ModKind::Level}, {"texture", ModKind::Texture}};
     for (const auto& [word, kind] : kKinds) {
       if (*type == word) m.kind = kind;
     }
@@ -111,6 +111,7 @@ bool IsModProgram(const std::string& name) {
 const char* ModKindName(ModKind kind) {
   switch (kind) {
     case ModKind::Outfit: return "Outfit";
+    case ModKind::Board: return "Board";
     case ModKind::Music: return "Music";
     case ModKind::Level: return "Level";
     case ModKind::Texture: return "Textures";
@@ -244,8 +245,8 @@ WorkshopMod ReadMod(const std::string& path) {
   };
   m.iconPng = picture("icon.png");
   m.picturePng = picture("picture.png");
-  const std::string files = Lower(top) + "files/", outfits = Lower(top) + "outfits/";
-  for (const auto& e : zip.Entries()) m.files += (Lower(e.name).starts_with(files) || Lower(e.name).starts_with(outfits)) && !IsModProgram(e.name) ? 1 : 0;
+  const std::string files = Lower(top) + "files/", outfits = Lower(top) + "outfits/", boards = Lower(top) + "boards/";
+  for (const auto& e : zip.Entries()) m.files += (Lower(e.name).starts_with(files) || Lower(e.name).starts_with(outfits) || Lower(e.name).starts_with(boards)) && !IsModProgram(e.name) ? 1 : 0;
   const auto has = [&](const std::string& start) { return std::any_of(zip.Entries().begin(), zip.Entries().end(), [&](const auto& e) { return Lower(e.name).starts_with(start); }); };
   m.onlyOutfits = has(outfits) && !has(files);
   return m;

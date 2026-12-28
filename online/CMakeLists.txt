@@ -1,6 +1,7 @@
 # SSX Online's own engine (docs/adr/0006-ssx-online-engine.md). It names no game and links no game's code: a game
 # joins through the interfaces here, from its own folder, src/<title>/, which is a library of its own.
 add_library(ssx_online STATIC
+  src/board.cpp
   src/course.cpp
   src/course_build.cpp
   src/course_motion.cpp

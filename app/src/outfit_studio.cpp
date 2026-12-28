@@ -112,6 +112,12 @@ OutfitStudio::~OutfitStudio() {
   if (outfitName_ != savedName_ && MakeFolder()) platform::WriteFile(platform::JoinPath(setup_.folder, kNameFile), outfitName_);
 }
 
+bool OutfitStudio::Read(const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const {
+  if (!setup_.board) return setup_.content->LoadPainted(setup_.characterId, paint, out, textures, error);
+  out = {};
+  return setup_.content->LoadBoard(setup_.characterId, paint, out.figure, textures, error);
+}
+
 void OutfitStudio::Load() {
   loaded_ = false;
   next_ = {};
@@ -119,7 +125,7 @@ void OutfitStudio::Load() {
   loader_ = std::thread([this, trial = trial_, trialRow = static_cast<size_t>(sheetRow_)]() mutable {
     Loaded& n = next_;
     // What there is to paint is known once they were read as the game has them.
-    if (!setup_.content->LoadPainted(setup_.characterId, {}, n.character, n.textures, &n.error)) return void(loaded_ = true);
+    if (!Read({}, n.character, n.textures, &n.error)) return void(loaded_ = true);
     const u8 white = setup_.content->PaintWhite();
     std::map<std::string, Image> paint;
     n.files.resize(n.textures.size());
@@ -138,7 +144,11 @@ void OutfitStudio::Load() {
       else if (state == 1) paint.emplace(n.textures[i].path, std::move(image));
     }
     for (auto& [path, image] : paint) Narrow(image, white);
-    if (std::vector<online::OutfitTexture> same; !paint.empty() && !setup_.content->LoadPainted(setup_.characterId, paint, n.character, same, &n.error)) return void(loaded_ = true);
+    if (std::vector<online::OutfitTexture> same; !paint.empty() && !Read(paint, n.character, same, &n.error)) return void(loaded_ = true);
+    if (setup_.board) {
+      n.standing = online::StandBoard(n.character.figure, white);
+      return void(loaded_ = true);
+    }
     online::Figure racing = n.character.figure;
     n.standing = online::StandUp(*setup_.content, n.character, &n.error);
     if (n.standing && n.standing->Finer()) n.racing = std::move(racing);
@@ -182,7 +192,7 @@ bool OutfitStudio::ShowFigure(bool racing) {
 void OutfitStudio::TakeLoaded() {
   Loaded& n = next_;
   failed_ = n.textures.empty() || !n.standing || !canDraw_;
-  error_ = failed_ ? "They can't be shown: " + (n.error.empty() ? std::string("they can't be drawn") : n.error) : std::string();
+  error_ = failed_ ? std::string(setup_.board ? "It" : "They") + " can't be shown: " + (n.error.empty() ? std::string("this computer can't draw it") : n.error) : std::string();
   if (failed_) log::Warn("{} can't be shown in the Outfit Studio: {}", setup_.name, n.error);
   if (!n.textures.empty()) {
     textures_ = std::move(n.textures), files_ = std::move(n.files);
@@ -200,7 +210,7 @@ void OutfitStudio::TakeLoaded() {
     if (standing_) n.standing->Follow(*standing_);
     else controls_.look.turn = n.turn;
     standing_ = std::move(n.standing), character_ = std::move(n.character), racing_ = std::move(n.racing);
-    if (!ShowFigure(wantsRacing_)) failed_ = true, error_ = "They can't be drawn.";
+    if (!ShowFigure(wantsRacing_)) failed_ = true, error_ = "It can't be drawn.";
   }
   next_ = {};
 }
@@ -374,20 +384,20 @@ bool OutfitStudio::Changed() const {
 void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   posing_ = false;
   launcher::NewMod mod;
-  mod.gameId = setup_.gameId, mod.name = Trimmed(outfitName_), mod.author = setup_.author, mod.type = "outfit";
-  mod.id = launcher::NewModId(mod.author.empty() ? "outfit" : mod.author, setup_.name + " " + mod.name);
+  mod.gameId = setup_.gameId, mod.name = Trimmed(outfitName_), mod.author = setup_.author, mod.type = setup_.board ? "board" : "outfit";
+  mod.id = launcher::NewModId(mod.author.empty() ? mod.type : mod.author, setup_.name + (setup_.board ? " board " : " ") + mod.name);
   mod.tags = {setup_.name.substr(0, 20)};
-  mod.description = std::format("An outfit for {}, on their Customize Outfit screen under Mod Outfits. Made in the Outfit Studio.", setup_.name);
-  // An outfit of its own beside the game's (docs/plans/mod-format.md).
+  mod.description = setup_.board ? std::format("A {} board. Made in the Board Studio.", setup_.name) : std::format("An outfit for {}, on their Customize Outfit screen under Mod Outfits. Made in the Outfit Studio.", setup_.name);
+  // Of its own beside the game's (docs/plans/mod-format.md).
   std::string folder;
   for (const char c : mod.name) {
     const bool plain = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || (c == ' ' && !folder.empty());
     if (plain) folder += c;
   }
   folder = Trimmed(folder);
-  folder = "Outfits/" + (folder.empty() ? std::string("Outfit") : folder) + "/";
-  const std::string details = std::format("{{ \"name\": {}, \"character\": {} }}\n", JsonQuoted(mod.name), JsonQuoted(setup_.name));
-  mod.files.emplace_back(folder + "outfit.json", std::vector<u8>(details.begin(), details.end()));
+  folder = (setup_.board ? "Boards/" : "Outfits/") + (folder.empty() ? std::string(setup_.board ? "Board" : "Outfit") : folder) + "/";
+  const std::string details = std::format("{{ \"name\": {}, \"{}\": {} }}\n", JsonQuoted(mod.name), setup_.board ? "type" : "character", JsonQuoted(setup_.name));
+  mod.files.emplace_back(folder + (setup_.board ? "board.json" : "outfit.json"), std::vector<u8>(details.begin(), details.end()));
   std::vector<std::pair<std::string, std::string>> from;  // name in the mod, file
   for (size_t i = 0; i < rows_.size(); ++i) {
     if (rows_[i].changed) from.emplace_back(folder + textures_[i].name + ".png", files_[i].path);
@@ -435,7 +445,7 @@ const render::CanvasImage* OutfitStudio::Picture(Vec2 screen, const Rect& area, 
 }
 
 std::string OutfitStudio::Doing() const {
-  if (Making() || posing_) return "Saving your outfit\xE2\x80\xA6";
+  if (Making() || posing_) return std::format("Saving your {}\xE2\x80\xA6", Thing());
   if (!error_.empty()) return error_;
   return loader_.joinable() ? "Changing\xE2\x80\xA6" : "";
 }

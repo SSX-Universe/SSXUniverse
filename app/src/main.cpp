@@ -5,6 +5,7 @@
 #include "launcher_sound.h"
 #include "online_view.h"
 #include "frame_times.h"
+#include "board_pictures.h"
 #include "lobby_room.h"
 #include "outfit_room.h"
 #include "outfit_sharing.h"
@@ -980,6 +981,7 @@ int Run(Options opt) {
       const OnlineGame* game = FindOnlineGame(lists.gameId);
       const bool plays = game && game->style;
       lists.listedOnly = !plays;
+      for (const online::BoardType& b : game ? game->content({})->BoardTypes() : std::vector<online::BoardType>{}) lists.boards.push_back({b.name, b.id});
       for (online::EventOption& o : plays ? game->style({})->Options() : std::vector<online::EventOption>{}) {
         launcher::LobbyOption& option = lists.options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents, o.modifier});
         for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
@@ -1404,6 +1406,7 @@ int Run(Options opt) {
   };
 
   std::unique_ptr<app::OutfitStudio> studio;  // while that screen is open
+  std::unique_ptr<app::BoardPictures> boardPictures;  // once the Board Studio is
   const std::string madeOutfits = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Made Outfits");
   const auto openStudio = [&](const std::string& characterId, const std::string& name) {
     const std::string gameId(online::ContentGame(characterId));
@@ -1412,9 +1415,11 @@ int Run(Options opt) {
       if (e.id == gameId) setup.gameName = e.name;
     }
     if (!setup.content) return app.OnNoStudio("The game isn't installed, or is being installed right now.");
-    if (!setup.content->CanPaint()) return app.OnNoStudio(std::format("Outfits can't be made for {} yet.", setup.gameName));
+    const std::vector<online::BoardType> boards = setup.content->BoardTypes();
+    setup.board = std::any_of(boards.begin(), boards.end(), [&](const online::BoardType& b) { return b.id == characterId; });
+    if (!setup.board && !setup.content->CanPaint()) return app.OnNoStudio(std::format("Outfits can't be made for {} yet.", setup.gameName));
     platform::RemovePath(madeOutfits);  // what was made last is with the mods
-    const std::string folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Outfits"), gameId);
+    const std::string folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, setup.board ? "Boards" : "Outfits"), gameId);
     setup.folder = platform::JoinPath(folder, characterId.substr(characterId.rfind('/') + 1));
     studio = std::make_unique<app::OutfitStudio>(*device, std::move(setup));
     app.OpenStudio(*studio);
@@ -2340,6 +2345,10 @@ int Run(Options opt) {
     launcher::LobbyScene scene = lobbyRoom ? lobbyRoom->Scene({view.w, view.h}) : launcher::LobbyScene{};
     const bool lobbyShown = scene.shown && app.InLobby();
     app.LobbyUi().SetScene(std::move(scene));
+    if (const std::string boardsOf = app.BoardsShown(); !boardsOf.empty() || boardPictures) {
+      if (!boardPictures) boardPictures = std::make_unique<app::BoardPictures>(*device), app.WorkshopUi().SetBoardPictures(&boardPictures->All());
+      boardPictures->Update(boardsOf, contentOf);
+    }
     const launcher::AppResult result = app.Update(uiContext, canvas);
     updateSound(uiContext.FrameCue());
     uiContext.EndFrame();
@@ -2353,6 +2362,7 @@ int Run(Options opt) {
     canvas.Upload(*cl);  // uploads must come before the render pass
     if (outfitRoom) outfitRoom->Draw(*cl, view);
     if (studio) studio->Draw(*cl);
+    if (boardPictures) boardPictures->Draw(*cl);
     if (lobbyShown) lobbyRoom->Draw(*cl, view, dt);
     rhi::RenderPassDesc pass;
     pass.colorLoad = lobbyShown || (outfitRoom && outfitRoom->FillsScreen()) ? rhi::LoadOp::Load : rhi::LoadOp::Clear;

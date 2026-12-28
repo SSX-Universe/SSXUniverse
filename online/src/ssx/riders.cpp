@@ -215,7 +215,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
       return;
     }
     online::WearModOutfit(modOutfit, name, read);
-    if (painting && !file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read, !shared && file.ends_with("_helm"));  // bare-headed in the menus
+    if (painting && painting->board == file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read, !shared && file.ends_with("_helm"));  // bare-headed in the menus
     std::move(read.begin(), read.end(), std::back_inserter(textures));
   };
   if (shared) {
@@ -236,6 +236,20 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   }
   out.moves = std::move(parts);
   return true;
+}
+
+bool LoadBoard(const std::string& filesDir, int kind, const online::Painting& painting, online::Figure& out, std::string* error) {
+  // The first of the riders' own that is one of them.
+  for (const auto& rider : games::ssx::EventCharacters()) {
+    const std::optional<RiderFacts> facts = rider.id < games::ssx::kOwnRiders ? FactsOf(filesDir, rider.artKey) : std::nullopt;
+    if (!facts || facts->boards[0].kind != kind) continue;
+    online::Character standing;
+    if (!LoadRider(filesDir, rider.artKey, {}, standing, error, &painting)) return false;
+    out = online::BoardOf(standing.figure);
+    if (!out.vertices.empty()) return online::ValidFigure(out, error);
+  }
+  if (error) *error = "there is no board of that type";
+  return false;
 }
 
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& character, std::string* error) {

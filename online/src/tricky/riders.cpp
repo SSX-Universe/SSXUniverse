@@ -192,7 +192,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     std::vector<games::common::ShapeImage> read;
     ReadShapes(bytes, read, file);
     online::WearModOutfit(modOutfit, name, read);
-    if (painting && !file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read);
+    if (painting && painting->board == file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read);
     std::move(read.begin(), read.end(), std::back_inserter(textures));
   }
   std::vector<u8> bytes;
@@ -207,6 +207,20 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   if (!BuildRider(files, textures, shine, out, *joints, &why)) return fail(std::format("{} can't be put together: {}", facts->name, why));
   out.moves = std::move(joints);
   return true;
+}
+
+bool LoadBoard(const std::string& filesDir, int kind, const online::Painting& painting, online::Figure& out, std::string* error) {
+  // Everybody's last board, the Uberboard, is bare metal with the bindings where the type has them.
+  for (const games::tricky::EventCharacter& rider : games::tricky::EventCharacters()) {
+    const std::optional<RiderFacts> facts = rider.cheat ? std::nullopt : FactsOf(filesDir, rider.artKey);
+    if (!facts || facts->boards[kBoards - 1].kind != kind) continue;
+    online::Character standing;
+    if (!LoadRider(filesDir, rider.artKey, Outfit{.board = kBoards - 1}.Text(), standing, error, &painting)) return false;
+    out = online::BoardOf(standing.figure);
+    if (!out.vertices.empty()) return online::ValidFigure(out, error);
+  }
+  if (error) *error = "there is no board of that type";
+  return false;
 }
 
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& character, std::string* error) {

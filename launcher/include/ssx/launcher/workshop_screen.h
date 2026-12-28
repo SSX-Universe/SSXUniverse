@@ -6,22 +6,24 @@
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace ssx::launcher {
 
-enum class WorkshopPage { Mods, Outfits, Music, Levels, Textures, Count };
+enum class WorkshopPage { Mods, Outfits, Boards, Music, Levels, Textures, Count };
 // How many of them have a tab: Music, Levels and Textures are hidden for the time being (the owner's decision).
-inline constexpr int kWorkshopPages = static_cast<int>(WorkshopPage::Outfits) + 1;
+inline constexpr int kWorkshopPages = static_cast<int>(WorkshopPage::Boards) + 1;
 
 // The Workshop, opened from the main menu:
-//   top      a bar with its pages: the list of all mods, and the Outfit Studio
+//   top      a bar with its pages: the list of all mods, the Outfit Studio and the Board Studio
 //   under it a bar with every installed game
 //   left     the mods of that page for that game. The list of all has them in the order they are used in, which
 //            dragging one by its grip changes (a controller picks it up there, left of the mod); the others as pictures;
-//            the Outfit Studio begins with the game's riders, for whom one can be made
+//            the Outfit Studio begins with the game's riders, for whom one can be made, and the
+//            Board Studio with the types of boards it has
 //   right    whatever has the focus, and what can be done with it
 //   bottom   on the list of all mods Download mods and Import mods, then the Mods folder and Back
 class WorkshopScreen {
@@ -30,6 +32,8 @@ public:
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
   void SetContent(LobbyContent content);  // the installed games with their riders
   const LobbyContent& Content() const { return content_; }
+  // What the types of boards look like, by their content ids; kept by the app for as long as the Workshop is open. Null for none.
+  void SetBoardPictures(const std::map<std::string, render::CanvasImage>* pictures) { boardPictures_ = pictures; }
   void SetMods(std::vector<WorkshopMod> mods);  // the one that is shown stays, wherever it is now
   void Show(const std::string& gameId, const std::string& modId);  // in the list of all
   void SetNote(std::string note) { note_ = std::move(note); }  // in place of the line under the list, while something is done
@@ -40,7 +44,7 @@ public:
   enum class Ask { None, Download, Import, OpenFolder, Dress, Changed, Remove };
   struct Asked {
     Ask what = Ask::None;
-    std::string id;      // of the mod, or the rider's content id
+    std::string id;      // of the mod, or the content id of the rider or the type of board
     std::string gameId;  // of the mod
     std::string file;    // Remove: the zip; OpenFolder: a mod that is a folder, or empty for all the mods'
   };
@@ -71,7 +75,11 @@ public:
 private:
   struct Item {
     int mod = -1;                             // index into mods_, or
-    const LobbyCharacter* rider = nullptr;    // one of the game's
+    const LobbyCharacter* rider = nullptr;    // one of the game's, or
+    const LobbyBoard* board = nullptr;        // a type of its boards
+    // Of the last two:
+    const std::string& Name() const { return rider ? rider->name : board->name; }
+    const std::string& ContentId() const { return rider ? rider->contentId : board->contentId; }
   };
   std::vector<Item> Items() const;
   void ShowPage(WorkshopPage page);
@@ -94,6 +102,7 @@ private:
   ui::Theme theme_;
   LobbyContent content_;
   std::vector<WorkshopMod> mods_;
+  const std::map<std::string, render::CanvasImage>* boardPictures_ = nullptr;
   Asked asked_;
   std::string note_;
   WorkshopPage page_ = WorkshopPage::Mods;

@@ -169,6 +169,8 @@ public:
   void OpenMemoryCards();
   void OpenWorkshop(WorkshopPage page = WorkshopPage::Mods);
   WorkshopScreen& WorkshopUi() { return workshop_; }
+  // The game whose types of boards are on the screen, for WorkshopScreen::SetBoardPictures; empty while none are.
+  std::string BoardsShown() const { return screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Boards ? workshop_.GameId() : std::string(); }
   // A window for as long as something takes before a game can start; the player can call it off (WaitCancelled).
   void ShowWait(std::string title, std::string line);
   void EndWait();

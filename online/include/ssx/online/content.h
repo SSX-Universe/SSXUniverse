@@ -2,6 +2,7 @@
 
 #include "ssx/audio/stage.h"
 #include "ssx/core/image.h"
+#include "ssx/online/board.h"
 #include "ssx/online/course.h"
 #include "ssx/online/dressing_room.h"
 #include "ssx/online/figure.h"
@@ -121,6 +122,13 @@ public:
   // their board, which isn't part of an outfit (the owner's decision).
   virtual bool LoadPainted(std::string_view /*id*/, const std::map<std::string, Image>& /*paint*/, Character& /*out*/, std::vector<OutfitTexture>& /*textures*/, std::string* error) const {
     if (error) *error = "its game's riders can't be painted yet";
+    return false;
+  }
+  // The types of boards its riders have that can be painted by themselves with LoadBoard; what is made fits every board of its type.
+  virtual std::vector<BoardType> BoardTypes() const { return {}; }
+  // Such a board (BoardOf) with a picture of the game's to begin from; `paint` and `textures` as with LoadPainted.
+  virtual bool LoadBoard(std::string_view /*typeId*/, const std::map<std::string, Image>& /*paint*/, Figure& /*out*/, std::vector<OutfitTexture>& /*textures*/, std::string* error) const {
+    if (error) *error = "its game's boards can't be painted yet";
     return false;
   }
   // What mods have for its characters: in their wardrobes beside the game's own, and worn by whoever has it on. An outfit text

@@ -66,6 +66,9 @@ struct RiderPreview {
 // For any of the game's riders: those whom it never shows there have that of who is built like them.
 RiderPreview PreviewOf(const std::string& filesDir, int rider);
 
+// A board of one kind (tBoardKind) by itself (Content::LoadBoard).
+bool LoadBoard(const std::string& filesDir, int kind, const online::Painting& painting, online::Figure& out, std::string* error);
+
 // They stand there (standing.h), as LoadRider gave them.
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& character, std::string* error);
 

@@ -17,7 +17,7 @@
 namespace ssx::launcher {
 
 // What a mod is mostly about, which says on which page of the Workshop it is beside the list of all.
-enum class ModKind { Outfit, Music, Level, Texture, Other };
+enum class ModKind { Outfit, Board, Music, Level, Texture, Other };
 const char* ModKindName(ModKind kind);
 
 struct WorkshopMod {

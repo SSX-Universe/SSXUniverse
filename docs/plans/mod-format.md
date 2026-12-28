@@ -55,7 +55,7 @@ If a zip and a folder have the same id, the folder is used.
 | `name` | yes | As it is shown |
 | `author` | no | Several in one line, as they are to be shown |
 | `version` | no | Shown, and compared with one that is added over it |
-| `type` | no | `outfit`, `music`, `level`, `texture` or `other` (the default): the word in the list, and later its page in the Workshop |
+| `type` | no | `outfit`, `board`, `music`, `level`, `texture` or `other` (the default): the word in the list, and later its page in the Workshop |
 | `tags` | no | What it does, in words of its maker's own: up to 8, each up to 20 letters. Shown beside the list |
 | `description` | no | Plain text |
 | `gameVersions` | no | Such as `["ps2-ntsc-u"]`: the discs it was made for. Without it, all |
@@ -63,7 +63,7 @@ If a zip and a folder have the same id, the folder is used.
 What isn't known is ignored, so a later version can add to this. A comma after the last item does no harm. How many files a mod changes is counted, not written down.
 
 This replaces the longer list in ROADMAP Phase 13 for now. Left out until something needs them: `requires`, `conflicts`, `data` and
-scripts. `priority` goes, as players drag mods into order, and the 13 categories become the five types.
+scripts. `priority` goes, as players drag mods into order, and the 13 categories become the six types.
 
 ## files/
 
@@ -181,6 +181,22 @@ Outfits/Star/Suit.png       and what else is changed
 - `BuildModOverlay` gives each picture a texture file of its own in `TEXPS2.BIG` (`mod<n>_suit.ssh`), and the module puts those names in
   the place of the game's (`games/common/port/mod_outfits.h`).
 
+## Boards
+
+A board for SSX (2000) or SSX Tricky, each in a folder of its own like an outfit (the names in any case):
+
+```
+Boards/Checkers/board.json    { "name": "Checkers", "type": "Freestyle" }
+Boards/Checkers/Board.png
+```
+
+- `type` is `BX`, `Freestyle` or `Alpine`. Each has a shape that all riders share, and its picture is laid out for that: the base on the
+  left half, the top on the right, with the bindings where the type has them. So a board belongs to a type and not to a rider.
+- `Board.png` can be of any size up to 4096 pixels a side (the games' own are 128 x 128), with the colours in the game's own range as
+  in any mod.
+- **The games don't list them yet.** How they get into a game is still to be decided by the owner. Until then such a mod can be made, shared,
+  listed and switched on, and changes nothing.
+
 ## Outfits in SSX Online
 
 - **Decided (the owner, 2026-12-28):** the Mod List has a tab for SSX Online, which lists the mods of every game that bring outfits. A mod with
@@ -201,7 +217,7 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
 `app/src/outfit_studio.h`); SSX 3 can come once its content has `CanPaint` and `LoadPainted` (`online/content.h`).
 
 - On the left the pictures of what they wear unless something else is chosen (outfit 1), then the outfit's name and Finalize outfit; on
-  the right the rider in them. The board isn't part of it and isn't shown: boards are to be made on their own later (the owner's decision).
+  the right the rider in them. The board isn't part of it and isn't shown: boards are made on their own (the owner's decision; The Board Studio).
 - Pressing a picture opens it to be painted on (`launcher/paint_screen.h`; what can be done to it and undone is `launcher/paint_sheet.h`):
   brush, eraser (which brings back the game's own), fill, picking a colour, zoom, undo, and twice the size for finer strokes. The rider
   beside it has it on as it is painted. Open image puts a PNG in its place, Export image writes a new file in the rider's `Exported` folder
@@ -218,6 +234,18 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
   whether to replace it.
 - Only the riders that a player of the game itself can choose are listed.
 
+## The Board Studio
+
+The Workshop's third page: the same studio and painter as for outfits, for one of a game's types of boards in place of a rider.
+
+- The types and their boards come from the game's content (`Content::BoardTypes`, `LoadBoard`); SSX 3 can come once its own has them. The cards
+  show what each looks like (`app/src/board_pictures.h`), and the studio both sides at once, the base on the left as in the picture
+  (`online/board.h`).
+- One begins with a board of the game's: in SSX Tricky the Uberboard, which is bare metal with the bindings of its type; in SSX (2000),
+  where there is none like it, the first board of the first rider who starts with that type.
+- What is painted lies in `Boards/<game>/<type>/Board.png` of the user data. Finalize board writes a mod of the type `board`
+  and switches it on. It isn't listed for SSX Online, which takes outfits alone.
+
 ## Steps
 
 1. Done: readers, `mod.json`, and tests with damaged and hostile zips.
@@ -225,3 +253,4 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
 3. Done: all three games use them, and SSX Mod Manager's are converted.
 4. Done: packs of large textures, and those of SSX 3's courses.
 5. Done: the Outfit Studio for SSX (2000) and SSX Tricky.
+6. Done: the Board Studio for both, and boards in the format. Next: boards in the games.

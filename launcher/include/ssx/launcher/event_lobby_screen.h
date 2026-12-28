@@ -61,12 +61,20 @@ struct LobbyOption {
   bool modifier = false;      // on the page of modifiers
 };
 
+// A type of board of a game's riders, for who paints one (the Workshop's Board Studio).
+struct LobbyBoard {
+  std::string name;
+  std::string contentId;  // "<game>/board/<type>"
+  bool operator==(const LobbyBoard&) const = default;
+};
+
 struct LobbyGame {
   std::string id;    // game id, e.g. "ssx3"
   std::string name;  // shown to the player
   std::vector<LobbyMap> maps;
   std::vector<LobbyCharacter> characters;
   std::vector<LobbyOption> options;
+  std::vector<LobbyBoard> boards = {};
   // Lists that are numbered stand-ins (the game gave none); the screen says so.
   bool listedOnly = false;  // SSX Online can't play as this game yet
   bool placeholderMaps = false;
@@ -86,6 +94,7 @@ struct GameEventLists {
   std::vector<LobbyMap> maps;
   std::vector<LobbyCharacter> characters;
   std::vector<LobbyOption> options = {};
+  std::vector<LobbyBoard> boards = {};
   bool listedOnly = false;  // SSX Online can't play as this game yet
 };
 

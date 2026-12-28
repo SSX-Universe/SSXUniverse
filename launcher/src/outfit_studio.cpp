@@ -59,7 +59,8 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   if (studio.Posing()) {
     const float w = std::min(f.W, f.H * 16.0f / 9.0f), h = w * 9.0f / 16.0f;
     const Rect all = f.R((f.W - w) * 0.5f, (f.H - h) * 0.5f, w, h);
-    if (const render::CanvasImage* picture = studio.Picture({all.w * kNearer, all.h * kNearer}, Rect(all.w * (kStandAt * kNearer - 0.5f), all.h * (kNearer - 1.0f) * 0.5f, all.w, all.h), -1)) canvas.DrawImage(*picture, all);
+    const float nearer = studio.IsBoard() ? 1.08f : kNearer;  // a board fills the height already
+    if (const render::CanvasImage* picture = studio.Picture({all.w * nearer, all.h * nearer}, Rect(all.w * (kStandAt * nearer - 0.5f), all.h * (nearer - 1.0f) * 0.5f, all.w, all.h), -1)) canvas.DrawImage(*picture, all);
     return {};
   }
 
@@ -80,6 +81,7 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
     canvas.DrawTextBaseline(font, px, Vec2(x * s, f.CapBaseline(font, px, y * s)), colour, what);
   };
 
+  const char* const nameTitle = studio.IsBoard() ? "Board name" : "Outfit name";
   Asked asked;
   const std::vector<StudioSource::Texture>& rows = studio.Textures();
   const int count = static_cast<int>(rows.size());
@@ -93,7 +95,7 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   const Rect stage = f.R(left, 0, f.W - left, stageH);
   if (const render::CanvasImage* picture = studio.Picture({f.W * s, stageH * s}, stage, count > 0 ? row_ : -1)) canvas.DrawImage(*picture, stage);
 
-  text(theme_.fontBold, 80, kMargin, 110, theme_.textPrimary, "OUTFIT STUDIO", kWidth);
+  text(theme_.fontBold, 80, kMargin, 110, theme_.textPrimary, studio.IsBoard() ? "BOARD STUDIO" : "OUTFIT STUDIO", kWidth);
   canvas.FillRect(f.R(kMargin, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
   text(theme_.fontSemiBold, 32, kMargin, 208, theme_.textDim, studio.Name() + "  \xC2\xB7  " + studio.GameName(), kWidth);
 
@@ -152,9 +154,9 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   }
 
   // --- Its name, and being done ---
-  text(theme_.fontSemiBold, 26, kMargin, nameY - 24, theme_.textDim, "Outfit name", kWidth);
+  text(theme_.fontSemiBold, 26, kMargin, nameY - 24, theme_.textDim, nameTitle, kWidth);
   ui::TextField(ui, canvas, theme_, NameId(), f.R(kMargin, nameY, kWidth, kButton), studio.OutfitName(), "Give it a name", kNameMaxChars, editing_);
-  if (ui::Button(ui, canvas, theme_, FinalizeId(), f.R(kMargin, finalizeY, kWidth, kButton), "Finalize outfit", true)) asked.what = Ask::Finalize;
+  if (ui::Button(ui, canvas, theme_, FinalizeId(), f.R(kMargin, finalizeY, kWidth, kButton), std::string("Finalize ") + studio.Thing(), true)) asked.what = Ask::Finalize;
   ui.LinkNav(NameId(), ui::NavDirection::Up, count > 0 ? RowId(count - 1) : NameId());
   ui.LinkNav(NameId(), ui::NavDirection::Down, FinalizeId());
   ui.LinkNav(NameId(), ui::NavDirection::Right, CloseId());
@@ -175,7 +177,7 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   if (letters) {
     ui.SetInteractionEnabled(enabled);
     if (keyboardNew_) keyboardNew_ = false;
-    else if (enabled && !keyboard_.Update(ui, canvas, theme_, "Outfit name", studio.OutfitName(), kNameMaxChars)) ui.SetFocus(NameId());
+    else if (enabled && !keyboard_.Update(ui, canvas, theme_, nameTitle, studio.OutfitName(), kNameMaxChars)) ui.SetFocus(NameId());
   }
   if (asked.what != Ask::None) StopTyping(ui);
   studio.Typing(editing_ != ui::kNoWidget || keyboard_.IsOpen());

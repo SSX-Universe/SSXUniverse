@@ -105,6 +105,7 @@ LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std:
       g.maps = l.maps;
       g.characters = l.characters;
       g.options = l.options;
+      g.boards = l.boards;
       g.listedOnly = l.listedOnly;
       for (LobbyMap& m : g.maps) resolve(m.image);
       for (LobbyCharacter& c : g.characters) resolve(c.image);

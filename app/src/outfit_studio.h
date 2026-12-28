@@ -11,6 +11,7 @@
 
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,13 +24,16 @@ namespace ssx::app {
 // folder of the character's, by the names of what they are for ("Suit.png"): whatever is there is on them, so they can be
 // painted on in any program while this is open, and are still there the next time. Their colours go all the way to 255, as
 // pictures do anywhere, which the game's own may not (Content::PaintWhite). Finalized, they are a mod that takes the
-// place of what the character wears unless something else is chosen.
+// place of what the character wears unless something else is chosen. A board (the Board Studio) is made in the same way,
+// for a type of them instead of a character.
 class OutfitStudio final : public launcher::StudioSource {
 public:
   struct Setup {
     std::unique_ptr<online::Content> content;
-    std::string characterId, name, gameId, gameName, author;
-    std::string folder;  // the character's
+    std::string characterId;  // or a type of board (online::BoardType)
+    std::string name, gameId, gameName, author;
+    bool board = false;
+    std::string folder;  // the character's, or the type's
     std::string madeIn;  // where the mod is put, to be added from there
   };
   OutfitStudio(rhi::Device& device, Setup setup);
@@ -71,6 +75,7 @@ public:
   };
   std::optional<Made> TakeMade();
 
+  bool IsBoard() const override { return setup_.board; }
   const std::string& Name() const override { return setup_.name; }
   const std::string& GameName() const override { return setup_.gameName; }
   const std::string& GameId() const { return setup_.gameId; }
@@ -101,6 +106,7 @@ private:
     std::string error;
   };
   void Load();
+  bool Read(const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const;
   void TakeLoaded();
   void LookAtFiles();
   bool PutAside(const std::string& path);

@@ -20,6 +20,7 @@ namespace ssx::online {
 struct Painting {
   const std::map<std::string, Image>& paint;
   std::vector<OutfitTexture>& textures;
+  bool board = false;  // LoadBoard: what they stand on, and nothing of what they wear
 };
 
 // Tells `to` of the pictures just read from a rider's texture file, and paints over those that are to be others. `folder` is

@@ -14,7 +14,7 @@ namespace ssx::launcher {
 class PaintSheet;
 
 // An outfit that is being made for somebody, as the app has it: the pictures they are dressed in, which can be changed for
-// others, and them in it.
+// others, and them in it. Or a board, for a type of them: then what is said here of them is that board.
 class StudioSource {
 public:
   struct Texture {
@@ -26,7 +26,9 @@ public:
     bool own = false;      // the player has a file for it
   };
   virtual ~StudioSource() = default;
-  virtual const std::string& Name() const = 0;      // whose
+  virtual bool IsBoard() const = 0;
+  const char* Thing() const { return IsBoard() ? "board" : "outfit"; }
+  virtual const std::string& Name() const = 0;      // whose, or the type
   virtual const std::string& GameName() const = 0;
   virtual const std::vector<Texture>& Textures() const = 0;
   virtual std::string& OutfitName() = 0;
