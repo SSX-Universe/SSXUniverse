@@ -575,6 +575,37 @@ int isScriptPlaying(cBxCamera* camera)
     return camera->IsScripted;
 }
 
+// ONLINE: the camera of the start may wait for the rider to leave the region they start in. On Untracked that is around the
+// first two places in the helicopter, and whoever starts at another one never leaves it: they have left as they start.
+// Gives the script that is for leaving it, or null while there is nothing to make up for.
+static const char* scriptOfLeavingStart(const cBxCamera& camera, tCamTarget* targets)
+{
+    constexpr float kNear = 2000.0f; // cm, about the helicopter's length
+    if (libc__strcmp(camera.Script.Name, "RaceStarted")) {
+        return 0;
+    }
+    const char* script = 0;
+    for (void* record = getFirstRecord(&gpTrackCameraFile, kCamRecord_Region); record;
+         record = getNextRecord(&gpTrackCameraFile, record, kCamRecord_Region)) {
+        CamRegion region(ps2_ptr_cast<tCamRegionData*>(record));
+        const tCamRegionData& data = *region.Data;
+        if (data.GameplayOnOff != 1 || !data.ExitOnOff) {
+            continue;
+        }
+        if (region.isTargetInside(targets)) {
+            return 0; // they are still to leave it
+        }
+        t3Vector middle;
+        middle.Vector.X = data.Place.OwnValues.X;
+        middle.Vector.Y = data.Place.OwnValues.Y;
+        middle.Vector.Z = data.Place.OwnValues.Z;
+        if (~(middle - targets[data.Target].Position) < kNear) {
+            script = data.ExitScript;
+        }
+    }
+    return script;
+}
+
 // Goes to the beginning of the script of the name.
 void cBxCamera::setScript(const char* name)
 {
@@ -670,6 +701,11 @@ void cBxCamera::updateScript()
             stopScript(this);
             return;
         case kCamCue_Wait:
+            if (const char* left = scriptOfLeavingStart(*this, Targets)) { // ONLINE
+                startScript(left);
+                updateScript();
+                return;
+            }
             IsWaiting = 1;
             IsHolding = 1;
             useCamera(Name);
