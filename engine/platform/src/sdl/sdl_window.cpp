@@ -165,6 +165,9 @@ void SDLCALL OnDialogClosed(void* userdata, const char* const* files, int) {
 class SdlWindow final : public Window {
 public:
   ~SdlWindow() override {
+#if defined(_WIN32)
+    SDL_SetWindowsMessageHook(nullptr, nullptr);
+#endif
     SDL_RemoveEventWatch(OnAppEvent, this);
     for (auto& [id, pad] : gamepads_) SDL_CloseGamepad(pad);
     gamepads_.clear();
@@ -185,6 +188,9 @@ public:
       return false;
     }
     SDL_AddEventWatch(OnAppEvent, this);
+#if defined(_WIN32)
+    SDL_SetWindowsMessageHook(OnMessage, this);
+#endif
     return true;
   }
 
@@ -419,6 +425,9 @@ public:
           ev.type = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? EventType::GamepadButtonDown : EventType::GamepadButtonUp;
           ev.gamepadId = static_cast<u32>(e.gbutton.which);
           ev.gamepadButton = MapGamepadButton(e.gbutton.button);
+#if defined(_WIN32)
+          controllerUsed_ = SDL_GetTicks();
+#endif
           if (ev.gamepadButton != GamepadButton::Unknown) out.push_back(ev);
           break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
@@ -454,6 +463,43 @@ private:
     if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) static_cast<SdlWindow*>(self)->returned_ = true;
     return true;
   }
+
+#if defined(_WIN32)
+  // Steam's desktop layout also types with every controller while the window of a program that Steam didn't start has the
+  // focus: Start is Escape, the sticks are the arrows. We hear the controllers ourselves, and know whose each is, so those keys
+  // are left out: made by a program, of those that such a layout has, as a controller is in use. Other programs' keys, such as
+  // an on-screen keyboard's, stay.
+  static bool SDLCALL OnMessage(void* self, MSG* message) {
+    if (message->message != WM_KEYDOWN && message->message != WM_SYSKEYDOWN) return true;
+    switch (message->wParam) {
+      case VK_ESCAPE: case VK_RETURN: case VK_SPACE: case VK_TAB: case VK_BACK: case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT:
+      case VK_PRIOR: case VK_NEXT: case VK_SHIFT: case VK_CONTROL: case VK_MENU: break;
+      default: return true;
+    }
+    INPUT_MESSAGE_SOURCE source{};
+    const bool typed = !GetCurrentInputMessageSource(&source) || source.originId != IMO_INJECTED;  // before anything else takes a message
+    if (!static_cast<SdlWindow*>(self)->ControllerInUse()) return true;
+    log::Detail("Key {:#x} from {} while a controller is in use{}", message->wParam, static_cast<int>(source.originId), typed ? "" : ": left out");
+    return typed;
+  }
+
+  bool ControllerInUse() {
+    constexpr Uint64 kJustNow = 250;  // ms: the key may come after the button was let go
+    constexpr Sint16 kPushed = 8000;
+    SDL_UpdateGamepads();  // the key may also be here before the button is
+    for (const auto& [id, pad] : gamepads_) {
+      bool used = false;
+      for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; ++b) used = used || SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(b));
+      for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a) {
+        const int at = SDL_GetGamepadAxis(pad, static_cast<SDL_GamepadAxis>(a));
+        used = used || at > kPushed || at < -kPushed;
+      }
+      if (used) controllerUsed_ = SDL_GetTicks();
+    }
+    return controllerUsed_ && SDL_GetTicks() - controllerUsed_ < kJustNow;
+  }
+  Uint64 controllerUsed_ = 0;  // SDL_GetTicks then
+#endif
 
   std::atomic<bool> returned_{false};
   SDL_Window* window_ = nullptr;

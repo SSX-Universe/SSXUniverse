@@ -743,6 +743,7 @@ public:
   void Step(const online::SoundMoment& now, Stage& stage) override {
     if (!audio_ || !now.rider.details || std::string_view(now.rider.details->GameId()) != "ssx3") return;
     const RideShow& show = static_cast<const RideShow&>(*now.rider.details);
+    world_->LeftAndRight = now.leftAndRight;
     Enter(stage);
     library_.clock += now.step;
     world_->Race = now.event == online::EventKind::Race;

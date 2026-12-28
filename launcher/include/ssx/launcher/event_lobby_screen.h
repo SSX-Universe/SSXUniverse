@@ -250,6 +250,8 @@ public:
   void SetGuestOutfit(int seat, const std::string& characterId, std::string outfit);
   // A controller is gone: so is the guest on it.
   void DropGuest(ui::InputSource source);
+  // Who drives the menus before the lobby opens: their Start doesn't make them a guest of their own.
+  void SetHost(ui::InputSource source) { hostSource_ = source; }
   std::string CharacterSourceName(int seat) const;
   int PlayerCount() const;
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).

@@ -1020,6 +1020,7 @@ public:
     out.id = OnlineRiderId(key);
     return LoadRider(filesDir_, key, outfit, out, error);
   }
+  u8 PaintWhite() const override { return 191; }  // the most in any of the 301 textures of its riders
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
     return ssx1::OpenWardrobe(filesDir_, KeyOf(id), outfit, error);
   }

@@ -1102,6 +1102,7 @@ public:
     out.id = OnlineRiderId(key);
     return LoadRider(filesDir_, key, outfit, out, error);
   }
+  u8 PaintWhite() const override { return 128; }  // the most in any of the 319 textures of its riders
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
     return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error);
   }

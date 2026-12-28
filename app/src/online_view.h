@@ -81,6 +81,8 @@ public:
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
   // Whose menu the next one is, 0 for the first player's; `AskedBy` is for a button that the app opens it with itself.
   bool HasGuests() const { return guests_ > 0; }
+  // The guests' controllers, but for that of the player whose the menu is: it hears nothing of them.
+  std::vector<u32> PadsWithoutMenu(size_t player) const;
   size_t TakeMenuPlayer() { return std::exchange(menuPlayer_, 0); }
   void AskedBy(const platform::Event& e) { menuPlayer_ = guests_ ? padOwners_.Of(e) : 0; }
   // Chosen on the results: back to where the event was set up, or out of it altogether.
@@ -427,6 +429,7 @@ private:
   bool validating_ = false;
   std::optional<Verdict> verdict_;
   bool StepByStep() const;
+  bool LeftAndRight() const { return Players() > 2 || (Players() == 2 && look_.sideBySide); }  // the players' parts of the window
   bool flying_ = false;  // a course that nobody rides on: the camera goes anywhere
   static constexpr int kSoundRate = 48000;
   audio::Stage stage_{kSoundRate};

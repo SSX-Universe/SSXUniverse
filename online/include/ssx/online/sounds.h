@@ -32,6 +32,8 @@ struct SoundMoment {
     float done = 0.0f;  // as `done`
   };
   std::span<const Player> players = {};
+  // Whether their parts of the window are left and right (the odd ones of them, from 0, on the right) and not one above the other.
+  bool leftAndRight = false;
   i32 standing = 1;  // this rider's now
   float done = 0.0f;  // how much of the way this rider has behind them, 0 to 1
 };
