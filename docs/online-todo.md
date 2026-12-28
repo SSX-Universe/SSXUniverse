@@ -154,7 +154,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Lists of special boards | Found by the owner: the board stays in view while going through them. |
 | Modifiers of a Single Event | Found by the owner: they no longer carry over into an online lobby, nor back. |
 | Cheat characters say less | Asked for by the owner: as in the game they only grunt, and the announcers don't name them. |
-| Drop-downs on the leaderboards | Asked for by the owner: whose maps, the event and the game played as are drop-downs, like Online Play's. Since 29 December the left side goes game, mode, map, and a map no longer changes the mode (the owner found that confusing): each map is listed once, with its best run in the mode that is chosen. |
+| Drop-downs on the leaderboards | Asked for by the owner: whose maps, the event and the game played as are drop-downs, like Online Play's. Since 29 December the left side goes game, mode, map, and a map no longer changes the mode (the owner found that confusing): each map is listed once, with its best run in the mode that is chosen. Runs is on All at first, this player's and others' in one list that scrolls, and M (West on a controller) goes to this player's best; runs from a server can join the same list. |
 
 ### SSX 3
 
