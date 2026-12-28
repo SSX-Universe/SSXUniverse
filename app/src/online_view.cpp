@@ -58,7 +58,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
   stage_.SetMirrored(rules_.mirrored);
   if (party_) {
     for (const online::PartyMember& m : party_->Members()) {
-      if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.outfit, .hosted = m.computer && party_->IsHost()});
+      if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.shown, .hosted = m.computer && party_->IsHost()});
     }
   }
   if (!party_) {
@@ -1364,7 +1364,7 @@ bool OnlineView::NextRound() {
   for (const online::PartyMember& m : party_->Members()) {
     if (!m.races || m.id == party_->Me()) continue;
     ++found;
-    if (std::none_of(others_.begin(), others_.end(), [&](const Other& o) { return o.id == m.id && o.characterId == m.characterId && o.outfit == m.outfit; })) return false;
+    if (std::none_of(others_.begin(), others_.end(), [&](const Other& o) { return o.id == m.id && o.characterId == m.characterId && o.outfit == m.shown; })) return false;
   }
   if (found != others_.size()) return false;
   again_ = false;

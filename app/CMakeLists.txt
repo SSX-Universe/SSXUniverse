@@ -11,6 +11,7 @@ set(ssx_app_sources
   src/look_controls.cpp
   src/online_view.cpp
   src/outfit_room.cpp
+  src/outfit_sharing.cpp
   src/outfit_studio.cpp
   src/pad_tracker.cpp
   src/party_link.cpp

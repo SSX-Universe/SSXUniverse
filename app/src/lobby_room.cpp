@@ -41,6 +41,7 @@ online::Content* LobbyRoom::ContentOf(const std::string& characterId) {
 
 void LobbyRoom::LoadNext() {
   if (failed_ || loader_.joinable()) return;
+  if (std::exchange(renew_, false)) contents_.clear();
   loaded_ = false;
   error_.clear();
   if (!ready_ || courseId_ != shownCourse_) {

@@ -1,4 +1,5 @@
 add_library(ssx_vfs STATIC
+  src/deflate.cpp
   src/disc_reader.cpp
   src/iso9660.cpp
   src/file_set.cpp

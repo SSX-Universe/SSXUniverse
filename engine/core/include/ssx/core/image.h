@@ -20,6 +20,9 @@ struct Image {
 // Copies a rectangle out of an image (clamped to the image).
 Image Crop(const Image& src, u32 x, u32 y, u32 width, u32 height);
 
+// The picture at another size, smoothed between its pixels. For larger ones, or smaller by less than half.
+Image Scaled(const Image& from, u32 width, u32 height);
+
 // Bounding box of pixels with alpha above `threshold`, searched inside `region`
 // (in pixels, clamped). Returns an empty rect if nothing is visible there.
 Rect VisibleBounds(const Image& image, const Rect& region, u8 threshold = 16);

@@ -190,10 +190,10 @@ Outfits/Star/Suit.png       and what else is changed
   games do (`Wardrobe::kMods`), opened with Square, as Circle goes back there: each is put on as it comes up, and Back takes it off again.
 - An outfit's text ends with `+<mod id>/<folder>` then (`1-7+a.b/star`), which is all
   that is saved, sent in a party or kept in a ghost. Who doesn't have the mod sees the rider's default outfit.
-- `app::OnlineOutfits` reads them, and `Content::SetModOutfits` gives them to their game's riders; no picture ever leaves the machine.
-- Asked for by the owner, still to come from SSX Online: a party over a direct connection asks whether players want to share the mods they
-  wear, with a word on the risk and a setting to go with it (this may be left out again); on the official server, only
-  mods that were downloaded from official sources are shown.
+- `app::OnlineOutfits` reads them, and `Content::SetModOutfits` gives them to their game's riders.
+- Players of a party over a direct connection can send each other what is painted on theirs, if both want to
+  ([ADR 0010](../adr/0010-sharing-modded-outfits.md)). Still to come: on the official server, only mods that were downloaded from official
+  sources are shown ([online-mod-outfits.md](online-mod-outfits.md)).
 
 ## The Outfit Studio
 

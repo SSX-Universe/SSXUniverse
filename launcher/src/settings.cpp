@@ -180,6 +180,7 @@ void Sanitize(Settings& s) {
   if (OnlineSettings::LastEvent& last = s.online.last; !IsGameOptionKey(last.game) || !IsCharacterId(last.course) || !IsGameOptionKey(last.event)) last = {};
   s.online.last.opponents = std::clamp(s.online.last.opponents, 0, 5);
   s.online.renderDistance = Nearest(kRenderDistances, s.online.renderDistance);
+  s.online.shareOutfits = std::clamp<int>(s.online.shareOutfits, OnlineSettings::kShareOff, OnlineSettings::kShareOn);
   std::erase_if(s.online.outfits, [](const auto& o) { return !IsOutfit(o.first, o.second); });
 
   const auto defaults = ControlSettings::DefaultMenuKeys();
@@ -260,6 +261,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
   out += std::format("online.metric_speed = {}\n", s.online.metricSpeed);
   out += std::format("online.side_by_side = {}\n", s.online.sideBySide);
+  out += std::format("online.share_outfits = {}\n", s.online.shareOutfits);
   out += std::format("online.ghost = {}\n", s.online.ghost);
   out += std::format("online.vibration = {}\n", s.online.vibration);
   for (const auto& [who, outfit] : s.online.outfits) out += std::format("outfit.{} = {}\n", who, outfit);
@@ -363,6 +365,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.vibration") ok = ParseBool(value, s.online.vibration);
     else if (key == "online.metric_speed") ok = ParseBool(value, s.online.metricSpeed);
     else if (key == "online.side_by_side") ok = ParseBool(value, s.online.sideBySide);
+    else if (key == "online.share_outfits") ok = ParseInt(value, s.online.shareOutfits);
     else if (key == "online.ghost") ok = ParseBool(value, s.online.ghost);
     else if (key.starts_with("outfit.")) {
       // outfit.<character's content id>

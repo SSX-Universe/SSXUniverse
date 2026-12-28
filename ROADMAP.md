@@ -347,7 +347,7 @@ Every game lets riders change outfits, and Outfit and Character mods are where m
 7. Sharing and online
    - [ ] Mod profiles per game (switch whole setups)
    - [ ] Development option: load a mod from a folder instead of a zip, with reload, for mod makers
-   - [ ] SSX Online: sessions compare enabled mods by id, version and hash and say what is missing; mod files are never sent between players
+   - [ ] SSX Online: sessions compare enabled mods by id, version and hash and say what is missing; mod files are never sent between players, but for what is painted on outfits, for now (ADR 0010)
    - [ ] Speedrun run files record enabled mods; Gameplay, Script and Utility mods mark a run as modded (Phase 14)
 
 No mod browser or downloads in the launcher: mods come from wherever players share them.

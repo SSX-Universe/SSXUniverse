@@ -35,6 +35,7 @@ struct PartyView {
   enum class State { None, Connecting, Open };
   State state = State::None;
   bool host = false;
+  bool askSharing = false;  // whether to share outfits from mods hasn't been said yet, and somebody wears one
   bool raceOn = false;      // without this player, who can join the next one
   int most = 0;             // players there is room for
   std::string address;      // for the host to give to the others; while connecting, where to

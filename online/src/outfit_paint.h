@@ -53,6 +53,10 @@ inline std::string CutModOutfit(std::string_view& text) {
 // Puts a mod's picture in the place of the one just read from a rider's texture file.
 inline void WearModOutfit(const ModOutfit* outfit, const std::string& name, std::vector<games::common::ShapeImage>& shapes) {
   if (!outfit || shapes.empty() || shapes[0].image.Empty()) return;
+  if (outfit->images) {
+    if (const auto image = outfit->images->find(name); image != outfit->images->end() && !image->second.Empty()) shapes[0].image = image->second, shapes[0].storedAlpha = false;
+    return;
+  }
   const auto of = outfit->pictures.find(name);
   if (of == outfit->pictures.end()) return;
   std::vector<u8> bytes;

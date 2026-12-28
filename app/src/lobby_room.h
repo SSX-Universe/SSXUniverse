@@ -40,6 +40,8 @@ public:
   // The course that was chosen, by its content id: what is seen outside of the room is as it is there, if the game can.
   // `picture`: a file (TGA) for a room that has a screen for it; may be empty.
   void SetCourse(const std::string& courseId, const std::string& picture) { courseId_ = courseId, coursePicture_ = picture; }
+  // The outfits there are for them changed: contents are made anew before anybody else is read.
+  void Renew() { renew_ = true; }
   // Who is there now, in the order they came.
   void Update(const std::vector<Member>& members, float dt);
   // The camera goes round the room by dragging with the right mouse button, or with the right stick of any controller.
@@ -93,7 +95,7 @@ private:
   std::map<std::string, std::unique_ptr<online::Content>> contents_;
   online::CourseRenderer renderer_;
   online::WaitingRoom room_;
-  bool ready_ = false, failed_ = false;
+  bool ready_ = false, failed_ = false, renew_ = false;
   std::string courseId_, shownCourse_, loadingCourse_;  // chosen, what the room was read for, and is read for now
   std::string coursePicture_, loadingPicture_;
   std::string thrownGame_;  // whose pictures for RiderSpray the renderer has

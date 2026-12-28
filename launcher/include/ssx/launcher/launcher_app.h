@@ -20,6 +20,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -198,6 +199,8 @@ public:
   void OnEventEnded();
   // The online party there is, every frame. Direct Connect's screens follow it.
   void SetParty(PartyView party) { party_ = std::move(party); }
+  // What the player said to PartyView::askSharing, once.
+  std::optional<bool> TakeShareAnswer() { return std::exchange(shareAnswer_, std::nullopt); }
   // It couldn't be hosted or joined, or is over, with the reason.
   void OnPartyClosed(const std::string& title, const std::string& reason);
   // The pictures for the line at the bottom of every screen that says what the buttons do; null: no such line. They are
@@ -263,7 +266,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, LeavePaint, Wait };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, LeavePaint, ShareOutfits, Wait };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -370,6 +373,7 @@ private:
   OutfitSource* outfits_ = nullptr;
   int outfitSeat_ = 0;  // whose they are, in the lobby
   PartyView party_;
+  std::optional<bool> shareAnswer_;
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
   Settings settings_;

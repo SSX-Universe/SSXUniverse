@@ -91,4 +91,36 @@ bool DecodeTga(std::span<const u8> d, Image& out) {
   return true;
 }
 
+Image Scaled(const Image& from, u32 width, u32 height) {
+  if (from.width == width && from.height == height) return from;
+  Image out{width, height, {}};
+  out.rgba.resize(size_t{width} * height * 4);
+  // Which two pixels a place is between, and how far on the way to the second, of 256.
+  struct Between {
+    u32 a = 0, b = 0, t = 0;
+  };
+  const auto places = [](u32 to, u32 of) {
+    std::vector<Between> all(to);
+    for (u32 i = 0; i < to; ++i) {
+      const float at = std::clamp((static_cast<float>(i) + 0.5f) * static_cast<float>(of) / static_cast<float>(to) - 0.5f, 0.0f, static_cast<float>(of - 1));
+      const u32 first = static_cast<u32>(at);
+      all[i] = {first, std::min(first + 1, of - 1), static_cast<u32>((at - static_cast<float>(first)) * 256.0f)};
+    }
+    return all;
+  };
+  const std::vector<Between> across = places(width, from.width), down = places(height, from.height);
+  u8* to = out.rgba.data();
+  for (const Between& v : down) {
+    const u8* const upper = &from.rgba[size_t{v.a} * from.width * 4];
+    const u8* const lower = &from.rgba[size_t{v.b} * from.width * 4];
+    for (const Between& u : across) {
+      for (size_t c = 0; c < 4; ++c) {
+        const u32 above = upper[u.a * 4 + c] * (256 - u.t) + upper[u.b * 4 + c] * u.t, below = lower[u.a * 4 + c] * (256 - u.t) + lower[u.b * 4 + c] * u.t;
+        *to++ = static_cast<u8>((above * (256 - v.t) + below * v.t + 32768) >> 16);
+      }
+    }
+  }
+  return out;
+}
+
 }  // namespace ssx

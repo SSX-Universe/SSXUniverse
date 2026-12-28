@@ -28,6 +28,7 @@ struct PartyMember {
   net::PlayerId id = net::kNobody;
   std::string name;
   std::string characterId, outfit;  // Wardrobe::Outfit
+  std::string shown;  // the outfit that this machine shows them in: `outfit`, unless Show said otherwise since
   bool ready = false;
   bool canPlay = false;  // has everything the event needs
   bool computer = false;  // a computer rider, whom the host moves: no name of its own, never in the lobby
@@ -69,6 +70,15 @@ public:
   void SetEvent(const PartyEvent& event);  // the host's; nobody is ready for another one than they said
   // This machine's player. Sent when any of it changes.
   void SetMine(const std::string& characterId, const std::string& outfit, bool ready, bool canPlay);
+  void Show(net::PlayerId id, const std::string& outfit);
+  // Something small between two applications, which the party doesn't look into. It arrives, once, in the order sent.
+  static constexpr size_t kLongestNote = net::kMaxMessage - 1;
+  struct Note {
+    net::PlayerId from = net::kNobody;
+    std::vector<u8> what;
+  };
+  void SendNote(net::PlayerId to, std::span<const u8> what);
+  std::vector<Note> TakeNotes() { return std::exchange(notes_, {}); }
   // Whether everybody else is ready and able.
   bool CanStart() const;
   // The host's: characters for computer riders, of which each race takes the event's number (PartyEvent::opponents).
@@ -152,6 +162,7 @@ private:
   std::map<net::PlayerId, NextRider> nextRider_;
   std::map<net::PlayerId, RemoteRider> riders_;
   std::vector<TakenBlow> blows_;
+  std::vector<Note> notes_;
 };
 
 }  // namespace ssx::online

@@ -133,6 +133,8 @@ struct OnlineSettings {
   bool sideBySide = false;         // two players on one screen are left and right, else one above the other
   bool vibration = true;           // the controller shakes as the played game has it
   bool ghost = true;               // a single event is raced against an earlier run
+  enum { kShareOff, kShareAsk, kShareOn };
+  int shareOutfits = kShareAsk;    // the outfits from mods, with players of a party who share theirs (ADR 0010)
   bool operator==(const OnlineSettings&) const = default;
 };
 

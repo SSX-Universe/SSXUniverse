@@ -1,0 +1,37 @@
+# ADR 0010: Players of a direct connection can send each other their modded outfits
+
+- **Status:** Accepted (project owner, 2026-12-28), for as long as there is no official server. Meant to be taken out again: see "Taking it out".
+
+## Context
+
+In SSX Online an outfit from a mod is a text that names the mod, and who doesn't have it sees the rider's default outfit. Friends who play
+over a direct connection want to see each other's. AGENTS.md rule 8 said that nothing but content ids is ever sent, because an outfit's
+pictures are mostly the game's own textures with something painted over them. What arrives also comes from strangers.
+
+## Decision
+
+- Two players of a party over a direct connection can exchange the outfits from mods that they wear, if **both** of them chose to. The
+  setting is Off, Ask (the default: each party asks once, with a word on the risk) or On.
+- **Only what was painted is sent.** Pixels that are the game's own are left out, and the other machine takes those from its own copy of the
+  game. A pixel that is painted over half see-through still has some of the game's in it, and so does a texture that was enlarged with
+  another program's filter; that is accepted. Nothing else of a game or of a mod is ever sent: no files, models, sounds or names.
+- **What arrives is untrusted.** It is packed pixels in a format of ours, never a PNG. Sizes are checked before anything is
+  unpacked, and unpacking stops at them. It stays in memory until the party ends: never on the disk, never in the Mods folder.
+- The host passes on what two others send each other, as it does with everything, but doesn't look at it or keep it.
+
+## Alternatives considered
+
+- **Leaving it out:** friends give each other the mod's zip. Still how it works for whoever says no.
+- **Whole pictures, or the mod's zip:** simpler, but sends the game's art, and puts strangers' files on the disk.
+
+## Consequences
+
+- Rule 8 has this one exception. Anything else that is to be sent needs its own decision.
+- Nobody checks what the pictures show. Turning the setting off shows everybody's default outfit at once.
+- An official server won't use this: it shows only mods from its own list (docs/plans/online-mod-outfits.md, step 3).
+
+## Taking it out
+
+Delete `online/src/outfit_share.cpp` with its header, `app/src/outfit_sharing.*` and `tests/test_outfit_share.cpp`, then whatever no longer
+compiles: every other line of it names `OutfitExchange`, `OutfitSharing`, `shareOutfits`, `askSharing` or `ShareOutfits`. What it needed of the
+party are the notes (`Party::SendNote`) and `PartyMember::shown`, which is then the same as `outfit`. Raise `kCompatibility`, and restore rule 8.

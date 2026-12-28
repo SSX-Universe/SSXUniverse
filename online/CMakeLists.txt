@@ -12,6 +12,7 @@ add_library(ssx_online STATIC
   src/ghost.cpp
   src/ground.cpp
   src/marks.cpp
+  src/outfit_share.cpp
   src/party.cpp
   src/picture.cpp
   src/pace.cpp
@@ -25,7 +26,7 @@ add_library(ssx_online STATIC
   src/style.cpp
 )
 target_include_directories(ssx_online PUBLIC include)
-target_link_libraries(ssx_online PUBLIC ssx_rhi ssx_audio ssx_net)
+target_link_libraries(ssx_online PUBLIC ssx_rhi ssx_audio ssx_net ssx_vfs)
 ssx_target_defaults(ssx_online)
 
 ssx_add_shaders(ssx_online NAME course SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/course.hlsl")
