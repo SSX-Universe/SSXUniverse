@@ -34,16 +34,6 @@ const JsonValue* Member(const JsonValue& json, const char* name) {  // whatever 
   return nullptr;
 }
 
-std::string Quoted(std::string_view s) {
-  std::string out = "\"";
-  for (const char c : s) {
-    if (c == '"' || c == '\\') out += '\\', out += c;
-    else if (static_cast<u8>(c) < 0x20) out += c == '\n' ? "\\n" : " ";
-    else out += c;
-  }
-  return out + '"';
-}
-
 // A part of an id: small letters and digits, with dashes between words.
 std::string Slug(std::string_view s, size_t most) {
   std::string out;
@@ -268,11 +258,11 @@ ManagerMod ConvertManagerMod(const std::string& path, const std::string& zipPath
   if (version.size() > 1 && (version[0] == 'v' || version[0] == 'V') && version[1] >= '0' && version[1] <= '9') version.erase(0, 1);
   const std::string by = Slug(author.substr(0, author.find_first_of(",/&")), 20);
   std::string mod = std::format("{{\n  \"format\": 1,\n  \"id\": \"{}.{}\",\n  \"game\": \"{}\",\n  \"name\": {},\n  \"author\": {},\n  \"version\": {},\n  \"type\": \"{}\",\n  \"description\": {}",
-                                by.empty() ? "unknown" : by, Slug(name, 40), kGames[static_cast<int>(game)], Quoted(name), Quoted(author), Quoted(version), KindOf(c), Quoted(say("description")));
+                                by.empty() ? "unknown" : by, Slug(name, 40), kGames[static_cast<int>(game)], JsonQuoted(name), JsonQuoted(author), JsonQuoted(version), KindOf(c), JsonQuoted(say("description")));
   if (const JsonValue* const tags = Member(json, "tags"); tags && !tags->items.empty()) {
     std::string list;
     for (const JsonValue& t : tags->items) {
-      if (t.type == JsonValue::Type::String) list += (list.empty() ? "" : ", ") + Quoted(t.text);
+      if (t.type == JsonValue::Type::String) list += (list.empty() ? "" : ", ") + JsonQuoted(t.text);
     }
     mod += ",\n  \"tags\": [" + list + "]";
   }

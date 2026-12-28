@@ -4,6 +4,8 @@
 #include "ssx/core/log.h"
 #include "ssx/core/packed_image.h"
 #include "ssx/games/common/ea_archive.h"
+#include "ssx/games/common/ea_big.h"
+#include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/loc.h"
 #include "ssx/games/common/manager_mod.h"
@@ -111,10 +113,22 @@ int ExportTextures(const std::string& files, const std::string& to) {
     std::vector<u8> bytes;
     const std::string low = Lower(name), path = platform::JoinPath(files, name);
     if (low.ends_with(".ssh") && platform::ReadFile(path, bytes)) shapes(name, bytes);
+    if (!low.ends_with(".big")) return;
+    const std::string folder = name.substr(0, name.size() - 4);
     games::common::EaArchive archive;
-    if (!low.ends_with(".big") || !archive.Open(path)) return;
+    if (!archive.Open(path)) {  // SSX Tricky's are of an older kind
+      std::vector<games::common::BigMember> members;
+      if (!platform::ReadFile(path, bytes) || !games::common::ReadC0fbArchive(bytes, members)) return;
+      for (const games::common::BigMember& m : members) {
+        if (!Lower(m.path).ends_with(".ssh")) continue;
+        const std::span<const u8> stored = games::common::BigMemberData(bytes, m);
+        std::vector<u8> file(stored.begin(), stored.end());
+        if (!games::common::IsRefPack(stored) || games::common::RefPackDecompress(stored, file)) shapes(platform::JoinPath(folder, m.path), file);
+      }
+      return;
+    }
     for (const games::common::EaArchive::File& f : archive.Files()) {
-      if (Lower(f.path).ends_with(".ssh") && archive.Read(f, bytes)) shapes(platform::JoinPath(name.substr(0, name.size() - 4), f.path), bytes);
+      if (Lower(f.path).ends_with(".ssh") && archive.Read(f, bytes)) shapes(platform::JoinPath(folder, f.path), bytes);
     }
   });
   {

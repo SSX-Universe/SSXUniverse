@@ -1,0 +1,118 @@
+#pragma once
+
+#include "look_controls.h"
+#include "ssx/core/image.h"
+#include "ssx/launcher/outfit_studio.h"
+#include "ssx/online/content.h"
+#include "ssx/online/figure_picture.h"
+#include "ssx/platform/file.h"
+#include "ssx/rhi/types.h"
+
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace ssx::app {
+
+// Where an outfit is made for somebody (the Workshop's Outfit Studio). The pictures the player has changed are PNGs in a
+// folder of the character's, by the names of what they are for ("Suit.png"): whatever is there is on them, so they can be
+// painted on in any program while this is open, and are still there the next time. Finalized, they are a mod that takes the
+// place of what the character wears unless something else is chosen.
+class OutfitStudio final : public launcher::StudioSource {
+public:
+  struct Setup {
+    std::unique_ptr<online::Content> content;
+    std::string characterId, name, gameId, gameName, author;
+    std::string folder;  // the character's
+    std::string madeIn;  // where the mod is put, to be added from there
+  };
+  OutfitStudio(rhi::Device& device, Setup setup);
+  ~OutfitStudio() override;  // waits for what is still loading
+
+  void OnEvent(const platform::Event& event) { controls_.OnEvent(event); }
+  void Update(float dt);
+  void Draw(rhi::CommandList& cl);  // outside any render pass, after the launcher's screen has said how large
+
+  // In place of a texture: a copy of it, which follows that file until this is closed. False with why not, for the player.
+  bool Use(int row, const std::string& path, std::string& why);
+  void Reset(int row);
+  // The player's file for a texture, which is made from the game's picture if there is none. False if it can't be written.
+  bool Export(int row);
+  const std::string& Folder() const { return setup_.folder; }
+
+  // Makes the mod, for which its picture is taken first: the frame that is Posing is to be captured, and handed over with
+  // where in it the launcher's picture is.
+  bool Changed() const;
+  void Finalize() { posing_ = !Making(); }
+  void Take(const rhi::ImageData& frame, const Rect& view);
+  bool Making() const { return maker_.joinable(); }
+  struct Made {
+    std::string path;  // empty if it couldn't be written
+    std::string id;
+  };
+  std::optional<Made> TakeMade();
+
+  const std::string& Name() const override { return setup_.name; }
+  const std::string& GameName() const override { return setup_.gameName; }
+  const std::string& GameId() const { return setup_.gameId; }
+  const std::vector<Texture>& Textures() const override { return rows_; }
+  std::string& OutfitName() override { return outfitName_; }
+  const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int row) override;
+  std::string Doing() const override;
+  bool Posing() const override { return posing_; }
+  void Typing(bool typing) override { controls_.typing = typing; }
+
+private:
+  struct File {
+    std::string path;                            // in `folder`
+    std::optional<platform::FileStamp> stamp;    // when it was read
+    std::string source;                          // what it was copied from
+    std::optional<platform::FileStamp> copied;   // and when that was
+  };
+  // What a loader reads, all at once.
+  struct Loaded {
+    std::vector<online::OutfitTexture> textures;
+    std::vector<File> files;
+    std::vector<Image> small;   // of what is on them now, for the list
+    std::vector<int> state;     // 0 the game's, 1 the player's, 2 theirs but no different, 3 one that can't be read
+    online::Character character;
+    online::Figure racing;      // as they race, if that is another figure than the one that stands here
+    std::unique_ptr<online::Standing> standing;
+    std::string error;
+  };
+  void Load();
+  void TakeLoaded();
+  void LookAtFiles();
+  bool PutAside(const std::string& path);
+  bool ShowFigure(bool racing);
+
+  rhi::Device& device_;
+  Setup setup_;
+  std::string outfitName_, savedName_;
+  std::vector<online::OutfitTexture> textures_;
+  std::vector<File> files_;
+  std::vector<Texture> rows_;
+  std::vector<render::CanvasImage> pictures_;
+
+  online::FigurePicture figure_;
+  bool canDraw_ = false, asked_ = false, posing_ = false, failed_ = false;
+  bool wantsRacing_ = false, showsRacing_ = false;
+  render::CanvasImage picture_;
+  online::Character character_;
+  online::Figure racing_;
+  std::unique_ptr<online::Standing> standing_;
+  LookControls controls_;
+  std::string error_;
+  float sinceLook_ = 0.0f;
+
+  std::thread loader_, maker_;
+  std::atomic<bool> loaded_{false}, made_{false};
+  Loaded next_;
+  Made result_;
+};
+
+}  // namespace ssx::app

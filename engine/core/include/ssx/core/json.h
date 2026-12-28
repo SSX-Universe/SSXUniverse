@@ -26,4 +26,7 @@ struct JsonValue {
 // else that isn't JSON, with the line and what is wrong there in `error`. Fit for files from strangers.
 bool ParseJson(std::string_view text, JsonValue& out, std::string& error);
 
+// A text as JSON has it, with its quotes. Line ends stay; other control characters become spaces.
+std::string JsonQuoted(std::string_view text);
+
 }  // namespace ssx

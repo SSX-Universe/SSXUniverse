@@ -31,7 +31,7 @@ constexpr float kBackWidth = 260.0f;
 constexpr float kBackHeight = 76.0f;
 
 const char* const kDot = "  \xC2\xB7  ";
-const char* const kPageNames[] = {"Mod List", "Outfits", "Music", "Levels", "Textures"};
+const char* const kPageNames[] = {"Mod List", "Outfit Studio", "Music", "Levels", "Textures"};
 const char* const kNothing[] = {"No mods yet", "Nobody to dress here", "No music mods yet", "No level mods yet", "No texture mods yet"};
 
 // Red that can be read on this look's plates, which are light where its text is dark.
@@ -173,7 +173,7 @@ const char* WorkshopScreen::AcceptName(const ui::Context& ui) const {
     if (ui.FocusedId() != ItemId(i)) continue;
     const Item& item = items[static_cast<size_t>(i)];
     if (!item.rider && !mods_[static_cast<size_t>(item.mod)].fault.empty()) return "Select";
-    return item.rider ? "Change outfit" : mods_[static_cast<size_t>(item.mod)].enabled ? "Turn off" : "Turn on";
+    return item.rider ? "Create outfit" : mods_[static_cast<size_t>(item.mod)].enabled ? "Turn off" : "Turn on";
   }
   return "Select";
 }
@@ -557,7 +557,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   };
   std::vector<Action> actions;
   if (item.rider) {
-    actions = {{"Change outfit", true}};
+    actions = {{"Create outfit", true}};
   } else {
     // A folder is somebody's work on a mod: it isn't deleted from here.
     const bool folder = mods_[static_cast<size_t>(item.mod)].folder;
@@ -586,7 +586,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     }
     y += 44;
   }
-  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string("What they wear in SSX Online. The game keeps its own outfits."));
+  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string("Paint them an outfit of your own. It becomes a mod that takes the place of the one they start in."));
   std::string line, word;
   const auto say = [&](bool last) {  // the last there is room for ends with dots if there is more
     if (y < top - 34) f.Say(theme_.fontRegular, 26, left, y, inner, m && !m->fault.empty() ? FaultColor(theme_) : theme_.textPrimary, y + 34 < top - 34 || last ? line : line + " \xE2\x80\xA6");

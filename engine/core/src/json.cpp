@@ -175,4 +175,14 @@ bool ParseJson(std::string_view text, JsonValue& out, std::string& error) {
   return Parser(text, error).Document(out);
 }
 
+std::string JsonQuoted(std::string_view text) {
+  std::string out = "\"";
+  for (const char c : text) {
+    if (c == '"' || c == '\\') out += '\\', out += c;
+    else if (static_cast<unsigned char>(c) < 0x20) out += c == '\n' ? "\\n" : " ";
+    else out += c;
+  }
+  return out + '"';
+}
+
 }  // namespace ssx

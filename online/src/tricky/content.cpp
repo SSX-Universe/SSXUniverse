@@ -1102,6 +1102,14 @@ public:
     out.id = OnlineRiderId(key);
     return LoadRider(filesDir_, key, outfit, out, error);
   }
+  bool CanPaint() const override { return true; }
+  bool LoadPainted(std::string_view id, const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const override {
+    const std::string_view key = id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view();
+    out = {}, textures.clear();
+    out.id = OnlineRiderId(key);
+    const online::Painting painting{paint, textures};
+    return LoadRider(filesDir_, key, {}, out, error, &painting);
+  }
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
     return tricky::OpenWardrobe(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), outfit, error);
   }

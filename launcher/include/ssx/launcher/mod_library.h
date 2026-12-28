@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace ssx::launcher {
@@ -65,6 +66,17 @@ bool IsModProgram(const std::string& name);
 // Reads a mod's mod.json, pictures and list of files (docs/plans/mod-format.md) from a zip or a folder. What is wrong with one
 // is in `fault`: it always has an id and a name to show it by.
 WorkshopMod ReadMod(const std::string& path);
+
+// A mod made here, and what is in it by their names in the zip. The pictures are PNGs and may be empty.
+struct NewMod {
+  std::string id, gameId, name, author, type, description;
+  std::vector<std::string> tags;
+  std::vector<u8> icon, picture;
+  std::vector<std::pair<std::string, std::vector<u8>>> files;
+};
+// An id for one of that name. The same for the same two, whatever letters they are in.
+std::string NewModId(std::string_view author, std::string_view name);
+bool WriteMod(const std::string& path, const NewMod& mod);
 
 // What is in a game's mods folder: its zips and folders, folders first, each part by name. `stamp` changes with anything in one.
 struct ModPlace {

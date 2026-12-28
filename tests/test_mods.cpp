@@ -155,6 +155,19 @@ SSX_TEST(AModIsReadFromItsZip) {
   platform::RemovePath(folder);
 }
 
+// What the Outfit Studio saves: whatever it is called, it has to be a mod that can be read again.
+SSX_TEST(AnOutfitThatIsMadeIsAMod) {
+  const std::string path = platform::JoinPath(Folder("made"), "made.zip");
+  NewMod mod{.id = NewModId("Tester", "Mac \"Snow\" \xE9\x9B\xAA"), .gameId = "ssx", .name = "Mac \"Snow\" \xE9\x9B\xAA", .author = "Tester", .type = "outfit", .description = "Line\\"};
+  mod.tags = {"Mac"};
+  mod.files.push_back({"files/DATA/CHAR/TEXPS2/mac1_suit/0000.png", {1, 2, 3}});
+  CHECK(WriteMod(path, mod));
+  const WorkshopMod read = ReadMod(path);
+  CHECK(read.fault.empty() && read.id == mod.id && read.gameId == "ssx" && read.name == mod.name && read.author == "Tester" && read.kind == ModKind::Outfit && read.files == 1 && read.tags == mod.tags);
+  for (const char* name : {"", "\xE9\x9B\xAA", "- -", "A name that is much longer than any mod's id can be, whoever made it"}) CHECK(IsModId(NewModId(name, name)));
+  CHECK(NewModId("a", "\xE9\x9B\xAA") != NewModId("a", "\xE5\xB1\xB1"));
+}
+
 SSX_TEST(HostileZipsAreRefused) {
   const std::string folder = Folder("hostile");
   const ZipFile details = {"mod.json", kDetails};

@@ -7,6 +7,7 @@
 #include "frame_times.h"
 #include "lobby_room.h"
 #include "outfit_room.h"
+#include "outfit_studio.h"
 #include "memory_cards.h"
 #include "mod_files.h"
 #include "pad_tracker.h"
@@ -1380,6 +1381,23 @@ int Run(Options opt) {
     app.OpenOutfits(*outfitRoom, seat);
   };
 
+  std::unique_ptr<app::OutfitStudio> studio;  // while that screen is open
+  const std::string madeOutfits = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Made Outfits");
+  const auto openStudio = [&](const std::string& characterId, const std::string& name) {
+    const std::string gameId(online::ContentGame(characterId));
+    app::OutfitStudio::Setup setup{.content = contentOf(gameId), .characterId = characterId, .name = name, .gameId = gameId, .gameName = {}, .author = app.GetSettings().online.username, .folder = {}, .madeIn = madeOutfits};
+    for (const launcher::GameEntry& e : app.Main().Entries()) {
+      if (e.id == gameId) setup.gameName = e.name;
+    }
+    if (!setup.content) return app.OnNoStudio("The game isn't installed, or is being installed right now.");
+    if (!setup.content->CanPaint()) return app.OnNoStudio(std::format("Outfits can't be made for {} yet.", setup.gameName));
+    platform::RemovePath(madeOutfits);  // what was made last is with the mods
+    const std::string folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Outfits"), gameId);
+    setup.folder = platform::JoinPath(folder, characterId.substr(characterId.rfind('/') + 1));
+    studio = std::make_unique<app::OutfitStudio>(*device, std::move(setup));
+    app.OpenStudio(*studio);
+  };
+
   std::string startProblem;  // why the last event couldn't, if it isn't that a game is missing
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
@@ -2195,8 +2213,15 @@ int Run(Options opt) {
       } else {
         input.OnEvent(e);
         if (outfitRoom && !app.InSettings()) outfitRoom->OnEvent(e);
+        if (studio && !app.InSettings()) studio->OnEvent(e);
         if (lobbyRoom) lobbyRoom->OnEvent(e, static_cast<float>(pixelW), app.InLobby() && !outfitRoom && !app.InSettings());
       }
+    }
+    if (studio) {
+      if (const auto picked = app.TakePicture()) {
+        if (std::string why; !studio->Use(picked->first, picked->second, why)) app.OpenMessage("This picture can't be used", {why, std::format("File: {}", platform::FileName(picked->second))}, launcher::OutfitStudioScreen::RowId(picked->first));
+      }
+      studio->Update(dt);
     }
     if (outfitRoom) {
       outfitRoom->SetOwnScreen(ownOutfitScreen(outfitRoom->CharacterId()));
@@ -2255,7 +2280,8 @@ int Run(Options opt) {
 
     // Ask before BeginFrame: a backend may need to render the captured frame differently.
     const bool capture = !opt.screenshotPath.empty() && frame == opt.screenshotFrame;
-    if (capture || pictureAsked) device->CaptureNextFrame();
+    const bool posing = studio && studio->Posing() && !app.InSettings();  // for an outfit's own picture
+    if (capture || pictureAsked || posing) device->CaptureNextFrame();
 
     rhi::CommandList* cl = device->BeginFrame();
     if (!cl) {
@@ -2285,14 +2311,15 @@ int Run(Options opt) {
     updateSound(uiContext.FrameCue());
     uiContext.EndFrame();
     fps.CountFrame(frameStart);
-    fps.Draw(canvas, theme.fontSemiBold, scale);
-    if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
-    if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
-    if (opt.label || app.GetSettings().showVersion) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
+    if (!posing) fps.Draw(canvas, theme.fontSemiBold, scale);
+    if (!pictureAsked && !posing) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
+    if (opt.label && !posing) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
+    if (!posing && (opt.label || app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     window->SetTextInput(uiContext.TextInputActive());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
     if (outfitRoom) outfitRoom->Draw(*cl, view);
+    if (studio) studio->Draw(*cl);
     if (lobbyShown) lobbyRoom->Draw(*cl, view, dt);
     rhi::RenderPassDesc pass;
     pass.colorLoad = lobbyShown || (outfitRoom && outfitRoom->FillsScreen()) ? rhi::LoadOp::Load : rhi::LoadOp::Clear;
@@ -2303,7 +2330,16 @@ int Run(Options opt) {
 
     device->EndFrame();
 
-    if (capture) {
+    if (posing) {
+      rhi::ImageData image;
+      if (!device->TakeCapturedFrame(image)) log::Warn("The outfit gets no picture");
+      studio->Take(image, view);
+    }
+    if (studio) {
+      if (const auto made = studio->TakeMade()) app.OnOutfitMade(made->path, studio->GameId(), made->id);
+      if (!app.InStudio()) studio.reset();
+    }
+    if (capture && !posing) {
       rhi::ImageData image;
       if (!device->TakeCapturedFrame(image) || !app::WritePng(opt.screenshotPath, image)) {
         log::Error("Screenshot failed: {}", device->GetBackend() == rhi::Backend::Null ? "the null backend renders nothing" : "no frame was captured or the PNG could not be written");
@@ -2371,6 +2407,23 @@ int Run(Options opt) {
         if (sharedGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
+      case launcher::AppAction::OpenStudio: openStudio(result.characterId, result.name); break;
+      case launcher::AppAction::BrowseForPicture:
+        if (opt.background) log::Info("Would ask for a picture");
+        else if (!window->ShowOpenFileDialog({{"Pictures (.png)", "png"}})) app.OnFilePickerUnavailable();
+        break;
+      case launcher::AppAction::ExportTexture:
+        if (!studio) break;
+        if (!studio->Export(result.row)) app.OpenMessage("The picture couldn't be saved", {studio->Folder()});
+        else if (opt.background) log::Info("Would open {}", studio->Folder());
+        else if (!platform::CanOpenFolders() || !platform::OpenFolder(studio->Folder())) app.OpenMessage("It is in this folder", {studio->Folder()});
+        break;
+      case launcher::AppAction::ResetTexture:
+        if (studio) studio->Reset(result.row);
+        break;
+      case launcher::AppAction::FinalizeOutfit:
+        if (studio) studio->Finalize();
+        break;
       case launcher::AppAction::HostParty: partyLink.Host(current.online.username); break;
       case launcher::AppAction::JoinParty: partyLink.Join(current.online.joinAddress, current.online.username); break;
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;

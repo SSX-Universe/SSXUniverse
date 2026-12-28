@@ -2,6 +2,7 @@
 
 // SSX (2000)'s riders from the player's install: who they are, what they can wear and ride, and their figures. What the game
 // keeps of them in its program (main/gamedata) is read from the player's own (SLUS_200.95).
+#include "../outfit_paint.h"
 #include "rider_model.h"
 #include "ssx/online/dressing_room.h"
 #include "ssx/online/figure.h"
@@ -50,7 +51,8 @@ struct RiderFacts {
 std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view key);
 
 // False (with `error`) if there is no such rider or a file can't be read. An outfit that can't be read gives the usual one.
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error);
+// `painting`: with some of their pictures changed (Content::LoadPainted).
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error, const online::Painting* painting = nullptr);
 
 // How a rider's own screen shows them (kCharCustomCameras, kRiderPreviews).
 struct RiderPreview {

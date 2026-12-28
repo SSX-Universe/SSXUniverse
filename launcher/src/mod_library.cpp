@@ -6,6 +6,7 @@
 #include "ssx/platform/filesystem.h"
 #include "ssx/render/utf8.h"
 #include "ssx/vfs/file_set.h"
+#include "ssx/vfs/zip_writer.h"
 
 #include <algorithm>
 #include <format>
@@ -153,6 +154,37 @@ std::vector<ModChoice> ChoicesOf(const std::vector<WorkshopMod>& mods, const std
     if (m.gameId == gameId && m.fault.empty() && IsModId(m.id)) choices.push_back({m.id, m.enabled});
   }
   return choices;
+}
+
+std::string NewModId(std::string_view author, std::string_view name) {
+  const auto part = [](std::string_view s) {
+    std::string out;
+    u32 other = 0;
+    for (const char c : Lower(s)) {
+      if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out += c;
+      else if (!out.empty() && out.back() != '-') out += '-';
+      if (static_cast<u8>(c) >= 0x80) other = (other ^ static_cast<u8>(c)) * 16777619u + 1;
+    }
+    out = out.substr(0, 40);
+    while (out.ends_with('-')) out.pop_back();
+    if (other != 0 || out.empty()) out += std::format("{}{:x}", out.empty() ? "" : "-", other & 0xFFFFFF);  // of letters that an id can't have
+    return out;
+  };
+  return part(author).substr(0, 14) + "." + part(name);
+}
+
+bool WriteMod(const std::string& path, const NewMod& mod) {
+  std::string tags;
+  for (const std::string& t : mod.tags) tags += (tags.empty() ? "" : ", ") + JsonQuoted(t);
+  std::string json = std::format("{{\n  \"format\": 1,\n  \"id\": {},\n  \"game\": {},\n  \"name\": {},\n", JsonQuoted(mod.id), JsonQuoted(mod.gameId), JsonQuoted(mod.name));
+  if (!mod.author.empty()) json += std::format("  \"author\": {},\n", JsonQuoted(mod.author));
+  json += std::format("  \"type\": {},\n  \"tags\": [{}],\n  \"description\": {}\n}}\n", JsonQuoted(mod.type), tags, JsonQuoted(mod.description));
+  vfs::ZipWriter zip;
+  bool good = zip.Open(path) && zip.Add("mod.json", {reinterpret_cast<const u8*>(json.data()), json.size()});
+  if (!mod.icon.empty()) good = good && zip.Add("icon.png", mod.icon);
+  if (!mod.picture.empty()) good = good && zip.Add("picture.png", mod.picture);
+  for (const auto& [name, bytes] : mod.files) good = good && zip.Add(name, bytes);
+  return good && zip.Close();
 }
 
 std::vector<ModPlace> FindMods(const std::string& folder) {

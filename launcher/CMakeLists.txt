@@ -10,6 +10,7 @@ add_library(ssx_launcher STATIC
   src/mod_library.cpp
   src/online_screen.cpp
   src/outfit_screen.cpp
+  src/outfit_studio.cpp
   src/screen_common.cpp
   src/server_screen.cpp
   src/settings.cpp

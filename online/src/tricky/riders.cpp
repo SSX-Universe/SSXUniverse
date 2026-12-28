@@ -136,7 +136,7 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
   return facts;
 }
 
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error) {
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error, const online::Painting* painting) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return false;
@@ -179,10 +179,18 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   const bool master = outfit.suit == kSuits - 1;
   const int suit = std::min(outfit.suit, kSuits - 2) + 1;
   std::vector<games::common::ShapeImage> textures, maps, effects;
-  for (const std::string& file : {std::format("{}{}_suit.ssh", facts->key, suit), std::format("{}{}_boot.ssh", facts->key, suit), facts->key + "_head.ssh", facts->key + "_helm.ssh",
-                                  std::format("{}{}_bord.ssh", facts->key, outfit.board + 1)}) {
-    if (std::vector<u8> bytes; pictures.Read(file, bytes)) ReadShapes(bytes, textures, file);
-    else log::Warn("SSX Tricky: {} has no {}", facts->name, file);
+  const std::pair<const char*, std::string> dressed[] = {{"Suit", std::format("{}{}_suit", facts->key, suit)}, {"Boots", std::format("{}{}_boot", facts->key, suit)},
+                                                         {"Head", facts->key + "_head"}, {"Headwear", facts->key + "_helm"}, {"Board", std::format("{}{}_bord", facts->key, outfit.board + 1)}};
+  for (const auto& [name, file] : dressed) {
+    std::vector<u8> bytes;
+    if (!pictures.Read(file + ".ssh", bytes)) {
+      log::Warn("SSX Tricky: {} has no {}.ssh", facts->name, file);
+      continue;
+    }
+    std::vector<games::common::ShapeImage> read;
+    ReadShapes(bytes, read, file);
+    if (painting && !file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read);
+    std::move(read.begin(), read.end(), std::back_inserter(textures));
   }
   std::vector<u8> bytes;
   if (platform::ReadFile(platform::JoinPath(filesDir, "DATA/TEXTURES/SPECMAP.SSH"), bytes)) ReadShapes(bytes, maps, "SPECMAP.SSH");

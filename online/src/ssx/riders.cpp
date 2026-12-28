@@ -155,7 +155,7 @@ RiderPreview PreviewOf(const std::string& filesDir, int rider) {
   return preview;
 }
 
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error) {
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error, const online::Painting* painting) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return false;
@@ -205,22 +205,23 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   add(bodyNear, bodyFar, "GloveBasic");
 
   std::vector<games::common::ShapeImage> textures;
-  const auto picture = [&](const std::string& file, bool needed) {
+  const auto picture = [&](const char* name, const std::string& file, bool needed) {
     std::vector<u8> bytes;
     std::vector<games::common::ShapeImage> read;
-    if (!pictures.Read("textures", file, bytes) || !games::common::ReadShapeFile(bytes, read)) {
-      if (needed) log::Warn("SSX (2000): {} has no {}", facts->name, file);
+    if (!pictures.Read("textures", file + ".ssh", bytes) || !games::common::ReadShapeFile(bytes, read)) {
+      if (needed) log::Warn("SSX (2000): {} has no {}.ssh", facts->name, file);
       return;
     }
+    if (painting && !file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read, !shared && file.ends_with("_helm"));  // bare-headed in the menus
     std::move(read.begin(), read.end(), std::back_inserter(textures));
   };
   if (shared) {
-    for (const char* part : {"suit", "boot", "bord", "helm"}) picture(std::format("{}_{}.ssh", facts->key, part), true);
-    picture(std::format("{}_head.ssh", shared->face), true);
+    picture("Suit", facts->key + "_suit", true), picture("Boots", facts->key + "_boot", true), picture("Board", facts->key + "_bord", true), picture("Headwear", facts->key + "_helm", true);
+    picture("Head", std::string(shared->face) + "_head", true);
   } else {
-    picture(std::format("{}{}_suit.ssh", facts->key, outfit.suit + 1), true), picture(std::format("{}{}_boot.ssh", facts->key, outfit.suit + 1), true);
-    picture(std::format("{}{}_bord.ssh", facts->key, outfit.board + 1), true);
-    for (const char* part : {"face", "hair", "head", "helm"}) picture(std::format("{}_{}.ssh", facts->key, part), false);
+    picture("Suit", std::format("{}{}_suit", facts->key, outfit.suit + 1), true), picture("Boots", std::format("{}{}_boot", facts->key, outfit.suit + 1), true);
+    for (const auto& [name, part] : {std::pair{"Face", "face"}, {"Hair", "hair"}, {"Head", "head"}, {"Headwear", "helm"}}) picture(name, std::format("{}_{}", facts->key, part), false);
+    picture("Board", std::format("{}{}_bord", facts->key, outfit.board + 1), true);
   }
 
   auto parts = std::make_shared<RiderParts>();

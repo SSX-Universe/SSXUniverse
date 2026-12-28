@@ -20,13 +20,21 @@
 
 namespace ssx::app {
 
+std::vector<u8> PngOf(const rhi::ImageData& image) {
+  std::vector<u8> png;
+  if (image.width == 0 || image.height == 0 || image.rgba.empty()) return png;
+  const auto add = [](void* to, void* data, int size) {
+    const u8* const bytes = static_cast<const u8*>(data);
+    static_cast<std::vector<u8>*>(to)->insert(static_cast<std::vector<u8>*>(to)->end(), bytes, bytes + size);
+  };
+  if (stbi_write_png_to_func(add, &png, static_cast<int>(image.width), static_cast<int>(image.height), 4, image.rgba.data(), static_cast<int>(image.width * 4)) == 0) png.clear();
+  return png;
+}
+
 bool WritePng(const std::string& path, const rhi::ImageData& image) {
-  if (image.width == 0 || image.height == 0 || image.rgba.empty()) return false;
   // Through our own file writing, as the library's would misread a path with other letters than the computer's own.
-  std::string png;
-  const auto add = [](void* to, void* data, int size) { static_cast<std::string*>(to)->append(static_cast<const char*>(data), static_cast<size_t>(size)); };
-  return stbi_write_png_to_func(add, &png, static_cast<int>(image.width), static_cast<int>(image.height), 4, image.rgba.data(), static_cast<int>(image.width * 4)) != 0 &&
-         platform::WriteFile(path, png);
+  const std::vector<u8> png = PngOf(image);
+  return !png.empty() && platform::WriteFile(path, {reinterpret_cast<const char*>(png.data()), png.size()});
 }
 
 std::string SavePicture(const std::string& folder, const std::string& game, const rhi::ImageData& image, const Rect& area) {

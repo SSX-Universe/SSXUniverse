@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/audio/stage.h"
+#include "ssx/core/image.h"
 #include "ssx/online/course.h"
 #include "ssx/online/dressing_room.h"
 #include "ssx/online/figure.h"
@@ -9,10 +10,12 @@
 #include "ssx/online/sounds.h"
 #include "ssx/online/things.h"
 
+#include <map>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ssx::online {
 
@@ -73,6 +76,14 @@ inline constexpr size_t kMostPlayersHere = 4;
 
 // What a game brings to SSX Online from the player's own install: its courses, its riders and
 // what they wear. One implementation per game, in online/src/<title>/. The engine and the app only ever see this.
+// One of the pictures that a character is dressed in, for who paints them another outfit.
+struct OutfitTexture {
+  std::string path;  // in the install, as a mod has it (docs/plans/mod-format.md): files/<path>
+  std::string name;  // what of them it is, such as "Suit"
+  Image picture;     // as it is in the game, an alpha of 255 being opaque
+  bool onlyRacing = false;  // not on the figure that stands in menus (Standing::Finer)
+};
+
 class Content {
 public:
   virtual ~Content() = default;
@@ -91,6 +102,15 @@ public:
   // The same for a rider. An empty id gives the one the game has for who picks none.
   // `outfit` is from a Wardrobe, maybe somebody else's: what isn't known here is left out of it.
   virtual bool LoadCharacter(std::string_view id, std::string_view outfit, Character& out, std::string* error) const = 0;
+  // Whether its characters can be painted with LoadPainted.
+  virtual bool CanPaint() const { return false; }
+  // LoadCharacter in what they wear unless something else is chosen, with some of its pictures (by OutfitTexture::path)
+  // changed for others, of any size. `textures` gets all there are to change, as the game has them: what they wear, not
+  // their board, which isn't part of an outfit (the owner's decision).
+  virtual bool LoadPainted(std::string_view /*id*/, const std::map<std::string, Image>& /*paint*/, Character& /*out*/, std::vector<OutfitTexture>& /*textures*/, std::string* error) const {
+    if (error) *error = "its game's riders can't be painted yet";
+    return false;
+  }
   // The clothes there are for somebody, with `outfit` on. Null (with `error`) for who has none to choose from.
   virtual std::unique_ptr<Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const = 0;
   // Has a character that this read stand there, to be looked at. Null if that can't be. Slow, as LoadCharacter is, and
@@ -123,6 +143,9 @@ public:
 // LoadCharacter and Stand in one: `out` gets the figure that goes with how they stand (Standing::Finer), not the one to
 // ride with. Null (with `error`) if either can't be.
 std::unique_ptr<Standing> LoadStanding(const Content& content, std::string_view id, std::string_view outfit, Character& out, std::string* error);
+
+// The same for one that LoadPainted gave.
+std::unique_ptr<Standing> StandUp(const Content& content, Character& character, std::string* error);
 
 // The game a content id belongs to ("ssx3/course/ARA1" -> "ssx3"); empty if it isn't one.
 std::string_view ContentGame(std::string_view id);

@@ -1,14 +1,13 @@
 #pragma once
 
 #include "dressing_stage.h"
+#include "look_controls.h"
 #include "ssx/launcher/outfit_screen.h"
 #include "ssx/online/content.h"
 #include "ssx/online/figure_picture.h"
-#include "ssx/platform/event.h"
 
 #include <atomic>
 #include <functional>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -56,8 +55,7 @@ private:
 
 // Where a character is dressed for SSX Online: what their game has for them, for the launcher's screen, and them standing
 // there in it. Each change loads on a thread of its own, with the last outfit shown until then.
-// The right stick, A and D or dragging with the mouse turns them; the shoulder buttons, Q and E or the wheel over them
-// bring them closer, and then the right stick, W and S look up and down.
+// LookControls turns them.
 class OutfitRoom final : public launcher::OutfitSource {
 public:
   OutfitRoom(rhi::Device& device, OutfitParts parts);
@@ -67,7 +65,7 @@ public:
   void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }
   // Whether they are dressed on their own game's screen, if it has one, or on the launcher's plain one. May change at any time.
   void SetOwnScreen(bool own) { ownWanted_ = own; }
-  void OnEvent(const platform::Event& event);
+  void OnEvent(const platform::Event& event) { controls_.OnEvent(event); }
   void Update(float dt);
   // Draws them, outside any render pass, after the launcher's screen has said how large.
   void Draw(rhi::CommandList& cl, const Rect& screen);
@@ -109,7 +107,7 @@ private:
   render::CanvasImage picture_;
   online::Character character_;
   std::unique_ptr<online::Standing> standing_;
-  online::Standing::Look look_;
+  LookControls controls_;
 
   // Their own game's screen, if it has one and it can be shown.
   bool ownWanted_ = true, canStage_ = false;
@@ -128,16 +126,6 @@ private:
   online::Character nextCharacter_;
   std::unique_ptr<online::Standing> nextStanding_;
   std::unique_ptr<online::DressingRoom> nextRoom_;
-
-  Rect stage_;
-  bool keys_[static_cast<size_t>(platform::Key::Count)] = {};
-  struct Pad {
-    float x = 0.0f, y = 0.0f;
-    bool closer = false, away = false;
-  };
-  std::map<u32, Pad> pads_;
-  bool dragging_ = false;
-  Vec2 mouse_;
 };
 
 }  // namespace ssx::app

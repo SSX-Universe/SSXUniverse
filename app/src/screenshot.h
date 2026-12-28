@@ -8,8 +8,12 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ssx::app {
+
+// A picture as a PNG file has it; empty on failure.
+std::vector<u8> PngOf(const rhi::ImageData& image);
 
 // Writes a captured frame as a PNG. Returns false on failure.
 bool WritePng(const std::string& path, const rhi::ImageData& image);

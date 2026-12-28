@@ -160,9 +160,26 @@ switched on; it never stops the launcher or a game.
 `vfs::ZipReader`, over the inflate of miniz (`third_party/miniz`, the copy that SDL brings); `platform::DecodePng`, by SDL; and a small
 JSON reader of ours, `ssx/core/json.h`. `launcher/mod_library.h` puts them together.
 
+## The Outfit Studio
+
+The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's riders opens it (`launcher/outfit_studio.h`,
+`app/src/outfit_studio.h`); SSX 3 can come once its content has `CanPaint` and `LoadPainted` (`online/content.h`).
+
+- On the left the pictures of what they wear unless something else is chosen (outfit 1), then the outfit's name and Finalize outfit; on
+  the right the rider in them. The board isn't part of it: boards are to be made on their own later (the owner's decision).
+- Pressing a picture picks a PNG for it; dropping one on the window gives it to the one with the focus. Export writes the game's as a PNG
+  to paint on. Both lie in `Outfits/<game>/<rider>/` of the user data (`Suit.png`, `Boots.png`), and what is there is on the rider, at once
+  whenever it is saved. Reset renames the file to `... (before).png`: nothing the player painted is deleted.
+- They have the game's own brightness, as every texture in a mod has: darker in the file than on the rider, up to twice as bright there.
+- Finalize takes a picture of the rider, writes the changed pictures as a mod of the type `outfit`, by the paths of outfit 1
+  (`files/DATA/CHAR/TEXPS2/mac1_suit/0000.png`), adds it like any other and switches it on, last in the list. The same name again asks
+  whether to replace it.
+- Still to come: outfits that games list beside their own rather than in place of one.
+
 ## Steps
 
 1. Done: readers, `mod.json`, and tests with damaged and hostile zips.
 2. Done: the Mod List with real mods: folder, dropping, switches, order, Remove.
 3. Done: all three games use them, and SSX Mod Manager's are converted.
 4. Done: packs of large textures, and those of SSX 3's courses.
+5. Done: the Outfit Studio for SSX (2000) and SSX Tricky.

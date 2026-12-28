@@ -2,17 +2,9 @@
 
 #include "ssx/core/log.h"
 
-#include <algorithm>
-#include <cmath>
+#include <utility>
 
 namespace ssx::app {
-namespace {
-
-constexpr float kTurn = 3.14f;    // radians a second
-constexpr float kCloser = 2.5f;   // of the whole way, a second
-constexpr float kDeadZone = 0.2f;
-
-}  // namespace
 
 OutfitsAhead::~OutfitsAhead() {
   if (thread_.joinable()) thread_.join();
@@ -98,42 +90,6 @@ void OutfitRoom::LoadRoom() {
   });
 }
 
-void OutfitRoom::OnEvent(const platform::Event& e) {
-  using platform::EventType;
-  using platform::GamepadAxis;
-  using platform::GamepadButton;
-  switch (e.type) {
-    case EventType::KeyDown:
-    case EventType::KeyUp:
-      if (e.key < platform::Key::Count) keys_[static_cast<size_t>(e.key)] = e.type == EventType::KeyDown;
-      break;
-    case EventType::GamepadDisconnected: pads_.erase(e.gamepadId); break;
-    case EventType::GamepadAxisMotion: {
-      const float value = std::abs(e.axisValue) < kDeadZone ? 0.0f : e.axisValue;
-      if (e.gamepadAxis == GamepadAxis::RightX) pads_[e.gamepadId].x = value;
-      if (e.gamepadAxis == GamepadAxis::RightY) pads_[e.gamepadId].y = value;
-      break;
-    }
-    case EventType::GamepadButtonDown:
-    case EventType::GamepadButtonUp:
-      if (e.gamepadButton == GamepadButton::RightShoulder) pads_[e.gamepadId].closer = e.type == EventType::GamepadButtonDown;
-      if (e.gamepadButton == GamepadButton::LeftShoulder) pads_[e.gamepadId].away = e.type == EventType::GamepadButtonDown;
-      break;
-    case EventType::MouseMove:
-      if (dragging_ && stage_.w > 0.0f) look_.turn += (e.x - mouse_.x) / stage_.w * 6.28f;
-      mouse_ = {e.x, e.y};
-      break;
-    case EventType::MouseButtonDown:
-    case EventType::MouseButtonUp:
-      if (e.mouseButton == platform::MouseButton::Left) dragging_ = e.type == EventType::MouseButtonDown && mouse_.x > stage_.x;
-      break;
-    case EventType::MouseWheel:
-      if (mouse_.x > stage_.x) look_.closer = std::clamp(look_.closer + e.y * 0.15f, 0.0f, 1.0f);
-      break;
-    default: break;
-  }
-}
-
 void OutfitRoom::TakeOutfit() {
   shown_ = loading_;
   failed_ = !nextStanding_ || !figure_.SetFigure(nextCharacter_.figure, nextStanding_->Pictures());
@@ -166,19 +122,10 @@ void OutfitRoom::Update(float dt) {
   if (canDraw_ && !outfitLoader_.thread.joinable() && (worn_ != shown_ || (!standing_ && !failed_))) LoadOutfit();
   if (canDraw_ && canStage_ && ownWanted_ && !dressed_ && !roomLoader_.thread.joinable()) LoadRoom();
 
-  const auto down = [&](platform::Key k) { return keys_[static_cast<size_t>(k)] ? 1.0f : 0.0f; };
-  using platform::Key;
-  float turn = down(Key::D) - down(Key::A), closer = down(Key::E) - down(Key::Q), up = down(Key::W) - down(Key::S);
-  for (const auto& [id, p] : pads_) {
-    turn += p.x, up -= p.y;
-    closer += (p.closer ? 1.0f : 0.0f) - (p.away ? 1.0f : 0.0f);
-  }
-  look_.turn = std::remainder(look_.turn + std::clamp(turn, -1.0f, 1.0f) * kTurn * dt, 6.2831853f);
-  look_.closer = std::clamp(look_.closer + std::clamp(closer, -1.0f, 1.0f) * kCloser * dt, 0.0f, 1.0f);
-  look_.up = std::clamp(look_.up + std::clamp(up, -1.0f, 1.0f) * kCloser * dt, -1.0f, 1.0f);
-  look_.staged = OwnScreen() == Own::There;
-  if (standing_) standing_->Step(look_, dt);
-  if (dressed_) dressed_->Update(standing_.get(), look_, Changing(), dt);
+  controls_.Update(dt);
+  controls_.look.staged = OwnScreen() == Own::There;
+  if (standing_) standing_->Step(controls_.look, dt);
+  if (dressed_) dressed_->Update(standing_.get(), controls_.look, Changing(), dt);
 }
 
 const std::vector<launcher::OutfitSource::Row>& OutfitRoom::List(int id) {
@@ -201,8 +148,8 @@ bool OutfitRoom::Press(int id) {
 }
 
 const render::CanvasImage* OutfitRoom::Picture(Vec2 screen, const Rect& area, int openList, int row) {
-  look_.list = openList, look_.entry = row;
-  stage_ = area;
+  controls_.look.list = openList, controls_.look.entry = row;
+  controls_.stage = area;
   if (!canDraw_ || !standing_) return nullptr;
   figure_.Resize(screen, area);
   asked_ = true;
@@ -211,12 +158,12 @@ const render::CanvasImage* OutfitRoom::Picture(Vec2 screen, const Rect& area, in
 }
 
 const std::vector<launcher::OutfitSource::Spot>& OutfitRoom::DrawOwn(render::Canvas& canvas, Vec2 screen, int openList, int row) {
-  look_.list = openList, look_.entry = row;
+  controls_.look.list = openList, controls_.look.entry = row;
   const float left = screen.x * dressed_->MenuEnds();
   const render::CanvasImage* person = nullptr;
   if (HasStage()) stageAsked_ = true;
   else person = Picture(screen, Rect(0.0f, 0.0f, screen.x, screen.y), openList, row);
-  stage_ = Rect(left, 0.0f, screen.x - left, screen.y);
+  controls_.stage = Rect(left, 0.0f, screen.x - left, screen.y);
   return dressed_->DrawMenu(canvas, screen, openList, row, wardrobe_->List(openList), worn_, person, buttons_);
 }
 

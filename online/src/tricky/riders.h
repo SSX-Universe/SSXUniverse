@@ -2,6 +2,7 @@
 
 // SSX Tricky's riders from the player's install: who they are, what they can wear and ride, and their figures. What the game
 // keeps of them in its program (main/riderstats) is read from the player's own (SLUS_203.26).
+#include "../outfit_paint.h"
 #include "rider_model.h"
 #include "ssx/core/image.h"
 #include "ssx/online/dressing_room.h"
@@ -51,7 +52,8 @@ struct RiderFacts {
 std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view key);
 
 // False (with `error`) if there is no such rider or a file can't be read. An outfit that can't be read gives the usual one.
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error);
+// `painting`: with some of their pictures changed (Content::LoadPainted).
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error, const online::Painting* painting = nullptr);
 
 // They stand there (standing.h), as LoadRider gave them.
 std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const online::Character& character, std::string* error);

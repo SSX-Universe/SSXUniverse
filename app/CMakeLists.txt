@@ -8,8 +8,10 @@ set(ssx_app_sources
   src/lobby_room.cpp
   src/memory_cards.cpp
   src/mod_files.cpp
+  src/look_controls.cpp
   src/online_view.cpp
   src/outfit_room.cpp
+  src/outfit_studio.cpp
   src/pad_tracker.cpp
   src/party_link.cpp
   src/screenshot.cpp

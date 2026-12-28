@@ -17,11 +17,11 @@ enum class WorkshopPage { Mods, Outfits, Music, Levels, Textures, Count };
 inline constexpr int kWorkshopPages = static_cast<int>(WorkshopPage::Outfits) + 1;
 
 // The Workshop, opened from the main menu:
-//   top      a bar with its pages: the list of all mods, and outfits
+//   top      a bar with its pages: the list of all mods, and the Outfit Studio
 //   under it a bar with every installed game
 //   left     the mods of that page for that game. The list of all has them in the order they are used in, which
 //            dragging one by its grip changes (a controller picks it up there, left of the mod); the others as pictures;
-//            Outfits begins with the game's riders, to be dressed
+//            the Outfit Studio begins with the game's riders, for whom one can be made
 //   right    whatever has the focus, and what can be done with it
 //   bottom   on the list of all mods Download mods and Import mods, then the Mods folder and Back
 class WorkshopScreen {
@@ -60,6 +60,7 @@ public:
   static ui::WidgetId BackId();
   WorkshopPage Page() const { return page_; }
   std::string GameId() const;
+  ui::WidgetId FocusItem() const { return ItemId(item_); }  // the one that is shown
   bool Carrying() const { return !carried_.empty(); }  // a mod is being moved to another place in the list
   bool Dragging() const { return Carrying() && byPointer_; }
   bool OnGrip(const ui::Context& ui) const;

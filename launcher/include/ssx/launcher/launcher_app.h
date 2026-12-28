@@ -10,6 +10,7 @@
 #include "ssx/launcher/memory_card_screen.h"
 #include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/outfit_screen.h"
+#include "ssx/launcher/outfit_studio.h"
 #include "ssx/launcher/server_screen.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/launcher/settings_screen.h"
@@ -31,7 +32,9 @@ namespace ssx::launcher {
 // HostParty, JoinParty (at the settings' joinAddress), LeaveParty: an online party, which the app tells of through SetParty.
 // StartParty: the host's, for everybody in it.
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
+// OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
+// ExportTexture, ResetTexture (AppResult::row) and FinalizeOutfit are what is asked for in there.
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, ExportTexture, ResetTexture, FinalizeOutfit, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -71,6 +74,7 @@ struct AppResult {
   int opponents = 0;             // StartEvent: computer riders
   std::vector<LocalGuest> guests = {};  // StartEvent
   int seat = 0;                  // OpenOutfits: whose of the lobby's
+  int row = 0;                   // of the studio's textures
   EventType eventType = EventType::Race;  // StartEvent
   std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
   std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none. WatchRun, ValidateRun, ExportGhost, RemoveGhost: which
@@ -173,6 +177,14 @@ public:
   void SetButtons(render::ButtonImages* buttons) { memoryCards_.SetButtons(buttons); }
   bool InMemoryCards() const { return screen_ == Screen::MemoryCards; }
   void CloseOutfits();  // back in the lobby
+  // The Outfit Studio, over the Workshop. `studio` has to be there for as long as InStudio says so.
+  void OpenStudio(StudioSource& studio);
+  bool InStudio() const { return studio_ != nullptr; }
+  void OnNoStudio(const std::string& reason);
+  // A picture was picked, or dropped on the window, for one of the textures there; the app hands it on.
+  std::optional<std::pair<int, std::string>> TakePicture() { return std::exchange(picture_, std::nullopt); }
+  // The outfit is a mod now, which is added to the others and switched on, and the studio closes.
+  void OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id);
   bool InOutfits() const { return outfits_ != nullptr; }
   // An event is being set up, also while the outfits, the leaderboards or the settings are over its lobby.
   bool LobbyOpen() const { return Under() == Screen::Lobby || Under() == Screen::Outfit || (Under() == Screen::Leaderboards && boardsOverLobby_); }
@@ -263,6 +275,8 @@ private:
 
   void OnInstallPressed(int entryIndex);
   void UpdateMods(ui::Context& ui);
+  void CloseStudio(ui::Context* ui);  // back in the Workshop, with `ui` on the rider it was for
+  void FinalizeAsked(AppResult& result);
   void ListMods();  // as the player has them, in the Workshop
   void OnWorkshopAsked(const WorkshopScreen::Asked& asked);
   void CloseLeaderboards();  // to where they were opened
@@ -292,7 +306,7 @@ private:
     double shown = 0.0;
   };
   std::vector<Notice> notices_;
-  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Workshop };
+  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Workshop, Studio };
   ui::Theme baseTheme_;                              // the launcher's own look
   struct KeptStyle {
     LoadedStyle style;
@@ -330,6 +344,12 @@ private:
   MemoryCardScreen memoryCards_;
   LeaderboardScreen leaderboards_;
   WorkshopScreen workshop_;
+  OutfitStudioScreen studioScreen_;
+  StudioSource* studio_ = nullptr;
+  int studioAsked_ = 0;  // the texture that a picture is picked for
+  std::string dress_, dressName_;                 // for whom one is to be opened
+  std::optional<std::pair<int, std::string>> picture_;
+  std::pair<std::string, std::string> newOutfit_;  // game and id, to be switched on once it is listed
   bool waitCancelled_ = false;
   std::unique_ptr<ModLibrary> modLibrary_;
   std::vector<WorkshopMod> foundMods_;              // as they are in the folders, before the player's order

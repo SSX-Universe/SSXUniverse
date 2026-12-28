@@ -59,6 +59,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       serverScreen_(theme),
       leaderboards_(theme),
       workshop_(theme),
+      studioScreen_(theme),
       settings_(settings),
       saved_(settings),
       settingsPath_(std::move(settingsPath)),
@@ -130,7 +131,7 @@ std::string LauncherApp::WantedStyle() const {
     return std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == id && !s.name.empty(); });
   };
   const Screen on = Under();
-  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop) {
+  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop && on != Screen::Studio) {
     if (std::string game = lobby_.ThisEvent().game; has(game)) return game;
   }
   if (settings_.launcherStyle != kLastGameStyle) return settings_.launcherStyle;
@@ -232,6 +233,7 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
   memoryCards_.SetTheme(theme_);
   leaderboards_.SetTheme(theme_);
   workshop_.SetTheme(theme_);
+  studioScreen_.SetTheme(theme_);
   serverScreen_.SetTheme(theme_);
 }
 
@@ -339,10 +341,11 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
     detail::DrawHints(f, theme_, *hintButtons_, kSideBarHintX, f.H - 62.0f, detail::kBarWidth - kSideBarHintX, theme_.barText, hints);
     return;
   }
-  const bool letters = screen_ == Screen::Online && online_.KeyboardOpen();
+  if (screen_ == Screen::Studio && studio_ && studio_->Posing()) return;
+  const bool letters = (screen_ == Screen::Online && online_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen());
   if (screen_ == Screen::Outfit && outfits_ && outfits_->OwnScreen() != OutfitSource::Own::None) return;  // the game's own, with its own
   const bool carrying = screen_ == Screen::Workshop && workshop_.Carrying();
-  if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : screen_ == Screen::Workshop ? workshop_.AcceptName(ui) : "Select"});
+  if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : screen_ == Screen::Workshop ? workshop_.AcceptName(ui) : screen_ == Screen::Studio ? studioScreen_.AcceptName(ui) : "Select"});
   hints.push_back({PromptButton::East, letters ? "Done" : carrying ? "Put back" : "Back"});
   if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
   if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch maps", PromptButton::RightShoulder});
@@ -870,6 +873,12 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       OpenMessage("The mod can't be removed", {d.why, std::format("File: {}", d.mod.file)}, ui.FocusedId());
     }
   }
+  if (modsNew_ && !newOutfit_.second.empty() && newOutfit_ == modAdded_) {  // after the others, so that it wins
+    std::vector<ModChoice>& choices = settings_.mods[newOutfit_.first];
+    if (std::none_of(choices.begin(), choices.end(), [&](const ModChoice& c) { return c.id == newOutfit_.second; })) choices.push_back({newOutfit_.second, true});
+    newOutfit_ = {};
+    SaveIfChanged();
+  }
   if (modsNew_ && !workshop_.Carrying()) {  // one that is being dragged isn't taken out of the player's hand
     modsNew_ = false;
     ListMods();
@@ -896,6 +905,13 @@ void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
     SaveIfChanged();
   } else if (asked.what == Ask::Remove && modLibrary_ && !asked.file.empty()) {
     modLibrary_->Remove(asked.gameId, asked.file);
+  } else if (asked.what == Ask::Dress) {
+    dress_ = asked.id;
+    for (const LobbyGame& g : workshop_.Content().games) {
+      for (const LobbyCharacter& c : g.characters) {
+        if (c.contentId == dress_) dressName_ = c.name;
+      }
+    }
   } else if (asked.what == Ask::OpenFolder && modLibrary_ && !workshop_.GameId().empty()) {
     const std::string all = modLibrary_->FolderOf(workshop_.GameId()), folder = asked.file.empty() ? all : platform::JoinPath(all, asked.file);
     if (!platform::CreateDirectories(folder) || !platform::CanOpenFolders() || !platform::OpenFolder(folder)) OpenMessage("The mods folder", {"Put mods for this game in here:", folder}, dialogReturnFocus_);
@@ -974,6 +990,39 @@ void LauncherApp::CloseOutfits() {
   outfits_ = nullptr;
 }
 
+void LauncherApp::OpenStudio(StudioSource& studio) {
+  if (screen_ != Screen::Workshop) return;
+  studio_ = &studio;
+  studioScreen_.Open();
+  screen_ = Screen::Studio;
+}
+
+void LauncherApp::CloseStudio(ui::Context* ui) {
+  if (settingsFrom_ == Screen::Studio) settingsFrom_ = Screen::Workshop;
+  if (screen_ == Screen::Studio) screen_ = Screen::Workshop;
+  studio_ = nullptr;
+  picture_.reset();
+  if (ui) ui->SetFocus(workshop_.FocusItem());
+}
+
+void LauncherApp::FinalizeAsked(AppResult& result) {
+  const auto& rows = studio_->Textures();
+  if (studio_->OutfitName().find_first_not_of(' ') == std::string::npos) return OpenMessage("Your outfit has no name yet", {"Give it one, so that you know it in the Mod List."}, OutfitStudioScreen::NameId());
+  if (std::none_of(rows.begin(), rows.end(), [](const StudioSource::Texture& t) { return t.changed; }))
+    return OpenMessage("Nothing has changed yet", {"Press a texture to choose your own picture for it,", "or export it to paint on the game's."}, OutfitStudioScreen::RowId(0));
+  result.action = AppAction::FinalizeOutfit;
+}
+
+void LauncherApp::OnNoStudio(const std::string& reason) { OpenMessage("Outfit Studio", {reason}, workshop_.FocusItem()); }
+
+void LauncherApp::OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id) {
+  if (path.empty() || !modLibrary_) return OpenMessage("The outfit couldn't be saved", {"Is there room on the disk?"}, OutfitStudioScreen::FinalizeId());
+  CloseStudio(nullptr);
+  workshop_.Open(gameId, WorkshopPage::Mods);
+  newOutfit_ = {gameId, id};
+  modLibrary_->Add(path, false);
+}
+
 void LauncherApp::OnNoOutfits(const std::string& reason) {
   OpenMessage("Outfits unavailable", {reason}, EventLobbyScreen::ItemId(EventLobbyScreen::Item::Outfits));
 }
@@ -1007,6 +1056,7 @@ void LauncherApp::OnEventFailed(const std::string& reason) {
 
 void LauncherApp::OnFileChosen(const std::string& path) {
   if (path.empty()) return;  // cancelled
+  if (screen_ == Screen::Studio) return void(picture_ = {studioAsked_, path});
   if (screen_ == Screen::Workshop && modLibrary_) {
     // A folder can't be picked there, but the file with its mod's details can.
     const std::string name = Lower(platform::FileName(path));
@@ -1019,11 +1069,16 @@ void LauncherApp::OnFileChosen(const std::string& path) {
 }
 
 void LauncherApp::OnFilePickerUnavailable() {
+  if (screen_ == Screen::Studio) return OpenMessage("Can't open a file picker here", {"Drop a PNG onto this window instead."}, OutfitStudioScreen::RowId(studioAsked_));
   if (screen_ == Screen::Workshop) return OpenMessage("Can't open a file picker here", {"Drop the mod's zip or folder onto this window instead,", "or put its zip in the Mods folder."}, WorkshopScreen::ImportId());
   OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso or .bin) onto this window instead,", "or put the disc in your disc drive."});
 }
 
 void LauncherApp::OnFileDropped(const std::string& path) {
+  if (screen_ == Screen::Studio) {
+    if (!DialogOpen()) picture_ = {studioScreen_.Row(), path};
+    return;
+  }
   if (modLibrary_ && (Lower(path).ends_with(".zip") || (platform::IsDirectory(path) && (platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
     if ((screen_ != Screen::Main && screen_ != Screen::Workshop) || DialogOpen()) return;
     if (screen_ == Screen::Main) OpenWorkshop();
@@ -1083,7 +1138,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   }
 
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
-  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop) {
+  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio) {
     const auto& entries = main_.Entries();
     if (std::none_of(entries.begin(), entries.end(), [](const GameEntry& e) { return e.kind == EntryKind::Game && e.state == InstallState::Installed; })) LeaveOnlineWithoutGames();
   }
@@ -1178,11 +1233,20 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       if (const auto& had = workshop_.Content().games; !std::equal(content.games.begin(), content.games.end(), had.begin(), had.end(), same)) workshop_.SetContent(std::move(content));
       const bool stays = workshop_.Update(ui, canvas);
       OnWorkshopAsked(workshop_.TakeAsked());
+      if (!dress_.empty()) result.action = AppAction::OpenStudio, result.characterId = std::exchange(dress_, {}), result.name = dressName_;
       if (!stays) {
         screen_ = Screen::Main;
         ui.SetFocus(LauncherScreen::RowId(main_.Selected()));
         forgetModPictures_ = true;
       }
+    } else if (screen_ == Screen::Studio) {
+      using Ask = OutfitStudioScreen::Ask;
+      const OutfitStudioScreen::Asked asked = studioScreen_.Update(ui, canvas, *studio_);
+      if (asked.what == Ask::Leave) CloseStudio(&ui);
+      else if (asked.what == Ask::Choose) result.action = AppAction::BrowseForPicture, studioAsked_ = asked.row;
+      else if (asked.what == Ask::Export) result.action = AppAction::ExportTexture, result.row = asked.row;
+      else if (asked.what == Ask::Reset) result.action = AppAction::ResetTexture, result.row = asked.row;
+      else if (asked.what == Ask::Finalize) FinalizeAsked(result);
     } else if (screen_ == Screen::Leaderboards) {
       if (boardsOverLobby_ && lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile
       const LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);  // games can be installed or uninstalled meanwhile

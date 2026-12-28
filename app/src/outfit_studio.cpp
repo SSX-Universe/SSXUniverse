@@ -1,0 +1,265 @@
+#include "outfit_studio.h"
+
+#include "screenshot.h"
+#include "ssx/core/log.h"
+#include "ssx/core/packed_image.h"
+#include "ssx/launcher/mod_library.h"
+#include "ssx/platform/filesystem.h"
+#include "ssx/platform/png.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <map>
+#include <utility>
+
+namespace ssx::app {
+namespace {
+
+constexpr u32 kLongest = 4096;     // of a mod's pictures (docs/plans/mod-format.md)
+constexpr float kLookEvery = 0.4f;  // seconds between looks at the player's files
+constexpr const char* kNameFile = "name.txt";
+
+std::string Trimmed(std::string s) {
+  while (!s.empty() && s.back() == ' ') s.pop_back();
+  s.erase(0, std::min(s.find_first_not_of(' '), s.size()));
+  return s;
+}
+
+bool ReadPicture(const std::string& path, Image& out) {
+  std::vector<u8> bytes;
+  return platform::ReadFile(path, bytes) && platform::DecodePng(bytes, kLongest, out);
+}
+
+// `part` of a captured frame at another size, each pixel the middle of what it covers.
+rhi::ImageData Shrunk(const rhi::ImageData& from, const Rect& part, u32 width, u32 height) {
+  rhi::ImageData out;
+  out.width = width, out.height = height;
+  out.rgba.resize(size_t{width} * height * 4, 255);
+  const auto at = [](float start, float size, u32 i, u32 of, u32 most) { return static_cast<u32>(std::clamp(start + size * static_cast<float>(i) / static_cast<float>(of), 0.0f, static_cast<float>(most - 1))); };
+  for (u32 y = 0; y < height; ++y) {
+    const u32 top = at(part.y, part.h, y, height, from.height), bottom = std::max(top + 1, at(part.y, part.h, y + 1, height, from.height));
+    for (u32 x = 0; x < width; ++x) {
+      const u32 left = at(part.x, part.w, x, width, from.width), right = std::max(left + 1, at(part.x, part.w, x + 1, width, from.width));
+      u32 sum[3] = {};
+      for (u32 v = top; v < bottom; ++v) {
+        for (u32 u = left; u < right; ++u) {
+          for (size_t c = 0; c < 3; ++c) sum[c] += from.rgba[(size_t{v} * from.width + u) * 4 + c];
+        }
+      }
+      for (size_t c = 0; c < 3; ++c) out.rgba[(size_t{y} * width + x) * 4 + c] = static_cast<u8>(sum[c] / ((bottom - top) * (right - left)));
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+OutfitStudio::OutfitStudio(rhi::Device& device, Setup setup) : device_(device), setup_(std::move(setup)), figure_(device) {
+  canDraw_ = figure_.Init();
+  if (!canDraw_) log::Error("The outfits' characters can't be drawn");
+  if (std::vector<u8> name; platform::ReadFile(platform::JoinPath(setup_.folder, kNameFile), name)) {
+    for (const u8 c : name) {
+      if (c >= 0x20 && outfitName_.size() < launcher::OutfitStudioScreen::kNameMaxChars) outfitName_ += static_cast<char>(c);
+    }
+  }
+  savedName_ = outfitName_;
+  Load();
+}
+
+OutfitStudio::~OutfitStudio() {
+  if (loader_.joinable()) loader_.join();
+  if (maker_.joinable()) maker_.join();
+  for (render::CanvasImage& image : pictures_) render::DestroyCanvasImage(device_, image);
+  if (outfitName_ != savedName_ && platform::CreateDirectories(setup_.folder)) platform::WriteFile(platform::JoinPath(setup_.folder, kNameFile), outfitName_);
+}
+
+void OutfitStudio::Load() {
+  loaded_ = false;
+  next_ = {};
+  next_.files = files_;
+  loader_ = std::thread([this] {
+    Loaded& n = next_;
+    // What there is to paint is known once they were read as the game has them.
+    if (!setup_.content->LoadPainted(setup_.characterId, {}, n.character, n.textures, &n.error)) return void(loaded_ = true);
+    std::map<std::string, Image> paint;
+    n.files.resize(n.textures.size());
+    for (size_t i = 0; i < n.textures.size(); ++i) {
+      File& file = n.files[i];
+      file.path = platform::JoinPath(setup_.folder, n.textures[i].name + ".png");
+      file.stamp = platform::StampOf(file.path);
+      Image image;
+      int state = 0;
+      if (file.stamp) state = !ReadPicture(file.path, image) ? 3 : image.width == n.textures[i].picture.width && image.rgba == n.textures[i].picture.rgba ? 2 : 1;
+      n.state.push_back(state);
+      Image& small = n.small.emplace_back(state == 1 ? image : n.textures[i].picture);
+      while (std::min(small.width, small.height) > 128) HalveImage(small);
+      if (state == 1) paint.emplace(n.textures[i].path, std::move(image));
+    }
+    if (std::vector<online::OutfitTexture> same; !paint.empty() && !setup_.content->LoadPainted(setup_.characterId, paint, n.character, same, &n.error)) return void(loaded_ = true);
+    online::Figure racing = n.character.figure;
+    n.standing = online::StandUp(*setup_.content, n.character, &n.error);
+    if (n.standing && n.standing->Finer()) n.racing = std::move(racing);
+    loaded_ = true;
+  });
+}
+
+bool OutfitStudio::ShowFigure(bool racing) {
+  showsRacing_ = racing && !racing_.vertices.empty();
+  return figure_.SetFigure(showsRacing_ ? racing_ : character_.figure, standing_->Pictures());
+}
+
+void OutfitStudio::TakeLoaded() {
+  Loaded& n = next_;
+  failed_ = n.textures.empty() || !n.standing || !canDraw_;
+  error_ = failed_ ? "They can't be shown: " + (n.error.empty() ? std::string("they can't be drawn") : n.error) : std::string();
+  if (failed_) log::Warn("{} can't be shown in the Outfit Studio: {}", setup_.name, n.error);
+  if (!n.textures.empty()) {
+    textures_ = std::move(n.textures), files_ = std::move(n.files);
+    for (render::CanvasImage& image : pictures_) render::DestroyCanvasImage(device_, image);
+    pictures_.clear(), rows_.clear();
+    for (Image& image : n.small) pictures_.push_back(render::MakeCanvasImage(device_, std::move(image)));
+    for (size_t i = 0; i < n.state.size(); ++i) {
+      const Image& picture = textures_[i].picture;
+      static const std::string kNotes[] = {"", "Yours", "Yours, not painted on yet", "Your file isn't a PNG up to 4096"};
+      rows_.push_back({.name = textures_[i].name, .note = n.state[i] == 0 ? std::format("The game's, {} x {}", picture.width, picture.height) : kNotes[n.state[i]], .picture = &pictures_[i],
+                       .changed = n.state[i] == 1, .wrong = n.state[i] == 3, .own = n.state[i] != 0});
+    }
+  }
+  if (!failed_) {
+    if (standing_) n.standing->Follow(*standing_);
+    standing_ = std::move(n.standing), character_ = std::move(n.character), racing_ = std::move(n.racing);
+    if (!ShowFigure(wantsRacing_)) failed_ = true, error_ = "They can't be drawn.";
+  }
+  next_ = {};
+}
+
+void OutfitStudio::LookAtFiles() {
+  bool changed = false;
+  for (File& f : files_) {
+    if (!f.source.empty()) {
+      if (const auto now = platform::StampOf(f.source); now && now != f.copied) {
+        f.copied = now;
+        std::vector<u8> bytes;
+        if (platform::ReadFile(f.source, bytes)) platform::WriteFile(f.path, {reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+      }
+    }
+    changed |= platform::StampOf(f.path) != f.stamp;
+  }
+  if (changed) Load();
+}
+
+void OutfitStudio::Update(float dt) {
+  if (loader_.joinable() && loaded_) loader_.join(), TakeLoaded();
+  sinceLook_ += dt;
+  if (!loader_.joinable() && !Making() && !posing_ && sinceLook_ >= kLookEvery) sinceLook_ = 0.0f, LookAtFiles();
+  if (standing_ && !failed_ && wantsRacing_ != showsRacing_ && !racing_.vertices.empty()) ShowFigure(wantsRacing_);
+  controls_.Update(dt);
+  if (standing_) standing_->Step(controls_.look, dt);
+}
+
+bool OutfitStudio::PutAside(const std::string& path) {
+  if (!platform::PathExists(path)) return true;
+  const std::string aside = path.substr(0, path.size() - 4) + " (before).png";
+  if (platform::PathExists(aside)) platform::RemovePath(aside);
+  return platform::RenamePath(path, aside);
+}
+
+bool OutfitStudio::Use(int row, const std::string& path, std::string& why) {
+  if (row < 0 || static_cast<size_t>(row) >= files_.size() || loader_.joinable()) return why = "Try again in a moment.", false;
+  File& f = files_[static_cast<size_t>(row)];
+  Image image;
+  if (!ReadPicture(path, image)) return why = std::format("It has to be a PNG of up to {} x {} pixels.", kLongest, kLongest), false;
+  if (platform::StampOf(path) == platform::StampOf(f.path) && platform::FileName(path) == platform::FileName(f.path)) return true;  // the very file it has
+  std::vector<u8> bytes;
+  const auto stamp = platform::StampOf(path);
+  if (!platform::ReadFile(path, bytes) || !platform::CreateDirectories(setup_.folder) || !PutAside(f.path) ||
+      !platform::WriteFile(f.path, {reinterpret_cast<const char*>(bytes.data()), bytes.size()})) return why = "It couldn't be copied to " + setup_.folder, false;
+  f.source = path, f.copied = stamp;
+  sinceLook_ = kLookEvery;
+  return true;
+}
+
+void OutfitStudio::Reset(int row) {
+  if (row < 0 || static_cast<size_t>(row) >= files_.size() || loader_.joinable()) return;
+  File& f = files_[static_cast<size_t>(row)];
+  f.source.clear(), f.copied.reset();
+  if (!PutAside(f.path)) log::Warn("{} can't be renamed", f.path);
+  sinceLook_ = kLookEvery;
+}
+
+bool OutfitStudio::Export(int row) {
+  if (row < 0 || static_cast<size_t>(row) >= files_.size()) return false;
+  const std::string& path = files_[static_cast<size_t>(row)].path;
+  if (platform::PathExists(path)) return true;
+  const Image& picture = textures_[static_cast<size_t>(row)].picture;
+  sinceLook_ = kLookEvery;
+  return platform::CreateDirectories(setup_.folder) && WritePng(path, {picture.width, picture.height, picture.rgba});
+}
+
+bool OutfitStudio::Changed() const {
+  return std::any_of(rows_.begin(), rows_.end(), [](const Texture& t) { return t.changed; });
+}
+
+void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
+  posing_ = false;
+  launcher::NewMod mod;
+  mod.gameId = setup_.gameId, mod.name = Trimmed(outfitName_), mod.author = setup_.author, mod.type = "outfit";
+  mod.id = launcher::NewModId(mod.author.empty() ? "outfit" : mod.author, setup_.name + " " + mod.name);
+  mod.tags = {setup_.name.substr(0, 20)};
+  mod.description = std::format("An outfit for {}, in place of the one they have on at first. Made in the Outfit Studio.", setup_.name);
+  std::vector<std::pair<std::string, std::string>> from;  // name in the mod, file
+  for (size_t i = 0; i < rows_.size(); ++i) {
+    if (rows_[i].changed) from.emplace_back("files/" + textures_[i].path, files_[i].path);
+  }
+  Rect wide = view;
+  if (view.w * 9.0f > view.h * 16.0f) wide.w = view.h * 16.0f / 9.0f, wide.x += (view.w - wide.w) * 0.5f;
+  else wide.h = view.w * 9.0f / 16.0f, wide.y += (view.h - wide.h) * 0.5f;
+  made_ = false;
+  maker_ = std::thread([this, mod = std::move(mod), from = std::move(from), frame, wide]() mutable {
+    result_ = {{}, mod.id};
+    if (frame.width > 0 && frame.height > 0) {
+      const Rect square(wide.x + (wide.w - wide.h) * 0.5f, wide.y, wide.h, wide.h);
+      mod.picture = PngOf(Shrunk(frame, wide, 1280, 720)), mod.icon = PngOf(Shrunk(frame, square, 256, 256));
+    }
+    bool all = true;
+    for (auto& [name, path] : from) {
+      std::vector<u8> bytes;
+      Image image;  // it may have changed since
+      all = all && platform::ReadFile(path, bytes) && platform::DecodePng(bytes, kLongest, image);
+      mod.files.emplace_back(name, std::move(bytes));
+    }
+    const std::string path = platform::JoinPath(setup_.madeIn, mod.id + ".zip");
+    if (all && platform::CreateDirectories(setup_.madeIn) && launcher::WriteMod(path, mod)) result_.path = path;
+    made_ = true;
+  });
+}
+
+std::optional<OutfitStudio::Made> OutfitStudio::TakeMade() {
+  if (!maker_.joinable() || !made_) return std::nullopt;
+  maker_.join();
+  return std::exchange(result_, {});
+}
+
+const render::CanvasImage* OutfitStudio::Picture(Vec2 screen, const Rect& area, int row) {
+  if (!posing_) controls_.stage = area;
+  // What they only have on in a race is shown as they race.
+  if (row >= 0 && static_cast<size_t>(row) < textures_.size()) wantsRacing_ = textures_[static_cast<size_t>(row)].onlyRacing;
+  if (!canDraw_ || !standing_ || failed_) return nullptr;
+  figure_.Resize(screen, area);
+  asked_ = true;
+  picture_ = {figure_.Width(), figure_.Height(), {{figure_.Colour(), figure_.Width(), figure_.Height()}}};
+  return &picture_;
+}
+
+std::string OutfitStudio::Doing() const {
+  if (Making() || posing_) return "Saving your outfit\xE2\x80\xA6";
+  if (!error_.empty()) return error_;
+  return loader_.joinable() ? "Changing\xE2\x80\xA6" : "";
+}
+
+void OutfitStudio::Draw(rhi::CommandList& cl) {
+  if (std::exchange(asked_, false) && standing_) figure_.Draw(cl, standing_->Now());
+}
+
+}  // namespace ssx::app
