@@ -72,6 +72,11 @@ public:
     if (const size_t now = layout == "pro" ? 1 : 0; std::exchange(layout_, now) != now) stage_->SetButtons(buttons_[now]);
   }
   std::string CameraName(size_t player) const override { return stage_->CameraName(player); }
+  // cBoarderRender::updateLOD, by the game's angle: half of what a 4:3 picture shows across.
+  size_t Detail(Vec3 place, const CameraView& view) const override {
+    const float depth = Dot(place - view.position, view.Forward()) * std::tan(view.fieldOfView * 0.5f) / 0.75f * 100.0f * 0.05f;
+    return depth < 26.020023f ? 0 : depth < 45.182713f ? 1 : 2;
+  }
   void Meet(CourseLife* life) override { stage_->Meet(life); }
   void Take(const LifeGift& gift) override { stage_->Take(gift); }
   void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_->SetOff(rider, place, direction); }
