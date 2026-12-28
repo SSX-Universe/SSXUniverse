@@ -58,7 +58,8 @@ Each can be tried by itself.
    (`OnlineView::Seat`), watches on in their own part once they are through, and the results have the whole window when all are.
 6. **Sound** for each: done, 28 December. The games' sound code knows the two players of their own split screen, so guests are
    local players with a view there (`RideSounds::SetPlayers`, `SoundMoment::players`), up to four. SSX 3 has each player's own
-   sounds from their side, as in its multiplayer: of four, those with the left half on the left. The other two games don't. Music and
+   sounds from their side, as in its multiplayer, where the halves are left and right: of four, those with the left half on the left. One
+   above the other they are in the middle (`SoundMoment::leftAndRight`). The other two games don't. Music and
    mix follow whichever player here is ahead, as in the games, and what all race displays say in one step is heard once.
 7. **Speed**: done, 28 December. Three and four players always have the games' own render distance and rider detail, whatever the
    settings say (`OnlineView::SetLook`; the owner's decision). One and two have what is set. Not tried on a slower machine.

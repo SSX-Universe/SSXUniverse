@@ -42,7 +42,7 @@ float cSSXAudio::Calc3DPos(const cBankMonitorInstance* instance, SNDPLAYOPTS* op
     rel.y *= 0.01f;
     rel.z *= 0.01f;
     if (instance->mTwoPlayerPan) {
-        opts->azimuth = instance->mTwoPlayerSide & 1 ? 0x4000 : 0xC000; // ONLINE: of four, those with the right half
+        opts->azimuth = SoundWorld->SideAzimuth(instance->mTwoPlayerSide); // ONLINE: SideAzimuth
     } else {
         opts->azimuth = static_cast<int>(EA::Math::fATan2(rel.x, rel.z) * (32768.0f / EA::Math::kPi));
     }
@@ -435,7 +435,7 @@ int cSSXAudio::PlayPositional(int stream, const char* name, int offset, t4Vector
 {
     // ONLINE: what is said is heard as loud wherever it is said, after what was said before it (the library's stream).
     // From the side of the player who says it, with several here.
-    int azimuth = SoundWorld->NumViews > 1 && pan && side >= 0 ? (side & 1 ? 0x4000 : 0xC000) : 0;
+    int azimuth = SoundWorld->NumViews > 1 && pan && side >= 0 ? SoundWorld->SideAzimuth(side) : 0;
     int handle = GetStreamSys()->STREAM_Queue(stream, priority, name, offset, azimuth);
     if (handle < 0) {
         return handle;
