@@ -29566,7 +29566,7 @@ index 9d9fb7c..b501983 100644
  }
  
 diff --git a/src/ui/uigroup.cpp b/src/ui/uigroup.cpp
-index 2fb6978..2df3345 100644
+index 2fb6978..c11ab9d 100644
 --- a/src/ui/uigroup.cpp
 +++ b/src/ui/uigroup.cpp
 @@ -1,4 +1,5 @@
@@ -29575,7 +29575,7 @@ index 2fb6978..2df3345 100644
  #include "ui/uimenu.h"
  
  void cUIGroup::setUIData(tUIBaseObject* pUIBase)
-@@ -71,7 +72,12 @@ void cUIGroup::render2D(float x, float y)
+@@ -71,7 +72,14 @@ void cUIGroup::render2D(float x, float y)
      if (child != 0) {
          do {
              if (child->isVisible()) {
@@ -29584,13 +29584,15 @@ index 2fb6978..2df3345 100644
 +                float childX = child->mPosition.Vector.X + mPosition.Vector.X + x;
 +                if (!portUIAnchorHides(child->mAttr.mAnchor, childX, child->mSize.Vector.X)) {
 +                    float offset = portUIAnchorOffset(child->mAttr.mAnchor, childX);
++                    port_ui_shift += offset;
 +                    child->render2D(mPosition.Vector.X + x + offset, mPosition.Vector.Y + y);
++                    port_ui_shift -= offset;
 +                }
              }
              child = static_cast<cUIThing*>(child->next());
          } while (!child->isSentinel());
 diff --git a/src/ui/uiicon.cpp b/src/ui/uiicon.cpp
-index e41894c..ea948f4 100644
+index e41894c..9b505f7 100644
 --- a/src/ui/uiicon.cpp
 +++ b/src/ui/uiicon.cpp
 @@ -1,4 +1,5 @@
@@ -29599,9 +29601,12 @@ index e41894c..ea948f4 100644
  #include "ui/uiicon.h"
  #include "ui/uiscreen.h"
  #include "ui/uistate.h"
-@@ -100,6 +101,10 @@ void cUIIcon::render2D(float x, float y)
+@@ -98,8 +99,12 @@ void cUIIcon::render2D(float x, float y)
+     size.Vector.X *= scale.Vector.X;
+     size.Vector.Y *= scale.Vector.Y;
      applyPivot(&pos, size);
-     pos.Vector.X += x;
+-    pos.Vector.X += x;
++    pos.Vector.X += x - port_ui_shift; // PORT: what anchors add isn't turned with the icon, but added below
      pos.Vector.Y += y;
 +    if (mAttr.mAnchor == kPortUIAnchorStretch) { // PORT: anchors
 +        pos.Vector.X -= port_ui_margin();
@@ -29610,6 +29615,16 @@ index e41894c..ea948f4 100644
  
      t3Matrix rotation;
      rotation.setIdentity();
+@@ -123,6 +128,9 @@ void cUIIcon::render2D(float x, float y)
+     vertices[1].p += t4Vector(mPosition, 0.0f);
+     vertices[2].p += t4Vector(mPosition, 0.0f);
+     vertices[3].p += t4Vector(mPosition, 0.0f);
++    for (int i = 0; i < 4; i++) { // PORT
++        vertices[i].p.Vector.X += port_ui_shift;
++    }
+ 
+     for (int i = 0; i < 4; i++) {
+         vecZ(vertices[i].p) = 0.0f;
 diff --git a/src/ui/uilistbox.cpp b/src/ui/uilistbox.cpp
 index d034fa5..70e6337 100644
 --- a/src/ui/uilistbox.cpp
