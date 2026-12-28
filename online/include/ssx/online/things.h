@@ -23,6 +23,7 @@ enum class EventKind : u8;
 struct LifeRace {
   EventKind kind{};
   size_t riders = 0;
+  size_t players = 1;  // of them, from the first on, who play at this window: each has a view
   std::string_view courseId;           // which of the game's courses it is
   const CourseRoute* route = nullptr;  // its way down; null where nobody knows
   Vec3 start, direction;               // of the first rider, whom this machine moves

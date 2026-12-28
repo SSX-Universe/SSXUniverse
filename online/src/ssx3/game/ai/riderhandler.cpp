@@ -313,7 +313,7 @@ void cRiderHandler::resetRiderFX()
     cRenderStateMan::resetQueries(static_cast<eRenderStateQueryId>(getAIIndex()));
     if (viewIndex >= 0) {
         cRenderStateMan::resetQueries(static_cast<eRenderStateQueryId>(eRSCamera0 + viewIndex));
-        SSXApp->LensWiped = true; // ONLINE: the HUD's drops (visualfx/splashfx.h)
+        SSXApp->LensWiped[viewIndex] = true; // ONLINE: the HUD's drops (visualfx/splashfx.h)
     }
 }
 

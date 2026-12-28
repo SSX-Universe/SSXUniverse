@@ -58,6 +58,7 @@ struct tWorldMemBlock {
     /* 0x0C */ int iPad;
     /* 0x10 */ bool bActive;
     /* 0x14 */ tWorldMemBlock* pNext;
+    bool bExtra = false; // ONLINE: made once there were no more, and gone when it is given back
 
     // Bytes to skip so that the next allocation is aligned.
     int getPad(int align) const

@@ -75,9 +75,6 @@ cFlagSet::cFlagSet()
 {
     mGridMesh = 0;
     mVerts = 0;
-    for (int i = 0; i < 60; i++) {
-        mInstances[i] = 0;
-    }
     mFrameToUpdateGrid = mgFrameToUpdateGridCounter;
     mgFrameToUpdateGridCounter++;
     if (mgFrameToUpdateGridCounter >= 2) {
@@ -109,7 +106,8 @@ void cFlagSet::AddFlag(tFlagState* state, tInstanceRecord* instance)
         mModelID = instance->m_pModel->m_RID;
         CreateMesh(instance);
     }
-    mInstances[mCurrentNumInstances] = instance;
+    mInstances.resize(mCurrentNumInstances);
+    mInstances.push_back(instance);
     mCurrentNumInstances++;
 }
 
@@ -393,24 +391,25 @@ cFlagManager::~cFlagManager()
 // Puts the instance's flag in a set of its kind, or starts a new set in an empty one.
 void cFlagManager::AddFlag(tInstanceRecord* instance, tFlagState* state)
 {
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < (int)mFlagSets.size(); i++) {
         if (!mFlagSets[i].Empty() && mFlagSets[i].SameKind(state, instance)) {
             mFlagSets[i].AddFlag(state, instance);
             return;
         }
     }
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < (int)mFlagSets.size(); i++) {
         if (mFlagSets[i].Empty()) {
             mFlagSets[i].AddFlag(state, instance);
             return;
         }
     }
+    mFlagSets.emplace_back().AddFlag(state, instance); // ONLINE
 }
 
 // Takes the instance's flag out of whichever set holds it.
 void cFlagManager::RemoveFlag(tInstanceRecord* instance)
 {
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < (int)mFlagSets.size(); i++) {
         if (!mFlagSets[i].Empty() && mFlagSets[i].RemoveFlag(instance)) {
             return;
         }
@@ -445,7 +444,7 @@ void cFlagManager::update()
         }
     }
     mCurrentWindFactor = mWindBase + mWindDelta * mWindTime;
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < (int)mFlagSets.size(); i++) {
         if (!mFlagSets[i].Empty()) {
             mFlagSets[i].update();
         }
@@ -454,7 +453,7 @@ void cFlagManager::update()
 
 void cFlagManager::render()
 {
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < (int)mFlagSets.size(); i++) {
         cFlagSet* flags = &mFlagSets[i];
         if (flags->mCurrentNumInstances != 0) {
             flags->render();

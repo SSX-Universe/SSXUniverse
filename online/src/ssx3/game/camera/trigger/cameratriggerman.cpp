@@ -114,8 +114,21 @@ void cCamTriggerMan::checkCollisions(cRider& rider)
 // triggers are still around it, the entry action of the one now on top; each new one plays its entry action.
 void cCameraTriggerMan::checkCollisions(cRider& rider)
 {
+    if (SSXApp->Game->ViewMan == 0) { // ONLINE
+        return;
+    }
+    for (unsigned int view = 0; view < SSXApp->Game->ViewMan->getNumView(); view++) {
+        checkCollisions(rider, view);
+    }
+}
+
+void cCameraTriggerMan::checkCollisions(cRider& rider, int view)
+{
+    std::vector<unsigned int>& Active = Views[view].Active;
+    cCameraTriggerStack& CameraTriggerStack = Views[view].CameraTriggerStack;
+    const cRider* const Followed = Views[view].Followed;
     // ONLINE: whoever the camera follows, which may be somebody without a view of their own; the game's lists of nodes are a list of places in Triggers.
-    if (Triggers == 0 || (Followed ? &rider != Followed : rider.ViewIndex < 0) || SSXApp->Game->ViewMan == 0) {
+    if (Triggers == 0 || (Followed ? &rider != Followed : rider.ViewIndex != view)) {
         return;
     }
     std::vector<unsigned int> entered;
@@ -133,11 +146,11 @@ void cCameraTriggerMan::checkCollisions(cRider& rider)
         bool haveNext;
         unsigned int next;
         if (CameraTriggerStack.recordExitGetNext((*Triggers)[i].TriggerID, &haveNext, &next)) {
-            doTriggerAction((*Triggers)[i].ExitAction, rider);
+            doTriggerAction((*Triggers)[i].ExitAction, view);
         } else if (haveNext) {
             for (unsigned int top : Active) {
                 if ((*Triggers)[top].TriggerID == next) {
-                    doTriggerAction((*Triggers)[top].EnterAction, rider);
+                    doTriggerAction((*Triggers)[top].EnterAction, view);
                     break;
                 }
             }
@@ -147,18 +160,18 @@ void cCameraTriggerMan::checkCollisions(cRider& rider)
     for (unsigned int i : entered) {
         Active.insert(Active.begin(), i);
         CameraTriggerStack.recordEnter((*Triggers)[i].TriggerID);
-        doTriggerAction((*Triggers)[i].EnterAction, rider);
+        doTriggerAction((*Triggers)[i].EnterAction, view);
     }
 }
 
 // Switches the rider's view to the camera the action asks for. A blend time of 0 cuts at once; otherwise the
 // blend runs at 1/time per second (per frame at 60 frames per second).
-void cCameraTriggerMan::doTriggerAction(const cCTAction& action, cRider& rider)
+void cCameraTriggerMan::doTriggerAction(const cCTAction& action, int view)
 {
     if (action.None) {
         return;
     }
-    cChaseCameraController* controller = SSXApp->Game->ViewMan->getView(rider.ViewIndex < 0 ? 0 : rider.ViewIndex)->getChaseController();
+    cChaseCameraController* controller = SSXApp->Game->ViewMan->getView(view)->getChaseController();
     float blend = action.BlendTime == 0.0f ? 1.0f : 1.0f / action.BlendTime * TICK_DT;
     eCamAlgoType type;
     switch (action.SwitchType) {

@@ -104,13 +104,13 @@ public:
     state_.heard = heard_.Pack();
     state_.display = PackDisplay(*show);
     state_.details = show;
-    if (!stage_.Filmed(index_)) return;
-    game::cCamera& camera = *stage_.Camera();
+    game::cCamera* const mine = stage_.CameraOf(index_);
+    if (!mine) return;
+    game::cCamera& camera = *mine;
     // What the HUD's drops on the camera are told (visualfx/splashfx.h).
     game::cSSXApp& app = stage_.App();
-    show->lens = {.eye = Three(camera.getPosition()), .indoors = state_.inside >= 0.5f, .wiped = std::exchange(app.LensWiped, false)};
+    show->lens = {.eye = Three(camera.getPosition()), .indoors = state_.inside >= 0.5f, .wiped = std::exchange(app.LensWiped[R().getViewIndex()], false)};
     for (const game::cSSXApp::tSplash& s : app.Splashes) show->lens->splashes.push_back({Three(s.At), s.Speed});
-    app.Splashes.clear();
     const Vec3 way = Normalised(Three(camera.getDirection()));
     // The game's angle is half of what a 4:3 picture shows across; ours is the whole of what any shows up and down.
     state_.camera = {.position = Three(camera.getPosition()) * kMetres,
@@ -242,7 +242,7 @@ public:
   Ssx3Riders(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, std::array<std::string, 2> controls, const StageRules& rules)
       : controls_(std::move(controls)), setups_(riders.begin(), riders.end()), stage_(ground, route, courseId, riders, controls_[0], true, rules) {
     stage_.Enter();
-    if (stage_.Camera()) stage_.Camera()->update();
+    for (size_t v = 0; v < stage_.Views(); ++v) stage_.Camera(v)->update();
     shown_.reserve(stage_.Count());
     for (size_t i = 0; i < stage_.Count(); ++i) shown_.emplace_back(ground, stage_, i, setups_[i].moves != nullptr);
   }
@@ -264,13 +264,13 @@ public:
   void Meet(online::CourseLife* life) override { stage_.Meet(life); }
   void Take(const online::LifeGift& gift) override { stage_.Take(gift); }
   void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_.SetOff(rider, place, direction); }
-  void Watch(size_t rider, size_t) override { stage_.Watch(rider); }
-  void NextCamera(size_t) override { stage_.NextCamera(); }
-  Motors Rumble(size_t player) const override { return player == 0 ? stage_.Rumble() : Motors{}; }
+  void Watch(size_t rider, size_t player) override { stage_.Watch(rider, player); }
+  void NextCamera(size_t player) override { stage_.NextCamera(player); }
+  Motors Rumble(size_t player) const override { return stage_.Rumble(player); }
   void SetControlLayout(std::string_view layout) override {
     if (const size_t now = layout == "pro" ? 1 : 0; std::exchange(layout_, now) != now) stage_.SetControls(controls_[now]);
   }
-  std::string CameraName(size_t) const override { return stage_.CameraName(); }
+  std::string CameraName(size_t player) const override { return stage_.CameraName(player); }
   const online::ThingsNow& Things() const override { return stage_.Things(); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }
 
@@ -320,6 +320,7 @@ public:
   explicit Ssx3Style(std::string filesDir) : filesDir_(std::move(filesDir)) {}
   const char* GameId() const override { return "ssx3"; }
   double StepSeconds() const override { return 1.0 / 60.0; }
+  size_t Players() const override { return game::cGameViewMan::kMostViews; }
   double StartSeconds() const override { return 4.5; }  // a look around, then three that are counted
 
   std::unique_ptr<online::RideSounds> LoadSounds(std::string_view courseId, std::string_view characterId, const online::CourseDetails* details,

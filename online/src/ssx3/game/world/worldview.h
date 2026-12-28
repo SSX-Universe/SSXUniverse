@@ -49,7 +49,9 @@ enum eStreamFocusID {
     kStreamFocus_Unknown = -1,
     kStreamFocus_0 = 0,
     kStreamFocus_1 = 1,
-    kStreamFocus_Num = 2,
+    kStreamFocus_2 = 2, // ONLINE: four views
+    kStreamFocus_3 = 3,
+    kStreamFocus_Num = 4,
 };
 
 // One stream focus: where the world is loaded around. Size 0x50 (bool is 4 bytes on PS2).

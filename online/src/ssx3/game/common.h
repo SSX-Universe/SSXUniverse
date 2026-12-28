@@ -137,7 +137,7 @@ enum eRenderStateQueryId {
     eRSPlayer5 = 5,
     eRSCamera0 = PORT_MAX_RIDERS,
     eRSCamera1 = PORT_MAX_RIDERS + 1,
-    kNumRenderStateQueryIds = PORT_MAX_RIDERS + 2,
+    kNumRenderStateQueryIds = PORT_MAX_RIDERS + 4, // ONLINE: four views
 };
 
 } // namespace ssx::online::ssx3::game

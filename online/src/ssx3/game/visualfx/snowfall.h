@@ -96,8 +96,10 @@ public:
     virtual void update();
     virtual void render();
 
-    /* 0x10 */ cSnowBox* mSnowBoxes[12]; // PSP 0xC; six per view
-    /* 0x40 */ t4Vector mLastCameraPosition[2]; // per view
+    static constexpr int kViews = 4; // ONLINE
+    void addView(int view);
+    /* 0x10 */ cSnowBox* mSnowBoxes[6 * kViews]; // PSP 0xC; six per view
+    /* 0x40 */ t4Vector mLastCameraPosition[kViews]; // per view
 };
 
 // Inline bodies (their out-of-line copies are in inline/snowfall_2F8168).

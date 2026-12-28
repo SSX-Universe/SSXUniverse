@@ -474,7 +474,7 @@ void cGame::renderModels(const FrustumIntersector& frustum)
         (cGraphicsMan::TheGraphicsMan->CurrentDrawState()->Unknown0[1] & ~0xF80) | 0x880;
     cGraphicsMan::TheGraphicsMan->CurrentDrawState()->Unknown0[0] |= 0x30;
 
-    int flags = ViewMan->getNumView() >= 2 ? 0x400 : 0xC00;
+    int flags = 0xC00; // ONLINE: with several views too, for which the PS2 had no time (0x400)
     int count;
     tInstanceRecord* const* instances = frustum.getinstancesinside(count);
     for (int i = 0; i < count; i++) {
@@ -649,7 +649,6 @@ void cGame::renderView(const t4Matrix& camMat, float view, float nearPlane, floa
         const unsigned int view0 = 0;
         cGraphicsMan::TheGraphicsMan->mViewIndex = view0;
         cGraphicsMan::TheGraphicsMan->ClearProjTextures();
-        ViewMan->m_uiCurrentView = view0;
         cGraphicsMan::TheGraphicsMan->SetViewportWindow(0.0f, 0.0f, (float)cGraphicsMan::TheGraphicsMan->GetScreenWidth(),
                                                         (float)cGraphicsMan::TheGraphicsMan->GetScreenHeight(), true);
         cGraphicsMan::TheGraphicsMan->SetView(camMat);

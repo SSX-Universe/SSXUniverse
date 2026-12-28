@@ -143,12 +143,17 @@ public:
 class cCameraTriggerMan {
 public:
     void checkCollisions(cRider& rider); // PSP name
-    static void doTriggerAction(const cCTAction& action, cRider& rider); // PSP name
+    static void doTriggerAction(const cCTAction& action, int view); // PSP name; ONLINE: by the view, not its rider
 
     const std::vector<tCameraTrigger>* Triggers = 0; // ONLINE: the course's
-    const cRider* Followed = 0; // ONLINE: whom the camera follows, once that isn't who has the view
-    std::vector<unsigned int> Active; // ONLINE: their places in it, of those the rider is in, newest first
-    cCameraTriggerStack CameraTriggerStack;
+    // ONLINE: each view has its own, as each may follow anybody.
+    struct tView {
+        const cRider* Followed = 0; // whom the camera follows, once that isn't who has the view
+        std::vector<unsigned int> Active; // the places in Triggers of those the rider is in, newest first
+        cCameraTriggerStack CameraTriggerStack;
+    };
+    tView Views[4];
+    void checkCollisions(cRider& rider, int view);
 };
 
 } // namespace ssx::online::ssx3::game

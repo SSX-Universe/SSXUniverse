@@ -137,6 +137,8 @@ public:
     /* 0x1D0 */ bool m_bStreamReady;        // PSP 0x30A
     void setStreamReady(bool ready) { m_bStreamReady = ready; }
     bool isStreamReady() { return m_bStreamReady; } // PSP name
+    // ONLINE: with several players at one window nothing they have been on goes, as somebody may still be there.
+    bool KeepsAll = false;
 };
 } // namespace ssx::online::ssx3::game
 

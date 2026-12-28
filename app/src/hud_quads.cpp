@@ -21,7 +21,7 @@ void DrawHudQuads(render::Canvas& canvas, const HudFit& fit, std::span<const onl
   for (const online::HudQuad& q : quads) {
     if (q.shape != online::HudQuad::Shape::Picture) {
       Vec2 points[3];
-      for (size_t i = 0; i < 3; ++i) points[i] = Vec2(q.points[i].x * fit.scale, fit.top + q.points[i].y * fit.scale);
+      for (size_t i = 0; i < 3; ++i) points[i] = fit.Place(q.points[i]);
       if (q.shape == online::HudQuad::Shape::Triangle && q.picture >= 0) {
         if (static_cast<size_t>(q.picture) < pictures.size()) canvas.DrawImageTriangle(pictures[static_cast<size_t>(q.picture)], points, q.uv, q.colour);
       } else if (q.shape == online::HudQuad::Shape::Triangle) canvas.FillTriangle(points, q.colours);

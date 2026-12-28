@@ -5,6 +5,7 @@
 #include "object/skybox.h"
 #include "render/irradiance.h"
 #include "world/worldcache.h"
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
@@ -157,7 +158,7 @@ void cSectionMan::load(eBELocationID location, eSectionManMode mode)
         if (id == 43) {
             unload = false;
         }
-        if (unload) {
+        if (unload && !KeepsAll) { // ONLINE
             unloadSection(static_cast<eBESectionID>(id));
         }
     }
@@ -197,7 +198,7 @@ void cSectionMan::activate(eBELocationID location, eSectionManMode mode)
         if (id == 43) {
             unload = false;
         }
-        if (unload) {
+        if (unload && !KeepsAll) { // ONLINE
             unloadSection(static_cast<eBESectionID>(id));
         }
     }
@@ -545,7 +546,11 @@ void cSectionMan::update()
     } else {
         m_bStreamReady = true;
     }
-    mpGame->getWorld()->m_pWorldCache->m_StreamMan.setBandWidthLimit(mStreamBandWidthRates[mStreamRate]);
+    int focuses = 0; // ONLINE: the rates are for two views at most
+    for (const tStreamFocusInfo& focus : mpGame->getWorld()->m_pWorldCache->m_WorldView.m_StreamFocus) {
+        focuses += focus.m_bActive;
+    }
+    mpGame->getWorld()->m_pWorldCache->m_StreamMan.setBandWidthLimit(mStreamBandWidthRates[mStreamRate] * std::max(focuses, 2) / 2);
 }
 
 // A new sky has streamed in: activates it and leaves the swap pending.

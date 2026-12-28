@@ -93,6 +93,7 @@ public:
 
   const std::vector<Image>& Pictures() const override { return pictures_; }
   bool ShowsResults() const override { return true; }
+  bool ResultsUp() const override { return results_ != nullptr; }
 
   void Begin() override {
     app_->enter();

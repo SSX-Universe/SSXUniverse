@@ -2186,7 +2186,7 @@ static inline void cameraShake(int being, int type, tInstanceRecord* inst, float
                 int view = game->getAI()->getPlayer(i)->getViewIndex();
                 if (std::vector<cRider::tGiven>* given = game->getAI()->getPlayer(i)->Given) { // ONLINE
                     given->push_back({ cRider::tGiven::kGiven_Shake, i, 0, dist * scale, t4Vector::Zero, t4Vector::Zero });
-                } else if (game->getAI()->getPlayer(i)->isLocal()) {
+                } else if (view >= 0) { // ONLINE: those with a view, not computer riders
                     game->getViewMan()->getView(view)->shakeCamera(sShakeTypes[type], 1.0f, dist * scale);
                 }
             }
@@ -2196,7 +2196,7 @@ static inline void cameraShake(int being, int type, tInstanceRecord* inst, float
                     int view = game->getAI()->getPlayer(i)->getViewIndex();
                     if (std::vector<cRider::tGiven>* given = game->getAI()->getPlayer(i)->Given) { // ONLINE
                         given->push_back({ cRider::tGiven::kGiven_Shake, i, 0, 0.0f, t4Vector::Zero, t4Vector::Zero });
-                    } else if (game->getAI()->getPlayer(i)->isLocal()) {
+                    } else if (view >= 0) { // ONLINE
                         game->getViewMan()->getView(view)->shakeCamera(sShakeTypes[type], 1.0f, 0.0f);
                     }
                     break;

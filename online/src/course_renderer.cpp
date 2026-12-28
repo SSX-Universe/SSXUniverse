@@ -412,7 +412,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
   time_ = time;
   EvaluateMotions(motions_, paths_, time, placements_);
   picture_->Resize(static_cast<u32>(std::max(area.w, 1.0f)), static_cast<u32>(std::max(area.h, 1.0f)));
-  shot_ = coursePicture_ && area.w >= 1.0f && area.h >= 1.0f && coursePicture_->Draw(cl, view, area.w / area.h, between_);
+  shot_ = coursePicture_ && area.w >= 1.0f && area.h >= 1.0f && coursePicture_->Draw(cl, view, area.w / area.h, between_, number);
   clothShapes_.vertexData.clear();
   clothShapes_.indexData.clear();
   freshDraws_.clear();

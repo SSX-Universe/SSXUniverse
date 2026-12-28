@@ -6,6 +6,8 @@
 #include "vector.h"
 #include "world/chunkresolve.h"
 #include "wscript/wscriptman.h"
+#include <deque>
+#include <vector>
 
 namespace ssx::online::ssx3::game {
 
@@ -25,7 +27,7 @@ struct tCrowd3DSectionState {
     /* 0x000 */ int NumInstances;
     /* 0x004 */ tInvalidResourceID InstanceId; // the instance whose model and materials the block uses
     /* 0x008 */ unsigned int ModelIndex; // the model resource's index; 0xFFFFFFFF when the block is free
-    /* 0x00C */ tCrowd3DInstance Instances[32];
+    /* 0x00C */ std::vector<tCrowd3DInstance> Instances; // ONLINE: grows past retail's 32
 };
 
 // One of the five blocks the 3D crowd manager keeps: up to 32 instances that share an animated model, and
@@ -77,7 +79,7 @@ public:
     void update();                      // updates the used blocks
     void render();                      // draws the used blocks
 
-    /* 0x000 */ tCrowd3DBlock Sections[5];
+    /* 0x000 */ std::deque<tCrowd3DBlock> Sections = std::deque<tCrowd3DBlock>(5); // ONLINE: grows, as Instances
 };
 
 extern cCrowdMan3d* TheCrowdMan3d;

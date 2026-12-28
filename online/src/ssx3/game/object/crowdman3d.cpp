@@ -15,7 +15,10 @@ namespace ssx::online::ssx3::game {
 
 inline void tCrowd3DBlock::add(tResourceID id)
 {
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0;; i++) {
+        if (i == (int)Instances.size()) { // ONLINE
+            Instances.emplace_back();
+        }
         if (Instances[i].Id == tResourceID::Invalid()) {
             if (NumInstances <= 0) {
                 setInstance(id);
@@ -32,7 +35,7 @@ inline void tCrowd3DBlock::add(tResourceID id)
 
 inline void tCrowd3DBlock::remove(tResourceID id)
 {
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < (int)Instances.size(); i++) {
         if (Instances[i].Id == id) {
             tInstanceRecord* instance = cObjectInterface::getWorld()->getInstanceResource(id);
             instance->m_iFlags = (instance->m_iFlags & ~4u) | 2;
@@ -49,14 +52,14 @@ inline void tCrowd3DBlock::remove(tResourceID id)
 cCrowdMan3d::cCrowdMan3d()
 {
     TheCrowdMan3d = this;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         Sections[i].init();
     }
 }
 
 cCrowdMan3d::~cCrowdMan3d()
 {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         Sections[i].purge();
     }
     TheCrowdMan3d = 0;
@@ -65,7 +68,7 @@ cCrowdMan3d::~cCrowdMan3d()
 // Restarts each of the five blocks.
 void cCrowdMan3d::reset()
 {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         Sections[i].purge();
         Sections[i].init();
     }
@@ -73,7 +76,7 @@ void cCrowdMan3d::reset()
 
 void cCrowdMan3d::removeSection(unsigned int section)
 {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         Sections[i].removeSection(section);
     }
 }
@@ -81,25 +84,27 @@ void cCrowdMan3d::removeSection(unsigned int section)
 void cCrowdMan3d::add(tResourceID id)
 {
     tInstanceRecord* inst = cObjectInterface::getWorld()->getInstanceResource(id);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         if (inst->m_pModel->m_RID.m_Index == Sections[i].ModelIndex) {
             Sections[i].add(id);
             return;
         }
     }
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         if (Sections[i].ModelIndex == 0xFFFFFFFF) {
             Sections[i].ModelIndex = inst->m_pModel->m_RID.m_Index;
             Sections[i].add(id);
             return;
         }
     }
+    Sections.emplace_back().ModelIndex = inst->m_pModel->m_RID.m_Index; // ONLINE
+    Sections.back().add(id);
 }
 
 void cCrowdMan3d::remove(tResourceID id)
 {
     tModelRecord* model = cObjectInterface::getWorld()->getInstanceResource(id)->m_pModel;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         if (model->m_RID.m_Index == Sections[i].ModelIndex) {
             Sections[i].remove(id);
             return;
@@ -109,7 +114,7 @@ void cCrowdMan3d::remove(tResourceID id)
 
 void cCrowdMan3d::update()
 {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         if (Sections[i].ModelIndex != 0xFFFFFFFF) {
             Sections[i].update();
         }
@@ -118,7 +123,7 @@ void cCrowdMan3d::update()
 
 void cCrowdMan3d::render()
 {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < (int)Sections.size(); i++) {
         if (Sections[i].ModelIndex != 0xFFFFFFFF) {
             Sections[i].render();
         }
@@ -136,7 +141,7 @@ void tCrowd3DBlock::init()
     Model = 0;
     NumTextures = 0;
     NumMaterials = 0;
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < (int)Instances.size(); i++) {
         Instances[i].Id.m_ID = 0xFFFFFFFF;
         Instances[i].TextureFrame = 0;
     }
@@ -242,7 +247,7 @@ void tCrowd3DBlock::freeAnim()
 
 void tCrowd3DBlock::removeSection(unsigned int section)
 {
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < (int)Instances.size(); i++) {
         if (Instances[i].isValid() && Instances[i].Id.m_Section == section) {
             remove(Instances[i].Id);
         }
@@ -308,7 +313,7 @@ void tCrowd3DBlock::render()
 {
     cGraphicsMan* graphics = GrMan;
     const t4Matrix* AnimMats = 0; // ONLINE: where they are in this picture
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < (int)Instances.size(); i++) {
         if (Instances[i].Id == tResourceID::Invalid()) {
             continue;
         }

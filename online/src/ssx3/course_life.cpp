@@ -30,7 +30,7 @@ using game::tInstanceRecord;
 class Life final : public online::CourseLife {
 public:
   Life(online::Ground& ground, const online::LifeRace& race)
-      : ground_(ground), stage_(ground, race.route ? *race.route : online::CourseRoute{}, race.courseId, Everybody(race), "", true, {.kind = race.kind, .courseOnly = true}) {
+      : ground_(ground), stage_(ground, race.route ? *race.route : online::CourseRoute{}, race.courseId, Everybody(race), "", true, {.kind = race.kind, .courseOnly = true, .players = race.players}) {
     for (size_t i = 0; i < ground_.SolidCount(); ++i) {
       const online::CourseSolid& s = ground_.Solid(static_cast<i32>(i));
       if (s.known >= 0 && s.loose) solids_.push_back(static_cast<u32>(i));
@@ -43,7 +43,7 @@ public:
 
   bool Loaded() const { return stage_.DrawsCourse(); }
 
-  void Look(const online::CameraView& from, float renderDistance) override { stage_.Look(from, renderDistance); }
+  void Look(const online::CameraView& from, float renderDistance, size_t player) override { stage_.Look(from, renderDistance, player); }
   online::CoursePicture* Picture(rhi::Device& device) override { return stage_.Picture(device); }
 
   void Step(std::span<const online::LifeRider> riders, online::RidePhase phase, float waits) override {

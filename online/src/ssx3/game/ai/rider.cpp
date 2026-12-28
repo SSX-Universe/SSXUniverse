@@ -599,7 +599,7 @@ void cRider::putAt(const t4Vector& pos, const t4Vector& desFront, float height, 
     OverlapList->geteverything(BoundBox);
     vibrationReset();
 
-    if (ViewIndex == 0 || ViewIndex == 1) {
+    if (ViewIndex >= 0) { // ONLINE: up to four views
         cGameViewMan* viewMan = SSXApp->getGame()->getViewMan();
         if (viewMan != 0) {
             viewMan->getView(ViewIndex)->getChaseController()->snapCurrent();
@@ -647,8 +647,10 @@ void cRider::cleanupAfterPutAt(bool reset)
     Velocity = front * (30.0f * (100.0f / 3.6f));
     Velocity.z = 0.0f;
     RiderHandler->resetRiderFX();
-    if (reset && SSXApp->Game->ViewMan) { // ONLINE: there may be no camera
-        SSXApp->Game->ViewMan->getView(0)->Controller->snap(getAIIndex());
+    if (reset && SSXApp->Game->ViewMan) { // ONLINE: there may be no camera, or several
+        for (unsigned int view = 0; view < SSXApp->Game->ViewMan->getNumView(); view++) {
+            SSXApp->Game->ViewMan->getView(view)->Controller->snap(getAIIndex());
+        }
     }
     cWScriptMan::TheWScriptMan->eventReset();
 }
@@ -686,8 +688,10 @@ void cRider::transport(const t4Matrix& mat)
     setMotionState(MS_Ground);
     setControlState(CS_Cruise);
     cancelRiderTransitions();
-    if (SSXApp->Game->ViewMan) { // ONLINE: there may be no camera
-        SSXApp->Game->ViewMan->getView(0)->Controller->snap(getAIIndex());
+    if (SSXApp->Game->ViewMan) { // ONLINE: there may be no camera, or several
+        for (unsigned int view = 0; view < SSXApp->Game->ViewMan->getNumView(); view++) {
+            SSXApp->Game->ViewMan->getView(view)->Controller->snap(getAIIndex());
+        }
     }
     float speed = ~Velocity;
     putAt(position, direction, 0.0f, kAID_CruiseFwd);
@@ -1583,7 +1587,7 @@ void cRider::doFinishEvent()
     }
     cGameModeMan* gameModeMan = SSXApp->GameModeMan;
     gameModeMan->raceFinish(getAIIndex(), &RiderMetrix->Totals);
-    if (ViewIndex >= 0 && ViewIndex < 2 && SSXApp->Game->ViewMan) { // ONLINE: there may be no camera
+    if (ViewIndex >= 0 && SSXApp->Game->ViewMan) { // ONLINE: there may be no camera
         SSXApp->Game->ViewMan->getView(ViewIndex)->getChaseController()->switchCamera_EndRace();
     }
     cAudioInterface::bxAudio()->OnFinishEvent(this);

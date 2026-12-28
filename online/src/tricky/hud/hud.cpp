@@ -90,6 +90,7 @@ public:
 
   const std::vector<Image>& Pictures() const override { return pictures_; }
   bool ShowsResults() const override { return true; }
+  bool ResultsUp() const override { return results_ != nullptr; }
 
   void Begin() override {
     app_->enter();
@@ -289,7 +290,7 @@ private:
       const HudPlaced& p = v.standings[static_cast<size_t>(i)];
       entry.SlotId = p.me ? 0 : -1;
       // The game's own riders go by their first names.
-      Write(v.party ? std::string_view(p.name) : std::string_view(p.name).substr(0, p.name.find(' ')), entry.Name, hud::kLongestText);
+      Write(v.party || p.player ? std::string_view(p.name) : std::string_view(p.name).substr(0, p.name.find(' ')), entry.Name, hud::kLongestText);
       r.FinishTimes[i] = p.out || !p.here ? hud::kDidNotFinishTime : p.time ? Hundredths(*p.time) : -1;
       r.Points[i] = static_cast<int>(std::min<u32>(p.points, 99999999));
       if (own && p.rider > 0 && static_cast<size_t>(p.rider) < own->angers.size() && own->angers[static_cast<size_t>(p.rider)].now >= 0) {

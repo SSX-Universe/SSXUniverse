@@ -130,7 +130,7 @@ void cCrowdMan2d::addFlash(const t4Vector& position, int life)
 
 void cCrowdMan2d::add(tResourceID id)
 {
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < 128; i++) {
         if (mSlots[i].Id == tCrowd2DSlot().Id) {
             setSlot(i, id);
             break;
@@ -140,7 +140,7 @@ void cCrowdMan2d::add(tResourceID id)
 
 void cCrowdMan2d::remove(tResourceID id)
 {
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < 128; i++) {
         if (mSlots[i].Id == id) {
             clearSlot(i);
             break;
