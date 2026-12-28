@@ -32,14 +32,17 @@ public:
     std::string_view outfit;  // what they wear, as their Wardrobe has it
     bool mods = false;  // whether there is anything from mods (Wardrobe::kMods), which has a list of its own then: `entries` never has it
     std::string_view mod;  // what of it they wear, by name
+    std::string_view board;  // Wardrobe::Board
     bool changing = false;  // whether what was put on last isn't seen on them yet
   };
   static constexpr i32 kLeave = -2;  // as View::entry: the menu's own entry for being done, if it has one (Spot::Does::Leave)
   // Where on the screen something can be pressed, in the units of `width`.
   struct Spot {
-    enum class Does : u8 { Entry, Previous, Next, Accept, Back, Leave, Mods };  // Mods: opens that list; the button in the west does as well, wherever there is this
+    // Mods: opens a list that comes over this one, `entry` (Wardrobe::kMods, or one of the game's); the button in the west does as
+    // well, wherever there is this. What is in it, or in the lists that it leads to, is put on as it comes up.
+    enum class Does : u8 { Entry, Previous, Next, Accept, Back, Leave, Mods };
     Does does = Does::Entry;
-    i32 entry = Wardrobe::kTop;  // for Entry
+    i32 entry = Wardrobe::kTop;  // for Entry and Mods
     Vec2 at, size;
     bool shown = true;  // false for an entry past either end of what the menu shows: it goes on to there if that is chosen
   };

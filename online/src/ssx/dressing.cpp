@@ -14,7 +14,8 @@ namespace {
 
 class RiderScreen final : public online::DressingRoom {
 public:
-  explicit RiderScreen(std::unique_ptr<CharCustScreen> screen) : screen_(std::move(screen)) {}
+  RiderScreen(std::unique_ptr<CharCustScreen> screen, RiderFacts facts, std::vector<online::RiderBoards> all)
+      : screen_(std::move(screen)), facts_(std::move(facts)), own_(BoardsOf(facts_)), all_(std::move(all)) {}
 
   const std::vector<Image>& Pictures() const override { return screen_->Pictures(); }
   bool OneByOne(i32 list) const override { return list == kSuitList || list == kBoardList; }
@@ -28,7 +29,9 @@ public:
     if (ticks > 0 && state_.tick < ticks) state_.pulseTick = state_.leftUntil = state_.rightUntil = 0;
 
     using Cursor = CharCustScreen::Cursor;
-    const i32 on = view.list == online::Wardrobe::kTop ? view.entry : view.list == online::Wardrobe::kMods ? kSuitList : view.list;
+    // The mods' outfits and everybody's boards come over the game's own.
+    const bool over = view.list == online::Wardrobe::kMods || online::MoreBoards::Has(view.list);
+    const i32 on = view.list == online::Wardrobe::kTop ? view.entry : view.list == online::Wardrobe::kMods ? kSuitList : over ? kBoardList : view.list;
     const Cursor cursor = on == kBoardList ? Cursor::Board : on == kSuitList ? Cursor::Outfit : Cursor::Accept;
     if (cursor != std::exchange(state_.cursor, cursor)) state_.pulseTick = state_.tick;
     state_.choosing = OneByOne(view.list);
@@ -38,12 +41,14 @@ public:
       state_.leftUntil = view.entry < entry_ ? state_.tick + kRed : 0;
       state_.rightUntil = view.entry > entry_ ? state_.tick + kRed : 0;
     }
+    if (view.list != list_) state_.modFirst = 0;
     list_ = view.list, entry_ = view.entry;
-    state_.mods = view.mods && state_.cursor == Cursor::Outfit && view.list != online::Wardrobe::kMods;
+    state_.mods = !over && ((view.mods && state_.cursor == Cursor::Outfit) || state_.cursor == Cursor::Board);
     state_.modList.clear();
-    if (view.list != online::Wardrobe::kMods) return;
+    if (!over) return;
     for (size_t i = 0; i < view.entries.size(); ++i) {
-      state_.modList.push_back(view.entries[i].name);
+      const online::Wardrobe::Entry& e = view.entries[i];
+      state_.modList.push_back(e.id >= online::kModBoards ? std::format("{} ({})", e.name, e.note) : e.name);  // the game's own names say the type
       if (view.entries[i].id == view.entry) state_.modChosen = static_cast<int>(i);
     }
     state_.modChosen = std::min(state_.modChosen, std::max(static_cast<int>(view.entries.size()) - 1, 0));
@@ -53,7 +58,11 @@ public:
   void Draw(const View& view, std::vector<online::HudQuad>& out, std::vector<Spot>& spots) const override {
     CharCustScreen::State state = state_;
     state.width = view.width;
-    state.board = Outfit::Read(view.outfit).value_or(Outfit{}).board;
+    const Outfit worn = Outfit::Read(view.outfit).value_or(Outfit{});
+    const online::RiddenBoard rides = online::FindBoard(own_, worn.board, worn.other, all_, {});
+    state.board = facts_.boards[static_cast<size_t>(rides.stats)];
+    state.board.kind = static_cast<BoardKind>(rides.type);
+    if (!view.board.empty()) state.board.name = view.board;
     screen_->Draw(state, out);
 
     using Cursor = CharCustScreen::Cursor;
@@ -76,13 +85,16 @@ public:
     }
     add(Spot::Does::Accept, {}, screen_->Prompt(state, false));
     add(Spot::Does::Back, {}, screen_->Prompt(state, true));
-    if (state.mods) add(Spot::Does::Mods, {}, screen_->ModPrompt(state));
+    if (state.mods) add(Spot::Does::Mods, state.cursor == Cursor::Board ? online::kMoreBoards : online::Wardrobe::kMods, screen_->ModPrompt(state));
   }
 
 private:
   static constexpr int kStartsAgain = 3600 * 60;  // ticks: all that moves here fits into this without a jump
 
   std::unique_ptr<CharCustScreen> screen_;
+  RiderFacts facts_;
+  online::RiderBoards own_;
+  std::vector<online::RiderBoards> all_;
   CharCustScreen::State state_;
   float due_ = 0.0f;
   i32 list_ = online::Wardrobe::kTop, entry_ = online::Wardrobe::kTop;
@@ -97,7 +109,7 @@ std::unique_ptr<online::DressingRoom> OpenDressingRoom(const std::string& filesD
     return nullptr;
   }
   std::unique_ptr<CharCustScreen> screen = MakeCharCustScreen(filesDir, *facts, PreviewOf(filesDir, facts->id).arrows, error);
-  return screen ? std::make_unique<RiderScreen>(std::move(screen)) : nullptr;
+  return screen ? std::make_unique<RiderScreen>(std::move(screen), *facts, EveryonesBoards(filesDir)) : nullptr;
 }
 
 }  // namespace ssx::online::ssx1

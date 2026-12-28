@@ -1,5 +1,7 @@
 #include "standing.h"
 
+#include "riders.h"
+
 #include "ai/boarderanim.h"
 #include "bx/core/hashname.h"
 #include "rider_model.h"
@@ -106,7 +108,7 @@ public:
       anim_->updateAnimation(1.0f);
       anim_->expireAnimation();
       time_ += 0.5f;  // of the animations' 30 frames a second
-      const float to = look.list == kBoardList ? 1.0f : 0.0f;
+      const float to = ListsBoards(look.list) ? 1.0f : 0.0f;
       toBoard_ += std::clamp(to - toBoard_, -kStep * 2.0f, kStep * 2.0f);
     }
     Show(look);

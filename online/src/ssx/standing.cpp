@@ -81,7 +81,7 @@ public:
         Play(false, 0.0f);
       }
       game::advanceClipState(&sequence_, 1.0f);
-      const float to = look.list == kBoardList ? 1.0f : 0.0f;
+      const float to = ListsBoards(look.list) ? 1.0f : 0.0f;
       toBoard_ += std::clamp(to - toBoard_, -kStep * 2.0f, kStep * 2.0f);
       if (to > 0.0f) boardTurn_ = std::fmod(boardTurn_ + kStep, 6.2831855f);  // slowly around, to be seen from both sides
       // cFE3DBoardObject::draw: what is chosen comes nearer, and a board keeps turning.

@@ -35,7 +35,8 @@ public:
   const char* GameId() const override { return "tricky"; }
 
   int rider = -1;  // tRiderId
-  int rides = 0;   // which of their boards
+  int rides = 0;   // which of their boards it is as good as
+  int kind = 1;    // tBoardKind: how it rides, which another rider's board can have otherwise
   bool cheat = false;  // as cRosterFiller::setupPlayer has the character of the cheat: full abilities, and no words
   bool goofy = false;
   float size = 1.0f;

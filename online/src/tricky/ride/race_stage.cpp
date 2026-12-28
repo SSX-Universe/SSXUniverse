@@ -355,11 +355,11 @@ int PadButtons(const RideInput& in) {
   return held | (in.leftTrigger > kPulled ? ride::PAD_LSHIFT2 : 0) | (in.rightTrigger > kPulled ? ride::PAD_RSHIFT2 : 0);
 }
 
-std::vector<int> BanksFor(const RiderJoints& joints) { return ride::getAnimBanks(joints.rider, ride::riderBoard(joints.rider, joints.rides).Kind); }
+std::vector<int> BanksFor(const RiderJoints& joints) { return ride::getAnimBanks(joints.rider, joints.kind); }
 std::string BankFile(int bank) { return bank >= 0 && bank < ride::kNumAnimBanks ? ride::getAnimBankName(bank) : ""; }
 
 bool CanRide(const RiderJoints& joints) {
-  if (joints.rider < 0 || joints.rider >= ride::RIDER_COUNT || joints.rides < 0 || joints.rides >= ride::kNumBoards || joints.bones > ride::kMaxBones) return false;
+  if (joints.rider < 0 || joints.rider >= ride::RIDER_COUNT || joints.rides < 0 || joints.rides >= ride::kNumBoards || joints.kind < 0 || joints.kind > ride::kBoard_Alpine || joints.bones > ride::kMaxBones) return false;
   if (!(joints.size > 0.1f && joints.size < 10.0f)) return false;
   bool body = false, board = false;
   size_t made = 0;
@@ -479,6 +479,7 @@ struct RaceStage::Set {
       const bool computer = who[i].by == MovedBy::Computer;
       race.AI.NumberOfPlayersAllocated += computer ? 0 : 1;
       race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain, rules.levelBoards);
+      roster.Entries[i].BoardKind = static_cast<ride::tBoardKind>(who[i].joints->kind);  // which can be of another rider's board, or a mod's
       if (who[i].joints->cheat) race.GameData.setupCheatCharacter(static_cast<int>(i));
       roster.Entries[i].Scale = who[i].joints->size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {

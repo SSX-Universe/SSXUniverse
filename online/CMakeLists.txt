@@ -13,6 +13,7 @@ add_library(ssx_online STATIC
   src/ghost.cpp
   src/ground.cpp
   src/marks.cpp
+  src/more_boards.cpp
   src/outfit_share.cpp
   src/party.cpp
   src/picture.cpp

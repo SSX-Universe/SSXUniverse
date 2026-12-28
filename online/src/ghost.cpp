@@ -11,7 +11,7 @@ namespace ssx::online {
 namespace {
 
 constexpr std::string_view kMagic = "SSXGHOST";
-constexpr u16 kVersion = 3;  // 1 had no player, 2 no conditions, sums or program
+constexpr u16 kVersion = 4;  // 1 had no player, 2 no conditions, sums or program, 3 no boards of others in outfits
 constexpr float kStick = 32767.0f;
 constexpr size_t kMostOpponents = 127, kMostLayouts = 1000, kLongestText = 4000;
 constexpr u32 kButtons = (1u << static_cast<u32>(PadButton::Count)) - 1;

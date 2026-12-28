@@ -66,4 +66,18 @@ inline void WearModOutfit(const ModOutfit* outfit, const std::string& name, std:
   shapes[0].image = std::move(picture), shapes[0].storedAlpha = false;
 }
 
+// The same for the picture just read from the file of a board.
+inline void WearModBoard(const ModBoard* board, std::vector<games::common::ShapeImage>& shapes) {
+  if (!board || shapes.empty() || shapes[0].image.Empty()) return;
+  Image picture;
+  if (board->image) {
+    picture = *board->image;
+  } else {
+    std::vector<u8> bytes;
+    if (!platform::ReadFile(board->picture, bytes) || !platform::DecodePng(bytes, 4096, picture)) picture = {};
+  }
+  if (picture.Empty()) return log::Warn("Mods: {} can't be read", board->picture);
+  shapes[0].image = std::move(picture), shapes[0].storedAlpha = false;
+}
+
 }  // namespace ssx::online

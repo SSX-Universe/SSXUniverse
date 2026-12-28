@@ -91,7 +91,7 @@ std::u16string Wide(std::string_view text) { return {text.begin(), text.end()}; 
 class TrickyDressingRoom final : public online::DressingRoom {
 public:
   TrickyDressingRoom(const std::string& filesDir, RiderFacts facts, tricky::Stage stage, size_t place)
-      : facts_(std::move(facts)), stage_(std::move(stage)), place_(place), title_(platform::JoinPath(filesDir, "DATA/FONTS/TITLE.SFN"), 1.4f, 1.3f, pictures_),
+      : facts_(std::move(facts)), own_(BoardsOf(facts_)), all_(EveryonesBoards(filesDir)), stage_(std::move(stage)), place_(place), title_(platform::JoinPath(filesDir, "DATA/FONTS/TITLE.SFN"), 1.4f, 1.3f, pictures_),
         menu_(platform::JoinPath(filesDir, "DATA/FONTS/MENU.SFN"), 1.8f, 1.4f, pictures_) {
     std::vector<u8> bytes;
     if (std::vector<games::common::ShapeImage> shapes; platform::ReadFile(platform::JoinPath(filesDir, "DATA/TEXTURES/FE_1.SSH"), bytes) && games::common::ReadShapeFile(bytes, shapes)) {
@@ -140,20 +140,25 @@ public:
   online::ThingsNow Things() const override { return things_; }
   Person Dressed() const override { return dressed_; }
   const std::vector<Image>& Pictures() const override { return pictures_; }
-  bool OneByOne(i32 list) const override { return list != online::Wardrobe::kTop && list != online::Wardrobe::kMods; }
+  bool OneByOne(i32 list) const override { return list == kSuitList || list == kBoardList; }
 
   // cFE3DCameraCombined::moveForBody and moveForBoard: into a list and back the same way.
   void Step(const View& now, float seconds) override {
     View view = now;
-    // The mods' outfits come down on the bar at the top, over the list of the game's own (the port's cPortOutfitList).
-    if (now.list == online::Wardrobe::kMods) {
+    // The mods' outfits and everybody's boards come down on the bar at the top, over the list of the game's own (the port's
+    // cPortOutfitList).
+    const i32 under = Under(now.list);
+    if (under != now.list) {
+      if (std::exchange(over_, now.list) != now.list) modFirst_ = 0;
       mods_.assign(now.entries.begin(), now.entries.end());
       const auto at = std::find_if(mods_.begin(), mods_.end(), [&](const online::Wardrobe::Entry& e) { return e.id == now.entry; });
       if (at != mods_.end()) modChosen_ = static_cast<int>(at - mods_.begin());
       modFirst_ = std::clamp(modFirst_, std::max(modChosen_ - kModsShown + 1, 0), modChosen_);
-      view.list = kSuitList, view.entry = list_ == kSuitList ? entry_ : now.entry;
+      view.list = under, view.entry = list_ == under ? entry_ : now.entry;
+    } else if (bar_ <= kBar) {
+      over_ = online::Wardrobe::kTop;
     }
-    const float wanted = now.list == online::Wardrobe::kMods ? kModTop + static_cast<float>(std::min<size_t>(mods_.size(), kModsShown)) * kModRow + 38.0f : kBar;
+    const float wanted = under != now.list ? kModTop + static_cast<float>(std::min<size_t>(mods_.size(), kModsShown)) * kModRow + 38.0f : kBar;
     constexpr float kSpeed = 14.0f * 60.0f;
     bar_ = now.list == online::Wardrobe::kTop ? kBar : bar_ + std::clamp(wanted - bar_, -kSpeed * seconds, kSpeed * seconds);
     if (view.list != list_) {
@@ -178,8 +183,8 @@ public:
 
   void Draw(const View& now, std::vector<HudQuad>& out, std::vector<Spot>& spots) const override {
     View view = now;
-    const bool open = now.list == online::Wardrobe::kMods, listed = open || bar_ > kBar;
-    if (open) view.list = kSuitList;
+    const bool open = Under(now.list) != now.list, listed = open || bar_ > kBar;
+    if (open) view.list = Under(now.list);
     const float side = std::max(view.width - 640.0f, 0.0f) * 0.5f;  // beside a picture of 4:3
     const float away = 1.0f - in_;                                  // the panels come in from above and below
     const bool board = view.list == kBoardList, top = view.list == online::Wardrobe::kTop;
@@ -219,7 +224,7 @@ public:
       if (modFirst_ > 0 && inView(modFirst_)) Upright(kPreviousArrow, Vec2(485.0f + side, plateY + kModTop + 4.0f), 18.0f, true, out);
       if (last < static_cast<int>(mods_.size()) && inView(last - 1)) Upright(kPreviousArrow, Vec2(485.0f + side, plateY + kModTop + static_cast<float>(kModsShown - 1) * kModRow + 4.0f), 18.0f, false, out);
     } else if (chosen != view.entries.end()) {
-      const std::u16string text = Wide(!board && !view.mod.empty() ? view.mod : std::string_view(chosen->name));
+      const std::u16string text = Wide(!board && !view.mod.empty() ? view.mod : board && !view.board.empty() ? view.board : std::string_view(chosen->name));
       constexpr float kRoom = 320.0f;  // between the arrows
       const float width = title_.Width(text, 1.0f), scale = std::min(1.0f, kRoom / std::max(width, 1.0f)), y = plateY + 63.0f;
       title_.Draw(text, Vec2(320.0f + side - width * scale * 0.5f, y - title_.Height() * scale * 0.5f - 1.0f), scale, kYellow, out);
@@ -259,19 +264,24 @@ public:
       menu_.Draw(text, Vec2(x - width, at + (kIcon + 1.0f - menu_.Height() * kScale - 2.0f) * 0.5f), kScale, kWhite, out);
       Put(part, Vec2(x + 4.0f, at + 0.5f), Vec2(kIcon, kIcon), kWhite, out);
       out.back().button = does == Spot::Does::Accept ? online::HudButton::South : does == Spot::Does::Mods ? online::HudButton::West : online::HudButton::East;
-      spots.push_back({does, view.entry, Vec2(x - width - 6.0f, at - 1.0f), Vec2(width + kIcon + 16.0f, kIcon + 3.0f)});
+      spots.push_back({does, does != Spot::Does::Mods ? view.entry : board ? online::kMoreBoards : online::Wardrobe::kMods, Vec2(x - width - 6.0f, at - 1.0f), Vec2(width + kIcon + 16.0f, kIcon + 3.0f)});
     };
     // The launcher goes back with circle, where the game has triangle.
     button(0, kCross, texts_.at(kSTRSelect), Spot::Does::Accept);
     button(1, kCircle, texts_.at(kSTRPrevious), Spot::Does::Back);
-    if (view.mods && !top && !board && !listed) button(2, kSquare, u"Mod outfits", Spot::Does::Mods);
+    if ((view.mods || board) && !top && !listed) button(2, kSquare, board ? u"More boards" : u"Mod outfits", Spot::Does::Mods);
     if (!board) return menu_.Draw(texts_.at(!top ? kFEHelp_UnlockedOutfit : view.entry == kBoardList ? kFEHelp_ModifyBoard : kFEHelp_ModifyOutfit), Vec2(20.0f, y + 37.0f), 0.8f, kYellow, out);
-    if (chosen == view.entries.end()) return;
-    const size_t number = static_cast<size_t>(std::clamp(chosen->id - kBoardList - 1, 0, kBoards - 1));
-    Board(facts_.boards[number], side, y, out);
+    const Outfit worn = Outfit::Read(view.outfit).value_or(Outfit{});
+    const online::RiddenBoard rides = online::FindBoard(own_, worn.board, worn.other, all_, {});
+    RiderFacts::Board shown = facts_.boards[static_cast<size_t>(rides.stats)];
+    shown.kind = static_cast<RiderFacts::Kind>(rides.type);
+    Board(shown, side, y, out);
   }
 
 private:
+  // The game's own list that another one comes down over; any other list itself.
+  static i32 Under(i32 list) { return list == online::Wardrobe::kMods ? kSuitList : online::MoreBoards::Has(list) ? kBoardList : list; }
+
   // cFE3DStateCustomBoard::showBoard: what a rider who has only begun has with it.
   void Board(const RiderFacts::Board& board, float side, float y, std::vector<HudQuad>& out) const {
     menu_.Draw(texts_.at(board.kind == RiderFacts::Freestyle ? kCharBoardFreestyle : board.kind == RiderFacts::Alpine ? kCharBoardAlpine : kCharBoardBX), Vec2(20.0f + side, y + 18.0f), 0.8f, kWhite, out);
@@ -340,6 +350,9 @@ private:
   }
 
   RiderFacts facts_;
+  online::RiderBoards own_;
+  std::vector<online::RiderBoards> all_;
+  i32 over_ = online::Wardrobe::kTop;  // which list is on the bar, or was last
   tricky::Stage stage_;
   size_t place_;  // of kPlaces
   std::vector<Image> pictures_;

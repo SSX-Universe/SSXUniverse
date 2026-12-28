@@ -28,6 +28,7 @@ public:
 
   // Whether mods have something for them, and what of it they wear.
   void SetMods(bool any, std::string worn) { hasMods_ = any, mod_ = std::move(worn); }
+  void SetBoard(std::string name) { board_ = std::move(name); }
   // `changing`: what was put on last isn't on them yet.
   void Update(const online::Standing* dressed, const online::Standing::Look& look, bool changing, float dt);
   // `person` is them as a picture of the whole screen, which goes into the menu when there is no stage; may be null.
@@ -55,7 +56,7 @@ private:
   float width_ = 640.0f;
   int list_ = online::Wardrobe::kTop, entry_ = online::Wardrobe::kTop;
   std::vector<online::Wardrobe::Entry> entries_;
-  std::string outfit_, mod_;
+  std::string outfit_, mod_, board_;
   bool hasMods_ = false;
   std::vector<online::HudQuad> quads_;
   std::vector<online::DressingRoom::Spot> places_;

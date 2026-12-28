@@ -55,6 +55,9 @@ std::optional<Outfit> Outfit::Read(std::string_view text) {
   Outfit out;
   if (text.empty()) return out;
   out.mod = online::CutModOutfit(text);
+  out.other = online::CutOtherBoard(text, kBoardTypes);
+  const auto& all = games::tricky::EventCharacters();
+  if (!out.other.rider.empty() && (out.other.number >= kBoards || !std::any_of(all.begin(), all.end(), [&](const auto& c) { return !c.cheat && out.other.rider == c.artKey; }))) out.other = {};
   const char* const end = text.data() + text.size();
   const auto [dash, bad] = std::from_chars(text.data(), end, out.suit);
   if (bad != std::errc() || dash == end || *dash != '-') return std::nullopt;
@@ -64,7 +67,7 @@ std::optional<Outfit> Outfit::Read(std::string_view text) {
   return out;
 }
 
-std::string Outfit::Text() const { return *this == Outfit{} ? std::string() : std::format("{}-{}{}{}", suit + 1, board + 1, mod.empty() ? "" : "+", mod); }
+std::string Outfit::Text() const { return *this == Outfit{} ? std::string() : std::format("{}-{}{}{}{}", suit + 1, board + 1, online::OtherBoardText(other, kBoardTypes), mod.empty() ? "" : "+", mod); }
 
 std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view key) {
   const std::vector<games::tricky::EventCharacter>& all = games::tricky::EventCharacters();
@@ -137,7 +140,23 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
   return facts;
 }
 
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error, const online::Painting* painting, std::span<const online::ModOutfit> mods) {
+online::RiderBoards BoardsOf(const RiderFacts& facts) {
+  online::RiderBoards out{.key = facts.key, .name = facts.name, .boards = {}};
+  for (const RiderFacts::Board& b : facts.boards) out.boards.push_back({.name = b.name, .type = b.kind, .worth = std::accumulate(b.more.begin(), b.more.end(), 0)});
+  return out;
+}
+
+std::vector<online::RiderBoards> EveryonesBoards(const std::string& filesDir) {
+  std::vector<online::RiderBoards> all;
+  for (const auto& rider : games::tricky::EventCharacters()) {
+    const std::optional<RiderFacts> facts = !rider.cheat ? FactsOf(filesDir, rider.artKey) : std::nullopt;
+    if (facts) all.push_back(BoardsOf(*facts));
+  }
+  return all;
+}
+
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error, const online::Painting* painting, std::span<const online::ModOutfit> mods,
+               std::span<const online::ModBoard> boardMods) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return false;
@@ -147,6 +166,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   const std::optional<Outfit> worn = Outfit::Read(wear);
   if (!worn) log::Warn("SSX Tricky: this can't be worn: {}", wear);
   const Outfit outfit = facts->cheat ? Outfit{} : worn.value_or(Outfit{});
+  const online::RiddenBoard rides = online::FindBoard(BoardsOf(*facts), outfit.board, outfit.other, outfit.other.None() ? std::vector<online::RiderBoards>{} : EveryonesBoards(filesDir), boardMods);
   out.name = facts->name;
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
@@ -173,7 +193,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
       if (!parts.goggles.empty()) onHead.emplace_back(parts.goggles);
     }
     if (!parts.hair.empty()) onHead.push_back(named(parts.hair));
-    files[2].names[far] = {std::string(kKinds[facts->boards[static_cast<size_t>(outfit.board)].kind]) + (facts->goofy ? "Goofy" : "")};
+    files[2].names[far] = {std::string(kKinds[rides.type]) + (facts->goofy ? "Goofy" : "")};
   }
 
   // The last outfit is the one before it, but shines all over (cBoarder::render).
@@ -182,7 +202,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   std::vector<games::common::ShapeImage> textures, maps, effects;
   const online::ModOutfit* const modOutfit = online::FindModOutfit(mods, facts->key, outfit.mod);
   const std::pair<const char*, std::string> dressed[] = {{"Suit", std::format("{}{}_suit", facts->key, suit)}, {"Boots", std::format("{}{}_boot", facts->key, suit)},
-                                                         {"Head", facts->key + "_head"}, {"Headwear", facts->key + "_helm"}, {"Board", std::format("{}{}_bord", facts->key, outfit.board + 1)}};
+                                                         {"Head", facts->key + "_head"}, {"Headwear", facts->key + "_helm"}, {"Board", std::format("{}{}_bord", rides.rider, rides.number + 1)}};
   for (const auto& [name, file] : dressed) {
     std::vector<u8> bytes;
     if (!pictures.Read(file + ".ssh", bytes)) {
@@ -192,6 +212,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     std::vector<games::common::ShapeImage> read;
     ReadShapes(bytes, read, file);
     online::WearModOutfit(modOutfit, name, read);
+    if (std::string_view(name) == "Board") online::WearModBoard(rides.mod, read);
     if (painting && painting->board == file.ends_with("_bord")) online::PaintShapes(*painting, "DATA/CHAR/TEXPS2/" + file, name, read);
     std::move(read.begin(), read.end(), std::back_inserter(textures));
   }
@@ -203,7 +224,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   auto joints = std::make_shared<RiderJoints>();
   joints->rider = facts->id;
   joints->cheat = facts->cheat;
-  joints->rides = outfit.board, joints->goofy = facts->goofy, joints->size = facts->size;
+  joints->rides = rides.stats, joints->kind = rides.type, joints->goofy = facts->goofy, joints->size = facts->size;
   if (!BuildRider(files, textures, shine, out, *joints, &why)) return fail(std::format("{} can't be put together: {}", facts->name, why));
   out.moves = std::move(joints);
   return true;
@@ -239,12 +260,14 @@ namespace {
 // the start, as the project's owner decided.
 class TrickyWardrobe final : public online::Wardrobe {
 public:
-  TrickyWardrobe(RiderFacts facts, tricky::Outfit worn, std::span<const online::ModOutfit> mods) : facts_(std::move(facts)), worn_(std::move(worn)) {
+  TrickyWardrobe(RiderFacts facts, tricky::Outfit worn, std::span<const online::ModOutfit> mods, online::MoreBoards more) : facts_(std::move(facts)), worn_(std::move(worn)), more_(std::move(more)) {
+    worn_.other = more_.Checked(worn_.other);
     std::copy_if(mods.begin(), mods.end(), std::back_inserter(mods_), [&](const online::ModOutfit& o) { return o.character == facts_.key; });
     if (!online::FindModOutfit(mods_, facts_.key, worn_.mod)) worn_.mod.clear();
   }
 
   std::vector<Entry> List(i32 id) const override {
+    if (online::MoreBoards::Has(id)) return more_.List(id, worn_.board, worn_.other);
     std::vector<Entry> list;
     if (id == kTop) {
       list.push_back({.id = kSuitList, .name = "Outfits", .opens = true});
@@ -253,10 +276,15 @@ public:
     for (int i = 0; id == kSuitList && i < kSuits; ++i) list.push_back({.id = kSuitList + 1 + i, .name = facts_.suits[static_cast<size_t>(i)], .worn = worn_.mod.empty() && worn_.suit == i});
     if (id == kMods && !mods_.empty()) list.push_back({.id = kModSuits - 1, .name = "No Mod Outfit", .worn = worn_.mod.empty()});
     for (size_t i = 0; (id == kSuitList || id == kMods) && i < mods_.size(); ++i) list.push_back({.id = kModSuits + static_cast<i32>(i), .name = mods_[i].name, .worn = worn_.mod == mods_[i].id, .mod = true});
-    for (int i = 0; id == kBoardList && i < kBoards; ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.board == i});
+    for (int i = 0; id == kBoardList && i < kBoards; ++i) list.push_back({.id = kBoardList + 1 + i, .name = facts_.boards[static_cast<size_t>(i)].name, .worn = worn_.other.None() && worn_.board == i, .note = kBoardTypes[facts_.boards[static_cast<size_t>(i)].kind].second});
+    if (id == kBoardList) {
+      if (std::optional<Entry> ridden = more_.Ridden(worn_.other)) list[static_cast<size_t>(worn_.board)].under = true, list.push_back(std::move(*ridden));
+      list.push_back(more_.Way());
+    }
     return list;
   }
   bool Press(i32 id) override {
+    if (online::MoreBoards::Has(id)) return more_.Press(id, worn_.board, worn_.other);
     if (id == kModSuits - 1) return !std::exchange(worn_.mod, {}).empty();
     if (id >= kModSuits && static_cast<size_t>(id - kModSuits) < mods_.size()) {
       const std::string& mod = mods_[static_cast<size_t>(id - kModSuits)].id;
@@ -265,26 +293,32 @@ public:
       return true;
     }
     if (id > kSuitList && id <= kSuitList + kSuits && (worn_.suit != id - kSuitList - 1 || !worn_.mod.empty())) worn_.suit = id - kSuitList - 1, worn_.mod.clear();
-    else if (id > kBoardList && id <= kBoardList + kBoards && worn_.board != id - kBoardList - 1) worn_.board = id - kBoardList - 1;
+    else if (id > kBoardList && id <= kBoardList + kBoards && (worn_.board != id - kBoardList - 1 || !worn_.other.None())) worn_.board = id - kBoardList - 1, worn_.other = {};
     else return false;  // there is always one on
     return true;
+  }
+  std::string Board() const override {
+    const std::optional<Entry> ridden = more_.Ridden(worn_.other);
+    return ridden ? ridden->name : facts_.boards[static_cast<size_t>(worn_.board)].name;
   }
   const std::vector<Image>& Pictures() const override { return none_; }
   std::string Outfit() const override {
     if (worn_.mod.empty()) return worn_.Text();
-    return tricky::Outfit{0, worn_.board, worn_.mod}.Text();  // over the default one, for whoever doesn't have the mod
+    return tricky::Outfit{0, worn_.board, worn_.other, worn_.mod}.Text();  // over the default one, for whoever doesn't have the mod
   }
 
 private:
   RiderFacts facts_;
   tricky::Outfit worn_;
   std::vector<online::ModOutfit> mods_;  // theirs
+  online::MoreBoards more_;
   std::vector<Image> none_;
 };
 
 }  // namespace
 
-std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods) {
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods,
+                                               std::span<const online::ModBoard> boards) {
   std::optional<RiderFacts> facts = FactsOf(filesDir, key);
   if (!facts) {
     if (error) *error = std::format("SSX Tricky has no rider {}", key);
@@ -295,7 +329,8 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
     return nullptr;
   }
   const Outfit worn = Outfit::Read(outfit).value_or(Outfit{});
-  return std::make_unique<TrickyWardrobe>(std::move(*facts), worn, mods);
+  online::MoreBoards more(facts->key, EveryonesBoards(filesDir), boards, kBoardTypes);
+  return std::make_unique<TrickyWardrobe>(std::move(*facts), worn, mods, std::move(more));
 }
 
 }  // namespace ssx::online::tricky

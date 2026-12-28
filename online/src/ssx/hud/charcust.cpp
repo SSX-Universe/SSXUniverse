@@ -251,7 +251,7 @@ private:
             DrawObject(state, kEntries[i].Id, kFELayer_Entries, moved, out);
             if (chosen) DrawObject(state, kEntries[i].Name, kFELayer_Entries, moved, out);
         }
-        if (state.cursor != Cursor::Outfit) {
+        if (state.cursor != Cursor::Outfit && state.modList.empty()) {  // hideRanking
             for (size_t i = 0; i < std::size(kRankObjects); ++i) {
                 const bool mine = i == kRankColumn;
                 DrawObject(state, kRankObjects[i], kFELayer_Rank, {.scale = mine ? 1.5f : 1.0f, .colour = mine ? Vec3{1, 1, 0} : Vec3{1, 0, 0}}, out);
@@ -375,7 +375,7 @@ private:
         app_->enter();
         app_->Margin = 0.0f;  // these have 0 in the middle
         app_->Graphics.Quads.clear();
-        const RiderFacts::Board& board = rider_.boards[static_cast<size_t>(std::clamp(state.board, 0, static_cast<int>(rider_.boards.size()) - 1))];
+        const RiderFacts::Board& board = state.board;
         const unsigned short* const rank = hud::appText(kText_RankNewbie);
         if (!state.modList.empty()) {
             ModList(state);
@@ -439,7 +439,7 @@ private:
             box.setScale(1.0f, 1.0f);
             box.setStyle(0, 1, 1);
             unsigned short wide[hud::kTextSize];
-            box.addText(Widen("Mod Outfits", wide));
+            box.addText(Widen(state.cursor == Cursor::Board ? "More Boards" : "Mod Outfits", wide));
             box.draw();
         }
 

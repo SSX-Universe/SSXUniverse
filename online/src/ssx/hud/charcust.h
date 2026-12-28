@@ -18,9 +18,9 @@ public:
     float width = 640.0f;  // of the screen, 480 high
     Cursor cursor = Cursor::Accept;
     bool choosing = false;  // one of them, with the arrows
-    int board = 0;          // of theirs
+    RiderFacts::Board board;  // what they ride: its name, its type, and what it gives them
     int tick = 0, pulseTick = 0;  // 60ths of a second, and when the cursor came to where it is
-    bool mods = false;      // whether the button for the mods' outfits is there
+    bool mods = false;      // whether the button for the mods' outfits is there, or for everybody's boards
     std::vector<std::string> modList;  // while that list is open: all of it, which one is chosen and the first that is shown
     int modChosen = 0, modFirst = 0;
     int leftUntil = 0, rightUntil = 0;  // until which tick an arrow is red

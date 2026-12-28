@@ -94,6 +94,15 @@ struct ModOutfit {
   std::shared_ptr<const std::map<std::string, Image>> images = {};  // or these, of somebody else's (OutfitExchange)
 };
 
+// A board that a mod of this player's brings for a game's riders.
+struct ModBoard {
+  std::string id;       // as with outfits, and without '+'
+  std::string name;     // for the player
+  int type = 0;         // which of Content::BoardTypes
+  std::string picture;  // a PNG file, with the colours as in the game's own
+  std::shared_ptr<const Image> image = {};  // or this, of somebody else's (OutfitExchange)
+};
+
 class Content {
 public:
   virtual ~Content() = default;
@@ -135,6 +144,8 @@ public:
   // names it, so in a party only players with the same mod see it, or to whom it was sent (OutfitExchange); the others see the game's that is under it. Before
   // anything is loaded.
   virtual void SetModOutfits(std::vector<ModOutfit> /*outfits*/) {}
+  // The same for boards, which go with any of its riders who have boards of their own.
+  virtual void SetModBoards(std::vector<ModBoard> /*boards*/) {}
   // The clothes there are for somebody, with `outfit` on. Null (with `error`) for who has none to choose from.
   virtual std::unique_ptr<Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const = 0;
   // Has a character that this read stand there, to be looked at. Null if that can't be. Slow, as LoadCharacter is, and

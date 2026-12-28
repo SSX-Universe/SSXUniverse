@@ -36,7 +36,8 @@ void OutfitScreen::Open() {
   focusFirst_ = true;
   scroll_ = 0;
   lastFocus_ = ui::kNoWidget;
-  focusedRow_ = chosenRow_ = wornBefore_ = OutfitSource::kTop;
+  focusedRow_ = chosenRow_ = wornBefore_ = underneath_ = OutfitSource::kTop;
+  over_ = 0;
 }
 
 void OutfitScreen::OpenList(const OutfitSource::Row& row) {
@@ -55,15 +56,18 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
   const auto isWorn = [](const OutfitSource::Row& r) { return r.worn; };
   const auto wearing = std::find_if(rows.begin(), rows.end(), isWorn);
   const int worn = wearing != rows.end() ? wearing->id : OutfitSource::kTop;
-  const bool mods = list == OutfitSource::kMods, modWorn = !mods && wearing != rows.end() && wearing->mod;
-  if (!mods) std::erase_if(rows, [](const OutfitSource::Row& r) { return r.mod; });
+  if (open_.size() <= over_) over_ = 0;
+  // A list that came over the others (Spot::Does::Mods): one of lists, or of what is put on as it comes up.
+  const bool above = over_ != 0, owners = above && !rows.empty() && rows.front().opens;
+  const bool mods = above && !owners, modWorn = !above && wearing != rows.end() && wearing->mod;
+  if (!above) std::erase_if(rows, [](const OutfitSource::Row& r) { return r.mod; });
   const bool oneByOne = outfits.OneByOne(list);
   const auto find = [&](int id) { return std::find_if(rows.begin(), rows.end(), [&](const OutfitSource::Row& r) { return r.id == id; }); };
   const auto back = [&] {
     if (open_.size() <= 1) return false;
-    if ((oneByOne || mods) && wornBefore_ != OutfitSource::kTop && wornBefore_ != chosenRow_) outfits.Press(wornBefore_);
-    focusNext_ = RowId(list);
-    focusedRow_ = list;
+    if (const int before = mods ? underneath_ : oneByOne ? wornBefore_ : OutfitSource::kTop; before != OutfitSource::kTop && before != chosenRow_) outfits.Press(before);
+    focusedRow_ = above && open_.size() == over_ + 1 ? wasOn_ : list;
+    focusNext_ = RowId(focusedRow_);
     chosenRow_ = wornBefore_ = OutfitSource::kTop;
     open_.pop_back();
     ui.AddCue(ui::Cue::Back);
@@ -72,13 +76,14 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
 
   if (oneByOne) {
     if (find(chosenRow_) == rows.end()) {
-      chosenRow_ = find(worn) != rows.end() ? worn : rows.empty() ? OutfitSource::kTop : rows.front().id;
+      const auto under = std::find_if(rows.begin(), rows.end(), [](const OutfitSource::Row& r) { return r.under; });
+      chosenRow_ = find(worn) != rows.end() ? worn : under != rows.end() ? under->id : rows.empty() ? OutfitSource::kTop : rows.front().id;
       wornBefore_ = worn;
     }
     ui.SetDefaultFocus(OneId());
     if (focusFirst_) ui.SetFocus(OneId());
   } else {
-    if (find(focusedRow_) == rows.end() && focusedRow_ != OutfitSource::kLeave) focusedRow_ = mods && worn != OutfitSource::kTop ? wornBefore_ = chosenRow_ = worn : rows.empty() ? OutfitSource::kTop : rows.front().id;
+    if (find(focusedRow_) == rows.end() && focusedRow_ != OutfitSource::kLeave) focusedRow_ = above && worn != OutfitSource::kTop ? chosenRow_ = worn : rows.empty() ? OutfitSource::kTop : rows.front().id;
     ui.SetDefaultFocus(RowId(focusedRow_));
     if (focusFirst_ || focusNext_ != ui::kNoWidget) ui.SetFocus(RowId(focusedRow_));
   }
@@ -86,7 +91,8 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
   focusNext_ = ui::kNoWidget;
 
   int step = 0;
-  bool accept = false, leave = false, done = false, hasMods = false, openMods = false;
+  bool accept = false, leave = false, done = false, openMods = false;
+  int modList = OutfitSource::kTop;
   if (oneByOne) {  // wherever the pointer is, this is what the keys are for
     const ui::Interaction ia = ui.Interact(OneId(), Rect(screen.x * 0.3f, 0, screen.x * 0.4f, screen.y * 0.2f), ui::InteractFlags::CaptureHorizontal);
     step += (ia.navRight ? 1 : 0) - (ia.navLeft ? 1 : 0);
@@ -111,7 +117,7 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
       if (ia.clicked) done = true;
       continue;
     }
-    hasMods = hasMods || spot.does == Does::Mods;
+    if (spot.does == Does::Mods) modList = spot.row;
     if (!ui.Interact(ui::HashId("outfit_spot", static_cast<int>(spot.does)), spot.at, ui::InteractFlags::NoFocus).clicked) continue;
     if (spot.does == Does::Previous) --step;
     if (spot.does == Does::Next) ++step;
@@ -140,12 +146,25 @@ bool OutfitScreen::UpdateOwn(ui::Context& ui, render::Canvas& canvas, OutfitSour
       if (!at->worn) outfits.Press(at->id);
       chosenRow_ = focusedRow_;
     }
-    if (pressed != OutfitSource::kTop) wornBefore_ = chosenRow_, back(), ui.AddCue(ui::Cue::Accept);
+    if (pressed == OutfitSource::kTop) return true;
+    // It stays on, and all that came over the others goes.
+    open_.resize(over_);
+    over_ = 0;
+    focusedRow_ = open_.size() > 1 ? OutfitSource::kTop : wasOn_;
+    chosenRow_ = wornBefore_ = OutfitSource::kTop;
+    focusFirst_ = true;
+    ui.AddCue(ui::Cue::Accept);
     return true;
   }
-  if (openMods || (hasMods && ui.Input().navPickUp && ui.InteractionEnabled())) {
+  if (modList != OutfitSource::kTop && (openMods || (ui.Input().navPickUp && ui.InteractionEnabled()))) {
+    over_ = open_.size();
+    underneath_ = worn;
+    if (const auto on = find(focusedRow_); !oneByOne && on != rows.end() && on->opens) {  // of the list that it stands for
+      for (const OutfitSource::Row& r : outfits.List(on->id)) underneath_ = r.worn && !r.opens ? r.id : underneath_;
+    }
+    wasOn_ = focusedRow_;
     focusedRow_ = OutfitSource::kTop;
-    OpenList({.id = OutfitSource::kMods, .name = "Mod Outfits"});
+    OpenList({.id = modList, .name = modList == OutfitSource::kMods ? "Mod Outfits" : "More Boards"});
     ui.AddCue(ui::Cue::Accept);
     return true;
   }
@@ -258,7 +277,8 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
     }
     const Color colour = theme_.OnRow(theme_.textPrimary, hot).MulAlpha(strength);
     const float end = kMargin + kListWidth - 24.0f;
-    text(theme_.fontSemiBold, 34, x, y + kRow * 0.5f, colour, row.name, end - 60.0f - x);
+    text(theme_.fontSemiBold, 34, x, y + kRow * 0.5f, colour, row.name, end - (row.note.empty() ? 60.0f : 200.0f) - x);
+    if (!row.note.empty()) text(theme_.fontRegular, 26, end - 180.0f, y + kRow * 0.5f, theme_.OnRow(theme_.textDim, hot).MulAlpha(strength), row.note, 130.0f);
     const Vec2 mark((end - 16.0f) * s, (y + kRow * 0.5f) * s);
     if (row.opens) {
       canvas.DrawLine(mark + Vec2(-5, -10) * s, mark + Vec2(5, 0) * s, 3.5f * s, colour);

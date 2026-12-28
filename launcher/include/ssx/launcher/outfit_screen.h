@@ -22,8 +22,10 @@ public:
     std::string name;
     bool opens = false;   // a list of its own
     bool worn = false;
-    bool mod = false;     // a mod's, which such a screen has in kMods alone
+    bool mod = false;     // over the game's own, a mod's or somebody else's: such a screen has those in lists of their own alone
+    bool under = false;   // which one of the game's own that is over
     bool allowed = true;  // can be put on or taken off as things are
+    std::string note = {};  // a word on it, beside the name
     const render::CanvasImage* picture = nullptr;
   };
   virtual ~OutfitSource() = default;
@@ -41,7 +43,7 @@ public:
   struct Spot {
     enum class Does { Row, Previous, Next, Accept, Back, Leave, Mods };  // Leave: the menu's own entry for being done, kLeave
     Does does = Does::Row;
-    int row = 0;
+    int row = 0;  // for Row, and the list that Mods opens
     Rect at;  // pixels
     bool shown = true;  // false for a row past either end of what is shown, which comes up when it is chosen
   };
@@ -87,6 +89,9 @@ private:
   int focusedRow_ = OutfitSource::kTop;
   int chosenRow_ = OutfitSource::kTop;  // one by one
   int wornBefore_ = OutfitSource::kTop;  // to go back to
+  size_t over_ = 0;                      // how many of open_ were open before the list that came over them; 0 for none
+  int underneath_ = OutfitSource::kTop;  // and what was worn then
+  int wasOn_ = OutfitSource::kTop;       // and which row had the focus
 };
 
 }  // namespace ssx::launcher

@@ -38,7 +38,7 @@ public:
   const char* GameId() const override { return "ssx"; }
 
   int rider = -1;  // tGameRider
-  int rides = 0;   // which of their boards
+  int rides = 0;   // which of their boards it is as good as; `kind` is how it rides, which another rider's board can have otherwise
   BoardKind kind = kBoardFreestyle;
   bool goofy = false;
   float size = 1.0f;

@@ -28,7 +28,9 @@ public:
     bool worn = false;
     bool allowed = true;    // can be put on, or taken off, as things are now
     i32 picture = -1;       // in Pictures, or none
-    bool mod = false;       // a mod's, among the game's own: a menu that has the list kMods leaves it out
+    bool mod = false;       // over the game's own, a mod's or somebody else's: a menu that has a list of those by itself leaves it out
+    bool under = false;     // which one of the game's own that is over
+    std::string note = {};  // a word on it to stand beside the name, such as what type of board it is
   };
   static constexpr i32 kTop = -1;  // the list that all others are in
   static constexpr i32 kMods = -3;  // what mods have for them, by itself, after an entry for none of it; empty without mods
@@ -37,6 +39,8 @@ public:
   virtual std::vector<Entry> List(i32 id) const = 0;
   // Puts something on that isn't worn, or takes it off. False if that can't be.
   virtual bool Press(i32 id) = 0;
+  // What they stand on, by name, where a list of it doesn't say; empty in a game without boards of their own.
+  virtual std::string Board() const { return {}; }
   virtual const std::vector<Image>& Pictures() const = 0;
   // All that is worn, for Content::LoadCharacter: to be kept with the settings and sent to others. At most
   // kLongestOutfit printable characters without spaces; empty for what they wear to begin with.

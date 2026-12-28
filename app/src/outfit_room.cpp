@@ -135,7 +135,7 @@ const std::vector<launcher::OutfitSource::Row>& OutfitRoom::List(int id) {
   listed_ = id;
   rows_.clear();
   for (online::Wardrobe::Entry& e : wardrobe_->List(id)) {
-    rows_.push_back({.id = e.id, .name = std::move(e.name), .opens = e.opens, .worn = e.worn, .mod = e.mod, .allowed = e.allowed});
+    rows_.push_back({.id = e.id, .name = std::move(e.name), .opens = e.opens, .worn = e.worn, .mod = e.mod, .under = e.under, .allowed = e.allowed, .note = std::move(e.note)});
     if (e.picture >= 0 && static_cast<size_t>(e.picture) < pictures_.size()) rows_.back().picture = &pictures_[static_cast<size_t>(e.picture)];
   }
   return rows_;
@@ -169,6 +169,7 @@ const std::vector<launcher::OutfitSource::Spot>& OutfitRoom::DrawOwn(render::Can
   const std::vector<online::Wardrobe::Entry> mods = wardrobe_->List(online::Wardrobe::kMods);
   const auto worn = std::find_if(mods.begin(), mods.end(), [](const online::Wardrobe::Entry& e) { return e.worn && e.mod; });
   if (openList != online::Wardrobe::kMods) std::erase_if(entries, [](const online::Wardrobe::Entry& e) { return e.mod; });
+  dressed_->SetBoard(wardrobe_->Board());
   dressed_->SetMods(!mods.empty(), worn == mods.end() ? std::string() : worn->name);
   return dressed_->DrawMenu(canvas, screen, openList, row, std::move(entries), worn_, person, buttons_);
 }

@@ -33,7 +33,7 @@ bool DressingStage::SetDressed(const online::Figure& figure) {
   return dressed_ >= 0;
 }
 
-online::DressingRoom::View DressingStage::Seen() const { return {.width = width_, .name = name_, .list = list_, .entry = entry_, .entries = entries_, .outfit = outfit_, .mods = hasMods_, .mod = mod_, .changing = changing_}; }
+online::DressingRoom::View DressingStage::Seen() const { return {.width = width_, .name = name_, .list = list_, .entry = entry_, .entries = entries_, .outfit = outfit_, .mods = hasMods_, .mod = mod_, .board = board_, .changing = changing_}; }
 
 void DressingStage::Update(const online::Standing* dressed, const online::Standing::Look& look, bool changing, float dt) {
   time_ += dt;
