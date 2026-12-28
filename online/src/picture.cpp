@@ -30,7 +30,7 @@ struct PostUniforms {
 }  // namespace
 
 Picture::~Picture() {
-  for (const rhi::TextureHandle t : {colour_, depth_, copies_[0], copies_[1], copies_[2], copies_[3]}) {
+  for (const rhi::TextureHandle t : {colour_, depth_, copies_[0], copies_[1], copies_[2], copies_[3], shown_[0], shown_[1]}) {
     if (t) device_.DestroyTexture(t);
   }
   if (sampler_) device_.DestroySampler(sampler_);
@@ -72,6 +72,11 @@ void Picture::Resize(u32 width, u32 height) {
                                    .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget, .debugName = "course picture"});
   depth_ = device_.CreateTexture({.width = width, .height = height, .format = rhi::Format::D32_Float,
                                   .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::DepthTarget, .debugName = "course depth"});
+  for (rhi::TextureHandle& t : shown_) {
+    if (t) device_.DestroyTexture(t);
+    t = {};
+  }
+  hasLast_ = false;
   width_ = width;
   height_ = height;
 }
@@ -87,6 +92,27 @@ void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTin
     cl.Draw(3, 0);
   };
   PostUniforms u;
+  rhi::TextureHandle picture = colour_;
+  if (last_ > 0.0f) {
+    for (rhi::TextureHandle& t : shown_) {
+      if (!t) t = device_.CreateTexture({.width = width_, .height = height_, .format = kFormat,
+                                         .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget, .debugName = "course picture shown"});
+    }
+    const u32 next = 1 - newest_;
+    u.step = 3;
+    u.picture = hasLast_ ? std::min(last_, 1.0f) : 0.0f;
+    const rhi::TextureHandle before = hasLast_ ? shown_[newest_] : colour_;
+    const rhi::TextureSamplerBinding both[3] = {{colour_, sampler_}, {before, sampler_}, {colour_, sampler_}};
+    cl.BeginRendering({.color = shown_[next], .colorLoad = rhi::LoadOp::DontCare});
+    cl.SetPipeline(copyPipeline_);
+    cl.SetFragmentSamplers(0, both, 3);
+    cl.PushFragmentUniforms(0, &u, sizeof(u));
+    cl.Draw(3, 0);
+    cl.EndRendering();
+    picture = shown_[newest_ = next];
+    u = {};
+  }
+  hasLast_ = last_ > 0.0f;
   if (glow.wide > 0.0f || glow.widest > 0.0f) {
     // The whole picture counts, so a pixel of the first copy takes as many taps as it covers, each worth 2 x 2.
     u.taps = std::clamp(static_cast<float>((std::max(width_, height_) + kCopySize * 2 - 1) / (kCopySize * 2)), 1.0f, kMaxTaps);
@@ -95,7 +121,7 @@ void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTin
     u.gain = glow.gain;
     for (u32 i = 0; i < kCopies; ++i) {
       cl.BeginRendering({.color = copies_[i], .colorLoad = rhi::LoadOp::DontCare});
-      draw(copyPipeline_, i == 0 ? colour_ : copies_[i - 1], u);
+      draw(copyPipeline_, i == 0 ? picture : copies_[i - 1], u);
       cl.EndRendering();
       u.step = 1;
       u.gain = glow.blurGain;
@@ -115,7 +141,7 @@ void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTin
   if (area.w >= 1.0f && area.h >= 1.0f) {
     cl.SetViewport(area.x, area.y, area.w, area.h);
     cl.SetScissor(static_cast<i32>(area.x), static_cast<i32>(area.y), static_cast<u32>(area.w), static_cast<u32>(area.h));
-    draw(showPipeline_, colour_, u);
+    draw(showPipeline_, picture, u);
   }
   cl.EndRendering();
 }

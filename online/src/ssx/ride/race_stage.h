@@ -123,6 +123,7 @@ public:
   void NextCamera(size_t player);
   const char* CameraName(size_t player) const;
   online::Riders::Motors Rumble(size_t player) const;  // of their controller
+  float LastPicture() const;  // Riders::LastPicture
   bool View(size_t player, CameraView& view) const;  // false while there is nothing to see
 
   // To hold the riding against the game's: a rider does what a command of the game says, rather than their controller; is put into

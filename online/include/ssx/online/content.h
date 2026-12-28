@@ -111,9 +111,10 @@ public:
     return false;
   }
   // The voices of this game's riders for a race by another game's rules. `riders` are the characters' ids by their numbers in
-  // the race, those of other games as well. Null (with `error`, or without if there is nothing to say) for none. Slow, as
+  // the race, those of other games as well. With `course`, one of this game's, its announcer speaks there too. Null (with
+  // `error`, or without if there is nothing to say) for none. Slow, as
   // LoadCharacter is.
-  virtual std::unique_ptr<RiderVoices> LoadVoices(std::span<const std::string> /*riders*/, std::string* /*error*/) const { return nullptr; }
+  virtual std::unique_ptr<RiderVoices> LoadVoices(std::span<const std::string> /*riders*/, std::string_view /*course*/, std::string* /*error*/) const { return nullptr; }
   // Reads the place where a party waits, with what is seen outside of it as at a course of this game's; for another's,
   // or none, it is as the game likes. Two that look the same have the same Course::id. False for a game that has none,
   // whose lobby then lists the players. Slow, as LoadCourse is.

@@ -72,6 +72,8 @@ public:
   void SetRenderDistance(float times) { farSight_ = times; }
   // The whole picture left for right.
   void SetMirrored(bool mirrored) { mirrored_ = mirrored; }
+  // How much of the picture shown before stays in the next one (Riders::LastPicture), 0 to 1; for one view only.
+  void SetLastPicture(float share);
   // How it snows where the first view's eye is now.
   const CourseSnowfall& Snowfall() const { return views_.empty() ? around_.snowfall : views_[0].snowfall; }
 

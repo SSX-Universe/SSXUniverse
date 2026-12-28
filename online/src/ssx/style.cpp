@@ -77,6 +77,7 @@ public:
     const float depth = Dot(place - view.position, view.Forward()) * std::tan(view.fieldOfView * 0.5f) / 0.75f * 100.0f * 0.05f;
     return depth < 26.020023f ? 0 : depth < 45.182713f ? 1 : 2;
   }
+  float LastPicture() const override { return stage_->LastPicture(); }
   void Meet(CourseLife* life) override { stage_->Meet(life); }
   void Take(const LifeGift& gift) override { stage_->Take(gift); }
   void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_->SetOff(rider, place, direction); }
@@ -214,8 +215,6 @@ public:
   std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
     // The game's sound lists have a section for every course, by a word that is in the name of its model there. SSX Tricky has most of
     // this game's places too, under nearly the same codes; any other course sounds like one that races are held on, always the same.
-    constexpr std::pair<std::string_view, const char*> kNames[] = {{"snow", "snowdream"}, {"mesa", "mesablanca"}, {"elysium", "elysium"}, {"aloha", "aloha"},
-                                                                  {"merquery", "merquery"}, {"megaplex", "megaplex"}, {"untrack", "untracked"}, {"pipe", "pipe"}};
     const std::vector<games::ssx::EventCourse>& all = games::ssx::EventCourses();
     const std::string_view code = courseId.substr(courseId.rfind('/') + 1);
     std::vector<size_t> raced;
@@ -227,8 +226,7 @@ public:
     for (size_t i = 0; i < all.size(); ++i) {
       if (ContentGame(courseId) == GameId() ? code == all[i].code : ContentGame(courseId) == "tricky" && std::string_view(all[i].code).starts_with(code)) pick = i, venue = all[i].id;
     }
-    const auto* named = std::find_if(std::begin(kNames), std::end(kNames), [&](const auto& n) { return n.first == all[pick].code; });
-    return LoadRaceSounds(filesDir_, named != std::end(kNames) ? named->second : all[pick].code, venue, all[pick].id, error);
+    return LoadRaceSounds(filesDir_, TrackWord(all[pick].code), venue, all[pick].id, error);
   }
 
   // The race alone, without what is around it. Null if somebody can't ride.

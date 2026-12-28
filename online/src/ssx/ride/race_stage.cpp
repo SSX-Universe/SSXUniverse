@@ -42,8 +42,9 @@ t4Vector Place4(Vec3 v) { return {v.x * 100.0f, v.y * 100.0f, v.z * 100.0f, 1.0f
 t4Vector Way4(Vec3 v, float times = 1.0f) { return {v.x * times, v.y * times, v.z * times, 0.0f}; }
 
 // What the ground of any course is to this game, for one that isn't its own.
-int SurfaceOf(GroundKind kind, bool resets) {
+int SurfaceOf(GroundKind kind, bool resets, bool slide = false) {
   if (resets) return ride::eST_Reset;
+  if (slide) return ride::eST_Slide;
   switch (kind) {
     case GroundKind::LooseSnow: return ride::eST_Snow_Loose;
     case GroundKind::Powder: return ride::eST_Snow_Powder;
@@ -216,7 +217,7 @@ private:
     else if (own_ && patch < own_->patches.size()) known = own_->patches[patch];
     if (Good(known)) return known;
     const GroundPatch& of = ground_.Patch(patch);
-    return SurfaceOf(of.kind, of.resets);
+    return SurfaceOf(of.kind, of.resets, of.slide);
   }
   void Found(Vec3 place, Vec3 normal, i32 solid, ride::eHitType type, ride::tIntersectInfo& info) {
     info.HitType = type;
@@ -967,7 +968,7 @@ void RaceStage::Show(size_t rider, RiderState& state) {
     to.x = to.x * parts.size, to.y = to.y * parts.size, to.z = to.z * parts.size;
   }
   state.velocity = ToVec3(r.Velocity) * kMetres;
-  state.fallen = r.MotionState == ride::MS_Wipeout;
+  state.fallen = r.MotionState == ride::MS_Wipeout, state.gettingUp = r.MotionState == ride::MS_WipeoutRecover;
   state.inAir = r.MotionState == ride::MS_Air;
   state.onRail = r.MotionState == ride::MS_Railslide;
   if (state.inAir != me.wasInAir) me.wasInAir = state.inAir, me.since = 0.0f, me.turnedAt = state.board.offset;
@@ -1045,6 +1046,13 @@ const char* RaceStage::CameraName(size_t player) const {
     case ride::kCamMode_Replay: return "Course cameras";
     default: return "Close camera";
   }
+}
+
+// cBoarderHandler::renderEffects: the flash of a boost that starts. The game has it in none of its split screens.
+float RaceStage::LastPicture() const {
+  const Set& s = *set_;
+  if (s.views.size() != 1 || s.views[0].watched >= s.riders.size()) return 0.0f;
+  return std::clamp(static_cast<float>(s.riders[s.views[0].watched]->rider->BoostPulse.X), 0.0f, 0.99f);
 }
 
 // cGame::updateViews.

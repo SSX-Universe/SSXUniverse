@@ -3,6 +3,7 @@
 //   0  a small copy of the picture, less the threshold
 //   1  a copy blurred into one half its size: four taps a little apart, as a console would add them up
 //   2  the picture with the two widest copies on it, then tinted
+//   3  the picture with `picture` of the one shown before it (slot 1) mixed in
 // Every step draws one triangle over its whole target.
 //
 // SDL_GPU binding layout (docs/adr/0002-sdl-gpu-backend.md):
@@ -60,6 +61,7 @@ float4 PSMain(VSOutput i) : SV_Target {
     for (int k = 0; k < 4; ++k) sum += floor(Tap(i.uv + tapSize * at[k]) * 255.0 * 0.25 * gain + 0.01) / 255.0;
     return float4(saturate(sum), 1.0);
   }
+  if (step == 3) return float4(lerp(Tap(i.uv), wideCopy.SampleLevel(wideSampler, i.uv, 0).rgb, picture), 1.0);
   // Each stage is kept to what a picture can hold, as it is drawn on a console.
   if (mirrored > 0.0) i.uv.x = 1.0 - i.uv.x;
   float3 c = Tap(i.uv);

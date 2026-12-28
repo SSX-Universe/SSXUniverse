@@ -13,8 +13,13 @@ namespace ssx::online::tricky {
 // (tVenue), -1 for another game's course that this one doesn't have as well. Null, saying why, if there is nothing to play.
 std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, std::string* error);
 
+// The announcer of one of the game's courses, for a race by another game's rules; `track` as in LoadRaceSounds, empty for none.
+struct Announcer {
+  std::string track;
+  int venue = -1;
+};
 // The voices of the riders whose ids are this game's, for another game's race. Null, saying why, if they can't be read, and
 // without a word if nobody has one.
-std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::span<const std::string> riders, std::string* error);
+std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::span<const std::string> riders, Announcer announcer, std::string* error);
 
 }  // namespace ssx::online::tricky

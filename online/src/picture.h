@@ -27,6 +27,8 @@ public:
 
   // Puts the picture into the backbuffer's `area`, the rest of which is cleared to black, or left as it is (`over`). Outside a render pass.
   void Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area, bool mirrored = false, bool over = false);
+  // How much of the picture shown before stays in the next one, 0 to 1. With several views to a window it has to be 0.
+  void SetLast(float share) { last_ = share; }
 
 private:
   static constexpr u32 kCopies = 4;
@@ -37,6 +39,11 @@ private:
   rhi::SamplerHandle sampler_;
   rhi::TextureHandle colour_, depth_;
   rhi::TextureHandle copies_[kCopies];  // each half the size of the one before
+  // The pictures shown last, made when first asked for: the newest, which has what is left of all before it, and one to make the next in.
+  rhi::TextureHandle shown_[2];
+  u32 newest_ = 0;
+  bool hasLast_ = false;
+  float last_ = 0.0f;
   u32 width_ = 0, height_ = 0;
 };
 

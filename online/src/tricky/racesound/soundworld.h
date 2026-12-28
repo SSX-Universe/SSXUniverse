@@ -77,7 +77,7 @@ public:
     float DigForce = 0.0f, LastLandSpeed = 0.0f, InAirSec = 0.0f, BoostPowerBar = 0.0f, UberStateSec = 0.0f;
     int Driver = kDriver_Computer;
     int MotionState = MS_None, SurfaceType = -1, WipeoutSurfaceType = -1;
-    int RaceRanking = 1, FinishTime = -1, AIIndex = 0, ViewIndex = -1;
+    int RaceRanking = 0, FinishTime = -1, AIIndex = 0, ViewIndex = -1;
     int PissedOff = 0, PissedAIIndex = -1;
     cAirPredictor AirPredictor;
     cRiderMetrix RiderMetrix;

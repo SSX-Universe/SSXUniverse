@@ -44,7 +44,7 @@ public:
     float DigForce = 0.0f, LastLandSpeed = 0.0f, Speed = 0.0f, BoostPowerBar = 0.0f;
     int Driver = kDriver_Computer;
     int MotionState = MS_None, ControlState = 0, SurfaceType = -1;
-    int RaceRanking = 1, FinishTime = -1, AIIndex = 0, ViewIndex = -1;
+    int RaceRanking = 0, FinishTime = -1, AIIndex = 0, ViewIndex = -1;
     cAirPredictor AirPredictor;
     tSoundEntry* Entry = 0;
 

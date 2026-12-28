@@ -413,7 +413,6 @@ int cBXAudio::Surface(cBoarder* rider)
     case eST_Snow_Packed:
     case 7:
     case 8:
-    case 18:
         return SOUND_SURFACE_PACK;
     case eST_Snow_Loose:
         return SOUND_SURFACE_LOOSE;
@@ -427,6 +426,7 @@ int cBXAudio::Surface(cBoarder* rider)
     case eST_Wood_Surface:
         return SOUND_SURFACE_WOOD;
     case eST_Metal_Surface:
+    case 18: // ONLINE: the ride's eST_Slide; nothing in the game has it
         return SOUND_SURFACE_METAL;
     case eST_Glass_Surface:
         return SOUND_SURFACE_GLASS;
@@ -652,6 +652,17 @@ void cBXAudio::VoicesLoad() // ONLINE: of InGameInit
     SPEECH_Init();
     SPEECH_CreateChannel(SPEECH_CHARACTER, SOUND_STREAM_CHARACTER, "CHARSPCH", &SpeechVolume, -1);
     ResumeAudio();
+}
+
+void cBXAudio::AnnouncerLoad(const char* track) // ONLINE: of InGameInit
+{
+    char speaker[0x40];
+    snprintf(speaker, sizeof(speaker), "%s", track);
+    for (char* p = speaker; *p; p++) {
+        *p = toUpper(*p);
+    }
+    SPEECH_CreateChannel(SPEECH_NARRATOR, SOUND_STREAM_NARRATOR, speaker, &SpeechVolume, SOUND_STREAM_AMBIENCE);
+    SPEECH_LoadConfig(SPEECH_NARRATOR, "AMATEUR");
 }
 
 void cBXAudio::VoicesDeInit()

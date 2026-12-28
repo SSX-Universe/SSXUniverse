@@ -60,6 +60,7 @@ struct RiderState {
   Vec3 velocity;         // m/s
   bool inAir = false;
   bool fallen = false;  // they lie there, or tumble; only known where they are moved
+  bool gettingUp = false;  // after that; known like it
   bool onRail = false;
   RiderFlight flight;
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
@@ -133,6 +134,9 @@ public:
   virtual void SetControlLayout(std::string_view layout) { (void)layout; }
   // How many times as far as the game's own camera sees, 1 or more. Changes nothing about the ride.
   virtual void SetRenderDistance(float times) { (void)times; }
+  // How much of the picture shown before is still in the one after it, 60 of them a second, 0 to 1: some games blur what a
+  // player sees this way for a moment. Only for a single view.
+  virtual float LastPicture() const { return 0.0f; }
   // Which of their character's figures the game draws somebody with who is at `place`, as seen from `view`: 0 for the
   // finest, 1 on for Character::simpler.
   virtual size_t Detail(Vec3 place, const CameraView& view) const {

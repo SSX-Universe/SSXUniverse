@@ -889,6 +889,17 @@ void cBXAudio::VoicesLoad()
     ASYNCSYS_Init(0, 0);
 }
 
+void cBXAudio::AnnouncerLoad(int course) // ONLINE: of InGameLoad and InGameInit
+{
+    SPEECH_CreateChannel(SPEECH_NARRATOR, SOUND_STREAM_NARRATOR, "NARR", GetCurrAppliedVolumePtr(keVolumeControl_PA), 2);
+    SPEECH_LoadConfig(SPEECH_NARRATOR, "MC");
+    if (course == kVenueUntracked) {
+        SPEECH_LoadConfig(SPEECH_NARRATOR, "FE");
+    }
+    SpeechAmountLimit = 9;
+    LinesSaid = 0;
+}
+
 void cBXAudio::VoicesDeInit()
 {
     MONITOR_DestroyAll();

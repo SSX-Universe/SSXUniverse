@@ -100,7 +100,7 @@ void AddPatch(const game::tPatchRecord& patch, int number, bool points, Textures
   if (!std::all_of(curve.begin(), curve.end(), Finite)) return;
 
   if (patch.m_eSurfaceType != game::eST_NoCollision) {
-    online::GroundPatch ground{.c = curve, .kind = KindOf(patch.m_eSurfaceType), .resets = patch.m_eSurfaceType == game::eST_Reset, .landing = RidersTurnTo(patch.m_eSurfaceType), .known = number};
+    online::GroundPatch ground{.c = curve, .kind = KindOf(patch.m_eSurfaceType), .resets = patch.m_eSurfaceType == game::eST_Reset, .landing = RidersTurnTo(patch.m_eSurfaceType), .slide = IsSlide(patch.m_eSurfaceType), .known = number};
     course.ground.push_back(ground);
   }
 
@@ -545,7 +545,7 @@ public:
       const i32 shape = at.good ? ShapeOf(about, *mesh->MeshLodHi, which, at) : -1;
       ++which;
       if (shape < 0) continue;
-      course_.solids.push_back({.shape = static_cast<u32>(shape), .place = online::Combine(at.place, spots[i].stands), .motion = spots[i].motion, .ridden = ridden, .landing = RidersTurnTo(about.SurfaceType), .kind = KindOf(about.SurfaceType),
+      course_.solids.push_back({.shape = static_cast<u32>(shape), .place = online::Combine(at.place, spots[i].stands), .motion = spots[i].motion, .ridden = ridden, .landing = RidersTurnTo(about.SurfaceType), .slide = IsSlide(about.SurfaceType), .kind = KindOf(about.SurfaceType),
                                 .bounce = std::isfinite(about.Elasticity) ? std::clamp(about.Elasticity, 0.0f, 1.0f) : 0.0f,
                                 .thing = spots[i].thing, .loose = spots[i].thing >= 0, .piece = spots[i].piece, .passes = passes, .known = number});
     }
@@ -1016,6 +1016,12 @@ public:
   explicit OnlineContent(std::string filesDir) : filesDir_(std::move(filesDir)) {}
   const char* GameId() const override { return "tricky"; }
 
+  static Announcer AnnouncerOf(std::string_view id) {
+    for (const games::tricky::EventCourse& c : games::tricky::EventCourses()) {
+      if (id.starts_with(kCoursePrefix) && id.substr(kCoursePrefix.size()) == c.code) return {c.code, c.id};
+    }
+    return {};
+  }
   size_t Players() const override { return online::kMostPlayersHere; }  // the whole course is there, wherever they are
   bool LoadCourse(std::string_view id, Course& out, std::string* error) const override { return LoadCourseFor(id, online::EventKind::Race, out, error); }
 
@@ -1108,7 +1114,9 @@ public:
   }
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override { return StandRider(filesDir_, character, error); }
   bool LoadWaitingRoom(std::string_view courseId, online::WaitingRoom& out, std::string* error) const override { return LoadVenueRing(filesDir_, courseId, out, error); }
-  std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string* error) const override { return LoadRiderVoices(filesDir_, riders, error); }
+  std::unique_ptr<online::RiderVoices> LoadVoices(std::span<const std::string> riders, std::string_view course, std::string* error) const override {
+    return LoadRiderVoices(filesDir_, riders, AnnouncerOf(course), error);
+  }
   bool HasDressingRoom() const override { return true; }
   std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override {
     return OpenDressingRoom(filesDir_, id.starts_with(kRiderPrefix) ? id.substr(kRiderPrefix.size()) : std::string_view(), error);

@@ -155,7 +155,7 @@ struct RiderSpray {
     std::array<float, 4> colour{1, 1, 1, 1};  // over 1 is brighter than the picture
   };
   struct Ribbon {
-    i32 picture = -1;
+    i32 picture = -1;          // below 0 for plain colour
     u32 first = 0, count = 0;  // in `edges`: one on each side in turn
     SpriteBlend blend = SpriteBlend::Alpha;
     bool repeats = false;      // the picture goes on past its ends, both ways; without it only along u
