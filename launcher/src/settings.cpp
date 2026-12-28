@@ -259,6 +259,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.full_rider_detail = {}\n", s.online.fullRiderDetail);
   out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
   out += std::format("online.metric_speed = {}\n", s.online.metricSpeed);
+  out += std::format("online.side_by_side = {}\n", s.online.sideBySide);
   out += std::format("online.ghost = {}\n", s.online.ghost);
   out += std::format("online.vibration = {}\n", s.online.vibration);
   for (const auto& [who, outfit] : s.online.outfits) out += std::format("outfit.{} = {}\n", who, outfit);
@@ -354,6 +355,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.names_show_through") ok = ParseBool(value, s.online.namesShowThrough);
     else if (key == "online.vibration") ok = ParseBool(value, s.online.vibration);
     else if (key == "online.metric_speed") ok = ParseBool(value, s.online.metricSpeed);
+    else if (key == "online.side_by_side") ok = ParseBool(value, s.online.sideBySide);
     else if (key == "online.ghost") ok = ParseBool(value, s.online.ghost);
     else if (key.starts_with("outfit.")) {
       // outfit.<character's content id>

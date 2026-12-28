@@ -148,7 +148,7 @@ public:
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
   static constexpr std::string_view kLauncherTab = "launcher";
   // SSX Online's rows on the Games page, and Vibration on Controls.
-  enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed, Vibration, Ghost };
+  enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed, Vibration, Ghost, SideBySide };
   static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
   static ui::WidgetId UninstallId() { return ui::HashId("game_uninstall"); }
   // The rows of a game's tab on Controls that open a window, and the buttons in one. What resets asks to be pressed twice.

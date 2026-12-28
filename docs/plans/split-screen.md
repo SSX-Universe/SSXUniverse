@@ -1,6 +1,6 @@
 # Split screen in SSX Online, for up to four
 
-Asked for by the owner (28 December 2026). For Single Event. Steps 1 and 2 are done: two can ride on SSX Tricky's and SSX (2000)'s courses.
+Asked for by the owner (28 December 2026). For Single Event. Steps 1 to 3 are done: up to four can ride on SSX Tricky's and SSX (2000)'s courses.
 
 ## What there is
 
@@ -48,11 +48,12 @@ raced: a ghost holds one player's controller, and the others touch them.
 Each can be tried by itself.
 
 1. **The lobby**: done, 28 December.
-2. **Two players on a Tricky or SSX (2000) course**: done, 28 December, one over the other. `kReadyFor` in `app/src/main.cpp` is
-   how many may start.
-3. **Three and four**, and the setting for two.
+2. **Two players on a Tricky or SSX (2000) course**: done, 28 December.
+3. **Three and four**, and the setting for two (Settings > Games > SSX Online > Split screen for two): done, 28 December.
+   `OnlineView::PartOf` has the parts, `DrawBoard` the fourth quarter.
 4. **SSX 3's courses and mountain**: its own drawing once a view, and snow under everybody.
-5. **Race displays, finish, results and pausing** for each.
+5. **Race displays, finish, results and pausing** for each. Every player gets the played game's own race display, as player 1 has
+   it, in place of the plain one (the owner asked for this, 28 December).
 6. **Sound** for each.
 7. **Speed**: measured with four on the heaviest courses. Rider detail and how far one sees can go by the size of a part.
 8. **Freeride, slopestyle, the map** in a player's own part.
@@ -63,7 +64,8 @@ Test runs add players with `--online-rider2=<rider id>` (to `4`), and `--online-
 ## What may go wrong
 
 - **Speed.** Four views are up to four times the drawing, and SSX 3's course is worked out by its own code for each. Two on
-  Garibaldi at 1920x1080 took 1.1 ms of the CPU a picture, against 0.6 ms for one (release build, RTX 4070 Ti).
+  Garibaldi at 1920x1080 took 1.1 ms of the CPU a picture, against 0.6 ms for one (release build, RTX 4070 Ti),
+  and four with five computer riders about 2.5 ms, at 230 to 240 pictures a second.
 - **The games' code kept once.** Copied code that has one of something (SSX 3's `cGameViewMan`, splashes on the camera, the
   race display's state) needs one for each player.
 - **How many ride.** SSX 3's riding takes 16, so four players and the most opponents fit there; the other two are to be checked.

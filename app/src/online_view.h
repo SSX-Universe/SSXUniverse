@@ -110,6 +110,7 @@ public:
     bool namesShowThrough = true;
     bool metricSpeed = false;
     bool ghost = true;  // the one raced against is seen, and how far off it is said
+    bool sideBySide = false;  // two players of this machine are left and right, else one above the other
     std::vector<std::string> hud;  // what is chosen of the played game's Style::LookOptions, as online::Hud::SetLook has it
   };
   void SetLook(const Look& look);
@@ -192,6 +193,7 @@ private:
   bool Hidden(online::Vec3 eye, online::Vec3 place);
   std::vector<online::GroundHit> blocks_;  // Hidden's, kept for its memory
   void DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
+  void DrawBoard(render::Canvas& canvas, const ui::Theme& theme, const Rect& part) const;
   std::string WhatNow() const;  // at the finish
   std::string WaitsFor() const;  // before a party can race again; empty if it can
   u32 usedPad_ = 0;
@@ -274,6 +276,7 @@ private:
   size_t watched_ = 0;          // 1 on for one of others_
   double watchedSince_ = 0.0;   // when they were last seen riding, by the race's clock
   std::vector<Placed> Standings() const;
+  std::string ResultOf(const Placed& m) const;
   online::ShownLeft left_;     // this player's, on the race display
   void StepShownLeft();
   // When the race is over for who is still in it, by the race's clock: a minute after the first finish.

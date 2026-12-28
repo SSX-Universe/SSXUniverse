@@ -1115,17 +1115,43 @@ OnlineView::State OnlineView::Update(float dt) {
   return state_;
 }
 
-// Two share it one over the other.
+// Two have a half each, three and four a quarter.
 Rect OnlineView::PartOf(size_t player, Vec2 size) const {
   if (Players() < 2) return Rect(0, 0, size.x, size.y);
-  const float half = std::floor(size.y * 0.5f);
-  return player == 0 ? Rect(0, 0, size.x, half) : Rect(0, half, size.x, size.y - half);
+  const bool wide = Players() > 2 || look_.sideBySide, high = Players() > 2 || !look_.sideBySide;
+  const size_t column = wide ? player % 2 : 0, row = wide ? player / 2 : player;
+  const float w = wide ? std::floor(size.x * 0.5f) : size.x, h = high ? std::floor(size.y * 0.5f) : size.y;
+  return Rect(column ? w : 0.0f, row ? h : 0.0f, column ? size.x - w : w, row ? size.y - h : h);
+}
+
+// The quarter that three players leave: how everybody is doing.
+void OnlineView::DrawBoard(render::Canvas& canvas, const ui::Theme& theme, const Rect& part) const {
+  canvas.FillRect(part, Color(0.03f, 0.05f, 0.12f, 1));
+  if (!race_) return;
+  auto all = Standings();
+  if (Freeride()) std::sort(all.begin(), all.end(), [](const Placed& a, const Placed& b) { return a.rider < b.rider; });
+  const float s = part.h / 540.0f, left = part.x + 48.0f * s, right = part.x + part.w - 48.0f * s;
+  const auto text = [&](render::FontId font, float px, float x, float y, float align, const std::string& what, Color colour) {
+    canvas.DrawTextBaseline(font, px * s, Vec2(x - canvas.MeasureText(font, px * s, what) * align, y), colour, what);
+  };
+  const Color white(1, 1, 1, 1), dim(0.62f, 0.68f, 0.8f, 1), gold(1.0f, 0.82f, 0.25f, 1);
+  text(theme.fontBold, 40, left, part.y + 64.0f * s, 0.0f, Freeride() ? "Riders" : "Standings", white);
+  if (!Freeride()) text(theme.fontBold, 40, right, part.y + 64.0f * s, 1.0f, TimeText(race_->Clock()), white);
+  // As many as there are, in the room there is.
+  const float row = std::min(52.0f, 400.0f / static_cast<float>(std::max<size_t>(all.size(), 1))), px = row * 0.6f;
+  for (size_t i = 0; i < all.size(); ++i) {
+    const float y = part.y + (100.0f + row * (static_cast<float>(i) + 0.7f)) * s;
+    const Color colour = all[i].rider < Players() ? gold : dim;  // those at this machine stand out
+    if (!Freeride()) text(theme.fontBold, px, left, y, 0.0f, std::to_string(i + 1), colour);
+    text(theme.fontSemiBold, px, left + (Freeride() ? 0.0f : 52.0f * s), y, 0.0f, all[i].name, colour);
+    if (!Freeride()) text(theme.fontSemiBold, px, right, y, 1.0f, ResultOf(all[i]), colour);
+  }
 }
 
 // A plain race display, until each part has the game's own (docs/plans/split-screen.md, step 5).
 void OnlineView::DrawGuest(render::Canvas& canvas, const ui::Theme& theme, size_t player, const Rect& part) const {
   const Other& other = others_[player - 1];
-  const float s = part.h / 540.0f;
+  const float s = std::min(part.h / 540.0f, part.w / 960.0f);
   const auto text = [&](float px, Vec2 at, float align, const std::string& what) {
     at.x -= canvas.MeasureText(theme.fontBold, px * s, what) * align;
     canvas.DrawTextBaseline(theme.fontBold, px * s, at + Vec2(2.0f * s, 2.0f * s), Color(0, 0, 0, 0.55f), what);
@@ -1157,9 +1183,11 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
         canvas.FillRect(part, Color(colour.x, colour.y, colour.z, fade));
       }
       if (race_) DrawGuest(canvas, theme, p, part);
-      canvas.FillRect(Rect(0, part.y - 1.0f, whole.x, 2.0f), Color(0, 0, 0, 1));
     }
+    if (Players() == 3) DrawBoard(canvas, theme, PartOf(3, whole));
     const Rect first = PartOf(0, whole);
+    if (first.h < whole.y) canvas.FillRect(Rect(0, first.h - 1.0f, whole.x, 2.0f), Color(0, 0, 0, 1));
+    if (first.w < whole.x) canvas.FillRect(Rect(first.w - 1.0f, 0, 2.0f, whole.y), Color(0, 0, 0, 1));
     size = Vec2(first.w, first.h);
   }
   const online::Style::Fade fade = style_ ? style_->FadesTo() : online::Style::Fade{};
@@ -1191,7 +1219,7 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
     DrawRace(canvas, theme, size);
   }
   fades(true);
-  if (racing && !others_.empty() && !(hud_ && hud_->ShowsResults()) && Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
+  if (racing && !others_.empty() && Players() != 3 && !(hud_ && hud_->ShowsResults()) && Phase() == online::RidePhase::Finished) DrawStandings(canvas, theme, size);
 }
 
 void OnlineView::SetRecords(online::Records* records) {
@@ -1503,6 +1531,11 @@ std::vector<OnlineView::Placed> OnlineView::Standings() const {
   return all;
 }
 
+std::string OnlineView::ResultOf(const Placed& m) const {
+  // The time running out is how a slopestyle ends, and the points stand.
+  return !m.here ? "Left" : rules_.kind == online::EventKind::Slopestyle ? std::format("{} points", m.points) : m.out ? "DNF" : m.time ? TimeText(*m.time) : std::format("{:.0f} m to go", m.left);
+}
+
 // How it went for everybody, down the left side, from this player's finish on.
 void OnlineView::DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const {
   const float s = size.y / 1080.0f, in = static_cast<float>(std::clamp((race_->Clock() - race_->Time() - 1.0) * 3.0, 0.0, 1.0));
@@ -1513,7 +1546,7 @@ void OnlineView::DrawStandings(render::Canvas& canvas, const ui::Theme& theme, V
     const Placed& m = all[i];
     const float y = top + row * (static_cast<float>(i) + 0.5f) + 12.0f * s, px = 34.0f * s;
     const Color colour = m.me ? Color(1.0f, 0.82f, 0.25f, in) : Color(1, 1, 1, in);
-    const std::string result = !m.here ? "Left" : m.out ? "DNF" : rules_.kind == online::EventKind::Slopestyle ? std::format("{} points", m.points) : m.time ? TimeText(*m.time) : std::format("{:.0f} m to go", m.left);
+    const std::string result = ResultOf(m);
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(left + 28.0f * s, y), colour, std::to_string(i + 1));
     canvas.DrawTextBaseline(theme.fontSemiBold, px, Vec2(left + 80.0f * s, y), colour, m.name);
     canvas.DrawTextBaseline(theme.fontSemiBold, px, Vec2(left + width - 28.0f * s - canvas.MeasureText(theme.fontSemiBold, px, result), y), colour, result);
@@ -1589,7 +1622,9 @@ void OnlineView::DrawHud(render::Canvas& canvas, Vec2 size, std::vector<std::str
   view.lines = std::move(lines);
   hudQuads_.clear();
   hud_->Draw(view, hudQuads_);
+  if (Players() > 1) canvas.PushClip(Rect(0, 0, size.x, size.y));  // what reaches past the screen would be on another player's
   DrawHudQuads(canvas, fit, hudQuads_, hudImages_, buttons_);
+  if (Players() > 1) canvas.PopClip();
 }
 
 // The countdown, the clock, how far down the course the rider is, how fast, and the time at the finish: a plain one, for

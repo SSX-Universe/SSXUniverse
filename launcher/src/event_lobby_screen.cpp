@@ -1278,7 +1278,7 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
   if (PlayerCount() > 1) {
     detail::DrawNote(f, theme_, x, noteY, "Guests: left and right pick a character, up and down another game's.");
     detail::DrawNote(f, theme_, x, noteY + 34, "Their accept button opens the outfits, and back leaves.");
-    detail::DrawNote(f, theme_, x, noteY + 74, "Split screen is for two so far, on SSX Tricky and SSX (2000).");
+    detail::DrawNote(f, theme_, x, noteY + 74, "Split screen works on SSX Tricky and SSX (2000) so far.");
   } else {
     detail::DrawNote(f, theme_, x, noteY, "Split screen: up to four players on this machine.");
   }

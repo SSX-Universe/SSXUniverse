@@ -1307,12 +1307,10 @@ int Run(Options opt) {
     std::vector<std::unique_ptr<online::Content>> contents;
     contents.push_back(game->content(files[0]));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
-    // Three and four are the next step (docs/plans/split-screen.md).
-    constexpr size_t kReadyFor = 2;
-    if (const size_t players = guests.size() + 1, there = std::min(contents[0]->Players(), style->Players()); players > std::min(there, kReadyFor)) {
+    if (const size_t players = guests.size() + 1, there = std::min(contents[0]->Players(), style->Players()); players > there) {
       startProblem = there < 2 ? std::format("Split screen isn't ready yet for {}. Pick another, or have the guests leave with their back button.",
                                              style->Players() < 2 ? "the game you play as" : "this map's game")
-                               : std::format("Split screen is for {} players so far. Have the others leave with their back button.", std::min(there, kReadyFor));
+                               : std::format("Split screen is for {} players so far. Have the others leave with their back button.", there);
       return false;
     }
     if (against && !run && online::Modified(style->Options(), against->rules.choices)) {
@@ -1916,7 +1914,7 @@ int Run(Options opt) {
         onlineView->OnEvent(e);
       }
       const launcher::OnlineSettings& look = app.GetSettings().online;
-      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, look.ghost, {}};
+      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, look.ghost, look.sideBySide, {}};
       for (const launcher::GameOptionList& list : onlineLooks) {
         if (list.gameId != onlineView->GameId()) continue;
         for (const launcher::GameOption& o : list.options) {

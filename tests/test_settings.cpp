@@ -88,7 +88,9 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   CHECK(ParseSettings(SerializeSettings(s)).online.joinAddress == "my-pc.example:27020");
   CHECK(ParseSettings("online.join_address = 1.2 .3<4>\n").online.joinAddress == "1.2.34");
   s.online.ghost = false;
+  s.online.sideBySide = true;
   CHECK(!ParseSettings(SerializeSettings(s)).online.ghost && ParseSettings("").online.ghost);
+  CHECK(ParseSettings(SerializeSettings(s)).online.sideBySide && !ParseSettings("").online.sideBySide);
   s.online.last = {"ssx", "tricky/course/gari", "slopestyle", 2};
   CHECK(ParseSettings(SerializeSettings(s)).online.last == s.online.last);
   CHECK(ParseSettings("online.last_game = ssx\nonline.last_course = not an id\n").online.last.game.empty());
