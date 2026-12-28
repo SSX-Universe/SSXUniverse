@@ -20,6 +20,7 @@ void InputMapper::BeginFrame() {
   frame_.navLeft = frame_.navRight = frame_.navUp = frame_.navDown = false;
   frame_.navAccept = frame_.navCancel = false;
   frame_.navPrevTab = frame_.navNextTab = false;
+  frame_.navPickUp = false;
   frame_.navRepeat = false;
   frame_.mouseKey = platform::Key::Unknown;
   frame_.keyPressed = platform::Key::Unknown;
@@ -33,7 +34,7 @@ void InputMapper::BeginFrame() {
 
 void InputMapper::Fire(NavAction action, ui::InputSource source, bool repeat) {
   if (std::find(claimed_.begin(), claimed_.end(), source) != claimed_.end()) {
-    if (action > NavAction::Cancel) return;  // tabs are the host's
+    if (action > NavAction::Cancel) return;  // tabs and lists are the host's
     // Up to here NavAction and ui::NavButton list the same buttons in the same order.
     frame_.claimedNav.push_back({source, static_cast<ui::NavButton>(static_cast<int>(action))});
     return;
@@ -49,6 +50,7 @@ void InputMapper::Fire(NavAction action, ui::InputSource source, bool repeat) {
     case NavAction::Cancel: frame_.navCancel = true; break;
     case NavAction::PrevTab: frame_.navPrevTab = true; break;
     case NavAction::NextTab: frame_.navNextTab = true; break;
+    case NavAction::PickUp: frame_.navPickUp = true; break;
   }
 }
 
@@ -109,6 +111,7 @@ void InputMapper::OnEvent(const platform::Event& e) {
       else if (!e.repeat && e.key == controls_.KeyFor(MenuAction::Back)) Fire(NavAction::Cancel, ui::kKeyboardSource);
       else if (!e.repeat && e.key == platform::Key::PageUp) Fire(NavAction::PrevTab, ui::kKeyboardSource);
       else if (!e.repeat && e.key == platform::Key::PageDown) Fire(NavAction::NextTab, ui::kKeyboardSource);
+      else if (!e.repeat && e.key == platform::Key::M) Fire(NavAction::PickUp, ui::kKeyboardSource);
       break;
     }
     case EventType::GamepadButtonDown: {
@@ -122,6 +125,7 @@ void InputMapper::OnEvent(const platform::Event& e) {
         case platform::GamepadButton::DPadRight: PressPad(NavAction::Right, pad); break;
         case platform::GamepadButton::South: Fire(swap ? NavAction::Cancel : NavAction::Accept, pad); break;
         case platform::GamepadButton::East: Fire(swap ? NavAction::Accept : NavAction::Cancel, pad); break;
+        case platform::GamepadButton::West: Fire(NavAction::PickUp, pad); break;
         case platform::GamepadButton::LeftShoulder: Fire(NavAction::PrevTab, pad); break;
         case platform::GamepadButton::RightShoulder: Fire(NavAction::NextTab, pad); break;
         case platform::GamepadButton::Start: frame_.startPressed.push_back(pad); break;

@@ -77,6 +77,8 @@ struct InputFrame {
   // The tab or page before and after, wherever the focus is (a controller's shoulder buttons).
   bool navPrevTab = false;
   bool navNextTab = false;
+  // Picks up what has the focus or puts it down, in a list that can be put in another order (a controller's West button).
+  bool navPickUp = false;
   // The direction is one that is held, not pressed just now.
   bool navRepeat = false;
   // The keyboard key pressed this frame (first one, ignoring auto-repeat), for rebinding.

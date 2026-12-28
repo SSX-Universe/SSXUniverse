@@ -342,6 +342,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
   if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch maps", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
+  if (screen_ == Screen::Workshop && !carrying && workshop_.OnMod(ui)) hints.push_back({PromptButton::West, "Move"});
   if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
   detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, letters ? Color(1, 1, 1, 0.9f) : theme_.textPrimary, hints);
 }
@@ -1004,7 +1005,7 @@ void LauncherApp::OnFilePickerUnavailable() {
 void LauncherApp::OnFileDropped(const std::string& path) {
   std::string end = path.size() < 4 ? std::string() : path.substr(path.size() - 4);
   std::transform(end.begin(), end.end(), end.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
-  if (modLibrary_ && (end == ".zip" || (platform::IsDirectory(path) && platform::PathExists(platform::JoinPath(path, "mod.json"))))) {
+  if (modLibrary_ && (end == ".zip" || (platform::IsDirectory(path) && (platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
     if ((screen_ != Screen::Main && screen_ != Screen::Workshop) || DialogOpen()) return;
     if (screen_ == Screen::Main) OpenWorkshop();
     modLibrary_->Add(path, false);

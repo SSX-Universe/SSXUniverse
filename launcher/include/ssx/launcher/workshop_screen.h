@@ -60,6 +60,7 @@ public:
   bool Carrying() const { return !carried_.empty(); }  // a mod is being moved to another place in the list
   bool Dragging() const { return Carrying() && byPointer_; }
   bool OnGrip(const ui::Context& ui) const;
+  bool OnMod(const ui::Context& ui) const;  // whether there is one to pick up
   // What pressing the thing with the focus does, for the hints under the page.
   const char* AcceptName(const ui::Context& ui) const;
 
@@ -98,6 +99,7 @@ private:
   bool sure_ = false;      // Remove was pressed once
   std::string carried_;        // the mod that is being moved, empty for none
   bool byPointer_ = false;     // dragged, not carried with a controller
+  bool fromRow_ = false;       // where the focus goes back to: its row, or its grip
   int carriedFrom_ = 0;        // where in the list it was
   float grabbed_ = 0.0f;       // how far below its top it was taken hold of
   float heldTop_ = 0.0f;       // where that has it now

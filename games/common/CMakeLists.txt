@@ -10,8 +10,11 @@ add_library(ssx_game_common STATIC
   src/ea_microtalk.cpp
   src/ea_sound.cpp
   src/letter_trace.cpp
+  src/loc.cpp
+  src/manager_mod.cpp
   src/mod_overlay.cpp
   src/ps2_save.cpp
+  src/song_list.cpp
   src/ps2_skin.cpp
   src/style_sound.cpp
   src/vector_font.cpp

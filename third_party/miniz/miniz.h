@@ -173,10 +173,10 @@
 #define MINIZ_NO_TIME
 
 // Define MINIZ_NO_DEFLATE_APIS to disable all compression API's.
-#define MINIZ_NO_DEFLATE_APIS
+//#define MINIZ_NO_DEFLATE_APIS
 
 // Define MINIZ_NO_INFLATE_APIS to disable all decompression API's.
-// SSX Universe: unpacking is what it is for here, and packing is left out.
+// SSX Universe: both are used, by engine/vfs (zip_reader.cpp and zip_writer.cpp).
 //#define MINIZ_NO_INFLATE_APIS
 
 // Define MINIZ_NO_ARCHIVE_APIS to disable all ZIP archive API's.

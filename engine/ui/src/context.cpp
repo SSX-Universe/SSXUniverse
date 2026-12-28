@@ -87,7 +87,7 @@ void Context::BeginFrame(const InputFrame& input, Vec2 screenSize, float scale, 
   }
 
   if (input_.mouseMoved || input_.mousePressed) usingNav_ = false;
-  if (input_.navPrevTab || input_.navNextTab) usingNav_ = true;
+  if (input_.navPrevTab || input_.navNextTab || input_.navPickUp) usingNav_ = true;
 
   const bool navPressed = input_.navLeft || input_.navRight || input_.navUp || input_.navDown;
   if (!navPressed) return;

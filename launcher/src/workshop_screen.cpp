@@ -158,6 +158,12 @@ bool WorkshopScreen::OnGrip(const ui::Context& ui) const {
   return false;
 }
 
+bool WorkshopScreen::OnMod(const ui::Context& ui) const {
+  if (page_ != WorkshopPage::Mods || (ui.FocusedId() != ItemId(item_) && ui.FocusedId() != GripId(item_))) return false;
+  const std::vector<Item> items = Items();
+  return item_ < static_cast<int>(items.size()) && mods_[static_cast<size_t>(items[static_cast<size_t>(item_)].mod)].fault.empty();
+}
+
 const char* WorkshopScreen::AcceptName(const ui::Context& ui) const {
   if (Carrying()) return "Put down";
   if (OnGrip(ui)) return "Pick up";
@@ -174,6 +180,7 @@ const char* WorkshopScreen::AcceptName(const ui::Context& ui) const {
 void WorkshopScreen::PickUp(const std::vector<Item>& items, int index, bool byPointer) {
   carried_ = mods_[static_cast<size_t>(items[static_cast<size_t>(index)].mod)].id;
   byPointer_ = byPointer;
+  fromRow_ = byPointer;
   carriedFrom_ = item_ = index;
   edge_ = 0.0f;
   sure_ = false;
@@ -183,7 +190,7 @@ void WorkshopScreen::PutDown(const std::vector<Item>& items, bool keep) {
   const std::string id = std::exchange(carried_, {});
   if (!keep) MoveTo(items, item_, std::min(carriedFrom_, static_cast<int>(items.size()) - 1));
   else if (item_ != carriedFrom_) asked_ = {Ask::Changed, id, GameId()};
-  focusNext_ = byPointer_ ? ItemId(item_) : GripId(item_);
+  focusNext_ = fromRow_ ? ItemId(item_) : GripId(item_);
 }
 
 // Moves the mod that is being carried to where it is held. Which of `items` it is, or -1 if nothing is.
@@ -232,6 +239,18 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
     ShowPage(static_cast<WorkshopPage>((static_cast<int>(page_) + step + kPages) % kPages));
     focusNext_ = Items().empty() ? AboveItems() : ItemId(0);
     ui.AddCue(ui::Cue::Move);
+  }
+  // Square picks up the mod that has the focus, wherever on its row that is, and puts it down again.
+  if (ui.Input().navPickUp && ui.InteractionEnabled() && !Dragging()) {
+    if (const std::vector<Item> list = Items(); Carrying()) {
+      PutDown(list, true);
+      ui.AddCue(ui::Cue::Accept);
+    } else if (OnMod(ui)) {
+      PickUp(list, item_, false);
+      fromRow_ = true;
+      focusNext_ = GripId(item_);
+      ui.AddCue(ui::Cue::Accept);
+    }
   }
   if (focusNext_ != ui::kNoWidget) ui.SetFocus(std::exchange(focusNext_, ui::kNoWidget));
   ui.SetDefaultFocus(TabId(page_));

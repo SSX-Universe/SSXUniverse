@@ -5,7 +5,10 @@
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/loc.h"
+#include "ssx/games/common/manager_mod.h"
 #include "ssx/games/common/mod_overlay.h"
+#include "ssx/games/common/song_list.h"
 #include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/platform/file.h"
@@ -431,5 +434,135 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("install/DATA/TEX.SSH", "SHPS" + LittleEndian(0, 4) + LittleEndian(5, 4) + "GIMX" + std::string(40, '\x7F'));
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {platform::JoinPath(folder, "one")}, out, result, error));
   CHECK(Overlaid(list, "data/char.big").empty() && Overlaid(list, "data/plain.txt") == "changed by the first");
+  platform::RemovePath(folder);
+}
+
+namespace {
+
+// Texts as the games have them; with hashes where there are any.
+std::string Loc(const std::vector<std::string>& texts, const std::vector<u32>& hashes) {
+  std::string table = "LOCT" + LittleEndian(16, 4) + LittleEndian(1, 4) + LittleEndian(0, 4), offsets, all;
+  for (size_t i = 0; i < hashes.size(); ++i) table += LittleEndian(hashes[i], 4) + LittleEndian(i, 4);
+  if (hashes.empty()) table.clear();
+  for (const std::string& text : texts) {
+    offsets += LittleEndian(16 + 4 * texts.size() + all.size(), 4);
+    for (const char c : text) all += c, all += '\0';
+    all += std::string(4, '\0');
+  }
+  return "LOCH" + LittleEndian(20, 4) + LittleEndian(0, 4) + LittleEndian(1, 4) + LittleEndian(20 + table.size(), 4) + table + "LOCL" + LittleEndian(16 + offsets.size() + all.size(), 4) +
+         LittleEndian(0, 4) + LittleEndian(texts.size(), 4) + offsets + all;
+}
+
+std::string TextsOf(const std::string& loc) {
+  games::common::LocFile file;
+  if (!games::common::ReadLoc(AsBytes(loc), file)) return "(damaged)";
+  std::string all;
+  for (const auto& t : file.texts) all += t.text + "|";
+  return all;
+}
+
+}  // namespace
+
+SSX_TEST(TextsAndSongsAreChangedOneByOne) {
+  using namespace games::common;
+  const std::string loc = Loc({"Start", "Say \"go\", now", "End"}, {7, 9, 0x3F691951});
+  LocFile file;
+  CHECK(ReadLoc(AsBytes(loc), file) && file.hashed && file.texts.size() == 3);
+  const std::string csv = LocToCsv(file);
+  CHECK(csv.find("1,0x00000009,\"Say \"\"go\"\", now\"\r\n") != std::string::npos);
+  const auto with = [&](std::string_view table, int useless) {
+    std::vector<u8> bytes(loc.begin(), loc.end());
+    CHECK_EQ(ApplyLocCsv(bytes, file, table), useless);
+    return TextsOf(std::string(bytes.begin(), bytes.end()));
+  };
+  CHECK_EQ(with(csv, 0), std::string("Start|Say \"go\", now|End|"));
+  CHECK_EQ(with("index,hash,text\n0,,D\xC3\xA9part\n99,0x3F691951,\"Two\nlines, \"\"here\"\"\"\n", 0), std::string("D\xC3\xA9part|Say \"go\", now|Two\nlines, \"here\"|"));
+  CHECK_EQ(with("0;;Los\n5;;nowhere\n1;0x8;no such hash\n", 2), std::string("Los|Say \"go\", now|End|"));  // as Excel has it in some countries
+  CHECK_EQ(with("not a table", -1), std::string("Start|Say \"go\", now|End|"));
+  for (size_t cut = 0; cut < loc.size(); cut += 3) {  // damaged ones are refused or read, and no more
+    std::vector<u8> bytes(loc.begin(), loc.begin() + static_cast<std::ptrdiff_t>(cut));
+    ApplyLocCsv(bytes, file, csv);
+  }
+
+  const std::string songs = AddSongs("#one\r\n[Deep]\r\n BPM = 1\r\n[charsel]\r\n X = 1\r\n", "## new\n[New]\nBPM = 5\n\n# old\n[deep]\nBPM = 2\n");
+  CHECK_EQ(songs, std::string("#one\r\n[deep]\r\nBPM = 2\r\n\r\n[New]\r\nBPM = 5\r\n\r\n[charsel]\r\n X = 1\r\n"));
+  CHECK_EQ(AddToPlaylist("[SSX Mix]\r\nSONG = \"Deep\"\r\n\r\n", "SONG=\"deep\"\nSONG = \"New\"\n"), std::string("[SSX Mix]\r\nSONG = \"Deep\"\r\nSONG = \"New\"\r\n"));
+}
+
+SSX_TEST(ModsForSsxModManagerAreConverted) {
+  const std::string folder = Folder("manager"), zip = platform::JoinPath(folder, "out.zip"), mod = platform::JoinPath(folder, "mod");
+  const auto put = [&](const std::string& path, const std::string& data) {
+    const std::string full = platform::JoinPath(folder, path);
+    platform::CreateDirectories(full.substr(0, full.find_last_of("/\\")));
+    CHECK(platform::WriteFile(full, data));
+  };
+  using games::common::ManagerMod;
+  std::string why;
+  const auto convert = [&](const std::string& path) { return why.clear(), games::common::ConvertManagerMod(path, zip, why); };
+  const auto overlay = [&](const char* files) {  // as the game would get it
+    const std::string out = platform::JoinPath(folder, "overlay");
+    vfs::ZipReader reader;
+    CHECK(reader.Open(zip, why));
+    platform::RemovePath(platform::JoinPath(folder, "unpacked"));
+    std::vector<u8> bytes;
+    int count = 0;
+    for (const auto& e : reader.Entries()) {
+      if (!e.name.starts_with("files/")) continue;
+      CHECK(reader.Read(e, 1 << 20, bytes));
+      put("unpacked/" + e.name.substr(6), std::string(bytes.begin(), bytes.end()));
+      ++count;
+    }
+    CHECK_EQ(std::to_string(count), std::string(files));
+    platform::RemovePath(out);
+    platform::CreateDirectories(out);
+    games::common::ModOverlay result;
+    CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {platform::JoinPath(folder, "unpacked")}, out, result, why) && result.notes.empty());
+    return platform::JoinPath(out, "files.txt");
+  };
+  put("install/DATA/CHAR/MDLPS2.BIG", Big({{"data/char/mac.mpf", "old"}, {"data/char/zoe.mpf", "zoe"}}));
+  put("install/DATA/MODELS/SNOW.BIG", Big({{"data/models/snow.pbd", "old"}}, true));
+  put("install/DATA/AUDIO/MUSIC.BIG", Big({{"data\\audio\\go.mus", "go"}}));
+  put("install/DATA/AUDIO/MUSIC2.BIG", Big({{"data\\audio\\yellow.mus", "yellow"}}));
+  put("install/DATA/LANG/A.LOC", Loc({"one", "two"}, {}));
+  put("install/DATA/CONFIG/PLAYLIST.INF", "SONG = \"Go\"\r\n");
+
+  // One whose files lie over the unpacked game.
+  const std::string info = "{\"ModPackVersion\": 3, \"Name\": \"Snow's Up!\", \"Game\": 2, \"Description\": \"Two\nlines\", \"Version\": \"v1.2\", \"Author\": \"Sam, Lee\", \"DownloadLink\": null, \"Tags\": null}";
+  put("mod/ModInfo.json", info);
+  put("mod/PCSX2Patch.txt", "x");
+  CHECK(convert(mod) == ManagerMod::Refused && why.find("PCSX2") != std::string::npos);
+  put("mod/data/models/snow.pbd", "new");
+  put("mod/Snow by Sam.zip", "x");
+  CHECK(convert(mod) == ManagerMod::Converted);
+  const WorkshopMod m = ReadMod(zip);
+  CHECK_EQ(m.fault, std::string());
+  CHECK(m.id == "sam.snows-up" && m.gameId == "tricky" && m.name == "Snow's Up!" && m.version == "1.2" && m.kind == launcher::ModKind::Level && m.about == "Two lines" && m.files == 1);
+  CHECK_EQ(InBig(Overlaid(overlay("1"), "data/models/snow.big"), "data/models/snow.pbd"), std::string("new"));
+
+  // One with instructions, in a zip with everything in one folder.
+  const std::string steps =
+      "Big Insert,Mod\\MDL,Game\\DATA\\CHAR\\MDLPS2.BIG\r\nBig Extract,Game\\DATA\\AUDIO\\MUSIC.BIG,Game\\DATA\\Songs\r\nCopy,Mod\\MUS,Game\\DATA\\Songs\r\n"
+      "BigF Make,Game\\DATA\\Songs,Game\\DATA\\AUDIO\\MUSIC.BIG\r\nDelete,Game\\DATA\\Songs,\r\nLoc Insert,Mod\\t.txt,Game\\DATA\\LANG\\A.LOC\r\nSSX3 Playlist Insert,Mod\\p.inf,Game\\DATA\\CONFIG\\playlist.inf\r\n\r\n";
+  const std::vector<ZipFile> files = {{"My Mod/ModInfo.json", info}, {"My Mod/ModInstructions.txt", steps}, {"My Mod/MDL/DATA/CHAR/mac.mpf", "new"}, {"My Mod/MUS/yellow.mus", "blue"}, {"My Mod/MUS/new.mus", "new"},
+                                      {"My Mod/t.txt", "###1###\r\nzwei"}, {"My Mod/p.inf", "SONG = \"New\"\n"}};
+  put("mod.zip", Zip(files));
+  CHECK(convert(platform::JoinPath(folder, "mod.zip")) == ManagerMod::Converted);
+  const std::string list = overlay("5");
+  const std::string models = Overlaid(list, "data/char/mdlps2.big"), one = Overlaid(list, "data/audio/music.big"), two = Overlaid(list, "data/audio/music2.big");
+  CHECK(InBig(models, "data/char/mac.mpf") == "new" && InBig(models, "data/char/zoe.mpf") == "zoe");
+  CHECK(InBig(one, "data/audio/yellow.mus") == "(none)" && InBig(two, "data/audio/yellow.mus") == "blue");  // in the half that has it
+  CHECK(InBig(one, "data/audio/new.mus") == "new" && InBig(two, "data/audio/new.mus") == "new");
+  CHECK_EQ(TextsOf(Overlaid(list, "data/lang/a.loc")), std::string("one|zwei|"));
+  CHECK_EQ(Overlaid(list, "data/config/playlist.inf"), std::string("SONG = \"Go\"\r\nSONG = \"New\"\r\n"));
+
+  // What can't be done is said, and never half done.
+  put("mod/ModInstructions.txt", "Copy,Game\\DATA\\a.txt,Game\\DATA\\b.txt");
+  CHECK(convert(mod) == ManagerMod::Refused);
+  put("mod/ModInstructions.txt", "Copy,Mod\\data,Game\\..\\..\\data");  // out of the folder: the zip that comes of it isn't read
+  CHECK(convert(mod) != ManagerMod::Converted || !ReadMod(zip).fault.empty());
+  put("mod/ModInfo.json", "{\"ModPackVersion\": 9, \"Name\": \"a\", \"Game\": 2}");
+  CHECK(convert(mod) == ManagerMod::Refused);
+  platform::RemovePath(platform::JoinPath(mod, "ModInfo.json"));
+  CHECK(convert(mod) == ManagerMod::NotOne);
   platform::RemovePath(folder);
 }

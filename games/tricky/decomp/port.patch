@@ -2539,7 +2539,7 @@ index d3b4163..ba78545 100644
      iSPCH_ClearCallbacks();
      iSPCH_ClearExtVecs();
 diff --git a/src/main/courseresolve_common.cpp b/src/main/courseresolve_common.cpp
-index 091e20e..b1ed64d 100644
+index 091e20e..f64d44d 100644
 --- a/src/main/courseresolve_common.cpp
 +++ b/src/main/courseresolve_common.cpp
 @@ -601,7 +601,11 @@ int cCourseResolve_Common::ResolveMesh(tPS2Mesh* mesh)
@@ -2554,7 +2554,18 @@ index 091e20e..b1ed64d 100644
      for (int i = 0; i < mesh->NumContexts; i++) {
          *context = addOffset(*context, context);
          ResolveMeshContext(*context);
-@@ -959,7 +963,7 @@ void* cCourseRefMan::getCamera(int index)
+@@ -812,7 +816,9 @@ int cCourseResolve_Common::ResolveMaterials(int count, tMaterialRecord* material
+ 
+ int cCourseResolve_Common::ResolveMaterial(tMaterialRecord* material)
+ {
+-    if (material->m_iTextureFlip == -1) {
++    // PORT: any number that isn't one of the flips is for none. Course editors have written -65536 for it, which on the PS2
++    // read some other memory and went unnoticed.
++    if (material->m_iTextureFlip < 0 || material->m_iTextureFlip >= RefMan.Header->NumTextureFlips) {
+         material->m_iTextureFlip = 0;
+     } else {
+         material->TextureFlip = static_cast<tTextureFlipRecord*>(RefMan.TextureFlips[material->m_iTextureFlip]);
+@@ -959,7 +965,7 @@ void* cCourseRefMan::getCamera(int index)
      if (!Header) {
          return 0;
      }
@@ -4965,6 +4976,20 @@ index 112e726..28819c9 100644
      };
  };
  
+diff --git a/src/object/spline3d.cpp b/src/object/spline3d.cpp
+index a244e6d..e606925 100644
+--- a/src/object/spline3d.cpp
++++ b/src/object/spline3d.cpp
+@@ -121,7 +121,8 @@ float cSplineCursor::calcLength()
+     float length = 0.0f;
+     tSplineRecord* spline = Segment->mpSpline;
+     cSplineSegment* segment = spline->mpStartSegment;
+-    for (int i = 0; i < spline->mNumSegments; i++) {
++    // PORT: courses made with an editor can have fewer segments than their count says; the PS2 read on at address 0.
++    for (int i = 0; i < spline->mNumSegments && segment != 0; i++) {
+         length += segment->mLength;
+         segment = segment->mpNext;
+     }
 diff --git a/src/object/splinepathnode.cpp b/src/object/splinepathnode.cpp
 index 1d00bd1..68d7808 100644
 --- a/src/object/splinepathnode.cpp

@@ -44,6 +44,7 @@
 //   - a read at or past the end gives 0 bytes (retail returned a negative count);
 //   - FILESYS_atomic limits nest across threads (the lowest limit in force applies) instead of save/restore,
 //     which could leave the limit stuck when two threads overlap.
+#include <ctype.h>
 #include <stdlib.h>
 #include <algorithm>
 #include <atomic>
@@ -247,6 +248,20 @@ bool unlink(FILEOPERATION_def* fop)
 
 // --- running operations (on the pumping thread, without the lock unless said) ------------------------------
 
+// The name of a file in a big file, also when it is given as the path it has with that one unpacked into a folder of its name:
+// "data/char/mdlps2/x.mpf" is x.mpf in data/char/mdlps2.big. Mods made with the game unpacked have such paths in their tables.
+const char* name_in(const char* big, const char* name)
+{
+    const size_t length = strlen(big);
+    if (length <= 4) return name;
+    for (size_t i = 0; i < length - 4; i++) {
+        const auto plain = [](char c) { return c == '\\' ? '/' : (char)tolower((unsigned char)c); };
+        if (plain(big[i]) != plain(name[i])) return name;
+    }
+    const char* const rest = name + length - 4;
+    return (*rest == '/' || *rest == '\\') && rest[1] != 0 ? rest + 1 : name;
+}
+
 // Finds name as FILESYS_open does: "big|member" in the added big file of that name, "|member" in any, and a plain
 // name on its device, then (mode bit 0) as a member of any added big file. Fills *out's info, length, bigoffset
 // and Unknown0C (a device file is left open), and *folder, when it is asked for, with the big file of a member that is a file
@@ -293,9 +308,10 @@ int locate(const char* name, int mode, HANDLE_def* out, FILEBIG_def** folder = n
         std::lock_guard<std::mutex> lock(g_lock);
         for (FILEBIG_def* big = gFileDevice.bigfilelist; big != nullptr; big = big->next) {
             if ((type & 4) && strcmp(big->handle->name, bigName) != 0) continue;
+            const char* const member = name_in(big->handle->name, memberName);
             if (big->header == nullptr) {
                 port::filesys::DeviceFile file;
-                if (!port::filesys::member_open(big->handle->info.fh, memberName, &file)) continue;
+                if (!port::filesys::member_open(big->handle->info.fh, member, &file)) continue;
                 out->info.fh = file.fh;
                 out->length = file.length;
                 out->bigoffset = 0;
@@ -305,7 +321,7 @@ int locate(const char* name, int mode, HANDLE_def* out, FILEBIG_def** folder = n
             }
             int offset;
             int size;
-            if (BIG_locateentryz(big->header, memberName, 0, &offset, &size) != 0) {
+            if (BIG_locateentryz(big->header, member, 0, &offset, &size) != 0) {
                 out->info.pBig = big;
                 out->length = size;
                 out->bigoffset = offset;

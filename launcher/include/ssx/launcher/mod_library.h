@@ -4,6 +4,7 @@
 
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -73,11 +74,16 @@ struct ModPlace {
 };
 std::vector<ModPlace> FindMods(const std::string& folder);
 
+// Turns a mod made for another program into a zip of ours, if it is one. Refused says why in `error`, for the player.
+enum class Conversion { NotOne, Converted, Refused };
+using ConvertMod = std::function<Conversion(const std::string& path, const std::string& zip, std::string& error)>;
+
 // The mods folder: a folder of zips (and folders, for who makes a mod) for each game, `<root>/<game id>/`. Reads and copies on a thread of its own, as a zip can be
 // big and the disk slow.
 class ModLibrary {
 public:
-  ModLibrary(std::string root, std::vector<std::string> gameIds);
+  // `convert`: for mods made for another program, tried on what is added.
+  ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert = {});
   ~ModLibrary();  // a copy under way is given up
   ModLibrary(const ModLibrary&) = delete;
   ModLibrary& operator=(const ModLibrary&) = delete;
@@ -116,6 +122,7 @@ private:
 
   const std::string root_;
   const std::vector<std::string> gameIds_;
+  const ConvertMod convert_;
   std::map<std::string, WorkshopMod> read_;  // by path, with their stamps; the thread's
   int adding_ = 0;                            // the caller's
   bool refreshing_ = false;

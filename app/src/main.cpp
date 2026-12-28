@@ -103,6 +103,7 @@ struct Options {
   std::string settingsFile;    // empty = user data folder
   bool noSave = false;
   std::string libraryPath;     // empty = <local data>/Library
+  std::string exportText;      // --export-text: a folder for the installed games' texts as tables, for who makes mods
   std::string installPath;     // offer to install this image at start (like dropping it on the window)
   bool watchDiscs = true;
   bool openOnline = false;     // start on the SSX Online menu
@@ -174,6 +175,7 @@ void PrintUsage() {
       "  --no-validation         disable the Vulkan validation layer\n"
       "  --settings-file=PATH    read and write settings here instead of the user data folder\n"
       "  --no-save               never write the settings file\n"
+      "  --export-text=PATH      write the installed games' texts to a folder as CSV files, for mods, and stop\n"
       "  --library=PATH          game library folder (default: local app data)\n"
       "  --install=PATH          offer to install this disc image, as if dropped on the window\n"
       "  --no-disc-watch         do not watch the optical drives\n"
@@ -274,6 +276,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.settingsFile = v;
     } else if (arg == "--no-save") {
       opt.noSave = true;
+    } else if (StartsWith(arg, "--export-text=", v)) {
+      opt.exportText = v;
     } else if (StartsWith(arg, "--library=", v)) {
       opt.libraryPath = v;
     } else if (StartsWith(arg, "--install=", v)) {
@@ -485,6 +489,7 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
   else if (key == "back") mapper.Inject(app::NavAction::Cancel);
   else if (key == "prev-tab") mapper.Inject(app::NavAction::PrevTab);
   else if (key == "next-tab") mapper.Inject(app::NavAction::NextTab);
+  else if (key == "pick-up") mapper.Inject(app::NavAction::PickUp);
   else if (key.starts_with("join") || key.starts_with("guest")) {
     // Start on a second controller, "join2" and "join3" on others; "guest-left", "guest2-left" and so on press on them.
     size_t at = key.starts_with("join") ? 4 : 5;
@@ -856,6 +861,15 @@ int Run(Options opt) {
   if (libraryPath.empty()) libraryPath = platform::JoinPath(platform::GetLocalDataPath(), "Library");
   launcher::InstallController installer(libraryPath, {&games::ssx::Importer(), &games::tricky::Importer(), &games::ssx3::Importer(), &games::ontour::Importer()});
   installer.Start(opt.watchDiscs);
+  if (!opt.exportText.empty()) {
+    int count = 0;
+    for (const char* game : {"ssx", "tricky", "ssx3", "ontour"}) {
+      const install::Manifest* const installed = installer.InstalledVersion(game);
+      if (installed) count += app::ExportTexts(install::InstallPaths::For(installer.LibraryRoot(), game, installed->versionId).root + "/files", platform::JoinPath(opt.exportText, game));
+    }
+    log::Info("{} files of texts written to {}", count, opt.exportText);
+    return count > 0 ? 0 : 1;
+  }
   log::Debug("Startup: the launcher");
 
   launcher::LauncherApp app(launcher::CreateDefaultCatalog(), theme, settings, std::move(env),
@@ -1021,7 +1035,7 @@ int Run(Options opt) {
     for (const launcher::GameEntry& e : app.Main().Entries()) {
       if (e.kind == launcher::EntryKind::Game) games.push_back(e.id);
     }
-    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games)));
+    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
@@ -1673,6 +1687,7 @@ int Run(Options opt) {
       keys[static_cast<size_t>(render::PromptButton::East)] = platform::KeyLabel(controls.KeyFor(launcher::MenuAction::Back));
       keys[static_cast<size_t>(render::PromptButton::LeftShoulder)] = platform::KeyLabel(platform::Key::PageUp);
       keys[static_cast<size_t>(render::PromptButton::RightShoulder)] = platform::KeyLabel(platform::Key::PageDown);
+      keys[static_cast<size_t>(render::PromptButton::West)] = platform::KeyLabel(platform::Key::M);
       // The launcher has no buttons of its own: with Original it shows the PS2's, or the keys to whoever uses those.
       menuButtons.Set(set != render::ButtonSet::Original ? set : lastUsed == LastUsed::Pad ? render::ButtonSet::PlayStation : render::ButtonSet::Keyboard, keys, controls.swapConfirmBack);
       app.SetHintButtons(lastUsed == LastUsed::Touch ? nullptr : &menuButtons);

@@ -7,7 +7,8 @@
 - **Decided before** ([ADR 0004](../adr/0004-mod-system.md)): a mod is a zip in `Mods/<game id>/` of the user data; its files lie over
   the install, which never changes; no native code; the launcher downloads no mods.
 - **Decided (the owner, 2026-12-28):** an archive can be a folder with only the files to change, a texture file a folder of numbered
-  PNGs, whole ones work as well, and a mod can be a folder instead of a zip while it is being made.
+  PNGs, whole ones work as well, and a mod can be a folder instead of a zip while it is being made. Texts are changed by a CSV
+  (index, hash, text). Mods made for SSX Mod Manager are converted when they are added; what is for the PCSX2 emulator is left out.
 
 ## The zip
 
@@ -73,6 +74,8 @@ By the paths of the install, whatever case they are in. A file there replaces th
 | `board01.ssh` in it, and nothing else | `files/DATA/CHAR/MACTXP/board01.ssh` |
 | The first picture of a texture file | `files/DATA/TEXTURES/HUD/0000.png` |
 | The third picture of one in an archive | `files/DATA/CHAR/MACTXP/board01/0002.png` |
+| Some texts of `FEAMER.LOC` | `files/DATA/LOCALE/FEAMER.csv` |
+| SSX 3's songs or playlist, by adding to them | `files/DATA/CONFIG/MUSIC.add.inf`, `PLAYLIST.add.inf` |
 
 - **Archives as folders:** the folder has the archive's name, with or without `.BIG`. What the archive doesn't have is added to it.
   Where its names are whole paths (`data/models/snow.ssh` in SSX Tricky's `DATA/MODELS/SNOW.BIG`), the last part of one is enough:
@@ -84,6 +87,18 @@ By the paths of the install, whatever case they are in. A file there replaces th
 - **PNGs** can be of any size up to 4096 pixels a side, also other than the game's picture, which they are fitted over whole. Alpha 255
   is solid. On SSX 3's riders and boards the alpha isn't how solid they are but how much they shine: 0 is matt, so keep that of the
   original picture.
+- **Texts:** lines of `index,hash,text`, in UTF-8, as any spreadsheet saves them; only those that change are needed. The index is the
+  text's place as SSX-Library counts it; where a file has hashes (SSX 3) the hash picks the text if the line has one. A line
+  that says what the disc does changes nothing. `--export-text=<folder>` writes all texts of the installed games as such files.
+- **Songs:** in `MUSIC.add.inf`, a `[name]` with its lines as in the game's `MUSIC.INF`. One that is there is replaced, a new one goes before
+  `[charsel]`, where the songs for races end. The songs' own files go in `files/DATA/AUDIO/MUSIC/`, wherever the game has them:
+  a file that is in `MUSIC2.BIG` is changed there, a new one goes in both (the same for any archive with a second half).
+- A file under the whole path that it has in an archive (`files/DATA/MODELS/aloha.pbd`) goes into every archive that has it.
+- **Large pictures:** each takes as much graphics memory as its size says, uncompressed: 5 MB at 1024 pixels a side, 21 MB at 2048 and
+  85 MB at 4096, with its smaller levels. A course has 100 to 200 of them, so 4096 is for a few, not for all. They are also read when
+  the game first uses them, which is felt with many large ones. What a real pack of 4K pictures needs is still to be built: packing them
+  when the game's mods are made ready (BC7 or the like, a quarter of the size or less), reading them on another thread, and smaller ones where
+  the memory is short.
 - **Not yet:** SSX 3's courses keep their textures in files of another kind, which take only the games' own formats, and SSX On Tour's
   newer texture files ("ShpS") don't either. glTF, OGG and WAV are to follow (ADR 0004).
 - What can't be used (a picture of a number that isn't there, a PNG that is none) is left out and noted in the log (`--log`).
@@ -102,10 +117,23 @@ host for the PNG instead (`mod_picture`), so the game itself never sees another 
 - Numbered from the top. **A mod further down wins** where two change the same file.
 - Drop a zip, or a mod's folder, on the window: it is checked, copied to the folder of its game, put at the end of the list, and is off until it is switched on.
   One with an id that is there already asks whether to replace it, and keeps its place and its switch.
+- Square (West; M on a keyboard) picks up the mod that has the focus, up and down move it, Confirm or Square puts it down, Back puts it back.
 - Zips put into the folder by hand are found while the Workshop is open.
 - Remove deletes the zip from the folder.
 - The order and which are on are saved in the settings file (`mods.ssx3 = +id, -id`, `+` for on). A mod that isn't there any more is left out.
 - What is switched or moved holds from the next time the game starts.
+
+## From SSX Mod Manager
+
+`games::common::ConvertManagerMod` (`games/common/src/manager_mod.cpp`) makes one of ours of a zip or folder with a `ModInfo.json` as it is added.
+The original stays as it is. Without `ModInstructions.txt` its files lie over the unpacked game; with it, inserting files, texts, textures,
+songs and playlists become the folders and files above. Left out: `PCSX2Patch.txt`, `PCSX2 Textures`, and zips, texts and programs
+beside the mod's files. Refused: one with nothing but that, or a step that copies or deletes the game's own files. Tried with 30 mods
+for SSX Tricky and SSX 3: 26 convert and run, 4 only have things for PCSX2.
+
+Such mods were tried on a PS2 or an emulator, where reading at a wrong address does no harm. The ports take what was found so far:
+materials with a number for no animation other than -1, paths with fewer pieces than they say, songs that aren't in the list, and
+tables that name files by where they lie unpacked.
 
 ## What can be wrong with one
 
@@ -125,4 +153,5 @@ JSON reader of ours, `ssx/core/json.h`. `launcher/mod_library.h` puts them toget
 
 1. Done: readers, `mod.json`, and tests with damaged and hostile zips.
 2. Done: the Mod List with real mods: folder, dropping, switches, order, Remove.
-3. SSX 3 uses them (`locate` in `games/ssx3/port/game/filesys_queue.cpp`), then SSX Tricky and SSX (2000).
+3. Done: all three games use them, and SSX Mod Manager's are converted.
+4. To do: packs of large textures (see above).

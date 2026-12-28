@@ -1,9 +1,12 @@
 #include "mod_files.h"
 
 #include "ssx/core/log.h"
+#include "ssx/games/common/loc.h"
+#include "ssx/games/common/manager_mod.h"
 #include "ssx/games/common/mod_overlay.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
+#include "ssx/vfs/file_set.h"
 #include "ssx/vfs/zip_reader.h"
 
 #include <algorithm>
@@ -31,6 +34,24 @@ u64 Hash(std::string_view text) {  // FNV-1a
 }
 
 }  // namespace
+
+launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error) {
+  using games::common::ManagerMod;
+  const ManagerMod made = games::common::ConvertManagerMod(path, zip, error);
+  return made == ManagerMod::NotOne ? launcher::Conversion::NotOne : made == ManagerMod::Refused ? launcher::Conversion::Refused : launcher::Conversion::Converted;
+}
+
+int ExportTexts(const std::string& files, const std::string& to) {
+  int count = 0;
+  vfs::WalkFolder(files, [&](const std::string& name, const platform::DirectoryEntry&) {
+    std::vector<u8> bytes;
+    games::common::LocFile loc;
+    if (!Lower(name).ends_with(".loc") || !platform::ReadFile(platform::JoinPath(files, name), bytes) || !games::common::ReadLoc(bytes, loc)) return;
+    const std::string file = platform::JoinPath(to, name.substr(0, name.size() - 4) + ".csv");
+    count += platform::CreateDirectories(file.substr(0, file.find_last_of("/\\"))) && platform::WriteFile(file, games::common::LocToCsv(loc)) ? 1 : 0;
+  });
+  return count;
+}
 
 ModsAhead::ModsAhead(std::string gameId, std::string versionId, std::vector<launcher::ModChoice> choices, std::string mods, std::string files, std::string cache)
     : gameId_(std::move(gameId)), versionId_(std::move(versionId)), choices_(std::move(choices)), mods_(std::move(mods)), files_(std::move(files)), cache_(std::move(cache)), doing_("...") {
@@ -108,7 +129,7 @@ void ModsAhead::Work() {
     if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.name, std::format("{:016x}", Hash(place.stamp)), place.folder});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + "\n2\n";  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + "\n3\n";  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);

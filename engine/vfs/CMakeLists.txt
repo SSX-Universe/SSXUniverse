@@ -1,7 +1,9 @@
 add_library(ssx_vfs STATIC
   src/disc_reader.cpp
   src/iso9660.cpp
+  src/file_set.cpp
   src/zip_reader.cpp
+  src/zip_writer.cpp
 )
 target_include_directories(ssx_vfs PUBLIC include)
 target_link_libraries(ssx_vfs PUBLIC ssx_platform)

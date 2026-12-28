@@ -10,6 +10,12 @@
 
 namespace ssx::app {
 
+// For launcher::ModLibrary: turns mods made for SSX Mod Manager into ours.
+launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error);
+
+// Writes the texts of an installed game (its .LOC files) as tables that a mod can have, by the same paths. Returns how many.
+int ExportTexts(const std::string& files, const std::string& to);
+
 // Makes the mods of a game that are on ready for it, on a thread of its own: each is unpacked once into the cache, and what
 // they change is worked out (games::common::BuildModOverlay). Mods that are off or gone leave the cache.
 class ModsAhead {

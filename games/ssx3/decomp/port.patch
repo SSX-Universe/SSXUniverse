@@ -12681,7 +12681,7 @@ index 3c0dec9..d3eca09 100644
  int PATHI_serviceaction(PATHEVENT* event, PATHACTION* action);
  void PATHI_addaction(PATHEVENT* event, PATHACTION* action);
 diff --git a/src/lib/path/pathinit.cpp b/src/lib/path/pathinit.cpp
-index f5581a9..ad411e0 100644
+index f5581a9..46135d9 100644
 --- a/src/lib/path/pathinit.cpp
 +++ b/src/lib/path/pathinit.cpp
 @@ -53,6 +53,7 @@ int PATHI_init(void)
@@ -12718,7 +12718,7 @@ index f5581a9..ad411e0 100644
      unsigned int track = 0;
      unsigned int project;
      int result;
-@@ -144,7 +147,7 @@ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int
+@@ -144,13 +147,15 @@ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int
          return -0x12;
      }
      // The lowest set bit of the track mask.
@@ -12727,7 +12727,16 @@ index f5581a9..ad411e0 100644
          track++;
      }
      project = trackhandle & 0xFF000000;
-@@ -208,7 +211,7 @@ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int
+     PATHI_switchvoice(trackhandle & (int)project);
+ 
+-    if (pfstate->Tracks[track] != 0) {
++    // PORT: no song map, as when a mod's list of songs hasn't got the one that is asked for. On the PS2 the track then
++    // reads as taken (address 0x80), and there is no music.
++    if (pfstate == 0 || pfstate->Tracks[track] != 0) {
+         result = -0xD;
+     } else {
+         PATHTRACK* self = (PATHTRACK*)mem;
+@@ -208,7 +213,7 @@ int PATH_createstream(int trackhandle, char* path, int latency, void* opts, int
          }
          // The lowest set bit of the project's class bits.
          i = 0;
@@ -12736,7 +12745,7 @@ index f5581a9..ad411e0 100644
              i++;
          }
          sprintf(self->Name, "%x%s", i + 1, c + 1);
-@@ -256,6 +259,7 @@ static inline int isOff(unsigned int mask, int bit)
+@@ -256,6 +261,7 @@ static inline int isOff(unsigned int mask, int bit)
  // nothing matches, the "project empty" step still runs on the stale selection.
  int PATH_destroy(int trackhandle)
  {
@@ -12744,7 +12753,7 @@ index f5581a9..ad411e0 100644
      PATHTRACK* track = 0;
      int i, j;
      unsigned int handle, classBits, groupBits;
-@@ -285,7 +289,11 @@ int PATH_destroy(int trackhandle)
+@@ -285,7 +291,11 @@ int PATH_destroy(int trackhandle)
                          }
                          player = track->Sound;
                          pfstate->Tracks[j] = 0;
@@ -12756,7 +12765,7 @@ index f5581a9..ad411e0 100644
                          goto done;
                      }
                  }
-@@ -305,7 +313,7 @@ done:
+@@ -305,7 +315,7 @@ done:
      }
      pflock = 0;
      pfstate = 0;
@@ -12765,7 +12774,7 @@ index f5581a9..ad411e0 100644
  }
  
  static inline int bitClear(int value)
-@@ -318,6 +326,7 @@ static inline int bitClear(int value)
+@@ -318,6 +328,7 @@ static inline int bitClear(int value)
  // but the last one is scaled, and both early returns of 0 leave the lock set.
  int PATH_bytesperms(int trackhandle, int multiplier)
  {
@@ -12773,7 +12782,7 @@ index f5581a9..ad411e0 100644
      float ratio, max;
      unsigned int i;
      PATHPROJECT* state;
-@@ -334,7 +343,7 @@ int PATH_bytesperms(int trackhandle, int multiplier)
+@@ -334,7 +345,7 @@ int PATH_bytesperms(int trackhandle, int multiplier)
          return 0;
      }
      i = 0;
@@ -12782,7 +12791,7 @@ index f5581a9..ad411e0 100644
          i++;
      }
      state = pfstate;
-@@ -358,6 +367,7 @@ int PATH_bytesperms(int trackhandle, int multiplier)
+@@ -358,6 +369,7 @@ int PATH_bytesperms(int trackhandle, int multiplier)
  // -18 unless the library is up and idle, 0 when nothing was loaded.
  int PATH_loadsubbank(int trackhandle, int index, int handle)
  {
@@ -12790,7 +12799,7 @@ index f5581a9..ad411e0 100644
      int ret = 0;
      PATHTRACK* track;
      PathSubBankTable* table;
-@@ -394,7 +404,7 @@ int PATH_loadsubbank(int trackhandle, int index, int handle)
+@@ -394,7 +406,7 @@ int PATH_loadsubbank(int trackhandle, int index, int handle)
                  }
              }
          }
@@ -12799,7 +12808,7 @@ index f5581a9..ad411e0 100644
      }
      pflock = 0;
      pfstate = 0;
-@@ -425,12 +435,13 @@ void func_003D3010(void)
+@@ -425,12 +437,13 @@ void func_003D3010(void)
  
  void PATH_setcallbacks(int songprogress_, int eventrelease_)
  {
@@ -12815,7 +12824,7 @@ index f5581a9..ad411e0 100644
      PATHTRACK* track = PATHI_gettrackptr(trackhandle);
      if (track == 0) {
          return -8;
-@@ -441,13 +452,14 @@ int PATH_getplayer(int trackhandle)
+@@ -441,13 +454,14 @@ int PATH_getplayer(int trackhandle)
  // A buffer size for a stream with count request records, rounded to 16 bytes with 16 to spare.
  int PATH_streammemsize(int count, int unknown)
  {
@@ -12831,7 +12840,7 @@ index f5581a9..ad411e0 100644
      if (inited && !pflock && PATHI_switchproject(-1)) {
          PATHTRACK* track = PATHI_gettrackptr(trackhandle);
          int player = track ? track->Sound : -8;
-@@ -459,6 +471,7 @@ void PATH_setstreamparms(int trackhandle, int first, int second)
+@@ -459,6 +473,7 @@ void PATH_setstreamparms(int trackhandle, int first, int second)
  
  int PATH_unloadsubbank(int trackhandle, int index)
  {
@@ -12839,7 +12848,7 @@ index f5581a9..ad411e0 100644
      int result = 0;
      PATHTRACK* track;
      if (!inited || pflock || !PATHI_switchproject(-1)) {
-@@ -475,6 +488,7 @@ int PATH_unloadsubbank(int trackhandle, int index)
+@@ -475,6 +490,7 @@ int PATH_unloadsubbank(int trackhandle, int index)
  
  void PATH_setprojectparms(unsigned int projects, int first, int second)
  {

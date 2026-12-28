@@ -1,6 +1,8 @@
 #include "ssx/games/common/mod_overlay.h"
 
 #include "ssx/games/common/ea_refpack.h"
+#include "ssx/games/common/loc.h"
+#include "ssx/games/common/song_list.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
@@ -227,6 +229,27 @@ struct Builder {
   }
 
   // The archive that a path leads into, and what is left of the path; none for a plain one.
+  // Some are in two halves, as MUSIC.BIG and MUSIC2.BIG: then it is the one that has the file, or both for a new one.
+  std::pair<std::vector<std::string>, std::string> Archives(const std::string& path) {
+    const auto [archive, member] = Archive(path);
+    if (archive.empty()) {
+      const std::string key = Lower(path);
+      return {WithPath(key), path};
+    }
+    std::vector<std::string> both = {archive};
+    if (const std::string second = archive.substr(0, archive.size() - 4) + "2.big"; Whole(second)) {
+      const auto has = [&](const std::string& a) {
+        const std::string name = InArchive(a, Lower(member)).first;
+        const Table& t = TableOf(a);
+        return std::any_of(t.entries.begin(), t.entries.end(), [&](const Table::Entry& e) { return e.name == name; });
+      };
+      const bool one = has(archive), two = has(second);
+      if (two && !one) both = {second};
+      else if (one == two) both.push_back(second);
+    }
+    return {both, member};
+  }
+
   std::pair<std::string, std::string> Archive(const std::string& path) const {
     for (size_t slash = path.find('/'); slash != std::string::npos; slash = path.find('/', slash + 1)) {
       std::string folder = Lower(path.substr(0, slash));
@@ -239,22 +262,59 @@ struct Builder {
 
   // A file's name in an archive, for the one a mod gives. SSX Tricky's and SSX (2000)'s have the whole path of the disc in it
   // ("data/models/gari.ssh" in DATA/MODELS/GARI.BIG): there the end of it is enough, if only one has that.
+  // What is changed within a file that isn't in an archive: its texts, or its songs. In the order of the mods.
+  struct Change {
+    Part part;
+    std::string shown;
+  };
+  std::map<std::string, std::vector<Change>> changes;
+
+  // The file that one of a mod's says to change so, if the game has it.
+  std::string Changed(const std::string& key) const {
+    if (key.ends_with(".csv")) {
+      std::string loc = key.substr(0, key.size() - 4);
+      if (!loc.ends_with(".loc")) loc += ".loc";
+      if (Whole(loc)) return loc;
+    } else if (key.ends_with(".add.inf") && Whole(key.substr(0, key.size() - 8) + ".inf")) {
+      return key.substr(0, key.size() - 8) + ".inf";
+    }
+    return {};
+  }
+
+  // The archives that have a file under its whole path, for one that lies beside them as it did when the game was made (and in
+  // mods for SSX Mod Manager, which unpacks them that way).
+  std::vector<std::string> WithPath(const std::string& key) {
+    std::vector<std::string> found;
+    if (Whole(key)) return found;
+    for (const auto& [name, part] : installed) {
+      if (!name.ends_with(".big")) continue;
+      const Table& t = TableOf(name);
+      if (std::any_of(t.entries.begin(), t.entries.end(), [&](const Table::Entry& e) { return e.name == key; })) found.push_back(name);
+    }
+    return found;
+  }
+
   std::map<std::string, Table> tables;  // of the archives, until one is another file
   const Table& TableOf(const std::string& archive) {
     const auto [it, fresh] = tables.try_emplace(archive);
     if (fresh && !ReadTable(*Whole(archive), it->second)) it->second = {};
     return it->second;
   }
-  std::string InArchive(const std::string& archive, const std::string& name) {
+  // With what else is to be written before a new one's: if all names have the same folder, so has that.
+  std::pair<std::string, std::string> InArchive(const std::string& archive, const std::string& name) {
     const std::string* found = nullptr;
     for (const Table::Entry& e : TableOf(archive).entries) {
       const std::string& n = e.name;
-      if (n == name) return name;
+      if (n == name) return {name, ""};
       if (!n.ends_with("/" + name)) continue;
-      if (found && *found != n) return name;
+      if (found && *found != n) return {name, ""};
       found = &n;
     }
-    return found ? *found : name;
+    if (found) return {*found, ""};
+    const std::vector<Table::Entry>& all = TableOf(archive).entries;
+    const std::string folder = all.empty() ? "" : all.front().name.substr(0, all.front().name.rfind('/') + 1);
+    if (folder.empty() || name.starts_with(folder) || !std::all_of(all.begin(), all.end(), [&](const Table::Entry& e) { return e.name.starts_with(folder); })) return {name, ""};
+    return {folder + name, folder};
   }
 
   void Add(const std::string& mod) {
@@ -269,14 +329,19 @@ struct Builder {
       const std::string key = Lower(name);
       if (PictureNumber(key.substr(key.rfind('/') + 1)) && key.find('/') != std::string::npos) {
         pngs.push_back({name, part});
-      } else if (const auto [archive, member] = Archive(name); !archive.empty()) {
-        const std::string memberKey = InArchive(archive, Lower(member));
-        members[archive][memberKey] = {part, member};
-        pictures.erase({archive, memberKey});
+      } else if (const std::string changed = Changed(key); !changed.empty()) {
+        changes[changed].push_back({part, name});
+      } else if (const auto [archives, member] = Archives(name); !archives.empty()) {
+        for (const std::string& archive : archives) {
+          const auto [memberKey, folder] = InArchive(archive, Lower(member));
+          members[archive][memberKey] = {part, folder + member};
+          pictures.erase({archive, memberKey});
+        }
       } else {
         files[key] = part;
         members.erase(key);
         tables.erase(key);
+        changes.erase(key);
         std::erase_if(pictures, [&](const auto& p) { return p.first.first == key || (p.first.first.empty() && p.first.second == key); });
       }
     }
@@ -284,8 +349,10 @@ struct Builder {
       const size_t slash = name.rfind('/');
       std::string texture = name.substr(0, slash);
       if (!Lower(texture).ends_with(".ssh")) texture += ".ssh";
-      const auto [archive, member] = Archive(texture);
-      pictures[{archive, archive.empty() ? Lower(texture) : InArchive(archive, Lower(member))}][*PictureNumber(Lower(name.substr(slash + 1)))] = {part.path, name};
+      const auto [archives, member] = Archives(texture);
+      const u32 number = *PictureNumber(Lower(name.substr(slash + 1)));
+      if (archives.empty()) pictures[{"", Lower(texture)}][number] = {part.path, name};
+      for (const std::string& archive : archives) pictures[{archive, InArchive(archive, Lower(member)).first}][number] = {part.path, name};
     }
   }
 
@@ -459,6 +526,31 @@ struct Builder {
       else members[archive][name] = {*part, written};
     }
 
+    for (const auto& [key, wanted] : changes) {
+      Bytes bytes, original;
+      const Part* const whole = Whole(key);
+      if (!whole || whole->size > kMostMade || !ReadPart(*whole, bytes)) continue;
+      LocFile game;  // as the disc has it: what says the same changes nothing
+      if (const auto it = installed.find(key); key.ends_with(".loc") && it != installed.end() && ReadPart(it->second, original)) ReadLoc(original, game);
+      for (const Change& change : wanted) {
+        Bytes own;
+        if (change.part.size > kMostMade || !ReadPart(change.part, own)) continue;
+        const std::string_view text(reinterpret_cast<const char*>(own.data()), own.size());
+        if (key.ends_with(".loc")) {
+          const int useless = ApplyLocCsv(bytes, game, text);
+          if (useless < 0) result.notes.push_back(change.shown + ": it isn't a table of texts (index,hash,text)");
+          else if (useless > 0) result.notes.push_back(std::format("{}: {} of its lines have no text of the game's to change", change.shown, useless));
+        } else {
+          const std::string_view had(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+          const std::string both = key.ends_with("playlist.inf") ? AddToPlaylist(had, text) : AddSongs(had, text);
+          bytes.assign(both.begin(), both.end());
+        }
+      }
+      const std::optional<Part> part = Make(bytes);
+      if (!part) return error = "a file can't be written", false;
+      files[key] = *part;
+    }
+
     std::string list = "ssxmods 1\n";
     const auto put = [&](const std::string& key, const std::vector<Piece>& pieces) {
       list += std::format("file {} {}\n", pieces.back().at + pieces.back().part.size, key);
@@ -490,7 +582,7 @@ struct Builder {
 bool BuildModOverlay(const std::string& installFiles, const std::vector<std::string>& mods, const std::string& out, ModOverlay& result, std::string& error,
                      const std::atomic<bool>* stop) {
   result = {};
-  Builder builder{installFiles, out, result, {}, {}, {}, {}, {}, {}, {}, 0, {}, stop, {}};
+  Builder builder{installFiles, out, result, {}, {}, {}, {}, {}, {}, {}, 0, {}, stop, {}, {}};
   return builder.Build(mods, error);
 }
 
