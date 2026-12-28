@@ -25,8 +25,9 @@ constexpr float kMapGap = 6.0f;
 constexpr float kColumnGap = 36.0f;
 constexpr float kBackWidth = 260.0f;
 constexpr float kBackHeight = 76.0f;
-constexpr int kPlaces = 10;  // rows a board has
+constexpr int kPlaces = 10;  // rows a board shows at once
 
+const char* const kWhose[] = {"All", "Mine", "Others'"};  // as LeaderboardScreen::Whose
 const char* const kDot = "  \xC2\xB7  ";
 const char* const kEmDash = "\xE2\x80\x94";
 
@@ -120,12 +121,47 @@ std::vector<int> LeaderboardScreen::Listed() const {
 ui::WidgetId LeaderboardScreen::FirstChoiceOnRight() const { return PlayedGames().size() > 1 ? PlayedChoiceId() : WhoseChoiceId(); }
 
 std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& courseId, EventType type) const {
+  return Runs(courseId, type, whose_);
+}
+
+std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& courseId, EventType type, Whose whose) const {
   std::vector<const LeaderboardRun*> found;
   const std::string played = PlayedAs();
   for (const LeaderboardRun& r : runs_) {
-    if (!courseId.empty() && r.courseId == courseId && r.type == type && r.gameId == played && r.shared == shared_) found.push_back(&r);
+    if (!courseId.empty() && r.courseId == courseId && r.type == type && r.gameId == played && (whose == Whose::All || r.shared == (whose == Whose::Others))) found.push_back(&r);
   }
+  // Among everybody's, a run of this player's that is in a file as well counts once.
+  if (whose == Whose::All) {
+    std::erase_if(found, [&](const LeaderboardRun* r) {
+      return r->shared && r->when > 0 && std::any_of(runs_.begin(), runs_.end(), [&](const LeaderboardRun& own) {
+               return !own.shared && own.when == r->when && own.courseId == r->courseId && own.type == r->type && own.gameId == r->gameId && own.characterId == r->characterId &&
+                      own.points == r->points && Hundredths(own.time) == Hundredths(r->time);
+             });
+    });
+  }
+  std::stable_sort(found.begin(), found.end(), [points = ByPoints(type)](const LeaderboardRun* a, const LeaderboardRun* b) {
+    if (points && a->points != b->points) return a->points > b->points;
+    return a->time < b->time;
+  });
   return found;
+}
+
+std::string LeaderboardScreen::Board() const { return std::format("{} {} {} {}", CourseId(), static_cast<int>(type_), PlayedAs(), static_cast<int>(whose_)); }
+
+int LeaderboardScreen::BestPlace(Whose whose) const {
+  const std::vector<const LeaderboardRun*> runs = Runs(CourseId(), type_, whose);
+  const auto best = std::find_if(runs.begin(), runs.end(), [](const LeaderboardRun* r) { return !r->shared; });
+  return best == runs.end() ? -1 : static_cast<int>(best - runs.begin());
+}
+
+bool LeaderboardScreen::HasBest() const { return open_ == Choice::None && BestPlace(Whose::All) >= 0; }
+
+void LeaderboardScreen::GoToBest() {
+  if (whose_ == Whose::Others) whose_ = Whose::All;
+  const int place = BestPlace(whose_);
+  board_ = Board();
+  runScroll_ = place - kPlaces / 2;  // about the middle, as far as there are runs around it
+  focusNext_ = RunId(place);
 }
 
 void LeaderboardScreen::SetContent(LobbyContent content) {
@@ -146,8 +182,8 @@ void LeaderboardScreen::Open() {
   open_ = Choice::None;
   map_ = MapFor(Maps(), 0, type_);
   focusMap_ = true;
+  whose_ = Whose::All;
   const auto latest = std::max_element(runs_.begin(), runs_.end(), [](const LeaderboardRun& a, const LeaderboardRun& b) { return a.when < b.when; });
-  shared_ = latest != runs_.end() && latest->shared;
   if (latest != runs_.end()) OpenAt(latest->courseId, latest->type, latest->gameId);
 }
 
@@ -187,6 +223,11 @@ bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
     focusMap_ = true;
     ui.AddCue(ui::Cue::Move);
   }
+  if (ui.Input().navPickUp && HasBest() && ui.InteractionEnabled()) {
+    GoToBest();
+    focusMap_ = false;
+    ui.AddCue(ui::Cue::Move);
+  }
   if (focusMap_) ui.SetFocus(Maps().empty() ? BackId() : MapId(map_));
   else if (focusNext_ != ui::kNoWidget) ui.SetFocus(focusNext_);
   focusMap_ = false;
@@ -206,7 +247,9 @@ bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
 
   const float y = f.H - kBottom - kBackHeight;
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, f.W - 2 * kMargin - kBackWidth - 40, theme_.textDim,
-        shared_ ? "Drop a .ghost file on this window to add it, or put it in the Ghosts folder." : "Your ten best runs on each map. Select one to race it, watch it or save it as a file.");
+        whose_ == Whose::Others ? "Drop a .ghost file on this window to add it, or put it in the Ghosts folder."
+        : whose_ == Whose::Mine ? "Your ten best runs on each map. Select one to race it, watch it or save it as a file."
+                                : "Your ten best runs on each map, and those others gave you. Select one to race it or watch it.");
   bool leave = ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, y, kBackWidth, kBackHeight), "Back", false);
   leave = !choosing && (leave || ui.Input().navCancel);
   if (!Maps().empty()) {
@@ -238,7 +281,7 @@ void LeaderboardScreen::DrawChoices(const LeaderboardFrame& f) {
     buttons.push_back({PlayedChoiceId(), Choice::Played, "Played as", content_.games[static_cast<size_t>(played_)].name, f.boardX, kTabsTop, width,
                        static_cast<int>(std::find(games.begin(), games.end(), played_) - games.begin())});
   }
-  buttons.push_back({WhoseChoiceId(), Choice::Whose, "Runs", shared_ ? "Others'" : "Mine", f.boardX + f.boardWidth - width, kTabsTop, width, shared_ ? 1 : 0});
+  buttons.push_back({WhoseChoiceId(), Choice::Whose, "Runs", kWhose[static_cast<size_t>(whose_)], f.boardX + f.boardWidth - width, kTabsTop, width, static_cast<int>(whose_)});
   const bool any = !Runs(CourseId()).empty();
   for (size_t i = 0; i < buttons.size(); ++i) {
     const Button& b = buttons[i];
@@ -259,7 +302,7 @@ void LeaderboardScreen::DrawChoices(const LeaderboardFrame& f) {
     const bool first = b.id == FirstChoiceOnRight();
     f.ui.LinkNav(b.id, ui::NavDirection::Left, !first ? FirstChoiceOnRight() : content_.games.empty() ? EventChoiceId() : MapsChoiceId());
     if (i + 1 < buttons.size()) f.ui.LinkNav(b.id, ui::NavDirection::Right, buttons[i + 1].id);
-    f.ui.LinkNav(b.id, ui::NavDirection::Down, any ? RunId(0) : below);
+    f.ui.LinkNav(b.id, ui::NavDirection::Down, any ? RunId(runScroll_) : below);
   }
 }
 
@@ -275,8 +318,8 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
     for (int i = 0; OnLeaderboards(static_cast<EventType>(i)); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
     chosen = static_cast<int>(type_), button = EventChoiceId();
   } else if (open_ == Choice::Whose) {
-    names = {"Mine", "Others'"};
-    chosen = shared_ ? 1 : 0, button = WhoseChoiceId();
+    names.assign(std::begin(kWhose), std::end(kWhose));
+    chosen = static_cast<int>(whose_), button = WhoseChoiceId();
   } else if (open_ == Choice::Run) {
     const std::vector<const LeaderboardRun*> runs = Runs(CourseId());
     if (run_ >= static_cast<int>(runs.size())) {  // it went meanwhile
@@ -289,7 +332,7 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
       asks.insert(asks.end(), {Ask::Race, Ask::Watch, Ask::Validate});
       names.insert(names.end(), {"Race this ghost", "Watch replay", "Validate run"});
     }
-    if (!shared_) asks.push_back(Ask::Export), names.push_back("Save as a file");
+    if (!runs[static_cast<size_t>(run_)]->shared) asks.push_back(Ask::Export), names.push_back("Save as a file");
     else asks.push_back(Ask::Remove), names.push_back(sure_ ? "Select again to remove it" : "Remove");
     const detail::DropDownPick pick = detail::DropDownList(f, theme_, openAt_, names, -1, &EntryId);
     if (pick.entry >= 0 && asks[static_cast<size_t>(pick.entry)] == Ask::Remove && !sure_) {
@@ -310,7 +353,7 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
   if (pick.entry >= 0) {
     if (open_ == Choice::Maps) ShowTab(pick.entry);
     else if (open_ == Choice::Event) type_ = static_cast<EventType>(pick.entry), map_ = MapFor(Maps(), map_, type_);
-    else if (open_ == Choice::Whose) shared_ = pick.entry == 1;
+    else if (open_ == Choice::Whose) whose_ = static_cast<Whose>(pick.entry);
     else played_ = games[static_cast<size_t>(pick.entry)];
   }
   if (!pick.close) return;
@@ -371,7 +414,7 @@ void LeaderboardScreen::DrawMaps(const LeaderboardFrame& f) {
           theme_.OnRow(shown || hot > 0.5f ? theme_.textPrimary : Color::Lerp(theme_.textDim, theme_.textPrimary, runs.empty() ? 0.3f : 0.7f), hot), m.name);
     ui.LinkNav(id, ui::NavDirection::Up, at == 0 ? EventChoiceId() : MapId(listed[static_cast<size_t>(at) - 1]));
     ui.LinkNav(id, ui::NavDirection::Down, at + 1 < count ? MapId(listed[static_cast<size_t>(at) + 1]) : BackId());
-    ui.LinkNav(id, ui::NavDirection::Right, Runs(CourseId()).empty() ? FirstChoiceOnRight() : RunId(0));
+    ui.LinkNav(id, ui::NavDirection::Right, Runs(CourseId()).empty() ? FirstChoiceOnRight() : RunId(map_ == i ? runScroll_ : 0));
   }
   c.PopClip();
   if (scrolls) ui::ScrollBar(ui, c, theme_, ui::HashId("boards_scroll"), f.R(kMargin + f.listWidth - 8, kMapsTop, 8, height), scroll_, visible, count);
@@ -399,12 +442,20 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
     textX = x + kPad + w + 26;
   }
   const float room = x + width - kPad - textX;
+  // This player's best if it is among them, with its place, else the best there is.
+  const int count = static_cast<int>(runs.size()), mine = whose_ == Whose::Others ? -1 : BestPlace(whose_);
+  std::string told = whose_ == Whose::Others ? "No ghosts from others here" : "Not finished yet";
+  if (count > 0) {
+    const LeaderboardRun& best = *runs[static_cast<size_t>(std::max(mine, 0))];
+    told = std::format("{}: {} by {}", mine >= 0 ? "Your best" : "The best", ByPoints(best.type) ? MainText(best) + " points" : MainText(best), best.player.empty() ? best.character : best.player);
+    if (mine >= 0 && whose_ == Whose::All) told += std::format("{}{} of {}", kDot, mine + 1, count);
+  }
   f.Say(theme_.fontBold, 52, textX, kPageTop + kPad + head * 0.26f, room, theme_.textPrimary, map.name);
   // Not the map's own line, which may name the kind of event its game has it for.
   const std::string about = content_.games[static_cast<size_t>(tab_)].name + kDot + EventTypeName(type_);
   f.Say(theme_.fontSemiBold, 26, textX, kPageTop + kPad + head * 0.60f, room, theme_.textDim, about);
   f.Say(theme_.fontSemiBold, 26, textX, kPageTop + kPad + head * 0.88f, room, theme_.accent,
-        runs.empty() ? std::string(shared_ ? "No ghosts from others here" : "Not finished yet") : std::format("{}: {} by {}", shared_ ? "The best" : "Your best", ByPoints(runs.front()->type) ? MainText(*runs.front()) + " points" : MainText(*runs.front()), runs.front()->player.empty() ? runs.front()->character : runs.front()->player));
+        told);
 
   // --- Its runs ---
   const float columnsY = kPageTop + kPad + head + 34;
@@ -421,8 +472,23 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
   heading(secondX, points ? "TIME" : "BEHIND", Side::Right);
   if (dates) heading(dateX, "DATE", Side::Right);
 
-  for (int i = 0; i < kPlaces; ++i) {
-    const float y = top + static_cast<float>(i) * rowH, middle = y + rowH * 0.5f;
+  if (board_ != Board()) board_ = Board(), runScroll_ = 0;
+  if (const ui::InputFrame& in = f.ui.Input(); in.wheel != 0.0f && open_ == Choice::None && f.R(x, kPageTop, width, f.pageBottom - kPageTop).Contains(in.mousePos)) runScroll_ -= static_cast<int>(std::lround(in.wheel));
+  if (f.ui.FocusedId() != lastRunFocus_) {
+    for (int i = 0; i < count; ++i) {
+      if (f.ui.FocusedId() == RunId(i)) runScroll_ = std::clamp(runScroll_, i - kPlaces + 1, i);
+    }
+  }
+  lastRunFocus_ = f.ui.FocusedId();
+  runScroll_ = std::clamp(runScroll_, 0, std::max(0, count - kPlaces));
+  if (count > kPlaces) ui::ScrollBar(f.ui, c, theme_, ui::HashId("boards_runs_scroll"), f.R(x + width - 14, top, 8, rowH * kPlaces), runScroll_, kPlaces, count);
+  // Those just outside, for the focus to step onto.
+  for (const int i : {runScroll_ - 1, runScroll_ + kPlaces}) {
+    if (i < 0 || i >= count) continue;
+    f.ui.Interact(RunId(i), f.R(x + kPad, top + static_cast<float>(i - runScroll_) * rowH, width - 2 * kPad, rowH), ui::InteractFlags::NavOnly);
+  }
+  for (int i = runScroll_; i < runScroll_ + kPlaces; ++i) {
+    const float y = top + static_cast<float>(i - runScroll_) * rowH, middle = y + rowH * 0.5f;
     const Rect row = f.R(x + kPad, y, width - 2 * kPad, rowH);
     if (i % 2 == 0) c.FillRect(row, theme_.Ink(0.04f), theme_.Round(8 * s));
     const bool there = i < static_cast<int>(runs.size());
@@ -435,7 +501,7 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
       if (ia.focused && ui.UsingNav()) c.StrokeRect(row, theme_.accent, 2 * s, theme_.Round(8 * s));
       ui.LinkNav(RunId(i), ui::NavDirection::Left, MapId(map_));
       ui.LinkNav(RunId(i), ui::NavDirection::Up, i > 0 ? RunId(i - 1) : FirstChoiceOnRight());
-      ui.LinkNav(RunId(i), ui::NavDirection::Down, i + 1 < std::min(static_cast<int>(runs.size()), kPlaces) ? RunId(i + 1) : BackId());
+      ui.LinkNav(RunId(i), ui::NavDirection::Down, i + 1 < count ? RunId(i + 1) : BackId());
       if (ia.clicked && !runs[static_cast<size_t>(i)]->ghost.empty()) {
         // Its menu goes under it, or as low as there is room for.
         constexpr float kMenu = 440.0f, kRoom = 290.0f;
@@ -456,9 +522,13 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
         }
       }
     }
+    // This player's own stand out among everybody's.
+    const bool own = whose_ == Whose::All && !r.shared;
+    if (own) c.FillRect(Rect(row.x, row.y + 6 * s, 5 * s, row.h - 12 * s), theme_.OnRow(theme_.accent, hot), 2.5f * s);
     // Whether it has a ghost, which only older runs haven't.
-    if (!shared_ && r.ghost.empty() && hot > 0.5f) f.Say(theme_.fontRegular, px * 0.8f, mainX - 160, middle, 200, theme_.OnRow(theme_.textDim, hot), "no ghost", Side::Right);
-    f.Say(theme_.fontSemiBold, px, nameX, middle, mainX - 150 - nameX - (!shared_ && r.ghost.empty() ? 110 : 0), theme_.OnRow(theme_.textPrimary, hot), r.player.empty() ? r.character : r.player + kDot + r.character);
+    if (!r.shared && r.ghost.empty() && hot > 0.5f) f.Say(theme_.fontRegular, px * 0.8f, mainX - 160, middle, 200, theme_.OnRow(theme_.textDim, hot), "no ghost", Side::Right);
+    f.Say(theme_.fontSemiBold, px, nameX, middle, mainX - 150 - nameX - (!r.shared && r.ghost.empty() ? 110 : 0), theme_.OnRow(own ? theme_.accent : theme_.textPrimary, hot),
+          own ? "You" + std::string(kDot) + r.character : r.player.empty() ? r.character : r.player + kDot + r.character);
     f.Say(theme_.fontBold, px, mainX, middle, 150, theme_.OnRow(i == 0 ? theme_.accent : theme_.textPrimary, hot), MainText(r), Side::Right);
     const double behind = static_cast<double>(Hundredths(r.time) - Hundredths(runs.front()->time)) / 100.0;  // between the times as shown
     f.Say(theme_.fontSemiBold, px, secondX, middle, 150, theme_.OnRow(theme_.textDim, hot), points ? RunTimeText(r.time) : i == 0 ? std::string(kEmDash) : "+" + RunTimeText(behind), Side::Right);

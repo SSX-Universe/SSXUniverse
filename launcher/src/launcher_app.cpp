@@ -360,6 +360,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   hints.push_back({PromptButton::East, letters ? "Done" : carrying ? "Put back" : "Back"});
   if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
   if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch game", PromptButton::RightShoulder});
+  if (screen_ == Screen::Leaderboards && leaderboards_.HasBest()) hints.push_back({PromptButton::West, "Your best"});
   if (screen_ == Screen::Workshop && !carrying) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying && workshop_.OnMod(ui)) hints.push_back({PromptButton::West, "Move"});
   if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
@@ -580,10 +581,10 @@ void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& err
   const std::string what = std::format("{} by {}", points ? PointsText(run->points) + " points" : RunTimeText(run->time), run->player.empty() ? run->character : run->player);
   if (map.empty() || game.empty()) return OpenMessage("Ghost added", {what, "Its game isn't installed here, so it can't be raced yet."});
   if (screen_ == Screen::Leaderboards) {
-    leaderboards_.ShowShared(true);
+    leaderboards_.Show(LeaderboardScreen::Whose::All);
     leaderboards_.OpenAt(run->courseId, run->type, run->gameId);
   }
-  OpenMessage("Ghost added", {what, std::format("{}, {}, played as {}", map, EventTypeName(run->type), game), "It is on the leaderboards, under Others' runs."});
+  OpenMessage("Ghost added", {what, std::format("{}, {}, played as {}", map, EventTypeName(run->type), game), "It is on the leaderboards."});
 }
 
 void LauncherApp::FillLobby() {
@@ -952,6 +953,7 @@ void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
 void LauncherApp::OpenLeaderboards() {
   boardsOverLobby_ = screen_ == Screen::Lobby;
   leaderboards_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  leaderboards_.Show(LeaderboardScreen::Whose::All);
   if (boardsOverLobby_) leaderboards_.OpenAt(lobby_.MapContentId(), lobby_.Settings().type, lobby_.CurrentGame() ? lobby_.CurrentGame()->id : std::string());
   else leaderboards_.Open();
   screen_ = Screen::Leaderboards;

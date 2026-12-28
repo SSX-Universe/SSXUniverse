@@ -360,6 +360,35 @@ SSX_TEST(LeaderboardsKeepGamesApart) {
     CHECK_EQ(h.ctx.FocusedId(), at);
   }
   CHECK(boards.CourseId() == "tricky/course/1" && boards.Event() == EventType::Race);
+
+  // Everybody's in one list, best first, and a button that goes to this player's best, however far down it is.
+  std::vector<LeaderboardRun> runs{{"ssx3/course/2", "ssx3", EventType::Race, "ssx3/rider/r", "Rider", 99.0, 10, 100},
+                                   {"ssx3/course/2", "ssx3", EventType::Race, "ssx3/rider/r", "Rider", 72.5, 10, 101}};
+  runs.push_back(runs.back()), runs.back().shared = true;  // the same run, handed on as a file: counts once
+  for (int i = 0; i < 30; ++i) runs.push_back({"ssx3/course/2", "ssx3", EventType::Race, "ssx3/rider/r", "Rider", 60.0 + i, 10, 200 + i, "", true, "Sam"});
+  h.app->SetLeaderboards(runs);
+  boards.OpenAt("ssx3/course/2", EventType::Race, "ssx3");
+  h.Frame();
+  CHECK(boards.Shown() == LeaderboardScreen::Whose::All);
+  CHECK_EQ(boards.Runs("ssx3/course/2").size(), size_t{32});
+  const auto best = [&] {
+    ui::InputFrame in;
+    in.navPickUp = true;
+    h.Frame(in);
+    h.Frame();
+    h.Frame();
+  };
+  best();
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::RunId(13));
+  h.Press(false, true, false, false, false);
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::RunId(14));
+  boards.Show(LeaderboardScreen::Whose::Others);  // they aren't in there
+  CHECK_EQ(boards.Runs("ssx3/course/2").size(), size_t{31});
+  h.Frame();
+  best();
+  CHECK(boards.Shown() == LeaderboardScreen::Whose::All);
+  CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::RunId(13));
   CHECK_EQ(RunTimeText(83.456), std::string("1:23.45"));
   CHECK_EQ(PointsText(1234567), std::string("1,234,567"));
   CHECK_EQ(PointsText(12), std::string("12"));
