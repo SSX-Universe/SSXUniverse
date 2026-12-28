@@ -139,7 +139,7 @@ public:
   std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const override { return EventSeconds(courseId, rules.kind); }
 
   std::vector<EventOption> Options() const override {
-    return {{.key = "abilities", .name = "Rider abilities", .choices = {{"0", "As the game begins"}, {"50", "Halfway"}, {"100", "The most they can be"}}, .standard = "0"},
+    return {{.key = "abilities", .name = "Rider abilities", .choices = {{"0", "As the game begins"}, {"50", "Halfway"}, {"100", "The most they can be"}}, .standard = "100"},
             {.key = "difficulty", .name = "Difficulty", .choices = {{"0", "Semi pro"}, {"1", "Pro"}, {"2", "Super pro"}}, .standard = "1", .forOpponents = true}};
   }
 
