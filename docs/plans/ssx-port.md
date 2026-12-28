@@ -29,10 +29,10 @@ particles, runs only on the updates that fall on a sixtieth of a second. `--fram
 
 ## What we have
 
-- **The decomp:** `GlitcherOG/SSXOGDecomp` (private), built from 868c23c9 (`games/ssx/decomp/upstream.lock`), cloned into `upstream/ssx`. NTSC-U `SLUS_200.95`, the version
+- **The decomp:** `GlitcherOG/SSXOGDecomp` (private), built from 3f194f84 (`games/ssx/decomp/upstream.lock`), cloned into `upstream/ssx`. NTSC-U `SLUS_200.95`, the version
   `games/ssx` identifies and unpacks already.
-- 5,654 of 5,752 functions match retail. The other 98 have C++ that may differ in what it does: the first suspects when something
-  misbehaves. Its session reports that some data (about 19 virtual tables, about 124 variables that nothing defines) is still being written.
+- 5,749 of 5,752 functions match retail, so the decomp itself is seldom the reason when something misbehaves. The three left are
+  the memory card box at the start and the two that write text (`drawMessageBox`, `cFont::text`).
 - Every function of the game and of EA's libraries has C++; Sony's libraries don't, as with the other two.
 - **SSX Tricky's port** (`games/tricky/port`, `tools/tricky`), which does the same job for the closest relative.
 

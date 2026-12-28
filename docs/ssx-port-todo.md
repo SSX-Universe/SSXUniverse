@@ -49,7 +49,6 @@ what they have on.
 | Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; mostly the pieces of the course sent to the graphics card (23,000 of them and still rising when the count was stopped), which `sweep_patches` keeps for 20000 frames. To do: see whether it levels off over a whole course, and let go of what lies behind sooner. |
 | Testing | Android | open | Not built with the new drawing yet. |
 | Decomp | Findings for the decomp's session | open | To be sent: the names of a rail piece's two flags are swapped (`isFirst` and `isLast` in `object/spline3d.h`; found by SSX Online, only the names are wrong); two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
-| Decomp | Its licence | waiting for the owner | The repository has no licence file. |
 
 ## Later
 
@@ -106,7 +105,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Menus | Options is now Launcher | In every menu and in the pause menu, and it opens the launcher's menu at once. What the launcher doesn't have is a row there: "Save, load and credits" in the menus, "Brightness and song" in a race. |
 | Settings | The brightness bar | Its fill was a little higher than its frame, which showed as a red and white line below it. The slanted shape is the game's own. Tell if something else was meant. |
 | Race | The demo crashed on some courses | Left alone, the menus start a race of computer riders. Something that keeps ahead of the player (Tokyo's course has one) looked for a player who isn't there. |
-| Decomp | The decomp's newer version, with its new names | We build from 868c23c9. Riding is the same as before; what changed: a rider alone on the course no longer looks back at riders who aren't there, and the two grabs that were swapped are right. A replay's pieces of 1 KB or more could be read four bytes off; they no longer are. |
+| Decomp | The decomp's newer version, with its new names | We build from 3f194f84, the last one for now: its 25 commits after 868c23c9 change nothing in how the game plays, only how 14 functions are written so that they match. It is under GPL-3.0 now. In 868c23c9 before it: Riding is the same as before; what changed: a rider alone on the course no longer looks back at riders who aren't there, and the two grabs that were swapped are right. A replay's pieces of 1 KB or more could be read four bytes off; they no longer are. |
 | Settings | Fonts | Original, Scaled or Vectorized (at first), in the menus and in races. The tiny SMLFONT stays Scaled, and the pictures with writing on them stay as they are. |
 | Settings | Rider detail, terrain detail | High by default: riders at their full detail from any distance, and finer snow; Original is the game's. |
 | Settings | Render distance | Original by default, or 2, 4 or 8 times as far. |

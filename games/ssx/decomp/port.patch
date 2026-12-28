@@ -1394,7 +1394,7 @@ index c4d75b9..ebed03d 100644
          ChatterTime -= 6.2831855f;
      }
 diff --git a/src/ai/motion/railslidemotion.cpp b/src/ai/motion/railslidemotion.cpp
-index 86225b7..638b0a6 100644
+index 76bf158..2d1b283 100644
 --- a/src/ai/motion/railslidemotion.cpp
 +++ b/src/ai/motion/railslidemotion.cpp
 @@ -15,6 +15,13 @@
@@ -1436,7 +1436,7 @@ index 86225b7..638b0a6 100644
              float speedAlong = Velocity * info.Inorm;
              t4Vector railVelocity = info.Inorm * speedAlong;
              Velocity = railVelocity * blend + Velocity * (1.0f - blend);
-@@ -123,7 +135,7 @@ void cRailSlideMotion::resolve()
+@@ -137,7 +149,7 @@ void cRailSlideMotion::resolve()
              rotation.prerotateto(t4Vector(0.0f, 0.0f, 1.0f, 0.0f), facing);
              t4Vector ahead(0.0f, 1.0f, 0.0f, 0.0f);
              rotation.prerotateto(rotation.xform(ahead), info.Inorm);
@@ -3265,10 +3265,10 @@ index 74b9965..d2f5c0f 100644
              gGameData.setupSlot(1, 3);
          }
 diff --git a/src/fe/fe3dscreen.cpp b/src/fe/fe3dscreen.cpp
-index 6175083..3e86f73 100644
+index d1b366d..28738cb 100644
 --- a/src/fe/fe3dscreen.cpp
 +++ b/src/fe/fe3dscreen.cpp
-@@ -1660,6 +1660,9 @@ unsigned short* cFE3DScreen::getUnquotedText(int id)
+@@ -1659,6 +1659,9 @@ unsigned short* cFE3DScreen::getUnquotedText(int id)
  }
  
  // Back to the yellow that the pulse of the entry under the cursor starts from.
@@ -3279,7 +3279,7 @@ index 6175083..3e86f73 100644
  {
      gPulseColour[0] = 1.0f;
 diff --git a/src/fe/fe3dscreen.h b/src/fe/fe3dscreen.h
-index 30db53c..521171b 100644
+index d516248..9eb126a 100644
 --- a/src/fe/fe3dscreen.h
 +++ b/src/fe/fe3dscreen.h
 @@ -1362,7 +1362,7 @@ inline cFE3DWidget::cFE3DWidget(const char* label)
@@ -3292,7 +3292,7 @@ index 30db53c..521171b 100644
      PlaysSounds = kTrue;
      Next = 0;
 diff --git a/src/fe/fe3dtrackselectscreen.cpp b/src/fe/fe3dtrackselectscreen.cpp
-index 6c7c707..e795fd0 100644
+index 1bf9cc0..612b612 100644
 --- a/src/fe/fe3dtrackselectscreen.cpp
 +++ b/src/fe/fe3dtrackselectscreen.cpp
 @@ -38,6 +38,9 @@ void setTrackSelectMode(class cFE3DScreen* screen, int mode);
@@ -3543,7 +3543,7 @@ index a695c34..4f732b3 100644
              for (int i = 0; i < gNumBanks; i++) {
                  gVoxBanks[i] = 0;
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index c99871b..98b8783 100644
+index 5545595..8cf7917 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -47,9 +47,15 @@
@@ -3670,10 +3670,10 @@ index c99871b..98b8783 100644
  
  // Descriptive name.
  static inline char toUpper(char c)
-@@ -207,17 +122,16 @@ void cGame::Init()
+@@ -209,17 +124,16 @@ void cGame::Init()
      AI = new ("AI", kZeroFill) cAI(kBucket_AI);
      PreAI = new ("PREAI", kZeroFill) cPreAI(kBucket_PreAI);
-     if (gRoster.Mode != kGameModeLesson) {
+     if (roster->Mode != kGameModeLesson) {
 -        tNewReplay* replay = new ("ReplayMan", kZeroFill) tNewReplay;
 -        Replay = ps2_ptr_cast<cReplay*>(replay);
 +        Replay = new ("ReplayMan", kZeroFill) cReplay;
@@ -3685,13 +3685,13 @@ index c99871b..98b8783 100644
 +    SnowCache = new ("SnowCache", kZeroFill) cSurfPropCache;
      SnowCache->init();
      OverlapMan = new ("OverlapMan", kZeroFill) cOverlapMan;
-     CourseIndex = gApplication.findCourse(gRoster.Track);
+     CourseIndex = gApplication.findCourse(roster->Track);
 -    WorldConf = ps2_ptr_cast<cWorldConf*>(new ("WorldConf", kZeroFill) tNewWorldConf);
 +    WorldConf = new ("WorldConf", kZeroFill) cWorldConf;
      initCourseConfigs(WorldConf);
      CourseConf = WorldConf->getConfig(bracket(0, gGameData.getTrack(), 10));
      ClearColour = tRGB(CourseConf->ScreenColour[0] / 255.0f, CourseConf->ScreenColour[1] / 255.0f,
-@@ -296,7 +210,7 @@ cGame::~cGame()
+@@ -298,7 +212,7 @@ cGame::~cGame()
      if (Replay) {
          Replay->purge();
      }
@@ -3700,7 +3700,7 @@ index c99871b..98b8783 100644
      delete OverlayMan;
      gMenuSystem.Font = 0;
      TitleFont->purge();
-@@ -315,7 +229,6 @@ cGame::~cGame()
+@@ -317,7 +231,6 @@ cGame::~cGame()
      SnowCache->purge();
      delete SnowCache;
      CourseConf = 0;
@@ -3708,7 +3708,7 @@ index c99871b..98b8783 100644
      delete WorldConf;
      WorldConf = 0;
      delete PostAI;
-@@ -685,21 +598,51 @@ void cGame::run()
+@@ -687,21 +600,51 @@ void cGame::run()
      divideScreen(this);
      LastDrawTick = gApplication.TimerTick;
      gApplication.setReadsPads(1);
@@ -3760,7 +3760,7 @@ index c99871b..98b8783 100644
      for (int idle = 0; !idle; idle = gPS2GraphicsMan.isRenderThreadIdle()) {
      }
      clearFlareCounts(&gPS2GraphicsMan);
-@@ -726,31 +669,64 @@ cBoarder* cGame::getRider(int index)
+@@ -728,31 +671,64 @@ cBoarder* cGame::getRider(int index)
      return AI->Boarders[index];
  }
  
@@ -3828,7 +3828,7 @@ index c99871b..98b8783 100644
      if (gMenuSystem.isActive()) {
          gMenuSystem.input();
      } else if (!OverlayMan->isInputBlocked() && AI->CurrentAIState != AIS_PreRace &&
-@@ -778,9 +754,16 @@ void cGame::updateGame()
+@@ -780,9 +756,16 @@ void cGame::updateGame()
              }
          }
      }
@@ -3846,7 +3846,7 @@ index c99871b..98b8783 100644
  }
  
  // Back to a view without a camera, for what is drawn flat on the screen.
-@@ -815,11 +798,6 @@ void cGraphicsMan::gameInitTextures(int value)
+@@ -817,11 +800,6 @@ void cGraphicsMan::gameInitTextures(int value)
      gPS2GraphicsMan.InitTextures(value);
  }
  
@@ -3858,7 +3858,7 @@ index c99871b..98b8783 100644
  // This file's copy of the inline that empties a playlist.
  void cHighlightPlaylist::gameClear()
  {
-@@ -828,16 +806,6 @@ void cHighlightPlaylist::gameClear()
+@@ -830,16 +808,6 @@ void cHighlightPlaylist::gameClear()
      MEM_fill(Slots, 0, sizeof(Slots));
  }
  
@@ -3875,7 +3875,7 @@ index c99871b..98b8783 100644
  // Three empty functions that nothing calls.
  void func_0018A170()
  {
-@@ -859,11 +827,6 @@ void cApplication::closeCourseArchive()
+@@ -861,11 +829,6 @@ void cApplication::closeCourseArchive()
      CourseArchive.close();
  }
  
@@ -3888,7 +3888,7 @@ index c99871b..98b8783 100644
  t3Vector gameDivideVector(const t3Vector& v, float scale)
  {
 diff --git a/src/main/game.h b/src/main/game.h
-index f137c32..cdcbe6a 100644
+index aece233..d4ffd76 100644
 --- a/src/main/game.h
 +++ b/src/main/game.h
 @@ -74,7 +74,7 @@ public:
@@ -3901,7 +3901,7 @@ index f137c32..cdcbe6a 100644
  };
  
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index 0f7c169..3f87560 100644
+index d5f4d07..7c0fc55 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -169,7 +169,7 @@ void cGameData::shuffleTips()
@@ -4003,7 +4003,7 @@ index fe4179a..19934b6 100644
              if (!group) {
                  break;
 diff --git a/src/main/gametable.h b/src/main/gametable.h
-index 3003ad4..132d429 100644
+index 90db7c4..869b139 100644
 --- a/src/main/gametable.h
 +++ b/src/main/gametable.h
 @@ -36,10 +36,11 @@ public:
@@ -4022,7 +4022,7 @@ index 3003ad4..132d429 100644
      /* 0x14 */ int Heat; // 0x18 on: the heats of 24 riders before it are only drawn
      /* 0x18 */ float StartBoost; // what the boost bar holds at the next heat's start, by the place in this one
  };
-@@ -197,10 +198,10 @@ struct tPlayerSlot {
+@@ -202,10 +203,10 @@ struct tPlayerSlot {
      /* 0x00 */ signed char Index; // -1 when unused
      /* 0x04 */ int PadConfig; // the number of the button map file (SSX Tricky's name)
      /* 0x08 */ int LastIndex; // Index in the last race (SSX Tricky's LastId)
@@ -4036,7 +4036,7 @@ index 3003ad4..132d429 100644
      /* 0x20 */ tRiderRecord Copy;
      /* 0x38 */ tRiderRecord Saved; // Copy of the last race
  };
-@@ -677,7 +678,7 @@ public:
+@@ -682,7 +683,7 @@ public:
      /* 0x166C */ int EventKind; // a tEventKind
      /* 0x1670 */ int NextModule; // a tNextModule
      /* 0x1674 */ tRaceResults Results; // the race's places and times, and each rider's statistics
@@ -4045,7 +4045,7 @@ index 3003ad4..132d429 100644
      /* 0x1960 */ int PointScale[4]; // the scaled points when the screen was opened (SSX Tricky's names, these six)
      /* 0x1970 */ int AvailablePoints[4];
      /* 0x1980 */ int MaxPoints[4];
-@@ -686,6 +687,13 @@ public:
+@@ -691,6 +692,13 @@ public:
      /* 0x1A10 */ int MinStats[4][4];
  };
  
@@ -4059,7 +4059,7 @@ index 3003ad4..132d429 100644
  // Descriptive names: the rounds of the circuit. An int: getCircuitRound gives them.
  enum tCircuitRound { kRoundTimeTrial = 0, kRoundQuarterFinal = 1, kRoundSemiFinal = 2, kRoundFinal = 3 };
  extern "C" int getCircuitRound(cGameData* table); // main/gamedata
-@@ -693,8 +701,12 @@ extern "C" int getCircuitRound(cGameData* table); // main/gamedata
+@@ -698,8 +706,12 @@ extern "C" int getCircuitRound(cGameData* table); // main/gamedata
  // The time of a rider who didn't finish; descriptive name.
  enum { kDidNotFinishTime = 50000 };
  
@@ -4233,7 +4233,7 @@ index 90f5724..a7dd1dc 100644
      } else {
          strcpy(title, "SSX Game/Options");
 diff --git a/src/main/raceprogress.cpp b/src/main/raceprogress.cpp
-index 5ced73a..9346c8a 100644
+index 53ca287..125f36e 100644
 --- a/src/main/raceprogress.cpp
 +++ b/src/main/raceprogress.cpp
 @@ -31,7 +31,7 @@ struct tHeatKey {
@@ -4246,10 +4246,10 @@ index 5ced73a..9346c8a 100644
  extern "C" void updateBoardAwards(cWorldCircuit* self, int amount);
  extern "C" void recordRaceRewards(cWorldCircuit* self, int before, int after, int medal);
 diff --git a/src/main/riderstats.cpp b/src/main/riderstats.cpp
-index b137a2d..ef4a077 100644
+index cff61bb..2743641 100644
 --- a/src/main/riderstats.cpp
 +++ b/src/main/riderstats.cpp
-@@ -1105,8 +1105,8 @@ cRosterFiller::cRosterFiller()
+@@ -399,8 +399,8 @@ cRosterFiller::cRosterFiller()
              gBoardsByName[i] = &kBoardDefs[i];
              gBoardsByThreshold[i] = &kBoardDefs[i];
          }
@@ -5555,7 +5555,7 @@ index e3de618..109951b 100644
  
  cLensFlaresObjNode::~cLensFlaresObjNode()
 diff --git a/src/object/railmannode.cpp b/src/object/railmannode.cpp
-index 4c132e9..97bf8bb 100644
+index 55a59aa..4545053 100644
 --- a/src/object/railmannode.cpp
 +++ b/src/object/railmannode.cpp
 @@ -35,6 +35,19 @@ int bxStringHash(char* name);
@@ -5578,7 +5578,7 @@ index 4c132e9..97bf8bb 100644
  // Descriptive name: a matrix that is asserted to be aligned for the VU0 code. The assertion comes after the
  // address of the object being made is taken, so it is part of the argument.
  static inline const t4Matrix& checkAligned(const t4Matrix& m)
-@@ -179,8 +192,8 @@ void cRollerNode::update()
+@@ -180,8 +193,8 @@ void cRollerNode::update()
      if (isIdle()) {
          return;
      }
@@ -5589,7 +5589,7 @@ index 4c132e9..97bf8bb 100644
      if (KineticEnergy < 10000.0f || Life >= 10.0f) {
          Life = 0.0f;
          setP(t4Vector(0.0f, 0.0f, 0.0f, 0.0f));
-@@ -188,12 +201,12 @@ void cRollerNode::update()
+@@ -189,12 +202,12 @@ void cRollerNode::update()
          expire(true);
          return;
      }
@@ -5604,7 +5604,7 @@ index 4c132e9..97bf8bb 100644
      updateMOI();
      updateImplicit();
      SphTree.TransformAbs(getBodyPose().toMatrix());
-@@ -231,8 +244,8 @@ void cRollerNode::collide()
+@@ -232,8 +245,8 @@ void cRollerNode::collide()
      if (overlap > 0.0f) {
          t4Vector offset = pushOffset(overlap, hit.Inorm);
          translateMe(offset);
@@ -5615,7 +5615,7 @@ index 4c132e9..97bf8bb 100644
          if (pointVelocity(hit.Ipos) * hit.Inorm < 0.0f) {
              float speed = ~Vel;
              float elastic = ContactElastic;
-@@ -241,7 +254,7 @@ void cRollerNode::collide()
+@@ -242,7 +255,7 @@ void cRollerNode::collide()
                  elastic = 0.0f;
              }
              rigidImpact(hit.Ipos, hit.Inorm, elastic, friction);
@@ -5624,7 +5624,7 @@ index 4c132e9..97bf8bb 100644
              if (Life > 5.0f) {
                  Life = 10.0f;
              }
-@@ -254,11 +267,11 @@ void cRollerNode::collide()
+@@ -255,11 +268,11 @@ void cRollerNode::collide()
          if (overlap > 0.0f) {
              t4Vector offset = pushOffset(overlap, hit.Inorm);
              translateMe(offset);
@@ -5639,7 +5639,7 @@ index 4c132e9..97bf8bb 100644
              }
          }
      }
-@@ -385,7 +398,7 @@ cDebounceNode::cDebounceNode(const int bucket, cBxReplayFrame* data) : cControll
+@@ -386,7 +399,7 @@ cDebounceNode::cDebounceNode(const int bucket, cBxReplayFrame* data) : cControll
  // Expires the node once its time has run out.
  void cDebounceNode::update()
  {
@@ -5648,7 +5648,7 @@ index 4c132e9..97bf8bb 100644
          expire(true);
      }
  }
-@@ -435,6 +448,9 @@ cTimerNode::cTimerNode(const int bucket, cBxReplayFrame* data) : cControllerNode
+@@ -436,6 +449,9 @@ cTimerNode::cTimerNode(const int bucket, cBxReplayFrame* data) : cControllerNode
  // from then on, until a signal sets the time again. Expires at the end of its life.
  void cTimerNode::update()
  {
@@ -5658,7 +5658,7 @@ index 4c132e9..97bf8bb 100644
      Time--;
      if (Time <= 0) {
          int script = getWScriptHeaderId(&gCourseData, Instance, kInstanceScript_OnTrigger);
-@@ -521,7 +537,7 @@ cRailNode::~cRailNode()
+@@ -522,7 +538,7 @@ cRailNode::~cRailNode()
  // Expires the node once its time has run out.
  void cRailNode::update()
  {
@@ -5667,7 +5667,7 @@ index 4c132e9..97bf8bb 100644
          expire(true);
      }
  }
-@@ -624,7 +640,7 @@ void cBoostNode::update()
+@@ -625,7 +641,7 @@ void cBoostNode::update()
          break;
      }
      if (Time > 0) {
@@ -5676,7 +5676,7 @@ index 4c132e9..97bf8bb 100644
              alive = true;
          }
      }
-@@ -657,7 +673,7 @@ void cBoostNode::applyBoost(cBoarder* rider)
+@@ -658,7 +674,7 @@ void cBoostNode::applyBoost(cBoarder* rider)
      t4Vector& velocity = static_cast<t4Vector&>(rider->Velocity);
      float speed = MaxSpeed - velocity * Boost;
      if (speed > 0.0f) {
@@ -5685,7 +5685,7 @@ index 4c132e9..97bf8bb 100644
          velocity += push;
      }
  }
-@@ -736,12 +752,12 @@ void cLapBoostNode::update()
+@@ -737,12 +753,12 @@ void cLapBoostNode::update()
              continue;
          }
          if (rider->MotionState == MS_WipeoutRecover) {
@@ -5701,7 +5701,7 @@ index 4c132e9..97bf8bb 100644
              // The rider's body while he wipes out.
              rider->Handler->cWipeOutMotion::Body.setV(static_cast<t4Vector&>(rider->Velocity));
          }
-@@ -755,13 +771,13 @@ void cLapBoostNode::update()
+@@ -756,13 +772,13 @@ void cLapBoostNode::update()
                  offset.Vector.Z = 10.0f;
                  static_cast<t4Vector&>(rider->Position) += offset;
              }
@@ -5718,7 +5718,7 @@ index 4c132e9..97bf8bb 100644
                  velocity += push;
                  rider->Speed = ~velocity;
              }
-@@ -840,7 +856,7 @@ void cRandomBoostNode::applyBoost(cBoarder* rider)
+@@ -841,7 +857,7 @@ void cRandomBoostNode::applyBoost(cBoarder* rider)
      t4Vector& velocity = static_cast<t4Vector&>(rider->Velocity);
      float speed = MaxSpeed - velocity * direction;
      if (speed > 0.0f) {
@@ -5727,7 +5727,7 @@ index 4c132e9..97bf8bb 100644
          velocity += push;
      }
      IsTouching[rider->AIIndex] = 1;
-@@ -939,7 +955,7 @@ void cZBoostNode::update()
+@@ -940,7 +956,7 @@ void cZBoostNode::update()
                      t4Vector& velocity = rider->Velocity;
                      float speed = StateMaxSpeed - velocity * Boost;
                      if (speed > 0.0f) {
@@ -5736,7 +5736,7 @@ index 4c132e9..97bf8bb 100644
                          velocity += push;
                      }
                      rider->Velocity.Vector.X = 0.0f;
-@@ -1010,7 +1026,7 @@ void cUVScrollNode::readScrollData()
+@@ -1011,7 +1027,7 @@ void cUVScrollNode::readScrollData()
  // speeds up and slows down.
  void cUVScrollNode::update()
  {
@@ -5745,7 +5745,7 @@ index 4c132e9..97bf8bb 100644
          if (--Life == 0) {
              expire(true);
              return;
-@@ -1019,7 +1035,7 @@ void cUVScrollNode::update()
+@@ -1020,7 +1036,7 @@ void cUVScrollNode::update()
      if (TimeOn <= 0.0f && TimeOff <= 0.0f) {
          return;
      }
@@ -5754,7 +5754,7 @@ index 4c132e9..97bf8bb 100644
      int on = On;
      if (on) {
          if (TimeOn <= Time) {
-@@ -1036,20 +1052,20 @@ void cUVScrollNode::update()
+@@ -1037,20 +1053,20 @@ void cUVScrollNode::update()
              if (Type == kUVScroll_Smooth) {
                  if (UVScroll.Vector.X < 0.0f) {
                      if (Time < TimeOn * 0.5f) {
@@ -5780,7 +5780,7 @@ index 4c132e9..97bf8bb 100644
              }
              if (UVOffset.Vector.X > 1.0f) {
                  UVOffset.Vector.X -= 1.0f;
-@@ -1189,7 +1205,7 @@ void cTexFlip::init(tInstanceRecord* inst, int texIndex)
+@@ -1190,7 +1206,7 @@ void cTexFlip::init(tInstanceRecord* inst, int texIndex)
      ASSERT(this);
      Instance = inst;
      tMdrModelFile* model = getWorldModel(inst);
@@ -5789,6 +5789,15 @@ index 4c132e9..97bf8bb 100644
      int i = 0;
      ASSERT(gCourseData.Models);
      NumMaterials = 0;
+@@ -1198,7 +1214,7 @@ void cTexFlip::init(tInstanceRecord* inst, int texIndex)
+     for (; i < model->NumMeshes && NumMaterials < 4; i++) {
+         // With mesh++ in the loop's heading the compiler counts one instruction more, and hoists Materials' address
+         // too early.
+-        tMdrMesh** next = mesh + 1;
++        auto next = mesh + 1;
+         tWorldMaterial* material = &getWorldMaterials()[(*mesh)->Material];
+         if (material->TexFlip != -1) {
+             int j;
 @@ -1341,14 +1357,14 @@ cTexFlipNode::cTexFlipNode(const int bucket, cBxReplayFrame* data) : cController
  // Shows the next texture each time the rate has added up to one: the next or the one before, or any at random.
  void cTexFlipNode::update()
@@ -5906,7 +5915,7 @@ index 4c132e9..97bf8bb 100644
          }
      }
  }
-@@ -2815,7 +2831,7 @@ void cTrickTriggerNode::update()
+@@ -2818,7 +2834,7 @@ void cTrickTriggerNode::update()
          }
          expire(true);
      } else if (Life > 0) {
@@ -8735,7 +8744,7 @@ index ec7c53f..c3fb725 100644
      val[SNDTAG_LFOVOL] = 0;
      val[SNDTAG_LFOVOLLENGTH] = 0;
 diff --git a/src/snd/extern/coda/cmn/mtdecf.cpp b/src/snd/extern/coda/cmn/mtdecf.cpp
-index f71212b..3edc9b8 100644
+index 5a69570..2c78995 100644
 --- a/src/snd/extern/coda/cmn/mtdecf.cpp
 +++ b/src/snd/extern/coda/cmn/mtdecf.cpp
 @@ -16,8 +16,16 @@ struct UTALKSTATE {
@@ -9186,7 +9195,7 @@ index c006d64..7054546 100644
  }
  
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index f17af39..8af14f8 100644
+index eae0f5f..4424b8d 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -79,6 +79,23 @@ extern const int kMedalPictures[3];   // the pictures of the three medals (descr
@@ -9610,7 +9619,7 @@ index f17af39..8af14f8 100644
              y += 40.0f;
          }
      }
-@@ -3728,7 +3824,7 @@ void cUnlockedOverlay::renderFront()
+@@ -3729,7 +3825,7 @@ void cUnlockedOverlay::renderFront()
      gGraphicsMan.BoarderRenderSetTexture(-1, 1);
      gGraphicsMan.SetBlendMode(GM_BLEND_ALPHA);
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -9619,7 +9628,7 @@ index f17af39..8af14f8 100644
      int* headed = &TwoColumns;
      if (*headed == 0) {
          cFont* big = gApplication.getGame()->TitleFont;
-@@ -3751,12 +3847,12 @@ void cUnlockedOverlay::renderFront()
+@@ -3752,12 +3848,12 @@ void cUnlockedOverlay::renderFront()
              if (Names[i]) {
                  int nameWidth = big->textExtent(Names[i], 0, 1.2f);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 0.0f);
@@ -9634,7 +9643,7 @@ index f17af39..8af14f8 100644
              }
              x += 280.0f;
          }
-@@ -3864,8 +3960,8 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3865,8 +3961,8 @@ void cHiScoreRecordOverlay::renderBack()
      drawPictureBox(this, 110.0f, 300.0f, 430.0f, 100.0f);
      gGraphicsMan.SetDrawLayer(7);
      if (gApplication.getGame()->AI->IsLoading == 0) {
@@ -9645,7 +9654,7 @@ index f17af39..8af14f8 100644
      }
      if (BlinkOn) {
              cFont* font = gApplication.getGame()->TitleFont;
-@@ -3883,7 +3979,7 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3884,7 +3980,7 @@ void cHiScoreRecordOverlay::renderBack()
          int width = font->textExtent(Name, 0, 1.0f);
          Name[length] = 0;
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -9654,7 +9663,7 @@ index f17af39..8af14f8 100644
                      0.8f);
      }
  }
-@@ -3921,13 +4017,13 @@ void cHiScoreRecordOverlay::renderFront()
+@@ -3922,13 +4018,13 @@ void cHiScoreRecordOverlay::renderFront()
      if (gApplication.getGame()->AI->IsLoading == 0) {
          y = 432.0f;
          for (int i = 0; i < 2; i++) {
@@ -9670,7 +9679,7 @@ index f17af39..8af14f8 100644
      }
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
      int width = menuFont->textExtent(title, 0, 1.0f);
-@@ -4688,7 +4784,11 @@ tDigitShape gAltDigitShapes[10] = { 0 };
+@@ -4698,7 +4794,11 @@ tDigitShape gAltDigitShapes[10] = { 0 };
  
  tDigitShape gDigitShapes[10] = { 0 };
  
@@ -9683,7 +9692,7 @@ index f17af39..8af14f8 100644
  const tPopLine kPlace1PopLines[3] = { { PICTURE_DIGIT_1, 0.0f, 1.0f, 1.0f }, { PICTURE_ST, 0.0f, 1.0f, 1.0f },
      { PICTURE_LIST_END, 0.0f, 1.0f, 1.0f } };
 diff --git a/src/ui/replayoverlay.cpp b/src/ui/replayoverlay.cpp
-index 0ff90ba..7fe0a6d 100644
+index 1c2c5f1..5672449 100644
 --- a/src/ui/replayoverlay.cpp
 +++ b/src/ui/replayoverlay.cpp
 @@ -48,6 +48,7 @@ class cReplayBackdropCopy : public cScreenOverlay {

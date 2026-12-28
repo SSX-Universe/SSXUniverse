@@ -12,6 +12,7 @@ Every dependency is pinned. Add new ones only with a stated reason and a licence
 Game sources and port code (ADR 0005):
 
 - **[SSX3Decomp](https://github.com/GlitcherOG/SSX3Decomp)**: pinned in `games/ssx3/decomp/upstream.lock`, cloned by the developer into `upstream/ssx3` (gitignored, never committed or vendored). Its code is licensed under GPL-3.0 (decomp commit `ab757bbbe`, after the one pinned), by its owner, who is also this project's.
+- **SSXOGDecomp** (`https://github.com/GlitcherOG/SSXOGDecomp`): pinned in `games/ssx/decomp/upstream.lock`, cloned into `upstream/ssx` the same way. Its code is licensed under GPL-3.0 (since decomp commit `73fdb8e7`), by its owner, who is also this project's.
 - **SSX3AR** (the project owner's Meta Quest port of the decomp, not published): its desktop port layer is copied into `games/ssx3/port` (its `port/core`, `vfs`, `sce`, `include` and `game`, without the OpenGL and AR parts), its edits to the game's files are `games/ssx3/decomp/port.patch`, and its preparation scripts are in `tools/ssx3`. Brought in at its owner's request. It has no licence file; the owner still needs to state its licence (GPL-3.0 or compatible, ADR 0003).
 
 Build-time tools that are **not** vendored and must be installed by the developer:
