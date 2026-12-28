@@ -106,7 +106,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Held against the game | open | SSX (2000)'s riding hasn't been held against a recorded ride of the game step by step, as its port can't record one yet (`record_ride`). |
+| Crashes held against the game | open | SSX (2000)'s riding was held against rides recorded in its port (28 December; how, in [ssx-port.md](plans/ssx-port.md)), and it is the game's own: on the ground half of all steps on Snowdream are within 0.0003 cm/s and 99% within 0.03, in the air the place is the same, on Tokyo Megaplex's rails half are within 0.015 cm. The camera, too: half within 0.2 cm, when the rider given is the one the recording's camera follows (`--online-rider=ssx/rider/zoe` for those there are). Only crashes on Megaplex go further apart (half within 10 cm, some by metres), which wasn't looked into. The check runs no scripts, so Megaplex's wind tunnel and moving ramps differ in it; in a race both work. |
 | Into the snow at a gate | open | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins. |
 
 ### Later games

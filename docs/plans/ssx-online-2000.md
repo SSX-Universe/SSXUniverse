@@ -56,8 +56,8 @@ shared once it is seen to be; structures read from files as they lie never are.
    (`online/src/ssx/ride`), race display and results (`hud`), sounds, announcer, voices and music (`racesound`), and what a party
    sends (`kCompatibility` 23). A scripted rider finished every course of this game's alone, but for Aloha Ice Jam, where it only
    does so among computer riders, as the script never jumps. Races on courses of SSX 3's and SSX Tricky's with riders of all three
-   games finish as well. *Still open:* a ride recorded in the port, to hold this one against step by step
-   (`--online-check-ride` is ready for it); SSX (2000)'s port has no `record_ride` yet.
+   games finish as well. Held against rides recorded in the port, the riding
+   is the game's to thousandths of a cm/s; what is left is in [online-todo.md](../online-todo.md).
 
 ## Found out about the levels
 
@@ -95,8 +95,6 @@ shared once it is seen to be; structures read from files as they lie never are.
 
 ## To be found out
 
-- The port can't record rides yet: `record_ride` and `record_view` are only declared there. Step 4's comparison needs them, ported from
-  `games/tricky/port/game/tick.cpp` to this game's `cBoarder`; it is on [ssx-port-todo.md](../ssx-port-todo.md).
 - Before the computer riders are copied, take the port's commit `71e17fa` or later: it has this game's own numbers for how able they
   are, where there were Tricky's.
 - Said of decomp `dbadd637` and not yet checked in `868c23c9`: trick-name tables off by one, two grabs swapped, the

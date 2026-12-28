@@ -420,6 +420,7 @@ bool CheckRide(const std::string& filesDir, std::string_view characterId, std::s
       ++r.steps;
       if (l.motion != to.motion) {
         ++r.other, ++others[std::format("{} to {}, there {}", from.motion, l.motion, to.motion)];
+        if (plain) log::Debug("  step {} ({}) at {:.2f} {:.2f} {:.2f}: motion {} control {} surface {}, there {} {} {}, {:.0f} m left", from.tick, kKinds[kind], from.place.x * 0.01f, from.place.y * 0.01f, from.place.z * 0.01f, l.motion, l.control, l.surface, to.motion, to.control, to.surface, from.left * 0.01f);
         continue;
       }
       if (plain && kind != 3 && (Length(l.place - to.place) > 1.0f || Length(l.velocity - to.velocity) > 50.0f)) {
