@@ -30,8 +30,9 @@ std::string RunTimeText(double seconds);  // 83.456 as "1:23.45"
 std::string PointsText(u32 points);       // 1234567 as "1,234,567"
 
 // The leaderboards of SSX Online, opened from its menu and from an event's lobby:
-//   top      drop-downs: whose maps, the kind of event, and the game the runs were played as
-//   left     that game's maps, each with the best run in the kind of event it is for
+//   left     drop-downs for whose maps and the kind of event, and under them that game's maps, each with the best run in that
+//            kind of event. Only the drop-down changes the kind, never a map
+//   top      drop-downs: the game the runs were played as, and whose runs
 //   right    the map that has the focus: its picture and its runs, this player's or those in files from others. One with a
 //            ghost can be raced against, watched, checked, handed on as a file or, if it is somebody else's, removed
 //   bottom   Back
@@ -83,7 +84,8 @@ private:
   const std::vector<LobbyMap>& Maps() const;
   std::vector<int> PlayedGames() const;  // those that events can be played as
   void ShowTab(int tab);
-  void ShowMap(int index);  // with the kind of event it is for
+  std::vector<int> Listed() const;  // which of Maps() are listed for the kind of event: each course once
+  ui::WidgetId FirstChoiceOnRight() const;
   void DrawChoices(const struct LeaderboardFrame& f);
   void DrawOpenChoice(const struct LeaderboardFrame& f);  // over everything else
   void DrawMaps(const struct LeaderboardFrame& f);

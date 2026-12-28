@@ -353,6 +353,13 @@ SSX_TEST(LeaderboardsKeepGamesApart) {
   choose(LeaderboardScreen::MapsChoiceId(), 0);
   CHECK_EQ(boards.CourseId(), std::string("tricky/course/0"));
   CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapsChoiceId());
+  // Down through the kind of event to the maps, none of which changes it, also not one that its game has for another.
+  for (const ui::WidgetId at : {LeaderboardScreen::EventChoiceId(), LeaderboardScreen::MapId(0), LeaderboardScreen::MapId(1)}) {
+    h.Press(false, true, false, false, false);
+    h.Frame();
+    CHECK_EQ(h.ctx.FocusedId(), at);
+  }
+  CHECK(boards.CourseId() == "tricky/course/1" && boards.Event() == EventType::Race);
   CHECK_EQ(RunTimeText(83.456), std::string("1:23.45"));
   CHECK_EQ(PointsText(1234567), std::string("1,234,567"));
   CHECK_EQ(PointsText(12), std::string("12"));
