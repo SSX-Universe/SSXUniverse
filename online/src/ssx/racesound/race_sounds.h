@@ -14,8 +14,16 @@ namespace ssx::online::ssx1 {
 // announcer speaks. Null, saying why, if there is nothing to play.
 std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, std::string* error);
 
+// The word that the sound lists' sections for a course go by.
+std::string TrackWord(std::string_view code);
+
+// The announcer of one of the game's courses, for a race by another game's rules; `track` as in LoadRaceSounds, empty for none.
+struct Announcer {
+  std::string track;
+  int venue = -1;
+};
 // The voices of the riders whose ids are this game's, for another game's race. Null, saying why, if they can't be read, and
 // without a word if nobody has one.
-std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::span<const std::string> riders, std::string* error);
+std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::span<const std::string> riders, Announcer announcer, std::string* error);
 
 }  // namespace ssx::online::ssx1

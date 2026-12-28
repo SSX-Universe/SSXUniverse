@@ -282,7 +282,6 @@ private:
     const bool medals = v.event == online::EventKind::Slopestyle && hud_->MedalScores[0] > 0;
     app_->GameData.MedalPoints = medals ? hud_->MedalScores : nullptr;
     if (!finish_) finish_ = std::make_unique<hud::cPopFinishOverlay>(), finish_->onShow(0);
-    if (app_->Race.Riders[0].FinishTime == 0) app_->Race.Riders[0].RaceRanking = std::max(app_->Race.Riders[0].RaceRanking, 3);  // no medal for who isn't there
     hud_->updateOverlay();
     Show(*hud_);
     finish_->updateOverlay();

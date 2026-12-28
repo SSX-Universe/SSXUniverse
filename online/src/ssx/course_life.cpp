@@ -159,21 +159,29 @@ private:
   };
 
   // The balls that a rider counts as here: their own style knows better, but the course has to go by the same for everybody.
-  static constexpr float kBall = 0.45f;                            // m
-  static constexpr std::array<float, 3> kHeights{0.45f, 0.9f, 1.4f};  // up from the board
+  // The legs and body are three balls, one on another. The boots and the board are where the game has them (cBoarderSphereTree):
+  // they reach past the board's ends and a little into the snow, or whoever rides over a flat pad would miss it.
+  // Only what pushes whoever is in it goes by those: what is set off by a touch goes by the body.
+  static constexpr size_t kBodyBalls = 3;
+  struct BallAt {
+    float radius, along, up;  // m, from the middle of the board
+  };
+  static constexpr std::array<BallAt, 9> kBalls{{{0.45f, 0.0f, 0.45f}, {0.45f, 0.0f, 0.9f}, {0.45f, 0.0f, 1.4f}, {0.3f, 0.25f, 0.1f}, {0.3f, -0.25f, 0.1f}, {0.2f, 0.7f, 0.1f}, {0.2f, -0.7f, 0.1f}, {0.2f, 0.45f, 0.1f}, {0.2f, -0.45f, 0.1f}}};
+  static_assert(kBalls.size() == std::extent_v<decltype(cBoarder::Balls)>);
 
   static void Take(const LifeRider& from, cBoarder& to) {
     to.IsKnown = from.known && Finite(from.board.offset) && Finite(from.velocity) && Length(from.board.offset) < 1e5f;
     if (!to.IsKnown) return;
-    to.IsHere = from.here, to.IsComputer = from.computer, to.IsInAir = from.inAir, to.IsFallen = from.fallen, to.IsCarried = false, to.LapsLeft = std::max(from.lapsLeft, 0);
+    to.IsHere = from.here, to.IsComputer = from.computer, to.IsInAir = from.inAir, to.IsFallen = from.fallen, to.IsGettingUp = from.gettingUp, to.IsCarried = false, to.LapsLeft = std::max(from.lapsLeft, 0);
     to.Points = static_cast<int>(std::min<u32>(from.points, 0x7FFFFFFF));
     to.Position = Place4(from.board.offset), to.Velocity = Way4(from.velocity, 100.0f);
     Vec3 low{1e9f, 1e9f, 1e9f}, high = low * -1.0f;
-    for (size_t i = 0; i < 3; ++i) {
-      const Vec3 at = from.board.offset + from.board.z * kHeights[i];
-      to.Balls[i] = {Place4(at), kBall * 100.0f};
-      low = {std::min(low.x, at.x - kBall), std::min(low.y, at.y - kBall), std::min(low.z, at.z - kBall)};
-      high = {std::max(high.x, at.x + kBall), std::max(high.y, at.y + kBall), std::max(high.z, at.z + kBall)};
+    for (size_t i = 0; i < kBalls.size(); ++i) {
+      const BallAt& ball = kBalls[i];
+      const Vec3 at = from.board.offset + from.board.y * ball.along + from.board.z * ball.up;
+      to.Balls[i] = {Place4(at), ball.radius * 100.0f};
+      low = {std::min(low.x, at.x - ball.radius), std::min(low.y, at.y - ball.radius), std::min(low.z, at.z - ball.radius)};
+      high = {std::max(high.x, at.x + ball.radius), std::max(high.y, at.y + ball.radius), std::max(high.z, at.z + ball.radius)};
     }
     to.BoxMin = Place4(low), to.BoxMax = Place4(high);
   }
@@ -249,7 +257,7 @@ private:
   // What a rider is in: what nobody bumps into, and for one of another machine what they bump into there.
   void Touch(cBoarder& rider) {
     if (!rider.IsKnown) return;
-    const BodyOf body(rider.Balls, true);
+    const BodyOf body(std::span(rider.Balls).first(kBodyBalls), true);  // or whoever stands in what sets something off never leaves it
     touches_.clear();
     ground_.PassesThings(body.body, touches_);
     if (!rider.IsHere) ground_.TouchesThings(body.body, touches_);

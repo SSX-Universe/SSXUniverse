@@ -35,6 +35,7 @@ struct GroundPatch {
   bool boosts = false;   // it speeds riders up
   bool lip = false;      // the edge of a halfpipe, to take off from
   bool halfpipe = false;  // part of a course that is all halfpipe
+  bool slide = false;     // hard ground made to be shot down on, such as a metal chute: next to nothing slows riders there
   i32 known = -1;         // what the course's own game calls it, for a style of that game
   // How much of the sun gets to it, 255 for all: in four by four spots, u first.
   std::array<u8, 16> sun{255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};
@@ -70,6 +71,7 @@ struct CourseSolid {
   i32 motion = -1;      // in Course::motions: it moves along, and `place` is inside that
   bool ridden = false;  // it counts as ground
   bool landing = false;  // and riders in the air turn to meet it
+  bool slide = false;    // as GroundPatch::slide
   GroundKind kind = GroundKind::PackedSnow;
   float bounce = 0.0f;  // how much of the speed against it comes back, 0 to 1
   i32 thing = -1;       // in Course::things, for part of one

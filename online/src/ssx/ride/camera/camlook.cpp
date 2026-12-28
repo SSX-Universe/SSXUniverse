@@ -115,6 +115,7 @@ void tCamLook::aimShot(tCamShot* shot, tCamTarget* targets, int restart, float* 
                     break;
                 case eST_Wood_Surface:
                 case eST_Metal_Surface:
+                case eST_Slide:
                 case eST_Glass_Surface:
                     height = 250.0f;
                     break;

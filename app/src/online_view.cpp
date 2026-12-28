@@ -161,7 +161,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
         for (const auto& content : contents_) {
           if (std::string_view(content->GameId()) == style_->GameId()) continue;
           why.clear();
-          auto voices = content->LoadVoices(riders, &why);
+          auto voices = content->LoadVoices(riders, !sounds_->Announces() && content.get() == ContentOf(courseId_) ? std::string_view(courseId_) : std::string_view(), &why);
           if (!why.empty()) log::Warn("SSX Online: riders without a voice: {}", why);
           if (!voices) continue;
           for (size_t i = 0; i < riders.size(); ++i) voiced[i] = voiced[i] || voices->Speaks(i);
@@ -711,7 +711,7 @@ void OnlineView::StepLife(online::RidePhase phase, float waits) {
       continue;
     }
     const online::RiderState& r = elsewhere ? other->now : riders_->State(i);
-    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Here() && !other->guest, .board = r.board, .bones = r.bones, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .onRail = r.onRail, .flight = r.flight, .points = static_cast<u32>(r.points),
+    all.push_back({.known = true, .here = !elsewhere, .computer = other && other->Here() && !other->guest, .board = r.board, .bones = r.bones, .velocity = r.velocity, .inAir = r.inAir, .fallen = r.fallen, .gettingUp = r.gettingUp, .onRail = r.onRail, .flight = r.flight, .points = static_cast<u32>(r.points),
                    .lapsLeft = other ? laps(other->race.get(), other->left.Left()) : laps(race_.get(), 0.0f)});
   }
   // From where the last step has them: what a picture between two steps shows is another in every run.
@@ -1749,6 +1749,10 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
     view.distance = view.length - std::clamp(LeftOf(whom).Left(), 0.0f, view.length);
     view.time = view.clock;
   }
+  if (route_.laps.rounds > 0) {
+    view.laps = route_.laps.rounds;
+    view.lap = std::clamp(view.laps - online::LapsAfter(route_.laps, view.length - view.distance) + 1, 1, view.laps);
+  }
   const auto isMe = [&](const Placed& p) { return player ? p.rider == player : p.me; };
   if (!others_.empty()) {
     const auto all = Standings();
@@ -1864,6 +1868,8 @@ void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
   online::CoursePicture* picture = riders_ ? riders_->Picture(device_) : nullptr;
   if (!picture && life_) picture = life_->Picture(device_);
   renderer_.SetPicture(picture, BetweenSteps());
+  const float last = riders_ && Players() == 1 && dt > 0.0f ? riders_->LastPicture() : 0.0f;
+  renderer_.SetLastPicture(last > 0.0f ? std::pow(last, dt * 60.0f) : 0.0f);
   if (Players() > 1 && riders_) ShowRiders();  // the last picture ended with another player's
   renderer_.Prepare(cl, View(), Moved(PartOf(0, Vec2(area.w, area.h)), area), time_, dt);
 }

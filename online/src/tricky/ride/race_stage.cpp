@@ -939,7 +939,7 @@ void RaceStage::Show(size_t rider, RiderState& state) {
     }
   }
   state.velocity = ToVec3(r.Velocity) * kMetres;
-  state.fallen = r.MotionState == ride::MS_Wipeout;
+  state.fallen = r.MotionState == ride::MS_Wipeout, state.gettingUp = r.MotionState == ride::MS_WipeoutRecover;
   state.inAir = r.MotionState == ride::MS_Air;
   state.onRail = r.MotionState == ride::MS_Railslide;
   if (state.inAir != me.wasInAir) me.wasInAir = state.inAir, me.since = 0.0f, me.turnedAt = state.board.offset;

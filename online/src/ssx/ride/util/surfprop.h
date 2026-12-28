@@ -28,7 +28,8 @@ enum eSurfaceType {
     eST_Glass_Surface = 14,
     // 15, 16
     eST_NoCollision = 17, // the intersection tests skip it
-    eST_Num = 18
+    eST_Slide = 18, // ONLINE: SSX Tricky's metal chutes, which this game has none of
+    eST_Num = 19
 };
 
 // The properties of one kind of surface, in centimetres and seconds where no unit is given. Size 0x60.

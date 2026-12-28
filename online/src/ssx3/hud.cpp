@@ -267,6 +267,7 @@ public:
     w.Graphics.State = {};
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
     Gap(v);
+    Lap(v);
     Lines(v);
     TakeQuads(w, out);
     constexpr i32 kFonts = 2;  // the first pictures; the same with enlarged letters and with outlined ones come right after them
@@ -524,6 +525,17 @@ private:
     numbers_.Color = v.ahead ? game::tARGB(1.0f, 0.35f, 1.0f, 0.45f) : game::tARGB(1.0f, 1.0f, 0.4f, 0.35f);
     if (finished) numbers_.centertext(320.0f, 268.0f, gap.c_str());
     else numbers_.text(hud_->mTimeEnd.x + 12.0f, hud_->mTimeEnd.y, gap.c_str());
+    numbers_.setScale(1.0f, 1.0f);
+  }
+
+  // Its own courses all go straight down, so the game has nothing for this either: right of its clock, under the gap to a ghost.
+  void Lap(const HudView& v) const {
+    if (v.laps < 2 || v.event == online::EventKind::Freeride || !hud_->mClockShown || (v.phase == online::RidePhase::Finished && !v.watching)) return;
+    constexpr float kSize = 0.75f;
+    world_->Graphics.SetDrawLayer(27);
+    numbers_.setScale(kSize, kSize);
+    numbers_.Color = v.lap == v.laps ? game::kBoostBarLowColour : game::tARGB(1.0f, 1.0f, 1.0f, 1.0f);
+    numbers_.text(hud_->mTimeEnd.x + 12.0f, hud_->mTimeEnd.y + numbers_.getMaxCharHeight() * kSize, (v.lap == v.laps ? std::string("FINAL LAP") : std::format("LAP {}/{}", v.lap, v.laps)).c_str());
     numbers_.setScale(1.0f, 1.0f);
   }
 

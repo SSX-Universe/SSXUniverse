@@ -36,7 +36,7 @@ struct LifeRider {
   std::span<const Placement> bones;  // where their figure is, whatever its skeleton; may be none
   Vec3 velocity;          // m/s
   bool inAir = false;
-  bool fallen = false;
+  bool fallen = false, gettingUp = false;
   bool onRail = false;
   RiderFlight flight;
   u32 points = 0;

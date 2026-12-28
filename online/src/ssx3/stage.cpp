@@ -791,17 +791,20 @@ void Stage::Give(const online::LifeGift& gift) {
   game::cPlayer& r = *riders_[gift.rider].rider;
   if (r.getControlState() == game::CS_Reset) return;
   app_->Current = static_cast<int>(gift.rider);
-  // As cRider::applyBoost, but as fast as the course's own game has them. A flight goes on from where it was foreseen, so it
-  // is foreseen again from wherever they are put, too: else Tokyo Megaplex's wind, whose shaft goes on elsewhere, drops them.
+  // As cRider::applyBoost, but as fast as the course's own game has them: no push makes anybody faster than a rider gets by
+  // themself, in the air either (cBoarder's TerminalVelocity). A flight goes on from where it was foreseen, so it is foreseen
+  // again from wherever they are put, too: else Tokyo Megaplex's wind, whose shaft goes on elsewhere, drops them.
+  constexpr float kFastest = 120.0f * (100000.0f / 3600.0f);  // cm/s
+  const float fastest = std::max(kFastest, static_cast<float>(~r.Velocity));
   const auto flies = [&] {
     const bool falls = r.getMotionState() == game::MS_Wipeout && r.getWipeoutMotionState() != game::cWipeoutMotionState::kWMS_Ground;
     if (r.getMotionState() != game::MS_Air && !falls) return;
-    constexpr float kFastest = 120.0f * (100000.0f / 3600.0f);  // cm/s
-    r.AirPredictor->startLaunchIntoAir(r.getPosition(), r.getVelocity(), std::max(kFastest, static_cast<float>(~r.Velocity)));
+    r.AirPredictor->startLaunchIntoAir(r.getPosition(), r.getVelocity(), fastest);
   };
   switch (gift.kind) {
     case Kind::Push:
       r.Velocity += Four(gift.by * 100.0f);
+      if (const float speed = ~r.Velocity; speed > fastest) r.Velocity *= fastest / speed;
       flies();
       break;
     case Kind::Shift:
@@ -814,8 +817,16 @@ void Stage::Give(const online::LifeGift& gift) {
     case Kind::Points: r.flagEventAddPoints(static_cast<int>(gift.amount)); break;
     case Kind::Multiplier: r.flagEventTrickMultiplier(gift.amount); break;
     case Kind::Boost: r.flagEventBoostPowerUp(gift.amount, 0x10); break;
-    case Kind::SpeedBoost: r.flagEventSpeedBoost(gift.amount); break;
-    case Kind::TrickBoost: r.flagEventTrickBoost(gift.amount); break;
+    // The games with such courses give it anew at each step on a pad, and keep the longest (cBoarder::extendSpeedBoost); this
+    // one, which adds them up, would have minutes of it.
+    case Kind::SpeedBoost:
+      if (r.SpeedBoostSec <= 0.0f) r.flagEventSpeedBoost(gift.amount);
+      else r.SpeedBoostSec = std::max(static_cast<float>(r.SpeedBoostSec), gift.amount);
+      break;
+    case Kind::TrickBoost:
+      if (r.TrickBoostSec <= 0.0f) r.flagEventTrickBoost(gift.amount);
+      else r.TrickBoostSec = std::max(static_cast<float>(r.TrickBoostSec), gift.amount);
+      break;
     case Kind::Shake: riders_[gift.rider].shake = std::clamp(gift.amount, 0.0f, 1.0f), riders_[gift.rider].shakes = std::clamp(gift.seconds, 0.0f, 60.0f); break;
     case Kind::Time:  // the event has it already: this shows it, as a checkpoint's (cRiderMetrix::evCheckpoint)
       if (r.isHuman()) r.RiderMetrix->addHUDfx(game::kHFX_CheckpointTime, static_cast<int>(std::clamp(gift.amount, 0.0f, 3600.0f)), 2.5f, 0);

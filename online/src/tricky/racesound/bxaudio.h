@@ -411,6 +411,7 @@ public:
     void InGameLoad(); // the same for a course
     // ONLINE: of the two, only what the riders' speech needs.
     void VoicesLoad();
+    void AnnouncerLoad(int course); // ONLINE: after it, the announcer of a course too
     void VoicesDeInit();
     // Descriptive name: has the crowd hold its breath while the rider of a view is in a long jump.
     void UpdateCrowdAnticipation(int viewport);

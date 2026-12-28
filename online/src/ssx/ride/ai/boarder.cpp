@@ -189,14 +189,14 @@ void cBoarder::initAlways()
                 break;
             }
         }
-        LapsLeft = settings.Laps;
+        LapsLeft = settings.Laps + 1; // one goes off each time the rider crosses the line, the first time at the start
     } else {
         LapsLeft = 0;
     }
     updateTrackPath();
     TotalPathDistance = DistanceLeft;
     if (settings.Laps > 1) {
-        TotalPathDistance += gPaths.getMainPath()->BaseDistanceLeft * (settings.Laps - 1);
+        TotalPathDistance += gPaths.getMainPath()->BaseDistanceLeft * settings.Laps;
     }
     NumCheckpoints = 0;
     BoostPowerBar = Entry->StartBoost;
@@ -741,7 +741,7 @@ void cBoarder::flagEventPathEvent(tPathEventNode* event)
             }
             switch (event->Type) {
             case PE_StandingRemark:
-                if (gRoster.Laps <= 1 || LapsLeft == gRoster.Laps - 1) {
+                if (gRoster.Laps <= 1 || LapsLeft == gRoster.Laps) {
                     gpBXAudio->SayPathRemark(PE_StandingRemark);
                 }
                 break;

@@ -386,6 +386,21 @@ void cSurfPropCache::init()
     SurfData[16].StripOpacity = 0.0f;
     SurfData[16].StripTilt = 0.4f;
     SurfData[16].StripPush = 2.0f;
+
+    // ONLINE: rides as SSX Tricky's (its util/surfprop.cpp), and looks as this game's metal.
+    SurfData[eST_Slide] = SurfData[eST_Metal_Surface];
+    SurfData[eST_Slide].Gravity = 1350.8608f;
+    SurfData[eST_Slide].SlipFriction = 0.0f;
+    SurfData[eST_Slide].SlipFrictionSpeed = 0.0f;
+    SurfData[eST_Slide].SlipFrictionSpeed2 = 0.0026f;
+    SurfData[eST_Slide].Dig = 1.2091496f;
+    SurfData[eST_Slide].AirHeight = 2.5846832f;
+    SurfData[eST_Slide].PowderDepth1G = 0.5015271f;
+    SurfData[eST_Slide].PowderDepth3G = 5.0519357f;
+    SurfData[eST_Slide].PowderDamping = 40.007523f;
+    SurfData[eST_Slide].RideHeight = 1.0809666f;
+    SurfData[eST_Slide].AutoBoostSpeed = 60.043636f;
+    SurfData[eST_Slide].AutoBoostFactor = 3.004783f;
 }
 
 // Nothing to free.

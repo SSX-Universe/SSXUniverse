@@ -53,12 +53,13 @@ public:
     bool IsKnown = false;
     bool IsInAir = false;
     bool IsFallen = false; // MS_Wipeout
+    bool IsGettingUp = false; // MS_WipeoutRecover
     bool IsCarried = false; // what pushes them now moves their body as they lie there, too (cWipeOutMotion::Body.setV)
     int Points = 0;
     int LapsLeft = 0; // 0 in the last one
     t4Vector Position;
     t4Vector Velocity;
-    tBall Balls[3];
+    tBall Balls[9];
     t4Vector BoxMin;
     t4Vector BoxMax;
 

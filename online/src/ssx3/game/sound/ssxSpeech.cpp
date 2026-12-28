@@ -9,6 +9,9 @@ int cSSXAudio::IsPASpeechOn()
     if (GetCurrSetVolume(keVolumeControl_PA) == 0.0f) {
         return 0;
     }
+    if (SoundWorld->Location < 0) { // ONLINE: another game's course has its own game's announcer
+        return 0;
+    }
     return 1;
 }
 

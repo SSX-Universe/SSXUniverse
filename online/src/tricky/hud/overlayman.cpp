@@ -814,8 +814,11 @@ void cPopFinishOverlay::updateOverlay()
                     break;
                 }
                 default: {
-                    Entries[i].ShowsPlace = true;
                     cBoarder* boarder = cAppMan::TheAppMan->Game->getView(i)->Boarder;
+                    if (boarder->FinishTime == 0) { // ONLINE: whoever ran out of time has no place, and is told so
+                        break;
+                    }
+                    Entries[i].ShowsPlace = true;
                     int place = boarder->RaceRanking;
                     int medal = getRaceMedal(place);
                     Entries[i].Place = place + 1;

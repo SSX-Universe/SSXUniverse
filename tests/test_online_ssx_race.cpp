@@ -198,14 +198,14 @@ SSX_TEST(SsxVoicesTakeNoHarmFromFiles) {
   const auto content = ssx1::MakeOnlineContent(install.dir.string());
   const std::vector<std::string> riders{"ssx/rider/hiro", "ssx3/rider/mac", "ssx/rider/nobody", "ssx/rider/elise"}, others{"ssx3/rider/mac"};
   std::string why;
-  CHECK(!content->LoadVoices(riders, &why) && !why.empty());
+  CHECK(!content->LoadVoices(riders, "", &why) && !why.empty());
   why.clear();
   for (u32 seed = 1; seed <= 4; ++seed) {
     std::mt19937 random(seed);
     install.WriteSounds(seed);
-    CHECK(!content->LoadVoices(others, &why) && why.empty());  // nobody of this game's: nothing to say, and nothing wrong
+    CHECK(!content->LoadVoices(others, "", &why) && why.empty());  // nobody of this game's: nothing to say, and nothing wrong
     audio::Stage stage(8000);
-    const auto voices = content->LoadVoices(riders, &why);
+    const auto voices = content->LoadVoices(riders, "", &why);
     CHECK(voices != nullptr);
     if (!voices) continue;
     CHECK(voices->Speaks(0) && !voices->Speaks(1) && !voices->Speaks(2) && voices->Speaks(3) && !voices->Speaks(4));

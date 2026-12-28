@@ -614,6 +614,10 @@ void cLapBoostNode::update()
             }
             rider->TubeEnd = end;
         }
+        if (rider->IsGettingUp) {
+            rider->Velocity *= tickKeep(0.95f);
+            continue;
+        }
         if (rider->IsFallen) {
             rider->IsCarried = true; // ONLINE: for the body's setV
             rider->Velocity.Vector.X *= tickKeep(0.95f);

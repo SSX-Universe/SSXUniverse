@@ -296,6 +296,7 @@ public:
     void SayTimeUp();
     void SayTrick(const tTrickNameDef* trick, int points); // in sound/bxspeech: announces a trick
     void VoicesLoad(); // ONLINE: only what the riders say, for another game's race
+    void AnnouncerLoad(const char* track); // ONLINE: after it, the announcers of a course too
     void VoicesDeInit();
     void InGameInit(); // starts a course's sound
     void SayRiderWipeout(cBoarder* rider);
