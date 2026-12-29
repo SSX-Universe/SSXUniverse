@@ -661,7 +661,17 @@ void LauncherApp::OpenOnline() {
   focusOnEnter_ = true;
 }
 
+bool LauncherApp::AsksSignIn() const {
+  return server_.state != ServerView::State::NotOpen && server_.account.state == ServerAccount::State::Guest && !server_.account.kept;
+}
+
+void LauncherApp::EnterOnline() {
+  OpenOnline();
+  askSignIn_ = !askedSignIn_;
+}
+
 void LauncherApp::LeaveOnlineWithoutGames() {
+  askSignIn_ = false;
   CloseOutfits();
   if (party_.state != PartyView::State::None) leaveParty_ = true;
   screen_ = Screen::Main;
@@ -831,16 +841,9 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
     return;
   }
   if (mode == OnlineMode::OnlinePlay) {
-    if (server_.state != ServerView::State::NotOpen && server_.account.state == ServerAccount::State::Guest && !server_.account.kept) {
-      dialog_ = {};
-      dialog_.kind = DialogKind::SignInOrNot;
-      dialog_.title = "Sign in to SSX Online?";
-      dialog_.lines = {"An account lets you find parties and be on the leaderboards.", "You sign in with Discord, in your browser.", "Offline you can still join a friend by code or Direct Connect."};
-      dialogReturnFocus_ = OnlineScreen::ModeId(mode);
-      focusDialog_ = true;
-      return;
-    }
     OpenOnlinePlay();
+    // Guests need a name for the others to see.
+    if (AsksSignIn() && settings_.online.username.empty()) serverScreen_.AskGuestName(), focusOnEnter_ = false;
     return;
   }
   if (mode == OnlineMode::Leaderboards) {
@@ -1526,6 +1529,20 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // the top option
         focusOnEnter_ = false;
       }
+      // Before anything is played, so that the best runs can go to the leaderboards from the first one on.
+      if (askSignIn_ && !modal) {
+        askSignIn_ = false;
+        if (AsksSignIn()) {
+          askedSignIn_ = true;
+          dialog_ = {};
+          dialog_.kind = DialogKind::SignInOrNot;
+          dialog_.title = "Sign in to SSX Online?";
+          dialog_.lines = {"With an account your best runs can go on the online leaderboards,", "and you can find parties to join.", "You sign in with Discord, in your browser.",
+                           "Offline you can still play, and join a friend by code or Direct Connect."};
+          dialogReturnFocus_ = ui.FocusedId();
+          focusDialog_ = true;
+        }
+      }
       online = online_.Update(ui, canvas);
     }
     ui.SetInteractionEnabled(true);
@@ -1544,7 +1561,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           break;
         case LauncherAction::Quit: result.action = AppAction::Quit; break;
         case LauncherAction::Play:
-          if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) OpenOnline();
+          if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) EnterOnline();
           else if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Workshop) OpenWorkshop();
           else result = {AppAction::Play, r.entryIndex};
           break;
@@ -1771,7 +1788,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       buttons = {{"Don't share", true, 0}, {"Share", false, 10}};
       break;
     case DialogKind::SignInOrNot:
-      buttons = {{"Sign in", true, 16}, {"Continue offline", false, 17}};
+      buttons = {{"Sign in", true, 16}, {"Continue offline", false, 0}};
       break;
     case DialogKind::SendRuns:
       buttons = {{"Don't send", true, 0}, {"Send", false, 15}};
@@ -1916,12 +1933,10 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 16:
-    case 17:
       CloseDialog();
       dialogReturnFocus_ = ui::kNoWidget;
       OpenOnlinePlay();
-      if (pressed == 16) askServer_ = ServerResult{.action = ServerAction::SignIn};
-      else if (settings_.online.username.empty()) serverScreen_.AskGuestName(), focusOnEnter_ = false;
+      askServer_ = ServerResult{.action = ServerAction::SignIn};
       break;
     case 15:
       settings_.online.sendRuns = OnlineSettings::kShareOn;

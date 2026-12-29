@@ -13,7 +13,7 @@ another way.
 ## Decision
 
 - **Signing in is only for the official server.** Single Event, split screen, Direct Connect and this machine's own leaderboards
-  never need it, and work without any server. Nothing is contacted for an account before the player presses Sign in or has signed in earlier. Online Play asks whoever isn't signed in whether to sign in or continue offline.
+  never need it, and work without any server. Nothing is contacted for an account before the player presses Sign in or has signed in earlier. Entering SSX Online asks whoever isn't signed in, once while the program runs, whether to sign in or continue offline.
 - **The game waits for Discord's answer on the player's own PC.** It opens Discord's page in the browser, asking for the id and name only
   (`identify`), and waits on `127.0.0.1` for one answer, for at most 5 minutes. Other machines can't reach that. The
   answer counts only with the random `state` this sign-in was started with. Its code is worth nothing without the PKCE verifier, which only
