@@ -10,6 +10,7 @@
 #include "sounds.h"
 #include "wardrobe.h"
 #include "ssx/core/log.h"
+#include "ssx/games/common/art.h"
 #include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_refpack.h"
@@ -185,6 +186,33 @@ bool ReadClothes(const std::string& filesDir, int who, std::string_view outfit, 
   return true;
 }
 
+// How much a place shines is in a picture's opacity, and is nearly nothing on most of them: that would make it all but unseen
+// in a painting program, and blinding with a picture that has none. So pictures to paint on are without, and one that is put on
+// gets that of the game's.
+Image WithoutShine(Image image) {
+  for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = 255;
+  return image;
+}
+void PaintOver(Image& image, Image with) {
+  const Image shine = std::exchange(image, std::move(with));
+  (void)games::common::TakeAlpha(image.rgba, image.width, image.height, shine.rgba, shine.width, shine.height);
+}
+
+// What a texture of the clothes is, by the game's numbers; null for what isn't part of an outfit: the board, and what they
+// have in their hand in menus.
+const char* PartName(u8 kind) {
+  constexpr const char* kNames[] = {"Suit", "Head", "Headwear", "Boots and gloves", nullptr, "Accessory", "Accessory"};
+  return kind < std::size(kNames) ? kNames[kind] : nullptr;
+}
+
+// "data/char/mactxp.big|mac_Suit_A01_B01.ssh": "mac_suit_a01_b01"
+std::string TextureKey(const std::string& path) {
+  std::string key = path.substr(path.find_last_of("|/") + 1);
+  key.resize(std::min(key.rfind('.'), key.size()));
+  for (char& c : key) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+  return key;
+}
+
 }  // namespace
 
 online::WaitingRoom::Ride GondolaRide(const std::string& filesDir) {
@@ -283,7 +311,7 @@ bool ReadModel(const std::string& filesDir, std::string_view name, const OutfitF
   return false;
 }
 
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error) {
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view wear, online::Character& out, std::string* error, const online::Painting* painting, std::span<const online::ModOutfit> mods) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return false;
@@ -292,18 +320,47 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
   out.name = who->name;
 
+  const online::ModOutfit* const mod = online::FindModOutfit(mods, who->artKey, online::CutModOutfit(wear, online::kModOutfitMark));
   out.otherBoard = online::CutOtherBoard(wear, {}).guest;
   const UberChoices ubers = TakeUbers(wear);
   std::optional<Clothes> clothes;
   if (!ReadClothes(filesDir, who->id, wear, clothes)) return fail("the riders' outfits can't be read");
   const OutfitFiles outfit = clothes->Files();
   RiderModel model;
-  if (!ReadModel(filesDir, who->name, outfit, false, model, error)) return false;
+  auto painted = std::make_shared<std::map<std::pair<std::string, size_t>, Image>>();
+  std::map<std::string, int> named;
+  const auto paint = [&](const std::string& path, std::vector<games::common::ShapeImage>& shapes) {
+    const auto file = std::find(outfit.textures.begin(), outfit.textures.end(), path);
+    const char* const part = file == outfit.textures.end() ? nullptr : PartName(outfit.kinds[static_cast<size_t>(file - outfit.textures.begin())]);
+    if (!part) return;
+    for (size_t i = 0; i < shapes.size(); ++i) {
+      games::common::ShapeImage& s = shapes[i];
+      if (s.image.Empty()) continue;
+      if (std::exchange(s.storedAlpha, false)) online::WidenAlpha(s.image);
+      const std::string key = shapes.size() > 1 ? std::format("{} {}", TextureKey(path), i + 1) : TextureKey(path);
+      Image with;
+      if (painting) {
+        const int number = ++named[part];
+        std::string to = path;
+        std::replace(to.begin(), to.end(), '|', '/');
+        const bool seeThrough = s.shortName == "alph" || s.shortName.starts_with("ea");
+        const online::OutfitTexture& t = painting->textures.emplace_back(online::OutfitTexture{std::format("{}/{:04}.png", to, i), number > 1 ? std::format("{} {}", part, number) : part, seeThrough ? s.image : WithoutShine(s.image), false, key});
+        if (const auto found = painting->paint.find(t.path); found != painting->paint.end()) with = found->second;
+      } else if (mod) {
+        with = online::PictureOf(*mod, key);
+      }
+      if (with.Empty()) continue;
+      PaintOver(s.image, std::move(with));
+      painted->emplace(std::pair(path, i), s.image);
+    }
+  };
+  if (!ReadModel(filesDir, who->name, outfit, false, model, error, painting || mod ? std::function(paint) : nullptr)) return false;
 
   out.figure = std::move(model.figure);
   out.simpler = std::move(model.simpler);
   Build build = BuildOf(filesDir, who->id);
   build.ubers = ubers, build.wear = wear;
+  if (!painted->empty()) build.painted = std::move(painted);
   // visualfx/attachedemitterfx.h: 20 kinds, two at once from 50 on, on 26 places (cAttachedEmitterFX::findBones).
   constexpr i32 kKinds = 20, kPairsFrom = 50, kPlaces = 26;
   for (const OutfitFiles::Effect& e : outfit.effects) {
@@ -377,7 +434,7 @@ ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_vie
   return out;
 }
 
-std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::vector<online::BoardGame> boardGames) {
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods, std::vector<online::BoardGame> boardGames) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return nullptr;
@@ -385,12 +442,27 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   const games::ssx3::EventCharacter* who = Find(key);
   std::optional<Clothes> clothes;
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
+  std::string worn = online::CutModOutfit(outfit, online::kModOutfitMark);
   const online::OtherBoard board = online::CutOtherBoard(outfit, {});
   const UberChoices ubers = TakeUbers(outfit);
   if (!ReadClothes(filesDir, who->id, outfit, clothes)) return fail("The riders' outfits can't be read.");
   if (!clothes->HasChoice()) return fail(std::format("{} has no other clothes to wear.", who->name));
   ClothesPictures icons = ReadClothesPictures(filesDir, key);
-  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, {}, std::move(boardGames)));
+  std::vector<online::ModOutfit> theirs;
+  std::copy_if(mods.begin(), mods.end(), std::back_inserter(theirs), [&](const online::ModOutfit& o) { return o.character == who->artKey; });
+  if (!online::FindModOutfit(theirs, who->artKey, worn)) worn.clear();
+  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, {}, std::move(boardGames)), std::move(theirs), std::move(worn));
+}
+
+std::unique_ptr<online::Wardrobe> OpenClothes(const std::string& filesDir, std::string_view key, std::string_view wear, std::string* error) {
+  const games::ssx3::EventCharacter* who = Find(key);
+  std::optional<Clothes> clothes;
+  if (!who || !ReadClothes(filesDir, who->id, wear, clothes) || !clothes->HasChoice()) {
+    if (error) *error = "There are no other clothes to wear.";
+    return nullptr;
+  }
+  ClothesPictures icons = ReadClothesPictures(filesDir, key);
+  return MakeClothesList(std::move(*clothes), filesDir, std::move(icons.pictures), icons.names);
 }
 
 // Every rider has the same models of the boards, which lie as for a regular rider, but for the surfboard: the goofy ones have
@@ -444,28 +516,13 @@ bool LoadBoard(const std::string& filesDir, const BoardModel& type, const online
     const auto& pieces = clothes->Pieces();
     const auto piece = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.IsBoard() && p.CanBeChosen() && p.texture.find(named) != std::string::npos; });
     if (!type.rider && (piece == pieces.end() || (!piece->worn && !clothes->Wear(piece->id, true)))) continue;
-    // How much a place shines is in the picture's opacity, and is nearly nothing on most of a board: that would make it all but
-    // unseen in a painting program, and blinding with a picture that has none. So they are without, and get the game's.
     const auto paint = [&](const std::string& path, std::vector<games::common::ShapeImage>& shapes) {
       if (path.find(named) == std::string::npos || shapes.empty() || shapes[0].image.Empty() || !painting.textures.empty()) return;
       games::common::ShapeImage& board = shapes[0];
       if (std::exchange(board.storedAlpha, false)) online::WidenAlpha(board.image);
-      const Image shine = board.image;
-      online::OutfitTexture& t = painting.textures.emplace_back(online::OutfitTexture{std::format("board/{}/0000.png", type.code), "Board", board.image});
-      for (size_t i = 3; i < t.picture.rgba.size(); i += 4) t.picture.rgba[i] = 255;
+      const online::OutfitTexture& t = painting.textures.emplace_back(online::OutfitTexture{std::format("board/{}/0000.png", type.code), "Board", WithoutShine(board.image)});
       const auto found = painting.paint.find(t.path);
-      if (found == painting.paint.end() || found->second.Empty()) return;
-      board.image = found->second;
-      std::vector<u8>& to = board.image.rgba;
-      for (size_t i = 3; i < to.size(); i += 4) {
-        if (to[i] != 255) return;  // it says itself what shines
-      }
-      for (u32 y = 0; y < board.image.height; ++y) {
-        for (u32 x = 0; x < board.image.width; ++x) {
-          const size_t from = u64{y} * shine.height / board.image.height * shine.width + u64{x} * shine.width / board.image.width;
-          to[(size_t{y} * board.image.width + x) * 4 + 3] = shine.rgba[from * 4 + 3];
-        }
-      }
+      if (found != painting.paint.end() && !found->second.Empty()) PaintOver(board.image, found->second);
     };
     RiderModel model;
     if (!ReadModel(filesDir, who.name, clothes->Files(), false, model, error, paint)) return false;
@@ -496,7 +553,12 @@ std::unique_ptr<online::Standing> StandRider(const std::string& filesDir, const 
   const bool dressed = ReadClothes(filesDir, moves->Who().who, moves->Who().wear, clothes);
   std::vector<i32> boardLists;
   if (dressed) boardLists = clothes->ListsIn(kBoards);
-  if (RiderModel model; dressed && ReadModel(filesDir, rider.name, clothes->Files(), true, model, nullptr) && online::ValidFigure(model.figure, nullptr)) {
+  const auto paint = [painted = moves->Who().painted](const std::string& path, std::vector<games::common::ShapeImage>& shapes) {
+    for (size_t i = 0; painted && i < shapes.size(); ++i) {
+      if (const auto of = painted->find({path, i}); of != painted->end()) shapes[i].image = of->second, shapes[i].storedAlpha = false;
+    }
+  };
+  if (RiderModel model; dressed && ReadModel(filesDir, rider.name, clothes->Files(), true, model, nullptr, paint) && online::ValidFigure(model.figure, nullptr)) {
     finer = std::make_shared<online::Figure>(std::move(model.figure));
     closeUp = std::make_unique<RiderMoves>(std::vector<u8>{}, program, std::move(model.skeleton), moves->Who());
     moves = closeUp.get();

@@ -1060,7 +1060,7 @@ int Run(Options opt) {
     for (const games::ssx3::EventCharacter& character : games::ssx3::EventCharacters()) {
       ssx3.characters.push_back(
           {character.name, *character.artKey ? std::format("{}/{}.tga", install::kArtCharactersDir, character.artKey) : std::string(),
-           *character.artKey ? online::ssx3::OnlineRiderId(character.artKey) : std::string()});
+           *character.artKey ? online::ssx3::OnlineRiderId(character.artKey) : std::string(), false, character.id >= games::ssx3::kOwnRiders});
     }
     launcher::GameEventLists tricky{"tricky", {}, {}};
     for (const games::tricky::EventCourse& course : games::tricky::EventCourses()) {
@@ -1563,11 +1563,22 @@ int Run(Options opt) {
     const std::vector<online::BoardType> boards = setup.content->BoardTypes();
     setup.board = std::any_of(boards.begin(), boards.end(), [&](const online::BoardType& b) { return b.id == characterId; });
     if (!setup.board && !setup.content->CanPaint()) return app.OnNoStudio(std::format("Outfits can't be made for {} yet.", setup.gameName));
+    setup.clothes = !setup.board && setup.content->OpenClothes(characterId, {}, nullptr) != nullptr;
     platform::RemovePath(madeOutfits);  // what was made last is with the mods
     const std::string folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, setup.board ? "Boards" : "Outfits"), gameId);
     setup.folder = platform::JoinPath(folder, characterId.substr(characterId.rfind('/') + 1));
     studio = std::make_unique<app::OutfitStudio>(*device, std::move(setup));
     app.OpenStudio(*studio);
+  };
+  // What is painted on, for who has clothes to choose from.
+  const auto openClothes = [&] {
+    app::OutfitParts parts{.content = contentOf(studio->GameId()), .wardrobe = {}, .characterId = studio->CharacterId(), .name = studio->Name(), .character = {}, .standing = {}, .room = {}, .withoutBoard = true};
+    std::string error = "The game isn't installed, or is being installed right now.";
+    if (parts.content) parts.wardrobe = parts.content->OpenClothes(parts.characterId, studio->Clothes(), &error);
+    if (!parts.wardrobe) return app.OpenMessage("Choose clothes", {error});
+    outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(parts));
+    outfitRoom->SetOwnScreen(false);
+    app.OpenClothes(*outfitRoom);
   };
 
   std::string startProblem;  // why the last event couldn't, if it isn't that a game is missing
@@ -2426,7 +2437,7 @@ int Run(Options opt) {
       } else {
         input.OnEvent(e);
         if (outfitRoom && !app.InSettings()) outfitRoom->OnEvent(e);
-        if (studio && !app.InSettings()) studio->OnEvent(e);
+        if (studio && !outfitRoom && !app.InSettings()) studio->OnEvent(e);
         if (lobbyRoom) lobbyRoom->OnEvent(e, static_cast<float>(pixelW), app.InLobby() && !outfitRoom && !app.InSettings());
       }
     }
@@ -2437,7 +2448,7 @@ int Run(Options opt) {
       studio->Update(dt);
     }
     if (outfitRoom) {
-      outfitRoom->SetOwnScreen(ownOutfitScreen(outfitRoom->CharacterId()));
+      outfitRoom->SetOwnScreen(!studio && ownOutfitScreen(outfitRoom->CharacterId()));
       outfitRoom->Update(dt);
     } else if (app.InLobby() && !onlineView) {
       const std::string character = app.LobbyUi().CharacterContentId(0);
@@ -2573,7 +2584,9 @@ int Run(Options opt) {
       keepPictureOf("SSX Universe", view);
     }
 
-    if (outfitRoom) {
+    if (outfitRoom && studio) {  // for what is painted there, and nothing that they wear in a race
+      if (!app.InOutfits()) studio->Wear(outfitRoom->Outfit()), outfitRoom.reset();
+    } else if (outfitRoom) {
       auto& outfits = app.MutableSettings().online.outfits;
       if (const std::string outfit = outfitRoom->Outfit(); outfitSeat > 0) app.LobbyUi().SetGuestOutfit(outfitSeat, outfitRoom->CharacterId(), outfit);  // the host's stay
       else if (outfit.empty()) outfits.erase(outfitRoom->CharacterId());
@@ -2695,6 +2708,9 @@ int Run(Options opt) {
         break;
       case launcher::AppAction::ResetTexture:
         if (studio) studio->Reset(result.row);
+        break;
+      case launcher::AppAction::ChooseClothes:
+        if (studio) openClothes();
         break;
       case launcher::AppAction::FinalizeOutfit:
         if (studio) studio->Finalize();

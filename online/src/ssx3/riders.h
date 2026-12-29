@@ -15,8 +15,8 @@
 namespace ssx::online::ssx3 {
 
 // By the rider's key, such as "zoe" (EventCharacter::artKey). False (with `error`) if there is none, or a file can't be read.
-// `outfit` is a Clothes::Text; one that can't be worn gives the usual clothes.
-bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error);
+// `outfit` is a Clothes::Text, then what else is chosen; clothes that can't be worn give the usual ones. `painting`: Content::LoadPainted.
+bool LoadRider(const std::string& filesDir, std::string_view key, std::string_view outfit, online::Character& out, std::string* error, const online::Painting* painting = nullptr, std::span<const online::ModOutfit> mods = {});
 
 // What another game's character needs to ride here: the bones of this rider's body and board, how this game has them ride
 // (who, which foot, how large), and the moves for those, once their bones are as long as the character's.
@@ -36,7 +36,9 @@ struct ClothesPictures {
 ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_view key);
 
 // What they have to choose from, with `outfit` on. Null (with `error`) for who has nothing else to wear.
-std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::vector<online::BoardGame> boardGames = {});
+std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std::string_view key, std::string_view outfit, std::string* error, std::span<const online::ModOutfit> mods = {}, std::vector<online::BoardGame> boardGames = {});
+// Content::OpenClothes.
+std::unique_ptr<online::Wardrobe> OpenClothes(const std::string& filesDir, std::string_view key, std::string_view clothes, std::string* error);
 
 // Content::Boards and LoadRiderBoard: every rider's that can be bought, by the piece's number in the table.
 std::vector<online::RidersBoards> EveryonesBoards(const std::string& filesDir);

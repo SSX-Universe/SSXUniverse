@@ -24,6 +24,7 @@ struct OutfitParts {
   online::Character character;  // in the wardrobe's outfit, with `standing`
   std::unique_ptr<online::Standing> standing;
   std::unique_ptr<online::DressingRoom> room;
+  bool withoutBoard = false;  // for an outfit that is being made, which has none
 };
 
 // Reads that while the player is still in the lobby, for whom they are on, as a hard disk can take seconds over it.
@@ -101,7 +102,7 @@ private:
   bool listedOnce_ = false;
 
   std::string worn_, shown_;  // chosen, and on them
-  bool failed_ = false;
+  bool failed_ = false, withoutBoard_ = false;
   online::FigurePicture figure_;
   bool canDraw_ = false, asked_ = false;
   render::CanvasImage picture_;

@@ -14,7 +14,9 @@
 namespace ssx::online::ssx3 {
 
 std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames,
-                                               online::OtherBoard board, online::MoreBoards more);
+                                               online::OtherBoard board, online::MoreBoards more, std::vector<online::ModOutfit> mods, std::string mod);
+// The clothes alone (Content::OpenClothes).
+std::unique_ptr<online::Wardrobe> MakeClothesList(Clothes clothes, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames);
 
 // What a rider does in the gondola in one of the game's scenes of riding up in it, over and over.
 struct GondolaScene {

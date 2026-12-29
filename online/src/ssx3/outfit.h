@@ -23,6 +23,7 @@ struct OutfitFiles {
   };
   std::vector<Model> models;
   std::vector<std::string> textures;
+  std::vector<u8> kinds;  // of those (Piece::kind)
   // What of it burns, smokes or sparks: each worn piece's effect kind and its two places (tCharBolt's SpecialID and
   // SpecialIDs; visualfx/boltonfx.cpp makes them emitters).
   struct Effect {

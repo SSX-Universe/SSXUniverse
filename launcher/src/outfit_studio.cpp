@@ -12,7 +12,7 @@ namespace {
 // Virtual layout units.
 constexpr float kMargin = 80.0f;
 constexpr float kWidth = 720.0f;
-constexpr float kListTop = 244.0f;
+constexpr float kPageTop = 244.0f;
 constexpr float kRow = 72.0f;
 constexpr float kGap = 6.0f;
 constexpr float kSide = 118.0f;  // the buttons beside a row
@@ -29,6 +29,7 @@ constexpr float kNearer = 1.25f;
 ui::WidgetId OutfitStudioScreen::RowId(int row) { return ui::HashId("studio_row", row); }
 ui::WidgetId OutfitStudioScreen::ExportId(int row) { return ui::HashId("studio_export", row); }
 ui::WidgetId OutfitStudioScreen::ResetId(int row) { return ui::HashId("studio_reset", row); }
+ui::WidgetId OutfitStudioScreen::ClothesId() { return ui::HashId("studio_clothes"); }
 ui::WidgetId OutfitStudioScreen::NameId() { return ui::HashId("studio_name"); }
 ui::WidgetId OutfitStudioScreen::FinalizeId() { return ui::HashId("studio_finalize"); }
 ui::WidgetId OutfitStudioScreen::CloseId() { return ui::HashId("studio_close"); }
@@ -86,7 +87,9 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   const std::vector<StudioSource::Texture>& rows = studio.Textures();
   const int count = static_cast<int>(rows.size());
   row_ = std::clamp(row_, 0, std::max(0, count - 1));
-  const float finalizeY = f.H - kBottom - kButton, nameY = finalizeY - 24.0f - kButton, listH = nameY - 52.0f - kListTop;
+  const bool clothes = studio.HasClothes();
+  const float listTop = kPageTop + (clothes ? kButton + 18.0f : 0.0f);
+  const float finalizeY = f.H - kBottom - kButton, nameY = finalizeY - 24.0f - kButton, listH = nameY - 52.0f - listTop;
   const int visible = std::max(1, static_cast<int>((listH + kGap) / (kRow + kGap)));
 
   // Them, under everything else.
@@ -99,10 +102,17 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   canvas.FillRect(f.R(kMargin, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
   text(theme_.fontSemiBold, 32, kMargin, 208, theme_.textDim, studio.Name() + "  \xC2\xB7  " + studio.GameName(), kWidth);
 
+  // --- What they are on ---
+  if (clothes) {
+    if (ui::Button(ui, canvas, theme_, ClothesId(), f.R(kMargin, kPageTop, kWidth, kButton), "Choose clothes", false)) asked.what = Ask::Clothes;
+    ui.LinkNav(ClothesId(), ui::NavDirection::Down, count > 0 ? RowId(0) : NameId());
+    ui.LinkNav(ClothesId(), ui::NavDirection::Right, CloseId());
+  }
+
   // --- The pictures ---
   if (focusFirst_ && count > 0) ui.SetFocus(RowId(0)), focusFirst_ = false;
   ui.SetDefaultFocus(count > 0 ? RowId(row_) : CloseId());
-  const Rect view = f.R(kMargin - 6, kListTop - 6, kWidth + 12, static_cast<float>(visible) * (kRow + kGap) + 6);
+  const Rect view = f.R(kMargin - 6, listTop - 6, kWidth + 12, static_cast<float>(visible) * (kRow + kGap) + 6);
   if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && view.Contains(in.mousePos)) scroll_ -= static_cast<int>(std::lround(in.wheel));
   if (const ui::WidgetId focus = ui.FocusedId(); focus != lastFocus_) {
     lastFocus_ = focus;
@@ -113,17 +123,17 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
     }
   }
   scroll_ = std::clamp(scroll_, 0, std::max(0, count - visible));
-  if (count > visible) ui::ScrollBar(ui, canvas, theme_, ui::HashId("studio_scroll"), f.R(kMargin + kWidth + 14, kListTop, 8, listH), scroll_, visible, count);
-  if (count == 0) text(theme_.fontSemiBold, 30, kMargin, kListTop + 30, theme_.textDim, "Loading\xE2\x80\xA6", kWidth);
+  if (count > visible) ui::ScrollBar(ui, canvas, theme_, ui::HashId("studio_scroll"), f.R(kMargin + kWidth + 14, listTop, 8, listH), scroll_, visible, count);
+  if (count == 0) text(theme_.fontSemiBold, 30, kMargin, listTop + 30, theme_.textDim, "Loading\xE2\x80\xA6", kWidth);
   for (int i = 0; i < count; ++i) {
     const StudioSource::Texture& t = rows[static_cast<size_t>(i)];
     const bool shown = i >= scroll_ && i < scroll_ + visible;
     const ui::InteractFlags flags = shown ? ui::InteractFlags::None : ui::InteractFlags::NavOnly;
-    const float y = kListTop + static_cast<float>(i - scroll_) * (kRow + kGap), mainW = kWidth - (t.own ? 2 : 1) * (kSide + kGap);
+    const float y = listTop + static_cast<float>(i - scroll_) * (kRow + kGap), mainW = kWidth - (t.own ? 2 : 1) * (kSide + kGap);
     const Rect rect = f.R(kMargin, y, mainW, kRow);
     const ui::Interaction ia = ui.Interact(RowId(i), rect, flags);
     if (ia.clicked) asked = {Ask::Choose, i}, row_ = i;
-    ui.LinkNav(RowId(i), ui::NavDirection::Up, i > 0 ? RowId(i - 1) : RowId(i));
+    ui.LinkNav(RowId(i), ui::NavDirection::Up, i > 0 ? RowId(i - 1) : clothes ? ClothesId() : RowId(i));
     ui.LinkNav(RowId(i), ui::NavDirection::Down, i + 1 < count ? RowId(i + 1) : NameId());
     if (!shown) continue;
     const float hot = ui.Animate(RowId(i) ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f);
@@ -144,11 +154,11 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
     ui.LinkNav(RowId(i), ui::NavDirection::Right, ExportId(i));
     ui.LinkNav(ExportId(i), ui::NavDirection::Left, RowId(i));
     ui.LinkNav(ExportId(i), ui::NavDirection::Right, t.own ? ResetId(i) : CloseId());
-    ui.LinkNav(ExportId(i), ui::NavDirection::Up, i > scroll_ ? ExportId(i - 1) : i > 0 ? RowId(i - 1) : ExportId(i));
+    ui.LinkNav(ExportId(i), ui::NavDirection::Up, i > scroll_ ? ExportId(i - 1) : i > 0 ? RowId(i - 1) : clothes ? ClothesId() : ExportId(i));
     ui.LinkNav(ExportId(i), ui::NavDirection::Down, i + 1 < std::min(count, scroll_ + visible) ? ExportId(i + 1) : i + 1 < count ? RowId(i + 1) : NameId());
     ui.LinkNav(ResetId(i), ui::NavDirection::Left, ExportId(i));
     ui.LinkNav(ResetId(i), ui::NavDirection::Right, CloseId());
-    ui.LinkNav(ResetId(i), ui::NavDirection::Up, i > 0 ? RowId(i - 1) : ResetId(i));
+    ui.LinkNav(ResetId(i), ui::NavDirection::Up, i > 0 ? RowId(i - 1) : clothes ? ClothesId() : ResetId(i));
     ui.LinkNav(ResetId(i), ui::NavDirection::Down, i + 1 < count ? RowId(i + 1) : NameId());
     if (asked.what == Ask::Reset && asked.row == i) ui.SetFocus(RowId(i));  // the button goes away
   }

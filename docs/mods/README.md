@@ -22,7 +22,7 @@ A mod is a **zip file** with a small text file that says what it is, and the thi
 | | SSX (2000) | SSX Tricky | SSX 3 | SSX Online |
 | --- | :---: | :---: | :---: | :---: |
 | Textures and other files | Yes | Yes | Yes | No |
-| New outfits | Yes | Yes | Not yet | Yes, those for SSX (2000) and SSX Tricky |
+| New outfits | Yes | Yes | Yes | Yes, those for all three games |
 | New boards | Yes | Yes | Only in SSX Online | Yes, those for all three games |
 
 SSX Online only uses outfits and boards. A mod with a `files` folder can't be added to its list.

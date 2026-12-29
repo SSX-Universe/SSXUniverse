@@ -36,8 +36,8 @@ namespace ssx::launcher {
 // StartParty: the host's, for everybody in it.
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
-// PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
+// PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -200,6 +200,8 @@ public:
   // The Outfit Studio, over the Workshop. `studio` has to be there for as long as InStudio says so.
   void OpenStudio(StudioSource& studio);
   bool InStudio() const { return studio_ != nullptr; }
+  // Over that, for the clothes that are painted: the outfit screen, with InOutfits as from the lobby.
+  void OpenClothes(OutfitSource& clothes);
   void OnNoStudio(const std::string& reason);
   // A picture was picked, or dropped on the window, for one of the textures there; the app hands it on.
   std::optional<std::pair<int, std::string>> TakePicture() { return std::exchange(picture_, std::nullopt); }
@@ -340,7 +342,7 @@ private:
     double shown = 0.0;
   };
   std::vector<Notice> notices_;
-  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Workshop, Studio };
+  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Workshop, Studio, Clothes };
   ui::Theme baseTheme_;                              // the launcher's own look
   struct KeptStyle {
     LoadedStyle style;

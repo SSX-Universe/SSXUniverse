@@ -50,7 +50,7 @@ std::optional<OutfitParts> OutfitsAhead::Take(const std::string& characterId, co
 }
 
 OutfitRoom::OutfitRoom(rhi::Device& device, OutfitParts parts)
-    : device_(device), content_(std::move(parts.content)), wardrobe_(std::move(parts.wardrobe)), characterId_(std::move(parts.characterId)), name_(std::move(parts.name)), figure_(device) {
+    : device_(device), content_(std::move(parts.content)), wardrobe_(std::move(parts.wardrobe)), characterId_(std::move(parts.characterId)), name_(std::move(parts.name)), withoutBoard_(parts.withoutBoard), figure_(device) {
   for (const Image& image : wardrobe_->Pictures()) pictures_.push_back(render::MakeCanvasImage(device_, image));
   worn_ = wardrobe_->Outfit();
   canDraw_ = figure_.Init();
@@ -93,6 +93,7 @@ void OutfitRoom::LoadRoom() {
 
 void OutfitRoom::TakeOutfit() {
   shown_ = loading_;
+  if (withoutBoard_) std::erase_if(nextCharacter_.figure.parts, [](const online::FigurePart& part) { return part.underfoot; });
   failed_ = !nextStanding_ || !figure_.SetFigure(nextCharacter_.figure, nextStanding_->Pictures());
   if (failed_) {
     log::Warn("{} can't be shown in this outfit: {}", name_, outfitLoader_.error);

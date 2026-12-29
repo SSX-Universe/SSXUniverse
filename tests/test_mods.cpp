@@ -519,7 +519,7 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("ride/Wheels/board.json", "{\"name\": \"x\", \"type\": \"skate\"}");
   put("ride/Wheels/Board.png", png);
   put("ride/Bare/board.json", "{\"name\": \"x\", \"type\": \"BX\"}");
-  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}, {"BX", "Freestyle", "Alpine"}, "mac1_bord"},
+  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}, {"BX", "Freestyle", "Alpine"}, false, "mac1_bord"},
                                           {{"a-mod", platform::JoinPath(folder, "wear")}},
                                           {{"a-mod", platform::JoinPath(folder, "ride")}}};
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &outfits));
@@ -529,6 +529,17 @@ SSX_TEST(ModsLieOverTheInstall) {
 
   CHECK(mods.boards.size() == 1 && mods.boards[0].type == 2 && mods.boards[0].id == "a-mod/checks" && mods.boards[0].name == "Checks");
   if (mods.boards.size() == 1) CHECK(InBig(Overlaid(list, "data/char/texps2.big"), mods.boards[0].file.c_str()).starts_with("SHPS"));
+
+  // Where each piece is chosen, an outfit says which, and its pictures are for textures in any archive beside the first.
+  put("install/DATA/CHAR/MACTXP.BIG", Big({{"mac_suit_a01.ssh", Shapes()}}));
+  put("pieces/Star/outfit.json", "{\"name\": \"Star\", \"character\": \"mac\", \"wears\": \"+75-49\"}");
+  put("pieces/Star/mac_suit_a01.png", png);
+  put("pieces/Star/mac_nothing.png", png);
+  const games::common::ModOutfits pieces{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {}, {}, true, {}}, {{"b-mod", platform::JoinPath(folder, "pieces")}}};
+  mods = {};
+  CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &pieces));
+  CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
+  CHECK(mods.outfits.size() == 1 && mods.outfits[0].clothes == "+75-49" && mods.outfits[0].wears.size() == 1 && mods.outfits[0].wears[0].second.starts_with("data/char/mactxp.big|"));
 
   // A damaged archive or texture file is left alone.
   put("install/DATA/CHAR.BIG", "BIGF" + std::string(12, '\xFF'));

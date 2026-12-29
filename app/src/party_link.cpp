@@ -13,7 +13,7 @@ namespace ssx::app {
 namespace {
 
 // Raise it when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp): only the same play together.
-constexpr const char* kCompatibility = "ssx-universe party 36";
+constexpr const char* kCompatibility = "ssx-universe party 37";
 
 // Where others on the same network find this machine.
 std::string AddressHere(u16 port) { return platform::ToString(platform::LocalNetworkAddress(port).value_or(platform::NetAddress{0x7F000001, port})); }

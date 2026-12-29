@@ -12,8 +12,12 @@ The easiest way to make an outfit or a board. You paint it in the launcher, see 
 
 | Studio | SSX (2000) | SSX Tricky | SSX 3 |
 | --- | :---: | :---: | :---: |
-| Outfits | Yes | Yes | Not yet |
+| Outfits | Yes | Yes | Yes |
 | Boards | Yes | Yes | Yes, for SSX Online |
+
+## Choose the clothes (SSX 3)
+
+SSX 3's riders put their outfits together from pieces. Press **Choose clothes** to pick them first, from everything in the game, bought or not. The outfit is those clothes with your paint on them. Paint stays on a piece while you try others.
 
 ## Paint
 

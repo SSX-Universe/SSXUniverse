@@ -16,6 +16,10 @@ Image CropVisible(const Image& image, const Rect& region, float margin = 2.0f);
 // Alpha as the console keeps it, where 128 is opaque, widened to 0..255 (ShapeImage::storedAlpha).
 void WidenStoredAlpha(Image& image);
 
+// Gives a picture without any alpha that of another in its place, for textures whose alpha says how much they shine. One that has
+// some already keeps it. Whether it changed anything.
+bool TakeAlpha(std::vector<u8>& rgba, u32 width, u32 height, std::span<const u8> from, u32 fromWidth, u32 fromHeight);
+
 // Every alpha made opaque, for whole pictures whose alpha means something else.
 void MakeOpaque(Image& image);
 

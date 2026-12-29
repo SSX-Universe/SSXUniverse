@@ -17,6 +17,20 @@ void WidenStoredAlpha(Image& image) {
   for (size_t a = 3; a < image.rgba.size(); a += 4) image.rgba[a] = static_cast<u8>(std::min(255, image.rgba[a] * 2));
 }
 
+bool TakeAlpha(std::vector<u8>& rgba, u32 width, u32 height, std::span<const u8> from, u32 fromWidth, u32 fromHeight) {
+  if (rgba.size() < size_t{width} * height * 4 || from.empty() || from.size() < size_t{fromWidth} * fromHeight * 4) return false;
+  for (size_t i = 3; i < rgba.size(); i += 4) {
+    if (rgba[i] != 255) return false;
+  }
+  for (u32 y = 0; y < height; ++y) {
+    for (u32 x = 0; x < width; ++x) {
+      const size_t at = u64{y} * fromHeight / height * fromWidth + u64{x} * fromWidth / width;
+      rgba[(size_t{y} * width + x) * 4 + 3] = from[at * 4 + 3];
+    }
+  }
+  return true;
+}
+
 void MakeOpaque(Image& image) {
   for (size_t a = 3; a < image.rgba.size(); a += 4) image.rgba[a] = 255;
 }

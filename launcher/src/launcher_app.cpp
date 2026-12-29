@@ -134,7 +134,7 @@ std::string LauncherApp::WantedStyle() const {
     return std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == id && !s.name.empty(); });
   };
   const Screen on = Under();
-  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop && on != Screen::Studio) {
+  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop && on != Screen::Studio && on != Screen::Clothes) {
     if (std::string game = lobby_.ThisEvent().game; has(game)) return game;
   }
   if (settings_.launcherStyle != kLastGameStyle) return settings_.launcherStyle;
@@ -1090,9 +1090,18 @@ void LauncherApp::OpenOutfits(OutfitSource& outfits, int seat) {
 }
 
 void LauncherApp::CloseOutfits() {
+  if (screen_ == Screen::Clothes) screen_ = Screen::Studio;
+  if (settingsFrom_ == Screen::Clothes) settingsFrom_ = Screen::Studio;
   if (screen_ == Screen::Outfit) screen_ = Screen::Lobby;
   if (settingsFrom_ == Screen::Outfit) settingsFrom_ = Screen::Lobby;
   outfits_ = nullptr;
+}
+
+void LauncherApp::OpenClothes(OutfitSource& clothes) {
+  if (screen_ != Screen::Studio) return;
+  outfits_ = &clothes;
+  outfit_.Open();
+  screen_ = Screen::Clothes;
 }
 
 void LauncherApp::OpenStudio(StudioSource& studio) {
@@ -1112,9 +1121,8 @@ void LauncherApp::CloseStudio(ui::Context* ui) {
 }
 
 void LauncherApp::FinalizeAsked(AppResult& result) {
-  const auto& rows = studio_->Textures();
   if (studio_->OutfitName().find_first_not_of(' ') == std::string::npos) return OpenMessage(std::format("Your {} has no name yet", studio_->Thing()), {"Give it one, so that you know it in the Mod List."}, OutfitStudioScreen::NameId());
-  if (std::none_of(rows.begin(), rows.end(), [](const StudioSource::Texture& t) { return t.changed; }))
+  if (!studio_->Changed())
     return OpenMessage("Nothing has changed yet", {"Press a texture to paint it, or to open your own picture for it."}, OutfitStudioScreen::RowId(0));
   result.action = AppAction::FinalizeOutfit;
 }
@@ -1286,7 +1294,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
 
   if (updateOffer_ && dialog_.kind == DialogKind::None && screen_ == Screen::Main && !(installer_ && installer_->Busy())) OpenUpdate();
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
-  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio) {
+  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio && screen_ != Screen::Clothes) {
     const auto& entries = main_.Entries();
     if (std::none_of(entries.begin(), entries.end(), [](const GameEntry& e) { return e.kind == EntryKind::Game && e.state == InstallState::Installed; })) LeaveOnlineWithoutGames();
   }
@@ -1399,6 +1407,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         ui.SetFocus(LauncherScreen::RowId(main_.Selected()));
         forgetModPictures_ = true;
       }
+    } else if (screen_ == Screen::Clothes) {
+      if (!outfit_.Update(ui, canvas, *outfits_)) {
+        CloseOutfits();
+        ui.SetFocus(OutfitStudioScreen::ClothesId());
+      }
     } else if (screen_ == Screen::Studio) {
       using Ask = OutfitStudioScreen::Ask;
       const bool paints = studio_->Sheet() != nullptr;
@@ -1411,6 +1424,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       else if (asked.what == Ask::Choose) result.action = AppAction::PaintTexture, result.row = asked.row;
       else if (asked.what == Ask::Export) result.action = AppAction::ExportTexture, result.row = asked.row;
       else if (asked.what == Ask::Reset) result.action = AppAction::ResetTexture, result.row = asked.row;
+      else if (asked.what == Ask::Clothes) result.action = AppAction::ChooseClothes;
       else if (asked.what == Ask::Finalize) FinalizeAsked(result);
     } else if (screen_ == Screen::Leaderboards) {
       if (boardsOverLobby_ && lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile

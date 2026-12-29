@@ -1049,7 +1049,7 @@ public:
   void SetModBoards(std::vector<online::ModBoard> boards) override { modBoards_ = std::move(boards); }
   bool CanPaint() const override { return true; }
   u8 PaintWhite() const override { return 191; }  // the most in any of the 301 textures of its riders
-  bool LoadPainted(std::string_view id, const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const override {
+  bool LoadPainted(std::string_view id, std::string_view /*clothes*/, const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const override {
     out = {}, textures.clear();
     out.id = OnlineRiderId(KeyOf(id));
     const online::Painting painting{paint, textures};

@@ -1603,12 +1603,23 @@ public:
     const std::string_view key = RiderKey(id);
     out = {};
     out.id = std::string(kRiderPrefix) + std::string(key);
-    return LoadRider(filesDir_, key, outfit, out, error);
+    return LoadRider(filesDir_, key, outfit, out, error, nullptr, modOutfits_);
   }
+  bool CanPaint() const override { return true; }
+  bool LoadPainted(std::string_view id, std::string_view clothes, const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const override {
+    out = {}, textures.clear();
+    out.id = std::string(kRiderPrefix) + std::string(RiderKey(id));
+    const online::Painting painting{paint, textures};
+    return LoadRider(filesDir_, RiderKey(id), clothes, out, error, &painting);
+  }
+  std::unique_ptr<online::Wardrobe> OpenClothes(std::string_view id, std::string_view clothes, std::string* error) const override {
+    return ssx3::OpenClothes(filesDir_, RiderKey(id), clothes, error);
+  }
+  void SetModOutfits(std::vector<online::ModOutfit> outfits) override { modOutfits_ = std::move(outfits); }
   u8 PaintWhite() const override { return 128; }  // the most that its riders wear; only what they mirror gets brighter
 
   std::unique_ptr<online::Wardrobe> OpenWardrobe(std::string_view id, std::string_view outfit, std::string* error) const override {
-    return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error, BoardGames());
+    return ssx3::OpenWardrobe(filesDir_, RiderKey(id), outfit, error, modOutfits_, BoardGames());
   }
   void SetModBoards(std::vector<online::ModBoard> boards) override { modBoards_ = std::move(boards); }
   std::vector<online::RidersBoards> Boards() const override {
@@ -2058,6 +2069,7 @@ private:
   }
 
   std::string filesDir_;
+  std::vector<online::ModOutfit> modOutfits_;
   std::vector<online::ModBoard> modBoards_;
 };
 
