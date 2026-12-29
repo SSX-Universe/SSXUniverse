@@ -16,6 +16,7 @@ namespace {
 constexpr double kSettled = 2.0;    // seconds in the same outfit, before it goes to the server
 constexpr size_t kMostSeen = 24;     // that can be reported
 constexpr double kListAgain = 30.0;  // between questions what the server still has, in the lobby
+constexpr double kTrustAgain = 30.0;  // and whether this player is trusted by now
 constexpr double kSendAgain = 60.0;  // when the server had no room for it
 
 constexpr char kSent = '~';  // before the hash, where an outfit's text has a mod's id, which can't have one
@@ -166,7 +167,7 @@ void OutfitSharing::Finish() {
     if (exchange_ && job_.characterId == mineCharacter_ && what == WhatOf(mineCharacter_, Split(mineOutfit_).Clothes(), Split(mineOutfit_).boardGame)) {
       log::Info("SSX Online: this player's outfit and board are {} bytes for the others", job_.packed.size());
       if (!job_.server) exchange_->SetMine(what, std::move(job_.packed));
-      else if (send_ && !job_.packed.empty()) sending_ = what, sendingHash_ = job_.key, there_ = true, send_(what, std::move(job_.packed));
+      else if (send_ && !job_.packed.empty()) sending_ = what, sendingHash_ = job_.key, there_ = true, refusedWhat_ = what, refusedPacked_ = job_.packed, refusedAgain_ = -1.0, send_(what, std::move(job_.packed));
     }
   } else if (job_.images) {
     sent_[job_.key] = {job_.characterId, job_.boardGame, job_.hash, std::move(job_.images)};
@@ -188,6 +189,7 @@ void OutfitSharing::Update(online::Party* party, bool on, double now, const Serv
     mineCharacter_.clear(), mineOutfit_.clear();
     sending_.clear(), wornSeen_.clear(), getting_.reset(), sendAgain_ = -1.0, there_ = notTrusted_ = open_ = false;
     listAgain_ = 0.0, listing_.clear(), listingMine_.clear(), seen_.clear(), refused_ = raced_ = false;
+    refusedWhat_.clear(), refusedPacked_.clear();
     return;
   }
   if (!exchange_) exchange_ = std::make_unique<online::OutfitExchange>();
@@ -196,8 +198,11 @@ void OutfitSharing::Update(online::Party* party, bool on, double now, const Serv
     if (const std::optional<std::string> why = server->sent(); why && !sending_.empty()) {
       if (why->empty()) exchange_->SetMineThere(sending_, sendingHash_);
       else if (*why == "busy" || *why == "too_many" || *why == "no_server") sendAgain_ = now + kSendAgain;
-      if (*why == "not_trusted") notTrusted_ = !std::exchange(refused_, true);  // said once
-      if (!why->empty()) there_ = false, log::Info("SSX Online: the server didn't take this player's outfit: {}", *why);
+      const bool still = *why == "not_trusted" && std::exchange(refused_, true);
+      if (*why == "not_trusted") notTrusted_ = !still, refusedAgain_ = now + kTrustAgain;  // said once
+      else refusedWhat_.clear(), refusedPacked_.clear();
+      if (!why->empty()) there_ = false;
+      if (!why->empty() && !still) log::Info("SSX Online: the server didn't take this player's outfit: {}", *why);
       sending_.clear();
     }
     if (std::optional<std::vector<u8>> got = server->got(); got && getting_) exchange_->Came(*std::exchange(getting_, std::nullopt), std::move(*got));
@@ -224,6 +229,12 @@ void OutfitSharing::Update(online::Party* party, bool on, double now, const Serv
       listingMine_ = there_ && sending_.empty() ? sendingHash_ : std::string();
       if (!listing_.empty() || !listingMine_.empty()) server->list();
     }
+    const online::PartyMember* const me = party->Find(party->Me());
+    if (on && !refusedWhat_.empty() && refusedAgain_ >= 0.0 && now >= refusedAgain_ && sending_.empty() && exchange_->Anybody() && party->GetStage() == online::Party::Stage::Lobby &&
+        me && me->characterId == mineCharacter_ && me->outfit == mineOutfit_) {
+      refusedAgain_ = -1.0;
+      sending_ = refusedWhat_, there_ = true, send_(sending_, refusedPacked_);
+    }
     if (sendAgain_ >= 0.0 && now >= sendAgain_) sendAgain_ = -1.0, mineCharacter_.clear(), mineOutfit_.clear();
   } else {
     sending_.clear(), getting_.reset();
@@ -241,6 +252,7 @@ void OutfitSharing::Update(online::Party* party, bool on, double now, const Serv
     exchange_->SetMine({}, {});
     if (server && std::exchange(there_, false)) server->send({}, {});
     sendAgain_ = -1.0;
+    refusedWhat_.clear(), refusedPacked_.clear();
     if (const Worn mine = Split(mineOutfit_); mine.Any()) {
       const std::string game(online::ContentGame(mineCharacter_));
       std::map<std::string, std::string> files;
@@ -258,6 +270,7 @@ void OutfitSharing::Update(online::Party* party, bool on, double now, const Serv
   }
   if (!on) {
     mineCharacter_.clear(), mineOutfit_.clear();
+    refusedWhat_.clear(), refusedPacked_.clear();
     exchange_->SetMine({}, {});
     if (server && std::exchange(there_, false)) server->send({}, {});
   }
