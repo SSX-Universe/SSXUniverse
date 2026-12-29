@@ -2763,7 +2763,7 @@ std::vector<u8> TestWorld(u32 count) {
 
 // What a race rides into is read beside it: nothing waits unless it says so, and nothing comes in another order.
 SSX_TEST(TheWorldIsReadAhead) {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_test_world_stream" + std::to_string(std::random_device{}()));
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "ssx_test_world_stream";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "DATA" / "WORLDS");
   const std::string big = (dir / "DATA" / "WORLDS" / "BAM.BIG").string();

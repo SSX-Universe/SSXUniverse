@@ -11,7 +11,6 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
-#include <random>
 
 using namespace ssx;
 using namespace ssx::games;
@@ -328,7 +327,7 @@ SSX_TEST(StageHearsTheRestOfABrokenSound) {
 }
 
 SSX_TEST(StyleSoundsAreReadAndBadOnesSkipped) {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("ssx_universe_style_sounds" + std::to_string(std::random_device{}()));
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "ssx_universe_style_sounds";
   std::filesystem::create_directories(dir);
   std::ofstream(dir / "style.xml") << R"(<style name="Test"><sound for="move" file="move.wav" gain="0.5"/><sound for="jump" file="move.wav"/>
 <sound for="back" file="../x.wav"/><sound for="accept"/><music file="music.wav" gain="9"/></style>)";
