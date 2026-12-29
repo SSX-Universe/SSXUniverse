@@ -24,7 +24,7 @@ Every mod needs a `mod.json`. It is the only file a mod must have.
 | `name` | Yes | The name people see |
 | `author` | No | You, and whoever helped |
 | `version` | No | Such as `1.0.0`. Raise it with each update |
-| `type` | No | `outfit`, `music`, `level`, `texture` or `other` |
+| `type` | No | `outfit`, `board`, `music`, `level`, `texture` or `other` |
 | `tags` | No | Up to 8 short words, each up to 20 letters |
 | `description` | No | A sentence or two |
 | `gameVersions` | No | Which discs it was made for, such as `["ps2-ntsc-u"]`. Leave it out for all |

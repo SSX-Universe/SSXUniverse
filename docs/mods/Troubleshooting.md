@@ -7,6 +7,8 @@
 | It is on, but nothing changed | Start the game again. Check the path under `files`, and whether a mod further down changes the same thing |
 | One picture is missing | Its number has to be one that the texture file has, counted from `0000`, and it has to be a real PNG, not a renamed JPG |
 | **Mod Outfits** isn't on the outfit screen | Is the mod on, and is `character` the name of the rider you picked? |
+| A board isn't under **More boards** | Is the mod on? Is `type` in `board.json` one of [that game's types](Boards.md#types), and is there a `Board.png`? SSX 3 has no such list: its boards are for SSX Online |
+| Its colours are too bright | The games' white is darker than a PNG's: see [Brightness](Changing-Game-Files.md#brightness) |
 | An outfit or a board isn't in SSX Online | Switch the mod on in the **SSX Online** list too |
 | "SSX Online only takes outfit and board mods" | The mod has a `files` folder. Put the outfits or boards in a mod of their own |
 | The first start takes long | Large pictures are being packed. This is done once |

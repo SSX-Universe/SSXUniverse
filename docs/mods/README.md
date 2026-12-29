@@ -8,10 +8,12 @@ A mod is a **zip file** with a small text file that says what it is, and the thi
 
 | Page | What it covers |
 | --- | --- |
-| [Your First Mod](Your-First-Mod.md) | Make an outfit mod from start to finish |
+| [The Outfit and Board Studios](The-Studios.md) | Paint an outfit or a board in the launcher. The easiest way to begin |
+| [Your First Mod](Your-First-Mod.md) | Make an outfit mod by hand, from start to finish |
 | [The mod.json File](The-mod.json-File.md) | A mod's name, author, game and description |
 | [Changing Game Files](Changing-Game-Files.md) | Textures, texts, music and whole files |
 | [Outfits](Outfits.md) | New outfits for riders, beside the game's own |
+| [Boards](Boards.md) | New boards that any rider can ride |
 | [The Mod List](The-Mod-List.md) | Adding mods, switching them on and putting them in order |
 | [When Something Doesn't Work](Troubleshooting.md) | The usual mistakes and how to find them |
 
@@ -20,8 +22,8 @@ A mod is a **zip file** with a small text file that says what it is, and the thi
 | | SSX (2000) | SSX Tricky | SSX 3 | SSX Online |
 | --- | :---: | :---: | :---: | :---: |
 | Textures and other files | Yes | Yes | Yes | No |
-| Outfits of their own | Yes | Yes | Not yet | Yes, from the other games' mods |
-| Boards of their own | Yes | Yes | Not yet | Yes, from the other games' mods |
+| New outfits | Yes | Yes | Not yet | Yes, those for SSX (2000) and SSX Tricky |
+| New boards | Yes | Yes | Only in SSX Online | Yes, those for all three games |
 
 SSX Online only uses outfits and boards. A mod with a `files` folder can't be added to its list.
 
