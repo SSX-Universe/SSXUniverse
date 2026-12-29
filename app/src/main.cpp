@@ -682,7 +682,8 @@ struct OnlineGame {
   // One goes up with every change to its riding, the other with every change to its courses, that has earlier runs go another way
   // (online::RideVersions): those are then marked as of an old version, and shown from where their rider was. --online-check-ghost
   // says whether they do. A change to its riding alone leaves the runs of other games on its courses as they are.
-  u32 riding, courses;
+  // The third is for changes to its riding that only show on other games' courses.
+  u32 riding, courses, abroad;
   std::unique_ptr<online::Content> (*content)(std::string filesDir);
   std::unique_ptr<online::Style> (*style)(std::string filesDir);  // null for a game that can't be played yet
   // --online-check-ride: with the player's files, rider and what they wear, on a course.
@@ -692,9 +693,9 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", 1, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
-    {"ssx3", 1, 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
+    {"ssx", 1, 1, 0, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 2, 1, 0, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx3", 1, 1, 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
 
@@ -704,7 +705,8 @@ online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId
     const auto at = std::find_if(std::begin(kOnlineGames), std::end(kOnlineGames), [&](const OnlineGame& g) { return id == g.id; });
     return at == std::end(kOnlineGames) ? 1u : (*at).*number;
   };
-  return {of(gameId, &OnlineGame::riding), of(online::ContentGame(courseId), &OnlineGame::courses)};
+  const std::string_view home = online::ContentGame(courseId);
+  return {of(gameId, &OnlineGame::riding) + (home == gameId ? 0u : of(gameId, &OnlineGame::abroad)), of(home, &OnlineGame::courses)};
 }
 std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId) {
   const online::RideVersions now = RidingOf(gameId, courseId);
