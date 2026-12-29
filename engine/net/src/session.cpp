@@ -26,7 +26,7 @@ namespace {
 constexpr u32 kMagic = 0x4F585353;  // "SSXO"
 constexpr u16 kProtocol = 2;
 enum : u8 { kHello = 1, kWelcome = 2, kRefuse = 3, kData = 4, kBye = 5, kGoOn = 6, kTaken = 7 };
-enum : u8 { kRefusedFull = 1, kRefusedVersion = 2 };
+enum : u8 { kRefusedFull = 1, kRefusedVersion = 2, kRefusedClosed = 3 };
 // From a player to players, or the host's word on who is there (contents: the id; for a newcomer then the name), or on who goes
 // on without it (a secret, u64, then the id, address and port of each; nothing for whoever doesn't), which a player asks for (u8).
 enum : u8 { kMessage = 0, kMessageLatest = 1, kJoined = 2, kLeft = 3, kHeirs = 4, kWantsHeirs = 5 };
@@ -303,7 +303,8 @@ void Session::HandlePacket(const platform::NetAddress& from, std::span<const u8>
   // Understood from any version, so this part of the protocol must stay as it is.
   if (!host_ && type == kRefuse && state_ == State::Connecting) {
     Reader why(body);
-    Close(why.U8() == kRefusedFull ? "The event is full" : "The host has another version of the game or its content");
+    const u8 reason = why.U8();
+    Close(reason == kRefusedFull ? "The event is full" : reason == kRefusedClosed ? "The host isn't letting anybody else in" : "The host has another version of the game or its content");
     return;
   }
   if (protocol != kProtocol) return;
@@ -358,6 +359,8 @@ void Session::HandleHello(const platform::NetAddress& from, u64 token, std::span
   u8 refused = 0;
   if (compatibility != config_.compatibility) {
     refused = kRefusedVersion;
+  } else if (!config_.open) {
+    refused = kRefusedClosed;
   } else if (players_.size() >= static_cast<size_t>(config_.maxPlayers)) {
     refused = kRefusedFull;
   }
@@ -618,6 +621,11 @@ void Session::DropPeer(size_t index) {
   for (Peer& p : peers_) Queue(p, kLeft, localId_, p.id, 0, {&id, 1});
   RemovePlayer(id);
   SendHeirs();
+}
+
+void Session::SetRoom(int maxPlayers, bool open) {
+  config_.maxPlayers = std::clamp(maxPlayers, 1, kMaxPlayers);
+  config_.open = open;
 }
 
 void Session::SetGoesOn(bool on) {

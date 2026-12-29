@@ -23,7 +23,7 @@ Figure BoardOf(const Figure& rider);
 // Turns a board (BoardOf) end for end: its nose is the other way for who rides goofy.
 void TurnBoard(Figure& board);
 
-// Puts another board (BoardOf) under a rider in place of theirs, where that one's base is. `bone` is the one it goes along with.
+// Puts another board (BoardOf) under a rider in place of theirs and its bindings, where that one's base is. `bone` is the one it goes along with.
 // What else the figure can do with its own board, such as bend it, that one doesn't.
 void StandOnBoard(Figure& rider, size_t bone, const Figure& board);
 

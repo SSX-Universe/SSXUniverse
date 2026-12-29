@@ -60,7 +60,7 @@ The outfit's text gets a part for the board, before a mod outfit's `+`:
 - `Content::SetModBoards`, beside `SetModOutfits`: id, name, a type's id (`BoardType`) and a picture. The shared engine knows no types.
 - `Content::Boards` and `LoadRiderBoard`: what a game has for riders of any game. `Content::SetBoardGames`, from the app, says whose there are.
   `Character::otherBoard` is the one somebody chose, and `RideOtherBoard` (`course.cpp`, `StandOnBoard` in `board.cpp`) puts it under them, in place of
-  the board that their own game gave them. SSX 3's riders keep their bindings, as those are models of their own. Its surfboards, skateboard
+  the board that their own game gave them. SSX 3's riders leave their bindings, models of their own, with their own game's boards. Its surfboards, skateboard
   decks and snowskates are kept where the others have the bindings, with a speck in the board's place: `BuildRider` takes them for the board then. All its
   riders have the same models, but for the surfboard, which the goofy ones have the other way round (`LiesGoofy`).
 - `ModBoardsForOthers` lists a game's boards from mods for the others, by `Content::BoardTypes`. SSX 3's go through

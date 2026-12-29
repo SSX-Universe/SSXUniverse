@@ -296,4 +296,22 @@ DropDownPick DropDownList(const ScreenFrame& f, const ui::Theme& theme, const Re
   return pick;
 }
 
+// Shortens text from the middle ("C:\Users\...\Library") until it fits `maxWidth` pixels.
+std::string FitText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth) {
+  if (c.MeasureText(font, px, text) <= maxWidth) return text;
+  std::string head = text.substr(0, text.size() / 2);
+  std::string tail = text.substr(text.size() / 2);
+  std::string out;
+  while (!head.empty() && !tail.empty()) {
+    // Trim whole UTF-8 characters so a multi-byte sequence is never cut in half.
+    do head.pop_back();
+    while (!head.empty() && (static_cast<unsigned char>(head.back()) & 0xC0) == 0x80);
+    do tail.erase(tail.begin());
+    while (!tail.empty() && (static_cast<unsigned char>(tail.front()) & 0xC0) == 0x80);
+    out = head + "\xE2\x80\xA6" + tail;  // U+2026 ellipsis
+    if (c.MeasureText(font, px, out) <= maxWidth) return out;
+  }
+  return out;
+}
+
 }  // namespace ssx::launcher::detail

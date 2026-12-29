@@ -27,6 +27,7 @@ struct LifeRace {
   std::string_view courseId;           // which of the game's courses it is
   const CourseRoute* route = nullptr;  // its way down; null where nobody knows
   Vec3 start, direction;               // of the first rider, whom this machine moves
+  bool otherRules = false;             // they ride by another game's rules, and may be out of the gate quicker than its own
 };
 
 // Things on a course that riders set going: signs that break, barrels to knock over, power-ups to take. What each of them

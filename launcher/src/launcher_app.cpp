@@ -25,24 +25,6 @@ std::string Lower(std::string text) {
 
 std::string Gigabytes(u64 bytes) { return std::format("{:.1f} GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0)); }
 
-// Shortens text from the middle ("C:\Users\...\Library") until it fits `maxWidth` pixels.
-std::string FitText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth) {
-  if (c.MeasureText(font, px, text) <= maxWidth) return text;
-  std::string head = text.substr(0, text.size() / 2);
-  std::string tail = text.substr(text.size() / 2);
-  std::string out;
-  while (!head.empty() && !tail.empty()) {
-    // Trim whole UTF-8 characters so a multi-byte sequence is never cut in half.
-    do head.pop_back();
-    while (!head.empty() && (static_cast<unsigned char>(head.back()) & 0xC0) == 0x80);
-    do tail.erase(tail.begin());
-    while (!tail.empty() && (static_cast<unsigned char>(tail.front()) & 0xC0) == 0x80);
-    out = head + "\xE2\x80\xA6" + tail;  // U+2026 ellipsis
-    if (c.MeasureText(font, px, out) <= maxWidth) return out;
-  }
-  return out;
-}
-
 // Text in lines no wider than `maxWidth` pixels, broken at spaces and where it has line ends itself.
 std::vector<std::string> WrapText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth) {
   std::vector<std::string> lines;
@@ -132,6 +114,7 @@ void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> chea
   gameMenuExtras_ = std::move(extras);
   cheats_ = std::move(cheats);
   cheatChanges_.clear();
+  raceInfo_.reset();
   cheatsShown_ = false;
   cheatsFocus_ = false;
   cheatsLastFocus_ = ui::kNoWidget;
@@ -280,6 +263,33 @@ bool LauncherApp::HasNotices(double now) const {
   return std::any_of(notices_.begin(), notices_.end(), [&](const Notice& n) { return now - n.shown < kNoticeSeconds; });
 }
 
+RaceInfo LauncherApp::Named(RaceInfo race) const {
+  for (const GameEntry& e : main_.Entries()) {
+    if (race.game.empty() && e.id == race.gameId) race.game = e.name;
+  }
+  for (const GameEventLists& lists : eventLists_) {
+    for (const LobbyMap& m : lists.maps) {
+      if (race.map.empty() && !m.contentId.empty() && m.contentId == race.courseId) race.map = m.name;
+    }
+    for (const LobbyCharacter& c : lists.characters) {
+      for (RaceInfo::Rider& r : race.riders) {
+        if (r.character.empty() && !c.contentId.empty() && c.contentId == r.characterId) r.character = c.name;
+      }
+    }
+  }
+  return race;
+}
+
+void LauncherApp::DrawRace(render::Canvas& canvas, Vec2 size, RaceInfo race, double now) {
+  RefreshStyle(canvas, now, false);
+  const float s = size.y / 1080.0f, pad = 40.0f * s;
+  const float w = std::min(1100.0f * s, size.x - 80.0f * s);
+  const float h = std::min((230.0f + 60.0f * static_cast<float>(race.riders.size()) + (race.more.empty() ? 0.0f : 34.0f)) * s, size.y - 120.0f * s);
+  const Rect plate((size.x - w) * 0.5f, (size.y - h) * 0.5f, w, h);
+  canvas.FillRect(plate, theme_.panel.WithAlpha(0.88f), theme_.Round(16.0f * s));
+  DrawRaceInfo(canvas, theme_, Named(std::move(race)), Rect(plate.x + pad, plate.y + pad * 0.7f, w - pad * 2.0f, h - pad * 1.4f), s);
+}
+
 bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
   std::erase_if(notices_, [&](const Notice& n) { return now - n.shown >= kNoticeSeconds; });
   if (notices_.empty()) return false;
@@ -296,7 +306,7 @@ bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
     const float in = static_cast<float>(std::clamp(age / kNoticeFade, 0.0, 1.0));
     const float out = static_cast<float>(std::clamp((kNoticeSeconds - age) / kNoticeFade, 0.0, 1.0));
     const float a = std::min(in, out);
-    const std::string name = FitText(canvas, theme_.fontBold, namePx, n.name, maxW - pad * 2.0f);
+    const std::string name = detail::FitText(canvas, theme_.fontBold, namePx, n.name, maxW - pad * 2.0f);
     const float w = std::clamp(std::max(canvas.MeasureText(theme_.fontBold, namePx, name),
                                         canvas.MeasureText(theme_.fontSemiBold, titlePx, n.title)) + pad * 2.0f + 6.0f * s,
                                320.0f * s, maxW);
@@ -318,7 +328,7 @@ void LauncherApp::DrawLoading(ui::Context& ui, render::Canvas& canvas, const std
   const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
   detail::DrawBackground(f, theme_);
   const float px = 56.0f * f.s;
-  const std::string shown = FitText(canvas, theme_.fontBold, px, text, (f.W - 160.0f) * f.s);
+  const std::string shown = detail::FitText(canvas, theme_.fontBold, px, text, (f.W - 160.0f) * f.s);
   canvas.DrawTextBaseline(theme_.fontBold, px, Vec2(80.0f * f.s, (f.H - 90.0f) * f.s), theme_.textPrimary, shown);
 }
 
@@ -431,7 +441,7 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   canvas.FillRect(f.R(left + detail::kBarWidth - 1.5f, 0, 1.5f, f.H), theme_.barText.WithAlpha(0.08f));
 
   const float titlePx = 40 * s;
-  const std::string name = FitText(canvas, theme_.fontBold, titlePx, gameMenuName_, (detail::kBarWidth - 2 * 52.0f) * s);
+  const std::string name = detail::FitText(canvas, theme_.fontBold, titlePx, gameMenuName_, (detail::kBarWidth - 2 * 52.0f) * s);
   canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontBold, titlePx, (top + 64) * s)),
                           theme_.barText, name);
   const float notePx = 26 * s;
@@ -462,6 +472,14 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   }
   ui.LinkWrap(ui::HashId("game_menu", rows.front().first), ui::NavDirection::Up, ui::HashId("game_menu", rows.back().first));
   ui.LinkWrap(ui::HashId("game_menu", rows.back().first), ui::NavDirection::Down, ui::HashId("game_menu", rows.front().first));
+
+  // The race, beside the bar.
+  if (raceInfo_) {
+    const float contentLeft = detail::kBarWidth + 68.0f, contentWidth = std::min(f.W - contentLeft - 84.0f, 1200.0f);
+    canvas.FillRect(f.R(detail::kBarWidth, 0, f.W - detail::kBarWidth, f.H), theme_.menuPage);
+    DrawRaceInfo(canvas, theme_, *raceInfo_, f.R(contentLeft, 60.0f, contentWidth, f.H - 180.0f), s);
+    detail::DrawNote(f, theme_, contentLeft, f.H - 60.0f, "To see this while you ride, hold Tab, or press the right stick in and hold it.");
+  }
 
   // The Cheats page, beside the bar as a settings page is.
   bool onCheatPage = false;
@@ -614,6 +632,7 @@ void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& err
 void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetLastEvent(settings_.online.last);
+  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .toFinish = settings_.online.roomFinish});
   lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
 }
 
@@ -1002,6 +1021,7 @@ void LauncherApp::OpenLeaderboards() {
 
 void LauncherApp::NoteEvent() {
   settings_.online.last = lobby_.ThisEvent();
+  if (lobby_.Kind() == LobbyKind::Online) settings_.online.roomPlayers = lobby_.Room().most, settings_.online.roomFinish = lobby_.Room().toFinish;
   if (const std::string id = lobby_.CharacterContentId(0); !id.empty()) settings_.online.character = id, lobby_.SetLastCharacter(id);
   SaveIfChanged();
 }
@@ -1637,7 +1657,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   float y = panelY + 70 + 64 + 24;
   for (const std::string& line : lines) {
     const float px = 30 * s;
-    const std::string fitted = FitText(canvas, theme_.fontSemiBold, px, line, (panelW - 2 * pad) * s);
+    const std::string fitted = detail::FitText(canvas, theme_.fontSemiBold, px, line, (panelW - 2 * pad) * s);
     canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((panelX + pad) * s, f.CapBaseline(theme_.fontSemiBold, px, (y + lineH * 0.5f) * s)),
                             theme_.textDim, fitted);
     y += lineH;

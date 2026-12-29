@@ -604,6 +604,20 @@ Vec3 Ground::Onto(Vec3 place, float reach) const {
   return Nearest(place + up, place - up, 0.5f, hit) ? hit.place : place;
 }
 
+std::optional<float> Ground::Covers(const Placement& board) const {
+  constexpr float kHalf = 0.8f, kHalfWide = 0.15f, kReach = 0.6f;  // m
+  std::optional<float> deepest;
+  const Vec3 up{0.0f, 0.0f, kReach}, front = Normalised(board.y), right = Normalised(board.x);
+  for (const float along : {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f}) {
+    for (const float aside : {-1.0f, 1.0f}) {
+      const Vec3 place = board.offset + front * (along * kHalf) + right * (aside * kHalfWide);
+      GroundHit hit;
+      if (Nearest(place + up, place - up, 0.5f, hit)) deepest = std::max(deepest.value_or(-kReach), hit.place.z - place.z);
+    }
+  }
+  return deepest;
+}
+
 bool Ground::Under(Vec3 place, GroundKind& kind, Vec3& colour) const {
   GroundHit hit;
   if (!Nearest(place + Vec3{0, 0, 1.0f}, place - Vec3{0, 0, 60.0f}, 0.0f, hit)) return false;

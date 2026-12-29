@@ -2311,6 +2311,8 @@ int Run(Options opt) {
         onlineView->DrawOverlay(canvas, theme, Vec2(view.w, view.h));
         touch.SetPicture(view);
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
+        if (menuOpen) app.SetRaceInfo(onlineView->Info());
+        else if (onlineView->InfoAsked()) app.DrawRace(canvas, Vec2(view.w, view.h), onlineView->Info(), platform::NowSeconds());
       } else {
         waitingUi.BeginFrame({}, {view.w, view.h}, view.h / 1080.0f, dt);
         app.DrawLoading(waitingUi, canvas, onlineView->Validating() ? "Validating run" : onlineView->Waiting() ? "Waiting for the others" : "Loading course");
@@ -2740,6 +2742,7 @@ int Run(Options opt) {
       const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
       party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
                        rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored});
+      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish)});
       // The host's computer riders: characters of the game that is played, in an order of chance for each course.
       const std::string chosen = lobby.CurrentGame()->id + " " + lobby.MapContentId();
       if (static std::string shuffledFor; party->IsHost() && shuffledFor != chosen) {

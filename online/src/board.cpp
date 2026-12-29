@@ -116,8 +116,9 @@ void StandOnBoard(Figure& rider, size_t bone, const Figure& board) {
   };
   const Vec3 by = liesOf(rider).Middle() - liesOf(board).Middle();
 
-  const size_t where = static_cast<size_t>(own - rider.parts.begin());
-  std::erase_if(rider.parts, isBoard);
+  const size_t where = static_cast<size_t>(std::count_if(rider.parts.begin(), own, [](const FigurePart& p) { return !p.underfoot; }));
+  // Bindings are made for the board that is gone: another game's has its own painted on, or needs none.
+  std::erase_if(rider.parts, [](const FigurePart& p) { return p.underfoot; });
   const u32 firstVertex = static_cast<u32>(rider.vertices.size()), firstIndex = static_cast<u32>(rider.indices.size());
   const i32 firstTexture = static_cast<i32>(rider.textures.size());
   for (FigureVertex v : board.vertices) {

@@ -230,6 +230,15 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   b.SetMine("other/rider/z", "", true, true);
   t.Run(1.0);
   CHECK(host.CanStart());
+  // How the host keeps the room reaches the others, and says nothing about who is ready.
+  host.SetRoom({.most = 2, .open = false, .toFinish = 90});
+  a.SetRoom({.most = 5});  // isn't the host
+  t.Run(1.0);
+  CHECK(host.CanStart() && a.Members().size() == 3 && b.Room() == PartyRoom({.most = 2, .open = false, .toFinish = 90}) && a.Room() == b.Room());
+  const auto late = Party::Join(std::make_unique<FakeTransport>(t.net, u16{109}), {1, 100}, "Late", "v1");
+  t.Run(3.0, [&](size_t i, Party&) { if (i == 0) late->Update(t.net.now); });
+  CHECK(late->GetStage() == Party::Stage::Closed && host.Members().size() == 3);
+  host.SetRoom({});
   host.SetEvent({"game", "game/course/two"});
   CHECK(!host.CanStart());  // they were ready for something else
   t.Run(1.0);

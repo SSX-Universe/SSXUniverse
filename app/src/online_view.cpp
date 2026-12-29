@@ -237,6 +237,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
       (e.type == EventType::GamepadButtonDown || e.type == EventType::GamepadButtonUp || e.type == EventType::GamepadAxisMotion || e.type == EventType::GamepadConnected || e.type == EventType::GamepadDisconnected)) {
     if (const size_t player = padOwners_.Of(e); player > 0) {
       others_[player - 1].guest->controls.OnEvent(e);
+      AskInfo(e, others_[player - 1].guest->controls);
       OnGuestEvent(player, e);
       const bool asks = (e.type == EventType::GamepadButtonDown && e.gamepadButton == GamepadButton::Start) || (e.type == EventType::GamepadDisconnected && !paused_);
       if (asks && state_ == State::Showing && !waiting_) menu_ = true, menuPlayer_ = player;
@@ -244,6 +245,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
     }
   }
   controls_.OnEvent(e);
+  AskInfo(e, controls_);
   // At the finish: the buttons that jump, and that are where Back is in the games, or whatever the player has there. The arrows,
   // the d-pad and the usual ones choose there too, whatever they do in a race, so that nobody gets stuck. On a course's map the
   // upper button goes back as well, as it does in the games.
@@ -335,7 +337,50 @@ std::vector<std::pair<u32, online::Riders::Motors>> OnlineView::Rumble() const {
   return all;
 }
 
+// Tab and the right stick pressed in, which no game rides with; whoever gave them something else to do has that instead.
+void OnlineView::AskInfo(const platform::Event& e, const PadTracker& by) {
+  using platform::EventType;
+  using platform::PadInput;
+  const bool key = (e.type == EventType::KeyDown || e.type == EventType::KeyUp) && e.key == platform::Key::Tab;
+  const bool button = (e.type == EventType::GamepadButtonDown || e.type == EventType::GamepadButtonUp) && e.gamepadButton == platform::GamepadButton::RightStick;
+  if (!key && !button) return;
+  if (e.type == EventType::KeyUp || e.type == EventType::GamepadButtonUp) {
+    infoAsked_ = false;
+    return;
+  }
+  for (size_t i = 0; i < static_cast<size_t>(PadInput::Count); ++i) {
+    if (const PadInput input = static_cast<PadInput>(i); input != PadInput::RightStickPress && by.Plays(e, input)) return;
+  }
+  infoAsked_ = true;
+}
+
+bool OnlineView::InfoAsked() const {
+  return infoAsked_ && state_ == State::Showing && !waiting_ && !rehearsing_ && !paused_ && !resultsUp_ && !MapUp() && race_;
+}
+
+launcher::RaceInfo OnlineView::Info() const {
+  launcher::RaceInfo info{.gameId = style_->GameId(), .courseId = courseId_, .game = {}, .map = {}, .event = {}, .more = {}, .ranked = !Freeride(), .riders = {}};
+  info.event = std::string(rules_.mirrored ? "Mirror " : "") + (Freeride() ? "Freeride" : rules_.kind == online::EventKind::Slopestyle ? "Slopestyle" : "Race");
+  if (watching_) info.more.push_back("Replay");
+  for (const online::EventOption& o : style_->Options()) {
+    if (!o.modifier) continue;
+    const auto chosen = std::find_if(rules_.choices.begin(), rules_.choices.end(), [&](const auto& c) { return c.first == o.key; });
+    if (chosen != rules_.choices.end() && chosen->second != o.standard) info.more.push_back(o.name);
+  }
+  if (!race_) return info;
+  auto all = Standings();
+  if (Freeride()) std::sort(all.begin(), all.end(), [](const Placed& a, const Placed& b) { return a.rider < b.rider; });
+  for (const Placed& p : all) {
+    launcher::RaceInfo::Rider r{.name = p.name, .characterId = p.me ? characterId_ : p.rider > 0 && p.rider <= others_.size() ? others_[p.rider - 1].characterId : std::string{}, .character = {},
+                                .points = std::to_string(p.points), .result = {}, .mine = p.me || (guests_ && p.rider <= guests_), .gone = !p.here || p.out};
+    r.result = !p.here ? "Left" : p.out ? "DNF" : p.time ? TimeText(*p.time) : std::format("{:.0f} m to go", p.left);
+    info.riders.push_back(std::move(r));
+  }
+  return info;
+}
+
 void OnlineView::SetPaused(bool paused) {
+  infoAsked_ = false;
   if (paused == paused_) return;
   paused_ = paused;
   Quieten();
@@ -586,7 +631,7 @@ void OnlineView::ReadyRace() {
   }
   // Where the riders' game doesn't, the course's own says what its things do.
   if (const online::CourseDetails* details = ground_.Details(); details && !StyleRunsCourse(*style_, details)) {
-    life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .players = guests_ + 1, .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction});
+    life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .players = guests_ + 1, .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction, .otherRules = std::string_view(details->GameId()) != style_->GameId()});
     for (size_t p = 0; p <= guests_ && life_; ++p) life_->Look(riders_->State(p).camera, look_.renderDistance, p);
   }
   riders_->SetControlLayout(layout_);
@@ -1005,7 +1050,7 @@ void OnlineView::ShowRiders(size_t player) {
     const online::RiderLit light = lit(rider, r);
     const size_t detail = look_.fullRiderDetail ? 0 : riders_->Detail(r.board.offset, eye);
     const i32 figure = figures.empty() ? -1 : figures[std::min(detail, figures.size() - 1)];
-    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = light.sun, .inside = light.inside, .seen = r.seen, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .board = r.board};
+    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = light.sun, .inside = light.inside, .seen = r.seen, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .board = r.board, .covered = !r.onRail ? ground_.Covers(r.board) : std::nullopt};
   };
   // What riders throw up is worked out here for everybody, also for those whom another machine moves.
   const float back = !StepByStep() ? 1.0f - static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)) : 0.0f;
@@ -1185,7 +1230,7 @@ void OnlineView::ShowRival(std::vector<online::CourseFigure>& figures) const {
   const i32 figure = rival_->figures.empty() ? -1 : rival_->figures[std::min(detail, rival_->figures.size() - 1)];
   online::LightAround cold;  // the same from all sides, so that it is taken for nobody who is there
   cold.terms[0] = {0.45f, 0.8f, 1.0f};
-  figures.push_back({.figure = figure, .bones = at->bones, .shapes = at->shapes, .seen = seen, .shadow = false, .board = at->board, .light = cold});
+  figures.push_back({.figure = figure, .bones = at->bones, .shapes = at->shapes, .seen = seen, .shadow = false, .board = at->board, .light = cold, .covered = !at->onRail ? ground_.Covers(at->board) : std::nullopt});
 }
 
 OnlineView::State OnlineView::Update(float dt) {
@@ -1207,6 +1252,7 @@ OnlineView::State OnlineView::Update(float dt) {
         startDirection_ = course_.startDirection;
         starts_ = std::move(course_.starts);
         if (from_) std::tie(start_, startDirection_) = *from_;
+        for (const online::Course::Start& at : starts_) log::Detail("SSX Online: somebody sets off at {:.2f},{:.2f},{:.2f}", at.place.x, at.place.y, at.place.z);
         log::Debug("SSX Online: the start is at {:.2f},{:.2f},{:.2f}, towards {:.3f},{:.3f}", start_.x, start_.y, start_.z, startDirection_.x, startDirection_.y);
         if (!route_.Known()) log::Warn("SSX Online: {} has no way to its finish", courseId_);
         std::map<std::pair<std::string, std::string>, std::vector<i32>> figures;  // one for everybody who looks the same

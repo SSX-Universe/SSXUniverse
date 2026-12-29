@@ -35,6 +35,9 @@ struct CourseFigure {
   std::shared_ptr<const RiderSpray> spray;  // null for nothing
   RiderGlow glow;
   std::optional<LightAround> light;         // in place of the course's, as on a stage
+  // How deep the ground covers their board (Ground::Covers): they are drawn only as much nearer as that asks for. Nothing if
+  // that isn't known: as much as CourseLook::ridersNearer.
+  std::optional<float> covered;
   float sprayBack = 0.0f;                   // how much of its last step it is seen before, 0 to 1
 };
 

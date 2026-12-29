@@ -115,6 +115,9 @@ struct ControlSettings {
 // Stand-in identity for SSX Online until a login system replaces it.
 inline constexpr size_t kUsernameMaxChars = 16;
 inline constexpr std::array<int, 4> kRenderDistances{1, 2, 4, 8};
+inline constexpr int kFewestRoomPlayers = 2, kMostRoomPlayers = 6;
+inline constexpr std::array<int, 5> kFinishTimes{30, 60, 120, 180, 300};
+
 struct OnlineSettings {
   std::string username;  // empty = not set; see SanitizeUsername
   std::string joinAddress;  // the last one joined; see SanitizeAddress
@@ -138,6 +141,10 @@ struct OnlineSettings {
   enum { kShareOff, kShareAsk, kShareOn };
   int shareOutfits = kShareAsk;    // the outfits from mods, with players of a party who share theirs (ADR 0010)
   bool goOnWithoutHost = false;    // a party goes on when its host leaves, among those who have this on and so get to know each other's address
+  // The parties this player hosts: how many fit in, and how many seconds the others have once somebody has finished, one of
+  // kFinishTimes.
+  int roomPlayers = kMostRoomPlayers;
+  int roomFinish = 60;
   bool operator==(const OnlineSettings&) const = default;
 };
 

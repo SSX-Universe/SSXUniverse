@@ -28,7 +28,7 @@ struct FigurePart {
   i32 texture = -1;  // in Figure::textures, or -1 for plain white
   bool seeThrough = false;
   bool underfoot = false;  // what they stand on: it has no shadow of its own while it is on the ground
-  bool binding = false;    // of that, what holds their feet: it stays with them on another board (StandOnBoard)
+  bool binding = false;    // of that, what holds their feet: made for this board, so another one goes without (StandOnBoard)
   // A picture it mirrors (in Figure::textures, or -1 for none), as a sphere would show what is around, tinted by its light
   // and added: as much as `shineBy`, and with `shinesByAlpha` as much as its texture is opaque too.
   i32 shine = -1;

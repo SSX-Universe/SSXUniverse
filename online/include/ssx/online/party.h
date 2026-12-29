@@ -24,6 +24,14 @@ struct PartyEvent {
   bool operator==(const PartyEvent&) const = default;
 };
 
+// How the host keeps the party itself, whatever is played.
+struct PartyRoom {
+  u8 most = 6;          // players, 2 to Party::kMostPlayers; whoever is in already stays
+  bool open = true;     // others can still come in
+  u16 toFinish = 60;    // seconds for the others once somebody has finished, 10 to 600
+  bool operator==(const PartyRoom&) const = default;
+};
+
 // How good somebody's connection to the host is.
 enum class Signal : u8 { Good, Poor, Bad, Lost };
 
@@ -60,7 +68,7 @@ class Party {
 public:
   enum class Stage { Connecting, Lobby, Loading, Racing, Closed };
   static constexpr int kMostPlayers = 6;  // the owner's choice. The host sends everybody to everybody, which costs it up to 3 Mbit/s
-  static constexpr double kToFinish = 60.0;  // seconds for the others once somebody has finished
+  static constexpr double kToFinish = 60.0;  // seconds for the others once somebody has finished, unless the host says otherwise (PartyRoom)
 
   // `compatibility`: two play together only when theirs are the same.
   static std::unique_ptr<Party> Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility);
@@ -80,6 +88,8 @@ public:
   // --- The lobby ---
   const PartyEvent& Event() const { return event_; }
   void SetEvent(const PartyEvent& event);  // the host's; nobody is ready for another one than they said
+  const PartyRoom& Room() const { return room_; }
+  void SetRoom(PartyRoom room);  // the host's
   // This machine's player. Sent when any of it changes.
   void SetMine(const std::string& characterId, const std::string& outfit, bool ready, bool canPlay);
   void Show(net::PlayerId id, const std::string& outfit);
@@ -134,7 +144,7 @@ public:
   // Out of the race, back in the lobby. When it is the host, the race is over for all.
   void LeaveRace();
   bool AllDone() const;  // everybody in it has finished, left or run out of time
-  // When the race is over for those still in it, by Clock: kToFinish after the first finish. Nothing before that, nor in an
+  // When the race is over for those still in it, by Clock: PartyRoom::toFinish after the first finish. Nothing before that, nor in an
   // event for points with a limit, which counts down to its end anyway.
   std::optional<double> EndsAt() const;
   bool Out(const PartyMember& m) const;  // didn't finish in time, or within the time limit
@@ -165,6 +175,7 @@ private:
   std::vector<PartyMember> members_;
   std::vector<PartyMember> gone_;  // who raced this round and then left the party, for the standings
   PartyEvent event_;
+  PartyRoom room_;
   std::string myCharacter_, myOutfit_;
   std::vector<std::string> computers_;
   std::optional<double> limit_;
