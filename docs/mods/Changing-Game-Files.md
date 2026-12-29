@@ -41,6 +41,16 @@ files/DATA/TEXTURES/HUD/0003.png        the fourth
 - Best for large ones: sides of **512, 1024, 2048 or 4096**. They are then packed for the graphics card and take a quarter of the memory. This is done once, the first time the game starts with the mod, and can take a while with many of them.
 - If there isn't enough graphics memory, large pictures are shown smaller, but never below the game's own.
 
+### Brightness
+
+The games keep the colours of riders and boards darker than a PNG usually does. A picture in a mod is used as it is, so one that looks right in your paint program is too bright in the game. White on them is:
+
+| SSX (2000) | SSX Tricky | SSX 3 |
+| :---: | :---: | :---: |
+| 191 | 128 | 128 |
+
+Scale your colours down to that. The [studios](The-Studios.md) do it for you. For other textures, compare with the original: `--export-textures=<folder>` writes all of the installed games' as PNGs, as bright as a mod needs them.
+
 ### See-through parts
 
 Alpha 0 is invisible and 255 is solid. SSX 3's riders and boards are different: there, alpha is how much they **shine**, and 0 is matt. Keep the alpha of the original.

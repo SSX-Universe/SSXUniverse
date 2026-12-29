@@ -54,7 +54,15 @@ There is no official server yet. What is left to do is in [the to-do list](docs/
 
 ## Mods
 
-The **Workshop** adds mods to your games without changing the installed files, so you can always switch them off. Paint your own outfits and boards in its two studios, or bring in mods made for SSX Mod Manager. The [modding guide](docs/mods/README.md) shows how to make your own.
+The **Workshop** adds mods to your games without changing the installed files, so you can always switch them off. It has three pages:
+
+- **Mod List:** add mods, switch them on and put them in order. Mods made for SSX Mod Manager work too.
+- **Outfit Studio:** paint outfits for the riders of SSX (2000) and SSX Tricky.
+- **Board Studio:** paint boards for all three games, down to SSX 3's surfboards and skateboard decks. SSX 3's are for SSX Online.
+
+![A board made in the Board Studio](docs/mods/images/board-studio.png)
+
+Everything you make is a mod that you can share, and wear or ride in SSX Online. The [modding guide](docs/mods/README.md) shows how.
 
 ## Adding your games
 
