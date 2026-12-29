@@ -283,6 +283,7 @@ private:
     // word of one whom another machine moves, who has `now` here too; a computer rider's is the riders' own.
     online::RiderState before, now, shown;
     bool known = false;
+    online::RemoteRider ahead;  // in a replay: told what is still to come, for how they really stood
     online::ShownLeft left;  // on the race display
     bool hosted = false;  // a party's computer rider, moved here as this machine hosts it
     // Another player at this window; they come before everybody else.
@@ -342,6 +343,7 @@ private:
   std::shared_ptr<const online::Replay> replay_;
   std::unique_ptr<online::Party> playedParty_;
   size_t played_ = 0;        // of what was heard
+  size_t ahead_ = 0;         // and of that for Other::ahead
   bool replayOver_ = false;  // what is kept has all been shown
   bool ownCamera_ = false;   // whoever watches the replay chose whom to look at: no longer as its player did
   bool Live() const { return party_ && !replay_; }

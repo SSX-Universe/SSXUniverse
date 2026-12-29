@@ -846,10 +846,10 @@ void Party::SendRider(const RiderState& rider, double clock, float left, net::Pl
   session_.Send(net::kEveryone, out, Delivery::Latest);
 }
 
-const RiderState* Party::RiderOf(net::PlayerId id, const Ground* ground, std::optional<double> at) {
+const RiderState* Party::RiderOf(net::PlayerId id, const Ground* ground, std::optional<double> at, bool whole) {
   const auto it = riders_.find(id);
   const std::optional<double> clock = at ? at : Clock();
-  return it == riders_.end() || !clock ? nullptr : it->second.At(*clock, ground);
+  return it == riders_.end() || !clock ? nullptr : it->second.At(*clock, ground, whole);
 }
 
 void Party::SendBlow(net::PlayerId to, std::span<const u8> what, net::PlayerId by) {

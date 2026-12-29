@@ -658,14 +658,31 @@ void RemoteRider::Turn(const Placement& as, const Placement& before, double pass
   for (Placement& bone : shown_.bones) turn(bone);
 }
 
-const RiderState* RemoteRider::At(double now, const Ground* ground) {
+RiderState RemoteRider::KnownAt(double clock) const {
+  size_t next = 0;
+  while (next < known_.size() && known_[next].clock < clock) ++next;
+  if (next == 0) return known_.front().state;
+  if (next == known_.size()) return known_.back().state;
+  const Known &a = known_[next - 1], &b = known_[next];
+  return Within(a.state, b.state, static_cast<float>((clock - a.clock) / (b.clock - a.clock)));
+}
+
+bool RemoteRider::Then(double clock, RiderState& out) {
+  constexpr double kGap = 1.0;  // s: that long without word isn't filled in
+  while (known_.size() > 2 && known_[1].clock < clock) known_.erase(known_.begin());
+  if (known_.size() < 2 || clock < known_[0].clock || clock > known_[1].clock || known_[1].clock - known_[0].clock > kGap) return false;
+  out = KnownAt(clock);
+  return true;
+}
+
+const RiderState* RemoteRider::At(double now, const Ground* ground, bool whole) {
   constexpr double kLeast = 0.03, kMost = 0.5, kCarriedOn = 0.25;  // seconds
   constexpr double kSlower = 0.1, kSlowerAfter = 0.3, kHurry = 2.0;  // how much of the time that passes the delay changes by
   constexpr double kForgotten = 5.0;  // seconds without word of them
   if (known_.empty() || now - known_.back().clock > kForgotten) return nullptr;
   // One and a half sendings behind the latest: one may get lost before there is nothing to show. Changed a little at a
   // time, or they would jump.
-  const double wanted = std::clamp(late_ + every_ * 1.5, kLeast, kMost), passed = std::clamp(now - shownAt_, 0.0, 0.1);
+  const double wanted = std::clamp(late_ + every_ * (whole ? 3.5 : 1.5), kLeast, kMost), passed = std::clamp(now - shownAt_, 0.0, 0.1);
   if (shownAt_ < -1e8) delay_ = wanted;
   // Where they are is shown as of now, how they stand as of then. While they jump or land in between, the two don't go
   // together: they would fly off still winding up, or ride along as they fell. So that is hurried through.
@@ -673,7 +690,7 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
   for (const Known& k : known_) turns = turns || (k.turns && k.clock > now - delay_);
   // A landing they foresee is got ready for, so that it shows as soon as word of it comes.
   if (const Known& last = known_.back(); last.state.inAir && last.state.flight.landsIn > 0.0f) turns = turns || last.clock + last.state.flight.landsIn < now + 0.05;
-  if (turns) {
+  if (turns && !whole) {
     delay_ -= passed * kHurry;
     delay_ = std::max(delay_, std::max(now - known_.back().clock, 0.0));
   } else {
@@ -682,7 +699,7 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
   // Guessing further ahead than this goes wrong too often: whose word takes longer is shown a little behind instead. How seldom
   // it comes doesn't count: in a party of many that is so for those who ride far off.
   constexpr double kGuessed = 0.135, kFurthest = 0.35;  // seconds
-  const double behindWanted = std::clamp(late_ - kGuessed, 0.0, kFurthest), behindBefore = behind_;
+  const double behindWanted = whole ? delay_ : std::clamp(late_ - kGuessed, 0.0, kFurthest), behindBefore = behind_;
   if (shownAt_ < -1e8) behind_ = behindWanted;
   else behind_ += std::clamp(behindWanted - behind_, -passed * kSlower, passed * kSlower);
   const double then = now - behind_, thenBefore = shownAt_ < -1e8 ? then : now - passed - behindBefore;
@@ -690,14 +707,7 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
   shownAt_ = now;
   const double at = now - delay_;
   const Known& latest = known_.back();
-  const auto between = [this](double clock) {
-    size_t next = 0;
-    while (next < known_.size() && known_[next].clock < clock) ++next;
-    if (next == 0) return known_.front().state;
-    if (next == known_.size()) return known_.back().state;
-    const Known &a = known_[next - 1], &b = known_[next];
-    return Within(a.state, b.state, static_cast<float>((clock - a.clock) / (b.clock - a.clock)));
-  };
+  const auto between = [this](double clock) { return KnownAt(clock); };
   shown_ = between(at);
   // In the air it is their body that flies on as it did, and the board goes round it in a trick.
   const bool flies = latest.state.inAir && !shown_.onRail && !latest.state.bones.empty() && !shown_.bones.empty();

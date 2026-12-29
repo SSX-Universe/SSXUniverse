@@ -14,7 +14,7 @@ namespace {
 constexpr std::string_view kMagic = "SSXRPLAY";
 // Goes up as well when the others would be somewhere else for the same words of them (RemoteRider), which no game's number says.
 // Those from before are still read, but are of no riding there is now, so that they are marked as old and shown from their saved places.
-constexpr u16 kVersion = 2, kOldest = 1;
+constexpr u16 kVersion = 3, kOldest = 1;
 constexpr size_t kLongestId = 200, kLongestName = 100, kLongestOutfit = 4000;
 constexpr double kLongestClock = 24 * 60 * 60.0;  // seconds
 using Kind = Tape::Heard::Kind;

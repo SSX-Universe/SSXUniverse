@@ -43,7 +43,7 @@ void WireCheck::Step(size_t rider, const online::RiderState& real, double clock,
     if (const online::BoneLinks* links = r.teller.NewLinks()) {
       std::vector<u8> told;
       online::WriteLinks(*links, told);
-      (void)r.seen.AddLinks(told);
+      (void)r.seen.AddLinks(told), (void)r.watched.AddLinks(told);
     }
     r.teller.Write(real, s.data, false);
     ++sent_, bytes_ += s.data.size();
@@ -52,7 +52,22 @@ void WireCheck::Step(size_t rider, const online::RiderState& real, double clock,
   std::stable_sort(r.onItsWay.begin(), r.onItsWay.end(), [](const Sent& a, const Sent& b) { return a.arrives < b.arrives; });
   while (!r.onItsWay.empty() && r.onItsWay.front().arrives <= clock) {
     (void)r.seen.Add(r.onItsWay.front().clock, clock, r.onItsWay.front().data);
+    (void)r.watched.Add(r.onItsWay.front().clock, clock, r.onItsWay.front().data);
     r.onItsWay.erase(r.onItsWay.begin());
+  }
+  r.was.emplace_back(clock, real);
+  if (r.was.size() > 90) r.was.erase(r.was.begin());
+  if (const online::RiderState* const w = r.watched.At(clock, &ground, true)) {
+    const auto then = std::min_element(r.was.begin(), r.was.end(), [&](const auto& a, const auto& b) { return online::Length(a.second.board.offset - w->board.offset) < online::Length(b.second.board.offset - w->board.offset); });
+    const online::RiderState& real = then->second;
+    const Kind kind = real.onRail ? kRail : real.inAir ? kAir : kSnow;
+    if (online::Length(real.velocity) > 3.0f && real.fade <= 0.0f && real.bones.size() == w->bones.size() && !real.bones.empty()) {
+      float sum = 0.0f;
+      for (size_t i = 0; i < real.bones.size(); ++i) sum += online::Length(w->bones[i].offset - w->board.offset - (real.bones[i].offset - real.board.offset));
+      bodies_[kind].push_back(sum / static_cast<float>(real.bones.size()));
+      const float by = std::acos(std::clamp(online::Dot(online::Normalised(w->board.y), online::Normalised(real.board.y)), -1.0f, 1.0f)) * 57.29578f;
+      turned_[kind].push_back(by > 150.0f ? 180.0f - by : by);
+    }
   }
   const online::RiderState* const s = r.seen.At(clock, &ground);
   if (!s) return;
@@ -105,6 +120,9 @@ void WireCheck::Log() const {
     if (!o.metres.empty()) {
       log::Info("SSX Online:   {}, {} steps: off by {:.3f} m, 1 in 100 {:.2f}, at most {:.2f}; jumping by {:.3f}, 1 in 100 {:.2f}, at most {:.2f}; board turned {:.1f} degrees, 1 in 100 {:.0f}; body {:.3f} m, 1 in 100 {:.2f}; an end of the board deeper by {:.3f}, 1 in 100 {:.2f}; body shaking by {:.4f}, 1 in 100 {:.3f}; stood otherwise in {}", kNames[i],
                 o.metres.size(), Mean(o.metres), Most(o.metres, 0.99f), Most(o.metres, 1.0f), Mean(o.jumps), Most(o.jumps, 0.99f), Most(o.jumps, 1.0f), Mean(o.degrees), Most(o.degrees, 0.99f), Mean(o.limbs), Most(o.limbs, 0.99f), Mean(o.sunk), Most(o.sunk, 0.99f), Mean(o.shakes), Most(o.shakes, 0.99f), o.otherwise);
+    }
+    if (const auto& b = bodies_[i]; !b.empty()) {
+      log::Info("SSX Online:   {}, to who only watches: body {:.3f} m, 1 in 100 {:.2f}; board turned {:.1f} degrees, 1 in 100 {:.0f}", kNames[i], Mean(b), Most(b, 0.99f), Mean(turned_[i]), Most(turned_[i], 0.99f));
     }
   }
 }
