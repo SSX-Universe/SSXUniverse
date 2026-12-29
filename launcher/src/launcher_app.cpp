@@ -1028,7 +1028,8 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
     newOutfit_ = {};
     SaveIfChanged();
   }
-  if (modsNew_ && !workshop_.Carrying()) {  // one that is being dragged isn't taken out of the player's hand
+  // One that is being dragged isn't taken out of the player's hand, nor the focus from a message.
+  if (modsNew_ && !workshop_.Carrying() && !DialogOpen()) {
     modsNew_ = false;
     ListMods();
     if (const auto [game, id] = std::exchange(modAdded_, {}); !id.empty()) {
