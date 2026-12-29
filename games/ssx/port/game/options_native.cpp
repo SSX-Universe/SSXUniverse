@@ -52,9 +52,10 @@ void update_values()
     gGameData.HUDDetail = port::option_is("hud_detail", "medium") ? 1 : port::option_is("hud_detail", "low") ? 2 : 0;
     gGameData.AdvancedReplay = port::option_on("replay_controls");
     gGameData.MaxBoarders = 6;
-    for (int i = 2; i < 6; i++) {
-        const char riders[] = {static_cast<char>('0' + i), 0};
-        if (port::option_is("race_riders", riders)) gGameData.MaxBoarders = i;
+    for (int riders : {2, 3, 4, 5, 12, 32, 64, PORT_MAX_RIDERS}) { // the choices in games/ssx/src/options.cpp
+        char choice[8];
+        snprintf(choice, sizeof(choice), "%d", riders);
+        if (port::option_is("race_riders", choice)) gGameData.MaxBoarders = riders;
     }
     for (int i = 0; i < 2; i++) gGameData.PadConfigs[i] = wanted_controls(i); // a race starts with these
 }

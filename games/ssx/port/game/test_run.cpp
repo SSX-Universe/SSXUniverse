@@ -65,9 +65,12 @@ void port::test_ride(PadState* state)
         g_place[2] = rider->Position.Vector.Z;
     }
     const int finish = port::test_finish() * second;
+    // In a large race the player comes in a second after the others, to see a place far back.
+    const int late = ai->NumberOfRidersAllocated > PORT_FIRST_RIDERS ? second : 0;
     if (finish > 0 && g_racing == finish) {
-        for (int i = 0; i < ai->NumberOfRidersAllocated; i++) ai->Boarders[i]->doFinishEvent();
+        for (int i = late > 0; i < ai->NumberOfRidersAllocated; i++) ai->Boarders[i]->doFinishEvent();
     }
+    if (finish > 0 && late > 0 && g_racing == finish + late) ai->Boarders[0]->doFinishEvent();
     if (g_reset > 0) {
         g_reset--;
         state->buttons &= (uint16_t)~(1 << 0); // Select
