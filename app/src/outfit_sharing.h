@@ -113,6 +113,10 @@ private:
   std::vector<Seen> seen_;
   int seenEver_ = 0;
   bool refused_ = false, raced_ = false;  // not trusted with it so far; a race was on
+  // What was refused, to try again by itself in the lobby: they may be trusted by now, which nobody tells this machine.
+  std::string refusedWhat_;
+  std::vector<u8> refusedPacked_;
+  double refusedAgain_ = 0.0;
   std::string listingMine_;                             // and the hash of what it had of this player's
   u32 revision_ = 0;
 

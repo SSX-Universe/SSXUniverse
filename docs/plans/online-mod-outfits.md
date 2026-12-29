@@ -67,7 +67,7 @@ get allowed"). It works online once the live server has its half.
 - **Only pictures:** the format of step 2, held to strictly: exact lengths, nothing left over, a mask of 0 or 1, no colour under a mask of 0, no
   picture without a painted pixel, at most 256 KB, 16 pictures and 1,048,576 pixels. The server packs it again from the pixels. The game checks
   all of it once more, over a direct connection too. Any bytes can be written as pixels; what protects others is that they are only ever drawn.
-- **What a picture shows** no check can tell. So the server shows it only for those it trusts, and anybody there can report it (ADR 0010).
+- **What a picture shows** no check can tell. So the server shows it only for those it trusts, and anybody there can report it (ADR 0010). Who is turned down for that tries again by itself every 30 seconds in the lobby, so it shows soon after they are trusted.
 - **Some of a game's picture can be in it** (ADR 0010), and a changed game could send a whole texture, which the server can't recognise.
 
 ## For the owner to decide
