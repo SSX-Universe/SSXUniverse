@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 25u
+#define SSX_HOST_API_VERSION 26u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 

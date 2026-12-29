@@ -132,6 +132,10 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   every picture, and depths at 100 m by a third of a metre. SDL_GPU passes it with the draw's other numbers, and a CPU
   rasteriser takes it off each vertex.
 - Since version 22 a game gets the list of files that mods change (`mod_list`); see [mod-format.md](../plans/mod-format.md).
+- Since version 26 what is added to or taken from the picture can have alphas above 1, which the PS2's go to
+  (`SsxGfxDraw::rgb_from_alpha` 2): what is over goes into the colour, pixel by pixel, as a picture's own alpha can be over too;
+  0 and 1 are as before. In SDL_GPU the fragment shader does it, before the blending; a CPU rasteriser multiplies the same way,
+  or blends with the whole alpha.
 - Since version 25 a light that fades by how much of it is in view (`SsxGfxDraw::visible_rect`) can say how many pixels in view are
   nothing of it and how many all (`visible_none`, `visible_full`), and get smaller instead of fainter (`visible_shrinks`,
   `visible_centre`), as SSX (2000)'s lights and sun do; all 0 is as before. In SDL_GPU the vertex shader that counts the pixels
