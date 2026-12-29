@@ -547,25 +547,33 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
   const auto count = [&](std::string PartyPick::*of) {
     PartyVote::Count c;
     const bool course = of == &PartyPick::courseId;
-    int most = 0, all = 0;
+    int most = 0;
     for (const PartyMember& m : members_) {
       const std::string& id = m.pick.*of;
       if (m.computer || id.empty()) continue;
-      const bool any = id == kAnyPick;
+      const bool any = id == kAnyPick || id == kVotedPick;
       if (!any && (!EverybodyHas(course ? std::string_view(ContentGame(id)) : std::string_view(id)) || (course && !has(m.pick)))) continue;
       const EventKind kind = course && !any ? m.pick.kind : EventKind::Race;
       auto at = std::find_if(c.choices.begin(), c.choices.end(), [&](const PartyVote::Choice& o) { return o.id == id && o.kind == kind; });
       if (at == c.choices.end()) at = c.choices.insert(at, {id, kind, 0});
       most = std::max<int>(most, ++at->votes);
-      ++all;
     }
     const auto leads = [&](const PartyVote::Choice& o) { return o.votes == most; };
-    const u32 draw = rng();
+    const u32 draw = rng(), again = rng();
+    const auto lot = [&](u32 number, auto&& in) {  // a vote of those choices, by number
+      int all = 0;
+      for (const PartyVote::Choice& o : c.choices) all += in(o) ? o.votes : 0;
+      int left = all > 0 ? static_cast<int>(number % static_cast<u32>(all)) : -1;
+      for (size_t i = 0; left >= 0; ++i) {
+        if (in(c.choices[i]) && (left -= c.choices[i].votes) < 0) c.won = static_cast<u8>(i);
+      }
+    };
     if (std::count_if(c.choices.begin(), c.choices.end(), leads) == 1) {
       c.won = static_cast<u8>(std::find_if(c.choices.begin(), c.choices.end(), leads) - c.choices.begin());
-    } else if (all > 0) {
-      for (int lot = static_cast<int>(draw % static_cast<u32>(all)); lot >= c.choices[c.won].votes; ++c.won) lot -= c.choices[c.won].votes;
+    } else {
+      lot(draw, [](const PartyVote::Choice&) { return true; });
     }
+    if (c.Won() && c.Won()->id == kVotedPick) lot(again, [](const PartyVote::Choice& o) { return o.id != kAnyPick && o.id != kVotedPick; });
     return c;
   };
   PartyVote vote;

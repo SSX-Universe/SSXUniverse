@@ -21,6 +21,8 @@ constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType
 
 // In place of a game or a map in a vote: any of them, whichever chance picks.
 inline constexpr const char* kAnyPick = "*";
+// The same for one of those that others voted for.
+inline constexpr const char* kVotedPick = "+";
 
 // What a player of a party would play next, where they have a say in it.
 struct PartyPick {

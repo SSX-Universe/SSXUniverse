@@ -19,12 +19,12 @@ struct ScreenFrame;
 // What came of a party's vote on the next game and map, as the app tells it.
 struct VoteResult {
   struct Choice {
-    PartyPick pick;  // the game's id or the map's, or kAnyPick
+    PartyPick pick;  // the game's id or the map's, or kAnyPick or kVotedPick
     int votes = 0;
   };
   struct Count {
     std::vector<Choice> choices;  // those with votes; none: nobody voted on it
-    int won = 0;
+    int won = 0;  // where kVotedPick won, what was drawn for it
   };
   Count games, maps;
   PartyPick played;  // what it is going to be

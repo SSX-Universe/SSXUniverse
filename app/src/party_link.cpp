@@ -160,7 +160,7 @@ std::vector<launcher::ListedRoom> PartyLink::Rooms(double now) {
   return out;
 }
 
-static_assert(std::string_view(online::kAnyPick) == launcher::kAnyPick);
+static_assert(std::string_view(online::kAnyPick) == launcher::kAnyPick && std::string_view(online::kVotedPick) == launcher::kVotedPick);
 static_assert(static_cast<int>(online::NextPick::Winner) == static_cast<int>(launcher::NextEvent::Winner) && static_cast<int>(online::NextPick::Vote) == static_cast<int>(launcher::NextEvent::Vote));
 
 launcher::PartyPick PickOf(const online::PartyPick& p) {

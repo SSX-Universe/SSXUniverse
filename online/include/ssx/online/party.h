@@ -41,6 +41,8 @@ struct PartyRoom {
 
 // In place of either in a vote: any that everybody has, whichever chance picks.
 inline constexpr const char* kAnyPick = "*";
+// The same for one of those that others voted for, a lot for each vote.
+inline constexpr const char* kVotedPick = "+";
 
 // What one of the players would play next.
 struct PartyPick {
@@ -54,14 +56,15 @@ struct PartyPick {
 // vote is a lot, and one is drawn.
 struct PartyVote {
   struct Choice {
-    std::string id;  // PartyEvent::playId or courseId, or kAnyPick
+    std::string id;  // PartyEvent::playId or courseId, or kAnyPick or kVotedPick
     EventKind kind = EventKind::Race;  // of a course
     u8 votes = 0;
     bool operator==(const Choice&) const = default;
   };
   struct Count {
     std::vector<Choice> choices;  // those with votes
-    u8 won = 0;                   // which of them
+    // Which of them. Where kVotedPick won, what was drawn for it, or itself if nobody named anything: then it is as good as kAnyPick.
+    u8 won = 0;
     const Choice* Won() const { return won < choices.size() ? &choices[won] : nullptr; }
     bool operator==(const Count&) const = default;
   };
