@@ -24,7 +24,7 @@ private:
   };
   enum Kind : u8 { kSnow, kAir, kRail, kTurns, kKinds };  // the last: within a quarter of a second of getting from one to another
   struct Off {
-    std::vector<float> metres, jumps, degrees, limbs;  // from the real one, between one step and the next, of their board, and of the bones in m around it
+    std::vector<float> metres, jumps, degrees, limbs, sunk, shakes;  // from the real one, between one step and the next, of their board, of the bones in m around it, how much deeper an end of the board is, and of the bones between steps
     int otherwise = 0;                          // steps in which they stood as on something else
   };
   net::Trouble trouble_;
@@ -34,6 +34,7 @@ private:
     online::RiderTeller teller;
     online::RemoteRider seen;
     online::Vec3 before, realBefore;
+    std::vector<online::Vec3> offBefore;  // each bone from the real one
     Kind last = kSnow;
     double turnedAt = -1e9;
     bool shown = false;

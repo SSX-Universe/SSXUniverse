@@ -902,7 +902,7 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
   constexpr float kJump = 1000.0f;  // cm: further than anybody comes in a step
   if (!state || ~by > kJump) ride::resetHandlerEffects(me.rider.get());
   if (!state) return;
-  r.Velocity = Way4(state->velocity, 100.0f);
+  r.Velocity = Way4(state->velocity, 100.0f), r.Speed = ~r.Velocity;  // what they throw up goes by it
   r.RiderMatrix.Rows[3] = r.BoardMatrix.Rows[3] = r.SurfacePos = at;  // what the camera goes by
   const RiderParts& parts = *me.setup.parts;
   r.DefaultBones[0].Rows[3] = r.DefaultBones[parts.board].Rows[3] = at;

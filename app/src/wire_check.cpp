@@ -1,6 +1,7 @@
 #include "wire_check.h"
 
 #include "ssx/core/log.h"
+#include "ssx/online/ground.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,18 @@ float Most(std::vector<float> all, float share) {
   return all[at];
 }
 float Mean(const std::vector<float>& all) { return all.empty() ? 0.0f : std::accumulate(all.begin(), all.end(), 0.0f) / static_cast<float>(all.size()); }
+
+// How far the lower end of a board is over the ground, or under it.
+float LowerEnd(const online::Placement& board, const online::Ground& ground) {
+  constexpr float kHalf = 0.75f, kAround = 3.0f;  // m
+  float lowest = kAround;
+  for (const float end : {-kHalf, 0.0f, kHalf}) {
+    const online::Vec3 at = board.offset + online::Normalised(board.y) * end;
+    online::GroundHit hit;
+    if (ground.Nearest(at + online::Vec3{0, 0, kAround}, at - online::Vec3{0, 0, kAround}, 0.5f, hit)) lowest = std::min(lowest, at.z - hit.place.z);
+  }
+  return lowest;
+}
 
 }  // namespace
 
@@ -49,7 +62,13 @@ void WireCheck::Step(size_t rider, const online::RiderState& real, double clock,
   const online::Vec3 went = s->board.offset - r.before, really = real.board.offset - r.realBefore;
   const bool put = real.fade > 0.0f || online::Length(really) > 3.0f;
   r.before = s->board.offset, r.realBefore = real.board.offset;
+  std::vector<online::Vec3> bonesOff;
+  if (s->bones.size() == real.bones.size()) {
+    for (size_t i = 0; i < real.bones.size(); ++i) bonesOff.push_back(s->bones[i].offset - real.bones[i].offset);
+  }
+  r.offBefore.swap(bonesOff);
   if (!std::exchange(r.shown, !put) || put) return;
+  const float sunk = std::max(std::min(LowerEnd(real.board, ground), 0.0f) - std::min(LowerEnd(s->board, ground), 0.0f), 0.0f);
   const Kind as = s->onRail ? kRail : s->inAir ? kAir : kSnow;
   if (const float off = online::Length(s->board.offset - real.board.offset), slower = online::Length(real.velocity - s->velocity); off > 3.0f) {
     log::Detail("SSX Online: rider {} at {:.2f} s, {}: seen {:.1f} m off ({:.1f} up), {}; went {:.2f} m in this step at {:.1f} m/s, {:.1f} m/s otherwise than was last known", rider, clock, kNames[now], off, s->board.offset.z - real.board.offset.z, kNames[as],
@@ -66,6 +85,12 @@ void WireCheck::Step(size_t rider, const online::RiderState& real, double clock,
       for (size_t i = 0; i < bones; ++i) sum += online::Length(s->bones[i].offset - s->board.offset - (real.bones[i].offset - real.board.offset));
       off.limbs.push_back(sum / static_cast<float>(bones));
     }
+    off.sunk.push_back(sunk);
+    if (!bonesOff.empty() && bonesOff.size() == r.offBefore.size()) {
+      float sum = 0.0f;
+      for (size_t i = 0; i < bonesOff.size(); ++i) sum += online::Length(r.offBefore[i] - bonesOff[i]);
+      off.shakes.push_back(sum / static_cast<float>(bonesOff.size()));
+    }
     off.otherwise += as != now;
   };
   count(off_[now]);
@@ -78,8 +103,8 @@ void WireCheck::Log() const {
   for (size_t i = 0; i < kKinds; ++i) {
     const Off& o = off_[i];
     if (!o.metres.empty()) {
-      log::Info("SSX Online:   {}, {} steps: off by {:.3f} m, 1 in 100 {:.2f}, at most {:.2f}; jumping by {:.3f}, 1 in 100 {:.2f}, at most {:.2f}; board turned {:.1f} degrees, 1 in 100 {:.0f}; body {:.3f} m, 1 in 100 {:.2f}; stood otherwise in {}", kNames[i],
-                o.metres.size(), Mean(o.metres), Most(o.metres, 0.99f), Most(o.metres, 1.0f), Mean(o.jumps), Most(o.jumps, 0.99f), Most(o.jumps, 1.0f), Mean(o.degrees), Most(o.degrees, 0.99f), Mean(o.limbs), Most(o.limbs, 0.99f), o.otherwise);
+      log::Info("SSX Online:   {}, {} steps: off by {:.3f} m, 1 in 100 {:.2f}, at most {:.2f}; jumping by {:.3f}, 1 in 100 {:.2f}, at most {:.2f}; board turned {:.1f} degrees, 1 in 100 {:.0f}; body {:.3f} m, 1 in 100 {:.2f}; an end of the board deeper by {:.3f}, 1 in 100 {:.2f}; body shaking by {:.4f}, 1 in 100 {:.3f}; stood otherwise in {}", kNames[i],
+                o.metres.size(), Mean(o.metres), Most(o.metres, 0.99f), Most(o.metres, 1.0f), Mean(o.jumps), Most(o.jumps, 0.99f), Most(o.jumps, 1.0f), Mean(o.degrees), Most(o.degrees, 0.99f), Mean(o.limbs), Most(o.limbs, 0.99f), Mean(o.sunk), Most(o.sunk, 0.99f), Mean(o.shakes), Most(o.shakes, 0.99f), o.otherwise);
     }
   }
 }

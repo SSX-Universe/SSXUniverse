@@ -1505,7 +1505,7 @@ void cBoardTrailRing::render()
         return;
     }
     int layer = gGraphicsMan.getDrawLayer();
-    gGraphicsMan.SetDrawLayer(2);
+    gGraphicsMan.SetDrawLayer(DRAW_LAYER_TERRAIN); // ONLINE: 2 in the game
         gGraphicsMan.BoarderRenderSetTexture(gApplication.getGame()->EffectsLoader->Textures[23], 1);
     gGraphicsMan.SetPixelTest(GM_DEPTHTEST_GREATER, GM_ALPHATEST_NONE, 0.08f);
     gGraphicsMan.SetDepthMask(1);

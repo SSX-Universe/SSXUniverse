@@ -80,7 +80,7 @@ public:
   double Delay() const { return delay_; }
 
 private:
-  void TurnToNow(const RiderState& known, double ahead, double passed);
+  void Turn(const Placement& as, const Placement& before, double passed, Vec3 middle);
   struct Known {
     double clock;
     RiderState state;
@@ -89,8 +89,9 @@ private:
   std::vector<Known> known_;  // oldest first
   std::vector<BoneLinks> links_;  // the last few
   double delay_ = 0.1, late_ = 0.0, shownAt_ = -1e9, every_ = 0.05;
-  Vec3 lastAt_{1e9f, 0, 0};
+  Vec3 lastAt_{1e9f, 0, 0}, lastBody_{1e9f, 0, 0};  // where their board and their body were shown last
   Placement faces_;  // their body as it was shown last
+  float lift_ = 0.0f;  // m, out of the snow
   RiderState shown_;
 };
 
