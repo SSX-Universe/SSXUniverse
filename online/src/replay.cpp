@@ -12,7 +12,9 @@ namespace ssx::online {
 namespace {
 
 constexpr std::string_view kMagic = "SSXRPLAY";
-constexpr u16 kVersion = 1;
+// Goes up as well when the others would be somewhere else for the same words of them (RemoteRider), which no game's number says.
+// Those from before are still read, but are of no riding there is now, so that they are marked as old and shown from their saved places.
+constexpr u16 kVersion = 2, kOldest = 1;
 constexpr size_t kLongestId = 200, kLongestName = 100, kLongestOutfit = 4000;
 constexpr double kLongestClock = 24 * 60 * 60.0;  // seconds
 using Kind = Tape::Heard::Kind;
@@ -102,9 +104,11 @@ std::vector<u8> WriteReplay(const Replay& replay) {
 bool ReadReplayInfo(std::span<const u8> start, ReplayInfo& out) {
   if (start.size() < kMagic.size() || !std::equal(kMagic.begin(), kMagic.end(), start.begin())) return false;
   net::Reader r(start.subspan(kMagic.size()));
-  if (r.U16() != kVersion) return false;
+  const u16 version = r.U16();
+  if (version < kOldest || version > kVersion) return false;
   ReplayInfo info;
   if (!ReadInfo(r, info)) return false;
+  if (version != kVersion) info.riding = {.game = 0, .course = 0};
   out = std::move(info);
   return true;
 }
@@ -116,13 +120,15 @@ bool ReadReplay(std::span<const u8> file, Replay& out, std::string* error) {
   const std::span<const u8> body = file.first(file.size() - kSum);
   if (const Sha1::Digest sum = Sum(body); !std::equal(sum.begin(), sum.end(), file.end() - kSum)) return Fail(error, "the file is damaged");
   net::Reader r(body.subspan(kMagic.size()));
-  if (r.U16() != kVersion) return Fail(error, "it is from another version of SSX Universe");
+  const u16 version = r.U16();
+  if (version < kOldest || version > kVersion) return Fail(error, "it is from another version of SSX Universe");
   ReplayInfo info;
   if (!ReadInfo(r, info)) return Fail(error, kNonsense);
   Replay replay;
   replay.results = std::move(info.results);
   if (const size_t size = r.U32(); !r.Ok() || size > body.size() || !ReadGhost(r.Bytes(size), replay.run, error)) return Fail(error, kNonsense);
   if (replay.run.rules.kind == EventKind::Freeride) return Fail(error, kNonsense);
+  if (version != kVersion) replay.run.riding = {.game = 0, .course = 0};
 
   Tape& tape = replay.tape;
   tape.me = r.U8(), tape.host = r.U8() != 0;

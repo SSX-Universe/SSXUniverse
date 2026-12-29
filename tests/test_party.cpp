@@ -643,6 +643,14 @@ SSX_TEST(ReplaysHaveTheOthersAsTheyWere) {
   CHECK(read.tape.heard.size() == tape.heard.size() && read.results.size() == 2 && read.results[0].name == "Zo\xC3\xAB" && read.results[0].time == 61.5 && read.results[1].out && !read.results[1].time);
   ReplayInfo info;
   CHECK(ReadReplayInfo(std::span(file).first(std::min(file.size(), kReplayInfo)), info) && info.courseId == "game/course/one" && info.results[0].me);
+  std::vector<u8> older = file;  // from before others were shown where they are now
+  older[8] = 1;
+  Sha1 sum1;
+  sum1.Update(older.data(), older.size() - 20);
+  const auto digest1 = sum1.Finish();
+  std::copy(digest1.begin(), digest1.end(), older.end() - 20);
+  Replay old;
+  CHECK(ReadReplay(older, old, &why) && old.run.riding != read.run.riding && old.tape.heard.size() == tape.heard.size() && ReadReplayInfo(older, info) && info.riding == old.run.riding);
   const auto again = Party::Replay(read.tape, {"game", "game/course/one"}, 5, "Me");
   CHECK(again->Racing() && again->Me() == a.Me() && again->Seed() == 5u);
   size_t next = 0, otherwise = 0;
