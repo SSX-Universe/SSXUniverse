@@ -102,6 +102,10 @@ float4 PSMain(VSOutput i) : SV_Target {
   rgb = clamp(floor(rgb + 0.001), 0.0, 255.0);
   a = clamp(floor(a + 0.001), 0.0, 255.0);
   if (!Compare(alphaTest, a, floor(alphaRef * 255.0 + 0.5))) discard;
-  float outA = min(a / 255.0 * alphaScale, 1.0);
-  return float4(rgbFromAlpha != 0 ? float3(outA, outA, outA) : rgb / 255.0, outA);
+  const float fullA = a / 255.0 * alphaScale;
+  const float outA = min(fullA, 1.0);
+  if (rgbFromAlpha == 1) return float4(outA, outA, outA, outA);
+  // What the alpha has over 1 goes into the colour, as blending only takes alphas up to there.
+  if (rgbFromAlpha == 2) return float4(min(rgb / 255.0 * max(fullA, 1.0), 1.0), outA);
+  return float4(rgb / 255.0, outA);
 }

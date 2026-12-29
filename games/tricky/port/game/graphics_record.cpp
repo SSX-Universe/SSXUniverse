@@ -208,8 +208,8 @@ void set_blend(SsxGfxDraw& d, int mode, int fix)
     case 0: // Cs
         d.blend = 0;
         break;
-    case 1: // (Cs - 0) * Ad + Cd
-        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_DST_ALPHA, SSX_GFX_BLEND_ONE);
+    case 1: // Cd: only the depth is written
+        set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_ZERO, SSX_GFX_BLEND_ONE);
         break;
     case 2: // (Cd - 0) * As + 0
         set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_ZERO, SSX_GFX_BLEND_SRC_ALPHA);
@@ -220,14 +220,16 @@ void set_blend(SsxGfxDraw& d, int mode, int fix)
     case 4: // (0 - Cd) * As + Cd
         set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_ZERO, SSX_GFX_BLEND_ONE_MINUS_SRC_ALPHA);
         break;
-    case 5: // Cs * As + Cd, adding
+    case 5: // Cs * As + Cd, adding; the effects' pictures have alphas up to twice as much as full
         set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_SRC_ALPHA, SSX_GFX_BLEND_ONE);
+        d.rgb_from_alpha = 2;
         break;
     case 6: // (Cd - Cs) * As + 0
         set(SSX_GFX_BLEND_REVERSE_SUBTRACT, SSX_GFX_BLEND_SRC_ALPHA, SSX_GFX_BLEND_SRC_ALPHA);
         break;
     case 7: // Cd - Cs * As, taking away
         set(SSX_GFX_BLEND_REVERSE_SUBTRACT, SSX_GFX_BLEND_SRC_ALPHA, SSX_GFX_BLEND_ONE);
+        d.rgb_from_alpha = 2;
         break;
     case 8: // Cd * As + Cd: the output's colour is its alpha, times the frame, added (SSX 3's port's mode 21)
         set(SSX_GFX_BLEND_ADD, SSX_GFX_BLEND_DST_COLOR, SSX_GFX_BLEND_ONE);
@@ -363,6 +365,8 @@ SsxGfxDraw for_target(SsxGfxDraw d)
     if (g.target >= 0) {
         d.depth_test = SSX_GFX_COMPARE_ALWAYS;
         d.depth_write = 0;
+        // A texture keeps alphas as the GS has them, 128 as 1.0, since it is read that way (make_draw).
+        if (!d.blend) d.alpha_scale = 1.0f;
         // One texel stays empty all round, as retail's clear left it (AddClearPacket's scissor): the shadows are laid on
         // the ground clamped, so anything drawn on the edge would run on across the snow.
         const TextureRecord& rec = g.sent[g.target];
