@@ -13,7 +13,10 @@ namespace ssx::app {
 namespace {
 
 // Raise it when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp): only the same play together.
-constexpr const char* kCompatibility = "ssx-universe party 33";
+constexpr const char* kCompatibility = "ssx-universe party 34";
+
+// Where others on the same network find this machine.
+std::string AddressHere(u16 port) { return platform::ToString(platform::LocalNetworkAddress(port).value_or(platform::NetAddress{0x7F000001, port})); }
 
 }  // namespace
 
@@ -29,9 +32,9 @@ void PartyLink::Host(const std::string& name) {
   std::unique_ptr<platform::UdpSocket> socket = platform::OpenUdpSocket(net::kDefaultPort, loopbackOnly_);
   if (!socket) socket = platform::OpenUdpSocket(0, loopbackOnly_);
   if (!socket) return Fail("The network could not be opened.");
-  const platform::NetAddress here = platform::LocalNetworkAddress(socket->Port()).value_or(platform::NetAddress{0x7F000001, socket->Port()});
-  address_ = platform::ToString(here);
-  log::Info("SSX Online: hosting a party on UDP port {}", here.port);
+  port_ = socket->Port();
+  address_ = AddressHere(port_);
+  log::Info("SSX Online: hosting a party on UDP port {}", port_);
   party_ = online::Party::Host(Transport(std::move(socket)), name, kCompatibility);
 }
 
@@ -67,12 +70,30 @@ void PartyLink::Update(double now) {
     if (!host) return Fail("There is no such address: " + joinAddress_);
     std::unique_ptr<platform::UdpSocket> socket = platform::OpenUdpSocket(0, loopbackOnly_);
     if (!socket) return Fail("The network could not be opened.");
+    port_ = socket->Port();
     party_ = online::Party::Join(Transport(std::move(socket)), *host, name_, kCompatibility);
   }
   if (!party_) return;
+  party_->SetGoesOn(goesOn_);
   party_->Update(now);
   if (party_->GetStage() == online::Party::Stage::Closed) return Fail(party_->WhyClosed());
   if (party_->GetStage() != online::Party::Stage::Connecting) joining_ = false;
+  if (party_->IsHost() && address_.empty()) address_ = AddressHere(port_);  // since the one before is gone
+}
+
+std::vector<std::pair<std::string, std::string>> PartyLink::TakeNews() {
+  using Kind = online::Party::News::Kind;
+  std::vector<std::pair<std::string, std::string>> out;
+  if (!party_) return out;
+  for (const online::Party::News& n : party_->TakeNews()) {
+    const bool host = n.who == party_->HostId() && !party_->IsHost();
+    switch (n.kind) {
+      case Kind::Lost: out.emplace_back("Connection lost", host ? "Trying to reach the host again" : n.name); break;
+      case Kind::Back: out.emplace_back("Connected again", host ? "The host" : n.name); break;
+      case Kind::NewHost: out.emplace_back("The host left", party_->IsHost() ? "You are the host now" : n.name + " is the host now"); break;
+    }
+  }
+  return out;
 }
 
 std::optional<PartyLink::End> PartyLink::TakeEnd() {
@@ -101,7 +122,7 @@ launcher::PartyView PartyLink::View() const {
   for (const online::PartyMember& m : party_->Members()) {
     if (m.computer) continue;  // there for a race
     const bool riding = view.raceOn && m.races && m.here;
-    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == net::kHostId, .ready = m.ready, .canPlay = m.canPlay, .riding = riding});
+    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal)});
   }
   return view;
 }

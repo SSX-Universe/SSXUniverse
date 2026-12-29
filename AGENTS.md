@@ -181,6 +181,7 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 - Everything that arrives is untrusted: read packets only through `net::Reader`, which stops at the end, and check every value before use. A bad packet is dropped, never an assertion.
 - Sockets exist only in `engine/platform` (`udp.h`). A `Session` takes a `Transport`, so tests run on an in-memory one that loses, repeats and reorders packets.
 - Only the session's players are ever contacted, and never with game data: send content ids.
+- Only the host knows the players' addresses. It tells them to each other only among those who turned on "Go on if the host leaves" (`Session::SetGoesOn`, off at first), so that one of them can take over (ADR 0006); don't tell anybody else, or use them for more. The host may change: ask for `HostId()`, never assume id 0.
 
 ### SSX Online (`online/`)
 

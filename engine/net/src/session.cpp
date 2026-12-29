@@ -1,12 +1,16 @@
 // The protocol. Every packet: "SSXO", the protocol's version (u16), a type (u8) and the connection's token (u64), a
 // random number the joining side picks, so that somebody who can't see the packets can't speak for either side.
 //   Hello    name, compatibility: asks to join, repeated until it is answered
-//   Welcome  the new player's id, the host's name
+//   Welcome  the new player's id, the host's id and name
 //   Refuse   why (u8)
 //   Data     the next reliable message expected (u32: all before it arrived), the sender's clock in ms (u32), the last
-//            clock value it got (u32) and how long ago in ms (u16, 0xFFFF: none yet); then messages, each with its size
+//            clock value it got (u32) and how long ago in ms (u16, 0xFFFF: none yet), the packet's number (u32), how many of
+//            the other's lately got lost (u8, 255: all); then messages, each with its size
 //            (u16) in front: kind (u8), sequence (u32), from (u8), to (u8), the contents
 //   Bye      leaves
+// When the host is gone, between those who wanted to go on, who know each other and a secret from it (Heirs):
+//   GoOn     that secret (u64), the sender's id: to the one who should be the host now, repeated until it is answered
+//   Taken    the new host's id: it has taken over, and both begin to count their messages again
 #include "ssx/net/session.h"
 
 #include "ssx/core/log.h"
@@ -14,20 +18,27 @@
 
 #include <algorithm>
 #include <random>
+#include <utility>
 
 namespace ssx::net {
 namespace {
 
 constexpr u32 kMagic = 0x4F585353;  // "SSXO"
-constexpr u16 kProtocol = 1;
-enum : u8 { kHello = 1, kWelcome = 2, kRefuse = 3, kData = 4, kBye = 5 };
+constexpr u16 kProtocol = 2;
+enum : u8 { kHello = 1, kWelcome = 2, kRefuse = 3, kData = 4, kBye = 5, kGoOn = 6, kTaken = 7 };
 enum : u8 { kRefusedFull = 1, kRefusedVersion = 2 };
-// From a player to players, or the host's word on who is there (contents: the id; for a newcomer then the name).
-enum : u8 { kMessage = 0, kMessageLatest = 1, kJoined = 2, kLeft = 3 };
+// From a player to players, or the host's word on who is there (contents: the id; for a newcomer then the name), or on who goes
+// on without it (a secret, u64, then the id, address and port of each; nothing for whoever doesn't), which a player asks for (u8).
+enum : u8 { kMessage = 0, kMessageLatest = 1, kJoined = 2, kLeft = 3, kHeirs = 4, kWantsHeirs = 5 };
 
 constexpr double kHelloEvery = 0.25;
 constexpr double kJoinTimeout = 8.0;
-constexpr double kSilenceTimeout = 10.0;  // long enough for a machine that is loading
+constexpr double kHostGoneAfter = 10.0;   // long enough for a machine that is loading; then who goes on looks for another host
+constexpr double kLookEvery = 0.25;
+constexpr double kEachHeir = 3.0;         // seconds one has to answer before the next is asked
+constexpr double kComesAlong = 10.0;      // and for the others to get to a new host
+constexpr double kMovesAfter = 1.0;       // quiet for this long, somebody may go on from another address (a network changed)
+constexpr double kCountsFor = 2.0;        // seconds of packets for how many get lost
 constexpr double kReplaceAfter = 2.0;     // a program started again takes over its old place once that has gone quiet
 constexpr double kKeepAliveEvery = 0.1;
 constexpr int kWindow = 256;              // reliable messages on their way at once
@@ -37,7 +48,7 @@ constexpr size_t kMaxNameBytes = 32;
 constexpr size_t kMaxCompatibilityBytes = 256;
 constexpr size_t kBodyHeader = 1 + 4 + 1 + 1;  // of a message, after its size
 constexpr size_t kPacketHeader = 4 + 2 + 1 + 8;
-constexpr size_t kDataHeader = 4 + 4 + 4 + 2;
+constexpr size_t kDataHeader = 4 + 4 + 4 + 2 + 4 + 1;
 static_assert(kPacketHeader + kDataHeader + 2 + kBodyHeader + kMaxMessage <= kMaxPacket);
 
 u64 RandomToken() {
@@ -137,6 +148,21 @@ bool Session::Poll(SessionEvent& event) {
   return true;
 }
 
+float Session::Loss(PlayerId player) const {
+  for (const Peer& p : peers_) {
+    if (p.id == player) return std::max(p.lost, p.lostThere);
+  }
+  return 0.0f;
+}
+
+double Session::QuietFor(PlayerId player) const {
+  if (state_ != State::Open || player == localId_) return 0.0;
+  for (const Peer& p : peers_) {
+    if (p.id == player) return now_ - p.lastHeard + (hostGone_ >= 0.0 && saidSo_ ? kQuietAfter : 0.0);
+  }
+  return host_ && tookOver_ >= 0.0 && HasPlayer(player) ? now_ - tookOver_ : 0.0;  // hasn't come along to the new host yet
+}
+
 std::optional<double> Session::RoundTrip(PlayerId player) const {
   for (const Peer& p : peers_) {
     if (p.id == player) return p.roundTrip;
@@ -181,6 +207,26 @@ void Session::Update(double now) {
     return;
   }
 
+  if (hostGone_ >= 0.0) {
+    LookForHost();
+    return;
+  }
+  if (!host_ && !heirs_.empty() && now - peers_[0].lastHeard > kHostGoneAfter) {
+    HostGone("The connection to the host was lost");
+    return;
+  }
+  if (tookOver_ >= 0.0 && now - tookOver_ > kComesAlong) {
+    tookOver_ = -1.0;
+    const std::vector<SessionPlayer> players = players_;
+    for (const SessionPlayer& player : players) {
+      if (player.id == localId_ || std::ranges::any_of(peers_, [&](const Peer& p) { return p.id == player.id; })) continue;
+      for (Peer& p : peers_) Queue(p, kLeft, localId_, p.id, 0, {&player.id, 1});
+      RemovePlayer(player.id);
+    }
+    heirs_.clear();
+    heirsSecret_ = 0;  // another one for those who are here now
+    SendHeirs();
+  }
   for (size_t i = peers_.size(); i-- > 0;) {
     const bool silent = now - peers_[i].lastHeard > kSilenceTimeout;
     if (!silent && !peers_[i].overflowed) continue;
@@ -222,8 +268,38 @@ void Session::HandlePacket(const platform::NetAddress& from, std::span<const u8>
     HandleHello(from, token, body);
     return;
   }
-  const auto found = std::ranges::find_if(peers_, [&](const Peer& p) { return p.address == from && p.token == token; });
+  if (type == kGoOn && protocol == kProtocol) {
+    HandleGoOn(from, token, body);
+    return;
+  }
+  if (type == kTaken && protocol == kProtocol && !host_ && hostGone_ >= 0.0 && !peers_.empty() && peers_[0].token == token) {
+    Reader t(body);
+    const PlayerId id = t.U8();
+    const auto heir = std::ranges::find_if(heirs_, [&](const Heir& h) { return h.id == id && h.address == from; });
+    if (!t.Ok() || id == localId_ || heir == heirs_.end()) return;
+    Peer peer;
+    peer.address = from, peer.token = token, peer.id = id, peer.lastHeard = now_;
+    peers_.clear();
+    peers_.push_back(std::move(peer));
+    const PlayerId before = std::exchange(hostId_, id);
+    hostGone_ = -1.0;
+    heirs_.clear();
+    RemovePlayer(before);
+    if (config_.goesOn) SetGoesOn(true);
+    log::Info("Network: player {} is the host now", id);
+    events_.push_back({SessionEvent::Kind::HostChanged, id, {}, {}});
+    return;
+  }
+  const auto found = std::ranges::find_if(peers_, [&](const Peer& p) {
+    // Whoever knows the token is who they were, but only word of somebody who has gone quiet is taken from elsewhere.
+    return p.token == token && (p.address == from || (host_ && type == kData && protocol == kProtocol && now_ - p.lastHeard > kMovesAfter));
+  });
   if (found == peers_.end()) return;
+  if (found->address != from) {
+    log::Info("Network: {} goes on from {}", platform::ToString(found->address), platform::ToString(from));
+    found->address = from;
+    SendHeirs();
+  }
   // Understood from any version, so this part of the protocol must stay as it is.
   if (!host_ && type == kRefuse && state_ == State::Connecting) {
     Reader why(body);
@@ -236,12 +312,14 @@ void Session::HandlePacket(const platform::NetAddress& from, std::span<const u8>
     case kWelcome: {
       if (host_ || state_ != State::Connecting) return;
       Reader w(body);
-      const PlayerId id = w.U8();
+      const PlayerId id = w.U8(), host = w.U8();
       const std::string name = w.Text();
-      if (!w.Ok() || id == kHostId || id > kLastPlayerId) return;
+      if (!w.Ok() || id == host || id > kLastPlayerId || host > kLastPlayerId) return;
       localId_ = id;
+      hostId_ = found->id = host;
       state_ = State::Open;
-      players_ = {{kHostId, CleanPlayerName(name)}, {id, config_.name}};
+      players_ = {{host, CleanPlayerName(name)}, {id, config_.name}};
+      if (config_.goesOn) SetGoesOn(true);
       events_.push_back({SessionEvent::Kind::Connected, id, {}, {}});
       return;
     }
@@ -251,8 +329,10 @@ void Session::HandlePacket(const platform::NetAddress& from, std::span<const u8>
     case kBye:
       if (host_) {
         DropPeer(static_cast<size_t>(found - peers_.begin()));
-      } else {
+      } else if (state_ == State::Connecting) {
         Close("The host ended the event");
+      } else {
+        HostGone("The host ended the event");
       }
       return;
     default: return;
@@ -297,9 +377,9 @@ void Session::HandleHello(const platform::NetAddress& from, u64 token, std::span
     return data;
   };
   for (const SessionPlayer& p : players_) {
-    if (p.id != kHostId) Queue(peer, kJoined, kHostId, peer.id, 0, roster(p));
+    if (p.id != localId_) Queue(peer, kJoined, localId_, peer.id, 0, roster(p));
   }
-  for (Peer& other : peers_) Queue(other, kJoined, kHostId, other.id, 0, roster(player));
+  for (Peer& other : peers_) Queue(other, kJoined, localId_, other.id, 0, roster(player));
   log::Info("Network: {} joined from {}", player.name, platform::ToString(from));
   SendWelcome(peer);
   peers_.push_back(std::move(peer));
@@ -312,7 +392,20 @@ void Session::HandleData(Peer& peer, std::span<const u8> body) {
   const u32 theirTime = r.U32();
   const u32 myTime = r.U32();
   const u16 held = r.U16();
+  const u32 number = r.U32();
+  const float lostThere = static_cast<float>(r.U8()) / 255.0f;
   if (!r.Ok()) return;
+  peer.lostThere = lostThere;
+  if (peer.countedSince < 0.0 || std::abs(Ahead(number, peer.newest)) > 10000) {
+    peer.newest = peer.countedFrom = number, peer.came = 0, peer.countedSince = now_;
+  } else {
+    ++peer.came;
+    if (Ahead(number, peer.newest) > 0) peer.newest = number;
+    if (const i32 sent = Ahead(peer.newest, peer.countedFrom); now_ - peer.countedSince > kCountsFor && sent > 0) {
+      peer.lost = std::clamp(1.0f - static_cast<float>(peer.came) / static_cast<float>(sent), 0.0f, 1.0f);
+      peer.countedFrom = peer.newest, peer.came = 0, peer.countedSince = now_;
+    }
+  }
   // Only what was really sent can have arrived.
   while (!peer.reliable.empty() && peer.reliable.front().sentAt >= 0.0 && Ahead(peer.nextSequence, arrived) >= 0 &&
          Ahead(arrived, peer.reliable.front().sequence) > 0) {
@@ -371,9 +464,21 @@ void Session::OpenMessage(Peer& peer, std::span<const u8> body) {
     Deliver(from, to, data, kind == kMessageLatest ? Delivery::Latest : Delivery::Reliable, sequence);
     return;
   }
+  if (host_ && kind == kWantsHeirs && data.size() == 1) {
+    if (std::exchange(peer.goesOn, data[0] != 0) == (data[0] != 0)) return;
+    const bool wants = peer.goesOn;
+    const PlayerId id = peer.id;
+    if (!wants) Queue(peer, kHeirs, localId_, id, 0, {});
+    SendHeirs();
+    return;
+  }
+  if (!host_ && kind == kHeirs) {
+    ReadHeirs(data);
+    return;
+  }
   if (host_ || data.empty()) return;
   const PlayerId who = data[0];
-  if (who == localId_ || who == kHostId || who > kLastPlayerId) return;
+  if (who == localId_ || who == hostId_ || who > kLastPlayerId) return;
   if (kind == kJoined) {
     AddPlayer(who, CleanPlayerName({reinterpret_cast<const char*>(data.data()) + 1, data.size() - 1}));
   } else if (kind == kLeft) {
@@ -402,6 +507,7 @@ void Session::Deliver(PlayerId from, PlayerId to, std::span<const u8> data, Deli
 
 void Session::Queue(Peer& peer, u8 kind, PlayerId from, PlayerId to, u32 latestSequence, std::span<const u8> data) {
   const bool latest = kind == kMessageLatest;
+  if (latest && now_ - peer.lastHeard > kQuietAfter) return;  // it would be out of date by the time they are back
   if (!latest && peer.reliable.size() >= kMaxBacklog) {
     peer.overflowed = true;  // Update lets them go
     return;
@@ -433,9 +539,12 @@ void Session::FlushPeer(Peer& peer) {
     w.U32(peer.theirTime);
     const double held = (now_ - peer.theirTimeAt) * 1000.0;
     w.U16(peer.theirTimeAt < 0.0 || held >= 0xFFFF ? u16{0xFFFF} : static_cast<u16>(held));
+    w.U32(peer.packetsSent + 1);
+    w.U8(static_cast<u8>(peer.lost * 255.0f + 0.5f));
   };
   const auto end = [&] {
     transport_->Send(peer.address, packet);
+    ++peer.packetsSent;
     peer.lastSent = now_;
     peer.answerDue = false;
     ++packets;
@@ -473,6 +582,7 @@ void Session::SendWelcome(const Peer& peer) {
   std::vector<u8> body;
   Writer w(body);
   w.U8(peer.id);
+  w.U8(localId_);
   w.Text(config_.name);
   SendBare(peer.address, peer.token, kWelcome, body);
 }
@@ -505,16 +615,156 @@ void Session::DropPeer(size_t index) {
   const PlayerId id = peers_[index].id;
   SendBare(peers_[index].address, peers_[index].token, kBye, {});
   peers_.erase(peers_.begin() + static_cast<std::ptrdiff_t>(index));
-  for (Peer& p : peers_) Queue(p, kLeft, kHostId, p.id, 0, {&id, 1});
+  for (Peer& p : peers_) Queue(p, kLeft, localId_, p.id, 0, {&id, 1});
   RemovePlayer(id);
+  SendHeirs();
 }
+
+void Session::SetGoesOn(bool on) {
+  config_.goesOn = on;
+  const u8 wants = on ? 1 : 0;
+  if (!host_ && state_ == State::Open && !peers_.empty()) Queue(peers_[0], kWantsHeirs, localId_, hostId_, 0, {&wants, 1});
+}
+
+// To each who goes on without this host: who else does, and where. Nobody else is told, nor are they told of anybody else.
+void Session::SendHeirs() {
+  if (!host_) return;
+  std::vector<u8> all;
+  Writer w(all);
+  if (!heirsSecret_) heirsSecret_ = RandomToken();
+  w.U64(heirsSecret_);
+  for (const Peer& p : peers_) {
+    if (!p.goesOn) continue;
+    w.U8(p.id);
+    w.U32(p.address.ip);
+    w.U16(p.address.port);
+  }
+  if (all.size() > kMaxMessage) return;  // more than a session of this kind is for
+  for (Peer& p : peers_) {
+    if (p.goesOn) Queue(p, kHeirs, localId_, p.id, 0, all);
+  }
+}
+
+void Session::ReadHeirs(std::span<const u8> data) {
+  std::vector<Heir> heirs;
+  Reader r(data);
+  u64 secret = 0;
+  if (!data.empty()) secret = r.U64();
+  while (r.Ok() && !r.AtEnd()) {
+    Heir h;
+    h.id = r.U8();
+    h.address.ip = r.U32(), h.address.port = r.U16();
+    if (r.Ok() && h.id <= kLastPlayerId && h.id != hostId_ && h.address.port != 0) heirs.push_back(h);
+  }
+  if (!r.Ok()) return;
+  // Whoever no longer wants to, or isn't in it, goes on with nobody.
+  if (!config_.goesOn || std::ranges::none_of(heirs, [this](const Heir& h) { return h.id == localId_; })) heirs.clear();
+  std::ranges::sort(heirs, {}, &Heir::id);
+  heirs_ = std::move(heirs);
+  heirsSecret_ = secret;
+}
+
+// Looks for another host, or that is the end of it.
+void Session::HostGone(std::string why) {
+  if (heirs_.empty()) {
+    Close(std::move(why));
+    return;
+  }
+  log::Info("Network: {}; going on without it", why);
+  saidSo_ = now_ - peers_[0].lastHeard < kHostGoneAfter;
+  hostGone_ = now_;
+  nextLook_ = now_;
+  othersLook_ = saidSo_;  // then it is gone for everybody
+}
+
+// The first of those who go on is the host now, or if that one doesn't answer the next. One who only lost their own connection
+// mustn't become one while there is hope, so without word from the host that it ends, another has to have lost it, too.
+void Session::LookForHost() {
+  if (!saidSo_ && now_ - peers_[0].lastHeard < kMovesAfter) {
+    log::Info("Network: the host is back");
+    hostGone_ = -1.0;
+    return;
+  }
+  if (now_ - hostGone_ > kSilenceTimeout - kHostGoneAfter) {
+    TakeOver();  // of nobody but this player, who can finish what they are at
+    return;
+  }
+  const size_t turn = static_cast<size_t>((now_ - hostGone_) / kEachHeir) % heirs_.size();
+  for (size_t i = 0; i <= turn; ++i) {
+    if (heirs_[i].id == localId_ && othersLook_) {
+      TakeOver();
+      return;
+    }
+  }
+  if (now_ < nextLook_) return;
+  nextLook_ = now_ + kLookEvery;
+  std::vector<u8> body;
+  Writer w(body);
+  w.U64(heirsSecret_);
+  w.U8(localId_);
+  // To all of them, which also opens the way for their answers through this side's router.
+  for (const Heir& h : heirs_) {
+    if (h.id != localId_) SendBare(h.address, peers_[0].token, kGoOn, body);
+  }
+}
+
+void Session::HandleGoOn(const platform::NetAddress& from, u64 token, std::span<const u8> body) {
+  Reader r(body);
+  const u64 secret = r.U64();
+  const PlayerId id = r.U8();
+  if (!r.Ok() || heirsSecret_ == 0 || secret != heirsSecret_ || id == localId_ || !HasPlayer(id)) return;
+  if (hostGone_ >= 0.0) {
+    if (std::ranges::any_of(heirs_, [id](const Heir& h) { return h.id == id; })) othersLook_ = true;
+    return;  // they ask again
+  }
+  if (!host_ || tookOver_ < 0.0) return;
+  for (Peer& p : peers_) {
+    if (p.id != id) continue;
+    if (p.token == token) SendTaken(p);  // the answer got lost
+    return;
+  }
+  Peer peer;
+  peer.address = from, peer.token = token, peer.id = id, peer.lastHeard = now_;
+  peer.goesOn = true;
+  for (const SessionPlayer& p : players_) {
+    if (p.id == localId_ || p.id == id) continue;
+    std::vector<u8> data{p.id};
+    data.insert(data.end(), p.name.begin(), p.name.end());
+    Queue(peer, kJoined, localId_, id, 0, data);
+  }
+  for (const PlayerId gone : gone_) Queue(peer, kLeft, localId_, id, 0, {&gone, 1});
+  SendTaken(peer);
+  peers_.push_back(std::move(peer));
+  events_.push_back({SessionEvent::Kind::HostChanged, localId_, {}, {}});  // for the application to tell this one, too
+}
+
+void Session::TakeOver() {
+  log::Info("Network: this machine is the host now");
+  const PlayerId before = std::exchange(hostId_, localId_);
+  host_ = true;
+  hostGone_ = -1.0;
+  tookOver_ = now_;
+  peers_.clear();
+  gone_.clear();
+  for (const SessionPlayer& p : players_) lastGivenId_ = std::max(lastGivenId_, p.id);
+  // The host is gone, and so are those who didn't want to go on.
+  const std::vector<SessionPlayer> players = players_;
+  for (const SessionPlayer& p : players) {
+    if (p.id == localId_ || (p.id != before && std::ranges::any_of(heirs_, [&](const Heir& h) { return h.id == p.id; }))) continue;
+    gone_.push_back(p.id);
+    RemovePlayer(p.id);
+  }
+  events_.push_back({SessionEvent::Kind::HostChanged, localId_, {}, {}});
+}
+
+void Session::SendTaken(const Peer& peer) { SendBare(peer.address, peer.token, kTaken, {&localId_, 1}); }
 
 // The free id given longest ago, so that what is still on its way from somebody who left isn't taken for the
 // newcomer's.
 PlayerId Session::FreeId() {
   do {
     lastGivenId_ = lastGivenId_ + 1 > kLastPlayerId ? PlayerId{kHostId + 1} : static_cast<PlayerId>(lastGivenId_ + 1);
-  } while (HasPlayer(lastGivenId_));
+  } while (HasPlayer(lastGivenId_) || lastGivenId_ == hostId_);
   return lastGivenId_;
 }
 

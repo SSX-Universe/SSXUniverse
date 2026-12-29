@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <deque>
+#include <optional>
 #include <random>
 #include <string>
 #include <thread>
@@ -183,6 +184,8 @@ SSX_TEST(Net_NoticesSilence) {
   Run(n, 1.0, {&host, &a, &nobody});
   n.lossPercent = 100;
   Run(n, 12.0, {&host, &a, &nobody});
+  CHECK(host.Players().size() == 2 && host.Quiet(a.LocalId()) && a.GetState() == Session::State::Open && a.Quiet(net::kHostId));
+  Run(n, Session::kSilenceTimeout, {&host, &a});
   CHECK_EQ(host.Players().size(), 1u);
   CHECK(host.GetState() == Session::State::Open);
   CHECK(a.GetState() == Session::State::Closed);
@@ -205,6 +208,76 @@ SSX_TEST(Net_ADroppedPlayerCanComeBack) {
   CHECK(again.GetState() == Session::State::Open);
   CHECK_EQ(host.Players().size(), 2u);
   CHECK(again.LocalId() != first);
+}
+
+// Out of reach for a while, and then back from another address: they are still who they were, and hear what they missed.
+SSX_TEST(Net_ALostConnectionGoesOn) {
+  FakeNetwork n;
+  Session host = MakeHost(n), a = MakeGuest(n, 101, "A"), b = MakeGuest(n, 102, "B");
+  Run(n, 1.0, {&host, &a, &b});
+  const net::PlayerId id = a.LocalId();
+  Events(a), Events(host);
+  n.lossPercent = 100;
+  Run(n, 20.0, {&a});
+  CHECK(host.Send(net::kEveryone, Number(1), Session::Delivery::Reliable));
+  CHECK(b.Send(id, Number(2), Session::Delivery::Reliable) && a.Send(net::kEveryone, Number(3), Session::Delivery::Reliable));
+  n.lossPercent = 0;
+  // Their router gives them another port from now on.
+  const auto run = [&](double seconds) {
+    for (const double end = n.now + seconds; n.now < end; n.now += 1.0 / 60.0) {
+      a.Update(n.now);
+      for (auto& p : n.flying) p.from.port = p.from.port == 101 ? u16{201} : p.from.port;
+      host.Update(n.now), b.Update(n.now);
+      for (auto& p : n.flying) p.to.port = p.to.port == 201 ? u16{101} : p.to.port;
+    }
+  };
+  run(3.0);
+  CHECK(a.GetState() == Session::State::Open && a.LocalId() == id && host.Players().size() == 3 && !host.Quiet(id));
+  const auto atA = EventsOf(a, SessionEvent::Kind::Message), atHost = EventsOf(host, SessionEvent::Kind::Message);
+  CHECK(atA.size() == 2 && atHost.size() == 1 && NumberIn(atHost[0]) == 3);
+  // How much gets lost is noticed.
+  n.lossPercent = 30;
+  run(12.0);
+  CHECK(host.Loss(id) > 0.1f && host.Loss(id) < 0.6f && a.Loss(net::kHostId) > 0.1f);
+}
+
+// Without the host those who want to go on do, with the first of them as the host; nobody else is told where they are.
+SSX_TEST(Net_AnotherBecomesTheHost) {
+  for (const bool said : {true, false}) {
+    FakeNetwork n;
+    n.delay = 0.03, n.jitter = 0.02, n.lossPercent = 10;
+    std::optional<Session> host(MakeHost(n));
+    Session a = MakeGuest(n, 101, "A"), b = MakeGuest(n, 102, "B"), c = MakeGuest(n, 103, "C");
+    b.SetGoesOn(true), c.SetGoesOn(true);
+    Run(n, 1.0, {&*host, &a, &b, &c});
+    b.SetGoesOn(true), c.SetGoesOn(true);
+    Run(n, 1.0, {&*host, &a, &b, &c});
+    // One who only loses their own connection doesn't become the host.
+    for (const double end = n.now + 14.0; n.now < end; n.now += 1.0 / 60.0) {
+      b.Update(n.now);
+      std::erase_if(n.flying, [](const FakeNetwork::Packet& p) { return p.from.port == 102 || p.to.port == 102; });
+      host->Update(n.now), a.Update(n.now), c.Update(n.now);
+      std::erase_if(n.flying, [](const FakeNetwork::Packet& p) { return p.from.port == 102 || p.to.port == 102; });
+    }
+    CHECK(!b.IsHost());
+    Run(n, 2.0, {&*host, &a, &b, &c});
+    CHECK(!b.IsHost() && !b.Quiet(net::kHostId) && host->Players().size() == 4);
+    Events(a), Events(b), Events(c);
+    if (said) host->Leave();
+    else n.lossPercent = 10;
+    for (const double end = n.now + (said ? 14.0 : 70.0); n.now < end; n.now += 1.0 / 60.0) {
+      a.Update(n.now), b.Update(n.now), c.Update(n.now);
+      for (const FakeNetwork::Packet& p : n.flying) CHECK(p.to.port != 101 || p.from.port == 100);  // who doesn't go on is left alone
+    }
+    CHECK(a.GetState() == Session::State::Closed);
+    CHECK(b.IsHost() != c.IsHost() && b.HostId() == c.HostId() && b.Players().size() == 2 && c.Players().size() == 2);
+    CHECK(EventsOf(b, SessionEvent::Kind::HostChanged).size() == (b.IsHost() ? 2u : 1u));
+    CHECK(c.Send(b.LocalId(), Number(9), Session::Delivery::Reliable) && b.Send(net::kEveryone, Number(8), Session::Delivery::Latest));
+    Session late = Session::Join(std::make_unique<FakeTransport>(n, u16{110}), {1, static_cast<u16>(b.IsHost() ? 102 : 103)}, {"D", "v1"});
+    Run(n, 2.0, {&b, &c, &late});
+    CHECK(EventsOf(b, SessionEvent::Kind::Message).size() == 1 && late.GetState() == Session::State::Open && late.Players().size() == 3 && c.Players().size() == 3);
+    CHECK(late.LocalId() != net::kHostId && late.HostId() == b.HostId());
+  }
 }
 
 SSX_TEST(Net_SurvivesDamagedPackets) {

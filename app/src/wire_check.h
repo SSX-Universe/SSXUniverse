@@ -24,14 +24,14 @@ private:
   };
   enum Kind : u8 { kSnow, kAir, kRail, kTurns, kKinds };  // the last: within a quarter of a second of getting from one to another
   struct Off {
-    std::vector<float> metres, jumps, degrees;  // from the real one, between one step and the next, and of their board
+    std::vector<float> metres, jumps, degrees, limbs;  // from the real one, between one step and the next, of their board, and of the bones in m around it
     int otherwise = 0;                          // steps in which they stood as on something else
   };
   net::Trouble trouble_;
   std::mt19937 random_;
   struct Rider {
     std::vector<Sent> onItsWay;
-    online::RiderPace pace;
+    online::RiderTeller teller;
     online::RemoteRider seen;
     online::Vec3 before, realBefore;
     Kind last = kSnow;

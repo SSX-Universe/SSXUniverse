@@ -1453,7 +1453,8 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   const online::Vec3 right = view.Right(), forward = view.Forward(), up = online::Cross(right, forward);
   const float away = size.y * 0.5f / std::tan(view.fieldOfView * 0.5f);  // pixels for a metre a metre off
   // `nameSeen` is 0 while they are behind something, if names don't show through.
-  const auto tag = [&](const std::string& name, const online::RiderState* r, float& nameSeen, float strength) {
+  // `signal`: a connection that isn't good is shown beside the name.
+  const auto tag = [&](const std::string& name, const online::RiderState* r, float& nameSeen, float strength, online::Signal signal = online::Signal::Good) {
     constexpr float kOverHead = 0.45f, kTall = 1.8f, kFar = 150.0f;  // m
     // Over whatever of them is highest, crouched or upside down.
     online::Vec3 top = r->board.offset + online::Vec3{0, 0, kTall};
@@ -1482,9 +1483,22 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
     const float x = at.x - canvas.MeasureText(theme.fontBold, px, name) * 0.5f;
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x + px * 0.07f, at.y + px * 0.07f), Color(0, 0, 0, 0.6f * seen), name);
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x, at.y), Color(1, 1, 1, seen), name);
+    if (signal == online::Signal::Good) return;
+    // Three bars, of which two, one or none are left.
+    const int left = signal == online::Signal::Poor ? 2 : signal == online::Signal::Bad ? 1 : 0;
+    const float bar = px * 0.16f, from = x + canvas.MeasureText(theme.fontBold, px, name) + px * 0.3f;
+    for (int i = 0; i < 3; ++i) {
+      const float tall = px * (0.28f + 0.22f * static_cast<float>(i));
+      const Rect rect(from + static_cast<float>(i) * bar * 1.5f, at.y - tall, bar, tall);
+      canvas.FillRect(Rect(rect.x + px * 0.05f, rect.y + px * 0.05f, rect.w, rect.h), Color(0, 0, 0, 0.6f * seen));
+      canvas.FillRect(rect, i >= left ? Color(1, 1, 1, 0.3f * seen) : left == 1 ? Color(1.0f, 0.25f, 0.2f, seen) : Color(1.0f, 0.75f, 0.1f, seen));
+    }
   };
   for (Other& other : others_) {
-    if (const online::RiderState* r = party_ ? party_->RiderOf(other.id, &ground_) : nullptr) tag(other.name, r, other.nameSeen, 1.0f);
+    if (const online::RiderState* r = party_ ? party_->RiderOf(other.id, &ground_) : nullptr) {
+      const online::PartyMember* const m = party_->Find(other.id);
+      tag(other.name, r, other.nameSeen, 1.0f, m ? m->signal : online::Signal::Good);
+    }
   }
   if (const std::optional<online::RiderState> ghost = RivalNow(); ghost && !seats_[0].watched && race_) {
     const std::string result = rules_.kind == online::EventKind::Slopestyle ? std::to_string(rival_->run.points) : TimeText(rival_->run.time);

@@ -2044,7 +2044,9 @@ int Run(Options opt) {
     }
 
     // The online party goes on whatever is shown, and says when its races begin and end.
+    partyLink.SetGoesOn(app.GetSettings().online.goOnWithoutHost);
     partyLink.Update(frameStart);
+    for (const auto& [title, line] : partyLink.TakeNews()) app.Note(title, line, platform::NowSeconds());
     if (!partyLink.Get()) sharesHere.reset();
     if (const auto said = app.TakeShareAnswer()) sharesHere = *said;
     const int sharing = app.GetSettings().online.shareOutfits;

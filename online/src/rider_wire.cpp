@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <utility>
 
 namespace ssx::online {
 namespace {
@@ -15,6 +16,7 @@ constexpr size_t kMostParts = 1024;   // bones or shapes
 constexpr float kWhole = 32767.0f;
 constexpr float kTurnSteps = 16383.0f;
 constexpr float kFastest = 327.67f;   // m/s
+constexpr float kMostPull = 200.0f, kMostSpin = 60.0f;  // m/s², radians a second
 constexpr float kLately = 1.0f;       // s: for how long a jump or a landing is told of, as one message may get lost
 constexpr float kLongest = 60.0f;     // s: a flight
 constexpr float kNear = 32.0f;        // m: a track's edges from the board
@@ -30,45 +32,57 @@ Vec3 Get(net::Reader& r, float furthest) {
   return Vec3{x, y, z} * furthest;
 }
 
-// Which way three axes face, in 48 bits: the turn as a quaternion without its biggest part, which follows from the rest.
-// The top bit says that they are mirrored.
-void PutTurn(net::Writer& w, const Placement& p) {
+// Which way three axes face: the turn as a quaternion without its biggest part, which follows from the rest.
+struct Turn {
+  std::array<float, 4> q{};
+  size_t biggest = 3;
+  bool mirrored = false;
+};
+
+Turn TurnOf(const Placement& p) {
+  Turn t;
   const Vec3 x = Normalised(p.x), y = Normalised(p.y);
-  const bool mirrored = Dot(Cross(x, y), p.z) < 0.0f;
-  const Vec3 z = Normalised(p.z) * (mirrored ? -1.0f : 1.0f);
+  t.mirrored = Dot(Cross(x, y), p.z) < 0.0f;
+  const Vec3 z = Normalised(p.z) * (t.mirrored ? -1.0f : 1.0f);
   // Four times the square of each part; the biggest is never near 0.
-  std::array<float, 4> q{1.0f + x.x - y.y - z.z, 1.0f - x.x + y.y - z.z, 1.0f - x.x - y.y + z.z, 1.0f + x.x + y.y + z.z};
-  const size_t biggest = static_cast<size_t>(std::max_element(q.begin(), q.end()) - q.begin());
-  const float most = std::sqrt(std::max(q[biggest], 1e-6f)), by = 1.0f / most;
-  switch (biggest) {
+  std::array<float, 4>& q = t.q;
+  q = {1.0f + x.x - y.y - z.z, 1.0f - x.x + y.y - z.z, 1.0f - x.x - y.y + z.z, 1.0f + x.x + y.y + z.z};
+  t.biggest = static_cast<size_t>(std::max_element(q.begin(), q.end()) - q.begin());
+  const float most = std::sqrt(std::max(q[t.biggest], 1e-6f)), by = 1.0f / most;
+  switch (t.biggest) {
     case 0: q = {most, (x.y + y.x) * by, (z.x + x.z) * by, (y.z - z.y) * by}; break;
     case 1: q = {(x.y + y.x) * by, most, (y.z + z.y) * by, (z.x - x.z) * by}; break;
     case 2: q = {(z.x + x.z) * by, (y.z + z.y) * by, most, (x.y - y.x) * by}; break;
     default: q = {(y.z - z.y) * by, (z.x - x.z) * by, (x.y - y.x) * by, most}; break;
   }
-  u64 bits = (mirrored ? u64{1} << 47 : 0) | static_cast<u64>(biggest) << 45;
-  int at = 0;
-  for (size_t i = 0; i < 4; ++i) {
-    if (i == biggest) continue;
-    const float part = std::clamp(std::isfinite(q[i]) ? q[i] * 0.5f * 1.41421356f : 0.0f, -1.0f, 1.0f);  // none of the rest is over half the root of 2
-    bits |= static_cast<u64>(std::lround(part * kTurnSteps) + 16383) << at;
-    at += 15;
-  }
-  w.U16(static_cast<u16>(bits));
-  w.U32(static_cast<u32>(bits >> 16));
+  return t;
 }
 
-void GetTurn(net::Reader& r, float size, Placement& p) {
-  const u64 low = r.U16(), high = r.U32(), bits = low | high << 16;
-  const size_t biggest = static_cast<size_t>(bits >> 45 & 3);
+// The other three parts in `each` bits, then which one is missing in two.
+u64 Pack(const Turn& t, int each) {
+  const float steps = static_cast<float>((1 << (each - 1)) - 1);
+  u64 bits = 0;
+  int at = 0;
+  for (size_t i = 0; i < 4; ++i) {
+    if (i == t.biggest) continue;
+    const float part = std::clamp(std::isfinite(t.q[i]) ? t.q[i] * 0.5f * 1.41421356f : 0.0f, -1.0f, 1.0f);  // none of the rest is over half the root of 2
+    bits |= static_cast<u64>(std::lround(part * steps) + static_cast<long>(steps)) << at;
+    at += each;
+  }
+  return bits | static_cast<u64>(t.biggest) << at;
+}
+
+void Unpack(u64 bits, int each, bool mirrored, float size, Placement& p) {
+  const float steps = static_cast<float>((1 << (each - 1)) - 1);
+  const size_t biggest = static_cast<size_t>(bits >> (3 * each) & 3);
   std::array<float, 4> q{};
   float rest = 1.0f;
   int at = 0;
   for (size_t i = 0; i < 4; ++i) {
     if (i == biggest) continue;
-    q[i] = (static_cast<float>(bits >> at & 0x7FFF) - 16383.0f) / kTurnSteps * 0.70710678f;
+    q[i] = (static_cast<float>(bits >> at & ((u64{1} << each) - 1)) - steps) / steps * 0.70710678f;
     rest -= q[i] * q[i];
-    at += 15;
+    at += each;
   }
   q[biggest] = std::sqrt(std::max(rest, 0.0f));
   const float length = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
@@ -76,7 +90,20 @@ void GetTurn(net::Reader& r, float size, Placement& p) {
   const auto [x, y, z, w] = q;
   p.x = Vec3{1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)} * size;
   p.y = Vec3{2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)} * size;
-  p.z = Vec3{2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)} * ((bits >> 47 & 1) != 0 ? -size : size);
+  p.z = Vec3{2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)} * (mirrored ? -size : size);
+}
+
+// To a few thousandths of a degree, in 48 bits, the top one for mirrored; and to a tenth of one, in 32, for bones that aren't.
+constexpr int kFine = 15, kPlain = 10;
+void PutTurn(net::Writer& w, const Placement& p) {
+  const Turn t = TurnOf(p);
+  const u64 bits = Pack(t, kFine) | (t.mirrored ? u64{1} << 47 : 0);
+  w.U16(static_cast<u16>(bits));
+  w.U32(static_cast<u32>(bits >> 16));
+}
+void GetTurn(net::Reader& r, float size, Placement& p) {
+  const u64 low = r.U16(), high = r.U32(), bits = low | high << 16;
+  Unpack(bits, kFine, (bits >> 47 & 1) != 0, size, p);
 }
 
 u8 Share(float value) { return static_cast<u8>(std::lround(std::clamp(std::isfinite(value) ? value : 0.0f, 0.0f, 1.0f) * 255.0f)); }
@@ -84,11 +111,12 @@ u8 Share(float value) { return static_cast<u8>(std::lround(std::clamp(std::isfin
 }  // namespace
 
 // Flags (u8), how long since they left the ground or landed (ms, u16) and where (f32 x 3), if lately; when (ms, u16) and
-// where they come down, if that is known; the board's place (f32 x 3) and turn, velocity, how much sun and white (u8 each), what they are doing (u32), their points (u32); while they press a track,
+// where they come down, if that is known; the board's place (f32 x 3) and turn, velocity, pull and spin, how much sun and white (u8 each), what they are doing (u32), their points (u32); while they press a track,
 // its edges from the board, up and how far aside; the shapes (u16 and u8 each); the bones (u16), how big they are and how
-// far from the board they get (f32 each), then each one's turn and place. After the points: what there is to hear of them (its length as a u8), and
+// far from the board they get (f32 each), the version of the links (u8, 0 for none) and with them a bit for each bone that isn't
+// where its link says, then each one's turn and place, or only its turn (32 bits). After the points: what there is to hear of them (its length as a u8), and
 // what their display shows (its length as a u16).
-void WriteRider(const RiderState& rider, std::vector<u8>& out, bool display) {
+void WriteRider(const RiderState& rider, std::vector<u8>& out, bool display, const BoneLinks* links) {
   net::Writer w(out);
   const Vec3 at = rider.board.offset;
   const RiderFlight& f = rider.flight;
@@ -103,6 +131,8 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out, bool display) {
   for (const float part : {at.x, at.y, at.z}) w.F32(part);
   PutTurn(w, rider.board);
   Put(w, rider.velocity, kFastest);
+  Put(w, f.pull, kMostPull);
+  Put(w, f.spin, kMostSpin);
   w.U8(Share(rider.sun));
   w.U8(Share(rider.inside));
   w.U8(Share(rider.fade));
@@ -125,15 +155,76 @@ void WriteRider(const RiderState& rider, std::vector<u8>& out, bool display) {
     const Vec3 from = rider.bones[i].offset - at;
     reach = std::max({reach, std::abs(from.x), std::abs(from.y), std::abs(from.z)});
   }
-  w.F32(Length(rider.bones[0].y));  // a figure's bones are all as big as each other
+  const float size = Length(rider.bones[0].y);  // a figure's bones are all as big as each other
+  w.F32(size);
   w.F32(reach);
+  if (links && links->bones.size() != bones) links = nullptr;
+  w.U8(links ? links->version : 0);
+  if (!links) {
+    for (size_t i = 0; i < bones; ++i) {
+      PutTurn(w, rider.bones[i]);
+      Put(w, rider.bones[i].offset - at, reach);
+    }
+    return;
+  }
+  // What will be read is worked out here as well: small errors add up from bone to bone, but never beyond this.
+  constexpr float kFar = 0.004f;  // m
+  std::vector<Placement> read(bones);
+  std::vector<u8> apart((bones + 7) / 8), turns;
+  net::Writer t(turns);
   for (size_t i = 0; i < bones; ++i) {
-    PutTurn(w, rider.bones[i]);
-    Put(w, rider.bones[i].offset - at, reach);
+    const BoneLinks::Link& link = links->bones[i];
+    if (link.to < i) {
+      const Turn turn = TurnOf(rider.bones[i]);
+      const Vec3 place = read[link.to].Point(link.at);
+      if (!turn.mirrored && Length(place - rider.bones[i].offset) < kFar) {
+        const u64 bits = Pack(turn, kPlain);
+        t.U32(static_cast<u32>(bits));
+        Unpack(bits, kPlain, false, size, read[i]);
+        read[i].offset = place;
+        continue;
+      }
+    }
+    apart[i / 8] |= static_cast<u8>(1u << (i % 8));
+    PutTurn(t, rider.bones[i]);
+    Put(t, rider.bones[i].offset - at, reach);
+    read[i] = rider.bones[i];
+  }
+  w.Bytes(apart);
+  w.Bytes(turns);
+}
+
+// The version (u8), then for each bone (their count a u16) which one it is on (u8) and where there (f32 x 3).
+void WriteLinks(const BoneLinks& links, std::vector<u8>& out) {
+  net::Writer w(out);
+  w.U8(links.version);
+  w.U16(static_cast<u16>(links.bones.size()));
+  for (const BoneLinks::Link& link : links.bones) {
+    w.U8(link.to);
+    if (link.to == BoneLinks::kNone) continue;
+    for (const float part : {link.at.x, link.at.y, link.at.z}) w.F32(part);
   }
 }
 
-bool ReadRider(std::span<const u8> data, RiderState& out) {
+bool ReadLinks(std::span<const u8> data, BoneLinks& out) {
+  net::Reader r(data);
+  BoneLinks links{.version = r.U8(), .bones = {}};
+  const size_t count = r.U16();
+  if (links.version == 0 || count > kMostParts) return false;
+  for (size_t i = 0; i < count && r.Ok(); ++i) {
+    BoneLinks::Link link{.to = r.U8(), .at = {}};
+    if (link.to != BoneLinks::kNone) {
+      link.at.x = r.F32(), link.at.y = r.F32(), link.at.z = r.F32();
+      if (link.to >= i || !(Length(link.at) < 1000.0f)) return false;
+    }
+    links.bones.push_back(link);
+  }
+  if (!r.Ok() || !r.AtEnd()) return false;
+  out = std::move(links);
+  return true;
+}
+
+bool ReadRider(std::span<const u8> data, RiderState& out, std::span<const BoneLinks> known) {
   net::Reader r(data);
   RiderState s;
   const u8 flags = r.U8();
@@ -156,6 +247,8 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   GetTurn(r, 1.0f, s.board);
   s.board.offset = at;
   s.velocity = Get(r, kFastest);
+  s.flight.pull = Get(r, kMostPull);
+  s.flight.spin = Get(r, kMostSpin);
   s.sun = static_cast<float>(r.U8()) / 255.0f;
   s.inside = static_cast<float>(r.U8()) / 255.0f;
   s.fade = static_cast<float>(r.U8()) / 255.0f;
@@ -175,10 +268,24 @@ bool ReadRider(std::span<const u8> data, RiderState& out) {
   if (bones > 0) {
     const float size = r.F32(), reach = r.F32();
     if (!(size > 0.0f && size < 100.0f) || !(reach > 0.0f && reach < 1000.0f)) return false;
+    const BoneLinks* links = nullptr;
+    if (const u8 version = r.U8(); version != 0) {
+      for (const BoneLinks& l : known) links = l.version == version && l.bones.size() == bones ? &l : links;
+      if (!links) return false;
+    }
+    const std::span<const u8> apart = r.Bytes(links ? (bones + 7) / 8 : 0);
     for (size_t i = 0; i < bones && r.Ok(); ++i) {
       Placement bone;
-      GetTurn(r, size, bone);
-      bone.offset = Get(r, reach) + at;
+      if (links && (apart[i / 8] >> (i % 8) & 1) == 0) {
+        const BoneLinks::Link& link = links->bones[i];
+        if (link.to >= i) return false;
+        Unpack(r.U32(), kPlain, false, size, bone);
+        bone.offset = s.bones[link.to].Point(link.at);
+        if (!(Length(bone.offset - at) < kFurthest)) return false;
+      } else {
+        GetTurn(r, size, bone);
+        bone.offset = Get(r, reach) + at;
+      }
       s.bones.push_back(bone);
     }
   }
@@ -194,7 +301,7 @@ void Move(RiderState& rider, Vec3 by) {
   for (Placement& bone : rider.bones) bone.offset = bone.offset + by;
 }
 
-constexpr float kGravity = 9.81f;  // m/s², the world's, not a game's: for who doesn't say where they will land
+constexpr float kGravity = 9.81f;  // m/sÂ², the world's, not a game's: for who doesn't say where they will land
 constexpr float kWall = 0.5f;      // the steepest still ridden, as the normal's z
 constexpr float kPutElsewhere = 6.0f;  // m: nobody rides that far in one step, nor is guessed that wrong; they were put somewhere else
 constexpr Vec3 kUp{0, 0, 1};
@@ -250,7 +357,7 @@ std::optional<float> MeetsRail(const RiderState& rider, Vec3 pull, float seconds
 // there, or wherever they meet the snow before that, along it. And no further than what stands in the way.
 Vec3 Guessed(const RiderState& rider, float seconds, const Ground* ground) {
   constexpr float kChest = 0.9f, kAbove = 2.0f, kBelow = 4.0f, kKeptOff = 0.3f;  // m
-  constexpr float kHardest = 60.0f;  // m/s²: a flight that would take more of a pull isn't believed
+  constexpr float kHardest = 60.0f;  // m/sÂ²: a flight that would take more of a pull isn't believed
   const Vec3 from = rider.board.offset;
   if (!(seconds > 0.0f)) return {};
   if (rider.onRail && ground && ground->RailCount() > 0) {
@@ -296,7 +403,10 @@ Vec3 Guessed(const RiderState& rider, float seconds, const Ground* ground) {
     }
   } else if (!rider.onRail) {
     if (const std::optional<Vec3> on = ontoRail({})) return *on;
-    to = along(from, rider.velocity, seconds);
+    // They go on turning, but nobody does for long.
+    constexpr float kGoesOn = 0.25f;  // s
+    const float bends = std::min(seconds, kGoesOn);
+    to = along(from, rider.velocity + Flat(rider.flight.pull) * bends * (1.0f - 0.5f * bends / std::max(seconds, 1e-4f)), seconds);
   }
   if (!ground || !(Length(to - from) > 1e-3f)) return to - from;
   std::vector<GroundHit> hits;
@@ -344,16 +454,99 @@ RiderState Within(const RiderState& a, const RiderState& b, float part) {
 
 }  // namespace
 
-// A jump, a landing, getting onto a rail or off it or being put back on the course hardly waits for its turn, and is told again soon, as the first word may get lost: the sooner the
-// others know, the less they have to guess.
-bool RiderPace::Due(const RiderState& rider, double clock) {
-  put_ = put_ || Length(rider.board.offset - at_) > kPutElsewhere;
+// A jump, a landing, getting onto a rail or off it or being put back on the course hardly waits for its turn, and is told again
+// soon, as the first word may get lost: the sooner the others know, the less they have to guess.
+bool RiderTeller::Due(const RiderState& rider, double clock) {
+  const bool jumped = Length(rider.board.offset - at_) > kPutElsewhere, other = rider.inAir != wasInAir_ || rider.onRail != wasOnRail_;
+  wasInAir_ = rider.inAir, wasOnRail_ = rider.onRail;
+  // How they turn and speed up, evened out over a few steps.
+  const double passed = clock - before_;
+  const Placement& body = rider.bones.empty() ? rider.board : rider.bones[0];
+  if (jumped || other || !(passed > 0.001 && passed < 0.1)) {
+    pull_ = {};
+    if (jumped || !(passed < 0.1)) spin_ = {};
+  } else {
+    constexpr float kNew = 0.35f;
+    const float by = 1.0f / static_cast<float>(passed);
+    const Vec3 turned = (Cross(Normalised(body_.x), Normalised(body.x)) + Cross(Normalised(body_.y), Normalised(body.y)) + Cross(Normalised(body_.z), Normalised(body.z))) * (0.5f * by);
+    pull_ = pull_ + ((rider.velocity - velocity_) * by - pull_) * kNew;
+    spin_ = spin_ + (turned - spin_) * kNew;
+  }
+  velocity_ = rider.velocity, body_ = body, before_ = clock;
+  put_ = put_ || jumped;
   at_ = rider.board.offset;
   const bool turned = put_ || rider.inAir != inAir_ || rider.onRail != onRail_;
   if (clock < (turned ? next_ - kEvery * 0.7 : next_)) return false;
   put_ = false;
   next_ = clock + kEvery * (turned ? 0.3 : 1.0) - 0.001;
   inAir_ = rider.inAir, onRail_ = rider.onRail;
+  Watch(rider);
+  return true;
+}
+
+void RiderTeller::Watch(const RiderState& rider) {
+  constexpr float kHolds = 0.002f;                     // m
+  constexpr int kFirst = 20, kAgain = 90, kArrives = 45;  // times they were told of
+  const size_t bones = rider.bones.size();
+  constexpr size_t kMostLinked = 80;  // whose links fit into one message
+  if (bones == 0 || bones > kMostLinked) return;
+  const float size = Length(rider.bones[0].y);
+  if (!(size > 0.0f)) return;
+  // Where bone `i` is by the axes of `to`.
+  const auto by = [&](size_t i, const Placement& to) {
+    const Vec3 from = (rider.bones[i].offset - to.offset) * (1.0f / (size * size));
+    return Vec3{Dot(from, to.x), Dot(from, to.y), Dot(from, to.z)};
+  };
+  if (could_.size() != bones) {
+    could_.assign(bones, {});
+    for (size_t i = 0; i < bones; ++i) {
+      for (size_t to = 0; to < i; ++to) could_[i].push_back({static_cast<u8>(to), by(i, rider.bones[to])});
+    }
+    links_ = coming_ = {}, watched_ = 0;
+    return;
+  }
+  for (size_t i = 0; i < bones; ++i) {
+    std::erase_if(could_[i], [&](const Candidate& c) { return !(Length(rider.bones[c.to].Point(c.at) - rider.bones[i].offset) < kHolds); });
+  }
+  if (waits_ > 0 && --waits_ == 0) links_ = coming_;
+  if (++watched_ < kFirst || waits_ > 0 || (watched_ - kFirst) % kAgain != 0) return;
+  // The nearest of those that hold. Anew only if one that was given out doesn't.
+  BoneLinks next{.version = static_cast<u8>(coming_.version == 255 ? 1 : coming_.version + 1), .bones = std::vector<BoneLinks::Link>(bones)};
+  bool stands = coming_.bones.size() == bones;
+  for (size_t i = 0; i < bones; ++i) {
+    float nearest = 1e9f;
+    for (const Candidate& c : could_[i]) {
+      if (const float far = Length(c.at); far < nearest) nearest = far, next.bones[i] = {c.to, c.at};
+    }
+    stands = stands && (coming_.bones[i].to == BoneLinks::kNone || std::any_of(could_[i].begin(), could_[i].end(), [&](const Candidate& c) { return c.to == coming_.bones[i].to; }));
+  }
+  if (stands) return;
+  coming_ = std::move(next);
+  new_ = true, waits_ = kArrives;
+}
+
+const BoneLinks* RiderTeller::NewLinks() { return std::exchange(new_, false) ? &coming_ : nullptr; }
+
+void RiderTeller::Write(const RiderState& rider, std::vector<u8>& out, bool display) const {
+  RiderState told = rider;
+  told.flight.pull = pull_, told.flight.spin = spin_;
+  WriteRider(told, out, display, links_.version != 0 ? &links_ : nullptr);
+}
+
+bool RemoteRider::Add(double clock, double now, std::span<const u8> data) {
+  RiderState state;
+  if (!ReadRider(data, state, links_)) return false;
+  Add(clock, now, std::move(state));
+  return true;
+}
+
+bool RemoteRider::AddLinks(std::span<const u8> data) {
+  constexpr size_t kKept = 3;
+  BoneLinks links;
+  if (!ReadLinks(data, links)) return false;
+  std::erase_if(links_, [&](const BoneLinks& l) { return l.version == links.version; });
+  links_.push_back(std::move(links));
+  if (links_.size() > kKept) links_.erase(links_.begin());
   return true;
 }
 
@@ -380,10 +573,52 @@ void RemoteRider::Add(double clock, double now, RiderState state) {
   while (known_.size() > kMostKnown) known_.erase(known_.begin());
 }
 
+// Turns them, who stand as they did a moment ago, the way they face by now: between two that are known where that reaches so far,
+// else as they were turning, which a landing ends.
+void RemoteRider::TurnToNow(const RiderState& known, double ahead, double passed) {
+  constexpr float kGoesOn = 0.25f;     // s
+  constexpr double kTakenBack = 0.06;  // s
+  const auto body = [](const RiderState& s) { return s.bones.empty() ? s.board : s.bones[0]; };
+  const auto unit = [](const Placement& p) { return Placement{Normalised(p.x), Normalised(p.y), Normalised(p.z), {}}; };
+  // From `a` to `b`, as a turn about an axis: its length is the angle.
+  const auto from = [](const Placement& a, const Placement& b) {
+    const Vec3 across = (Cross(a.x, b.x) + Cross(a.y, b.y) + Cross(a.z, b.z)) * 0.5f;
+    const float sine = Length(across), cosine = (Dot(a.x, b.x) + Dot(a.y, b.y) + Dot(a.z, b.z) - 1.0f) * 0.5f;
+    return sine > 1e-5f ? across * (std::atan2(sine, cosine) / sine) : Vec3{};
+  };
+  const auto turned = [](const Placement& p, Vec3 by) {
+    const float angle = Length(by);
+    if (!(angle > 1e-5f)) return p;
+    const Vec3 axis = by * (1.0f / angle);
+    const float c = std::cos(angle), s = std::sin(angle);
+    const auto turn = [&](Vec3 v) { return v * c + Cross(axis, v) * s + axis * (Dot(axis, v) * (1.0f - c)); };
+    return Placement{turn(p.x), turn(p.y), turn(p.z), turn(p.offset)};
+  };
+  float goes = std::min(static_cast<float>(ahead), kGoesOn);
+  if (known.inAir && known.flight.landsIn > 0.0f) goes = std::min(goes, known.flight.landsIn);
+  const Placement as = turned(unit(body(known)), known.flight.spin * goes);
+  // What was guessed wrong is taken back smoothly, unless that is another way altogether.
+  Placement is = as;
+  if (passed < 0.1) {
+    const Vec3 wrong = from(faces_, as);
+    if (Length(wrong) < 1.5f) is = turned(as, wrong * -static_cast<float>(std::exp(-passed / kTakenBack)));
+  }
+  faces_ = is;
+  const Vec3 by = from(unit(body(shown_)), is), middle = shown_.board.offset;
+  const auto turn = [&](Placement& p) {
+    p.offset = p.offset - middle;
+    p = turned(p, by);
+    p.offset = p.offset + middle;
+  };
+  turn(shown_.board);
+  for (Placement& bone : shown_.bones) turn(bone);
+}
+
 const RiderState* RemoteRider::At(double now, const Ground* ground) {
   constexpr double kLeast = 0.03, kMost = 0.5, kCarriedOn = 0.25;  // seconds
   constexpr double kSlower = 0.1, kSlowerAfter = 0.3, kHurry = 2.0;  // how much of the time that passes the delay changes by
-  if (known_.empty()) return nullptr;
+  constexpr double kForgotten = 5.0;  // seconds without word of them
+  if (known_.empty() || now - known_.back().clock > kForgotten) return nullptr;
   // One and a half sendings behind the latest: one may get lost before there is nothing to show. Changed a little at a
   // time, or they would jump.
   const double wanted = std::clamp(late_ + every_ * 1.5, kLeast, kMost), passed = std::clamp(now - shownAt_, 0.0, 0.1);
@@ -433,8 +668,11 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
     const float deepest = std::min(Height(shown_.board.offset, ground).value_or(0.0f), 0.0f);
     if (const std::optional<float> height = Height(here, ground); height && *height < deepest && deepest - *height < kLifted) here.z += deepest - *height;
   }
-  if (shown_.onRail && ground && ground->RailCount() > 0) TurnWithRail(shown_, shown_.board.offset, here, *ground);
+  // On a rail they turn with it, and else the way they were turning.
+  const bool rails = shown_.onRail && ground && ground->RailCount() > 0;
+  if (rails) TurnWithRail(shown_, shown_.board.offset, here, *ground);
   Move(shown_, here - shown_.board.offset);
+  TurnToNow(rails ? shown_ : between(now), rails ? 0.0 : std::max(now - latest.clock, 0.0), passed);
   while (known_.size() > 2 && known_[1].clock < at) known_.erase(known_.begin());
   return &shown_;
 }
