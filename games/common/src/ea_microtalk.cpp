@@ -204,16 +204,14 @@ void MicroTalk::Decode(std::span<const u8> block, size_t samples, std::vector<i1
   data_ = {};
 }
 
-void MicroTalk::DecodeMarked(std::span<const u8> data, size_t samples, size_t loopFrom, std::vector<i16>& out) {
+void MicroTalk::DecodeMarked(std::span<const u8> data, size_t samples, std::vector<i16>& out) {
   data_ = data;
   at_ = 0;
-  const size_t fresh = loopFrom == kNoLoop ? kNoLoop : (loopFrom + kFrame - 1) / kFrame;
   const auto two = [&] {
     const u32 high = Byte();
     return static_cast<i16>(static_cast<u16>(high << 8 | Byte()));
   };
-  for (size_t frame = 0; samples > 0; ++frame) {
-    if (frame == fresh) *this = MicroTalk{data_, at_};  // where a loop goes back to, it starts again
+  while (samples > 0) {
     const bool marked = Byte() == 0xEE;
     bits_ = Byte();
     count_ = 8;

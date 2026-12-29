@@ -28,6 +28,7 @@ struct Header {
   u32 baseKey = 60, volume = 127, channels = 1, rate = 22050, frames = 0, codec = 5;
   i32 detune = 0;
   u32 offsets[2] = {0, 0};
+  u32 loopOffsets[2] = {0, 0};  // where what is packed anew for the loop begins, from the start of the channel's
   i32 pan = 64, randomVolume = 0, randomCents = 0, randomCentsOfAll = 0, loopFrom = -1, loopTo = -1;
   i32 points = 1, startVolume = 127, tremoloLength = 0, vibratoLength = 0, vibratoDepth = 0;
   i32 velocityMin = 0, velocityMax = 127, keyMin = 0, keyMax = 127, release = -1, bendRange = 0;
@@ -77,6 +78,7 @@ bool ReadTags(std::span<const u8> d, size_t& at, Header& h) {
     case 0x10: h.detune = s; break;
     case 0x11: h.randomCents = s; break;
     case 0x19: h.envelope = table; break;
+    case 0x1A: h.loopOffsets[0] = v; break;
     case 0x1C: h.startVolume = s; break;
     case 0x1D: h.tremolo = table; break;
     case 0x1E: h.tremoloLength = s & 0xFF; break;
@@ -84,6 +86,7 @@ bool ReadTags(std::span<const u8> d, size_t& at, Header& h) {
     case 0x21: h.vibratoLength = s & 0xFF; break;
     case 0x22: h.vibratoDepth = s; break;
     case 0x24: h.randomCentsOfAll = s; break;
+    case 0x26: h.loopOffsets[1] = v; break;
     case 0x82: h.channels = v; break;
     case 0x84: h.rate = v; break;
     case 0x85: h.frames = v; break;
@@ -164,9 +167,15 @@ bool ReadLayerSound(std::span<const u8> d, const Header& h, EaSound& out, std::s
       // take several bytes.
       if (h.offsets[c] >= d.size() || h.frames / 432 > d.size() - h.offsets[c]) return Fail(error, "cut short");
       MicroTalk talk;
-      const bool loops = h.loopFrom >= 0 && h.loopTo > h.loopFrom;
-      if (h.version >= 3) talk.DecodeMarked(d.subspan(h.offsets[c]), h.frames, loops ? static_cast<size_t>(h.loopFrom) : MicroTalk::kNoLoop, sound.channels[c]);
-      else talk.Decode(d.subspan(h.offsets[c]), h.frames, sound.channels[c]);
+      if (h.version >= 3) {
+        // The loop is packed by itself: only as much as comes before it is from the first part (SSX 3's snd/mix/supmutlf.cpp).
+        const std::span<const u8> all = d.subspan(h.offsets[c]);
+        const u32 before = h.loopFrom > 0 && h.loopTo > h.loopFrom && static_cast<u32>(h.loopFrom) < h.frames && h.loopOffsets[c] != 0 ? static_cast<u32>(h.loopFrom) : 0;
+        if (before != 0 && h.loopOffsets[c] >= all.size()) return Fail(error, "cut short");
+        if (before != 0) talk.DecodeMarked(all, before, sound.channels[c]);
+        talk = {};
+        talk.DecodeMarked(all.subspan(before != 0 ? h.loopOffsets[c] : 0), h.frames - before, sound.channels[c]);
+      } else talk.Decode(d.subspan(h.offsets[c]), h.frames, sound.channels[c]);
     } else if (h.codec == kBytes) {  // plain samples of 8 bits, with a sign
       if (h.offsets[c] > d.size() || d.size() - h.offsets[c] < h.frames) return Fail(error, "cut short");
       for (u32 i = 0; i < h.frames; ++i) sound.channels[c].push_back(static_cast<i16>(static_cast<i8>(d[h.offsets[c] + i]) * 256));

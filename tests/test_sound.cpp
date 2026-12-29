@@ -152,7 +152,7 @@ SSX_TEST(MicroTalkThreeTakesSamplesAsTheyAre) {
     d.resize(d.size() + 200, 0);
     common::MicroTalk talk;
     std::vector<i16> out;
-    talk.DecodeMarked(d, 864, common::MicroTalk::kNoLoop, out);
+    talk.DecodeMarked(d, 864, out);
     found = out.size() == 864 && out[5] == 0x1234 && out[6] == -2 && out[432 + 5] != 0x1234;
   }
   CHECK(found);
@@ -160,7 +160,7 @@ SSX_TEST(MicroTalkThreeTakesSamplesAsTheyAre) {
   common::MicroTalk talk;
   std::vector<i16> out;
   const u8 bad[] = {0xEE, 0, 0, 0x01, 0xAF, 0x7F, 0xFF};
-  talk.DecodeMarked(bad, 2000, 100, out);
+  talk.DecodeMarked(bad, 2000, out);
   CHECK(out.size() == 2000);
 }
 
@@ -237,6 +237,16 @@ SSX_TEST(EaBankSoundsOfEveryKind) {
   CHECK(common::ReadEaBankPatch(d, 0, p));
   CHECK(p.layers.size() == 1 && p.layers[0].sound.channels.size() == 2 && p.layers[0].sound.channels[0].size() == 4320 && p.layers[0].sound.channels[1].size() == 4320);
   for (size_t n = 0; n < d.size(); ++n) (void)common::ReadEaBankPatch(std::span(d).first(n), 0, p);
+  // A loop is packed by itself, from where its own tag says, after no more than comes before it.
+  d = bank({'P', 'T', 5, 0, 0x1A, 1, 0x40, 0xFD, 0x80, 1, 3, 0x85, 2, 0x04, 0x4C, 0x86, 1, 22, 0x87, 2, 0x04, 0x4B, 0xA0, 1, 4, 0x88, 1, 0x50, 0xFF}, 1000, 0);
+  for (size_t i = 0x50; i < d.size(); ++i) d[i] = static_cast<u8>(i * 37 + i / 7);
+  CHECK(common::ReadEaBankPatch(d, 0, p) && p.layers.size() == 1 && p.layers[0].loopFrom == 22);
+  std::vector<i16> before, loop;
+  common::MicroTalk first, second;
+  first.DecodeMarked(std::span(d).subspan(0x50), 22, before);
+  second.DecodeMarked(std::span(d).subspan(0x50 + 0x40), 1100 - 22, loop);
+  before.insert(before.end(), loop.begin(), loop.end());
+  CHECK(p.layers[0].sound.channels[0] == before);
 }
 
 // Played as an instrument (by MIDI): which keys and velocities each layer is for, how far it bends and how long its release is.

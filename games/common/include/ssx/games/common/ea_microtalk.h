@@ -18,16 +18,10 @@ public:
   void Decode(std::span<const u8> block, size_t samples, std::vector<i16>& out);
   // Version 3 (utk_rev3_decode_frame): each frame starts on a byte, after a byte that is 0xEE when samples as they are
   // follow it (where in the frame, how many, then each, 16 bits big-endian), which take the place of those it made. A
-  // sound that loops starts again, header and all, with the frame after the one its loop begins in, so that a loop can
-  // go back there; samples as they are cover the seam.
-  static constexpr size_t kNoLoop = ~size_t{0};
-  void DecodeMarked(std::span<const u8> data, size_t samples, size_t loopFrom, std::vector<i16>& out);
-
-  MicroTalk() = default;
+  // sound's loop is packed by itself, header and all, and needs another of these.
+  void DecodeMarked(std::span<const u8> data, size_t samples, std::vector<i16>& out);
 
 private:
-  MicroTalk(std::span<const u8> data, size_t at) : data_(data), at_(at) {}
-
   static constexpr int kFrame = 432, kPart = 108, kBefore = 324;  // samples: in a frame, in a quarter, and kept from the last
   u32 Peek(int count) const { return bits_ & ((1u << count) - 1); }
   u32 Read(int count);
