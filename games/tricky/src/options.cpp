@@ -32,8 +32,9 @@ const std::vector<Option>& Options() {
       // The options from here on that the original has too stand in for its own option menus, which are the launcher's now.
       // Its volumes follow Settings > Audio and its screen shape Settings > Display.
       // Riders in a single race or showoff, the player included. Read as the menus set each event up.
-      {"race_riders", "Race riders", false, {{"2", "2"}, {"3", "3"}, {"4", "4"}, {"5", "5"}, {"6", "6 (original)"}}, "6", kEvents,
-       "How many riders are in a single race or showoff, you included. Takes effect from the next event."},
+      {"race_riders", "Race riders", false, {{"2", "2"}, {"3", "3"}, {"4", "4"}, {"5", "5"}, {"6", "6 (original)"}, {"12", "12"},
+        {"32", "32"}, {"64", "64"}, {"128", "128"}}, "6", kEvents,
+       "How many riders are in a single race, you included. More need a faster computer. Takes effect from the next race."},
       // How good computer riders are, in every kind of event and at once. The game asks for easy, medium or hard before a
       // single race, goes by the heat in a circuit and by the kind of event in the others; expert riders don't ease off in
       // the lead either.
