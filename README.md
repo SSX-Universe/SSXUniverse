@@ -15,7 +15,7 @@ SSX Universe plays the PlayStation 2 SSX games natively on your PC, from your ow
 > [!NOTE]
 > **Early in development, on Windows only so far.** There is no release yet: for now you build it yourself. No game content is included. You need your own copy of each game.
 
-![The launcher with SSX 3 selected](docs/images/launcher.png)
+![The launcher in the look of SSX 3, with three games installed](docs/images/launcher.png)
 
 ## The games
 
@@ -39,8 +39,6 @@ They aren't emulated: each runs as native code built from a decompilation of the
 - **Launcher styles.** The menus can take on the look of each game, made from your own disc, or [one you write yourself](docs/launcher-styles.md).
 - **Memory cards.** See the saves on your PS2 memory cards, 3D icons included.
 
-![The settings, here the controls of one game](docs/images/settings.png)
-
 ## SSX Online
 
 Take a rider from one game down a course from another: riders bring their own game's way of riding, tricks and scoring with them. You can use everything from the games you have installed.
@@ -51,6 +49,8 @@ Take a rider from one game down a course from another: riders bring their own ga
 - **Leaderboards of your best runs**, with ghosts to race against and share.
 
 There is no official server yet. What is left to do is in [the to-do list](docs/online-todo.md).
+
+![Setting up a race: game, course, rider and event](docs/images/single-event.png)
 
 ## Mods
 
