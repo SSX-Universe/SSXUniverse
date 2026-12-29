@@ -49,6 +49,8 @@ struct ServerView {
   State state = State::NotOpen;
   bool preview = false;      // made up, which the screen says
   bool guests = true;        // it lets those in by a code who aren't signed in
+  bool wrongVersion = false;  // it turned this build away
+  std::string wants;          // the version it takes then; empty: it didn't say
   bool hasParties = false;   // it can bring players together; without it there are only accounts
   ServerAccount account;
   int playersOnline = 0;

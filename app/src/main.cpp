@@ -98,6 +98,11 @@ constexpr bool kDevBuild = true;  // for testers (CMakeLists.txt): it always say
 #else
 constexpr bool kDevBuild = false;
 #endif
+#ifdef SSX_BUILD_KEY
+constexpr const char* kBuildKey = SSX_BUILD_KEY;  // never logged or shown
+#else
+constexpr const char* kBuildKey = "";
+#endif
 
 // A key of the keyboard held from one game frame to another.
 struct ScriptedKey {
@@ -1974,7 +1979,7 @@ int Run(Options opt) {
   if (!serverAddress.empty()) {
     while (serverAddress.ends_with('/')) serverAddress.pop_back();
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = serverAddress, .thisMachine = serverHere, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .guests = !kDevBuild /* the testers' server has none */, .version = app::PartyLink::kVersion});
+    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = serverAddress, .thisMachine = serverHere, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .guests = !kDevBuild /* the testers' server has none */, .build = kBuildKey, .version = app::PartyLink::kVersion});
   }
   bool onServer = false;  // the player is looking at Online Play
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()

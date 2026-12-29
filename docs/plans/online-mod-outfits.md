@@ -52,6 +52,21 @@ There is no server yet, and mods have no official source: Download mods in the W
 - **Changes ADR 0004,** which says that the launcher never downloads mods. That, who checks what gets into the list, and how something is taken out
   again belong in the ADR for the server ([online-accounts.md](online-accounts.md)).
 
+## Step 3b: painted outfits and boards through the official server
+
+**Proposed, not decided.** The owner asked for it on 29 December 2026 ("allowing the basic outfit and board textures, ensure protections are in place
+for it so only real images get allowed"). It changes rule 8 of AGENTS.md, ADR 0010 and ADR 0012, which needs their yes first.
+
+- **Through the server, never from player to player.** Each game uploads what its player painted for the party they are in; the server checks it, and
+  gives it only to who is signed in and in that party. It is kept in memory, and gone when the player leaves.
+- **Only pictures:** the format of step 2, held to strictly: exact lengths, nothing left over, a mask of 0 or 1, no colour under a mask of 0, no
+  picture without a painted pixel, at most 256 KB, 16 pictures and 1,048,576 pixels. The server packs it again from the pixels. The game checks
+  all of it once more, over a direct connection too. Any bytes can be written as pixels; what protects others is that they are only ever drawn.
+- **What a picture shows** no check can tell. So at first only in parties that aren't listed, then a way to report and block, and only then listed ones.
+- **Some of a game's picture can be in it** (ADR 0010), and a changed game could send a whole texture, which the server can't recognise.
+- **To settle for the game:** the ids of whose pictures they are (a character, its clothes, the board's game) in a form that the server can check,
+  and `kCompatibility`, which goes up.
+
 ## For the owner to decide
 
 Is the launcher to download mods, from an official list only? Step 3 needs that, and it can wait for the server.

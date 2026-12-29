@@ -364,16 +364,17 @@ struct AccountLink::Shared {
     return true;
   }
 
-  Answer Ask(const char* method, const char* path, std::string json, std::string whose, u64 most = kMostAnswer, bool file = false, bool wantsFile = false) const {
+  Answer Ask(const char* method, const char* path, std::string json, std::string whose, u64 most = kMostAnswer, bool file = false, bool wantsFile = false) {
     Answer out;
     platform::HttpAnswer got;
     std::string error;
     // It isn't cut off when it is called off: whether the server did it has to be known, to undo it.
-    if (!setup.talk({.method = method, .url = setup.server + path, .json = std::move(json), .file = file, .session = std::move(whose)}, {.most = most, .thisMachine = setup.thisMachine}, got, error)) {
+    if (!setup.talk({.method = method, .url = setup.server + path, .json = std::move(json), .file = file, .session = std::move(whose), .build = setup.build}, {.most = most, .thisMachine = setup.thisMachine}, got, error)) {
       log::Warn("The official server can't be reached: {}", error);
       return out;
     }
     if (wantsFile && got.status == 200) {  // whoever asked for it has to look what it is
+      TakesThis({});
       out.kind = Answer::Kind::Fine;
       out.body = std::move(got.body);
       return out;
@@ -386,8 +387,31 @@ struct AccountLink::Shared {
     out.kind = got.status == 200 ? Answer::Kind::Fine : Answer::Kind::Refused;
     if (const std::string* word = out.said.Text("error")) out.word = Shown(word, 32);
     if (out.kind == Answer::Kind::Refused) log::Warn("The official server said no: {} ({})", out.word, got.status);
+    TakesThis(out);
     out.body = std::move(got.body);
     return out;
+  }
+  // A testers' server takes only the newest build. Nobody is signed out by that, and a party goes on.
+  void TakesThis(const Answer& a) {
+    const std::lock_guard lock(mutex);
+    view.wrongVersion = a.word == "wrong_version";
+    view.wants = view.wrongVersion ? WantedVersion(a) : std::string();
+  }
+  static std::string WantedVersion(const Answer& a) {  // three numbers, or nothing
+    const std::string wants = Shown(a.said.Text("wants"), 16);
+    int dots = 0;
+    for (size_t i = 0; i < wants.size(); ++i) {
+      const bool digit = wants[i] >= '0' && wants[i] <= '9';
+      if (!digit && (wants[i] != '.' || i == 0 || wants[i - 1] == '.' || i + 1 == wants.size())) return {};
+      dots += !digit;
+    }
+    return dots == 2 ? wants : std::string();
+  }
+  static std::string Why(const Answer& a) {
+    if (a.kind == Answer::Kind::NoServer) return kNoServer;
+    if (a.word != "wrong_version") return Explain(a.word);
+    const std::string wants = WantedVersion(a);
+    return wants.empty() ? "Incorrect version. The server needs another one." : std::format("Incorrect version. The server needs {}.", wants);
   }
 
   // What ends being signed in, whatever was asked. The lock is held.
@@ -458,7 +482,7 @@ struct AccountLink::Shared {
       view.state = ServerView::State::Online;
       asked = Now();
     } else if (change) {
-      me.problem = a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word);
+      me.problem = Why(a);
     } else {
       if (me.state == ServerAccount::State::SigningIn) me = {};
       view.state = ServerView::State::Unreachable;
@@ -543,7 +567,7 @@ struct AccountLink::Shared {
     Show(stop, [&] {
       joins = false;
       const bool guest = a.word == "sign_in" && session.empty();  // nobody was signed out
-      if (guest || !Ended(a)) said = Said{title, {a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word)}, {}};
+      if (guest || !Ended(a)) said = Said{title, {Why(a)}, {}};
     });
   }
 
@@ -562,7 +586,7 @@ struct AccountLink::Shared {
   void RemovePlayer(const Stop& stop, const Ticket& party, int slot, const std::string& name) {
     const Answer a = Ask("POST", ("/v1/parties/" + party.party + "/remove").c_str(), std::format("{{\"slot\":{}}}", slot), party.token);
     if (a.kind == Answer::Kind::Fine || a.word == "bad_request") return;  // the latter: they have just left by themselves
-    Show(stop, [&] { said = Said{std::format("{} couldn't be removed", name), {a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word)}, {}}; });
+    Show(stop, [&] { said = Said{std::format("{} couldn't be removed", name), {Why(a)}, {}}; });
   }
 
   void SendRun(const Stop& stop, const std::string& name, std::string ghost, const std::string& whose) {
@@ -582,7 +606,7 @@ struct AccountLink::Shared {
     const auto failed = [&](std::string why) { Show(stop, [&] { Guest(std::move(why)); }); };
     const Answer how = Ask("GET", "/v1/signin", {}, {});
     if (*stop) return;
-    if (how.kind != Answer::Kind::Fine) return failed(how.kind == Answer::Kind::NoServer ? kNoServer : Explain(how.word));
+    if (how.kind != Answer::Kind::Fine) return failed(Why(how));
     const std::string state = Random(), verifier = Random();
     const auto browser = platform::BrowserAnswer::Open();
     if (state.empty() || verifier.empty() || !browser) return failed("This computer doesn't let the browser answer SSX Universe.");
@@ -616,7 +640,7 @@ struct AccountLink::Shared {
         if (digits) said->lines.insert(said->lines.end(), {"To become one, send whoever runs it your Discord ID:", id});
         return Guest("Your Discord account isn't invited to this server.");
       }
-      if (!good) return Guest(a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word));
+      if (!good) return Guest(Why(a));
       Keep(*fresh);
       view.account.suggested = Shown(a.said.Text("suggested"), 32);
     });
@@ -678,6 +702,7 @@ launcher::OnlineBoards AccountLink::LookAt(const launcher::BoardAsk& ask) {
   if (const auto b = s.boards.find(bests); b != s.boards.end()) out.bests = b->second.runs;
   if (const auto r = s.boards.find(runs); r != s.boards.end() && r->second.came) out.loaded = true, out.runs = r->second.runs, out.of = r->second.of;
   const bool any = std::any_of(s.boards.begin(), s.boards.end(), [](const auto& b) { return b.second.came; });
+  out.wrongVersion = s.view.wrongVersion;
   if (!s.noName) out.state = s.boardsDown ? Boards::State::Unreachable : any ? Boards::State::Ready : Boards::State::Loading;
   return out;
 }
@@ -719,7 +744,7 @@ void AccountLink::Fetch(const std::string& run) {
       t.fetching.clear();
       t.fetched = Fetched{run, {}, {}};
       if (a.kind == Shared::Answer::Kind::Fine) t.fetched->ghost.assign(a.body.begin(), a.body.end());
-      else t.fetched->problem = a.kind == Shared::Answer::Kind::NoServer ? kNoServer : Explain(a.word);
+      else t.fetched->problem = Shared::Why(a);
       t.Ended(a);
     });
   });
@@ -835,7 +860,7 @@ void AccountLink::Do(const launcher::ServerResult& what) {
         t.Show(stop, [&] {
           t.view.account.busy = false;
           if (t.Ended(a)) return;
-          if (a.kind != Shared::Answer::Kind::Fine) return void(t.view.account.problem = a.kind == Shared::Answer::Kind::NoServer ? kNoServer : Explain(a.word));
+          if (a.kind != Shared::Answer::Kind::Fine) return void(t.view.account.problem = Shared::Why(a));
           t.Forget();
           t.Guest();
           t.said = gone ? Said{"Your account is deleted", {"Your name, your profile and your online runs are gone from the server.", "What is on this computer is still here."}, {}}
@@ -855,7 +880,7 @@ void AccountLink::Do(const launcher::ServerResult& what) {
         t.Show(stop, [&] {
           t.view.account.busy = false;
           if (t.Ended(a)) return;
-          if (a.kind != Shared::Answer::Kind::Fine) return void(t.view.account.problem = a.kind == Shared::Answer::Kind::NoServer ? kNoServer : Explain(a.word));
+          if (a.kind != Shared::Answer::Kind::Fine) return void(t.view.account.problem = Shared::Why(a));
           if (!written) return void(t.view.account.problem = "The file couldn't be written.");
           t.said = Said{"Your data is in a file", {"All that the server has about you:", path}, folder};
         });

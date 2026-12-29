@@ -52,13 +52,17 @@ another way.
 1. In the game, against a stand-in for Discord on one machine: signing in, the name, profile and account screens. No version for players contacts anything yet. **Built** (`app/src/account_link.h`, `launcher/server_screen.h`, `--server`).
 2. The online leaderboards under real accounts. **Built**, against a server on one machine: they are read while the player looks at them. Best runs of Single Event are sent only once the player, asked once they are signed in (or after their first best run since), has said yes (Settings > Games > SSX Online > Send best runs). Out of reach or signed out, the leaderboards are this machine's own.
    Parties there as well, with a list, codes and the relay: **built**, against the same.
-3. The real Discord, once the owner has registered an application there and read its terms, and there is a privacy note.
+3. The real Discord, once the owner has registered an application there and read its terms, and there is a privacy note. Signing in with it from the game **works** (tried by the owner on 29 December 2026, against a server on one machine).
 4. Live, for invited testers and then for everybody, each with the owner's yes.
 
 **Builds for testers** (29 December 2026, the owner's decision) sign in at a server of their own, apart from the one for players: `SSX_DEV_BUILD=ON`
 with that server's address in `SSX_SERVER`. They say "dev" beside the version, keep everything in folders of their own ("SSX Universe Dev"; a
 portable one in `Data` beside it, so it needs a folder of its own), and get their updates from an address, key and channel of their own (ADR 0011).
 That server lets in only who is invited: anybody else is shown their Discord ID, to copy and hand on, and it has no guests. **Built**, against one on one machine.
+Each such build has a key of its own (`SSX_BUILD_KEY`, 64 small hex digits), sent with every question as `X-Ssx-Build`, and that server answers only the
+newest build: the others show "Incorrect version" and which one is needed, stay signed in, and finish the party they are in. The key keeps old
+builds out, not somebody who takes a build apart. It is never logged, shown or kept in a repository. Such a build may be made without an
+address for updates and handed out by hand.
 
 Names stated by the server in a party come later, and raise `kCompatibility`.
 

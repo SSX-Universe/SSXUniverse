@@ -70,6 +70,11 @@ static bool Talk(const HttpAsk& ask, const HttpRules& rules, const std::function
     if (!std::all_of(ask.session.begin(), ask.session.end(), plain)) return error = "The session makes no sense", false;
     headers += L"Authorization: Bearer " + Wide(ask.session) + L"\r\n";
   }
+  if (!ask.build.empty()) {
+    const auto plain = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z'); };
+    if (!std::all_of(ask.build.begin(), ask.build.end(), plain)) return error = "The build's key makes no sense", false;
+    headers += L"X-Ssx-Build: " + Wide(ask.build) + L"\r\n";
+  }
   const DWORD bodySize = static_cast<DWORD>(ask.json.size());
   if (!WinHttpSendRequest(request.h, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), headers.empty() ? 0 : static_cast<DWORD>(-1), bodySize ? const_cast<char*>(ask.json.data()) : WINHTTP_NO_REQUEST_DATA, bodySize, bodySize, 0) || !WinHttpReceiveResponse(request.h, nullptr)) return failed("No answer");
   DWORD status = 0, size = sizeof(status);

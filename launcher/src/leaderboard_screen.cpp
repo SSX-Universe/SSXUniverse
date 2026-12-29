@@ -302,7 +302,7 @@ bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
         : whose_ == Whose::Mine ? "Your ten best runs on each map. Select one to race it, watch it or save it as a file."
         : online_.state == OnlineBoards::State::Ready       ? "Everybody's best runs, from the server. A new one is on here once it has been checked."
         : online_.state == OnlineBoards::State::Loading     ? "Asking the server for everybody's runs. These are the ones on this computer."
-        : online_.state == OnlineBoards::State::Unreachable ? "The server can't be reached. These are the runs on this computer."
+        : online_.state == OnlineBoards::State::Unreachable ? online_.wrongVersion ? "Incorrect version for the server. These are the runs on this computer." : "The server can't be reached. These are the runs on this computer."
         : online_.state == OnlineBoards::State::SignIn      ? "Sign in under Online Play to see everybody's runs. These are the ones on this computer."
                                                             : "Your ten best runs on each map, and those others gave you. Select one to race it or watch it.");
   bool leave = ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, y, kBackWidth, kBackHeight), "Back", false);

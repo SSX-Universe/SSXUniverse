@@ -65,7 +65,7 @@ struct Scene {
   std::string Kept() const { return platform::JoinPath(platform::JoinPath(folder, "new"), "account.dat"); }
   void Start(double patience = 20.0) {
     link.reset();
-    link = std::make_unique<AccountLink>(AccountLink::Setup{.server = "http://127.0.0.1:1", .thisMachine = true, .keepIn = Kept(), .dataFolder = platform::JoinPath(folder, "Account"), .patience = patience,
+    link = std::make_unique<AccountLink>(AccountLink::Setup{.server = "http://127.0.0.1:1", .thisMachine = true, .keepIn = Kept(), .dataFolder = platform::JoinPath(folder, "Account"), .build = "abc123", .patience = patience,
                                                             .talk = [this](const auto& ask, const auto&, auto& answer, auto& error) { return server.Talk(ask, answer, error); }});
   }
   template <class Is>
@@ -249,6 +249,28 @@ SSX_TEST(OnlyTheInvitedGetIntoATestersServer) {
   s.server.Say("POST /v1/join", 401, R"({"error":"sign_in"})");
   s.link->Do({.action = ServerAction::JoinCode, .code = "ABC234"});
   CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && !said->lines.empty());
+}
+
+// A testers' server takes only the newest build. An older one is told so, and stays signed in.
+SSX_TEST(AnOldBuildIsToldWhichIsNeeded) {
+  Scene s;
+  s.SignIn();
+  CHECK(s.Reaches(ServerAccount::State::NeedsName));
+  {
+    const std::lock_guard lock(s.server.mutex);
+    CHECK(std::all_of(s.server.asked.begin(), s.server.asked.end(), [](const auto& a) { return a.build == "abc123"; }));
+  }
+  const auto name = [&](const char* wants) {
+    s.server.Say("POST /v1/me", 403, std::format(R"({{"error":"wrong_version","wants":"{}"}})", wants));
+    s.link->Do({.action = ServerAction::SetName, .name = "Mac"});
+  };
+  for (const char* odd : {"0.0", "0..1", "1.2.3.4", "<b>", "0.0.3 now", ""}) {
+    name("0.0.302");
+    CHECK(s.Until([](const ServerView& v) { return v.wrongVersion && v.wants == "0.0.302" && !v.account.busy && v.account.problem.find("0.0.302") != std::string::npos; }));
+    name(odd);
+    CHECK(s.Until([](const ServerView& v) { return v.wrongVersion && v.wants.empty() && !v.account.busy; }));
+  }
+  CHECK(s.link->View().account.kept && s.link->View().account.state == ServerAccount::State::NeedsName);
 }
 
 SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
