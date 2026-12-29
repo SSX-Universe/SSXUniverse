@@ -699,7 +699,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
 
   // --- Title ---
   const std::string& room = Follows() ? party_.room.name : room_.name;
-  const std::string title = kind_ == LobbyKind::SingleEvent ? "SINGLE EVENT" : room.empty() ? "ONLINE PLAY" : room;
+  const std::string title = kind_ == LobbyKind::SingleEvent ? "SINGLE EVENT" : !room.empty() ? room : party_.server ? "ONLINE PLAY" : "DIRECT CONNECT";
   float titlePx = 80 * s;
   if (const float w = canvas.MeasureText(theme_.fontBold, titlePx, title), most = (f.W * 0.62f - kMargin) * s; w > most) titlePx *= most / w;
   canvas.DrawTextBaseline(theme_.fontBold, titlePx, Vec2(kMargin * s, f.CapBaseline(theme_.fontBold, titlePx, kTitleY * s)),
