@@ -1,6 +1,7 @@
 #include "outfit_sharing.h"
 
 #include "ssx/core/log.h"
+#include "ssx/core/sha1.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/png.h"
 
@@ -15,16 +16,19 @@ namespace {
 constexpr char kSent = '~';  // before the hash, where an outfit's text has a mod's id, which can't have one
 
 // What of an outfit's text is from mods (Content::LoadCharacter): "<own>@<type>:<board>+<outfit>", either of which may be missing,
-// or for a mod of another game's "<own>@<type>=<game>/<its type>:<board>".
+// or for a mod of another game's "<own>@<type>=<game>/<its type>:<board>". In a game where they choose each piece of clothing (SSX 3)
+// those have a '+' or '-' before each, and the outfit a '^'.
 struct Worn {
   std::string own, boardAs, board, boardGame, outfit;  // boardAs: from the '@' to the ':'
+  bool pieces = false;
+  // The clothes under the pictures (Content::LoadPainted), where they are chosen.
+  std::string Clothes() const { return pieces ? own.substr(0, own.find_first_of("~@")) : std::string(); }
   bool Any() const { return !board.empty() || !outfit.empty(); }
 };
 Worn Split(const std::string& text) {
   Worn w{.own = text, .boardAs = {}, .board = {}, .boardGame = {}, .outfit = {}};
-  // SSX 3's have a '+' or '-' before each piece of clothing, and no mods' outfits. The others begin with a number.
-  const bool pieces = text.empty() || text[0] < '0' || text[0] > '9';
-  const size_t plus = pieces ? std::string::npos : text.find('+');
+  w.pieces = text.empty() || text[0] < '0' || text[0] > '9';  // the others begin with a number
+  const size_t plus = text.find(w.pieces ? '^' : '+');
   if (plus != std::string::npos) w.own = text.substr(0, plus), w.outfit = text.substr(plus + 1);
   if (const size_t at = w.own.find('@'); at != std::string::npos) {
     size_t colon = w.own.find_first_of(":=/", at);
@@ -46,8 +50,16 @@ int BoardTypeOf(std::string_view picture) {
   return type;
 }
 
-// Whose pictures those are that are sent: a character's, and if their board is a mod's of another game, that game's.
-std::string WhatOf(const std::string& characterId, const std::string& boardGame) { return boardGame.empty() ? characterId : characterId + "+" + boardGame; }
+// Whose pictures those are that are sent: a character's, in which clothes, and if their board is a mod's of another game, that game's.
+std::string WhatOf(const std::string& characterId, const std::string& clothes, const std::string& boardGame) {
+  std::string what = characterId;
+  if (!clothes.empty()) {
+    Sha1 sha;
+    sha.Update(clothes.data(), clothes.size());
+    what += "#" + Sha1::ToHex(sha.Finish()).substr(0, 12);
+  }
+  return boardGame.empty() ? what : what + "+" + boardGame;
+}
 
 // As in the names of a game's files (ModOutfit::character).
 std::string KeyOf(const std::string& characterId) { return characterId.substr(characterId.rfind('/') + 1); }
@@ -79,7 +91,7 @@ void OutfitSharing::Work(Job& job) {
     online::Character character;
     std::vector<online::OutfitTexture> textures;
     std::string why = "its game isn't installed";
-    if (!job.content || (job.content->CanPaint() && !job.content->LoadPainted(job.characterId, {}, character, textures, &why))) return log::Warn("SSX Online: the pictures of {} can't be read: {}", job.characterId, why);
+    if (!job.content || (job.content->CanPaint() && !job.content->LoadPainted(job.characterId, job.clothes, {}, character, textures, &why))) return log::Warn("SSX Online: the pictures of {} can't be read: {}", job.characterId, why);
     const online::Content* const boards = job.boardGame.empty() ? job.content.get() : job.boardContent.get();
     if (!boards) log::Warn("SSX Online: a board of {} can't be sent or shown: that game isn't installed", job.boardGame);
     const std::vector<online::BoardType> types = boards ? boards->BoardTypes() : std::vector<online::BoardType>{};
@@ -105,7 +117,7 @@ void OutfitSharing::Work(Job& job) {
 }
 
 void OutfitSharing::Start(Job job) {
-  if (const auto known = textures_.find(WhatOf(job.characterId, job.boardGame)); known != textures_.end()) {
+  if (const auto known = textures_.find(WhatOf(job.characterId, job.clothes, job.boardGame)); known != textures_.end()) {
     job.textures = known->second;
   } else {
     job.content = makeContent_(std::string(online::ContentGame(job.characterId)));
@@ -122,10 +134,10 @@ void OutfitSharing::Start(Job job) {
 void OutfitSharing::Finish() {
   if (!thread_.joinable() || !done_) return;
   thread_.join();
-  const std::string what = WhatOf(job_.characterId, job_.boardGame);
+  const std::string what = WhatOf(job_.characterId, job_.clothes, job_.boardGame);
   if (job_.textures) textures_[what] = job_.textures;
   if (job_.hash.empty()) {
-    if (exchange_ && job_.characterId == mineCharacter_ && job_.boardGame == Split(mineOutfit_).boardGame) {
+    if (exchange_ && job_.characterId == mineCharacter_ && what == WhatOf(mineCharacter_, Split(mineOutfit_).Clothes(), Split(mineOutfit_).boardGame)) {
       log::Info("SSX Online: this player's outfit and board are {} bytes for the others", job_.packed.size());
       exchange_->SetMine(what, std::move(job_.packed));
     }
@@ -159,7 +171,7 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
       if (const online::ModOutfit* outfit = Find(outfits, mineCharacter_, mine.outfit)) files = outfit->pictures;
       const std::vector<online::ModBoard> boards = ownBoards_(mine.boardGame.empty() ? game : mine.boardGame);
       if (const online::ModBoard* board = Find(boards, mine.board)) files.emplace(std::format("{}{}", kBoardOf, board->type), board->picture);
-      if (!files.empty()) Start({.characterId = mineCharacter_, .boardGame = mine.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = std::move(files), .hash = {}, .packed = {}, .images = {}});
+      if (!files.empty()) Start({.characterId = mineCharacter_, .clothes = mine.Clothes(), .boardGame = mine.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = std::move(files), .hash = {}, .packed = {}, .images = {}});
     }
   }
   if (!on) mineCharacter_.clear(), mineOutfit_.clear();
@@ -169,7 +181,7 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
     if (m.computer || m.id == party->Me()) continue;
     const Worn wears = Split(m.outfit);
     std::string shown = m.outfit;
-    if (const online::OutfitExchange::Outfit* theirs = exchange_->Of(m.id); theirs && wears.Any() && theirs->characterId == WhatOf(m.characterId, wears.boardGame)) {
+    if (const online::OutfitExchange::Outfit* theirs = exchange_->Of(m.id); theirs && wears.Any() && theirs->characterId == WhatOf(m.characterId, wears.Clothes(), wears.boardGame)) {
       // Who has the mod sees it from there, as without any of this.
       const std::string game(online::ContentGame(m.characterId));
       const auto lacks = [&](const std::string& what, const auto& find) {
@@ -183,7 +195,7 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
         worn.insert(theirs->hash);
         const auto got = sent_.find(theirs->hash);
         if (got == sent_.end()) {
-          if (!thread_.joinable()) Start({.characterId = m.characterId, .boardGame = wears.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = {}, .hash = theirs->hash, .packed = theirs->packed, .images = {}});
+          if (!thread_.joinable()) Start({.characterId = m.characterId, .clothes = wears.Clothes(), .boardGame = wears.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = {}, .hash = theirs->hash, .packed = theirs->packed, .images = {}});
         } else if (!got->second.images) {
           exchange_->Refuse(m.id);
         } else if (got->second.characterId == m.characterId && got->second.boardGame == wears.boardGame) {
@@ -191,7 +203,7 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
           const std::string id = kSent + theirs->hash;
           shown = wears.own;
           if (!wears.board.empty()) shown += wears.boardAs + (board && sent(true) ? id : wears.board);
-          if (!wears.outfit.empty()) shown += "+" + (outfit && sent(false) ? id : wears.outfit);
+          if (!wears.outfit.empty()) shown += (wears.pieces ? "^" : "+") + (outfit && sent(false) ? id : wears.outfit);
         }
       }
     }

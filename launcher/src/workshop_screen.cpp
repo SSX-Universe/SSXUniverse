@@ -699,7 +699,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     }
     y += 44;
   }
-  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string(item.rider ? "Paint them an outfit of your own. It becomes a mod, and you pick it on their Customize Outfit screen in the game."
+  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string(item.rider ? "Paint them an outfit of your own. It becomes a mod, and you pick it in the game, where their outfits are."
                                                                                          : "Paint a board of this type. All riders share its shape, so it isn't made for any one of them. It becomes a mod."));
   std::string line, word;
   const auto say = [&](bool last) {  // the last there is room for ends with dots if there is more

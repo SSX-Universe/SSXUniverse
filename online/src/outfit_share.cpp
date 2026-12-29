@@ -55,7 +55,7 @@ std::vector<u8> PackOutfit(std::span<const OutfitTexture> own, const std::map<st
   std::vector<u8> out{0};
   net::Writer w(out);
   for (size_t number = 0; number < own.size() && number < 256; ++number) {
-    const auto of = pictures.find(own[number].name);
+    const auto of = pictures.find(own[number].Key());
     if (of == pictures.end() || of->second.Empty() || own[number].picture.Empty() || out[0] == kMostPictures) continue;
     Image picture = of->second;
     while (std::max(picture.width, picture.height) > kLongestSide) HalveImage(picture);
@@ -102,7 +102,7 @@ bool UnpackOutfit(std::span<const u8> packed, std::span<const OutfitTexture> own
     for (size_t i = 0; i < pixels; ++i) {
       if (raw[i]) std::copy_n(&raw[pixels + i * 4], 4, &picture.rgba[i * 4]);
     }
-    read.insert_or_assign(own[number].name, std::move(picture));
+    read.insert_or_assign(own[number].Key(), std::move(picture));
   }
   if (!r.AtEnd()) return false;
   pictures = std::move(read);

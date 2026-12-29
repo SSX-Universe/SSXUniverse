@@ -2,14 +2,17 @@
 
 // What a rider of SSX 3 moves by: their skeleton and the animations of the player's install, held the way the game's own
 // animation code (game/animation, copied from it) wants them. That code trusts its files, so they are checked here.
+#include "ssx/core/image.h"
 #include "ssx/core/types.h"
 #include "ssx/online/figure.h"
 
 #include <array>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ssx::online::ssx3 {
@@ -66,7 +69,9 @@ struct Build {
     i32 piece = -1;  // Piece::id
   };
   std::vector<Effect> effects;
-  std::string wear;  // the whole outfit, as LoadRider was given it
+  std::string wear;  // the clothes of the outfit that LoadRider was given (Clothes::Text)
+  // What is painted over their textures, by the file and the number in it, for whoever puts them together again.
+  std::shared_ptr<const std::map<std::pair<std::string, size_t>, Image>> painted;
 };
 
 // What SSX 3's content gives SSX 3's style of play.

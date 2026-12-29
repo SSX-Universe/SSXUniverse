@@ -32,6 +32,8 @@ public:
   virtual const std::string& GameName() const = 0;
   virtual const std::vector<Texture>& Textures() const = 0;
   virtual std::string& OutfitName() = 0;
+  virtual bool HasClothes() const = 0;  // whether what is under the paint can be chosen
+  virtual bool Changed() const = 0;     // whether it is any other than what they wear anyway
   // Them in it, as OutfitSource::Picture has them. `row`: the texture that is looked at, or -1.
   // `shownAt`: where on the screen that goes, if it isn't at `area`.
   virtual const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int row, const Rect* shownAt = nullptr) = 0;
@@ -68,7 +70,7 @@ public:
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
   void Open();
 
-  enum class Ask { None, Choose, Export, Reset, Finalize, Leave };
+  enum class Ask { None, Choose, Export, Reset, Clothes, Finalize, Leave };
   struct Asked {
     Ask what = Ask::None;
     int row = 0;
@@ -81,6 +83,7 @@ public:
   static ui::WidgetId RowId(int row);
   static ui::WidgetId ExportId(int row);
   static ui::WidgetId ResetId(int row);
+  static ui::WidgetId ClothesId();
   static ui::WidgetId NameId();
   static ui::WidgetId FinalizeId();
   static ui::WidgetId CloseId();

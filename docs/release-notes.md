@@ -11,6 +11,7 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX Online: username.** It is now set on the Direct Connect screen.
 - **SSX Online: starting a party.** The host can start before everybody is ready, and is asked first.
 - **SSX Online: start gates.** Boards no longer show through the sides, gates open in time for riders of another game, and nobody stands in anybody else on SSX Tricky's Pipedream.
+- **SSX 3 outfits.** The Workshop's Outfit Studio now makes them too: choose a rider's clothes, then paint them. Wear them in the game (Equip Gear, Mod Outfits) and in SSX Online.
 - **Playing together needs the same version:** this one can't join parties of 0.0.2, or the other way round.
 - **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.
 - **The ` key** opens a console with the log, over the launcher or a game, where commands can be typed. There are only `help` and `clear` so far.

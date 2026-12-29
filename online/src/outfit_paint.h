@@ -42,28 +42,38 @@ inline const ModOutfit* FindModOutfit(std::span<const ModOutfit> outfits, std::s
   return nullptr;
 }
 
-// Cuts the mod's outfit off an outfit's text, where it comes last, after a '+'.
-inline std::string CutModOutfit(std::string_view& text) {
-  const size_t plus = text.find('+');
+// Cuts the mod's outfit off an outfit's text, where it comes last, after a '+', or in a game whose texts have those already
+// after kModOutfitMark.
+inline constexpr char kModOutfitMark = '^';
+inline std::string CutModOutfit(std::string_view& text, char mark = '+') {
+  const size_t plus = text.find(mark);
   if (plus == std::string_view::npos) return {};
   std::string id(text.substr(plus + 1));
   text = text.substr(0, plus);
   return id;
 }
 
+// The picture a mod's outfit has for a texture, by OutfitTexture::Key; empty if it has none.
+inline Image PictureOf(const ModOutfit& outfit, const std::string& key) {
+  if (outfit.images) {
+    const auto image = outfit.images->find(key);
+    return image != outfit.images->end() ? image->second : Image{};
+  }
+  const auto of = outfit.pictures.find(key);
+  if (of == outfit.pictures.end()) return {};
+  std::vector<u8> bytes;
+  Image picture;
+  if (!platform::ReadFile(of->second, bytes) || !platform::DecodePng(bytes, 4096, picture) || picture.Empty()) {
+    log::Warn("Mods: {} can't be read", of->second);
+    return {};
+  }
+  return picture;
+}
+
 // Puts a mod's picture in the place of the one just read from a rider's texture file.
 inline void WearModOutfit(const ModOutfit* outfit, const std::string& name, std::vector<games::common::ShapeImage>& shapes) {
   if (!outfit || shapes.empty() || shapes[0].image.Empty()) return;
-  if (outfit->images) {
-    if (const auto image = outfit->images->find(name); image != outfit->images->end() && !image->second.Empty()) shapes[0].image = image->second, shapes[0].storedAlpha = false;
-    return;
-  }
-  const auto of = outfit->pictures.find(name);
-  if (of == outfit->pictures.end()) return;
-  std::vector<u8> bytes;
-  Image picture;
-  if (!platform::ReadFile(of->second, bytes) || !platform::DecodePng(bytes, 4096, picture) || picture.Empty()) return log::Warn("Mods: {} can't be read", of->second);
-  shapes[0].image = std::move(picture), shapes[0].storedAlpha = false;
+  if (Image picture = PictureOf(*outfit, name); !picture.Empty()) shapes[0].image = std::move(picture), shapes[0].storedAlpha = false;
 }
 
 // What a mod's board looks like; empty if it can't be read.

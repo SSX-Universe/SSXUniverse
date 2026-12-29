@@ -30,6 +30,9 @@ struct EventCharacter {
   const char* artKey;    // portrait: <art>/characters/<artKey>.tga (the file may be missing)
 };
 
+// The hidden characters come after these. They have one outfit each.
+inline constexpr int kOwnRiders = 10;
+
 // Sorted by id, 0 to 29.
 const std::vector<EventCharacter>& EventCharacters();
 

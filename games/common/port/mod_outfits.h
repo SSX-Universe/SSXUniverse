@@ -82,7 +82,9 @@ public:
         : m_outfits(outfits), m_keys(std::move(keys))
     {
         for (ModOutfit& o : m_outfits) {
-            for (auto& [part, file] : o.wears) file.insert(0, "|"); // as the games ask for a file of an archive
+            for (auto& [part, file] : o.wears) {
+                if (file.find('|') == std::string::npos) file.insert(0, "|"); // as the games ask for a file of an archive
+            }
         }
         m_worn.load(std::move(path), open);
     }
@@ -98,6 +100,8 @@ public:
         return found;
     }
     const char* name(int outfit) const { return outfit > 0 && (size_t)outfit <= m_outfits.size() ? m_outfits[(size_t)outfit - 1].name.c_str() : ""; }
+
+    const ModOutfit* get(int outfit) const { return outfit > 0 && (size_t)outfit <= m_outfits.size() ? &m_outfits[(size_t)outfit - 1] : nullptr; }
 
     // What a player has on as a rider; 0 for one of the game's own, or if the mod isn't on any more.
     int worn(int player, int rider) const

@@ -31,6 +31,7 @@ public:
   struct Setup {
     std::unique_ptr<online::Content> content;
     std::string characterId;  // or a type of board (online::BoardType)
+    bool clothes = false;     // whether what they wear under the paint can be chosen (Content::OpenClothes)
     std::string name, gameId, gameName, author;
     bool board = false;
     std::string folder;  // the character's, or the type's
@@ -66,7 +67,7 @@ public:
 
   // Makes the mod, for which its picture is taken first: the frame that is Posing is to be captured, and handed over with
   // where in it the launcher's picture is.
-  bool Changed() const;
+  bool Changed() const override;
   void Finalize() { posing_ = !Making(); }
   void Take(const rhi::ImageData& frame, const Rect& view);
   bool Making() const { return maker_.joinable(); }
@@ -75,6 +76,12 @@ public:
     std::string id;
   };
   std::optional<Made> TakeMade();
+
+  // The clothes that are painted, as Content::OpenClothes has them. What was painted for others is kept for when they are on again.
+  const std::string& Clothes() const { return clothes_; }
+  void Wear(const std::string& clothes);
+  bool HasClothes() const override { return setup_.clothes; }
+  const std::string& CharacterId() const { return setup_.characterId; }
 
   bool IsBoard() const override { return setup_.board; }
   const std::string& Name() const override { return setup_.name; }
@@ -108,7 +115,7 @@ private:
     std::string error;
   };
   void Load();
-  bool Read(const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const;
+  bool Read(const std::string& clothes, const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const;
   void TakeLoaded();
   void LookAtFiles();
   bool PutAside(const std::string& path);
@@ -123,7 +130,7 @@ private:
 
   rhi::Device& device_;
   Setup setup_;
-  std::string outfitName_, savedName_;
+  std::string outfitName_, savedName_, clothes_;
   std::vector<online::OutfitTexture> textures_;  // with their colours up to 255
   std::vector<File> files_;
   std::vector<Texture> rows_;

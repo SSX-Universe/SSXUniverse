@@ -4,7 +4,8 @@
   server.
 - **There already** (branch `workshop`, `docs/plans/mod-format.md`, "Outfits and boards in SSX Online"): SSX Online has a list of outfit and board mods of its own,
   SSX (2000)'s and SSX Tricky's riders wear them, and an outfit's text ends with `+<mod id>/<folder>` when one is worn. Only that text
-  is saved, sent in a party or kept in a ghost. Who doesn't have the mod sees the rider's default outfit. SSX 3 has no outfit mods.
+  is saved, sent in a party or kept in a ghost. Who doesn't have the mod sees the rider's default outfit. SSX 3's end with
+  `^` instead, after the clothes (`+` is a piece there), and who doesn't have the mod sees those clothes.
 
 ## What the owner asked for (as the manager session passed it on)
 

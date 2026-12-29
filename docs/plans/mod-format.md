@@ -181,6 +181,18 @@ Outfits/Star/Suit.png       and what else is changed
 - `BuildModOverlay` gives each picture a texture file of its own in `TEXPS2.BIG` (`mod<n>_suit.ssh`), and the module puts those names in
   the place of the game's (`games/common/port/mod_outfits.h`).
 
+### In SSX 3
+
+Its riders choose each piece, so `outfit.json` also has `wears`, the clothes as SSX Online writes them (`+75-49`: what differs from a new game's),
+and the pictures are called after the game's texture files (`mac_suit_b01_a02.png`). Never the board, or what they hold in menus.
+
+- In the game: Equip Gear, then Mod Outfits. `games/ssx3/port/game/mod_outfits.cpp` gives the game a copy of the career record that wears the
+  clothes, with the player's own board (`port_dressed_career`, from `cBEBoltInterface::getCareer`). What the player bought and chose isn't
+  touched, so neither is the save. Picking a piece of clothing takes the outfit off.
+- What changes a career has to ask `cBELibrary::getCareer`, or the change is lost in the copy.
+- The alpha of these textures says how they shine. A picture without any gets the game's (`TakeAlpha`), here and in SSX Online.
+- `BuildModOverlay` puts each picture's file in the archive that has the game's (`MACTXP.BIG`), and the list says in which.
+
 ## Boards
 
 A board for SSX (2000) or SSX Tricky, each in a folder of its own like an outfit (the names in any case):
@@ -228,7 +240,9 @@ Boards/Checkers/Board.png
 ## The Outfit Studio
 
 The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's riders opens it (`launcher/outfit_studio.h`,
-`app/src/outfit_studio.h`); SSX 3 can come once its content has `CanPaint` and `LoadPainted` (`online/content.h`).
+`app/src/outfit_studio.h`); SSX 3's riders have Choose clothes above the
+pictures, the outfit screen without the board; the choice is kept in `clothes.txt`, and paint by the texture's name, so it is still there
+when a piece is put on again.
 
 - On the left the pictures of what they wear unless something else is chosen (outfit 1), then the outfit's name and Finalize outfit; on
   the right the rider in them. The board isn't part of it and isn't shown: boards are made on their own (the owner's decision; The Board Studio).

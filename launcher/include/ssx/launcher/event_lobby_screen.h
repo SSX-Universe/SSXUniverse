@@ -45,7 +45,7 @@ struct LobbyCharacter {
   std::string image;
   std::string contentId = {};  // what SSX Online loads them by ("<game>/rider/<name>"); empty if it can't yet
   bool cheat = false;          // no computer rider is them
-  bool extra = false;          // nobody that a player of the game itself can choose
+  bool extra = false;          // nobody that a player of the game itself can choose without a cheat: no outfits are made for them
   bool operator==(const LobbyCharacter&) const = default;
 };
 

@@ -23,6 +23,7 @@ constexpr float kLookEvery = 0.4f;  // seconds between looks at the player's fil
 constexpr float kShowEvery = 0.1f;  // and before what is painted shows on them
 constexpr u32 kTrial = 1024;
 constexpr const char* kNameFile = "name.txt";
+constexpr const char* kClothesFile = "clothes.txt";
 constexpr const char* kLayersFile = "layers.txt";  // a line for each, from the lowest: its number, whether it is shown, its opacity
 constexpr const char* kRangeFile = "colours.txt";  // says that the pictures beside it go up to 255
 
@@ -127,6 +128,10 @@ OutfitStudio::OutfitStudio(rhi::Device& device, Setup setup) : device_(device), 
     }
   }
   savedName_ = outfitName_;
+  if (std::vector<u8> worn; setup_.clothes && platform::ReadFile(platform::JoinPath(setup_.folder, kClothesFile), worn)) {
+    clothes_.assign(worn.begin(), worn.end());
+    if (!online::ValidOutfit(clothes_)) clothes_.clear();
+  }
   WidenOlder();
   Load();
 }
@@ -139,8 +144,17 @@ OutfitStudio::~OutfitStudio() {
   if (outfitName_ != savedName_ && MakeFolder()) platform::WriteFile(platform::JoinPath(setup_.folder, kNameFile), outfitName_);
 }
 
-bool OutfitStudio::Read(const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const {
-  if (!setup_.board) return setup_.content->LoadPainted(setup_.characterId, paint, out, textures, error);
+void OutfitStudio::Wear(const std::string& clothes) {
+  if (clothes == clothes_) return;
+  Settle();
+  clothes_ = clothes;
+  if (!MakeFolder() || !platform::WriteFile(platform::JoinPath(setup_.folder, kClothesFile), clothes_)) log::Warn("The clothes of {} couldn't be kept", setup_.name);
+  files_.clear();  // those of other textures
+  Load();
+}
+
+bool OutfitStudio::Read(const std::string& clothes, const std::map<std::string, Image>& paint, online::Character& out, std::vector<online::OutfitTexture>& textures, std::string* error) const {
+  if (!setup_.board) return setup_.content->LoadPainted(setup_.characterId, clothes, paint, out, textures, error);
   out = {};
   return setup_.content->LoadBoard(setup_.characterId, paint, out.figure, textures, error);
 }
@@ -149,17 +163,17 @@ void OutfitStudio::Load() {
   loaded_ = false;
   next_ = {};
   next_.files = files_;
-  loader_ = std::thread([this, trial = trial_, trialRow = static_cast<size_t>(sheetRow_)]() mutable {
+  loader_ = std::thread([this, clothes = clothes_, trial = trial_, trialRow = static_cast<size_t>(sheetRow_)]() mutable {
     Loaded& n = next_;
     // What there is to paint is known once they were read as the game has them.
-    if (!Read({}, n.character, n.textures, &n.error)) return void(loaded_ = true);
+    if (!Read(clothes, {}, n.character, n.textures, &n.error)) return void(loaded_ = true);
     const u8 white = setup_.content->PaintWhite();
     std::map<std::string, Image> paint;
     n.files.resize(n.textures.size());
     for (size_t i = 0; i < n.textures.size(); ++i) {
       File& file = n.files[i];
       Widen(n.textures[i].picture, white);
-      file.path = platform::JoinPath(setup_.folder, n.textures[i].name + ".png");
+      file.path = platform::JoinPath(setup_.folder, n.textures[i].Key() + ".png");
       file.stamp = platform::StampOf(file.path);
       Image image;
       int state = 0;
@@ -171,7 +185,7 @@ void OutfitStudio::Load() {
       else if (state == 1) paint.emplace(n.textures[i].path, std::move(image));
     }
     for (auto& [path, image] : paint) Narrow(image, white);
-    if (std::vector<online::OutfitTexture> same; !paint.empty() && !Read(paint, n.character, same, &n.error)) return void(loaded_ = true);
+    if (std::vector<online::OutfitTexture> same; !paint.empty() && !Read(clothes, paint, n.character, same, &n.error)) return void(loaded_ = true);
     if (setup_.board) {
       n.shape = ShapeOnBoard(n.character.figure);
       n.standing = online::StandBoard(n.character.figure, white);
@@ -299,7 +313,7 @@ bool OutfitStudio::Paint(int row) {
   return true;
 }
 
-std::string OutfitStudio::LayersFolder() const { return platform::JoinPath(platform::JoinPath(setup_.folder, "Layers"), SheetName()); }
+std::string OutfitStudio::LayersFolder() const { return platform::JoinPath(platform::JoinPath(setup_.folder, "Layers"), textures_[static_cast<size_t>(sheetRow_)].Key()); }
 
 // The layers of what was just saved, beside it: the picture itself has them all in one, as other programs and the mod want it.
 bool OutfitStudio::KeepLayers() const {
@@ -441,7 +455,7 @@ bool OutfitStudio::Export(int row) {
 }
 
 bool OutfitStudio::Changed() const {
-  return std::any_of(rows_.begin(), rows_.end(), [](const Texture& t) { return t.changed; });
+  return !clothes_.empty() || std::any_of(rows_.begin(), rows_.end(), [](const Texture& t) { return t.changed; });
 }
 
 void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
@@ -459,11 +473,11 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   }
   folder = Trimmed(folder);
   folder = (setup_.board ? "Boards/" : "Outfits/") + (folder.empty() ? std::string(setup_.board ? "Board" : "Outfit") : folder) + "/";
-  const std::string details = std::format("{{ \"name\": {}, \"{}\": {} }}\n", JsonQuoted(mod.name), setup_.board ? "type" : "character", JsonQuoted(setup_.name));
+  const std::string details = std::format("{{ \"name\": {}, \"{}\": {}{} }}\n", JsonQuoted(mod.name), setup_.board ? "type" : "character", JsonQuoted(setup_.name), setup_.clothes ? ", \"wears\": " + JsonQuoted(clothes_) : "");
   mod.files.emplace_back(folder + (setup_.board ? "board.json" : "outfit.json"), std::vector<u8>(details.begin(), details.end()));
   std::vector<std::pair<std::string, std::string>> from;  // name in the mod, file
   for (size_t i = 0; i < rows_.size(); ++i) {
-    if (rows_[i].changed) from.emplace_back(folder + textures_[i].name + ".png", files_[i].path);
+    if (rows_[i].changed) from.emplace_back(folder + textures_[i].Key() + ".png", files_[i].path);
   }
   Rect wide = view;
   if (view.w * 9.0f > view.h * 16.0f) wide.w = view.h * 16.0f / 9.0f, wide.x += (view.w - wide.w) * 0.5f;
