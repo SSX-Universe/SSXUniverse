@@ -746,24 +746,33 @@ std::vector<std::string> ArgsToStartAgain(const Options& opt) {
 install::UpdateStarted g_updated;
 bool g_startAgain = false;
 
-// Where updates come from and who signs them. Until there are releases that is only what a test run says.
+// Where updates come from and who signs them: what the build was made with (SSX_UPDATE_FROM and SSX_UPDATE_KEY,
+// app/CMakeLists.txt), or what a test run says. None without either.
 std::optional<app::Updater::Setup> UpdateSource(const Options& opt) {
+  app::Updater::Setup setup{.from = {}, .keys = {}, .thisMachine = false, .channel = "test", .running = kVersionNumber, .program = platform::GetExecutablePath()};
+  std::string keys;
+#ifdef SSX_UPDATE_FROM
+  setup.from = SSX_UPDATE_FROM, keys = SSX_UPDATE_KEY, setup.channel = SSX_UPDATE_CHANNEL;
+#endif
 #ifdef SSX_RELEASE_BUILD
   if (!opt.updateFrom.empty() || !opt.updateKey.empty()) log::Warn("This build takes no --update-from and no --update-key");
-  return std::nullopt;
 #else
-  if (opt.updateFrom.empty()) return std::nullopt;
-  app::Updater::Setup setup{.from = opt.updateFrom, .keys = {}, .thisMachine = true, .channel = "test", .running = kVersionNumber, .program = platform::GetExecutablePath()};
+  if (!opt.updateFrom.empty()) {
+    setup.from = opt.updateFrom, setup.thisMachine = true, setup.channel = "test";
+    std::vector<u8> bytes;
+    if (!platform::ReadFile(opt.updateKey, bytes)) log::Error("--update-key: {} can't be read", opt.updateKey);
+    keys.assign(bytes.begin(), bytes.end());
+  }
+#endif
+  if (setup.from.empty()) return std::nullopt;
   if (!setup.from.ends_with('/')) setup.from += '/';
-  std::vector<u8> bytes;
-  if (!platform::ReadFile(opt.updateKey, bytes)) log::Error("--update-key: {} can't be read", opt.updateKey);
-  std::istringstream lines(std::string(bytes.begin(), bytes.end()));
+  std::replace(keys.begin(), keys.end(), ',', '\n');
+  std::istringstream lines(keys);
   for (std::string line; std::getline(lines, line) && setup.keys.size() < 2;) {
     if (const auto key = install::ParseUpdateKey(line)) setup.keys.push_back(*key);
   }
-  if (setup.keys.empty()) return log::Error("No updates: --update-key has no key"), std::nullopt;
+  if (setup.keys.empty()) return log::Error("No updates: there is no key to check them with"), std::nullopt;
   return setup;
-#endif
 }
 
 // The way out of a game that would not stop (host::GameSession::Stop): the launcher starts again in a new process, with

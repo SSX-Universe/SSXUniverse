@@ -23,7 +23,9 @@ server, must not be able to send a program to every player.
   program is started once with `--is-version=` to see that it runs on this computer; then each old file is renamed into `.ssx-update/old` and
   the new one into its place, the program last. A journal on the disk says what is being done, so the next start finishes or undoes it. The
   old files go once the new version has shown the launcher for a moment; if it doesn't get that far in two starts, the third puts the old one back.
-- **A build for players** is configured with `SSX_RELEASE_BUILD=ON` and doesn't take `--update-from` and `--update-key`.
+- **A build for players** is configured with `SSX_RELEASE_BUILD=ON` and doesn't take `--update-from` and `--update-key`. Its address, public
+  key and channel are built in: `SSX_UPDATE_FROM`, `SSX_UPDATE_KEY` and `SSX_UPDATE_CHANNEL`. The address stays the same wherever the zip
+  is, since that is in the signed file: it only has to be https, and may lead on to another https address, as GitHub's do.
 
 ## Alternatives considered
 

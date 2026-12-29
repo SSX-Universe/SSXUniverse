@@ -70,6 +70,15 @@ option(SSX_RELEASE_BUILD "A build for players, not for testing" OFF)
 if(SSX_RELEASE_BUILD)
   target_compile_definitions(ssxuniverse PRIVATE SSX_RELEASE_BUILD=1)
 endif()
+# Where an ordinary start looks for updates, and the public key they are signed with (65 bytes in hex; two with a comma between them).
+# Without both a build looks for nothing.
+set(SSX_UPDATE_FROM "" CACHE STRING "The https address with update.json, ending in /")
+set(SSX_UPDATE_KEY "" CACHE STRING "The public key of updates, in hex")
+set(SSX_UPDATE_CHANNEL "test" CACHE STRING "The channel of updates that this build takes")
+if(SSX_UPDATE_FROM AND SSX_UPDATE_KEY)
+  set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "SSX_UPDATE_FROM=\"${SSX_UPDATE_FROM}\"" "SSX_UPDATE_KEY=\"${SSX_UPDATE_KEY}\"" "SSX_UPDATE_CHANNEL=\"${SSX_UPDATE_CHANNEL}\"")
+endif()
 set(SSX_VERSION "${PROJECT_VERSION}" CACHE STRING "The version that this build says it is, to try updates out")
 # The version and commit drawn in the corner, stamped at every build (cmake/BuildVersion.cmake).
 set(build_version_source "${ssx_generated_dir}/build_version.cpp")
