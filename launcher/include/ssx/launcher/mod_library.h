@@ -81,6 +81,9 @@ struct NewMod {
 // An id for one of that name. The same for the same two, whatever letters they are in.
 std::string NewModId(std::string_view author, std::string_view name);
 bool WriteMod(const std::string& path, const NewMod& mod);
+// Writes a mod's zip `from` anew to `path`, with these files as well, which are all in `folder` ("Outfits/Night/"). What has that
+// folder there already is replaced if it is the same but for its pictures; otherwise these get a number after its name.
+bool AddToMod(const std::string& from, const std::string& path, const std::string& folder, const std::vector<std::pair<std::string, std::vector<u8>>>& files);
 
 // What is in a game's mods folder: its zips and folders, folders first, each part by name. `stamp` changes with anything in one.
 struct ModPlace {

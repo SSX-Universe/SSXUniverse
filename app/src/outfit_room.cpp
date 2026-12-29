@@ -146,6 +146,7 @@ bool OutfitRoom::Press(int id) {
   if (!wardrobe_->Press(id)) return false;
   listedOnce_ = false;
   worn_ = wardrobe_->Outfit();
+  chosen_ = withoutBoard_;
   return true;
 }
 

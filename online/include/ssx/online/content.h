@@ -86,17 +86,21 @@ struct OutfitTexture {
   std::string file = {};    // in a game whose characters choose each piece of clothing: this one's own name, as `name` is that of whatever is worn there
   // What its picture is called, in a mod and in what is sent.
   const std::string& Key() const { return file.empty() ? name : file; }
+  bool part = false;        // others share it: only where it is opaque is for painting, and the rest is seen but stays
 };
 
-// An outfit that a mod of this player's brings for one of a game's characters: pictures in place of some of what they wear.
+// An outfit that a mod of this player's brings for one of a game's characters: pictures in place of some of what they wear. In a
+// game whose characters choose each piece of clothing (Content::OpenClothes) it is one of those, painted.
 struct ModOutfit {
   std::string id;         // of printable characters without spaces, the same wherever that mod is
   std::string character;  // as in the names of their files
   std::string name;       // for the player
   std::map<std::string, std::string> pictures;  // PNG files by OutfitTexture::Key, with the colours as in the game's own
-  std::string clothes = {};  // what is worn under them, as in Content::OpenClothes; only in a game that has that
+  int piece = -1;  // which one it is painted over, by the game's own number, with one picture, kPiecePicture
   std::shared_ptr<const std::map<std::string, Image>> images = {};  // or these, of somebody else's (OutfitExchange)
 };
+
+inline constexpr const char* kPiecePicture = "Piece";
 
 // A board that a mod of this player's brings for a game's riders.
 struct ModBoard {
@@ -150,13 +154,15 @@ public:
   virtual u8 PaintWhite() const { return 255; }
   // LoadCharacter in what they wear unless something else is chosen, or in `clothes` (OpenClothes) in a game that has those, with some of
   // its pictures (by OutfitTexture::path) changed for others, of any size. `textures` gets all there are to change, as the game has them: what they wear, not
-  // their board, which isn't part of an outfit (the owner's decision).
+  // their board, which isn't part of an outfit (the owner's decision). Where they choose each piece of clothing, `clothes` can say which
+  // is to be painted, as OpenClothes gives them: then `textures` is that one's alone.
   virtual bool LoadPainted(std::string_view /*id*/, std::string_view /*clothes*/, const std::map<std::string, Image>& /*paint*/, Character& /*out*/, std::vector<OutfitTexture>& /*textures*/, std::string* error) const {
     if (error) *error = "its game's riders can't be painted yet";
     return false;
   }
-  // The clothes that an outfit can be painted on, to choose from as in OpenWardrobe but without boards or anything else that isn't
-  // part of an outfit. Null in a game whose characters have whole outfits instead, or with `error` for who has nothing else to wear.
+  // The pieces of clothing that can be painted, to choose one from as in OpenWardrobe but without boards or anything else that isn't
+  // part of an outfit. What is pressed is put on and is the one from then on, which Outfit says too; it stays on when another is chosen.
+  // Null in a game whose characters have whole outfits instead, or with `error` for who has nothing else to wear.
   virtual std::unique_ptr<Wardrobe> OpenClothes(std::string_view /*id*/, std::string_view /*clothes*/, std::string* /*error*/) const { return nullptr; }
   // The types of boards its riders have that can be painted by themselves with LoadBoard; what is made fits every board of its type.
   virtual std::vector<BoardType> BoardTypes() const { return {}; }

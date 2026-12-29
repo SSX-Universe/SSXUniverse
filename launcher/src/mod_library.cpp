@@ -188,6 +188,45 @@ bool WriteMod(const std::string& path, const NewMod& mod) {
   return good && zip.Close();
 }
 
+bool AddToMod(const std::string& from, const std::string& path, const std::string& folder, const std::vector<std::pair<std::string, std::vector<u8>>>& files) {
+  constexpr u64 kMost = u64{256} << 20;  // of one file
+  vfs::ZipReader zip;
+  std::string why;
+  if (files.empty() || !zip.Open(from, why)) return false;
+  const auto& entries = zip.Entries();
+  // All of it can be in one folder.
+  std::string top;
+  for (const auto& e : entries) {
+    if (Lower(e.name).ends_with("mod.json") && std::count(e.name.begin(), e.name.end(), '/') <= 1) top = e.name.substr(0, e.name.size() - 8);
+    if (Lower(e.name) == "mod.json") break;
+  }
+  const auto in = [&](const std::string& name, const std::string& where) { return Lower(name).starts_with(Lower(top + where)); };
+  std::string to = folder;
+  bool replaces = false;
+  std::vector<u8> bytes;
+  for (int n = 2;; ++n) {
+    const auto there = std::find_if(entries.begin(), entries.end(), [&](const auto& e) { return in(e.name, to); });
+    if (there == entries.end()) break;
+    // The first of the new ones says what it is.
+    const std::string details = to + files.front().first.substr(folder.size());
+    const auto same = std::find_if(entries.begin(), entries.end(), [&](const auto& e) { return Lower(e.name) == Lower(top + details); });
+    if (same != entries.end() && zip.Read(*same, kMostJson, bytes) && bytes == files.front().second) {
+      replaces = true;
+      break;
+    }
+    to = std::format("{} {}/", folder.substr(0, folder.size() - 1), n);
+  }
+  vfs::ZipWriter out;
+  bool good = out.Open(path);
+  for (const auto& e : entries) {
+    if (!good) break;
+    if (e.name.ends_with('/') || (replaces && in(e.name, to))) continue;
+    good = zip.Read(e, kMost, bytes) && out.Add(e.name, bytes);
+  }
+  for (const auto& [name, file] : files) good = good && out.Add(top + to + name.substr(folder.size()), file);
+  return good && out.Close();
+}
+
 std::vector<ModPlace> FindMods(const std::string& folder) {
   std::vector<ModPlace> places;
   for (const platform::DirectoryEntry& e : platform::ListDirectory(folder)) {

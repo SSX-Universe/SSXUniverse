@@ -31,7 +31,11 @@ public:
   struct Setup {
     std::unique_ptr<online::Content> content;
     std::string characterId;  // or a type of board (online::BoardType)
-    bool clothes = false;     // whether what they wear under the paint can be chosen (Content::OpenClothes)
+    bool clothes = false;     // whether a piece of what they wear is painted, which is chosen first (Content::OpenClothes)
+    struct Mod {
+      std::string id, name, path;
+    };
+    std::vector<Mod> mods;    // that such a piece can go into
     std::string name, gameId, gameName, author;
     bool board = false;
     std::string folder;  // the character's, or the type's
@@ -63,7 +67,7 @@ public:
   std::string Problem() const override { return error_; }
   Pen ReadPen() const override { return {controls_.Moves(), controls_.Held()}; }
   void HoldPen(bool holds) override { controls_.pen = holds; }
-  const std::string& Folder() const { return setup_.folder; }
+  const std::string& Folder() const { return folder_; }
 
   // Makes the mod, for which its picture is taken first: the frame that is Posing is to be captured, and handed over with
   // where in it the launcher's picture is.
@@ -74,13 +78,18 @@ public:
   struct Made {
     std::string path;  // empty if it couldn't be written
     std::string id;
+    bool replaces = false;  // a mod that is there, with this in it
   };
   std::optional<Made> TakeMade();
 
-  // The clothes that are painted, as Content::OpenClothes has them. What was painted for others is kept for when they are on again.
+  // What they wear and which piece of it is painted, as Content::OpenClothes has it. What was painted on others is kept, each in a folder
+  // of its own, for when they are chosen again.
   const std::string& Clothes() const { return clothes_; }
   void Wear(const std::string& clothes);
   bool HasClothes() const override { return setup_.clothes; }
+  bool HasPiece() const override { return !Piece().empty(); }
+  const std::vector<std::string>& Mods() const override { return mods_; }
+  int& Into() override { return into_; }
   const std::string& CharacterId() const { return setup_.characterId; }
 
   bool IsBoard() const override { return setup_.board; }
@@ -120,6 +129,9 @@ private:
   void LookAtFiles();
   bool PutAside(const std::string& path);
   bool MakeFolder() const;
+  std::string Piece() const;  // the number of the one that is painted, or empty
+  void EnterFolder();
+  void LeaveFolder();
   void WidenOlder();
   bool ShowFigure(bool racing);
   void Settle();  // waits for what is loading
@@ -130,7 +142,10 @@ private:
 
   rhi::Device& device_;
   Setup setup_;
+  std::string folder_;  // of the pictures: the character's, or the piece's in that
   std::string outfitName_, savedName_, clothes_;
+  std::vector<std::string> mods_{"A new mod"};
+  int into_ = 0;  // of those
   std::vector<online::OutfitTexture> textures_;  // with their colours up to 255
   std::vector<File> files_;
   std::vector<Texture> rows_;

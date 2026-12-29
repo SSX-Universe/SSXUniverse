@@ -24,7 +24,7 @@ online::PartyPick PickOf(const launcher::PartyPick& p);
 class PartyLink {
 public:
   // Of what a party sends: only the same play together.
-  static constexpr int kVersion = 37;
+  static constexpr int kVersion = 38;
 
   // loopbackOnly: only programs on this machine can take part (test runs, which then need no firewall's leave).
   explicit PartyLink(bool loopbackOnly) : loopbackOnly_(loopbackOnly) {}

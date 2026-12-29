@@ -24,7 +24,7 @@ struct OutfitParts {
   online::Character character;  // in the wardrobe's outfit, with `standing`
   std::unique_ptr<online::Standing> standing;
   std::unique_ptr<online::DressingRoom> room;
-  bool withoutBoard = false;  // for an outfit that is being made, which has none
+  bool withoutBoard = false;  // to choose what is painted: one piece, and boards aren't part of an outfit
 };
 
 // Reads that while the player is still in the lobby, for whom they are on, as a hard disk can take seconds over it.
@@ -79,6 +79,7 @@ public:
   const std::vector<Row>& List(int id) override;
   bool Press(int id) override;
   const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList, int row) override;
+  bool Chosen() const override { return chosen_; }
   bool Changing() const override { return worn_ != shown_ && !failed_; }
   bool HasStage() const { return dressed_ && dressed_->HasStage(); }
   Own OwnScreen() const override { return failed_ || !ownWanted_ || !canStage_ ? Own::None : dressed_ ? Own::There : Own::Coming; }
@@ -102,7 +103,7 @@ private:
   bool listedOnce_ = false;
 
   std::string worn_, shown_;  // chosen, and on them
-  bool failed_ = false, withoutBoard_ = false;
+  bool failed_ = false, withoutBoard_ = false, chosen_ = false;
   online::FigurePicture figure_;
   bool canDraw_ = false, asked_ = false;
   render::CanvasImage picture_;

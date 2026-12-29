@@ -24,6 +24,7 @@ struct OutfitFiles {
   std::vector<Model> models;
   std::vector<std::string> textures;
   std::vector<u8> kinds;  // of those (Piece::kind)
+  std::vector<std::vector<i32>> wearers;  // and the pieces that are worn with each
   // What of it burns, smokes or sparks: each worn piece's effect kind and its two places (tCharBolt's SpecialID and
   // SpecialIDs; visualfx/boltonfx.cpp makes them emitters).
   struct Effect {
@@ -51,6 +52,9 @@ struct Piece {
   bool worn = false;
 
   bool IsBoard() const { return kind == 4; }
+  // Whether its texture is another piece's as well, such as the trousers' for a jacket: which one that is fills in the name.
+  bool SharesTexture() const { return texture.find('$') != std::string::npos; }
+  bool CanBePainted() const { return CanBeChosen() && !IsBoard() && kind < 7 && !texture.empty(); }
   bool IsList() const { return (flags & kList) != 0; }
   bool Shows() const { return !model.empty() || (kind != 255 && !texture.empty()) || effect != -1; }
   bool CanBeChosen() const { return (flags & kForSale) != 0 && !IsList() && !name.empty() && Shows(); }
@@ -81,6 +85,9 @@ public:
   bool Read(std::string_view text);
 
   OutfitFiles Files() const;
+  // For a piece that shares its texture: the files there are for it, by which piece of this kind is worn (across), and which of
+  // the other kind with it (down), at most so many of each. Empty if there are none.
+  std::vector<std::vector<std::string>> Sheets(i32 id, size_t most) const;
 
 private:
   // Which piece is worn and which isn't, in their order.

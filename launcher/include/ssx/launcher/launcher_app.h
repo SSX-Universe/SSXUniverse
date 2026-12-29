@@ -203,14 +203,16 @@ public:
   // The Outfit Studio, over the Workshop. `studio` has to be there for as long as InStudio says so.
   void OpenStudio(StudioSource& studio);
   bool InStudio() const { return studio_ != nullptr; }
-  // Over that, for the clothes that are painted: the outfit screen, with InOutfits as from the lobby.
+  // Over that, to choose the piece of clothing that is painted: the outfit screen, with InOutfits as from the lobby.
   void OpenClothes(OutfitSource& clothes);
   void OnNoStudio(const std::string& reason);
   // A picture was picked, or dropped on the window, for one of the textures there; the app hands it on.
   std::optional<std::pair<int, std::string>> TakePicture() { return std::exchange(picture_, std::nullopt); }
   void OnPictureRefused(int row, std::vector<std::string> why);
   // The outfit is a mod now, which is added to the others and switched on, and the studio closes.
-  void OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id);
+  // `replace`: it is a mod that was there, with more in it.
+  void OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id, bool replace = false);
+  const std::vector<WorkshopMod>& FoundMods() const { return foundMods_; }
   bool InOutfits() const { return outfits_ != nullptr; }
   // An event is being set up, also while the outfits, the leaderboards or the settings are over its lobby.
   bool LobbyOpen() const { return Under() == Screen::Lobby || Under() == Screen::Outfit || (Under() == Screen::Leaderboards && boardsOverLobby_); }

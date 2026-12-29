@@ -30,6 +30,7 @@ ui::WidgetId OutfitStudioScreen::RowId(int row) { return ui::HashId("studio_row"
 ui::WidgetId OutfitStudioScreen::ExportId(int row) { return ui::HashId("studio_export", row); }
 ui::WidgetId OutfitStudioScreen::ResetId(int row) { return ui::HashId("studio_reset", row); }
 ui::WidgetId OutfitStudioScreen::ClothesId() { return ui::HashId("studio_clothes"); }
+ui::WidgetId OutfitStudioScreen::IntoId() { return ui::HashId("studio_into"); }
 ui::WidgetId OutfitStudioScreen::NameId() { return ui::HashId("studio_name"); }
 ui::WidgetId OutfitStudioScreen::FinalizeId() { return ui::HashId("studio_finalize"); }
 ui::WidgetId OutfitStudioScreen::CloseId() { return ui::HashId("studio_close"); }
@@ -82,14 +83,15 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
     canvas.DrawTextBaseline(font, px, Vec2(x * s, f.CapBaseline(font, px, y * s)), colour, what);
   };
 
-  const char* const nameTitle = studio.IsBoard() ? "Board name" : "Outfit name";
+  const char* const nameTitle = studio.IsBoard() ? "Board name" : studio.HasClothes() ? "Piece name" : "Outfit name";
   Asked asked;
   const std::vector<StudioSource::Texture>& rows = studio.Textures();
   const int count = static_cast<int>(rows.size());
   row_ = std::clamp(row_, 0, std::max(0, count - 1));
   const bool clothes = studio.HasClothes();
+  const bool into = clothes && studio.HasPiece() && studio.Mods().size() > 1;  // there is more than a new one to choose
   const float listTop = kPageTop + (clothes ? kButton + 18.0f : 0.0f);
-  const float finalizeY = f.H - kBottom - kButton, nameY = finalizeY - 24.0f - kButton, listH = nameY - 52.0f - listTop;
+  const float finalizeY = f.H - kBottom - kButton, intoY = finalizeY - 24.0f - kButton, nameY = (into ? intoY : finalizeY) - (into ? 12.0f : 24.0f) - kButton, listH = nameY - 52.0f - listTop;
   const int visible = std::max(1, static_cast<int>((listH + kGap) / (kRow + kGap)));
 
   // Them, under everything else.
@@ -104,14 +106,14 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
 
   // --- What they are on ---
   if (clothes) {
-    if (ui::Button(ui, canvas, theme_, ClothesId(), f.R(kMargin, kPageTop, kWidth, kButton), "Choose clothes", false)) asked.what = Ask::Clothes;
+    if (ui::Button(ui, canvas, theme_, ClothesId(), f.R(kMargin, kPageTop, kWidth, kButton), "Choose a piece", studio.NeedsPiece())) asked.what = Ask::Clothes;
     ui.LinkNav(ClothesId(), ui::NavDirection::Down, count > 0 ? RowId(0) : NameId());
     ui.LinkNav(ClothesId(), ui::NavDirection::Right, CloseId());
   }
 
   // --- The pictures ---
   if (focusFirst_ && count > 0) ui.SetFocus(RowId(0)), focusFirst_ = false;
-  ui.SetDefaultFocus(count > 0 ? RowId(row_) : CloseId());
+  ui.SetDefaultFocus(count > 0 ? RowId(row_) : clothes ? ClothesId() : CloseId());
   const Rect view = f.R(kMargin - 6, listTop - 6, kWidth + 12, static_cast<float>(visible) * (kRow + kGap) + 6);
   if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && view.Contains(in.mousePos)) scroll_ -= static_cast<int>(std::lround(in.wheel));
   if (const ui::WidgetId focus = ui.FocusedId(); focus != lastFocus_) {
@@ -124,7 +126,7 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   }
   scroll_ = std::clamp(scroll_, 0, std::max(0, count - visible));
   if (count > visible) ui::ScrollBar(ui, canvas, theme_, ui::HashId("studio_scroll"), f.R(kMargin + kWidth + 14, listTop, 8, listH), scroll_, visible, count);
-  if (count == 0) text(theme_.fontSemiBold, 30, kMargin, listTop + 30, theme_.textDim, "Loading\xE2\x80\xA6", kWidth);
+  if (count == 0) text(theme_.fontSemiBold, 30, kMargin, listTop + 30, theme_.textDim, studio.NeedsPiece() ? "Choose which piece of their clothing to paint." : "Loading\xE2\x80\xA6", kWidth);
   for (int i = 0; i < count; ++i) {
     const StudioSource::Texture& t = rows[static_cast<size_t>(i)];
     const bool shown = i >= scroll_ && i < scroll_ + visible;
@@ -167,10 +169,15 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   text(theme_.fontSemiBold, 26, kMargin, nameY - 24, theme_.textDim, nameTitle, kWidth);
   ui::TextField(ui, canvas, theme_, NameId(), f.R(kMargin, nameY, kWidth, kButton), studio.OutfitName(), "Give it a name", kNameMaxChars, editing_);
   if (ui::Button(ui, canvas, theme_, FinalizeId(), f.R(kMargin, finalizeY, kWidth, kButton), std::string("Finalize ") + studio.Thing(), true)) asked.what = Ask::Finalize;
-  ui.LinkNav(NameId(), ui::NavDirection::Up, count > 0 ? RowId(count - 1) : NameId());
-  ui.LinkNav(NameId(), ui::NavDirection::Down, FinalizeId());
+  if (into) {
+    ui::OptionRow(ui, canvas, theme_, IntoId(), f.R(kMargin, intoY, kWidth, kButton), "Put it in", studio.Into(), studio.Mods());
+    ui.LinkNav(IntoId(), ui::NavDirection::Up, NameId());
+    ui.LinkNav(IntoId(), ui::NavDirection::Down, FinalizeId());
+  }
+  ui.LinkNav(NameId(), ui::NavDirection::Up, count > 0 ? RowId(count - 1) : clothes ? ClothesId() : NameId());
+  ui.LinkNav(NameId(), ui::NavDirection::Down, into ? IntoId() : FinalizeId());
   ui.LinkNav(NameId(), ui::NavDirection::Right, CloseId());
-  ui.LinkNav(FinalizeId(), ui::NavDirection::Up, NameId());
+  ui.LinkNav(FinalizeId(), ui::NavDirection::Up, into ? IntoId() : NameId());
   ui.LinkNav(FinalizeId(), ui::NavDirection::Right, CloseId());
 
   // --- Beside them ---

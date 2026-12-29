@@ -223,10 +223,48 @@ OutfitFiles Clothes::Files() const {
   for (const Piece& piece : riding.pieces_) {
     if (!piece.worn) continue;
     if (!piece.model.empty()) add(files.models, OutfitFiles::Model{piece.model, piece.modelName, piece.simplerNames});
-    if (piece.kind != 255 && !piece.texture.empty()) add(files.textures, FilledIn(piece, riding.pieces_)), files.kinds.resize(files.textures.size(), piece.kind);
+    if (piece.kind != 255 && !piece.texture.empty()) {
+      const std::string texture = FilledIn(piece, riding.pieces_);
+      add(files.textures, texture);
+      files.kinds.resize(files.textures.size(), piece.kind), files.wearers.resize(files.textures.size());
+      files.wearers[static_cast<size_t>(std::find(files.textures.begin(), files.textures.end(), texture) - files.textures.begin())].push_back(piece.id);
+    }
     if (piece.effect != -1) files.effects.push_back({piece.effect, {piece.effectPlaces[0], piece.effectPlaces[1]}, piece.id});
   }
   return files;
+}
+
+std::vector<std::vector<std::string>> Clothes::Sheets(i32 id, size_t most) const {
+  const Piece* const piece = Find(id);
+  std::vector<std::vector<std::string>> sheets;
+  if (!piece || !piece->SharesTexture()) return sheets;
+  std::vector<std::string> same, others;
+  for (const Piece& p : pieces_) {
+    if (p.kind != piece->kind || !p.SharesTexture() || p.texture.size() != piece->texture.size()) continue;
+    bool alike = true, fills = true;
+    for (size_t i = 0; i < p.texture.size(); ++i) {
+      const bool open = p.texture[i] == '$', own = piece->texture[i] == '$';
+      alike = alike && open == own, fills = fills && !(open && own);
+    }
+    std::vector<std::string>& to = alike ? same : others;
+    if ((alike || fills) && std::find(to.begin(), to.end(), p.texture) == to.end()) to.push_back(p.texture);
+  }
+  const auto some = [&](std::vector<std::string>& of) {  // from all over the list
+    std::vector<std::string> few;
+    for (size_t i = 0; i < std::min(of.size(), most); ++i) few.push_back(of[i * of.size() / std::min(of.size(), most)]);
+    of = std::move(few);
+  };
+  some(same), some(others);
+  for (const std::string& other : others) {
+    std::vector<std::string>& row = sheets.emplace_back();
+    for (std::string name : same) {
+      for (size_t i = 0; i < name.size(); ++i) {
+        if (name[i] == '$') name[i] = other[i];
+      }
+      row.push_back(std::move(name));
+    }
+  }
+  return sheets;
 }
 
 }  // namespace ssx::online::ssx3

@@ -998,7 +998,9 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
     for (const std::string& list : {newOutfit_.first, std::string(kOnlineMods)}) {
       if (list == kOnlineMods && (made == foundMods_.end() || !made->onlyLooks)) continue;
       std::vector<ModChoice>& choices = settings_.mods[list];
-      if (std::none_of(choices.begin(), choices.end(), [&](const ModChoice& c) { return c.id == newOutfit_.second; })) choices.push_back({newOutfit_.second, true});
+      const auto had = std::find_if(choices.begin(), choices.end(), [&](const ModChoice& c) { return c.id == newOutfit_.second; });
+      if (had == choices.end()) choices.push_back({newOutfit_.second, true});
+      else had->enabled = true;  // one that got another piece
     }
     newOutfit_ = {};
     SaveIfChanged();
@@ -1150,6 +1152,8 @@ void LauncherApp::CloseStudio(ui::Context* ui) {
 
 void LauncherApp::FinalizeAsked(AppResult& result) {
   if (studio_->OutfitName().find_first_not_of(' ') == std::string::npos) return OpenMessage(std::format("Your {} has no name yet", studio_->Thing()), {"Give it one, so that you know it in the Mod List."}, OutfitStudioScreen::NameId());
+  if (studio_->NeedsPiece()) return OpenMessage("There is nothing to paint yet", {"Choose a piece of clothing first."}, OutfitStudioScreen::ClothesId());
+  if (studio_->Textures().empty()) return;  // still being read
   if (!studio_->Changed())
     return OpenMessage("Nothing has changed yet", {"Press a texture to paint it, or to open your own picture for it."}, OutfitStudioScreen::RowId(0));
   result.action = AppAction::FinalizeOutfit;
@@ -1185,12 +1189,12 @@ void LauncherApp::OnPictureRefused(int row, std::vector<std::string> why) {
 
 void LauncherApp::OnNoStudio(const std::string& reason) { OpenMessage(workshop_.Page() == WorkshopPage::Boards ? "Board Studio" : "Outfit Studio", {reason}, workshop_.FocusItem()); }
 
-void LauncherApp::OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id) {
+void LauncherApp::OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id, bool replace) {
   if (path.empty() || !modLibrary_) return OpenMessage(std::format("The {} couldn't be saved", studio_ ? studio_->Thing() : "mod"), {"Is there room on the disk?"}, OutfitStudioScreen::FinalizeId());
   CloseStudio(nullptr);
   workshop_.Open(gameId, WorkshopPage::Mods);
   newOutfit_ = {gameId, id};
-  modLibrary_->Add(path, false);
+  modLibrary_->Add(path, replace);
 }
 
 void LauncherApp::OnNoOutfits(const std::string& reason) {
@@ -1453,8 +1457,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         forgetModPictures_ = true;
       }
     } else if (screen_ == Screen::Clothes) {
-      if (!outfit_.Update(ui, canvas, *outfits_)) {
+      if (!outfit_.Update(ui, canvas, *outfits_) || outfits_->Chosen()) {
+        const bool chosen = outfits_->Chosen();
         CloseOutfits();
+        if (chosen) studioScreen_.Open();
         ui.SetFocus(OutfitStudioScreen::ClothesId());
       }
     } else if (screen_ == Screen::Studio) {

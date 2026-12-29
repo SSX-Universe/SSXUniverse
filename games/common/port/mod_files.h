@@ -9,7 +9,6 @@
 //   numbered <number> <id> 0 <archive>         such a picture for a texture that the game streams out of an archive, by the
 //                                              number the game has for it; the port puts the mark into it as it arrives
 //   outfit <character>\t<id>\t<name>           one that the game is to list beside its own
-//   clothes <text>                            of the outfit before it, in a game whose riders choose each piece
 //   wears <part>\t<path>                       of the outfit before it: the file in place of the character's <part> ("suit")
 //   board <type>\t<id>\t<name>\t<path>        a board of one of the game's types, by its number, and its texture's file
 #pragma once
@@ -49,7 +48,6 @@ struct ModOutfit {
     std::string character; // as in the names of the game's files
     std::string id, name;
     std::vector<std::pair<std::string, std::string>> wears; // a part and its file
-    std::string clothes; // which pieces to put on or take off their usual ones: "+75-49"
 };
 
 struct ModBoard {
@@ -88,18 +86,13 @@ inline bool read_mod_list(const std::string& text, ModList& out)
             out.boards.push_back({ parts[0][0] - '0', parts[1], parts[2], parts[3] });
             continue;
         }
-        if (kind == "clothes") {
-            if (out.outfits.empty()) return false;
-            out.outfits.back().clothes = line.substr(space + 1);
-            continue;
-        }
         if (kind == "outfit" || kind == "wears") {
             const std::string rest = line.substr(space + 1);
             const size_t tab = rest.find('\t'), second = tab == std::string::npos ? tab : rest.find('\t', tab + 1);
             if (tab == std::string::npos) return false;
             if (kind == "outfit") {
                 if (second == std::string::npos) return false;
-                out.outfits.push_back({ rest.substr(0, tab), rest.substr(tab + 1, second - tab - 1), rest.substr(second + 1), {}, {} });
+                out.outfits.push_back({ rest.substr(0, tab), rest.substr(tab + 1, second - tab - 1), rest.substr(second + 1), {} });
             } else {
                 if (out.outfits.empty()) return false;
                 out.outfits.back().wears.push_back({ rest.substr(0, tab), rest.substr(tab + 1) });

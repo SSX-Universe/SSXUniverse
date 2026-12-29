@@ -53,6 +53,17 @@ inline std::string CutModOutfit(std::string_view& text, char mark = '+') {
   return id;
 }
 
+// Those ids in a game whose characters choose each piece of clothing: any number of them, with that mark between.
+inline std::vector<std::string> ModPieces(std::string_view ids) {
+  std::vector<std::string> out;
+  while (!ids.empty()) {
+    const std::string_view id = ids.substr(0, ids.find(kModOutfitMark));
+    ids.remove_prefix(std::min(id.size() + 1, ids.size()));
+    if (!id.empty()) out.emplace_back(id);
+  }
+  return out;
+}
+
 // The picture a mod's outfit has for a texture, by OutfitTexture::Key; empty if it has none.
 inline Image PictureOf(const ModOutfit& outfit, const std::string& key) {
   if (outfit.images) {
@@ -68,6 +79,19 @@ inline Image PictureOf(const ModOutfit& outfit, const std::string& key) {
     return {};
   }
   return picture;
+}
+
+// Lays a painted piece of clothing over a texture. `shared`: others have it too, so it counts only where it is opaque. True if the
+// picture says by itself how opaque it is, or how it shines.
+inline bool LayPiece(Image& texture, const Image& piece, bool shared) { return LayOver(texture, piece, !shared); }
+// Leaves only what is opaque in `part`, the piece's texture as LoadPainted gives it (OutfitTexture::part).
+inline void CutPart(Image& picture, const Image& part) {
+  for (u32 y = 0; y < picture.height && !part.Empty(); ++y) {
+    for (u32 x = 0; x < picture.width; ++x) {
+      u8& alpha = picture.rgba[(size_t{y} * picture.width + x) * 4 + 3];
+      alpha = std::min(alpha, part.rgba[(size_t{y * part.height / picture.height} * part.width + x * part.width / picture.width) * 4 + 3]);
+    }
+  }
 }
 
 // Puts a mod's picture in the place of the one just read from a rider's texture file.

@@ -20,8 +20,6 @@
 
 #include <map>
 #include <atomic>
-#include <functional>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -48,8 +46,8 @@ struct OutfitRules {
   };
   std::vector<Texture> textures;
   std::vector<std::string> boardTypes;  // for the player, in the order of the game's numbers; none if mods can't have boards
-  // Whether its characters choose each piece of clothing: then an outfit says which ("wears"), and its pictures are called after the
-  // textures they are for. Those can be in any archive in the folder of `archive`.
+  // Whether its characters choose each piece of clothing: then an "outfit" is one of those, painted. It says which ("piece", the
+  // game's number for it), and has one picture, which goes over that one's texture as somebody puts it on.
   bool pieces = false;
   std::string board;                    // in the archive: a board's texture file, which one that a mod brings is made from
 };
@@ -60,17 +58,13 @@ struct ModOutfits {
   };
   std::vector<Folder> folders;
   std::vector<Folder> boards = {};
-  // Where characters choose each piece: writes a picture for one of the game's textures (RGBA) to `to`, with what that one's alpha
-  // says about how it shines. False if the picture can be used as it is.
-  std::function<bool(const std::string& png, std::span<const u8> rgba, u32 width, u32 height, const std::string& to)> finish = {};
 };
 
 // The outfits in one of those folders. Those that can't be used are left out, with a line in `notes`.
 struct FoundOutfit {
   std::string character, id, name;  // the character's key; "<mod>/<folder>"; what to list it as
   std::vector<std::pair<const OutfitRules::Texture*, std::string>> pictures;  // of the rules, and the PNG
-  std::string wears = {};                                                    // where they choose each piece
-  std::vector<std::pair<std::string, std::string>> painted = {};             // and then these instead: the texture in lower case, and the PNG
+  int piece = -1;  // which one it is painted over, where they choose each
 };
 struct FoundBoard {
   int type = 0;  // of the rules

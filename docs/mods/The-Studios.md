@@ -12,12 +12,14 @@ The easiest way to make an outfit or a board. You paint it in the launcher, see 
 
 | Studio | SSX (2000) | SSX Tricky | SSX 3 |
 | --- | :---: | :---: | :---: |
-| Outfits | Yes | Yes | Yes |
+| Outfits | Yes | Yes | By the piece, for SSX Online |
 | Boards | Yes | Yes | Yes, for SSX Online |
 
-## Choose the clothes (SSX 3)
+## Choose a piece (SSX 3)
 
-SSX 3's riders put their outfits together from pieces. Press **Choose clothes** to pick them first, from everything in the game, bought or not. The outfit is those clothes with your paint on them. Paint stays on a piece while you try others.
+SSX 3's riders put their outfits together from pieces, so here you paint one piece at a time. The studio asks which one first, from everything in the game, bought or not. **Choose a piece** goes to another. Your paint on each piece is kept.
+
+Tops and bottoms share one texture, and so do gloves and boots. What belongs to the other piece is shown darker, and paint there has no effect.
 
 ## Paint
 
@@ -40,3 +42,5 @@ With a controller, press Confirm on the picture to take the brush, and Back to p
 Give it a name and press **Finalize outfit** or **Finalize board**. The mod is added to the Mod List and switched on. To share it, send the zip from the game's Mods folder (**Mods folder** in the Mod List opens it).
 
 Finalize again with the same name to replace it with a newer one.
+
+A piece for SSX 3 can also go into a mod you already have: pick it under **Put it in** before you finalize. That way one mod can hold a whole collection.

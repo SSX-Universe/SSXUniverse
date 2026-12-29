@@ -28,7 +28,7 @@ constexpr u64 kMostMade = 64 * 1024 * 1024;  // a texture file; the discs' large
 constexpr u32 kLongestSide = 4096;         // of a picture, as platform::DecodePng is asked for
 constexpr u64 kMostDetails = 64 * 1024;    // an outfit.json or a board.json
 constexpr size_t kLongestName = 32;        // of an outfit or a board, in letters
-constexpr size_t kLongestWears = 600;      // of an outfit: SSX Online sends it with what else somebody has on
+constexpr int kMostPiece = 0x7FFF;         // the game's numbers for pieces are 16 bits
 constexpr int kTries = 4;                // somebody waits for thousands of these
 
 std::string Lower(std::string s) {
@@ -476,55 +476,11 @@ struct Builder {
     return true;
   }
 
-  // The archive in the folder of another that has a file; empty if none has.
-  std::string ArchiveWith(const std::string& beside, const std::string& file) {
-    const std::string folder = beside.substr(0, beside.rfind('/') + 1);
-    for (auto it = installed.lower_bound(folder); it != installed.end() && it->first.starts_with(folder); ++it) {
-      if (it->first.ends_with(".big") && Member(it->first, InArchive(it->first, file).first)) return it->first;
-    }
-    return {};
-  }
-
-  // An outfit of a game whose characters choose each piece: its files are in several archives, so each says in which.
-  bool AddPieces(const ModOutfits& outfits, const FoundOutfit& outfit, const std::string& dir, std::string& list) {
-    std::string wears;
-    for (const auto& [key, png] : outfit.painted) {
-      const std::string shown = std::format("outfits/{}/{}", dir, platform::FileName(png)), file = key + ".ssh";
-      const std::string archive = ArchiveWith(outfits.rules.archive, file);
-      if (archive.empty()) {
-        result.notes.push_back(shown + ": the game has no texture for it");
-        continue;
-      }
-      std::string picture = png;
-      if (const auto own = outfits.finish ? Member(archive, InArchive(archive, file).first) : std::nullopt; own && own->first.size <= kMostMade) {
-        Bytes bytes, unpacked;
-        std::vector<ShapeImage> shapes;
-        const std::string to = platform::JoinPath(out, std::format("worn{}_{}.png", result.outfits, key));
-        if (ReadPart(own->first, bytes) && (!IsRefPack(bytes) || (RefPackDecompress(bytes, unpacked) && (bytes = std::move(unpacked), true))) && ReadShapeFile(bytes, shapes) && !shapes.empty() &&
-            !shapes[0].image.Empty() && outfits.finish(png, shapes[0].image.rgba, shapes[0].image.width, shapes[0].image.height, to)) {
-          picture = to;
-        }
-      }
-      const std::optional<std::string> named = AddTexture(archive, file, picture, shown, std::format("mod{}_{}", result.outfits, key));
-      if (!named) return false;
-      if (!named->empty()) wears += std::format("wears {}\t{}|{}\n", key, archive, *named);
-    }
-    if (wears.empty() && outfit.wears.empty()) return true;
-    ++result.outfits;
-    list += std::format("outfit {}\t{}\t{}\n", outfit.character, outfit.id, outfit.name);
-    if (!outfit.wears.empty()) list += std::format("clothes {}\n", outfit.wears);
-    list += wears;
-    return true;
-  }
-
   // The outfits of one mod, each with its lines for the list. False if a file can't be written.
   bool AddOutfits(const ModOutfits& outfits, const ModOutfits::Folder& from, std::string& list) {
     const OutfitRules& rules = outfits.rules;
+    if (rules.pieces) return true;  // for SSX Online alone: the game itself doesn't show them yet
     for (const FoundOutfit& outfit : FindOutfits(rules, from, result.notes)) {
-      if (rules.pieces) {
-        if (!AddPieces(outfits, outfit, outfit.id.substr(from.mod.size() + 1), list)) return false;
-        continue;
-      }
       const std::string dir = outfit.id.substr(from.mod.size() + 1);
       std::string wears;
       for (const auto& [t, png] : outfit.pictures) {
@@ -817,17 +773,12 @@ std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits:
     }
     FoundOutfit outfit{who->key, d.id, d.name, {}};
     if (rules.pieces) {
-      if (const std::string* const wears = d.json.Text("wears")) outfit.wears = *wears;
-      if (outfit.wears.size() > kLongestWears || outfit.wears.find_first_not_of("+-0123456789") != std::string::npos) {
-        note("what it \"wears\" can't be read");
+      const JsonValue* const piece = d.json.Find("piece");
+      if (!piece || piece->type != JsonValue::Type::Number || !(piece->number >= 0 && piece->number <= kMostPiece)) {
+        note("its outfit.json doesn't say which \"piece\" it is painted over");
         continue;
       }
-      for (const auto& [name, file] : have) {
-        if (name.ends_with(".png")) outfit.painted.emplace_back(name.substr(0, name.size() - 4), platform::JoinPath(d.folder, file));
-      }
-      if (outfit.painted.empty() && outfit.wears.empty()) note("there is nothing in it");
-      else found.push_back(std::move(outfit));
-      continue;
+      outfit.piece = static_cast<int>(piece->number);
     }
     for (const OutfitRules::Texture& t : rules.textures) {
       auto png = have.find(Lower(t.name) + ".png");

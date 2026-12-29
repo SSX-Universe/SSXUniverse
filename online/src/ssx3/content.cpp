@@ -1610,7 +1610,7 @@ public:
     out = {}, textures.clear();
     out.id = std::string(kRiderPrefix) + std::string(RiderKey(id));
     const online::Painting painting{paint, textures};
-    return LoadRider(filesDir_, RiderKey(id), clothes, out, error, &painting);
+    return LoadRider(filesDir_, RiderKey(id), clothes, out, error, &painting, modOutfits_);
   }
   std::unique_ptr<online::Wardrobe> OpenClothes(std::string_view id, std::string_view clothes, std::string* error) const override {
     return ssx3::OpenClothes(filesDir_, RiderKey(id), clothes, error);

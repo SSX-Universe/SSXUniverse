@@ -47,6 +47,8 @@ public:
   virtual std::string Outfit() const = 0;
 };
 inline constexpr size_t kLongestOutfit = 800;
+// In the text of clothes, after them and before the number of the piece that is to be painted (Content::OpenClothes).
+inline constexpr char kPaintedMark = '*';
 // Whether a text could be an outfit; what it means is up to the game.
 inline bool ValidOutfit(std::string_view text) {
   return text.size() <= kLongestOutfit && std::all_of(text.begin(), text.end(), [](char c) { return c > ' ' && c < 0x7F; });

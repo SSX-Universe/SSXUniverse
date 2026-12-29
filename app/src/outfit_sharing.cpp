@@ -17,10 +17,19 @@ constexpr char kSent = '~';  // before the hash, where an outfit's text has a mo
 
 // What of an outfit's text is from mods (Content::LoadCharacter): "<own>@<type>:<board>+<outfit>", either of which may be missing,
 // or for a mod of another game's "<own>@<type>=<game>/<its type>:<board>". In a game where they choose each piece of clothing (SSX 3)
-// those have a '+' or '-' before each, and the outfit a '^'.
+// those have a '+' or '-' before each, and there is a '^' before each piece from a mod.
 struct Worn {
   std::string own, boardAs, board, boardGame, outfit;  // boardAs: from the '@' to the ':'
   bool pieces = false;
+  std::vector<std::string> Outfits() const {  // the ids in `outfit`
+    std::vector<std::string> ids;
+    for (size_t at = 0; at < outfit.size();) {
+      const size_t end = pieces ? std::min(outfit.find('^', at), outfit.size()) : outfit.size();
+      ids.push_back(outfit.substr(at, end - at));
+      at = end + 1;
+    }
+    return ids;
+  }
   // The clothes under the pictures (Content::LoadPainted), where they are chosen.
   std::string Clothes() const { return pieces ? own.substr(0, own.find_first_of("~@")) : std::string(); }
   bool Any() const { return !board.empty() || !outfit.empty(); }
@@ -109,6 +118,16 @@ void OutfitSharing::Work(Job& job) {
     if (online::UnpackOutfit(job.packed, *job.textures, images)) job.images = std::make_shared<std::map<std::string, Image>>(std::move(images));
     return;
   }
+  if (!job.looks.empty()) {  // painted pieces: what comes of them on the clothes
+    online::Character character;
+    std::vector<online::OutfitTexture> worn;
+    std::string why = "its game isn't installed";
+    if (!job.content || !job.content->LoadPainted(job.characterId, job.clothes + job.looks, {}, character, worn, &why)) return log::Warn("SSX Online: the pictures of {} can't be read: {}", job.characterId, why);
+    for (online::OutfitTexture& t : worn) {
+      const auto was = std::find_if(job.textures->begin(), job.textures->end(), [&](const online::OutfitTexture& o) { return o.path == t.path; });
+      if (was != job.textures->end() && was->picture.rgba != t.picture.rgba) images.emplace(t.Key(), std::move(t.picture));
+    }
+  }
   for (const auto& [name, path] : job.files) {
     std::vector<u8> bytes;
     if (Image picture; platform::ReadFile(path, bytes) && platform::DecodePng(bytes, 4096, picture)) images.emplace(name, std::move(picture));
@@ -117,9 +136,8 @@ void OutfitSharing::Work(Job& job) {
 }
 
 void OutfitSharing::Start(Job job) {
-  if (const auto known = textures_.find(WhatOf(job.characterId, job.clothes, job.boardGame)); known != textures_.end()) {
-    job.textures = known->second;
-  } else {
+  if (const auto known = textures_.find(WhatOf(job.characterId, job.clothes, job.boardGame)); known != textures_.end()) job.textures = known->second;
+  if (!job.textures || !job.looks.empty()) {
     job.content = makeContent_(std::string(online::ContentGame(job.characterId)));
     if (!job.boardGame.empty()) job.boardContent = makeContent_(job.boardGame);
   }
@@ -168,10 +186,15 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
       const std::string game(online::ContentGame(mineCharacter_));
       std::map<std::string, std::string> files;
       const std::vector<online::ModOutfit> outfits = own_(game);
-      if (const online::ModOutfit* outfit = Find(outfits, mineCharacter_, mine.outfit)) files = outfit->pictures;
+      std::string looks;
+      for (const std::string& id : mine.Outfits()) {
+        const online::ModOutfit* const outfit = Find(outfits, mineCharacter_, id);
+        if (outfit && mine.pieces) looks += "^" + id;
+        else if (outfit) files = outfit->pictures;
+      }
       const std::vector<online::ModBoard> boards = ownBoards_(mine.boardGame.empty() ? game : mine.boardGame);
       if (const online::ModBoard* board = Find(boards, mine.board)) files.emplace(std::format("{}{}", kBoardOf, board->type), board->picture);
-      if (!files.empty()) Start({.characterId = mineCharacter_, .clothes = mine.Clothes(), .boardGame = mine.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = std::move(files), .hash = {}, .packed = {}, .images = {}});
+      if (!files.empty() || !looks.empty()) Start({.characterId = mineCharacter_, .clothes = mine.Clothes(), .looks = std::move(looks), .boardGame = mine.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = std::move(files), .hash = {}, .packed = {}, .images = {}});
     }
   }
   if (!on) mineCharacter_.clear(), mineOutfit_.clear();
@@ -189,13 +212,17 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
         if (!has_.contains(key)) has_[key] = find();
         return !has_[key];
       };
-      const bool outfit = !wears.outfit.empty() && lacks("+" + wears.outfit, [&] { return Find(own_(game), m.characterId, wears.outfit) != nullptr; });
+      const bool outfit = !wears.outfit.empty() && lacks("+" + wears.outfit, [&] {
+        const std::vector<online::ModOutfit> mods = own_(game);
+        const std::vector<std::string> ids = wears.Outfits();
+        return std::all_of(ids.begin(), ids.end(), [&](const std::string& id) { return Find(mods, m.characterId, id) != nullptr; });
+      });
       const bool board = !wears.board.empty() && lacks("@" + wears.boardGame + ":" + wears.board, [&] { return Find(ownBoards_(wears.boardGame.empty() ? game : wears.boardGame), wears.board) != nullptr; });
       if (outfit || board) {
         worn.insert(theirs->hash);
         const auto got = sent_.find(theirs->hash);
         if (got == sent_.end()) {
-          if (!thread_.joinable()) Start({.characterId = m.characterId, .clothes = wears.Clothes(), .boardGame = wears.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = {}, .hash = theirs->hash, .packed = theirs->packed, .images = {}});
+          if (!thread_.joinable()) Start({.characterId = m.characterId, .clothes = wears.Clothes(), .looks = {}, .boardGame = wears.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = {}, .hash = theirs->hash, .packed = theirs->packed, .images = {}});
         } else if (!got->second.images) {
           exchange_->Refuse(m.id);
         } else if (got->second.characterId == m.characterId && got->second.boardGame == wears.boardGame) {

@@ -530,16 +530,19 @@ SSX_TEST(ModsLieOverTheInstall) {
   CHECK(mods.boards.size() == 1 && mods.boards[0].type == 2 && mods.boards[0].id == "a-mod/checks" && mods.boards[0].name == "Checks");
   if (mods.boards.size() == 1) CHECK(InBig(Overlaid(list, "data/char/texps2.big"), mods.boards[0].file.c_str()).starts_with("SHPS"));
 
-  // Where each piece is chosen, an outfit says which, and its pictures are for textures in any archive beside the first.
-  put("install/DATA/CHAR/MACTXP.BIG", Big({{"mac_suit_a01.ssh", Shapes()}}));
-  put("pieces/Star/outfit.json", "{\"name\": \"Star\", \"character\": \"mac\", \"wears\": \"+75-49\"}");
-  put("pieces/Star/mac_suit_a01.png", png);
-  put("pieces/Star/mac_nothing.png", png);
-  const games::common::ModOutfits pieces{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {}, {}, true, {}}, {{"b-mod", platform::JoinPath(folder, "pieces")}}};
+  // Where each piece is chosen, an outfit is one of those, painted, and nothing of the game's changes.
+  put("pieces/Star/outfit.json", "{\"name\": \"Star\", \"character\": \"mac\", \"piece\": 75}");
+  put("pieces/Star/piece.PNG", png);
+  put("pieces/None/outfit.json", "{\"name\": \"None\", \"character\": \"mac\", \"piece\": \"75\"}");
+  put("pieces/None/Piece.png", png);
+  const games::common::ModOutfits pieces{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Piece", "piece"}}, {}, true, {}}, {{"b-mod", platform::JoinPath(folder, "pieces")}}};
   mods = {};
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &pieces));
   CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
-  CHECK(mods.outfits.size() == 1 && mods.outfits[0].clothes == "+75-49" && mods.outfits[0].wears.size() == 1 && mods.outfits[0].wears[0].second.starts_with("data/char/mactxp.big|"));
+  CHECK(mods.outfits.empty() && mods.files.empty());  // only SSX Online has a place for them
+  std::vector<std::string> notes;
+  const std::vector<games::common::FoundOutfit> found = games::common::FindOutfits(pieces.rules, pieces.folders[0], notes);
+  CHECK(found.size() == 1 && found[0].piece == 75 && found[0].pictures.size() == 1 && found[0].pictures[0].second.ends_with("piece.PNG") && notes.size() == 1);
 
   // A damaged archive or texture file is left alone.
   put("install/DATA/CHAR.BIG", "BIGF" + std::string(12, '\xFF'));

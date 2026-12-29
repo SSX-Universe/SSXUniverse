@@ -27,12 +27,17 @@ public:
   };
   virtual ~StudioSource() = default;
   virtual bool IsBoard() const = 0;
-  const char* Thing() const { return IsBoard() ? "board" : "outfit"; }
+  const char* Thing() const { return IsBoard() ? "board" : HasClothes() ? "piece" : "outfit"; }
   virtual const std::string& Name() const = 0;      // whose, or the type
   virtual const std::string& GameName() const = 0;
   virtual const std::vector<Texture>& Textures() const = 0;
   virtual std::string& OutfitName() = 0;
-  virtual bool HasClothes() const = 0;  // whether what is under the paint can be chosen
+  virtual bool HasClothes() const = 0;  // whether one piece of what they wear is painted, which is chosen first
+  bool NeedsPiece() const { return HasClothes() && !HasPiece(); }
+  virtual bool HasPiece() const = 0;
+  // Then what is made can go into a mod that is there already: the names of those there are, after one for a new mod, and which.
+  virtual const std::vector<std::string>& Mods() const = 0;
+  virtual int& Into() = 0;
   virtual bool Changed() const = 0;     // whether it is any other than what they wear anyway
   // Them in it, as OutfitSource::Picture has them. `row`: the texture that is looked at, or -1.
   // `shownAt`: where on the screen that goes, if it isn't at `area`.
@@ -85,6 +90,7 @@ public:
   static ui::WidgetId ResetId(int row);
   static ui::WidgetId ClothesId();
   static ui::WidgetId NameId();
+  static ui::WidgetId IntoId();
   static ui::WidgetId FinalizeId();
   static ui::WidgetId CloseId();
   static constexpr size_t kNameMaxChars = 40;

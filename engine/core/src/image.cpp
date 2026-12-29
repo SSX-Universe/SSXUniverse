@@ -91,6 +91,22 @@ bool DecodeTga(std::span<const u8> d, Image& out) {
   return true;
 }
 
+bool LayOver(Image& under, const Image& over, bool whole, u8 solid) {
+  if (under.Empty() || over.Empty()) return false;
+  const u32 width = std::max(under.width, over.width), height = std::max(under.height, over.height);
+  under = Scaled(under, width, height);
+  const Image scaled = over.width != width || over.height != height ? Scaled(over, width, height) : Image{};
+  const std::vector<u8>& from = scaled.Empty() ? over.rgba : scaled.rgba;
+  bool clear = false;  // anywhere
+  for (size_t i = 3; whole && !clear && i < from.size(); i += 4) clear = from[i] != 255;
+  for (size_t i = 0; i < from.size(); i += 4) {
+    const u32 much = whole ? 255 : from[i + 3];
+    for (size_t c = 0; c < 3; ++c) under.rgba[i + c] = static_cast<u8>((under.rgba[i + c] * (255 - much) + from[i + c] * much + 127) / 255);
+    if (clear) under.rgba[i + 3] = static_cast<u8>((u32{from[i + 3]} * solid + 127) / 255);
+  }
+  return clear;
+}
+
 Image Scaled(const Image& from, u32 width, u32 height) {
   if (from.width == width && from.height == height) return from;
   Image out{width, height, {}};

@@ -50,6 +50,23 @@ void Narrow(Image& image, u8 white) {
   }
 }
 
+// Leaves only what is a piece's own of a picture of it (online::OutfitTexture::part): the rest is another's, and gets no colour
+// either but right beside it, where textures are smoothed.
+void KeepPart(Image& image, const Image& part) {
+  const auto own = [&](i64 x, i64 y) {
+    x = std::clamp<i64>(x, 0, image.width - 1), y = std::clamp<i64>(y, 0, image.height - 1);
+    return part.rgba[static_cast<size_t>(y * part.height / image.height * part.width + x * part.width / image.width) * 4 + 3] != 0;
+  };
+  for (i64 y = 0; y < image.height; ++y) {
+    for (i64 x = 0; x < image.width; ++x) {
+      if (own(x, y)) continue;
+      const bool beside = own(x - 1, y) || own(x + 1, y) || own(x, y - 1) || own(x, y + 1) || own(x - 1, y - 1) || own(x + 1, y - 1) || own(x - 1, y + 1) || own(x + 1, y + 1);
+      const auto at = image.rgba.begin() + static_cast<std::ptrdiff_t>((y * image.width + x) * 4);
+      std::fill(at + (beside ? 3 : 0), at + 4, u8{0});
+    }
+  }
+}
+
 // `part` of a captured frame at another size, each pixel the middle of what it covers.
 rhi::ImageData Shrunk(const rhi::ImageData& from, const Rect& part, u32 width, u32 height) {
   rhi::ImageData out;
@@ -122,18 +139,36 @@ float ShapeOnBoard(const online::Figure& board) {
 OutfitStudio::OutfitStudio(rhi::Device& device, Setup setup) : device_(device), setup_(std::move(setup)), figure_(device) {
   canDraw_ = figure_.Init();
   if (!canDraw_) log::Error("The outfits' characters can't be drawn");
-  if (std::vector<u8> name; platform::ReadFile(platform::JoinPath(setup_.folder, kNameFile), name)) {
+  for (const Setup::Mod& m : setup_.mods) mods_.push_back(m.name);
+  if (std::vector<u8> worn; setup_.clothes && platform::ReadFile(platform::JoinPath(setup_.folder, kClothesFile), worn)) {
+    clothes_.assign(worn.begin(), worn.end());
+    if (!online::ValidOutfit(clothes_) || Piece().empty()) clothes_.clear();
+  }
+  EnterFolder();
+  Load();
+}
+
+std::string OutfitStudio::Piece() const {
+  const size_t mark = setup_.clothes ? clothes_.find(online::kPaintedMark) : std::string::npos;
+  const std::string piece = mark == std::string::npos ? std::string() : clothes_.substr(mark + 1);
+  return piece.find_first_not_of("0123456789") == std::string::npos ? piece : std::string();
+}
+
+void OutfitStudio::EnterFolder() {
+  const std::string piece = Piece();
+  folder_ = piece.empty() ? setup_.folder : platform::JoinPath(setup_.folder, piece);
+  outfitName_.clear();
+  if (std::vector<u8> name; platform::ReadFile(platform::JoinPath(folder_, kNameFile), name)) {
     for (const u8 c : name) {
       if (c >= 0x20 && outfitName_.size() < launcher::OutfitStudioScreen::kNameMaxChars) outfitName_ += static_cast<char>(c);
     }
   }
   savedName_ = outfitName_;
-  if (std::vector<u8> worn; setup_.clothes && platform::ReadFile(platform::JoinPath(setup_.folder, kClothesFile), worn)) {
-    clothes_.assign(worn.begin(), worn.end());
-    if (!online::ValidOutfit(clothes_)) clothes_.clear();
-  }
   WidenOlder();
-  Load();
+}
+
+void OutfitStudio::LeaveFolder() {
+  if (outfitName_ != savedName_ && MakeFolder()) platform::WriteFile(platform::JoinPath(folder_, kNameFile), outfitName_);
 }
 
 OutfitStudio::~OutfitStudio() {
@@ -141,15 +176,17 @@ OutfitStudio::~OutfitStudio() {
   if (maker_.joinable()) maker_.join();
   for (render::CanvasImage& image : pictures_) render::DestroyCanvasImage(device_, image);
   render::DestroyCanvasImage(device_, sheetPicture_);
-  if (outfitName_ != savedName_ && MakeFolder()) platform::WriteFile(platform::JoinPath(setup_.folder, kNameFile), outfitName_);
+  LeaveFolder();
 }
 
 void OutfitStudio::Wear(const std::string& clothes) {
   if (clothes == clothes_) return;
   Settle();
+  LeaveFolder();
   clothes_ = clothes;
-  if (!MakeFolder() || !platform::WriteFile(platform::JoinPath(setup_.folder, kClothesFile), clothes_)) log::Warn("The clothes of {} couldn't be kept", setup_.name);
-  files_.clear();  // those of other textures
+  EnterFolder();
+  if (!platform::CreateDirectories(setup_.folder) || !platform::WriteFile(platform::JoinPath(setup_.folder, kClothesFile), clothes_)) log::Warn("The clothes of {} couldn't be kept", setup_.name);
+  files_.clear();  // those of another
   Load();
 }
 
@@ -167,13 +204,14 @@ void OutfitStudio::Load() {
     Loaded& n = next_;
     // What there is to paint is known once they were read as the game has them.
     if (!Read(clothes, {}, n.character, n.textures, &n.error)) return void(loaded_ = true);
+    if (Piece().empty() && setup_.clothes) n.textures.clear();  // nothing is chosen yet
     const u8 white = setup_.content->PaintWhite();
     std::map<std::string, Image> paint;
     n.files.resize(n.textures.size());
     for (size_t i = 0; i < n.textures.size(); ++i) {
       File& file = n.files[i];
       Widen(n.textures[i].picture, white);
-      file.path = platform::JoinPath(setup_.folder, n.textures[i].Key() + ".png");
+      file.path = platform::JoinPath(folder_, n.textures[i].Key() + ".png");
       file.stamp = platform::StampOf(file.path);
       Image image;
       int state = 0;
@@ -202,16 +240,16 @@ void OutfitStudio::Load() {
 }
 
 bool OutfitStudio::MakeFolder() const {
-  if (!platform::CreateDirectories(setup_.folder)) return false;
-  const std::string range = platform::JoinPath(setup_.folder, kRangeFile);
+  if (!platform::CreateDirectories(folder_)) return false;
+  const std::string range = platform::JoinPath(folder_, kRangeFile);
   return platform::PathExists(range) || platform::WriteFile(range, "The colours of the pictures here go from 0 to 255.\n");
 }
 
 // Pictures were kept in the game's own range at first. One that has more than that in it never was in it.
 void OutfitStudio::WidenOlder() {
-  if (!platform::PathExists(setup_.folder) || platform::PathExists(platform::JoinPath(setup_.folder, kRangeFile))) return;
+  if (!platform::PathExists(folder_) || platform::PathExists(platform::JoinPath(folder_, kRangeFile))) return;
   const u8 white = setup_.content->PaintWhite();
-  for (const std::string& folder : {setup_.folder, platform::JoinPath(setup_.folder, "Exported")}) {
+  for (const std::string& folder : {folder_, platform::JoinPath(folder_, "Exported")}) {
     for (const platform::DirectoryEntry& entry : platform::ListDirectory(folder)) {
       const std::string path = platform::JoinPath(folder, entry.name);
       Image image;
@@ -233,7 +271,7 @@ bool OutfitStudio::ShowFigure(bool racing) {
 
 void OutfitStudio::TakeLoaded() {
   Loaded& n = next_;
-  failed_ = n.textures.empty() || !n.standing || !canDraw_;
+  failed_ = (n.textures.empty() && (!setup_.clothes || HasPiece())) || !n.standing || !canDraw_;
   error_ = failed_ ? std::string(setup_.board ? "It" : "They") + " can't be shown: " + (n.error.empty() ? std::string("this computer can't draw it") : n.error) : std::string();
   if (failed_) log::Warn("{} can't be shown in the Outfit Studio: {}", setup_.name, n.error);
   if (!n.textures.empty()) {
@@ -313,7 +351,7 @@ bool OutfitStudio::Paint(int row) {
   return true;
 }
 
-std::string OutfitStudio::LayersFolder() const { return platform::JoinPath(platform::JoinPath(setup_.folder, "Layers"), textures_[static_cast<size_t>(sheetRow_)].Key()); }
+std::string OutfitStudio::LayersFolder() const { return platform::JoinPath(platform::JoinPath(folder_, "Layers"), textures_[static_cast<size_t>(sheetRow_)].Key()); }
 
 // The layers of what was just saved, beside it: the picture itself has them all in one, as other programs and the mod want it.
 bool OutfitStudio::KeepLayers() const {
@@ -362,12 +400,17 @@ const render::CanvasImage* OutfitStudio::SheetPicture() {
     area = {0, 0, from.width, from.height};
   }
   if (area.Empty()) return &sheetPicture_;
+  // What isn't this piece's of a texture is there to see where things are, and no brighter than for that.
+  const online::OutfitTexture& texture = textures_[static_cast<size_t>(sheetRow_)];
+  const Image* const part = texture.part ? &texture.picture : nullptr;
+  constexpr u32 kDim = 4;
   const u32 left = area.x * larger / smaller, top = area.y * larger / smaller;
   const u32 right = std::min(width, ((area.x + area.width) * larger + smaller - 1) / smaller), bottom = std::min(height, ((area.y + area.height) * larger + smaller - 1) / smaller);
   if (left >= right || top >= bottom) return &sheetPicture_;
   std::vector<u8> pixels(size_t{right - left} * (bottom - top) * 4, 255);
   for (u32 y = top; y < bottom; ++y) {
     for (u32 x = left; x < right; ++x) {
+      const bool theirs = !part || part->rgba[(size_t{y} * part->height / height * part->width + size_t{x} * part->width / width) * 4 + 3] != 0;
       u32 sum[3] = {};
       for (u32 v = 0; v < smaller; ++v) {
         for (u32 u = 0; u < smaller; ++u) {
@@ -375,7 +418,7 @@ const render::CanvasImage* OutfitStudio::SheetPicture() {
           for (size_t c = 0; c < 3; ++c) sum[c] += p[c];
         }
       }
-      for (size_t c = 0; c < 3; ++c) pixels[(size_t{y - top} * (right - left) + (x - left)) * 4 + c] = static_cast<u8>(sum[c] / (smaller * smaller));
+      for (size_t c = 0; c < 3; ++c) pixels[(size_t{y - top} * (right - left) + (x - left)) * 4 + c] = static_cast<u8>(sum[c] / (smaller * smaller) / (theirs ? 1 : kDim));
     }
   }
   device_.UpdateTexture(sheetPicture_.levels.front().texture, {left, top, right - left, bottom - top}, pixels.data(), pixels.size());
@@ -399,7 +442,7 @@ bool OutfitStudio::SaveSheet() {
 
 std::string OutfitStudio::ExportSheet() {
   if (!sheet_) return {};
-  const std::string folder = platform::JoinPath(setup_.folder, "Exported");
+  const std::string folder = platform::JoinPath(folder_, "Exported");
   if (!MakeFolder() || !platform::CreateDirectories(folder)) return {};
   std::string path = platform::JoinPath(folder, SheetName() + ".png");
   for (int n = 2; platform::PathExists(path); ++n) path = platform::JoinPath(folder, std::format("{} {}.png", SheetName(), n));
@@ -431,7 +474,7 @@ bool OutfitStudio::Use(int row, const std::string& path, std::string& why) {
   std::vector<u8> bytes;
   const auto stamp = platform::StampOf(path);
   if (!platform::ReadFile(path, bytes) || !MakeFolder() || !PutAside(f.path) ||
-      !platform::WriteFile(f.path, {reinterpret_cast<const char*>(bytes.data()), bytes.size()})) return why = "It couldn't be copied to " + setup_.folder, false;
+      !platform::WriteFile(f.path, {reinterpret_cast<const char*>(bytes.data()), bytes.size()})) return why = "It couldn't be copied to " + folder_, false;
   f.source = path, f.copied = stamp;
   sinceLook_ = kLookEvery;
   return true;
@@ -455,7 +498,7 @@ bool OutfitStudio::Export(int row) {
 }
 
 bool OutfitStudio::Changed() const {
-  return !clothes_.empty() || std::any_of(rows_.begin(), rows_.end(), [](const Texture& t) { return t.changed; });
+  return std::any_of(rows_.begin(), rows_.end(), [](const Texture& t) { return t.changed; });
 }
 
 void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
@@ -464,7 +507,7 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   mod.gameId = setup_.gameId, mod.name = Trimmed(outfitName_), mod.author = setup_.author, mod.type = setup_.board ? "board" : "outfit";
   mod.id = launcher::NewModId(mod.author.empty() ? mod.type : mod.author, setup_.name + (setup_.board ? " board " : " ") + mod.name);
   mod.tags = {setup_.name.substr(0, 20)};
-  mod.description = setup_.board ? std::format("A {} board. Made in the Board Studio.", setup_.name) : std::format("An outfit for {}, on their Customize Outfit screen under Mod Outfits. Made in the Outfit Studio.", setup_.name);
+  mod.description = setup_.board ? std::format("A {} board. Made in the Board Studio.", setup_.name) : setup_.clothes ? std::format("A piece of clothing for {} in SSX Online, listed with the game's own. Made in the Outfit Studio.", setup_.name) : std::format("An outfit for {}, on their Customize Outfit screen under Mod Outfits. Made in the Outfit Studio.", setup_.name);
   // Of its own beside the game's (docs/plans/mod-format.md).
   std::string folder;
   for (const char c : mod.name) {
@@ -472,8 +515,8 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
     if (plain) folder += c;
   }
   folder = Trimmed(folder);
-  folder = (setup_.board ? "Boards/" : "Outfits/") + (folder.empty() ? std::string(setup_.board ? "Board" : "Outfit") : folder) + "/";
-  const std::string details = std::format("{{ \"name\": {}, \"{}\": {}{} }}\n", JsonQuoted(mod.name), setup_.board ? "type" : "character", JsonQuoted(setup_.name), setup_.clothes ? ", \"wears\": " + JsonQuoted(clothes_) : "");
+  folder = (setup_.board ? "Boards/" : "Outfits/") + (folder.empty() ? std::string(setup_.board ? "Board" : setup_.clothes ? "Piece" : "Outfit") : folder) + "/";
+  const std::string details = std::format("{{ \"name\": {}, \"{}\": {}{} }}\n", JsonQuoted(mod.name), setup_.board ? "type" : "character", JsonQuoted(setup_.name), setup_.clothes ? ", \"piece\": " + Piece() : "");
   mod.files.emplace_back(folder + (setup_.board ? "board.json" : "outfit.json"), std::vector<u8>(details.begin(), details.end()));
   std::vector<std::pair<std::string, std::string>> from;  // name in the mod, file
   for (size_t i = 0; i < rows_.size(); ++i) {
@@ -483,8 +526,11 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   if (view.w * 9.0f > view.h * 16.0f) wide.w = view.h * 16.0f / 9.0f, wide.x += (view.w - wide.w) * 0.5f;
   else wide.h = view.w * 9.0f / 16.0f, wide.y += (view.h - wide.h) * 0.5f;
   made_ = false;
-  maker_ = std::thread([this, white = setup_.content->PaintWhite(), mod = std::move(mod), from = std::move(from), frame, wide]() mutable {
-    result_ = {{}, mod.id};
+  Setup::Mod into;
+  if (into_ > 0 && static_cast<size_t>(into_) <= setup_.mods.size()) into = setup_.mods[static_cast<size_t>(into_) - 1];
+  const Image part = setup_.clothes && !textures_.empty() && textures_[0].part ? textures_[0].picture : Image{};
+  maker_ = std::thread([this, white = setup_.content->PaintWhite(), mod = std::move(mod), from = std::move(from), into = std::move(into), part, folder, frame, wide]() mutable {
+    result_ = {{}, into.id.empty() ? mod.id : into.id, !into.id.empty()};
     if (frame.width > 0 && frame.height > 0) {
       const Rect square(wide.x + (wide.w - wide.h) * 0.5f, wide.y, wide.h, wide.h);
       mod.picture = PngOf(Shrunk(frame, wide, 1280, 720)), mod.icon = PngOf(Shrunk(frame, square, 256, 256));
@@ -496,10 +542,11 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
       all = all && platform::ReadFile(path, bytes) && platform::DecodePng(bytes, kLongest, image);
       if (!all) break;
       Narrow(image, white);
+      if (!part.Empty()) KeepPart(image, part);
       mod.files.emplace_back(name, PngOf({image.width, image.height, std::move(image.rgba)}));
     }
-    const std::string path = platform::JoinPath(setup_.madeIn, mod.id + ".zip");
-    if (all && platform::CreateDirectories(setup_.madeIn) && launcher::WriteMod(path, mod)) result_.path = path;
+    const std::string path = platform::JoinPath(setup_.madeIn, result_.id + ".zip");
+    if (all && platform::CreateDirectories(setup_.madeIn) && (into.id.empty() ? launcher::WriteMod(path, mod) : launcher::AddToMod(into.path, path, folder, mod.files))) result_.path = path;
     made_ = true;
   });
 }
