@@ -61,6 +61,7 @@ void RelayLine::Update(double now) {
   if (now_ < 0.0) heard_ = now;
   else if (now - now_ > 1.0) heard_ += now - now_;
   now_ = now;
+  roundTrip_.Look(now);
   if (now - heard_ > kLostAfter) return void(end_ = End::Lost);
   if (aliveAt_ >= 0.0 && now - aliveAt_ < kAliveEvery) return;
   aliveAt_ = now;
@@ -119,7 +120,7 @@ bool RelayLine::Receive(u8& slot, std::vector<u8>& packet) {
     if (type == Type::Gone && ticket_.slot == 0 && in[17] != 0 && std::find(gone_.begin(), gone_.end(), in[17]) == gone_.end()) gone_.push_back(in[17]);
     if (type == Type::Alive && packet.size() == 8) {
       const double took = now_ - static_cast<double>(GetU64(packet.data())) / 1e6;
-      if (took >= 0.0 && took < kLostAfter) roundTrip_ = roundTrip_ ? *roundTrip_ + (took - *roundTrip_) / 4.0 : took;
+      if (took >= 0.0 && took < kLostAfter) roundTrip_.Add(now_, took);
     }
   }
   return false;

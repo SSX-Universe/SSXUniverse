@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/net/round_trip.h"
 #include "ssx/net/transport.h"
 
 #include <deque>
@@ -116,7 +117,8 @@ private:
     double lastHeard = 0.0;
     double lastSent = -1.0;
     bool answerDue = false;
-    std::optional<double> roundTrip;
+    std::optional<double> roundTrip;  // evened out, for when to send again
+    RoundTripMeter quickest;          // for who wants to know
     u32 theirTime = 0;       // the last clock value they sent, and when it came, to send back
     double theirTimeAt = -1.0;
     u32 nextSequence = 0;

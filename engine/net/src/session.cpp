@@ -165,7 +165,7 @@ double Session::QuietFor(PlayerId player) const {
 
 std::optional<double> Session::RoundTrip(PlayerId player) const {
   for (const Peer& p : peers_) {
-    if (p.id == player) return p.roundTrip;
+    if (p.id == player) return p.quickest.Best();
   }
   return std::nullopt;
 }
@@ -191,6 +191,7 @@ void Session::Update(double now) {
   if (state_ == State::Closed) return;
   now_ = now;
   if (started_ < 0.0) started_ = now;
+  for (Peer& peer : peers_) peer.quickest.Look(now);
 
   platform::NetAddress from;
   std::vector<u8> packet;
@@ -421,6 +422,7 @@ void Session::HandleData(Peer& peer, std::span<const u8> body) {
     if (ms >= 0 && ms < 60000) {
       const double sample = ms / 1000.0;
       peer.roundTrip = peer.roundTrip ? *peer.roundTrip + (sample - *peer.roundTrip) / 8.0 : sample;
+      peer.quickest.Add(now_, sample);
     }
   }
   while (r.Ok() && !r.AtEnd()) {
