@@ -101,11 +101,8 @@ void update_values()
     own.UseMph = !port::option_is("speed_units", "kmh");
     own.HUDDetail = port::option_is("hud_detail", "medium") ? 1 : port::option_is("hud_detail", "low") ? 2 : 0;
     own.FullReplayControls = port::option_on("replay_controls");
-    own.MaxBoarders = 6;
-    for (int i = 2; i < 6; i++) {
-        const char riders[] = {static_cast<char>('0' + i), 0};
-        if (port::option_is("race_riders", riders)) own.MaxBoarders = i;
-    }
+    const int riders = atoi(port::option_text("race_riders").c_str());
+    own.MaxBoarders = riders < 2 ? PORT_PS2_RIDERS : riders < PORT_MAX_RIDERS ? riders : PORT_MAX_RIDERS;
     for (int i = 0; i < 2; i++) { // a race starts with these
         own.PadConfigs[i] = wanted_controls(i);
         own.Cameras[i] = wanted_view(i);

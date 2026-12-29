@@ -188,10 +188,24 @@ index 0bbd432..ef0373c 100644
  #ifdef __cplusplus
  }
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 9c82772..63a37c7 100644
+index 9c82772..a1d2af2 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
-@@ -213,6 +213,13 @@ void cAI::resetRace(int load, int async)
+@@ -160,9 +160,11 @@ void cAI::shutdown()
+     }
+     for (int i = 0; i < NumberOfRidersAllocated; i++) {
+         delete Boarders[i];
+-        Players[i] = 0;
++        if (i < 4) { // PORT: there are four of these two
++            Players[i] = 0;
++            UnknownB4[i] = 0;
++        }
+         Computers[i] = 0;
+-        UnknownB4[i] = 0;
+         Boarders[i] = 0;
+     }
+     for (int i = 0; i < 4; i++) {
+@@ -213,20 +215,27 @@ void cAI::resetRace(int load, int async)
              }
          }
      }
@@ -205,7 +219,47 @@ index 9c82772..63a37c7 100644
      seedAIRandom(roster->RandomSeed);
      cEventPath* path = gPaths.getMainPath();
      // Fewer than six riders stand in the middle of the six start places.
-@@ -402,6 +409,11 @@ void cAI::rankRiders(int place)
+-    int offset = (6 - NumberOfRidersAllocated) / 2;
++    int offset = NumberOfRidersAllocated < 6 ? (6 - NumberOfRidersAllocated) / 2 : 0; // PORT: there can be more
+     for (int i = 0; i < NumberOfRidersAllocated; i++) {
+         Boarders[i]->clearHighlights();
+-        Boarders[i]->setPaths(path, gPaths.getStartPath(i + offset));
++        Boarders[i]->setPaths(path, gPaths.getStartPath((i + offset) % 6));
+         Boarders[i]->initAlways();
+         cBxCamera* camera = Boarders[i]->getViewCamera();
+         if (camera) {
+             camera->setRider(Boarders[i]);
+         }
+     }
+-    for (int j = 5; j >= 0; j--) {
++    for (int j = PORT_MAX_RIDERS - 1; j >= 0; j--) {
+         IsEyesViewHeld[j] = false;
+     }
+     if (isLessonMode()) {
+@@ -335,8 +344,8 @@ void cAI::rankRiders(int place)
+ {
+     tRaceResults& results = *gGameData.getResults();
+     int i;
+-    int order[6];
+-    int scores[6];
++    int order[PORT_MAX_RIDERS];
++    int scores[PORT_MAX_RIDERS];
+     int players[2]; // the riders the players steer
+     players[1] = players[0] = -1;
+     int count = 0;
+@@ -373,7 +382,10 @@ void cAI::rankRiders(int place)
+         cBoarder* rider = Boarders[i];
+         tRiderStats& stats = rider->RiderMetrix.Totals;
+         if (place >= 0) {
+-            int times[6] = {30000, 32000, 34000, 36000, 38000, 40000};
++            int times[PORT_MAX_RIDERS + 1]; // PORT: for every place, the first six as on the PS2
++            for (int j = 0; j <= PORT_MAX_RIDERS; j++) {
++                times[j] = 30000 + 2000 * j;
++            }
+             tRaceRoster* roster = gGameData.getRoster();
+             if (roster->Mode == kGameModeCircuitShowoff || roster->Mode == kGameModePracticeShowoff) {
+                 // The points of the first, second and third place and of all others, by the course. The first three are its
+@@ -402,6 +414,11 @@ void cAI::rankRiders(int place)
                      if (gGameData.getRoster()->Course == kVenueAlohaIceJam) {
                          SET_POINTS_BY_PLACE(stats.TotalPoints, place, 175000, 115000, 75000);
                      }
@@ -217,7 +271,7 @@ index 9c82772..63a37c7 100644
                      if (gGameData.getRoster()->Course == kVenueAlaska) {
                          SET_POINTS_BY_PLACE(stats.TotalPoints, place, 500000, 300000, 150000);
                      }
-@@ -940,8 +952,21 @@ void cCountdownHandler::OnLoseState(cAI& ai)
+@@ -940,10 +957,23 @@ void cCountdownHandler::OnLoseState(cAI& ai)
  {
  }
  
@@ -237,9 +291,12 @@ index 9c82772..63a37c7 100644
 +    }
 +#endif
      int i;
-     for (i = 5; i >= 0; i--) {
+-    for (i = 5; i >= 0; i--) {
++    for (i = PORT_MAX_RIDERS - 1; i >= 0; i--) {
          ai.IsEyesViewHeld[i] = false;
-@@ -985,6 +1010,18 @@ void cRaceHandler::OnUpdate(cAI& ai)
+     }
+     tRaceRoster* roster = gGameData.getRoster();
+@@ -985,6 +1015,25 @@ void cRaceHandler::OnUpdate(cAI& ai)
      } else {
          ai.EventTimer += 1.0f / 60.0f;
      }
@@ -249,8 +306,15 @@ index 9c82772..63a37c7 100644
 +                              ? gVenueRecords[gGameData.Roster.Course].ShowoffTime / 100.0f - ai.EventTimer
 +                              : ai.EventTimer;
 +        if (ran >= port::test_finish()) {
++            // One after the other in the order they are in, so that everybody keeps their place.
++            cBoarder* next = 0;
 +            for (int i = 0; i < ai.NumberOfRidersAllocated; i++) {
-+                ai.Boarders[i]->doFinishEvent();
++                if (ai.Boarders[i]->FinishTime < 0 && (!next || ai.Boarders[i]->RaceRanking < next->RaceRanking)) {
++                    next = ai.Boarders[i];
++                }
++            }
++            if (next) {
++                next->doFinishEvent();
 +            }
 +        }
 +    }
@@ -258,6 +322,35 @@ index 9c82772..63a37c7 100644
      if (!cAppMan::TheAppMan->Game->LessonMan) {
          int finished = 1;
          if (ai.NumberOfPlayersAllocated > 0) {
+diff --git a/src/ai/aimanager.h b/src/ai/aimanager.h
+index 6f3db3d..a759771 100644
+--- a/src/ai/aimanager.h
++++ b/src/ai/aimanager.h
+@@ -5,6 +5,7 @@
+ // The AI manager and the two nodes that run before and after the game's update. ai/ai.h includes this at its
+ // end. The inline members have out-of-line copies in ai/ai, which defines each class's first virtual function that is not inline.
+ 
++#include "ps2/riders.h"
+ #include "ai/aistate.h"
+ #include "bx/bxobjnode.h"
+ #include "animation/bdrload.h"
+@@ -109,13 +110,13 @@ public:
+     /* 0x84 */ int NumberOfExtraPlayers; // descriptive name: more riders in Players, behind those with a pad; never set above 0
+     /* 0x88 */ int NumberOfRidersAllocated; // all of them, as many as the roster has entries
+     /* 0x8C */ cPlayer* Players[4];
+-    /* 0x9C */ cComputer* Computers[6];
++    /* 0x9C */ cComputer* Computers[PORT_MAX_RIDERS]; // PORT: for each rider, was 6 (ps2/riders.h)
+     /* 0xB4 */ void* UnknownB4[4]; // only cleared
+-    /* 0xC4 */ cBoarder* Boarders[6]; // players and computer riders, in the order of the roster
++    /* 0xC4 */ cBoarder* Boarders[PORT_MAX_RIDERS]; // players and computer riders, in the order of the roster
+     // Descriptive names from here on.
+     /* 0xDC */ bool IsRestart; // the same riders ride the race again (restart)
+     /* 0xE0 */ bool HasNewEntries; // the riders have new roster entries (restartRiders)
+-    /* 0xE4 */ bool IsEyesViewHeld[6]; // the button for the view through the rider's eyes has been pressed
++    /* 0xE4 */ bool IsEyesViewHeld[PORT_MAX_RIDERS]; // the button for the view through the rider's eyes has been pressed
+     /* 0xFC */ cAsyncBigFile ModelArchive;
+     /* 0x110 */ cAsyncBigFile TextureArchive;
+     /* 0x124 */ cAsyncBdrLoad BoarderLoad;
 diff --git a/src/ai/airefman.h b/src/ai/airefman.h
 index b593ee4..6f973c9 100644
 --- a/src/ai/airefman.h
@@ -441,11 +534,233 @@ index ab4ae38..a0b45c2 100644
      AirTimeLeft = TotalAirTime - CurAirTime;
      ApexTimeLeft = ApexTime - CurAirTime;
  }
+diff --git a/src/ai/aistate.cpp b/src/ai/aistate.cpp
+index 8358d91..86e241a 100644
+--- a/src/ai/aistate.cpp
++++ b/src/ai/aistate.cpp
+@@ -10,12 +10,18 @@
+ #include "ui/overlaycolours.h"
+ #include "math/eamath.h"
+ 
++// PORT: which of the six riders' limits one of more riders gets: they are spread evenly over them.
++static inline int port_limits_of(int index, int riders)
++{
++    return riders > PORT_PS2_RIDERS ? index * PORT_PS2_RIDERS / riders : index;
++}
++
+ // Every sixth tick: sorts the riders into their places, then pairs each one with a rider to follow and sets the limits of how
+ // far behind and ahead of that rider they may be. Partial: see doc/problematic_functions.md.
+ void cRaceHandler::UpdateRankingPlacement(cAI& ai)
+ {
+-    int order[6];
+-    int keys[6];
++    int order[PORT_MAX_RIDERS];
++    int keys[PORT_MAX_RIDERS];
+     if (ai.Tick % 6 != 0) {
+         return;
+     }
+@@ -91,7 +97,7 @@ void cRaceHandler::UpdateRankingPlacement(cAI& ai)
+     case kGameModePracticeRace:
+     case kGameModeCircuitRace: {
+         // The computer riders are shared out among the players, those in front to the player in front.
+-        int computers[6];
++        int computers[PORT_MAX_RIDERS];
+         int players[4];
+         int numComputers = 0;
+         int numPlayers = 0;
+@@ -157,6 +163,7 @@ void cRaceHandler::UpdateRankingPlacement(cAI& ai)
+             cBoarder* rider = ai.Boarders[computers[i]];
+             cBoarder* target = ai.Boarders[players[player]];
+             float slack = 0.0f;
++            const int limits = port_limits_of(computers[i], ai.NumberOfRidersAllocated);
+             rider->CheckID = players[player];
+             float done = (length - rider->MinDistanceLeft) / length;
+             rider->HiCheckOffset = length;
+@@ -193,7 +200,7 @@ void cRaceHandler::UpdateRankingPlacement(cAI& ai)
+                 }
+             }
+             if (target->RaceRanking > rider->RaceRanking) {
+-                float limit = mode == kGameModePracticeRace ? raceBehind[computers[i]] : circuitBehind[computers[i]];
++                float limit = mode == kGameModePracticeRace ? raceBehind[limits] : circuitBehind[limits];
+                 if (limit < 0.0f) {
+                     limit = length;
+                 } else {
+@@ -205,7 +212,7 @@ void cRaceHandler::UpdateRankingPlacement(cAI& ai)
+             } else if (target->MinDistanceLeft < finish) {
+                 rider->LoCheckOffset = -length;
+             } else {
+-                float limit = mode == kGameModePracticeRace ? raceAhead[computers[i]] : circuitAhead[computers[i]];
++                float limit = mode == kGameModePracticeRace ? raceAhead[limits] : circuitAhead[limits];
+                 if (limit > 0.0f) {
+                     limit = -length;
+                 } else {
+diff --git a/src/ai/aiworld.cpp b/src/ai/aiworld.cpp
+index dbde14b..9fc2d34 100644
+--- a/src/ai/aiworld.cpp
++++ b/src/ai/aiworld.cpp
+@@ -67,9 +67,10 @@ void shutdownWorld(cAIWorld* world)
+ 
+ void cAIWorld::clear()
+ {
++    PortNumGroups = kMaxGroups; // PORT: see ai/aiworld.h
+     tAIWorldEntry* entry = Entries;
+     int* groupId = GroupIds;
+-    for (int i = 0; i < kMaxGroups; i++, entry++, groupId++) {
++    for (int i = 0; i < kPortGroups; i++, entry++, groupId++) {
+         entry->Group = 0;
+         entry->Count = 0;
+         entry->IsNew = 0;
+@@ -145,7 +146,7 @@ void cAIWorld::requestGroupsAround(const t4vect& position)
+ 
+ void cAIWorld::ageEntries()
+ {
+-    for (int i = 0; i < kMaxGroups; i++) {
++    for (int i = 0; i < PortNumGroups; i++) {
+         if (Entries[i].Group) {
+             Entries[i].Count--;
+         }
+@@ -156,7 +157,7 @@ void cAIWorld::updateGroups()
+ {
+     tAIWorldEntry* entry = Entries;
+     int* groupId = GroupIds;
+-    for (int i = 0; i < kMaxGroups; i++, entry++, groupId++) {
++    for (int i = 0; i < PortNumGroups; i++, entry++, groupId++) {
+         tPS2TGroup* group = entry->Group;
+         if (group) {
+             if (entry->IsNew) {
+@@ -175,7 +176,7 @@ void cAIWorld::dropAll()
+ {
+     tAIWorldEntry* entry = Entries;
+     int* groupId = GroupIds;
+-    for (int i = 0; i < kMaxGroups; i++, entry++, groupId++) {
++    for (int i = 0; i < PortNumGroups; i++, entry++, groupId++) {
+         tPS2TGroup* group = entry->Group;
+         if (group) {
+             deactivateGroup(&gCourseData.Resolver.RefMan, group);
+@@ -193,7 +194,7 @@ void cAIWorld::request(int id)
+         int* freeId = 0;
+         tAIWorldEntry* entry = Entries;
+         int* groupId = GroupIds;
+-        for (int i = 0; i < kMaxGroups; i++, entry++, groupId++) {
++        for (int i = 0; i < PortNumGroups; i++, entry++, groupId++) {
+             if (entry->Group == group) {
+                 entry->Count = 1;
+                 return;
+@@ -203,6 +204,19 @@ void cAIWorld::request(int id)
+                 freeId = groupId;
+             }
+         }
++        if (!freeEntry) { // PORT: the PS2 wrote to nowhere here
++            if (PortNumGroups == kPortGroups) {
++                static bool said = false;
++                if (!said) {
++                    said = true;
++                    debug_printf("PORT: all %d active groups are taken\n", static_cast<int>(kPortGroups));
++                }
++                return;
++            }
++            freeEntry = &Entries[PortNumGroups];
++            freeId = &GroupIds[PortNumGroups];
++            PortNumGroups++;
++        }
+         *freeId = id;
+         freeEntry->Group = group;
+         freeEntry->Count = 1;
+@@ -212,17 +226,29 @@ void cAIWorld::request(int id)
+ 
+ void cAIWorld::writeToReplayFrame(cBxReplayFrame* frame)
+ {
+-    frame->write(ps2_ptr_cast<const char*>(GroupIds), sizeof(GroupIds));
++    frame->write(ps2_ptr_cast<const char*>(GroupIds), kMaxGroups * sizeof(int));
++    // PORT: with more than six riders, those past the PS2's too.
++    if (cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated > PORT_PS2_RIDERS) {
++        frame->write(ps2_ptr_cast<const char*>(&PortNumGroups), sizeof(PortNumGroups));
++        frame->write(ps2_ptr_cast<const char*>(&GroupIds[kMaxGroups]), (PortNumGroups - kMaxGroups) * sizeof(int));
++    }
+ }
+ 
+ void cAIWorld::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     dropAll();
+     resetObjects(this);
+-    frame->read(ps2_ptr_cast<char*>(GroupIds), sizeof(GroupIds));
++    frame->read(ps2_ptr_cast<char*>(GroupIds), kMaxGroups * sizeof(int));
++    int numGroups = kMaxGroups;
++    if (cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated > PORT_PS2_RIDERS) {
++        frame->read(ps2_ptr_cast<char*>(&numGroups), sizeof(numGroups));
++        numGroups = clamp(numGroups, kMaxGroups, kPortGroups); // it can come from a file
++        frame->read(ps2_ptr_cast<char*>(&GroupIds[kMaxGroups]), (numGroups - kMaxGroups) * sizeof(int));
++    }
++    PortNumGroups = numGroups;
+     int* groupId = GroupIds;
+     tAIWorldEntry* entry = Entries;
+-    for (int i = 0; i < kMaxGroups; i++, entry++) {
++    for (int i = 0; i < PortNumGroups; i++, entry++) {
+         int id = *groupId++;
+         if (id != -1) {
+             cCourseRefMan& man = gCourseData.Resolver.RefMan;
+diff --git a/src/ai/aiworld.h b/src/ai/aiworld.h
+index 6591c0e..234bc9b 100644
+--- a/src/ai/aiworld.h
++++ b/src/ai/aiworld.h
+@@ -4,6 +4,7 @@
+ // The inline members have out-of-line copies in ai/aiworld: it defines cAIWorld::update, the first virtual function that is not
+ // inline.
+ 
++#include "ps2/riders.h"
+ #include "ai/airefman.h"
+ #include "object/objunknown346488.h"
+ 
+@@ -54,9 +55,17 @@ public:
+     void restartWorld() { resetWorld(this); }
+ 
+     enum { kMaxGroups = 108 };
++#ifdef TRICKY_PORT
++    // PORT: that is the six riders' share, 18 each, and all that a replay of up to six keeps. More riders have as many each.
++    enum { kPortGroups = kMaxGroups / PORT_PS2_RIDERS * PORT_MAX_RIDERS };
++    int PortNumGroups = kMaxGroups; // how many of the entries are used so far; clear() goes back to the PS2's
++    tAIWorldEntry Entries[kPortGroups];
++    int GroupIds[kPortGroups];
++#else
+ 
+     /* 0x00C */ tAIWorldEntry Entries[kMaxGroups];
+     /* 0x36C */ int GroupIds[kMaxGroups]; // the number of each entry's group, -1 for none; the replay keeps these
++#endif
+ };
+ 
+ // Called when a course is loaded and when it is left.
 diff --git a/src/ai/boarder.cpp b/src/ai/boarder.cpp
-index ca22557..ac7dd5f 100644
+index ca22557..ad4126d 100644
 --- a/src/ai/boarder.cpp
 +++ b/src/ai/boarder.cpp
-@@ -215,7 +215,7 @@ void cBoarder::initAnimation()
+@@ -36,6 +36,7 @@ cBoarder::cBoarder()
+     Position = position;
+     Velocity = velocity;
+     AirPredictor.setRider(this);
++    Slots.First = FirstSlots; // PORT: see ps2/riders.h
+     LaunchAmount = 0.0f;
+     SphereTree.setBones(DefaultBones);
+     Opacity = 1.0f;
+@@ -107,6 +108,9 @@ void cBoarder::initAlways()
+     t4Vector direction = AIPath->getPathHeading(0.0f);
+     float angle = EA::Math::fATan2(direction.Vector.Y, direction.Vector.X);
+     t4Vector position = t4Vector(AIPath->Start, 1.0f) + getStartGateHorizOffset() * direction;
++#ifdef TRICKY_PORT
++    portStartFurtherDown(&position, &angle);
++#endif
+     putAt(position, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), 0, angle, 0.0f);
+     if (Model.isLoaded()) {
+         updateSkeleton();
+@@ -117,7 +121,7 @@ void cBoarder::initAlways()
+     TweakState = kTweak_None;
+     GrabHoldTicks = 0;
+     SnowDensity = cAppMan::TheAppMan->Game->SnowDensity;
+-    for (int i = 0; i < 6; i++) {
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         Slots[i].CollideTick = 0;
+         Slots[i].PunchTick = 0;
+         Slots[i].XYDist = 1e10f;
+@@ -215,7 +219,7 @@ void cBoarder::initAnimation()
  
  void cBoarder::updateAnimation()
  {
@@ -454,7 +769,7 @@ index ca22557..ac7dd5f 100644
  }
  
  void cBoarder::expireAnimation()
-@@ -230,7 +230,7 @@ void cBoarder::update()
+@@ -230,7 +234,7 @@ void cBoarder::update()
          return;
      }
      if (!cAppMan::TheAppMan->Game->isPaused()) {
@@ -463,7 +778,7 @@ index ca22557..ac7dd5f 100644
          // Everything that moves towards a target goes on by one frame.
          AirCycle.update();
          Brake.update();
-@@ -243,33 +243,33 @@ void cBoarder::update()
+@@ -243,33 +247,33 @@ void cBoarder::update()
          BoostPulse.update();
          BoostPulseHold.update();
          RailBoardTolScale.update();
@@ -506,7 +821,7 @@ index ca22557..ac7dd5f 100644
          if (TrickBoostSec <= 0.0f) {
              TrickBoostSec = 0.0f;
          }
-@@ -291,7 +291,12 @@ void cBoarder::update()
+@@ -291,7 +295,12 @@ void cBoarder::update()
                      limit = 2932.43f;
                  }
              }
@@ -520,7 +835,7 @@ index ca22557..ac7dd5f 100644
              if (limit < slower) {
                  TerminalVelocity = slower;
              } else {
-@@ -302,7 +307,9 @@ void cBoarder::update()
+@@ -302,7 +311,9 @@ void cBoarder::update()
                  allowed = TerminalVelocity;
              }
          }
@@ -531,7 +846,7 @@ index ca22557..ac7dd5f 100644
  
          if (cAppMan::TheAppMan->Game->AI->CurrentAIState == AIS_Race) {
              PrevEventMask = EventMask;
-@@ -314,20 +321,23 @@ void cBoarder::update()
+@@ -314,20 +325,23 @@ void cBoarder::update()
          if (EventMask & (1 << PE_Tunnel)) {
              density = 0.0f;
          }
@@ -559,7 +874,23 @@ index ca22557..ac7dd5f 100644
          if (AirBounceyFactor > 12.002146f) {
              IsResetFree = 1;
              resetToPath(kResetHeight);
-@@ -438,7 +448,7 @@ void cBoarder::updateAIPath()
+@@ -357,6 +371,7 @@ void cBoarderHandler::writeToReplayFrame(cBxReplayFrame* frame)
+     state.StateSize = kStateSize;
+     state.StateMarker = kStateMarker_Boarder;
+     frame->write(ps2_ptr_cast<const char*>(&state), kStateSize);
++    Slots.More.write(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated); // PORT: past the sixth
+     int version[2];
+     version[0] = 1;
+     frame->write(ps2_ptr_cast<const char*>(version), sizeof(version));
+@@ -388,6 +403,7 @@ void cBoarderHandler::readFromReplayFrame(cBxReplayFrame* frame)
+ {
+     cBoarderState& state = *this;
+     frame->read(ps2_ptr_cast<char*>(&state), kStateSize);
++    Slots.More.read(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
+     int version[2];
+     frame->read(ps2_ptr_cast<char*>(version), sizeof(version));
+     RiderAnim.readFromReplayFrame(frame);
+@@ -438,7 +454,7 @@ void cBoarder::updateAIPath()
      IntersectPos = AIPath->getPathPos(PathParam + kPathLookAhead, 0);
      // Look for another path once a second when they are far from this one, and at a fork. Near its end they have to take one.
      if (FinishTime < 0) {
@@ -568,7 +899,7 @@ index ca22557..ac7dd5f 100644
              checkAIPathSwitch(0);
          } else if (AIPath->getLength() - 200.0f < PathParam) {
              checkAIPathSwitch(1);
-@@ -474,7 +484,7 @@ void cBoarder::updateTrackPath()
+@@ -474,7 +490,7 @@ void cBoarder::updateTrackPath()
      // Is another path nearer? Checked once a second far away from this one, and at its end and its forks.
      if (FinishTime < 0) {
          cEventPath* previous = TrackPath;
@@ -577,7 +908,16 @@ index ca22557..ac7dd5f 100644
              checkTrackPathSwitch(0);
          } else if (TrackPath->getLength() - 200.0f < along) {
              checkTrackPathSwitch(1);
-@@ -1183,7 +1193,11 @@ void cBoarder::updateBoost()
+@@ -730,7 +746,7 @@ void cBoarder::putAtPath(float height, int avoid)
+     float heading = EA::Math::fATan2(direction.Vector.Y, direction.Vector.X);
+     if (avoid) {
+         // The riders near the place, each as the line they ride along.
+-        tNearRider riders[6];
++        tNearRider riders[PORT_MAX_RIDERS];
+         int count = 0;
+         tRaceRoster* roster = gGameData.getRoster();
+         for (int i = 0; i < roster->Count; i++) {
+@@ -1183,7 +1199,11 @@ void cBoarder::updateBoost()
              UberStateSec = 0.0f;
          }
      }
@@ -589,7 +929,7 @@ index ca22557..ac7dd5f 100644
          BoostPowerBar = 1.0f;
          UberStateSec = 1.0f;
      } else if (FinishTime < 0 && BoostPowerBar != 0.0f) {
-@@ -1594,7 +1608,7 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, int isS
+@@ -1594,7 +1614,7 @@ void cBoarder::putAt(const t4Vector& position, const t4Vector& velocity, int isS
  
  void cBoarder::updateTimeWarp(float warp)
  {
@@ -598,7 +938,7 @@ index ca22557..ac7dd5f 100644
      if (warp + kStep < TimeWarp) {
          warp = TimeWarp - kStep;
      } else if (TimeWarp < warp - kStep) {
-@@ -1629,8 +1643,12 @@ void cBoarder::setupBoostWarp(bool isHeld, bool isPressed)
+@@ -1629,8 +1649,12 @@ void cBoarder::setupBoostWarp(bool isHeld, bool isPressed)
              BoostWarp = 0.2500284f;
              strength = 0.6500709f;
          }
@@ -612,7 +952,7 @@ index ca22557..ac7dd5f 100644
          }
          // The pulse holds its full strength for a moment, then it dies away.
          if (strength <= BoostPulse.X) {
-@@ -1702,7 +1720,7 @@ void cBoarder::updateHairAnim()
+@@ -1702,7 +1726,7 @@ void cBoarder::updateHairAnim()
      }
      int phase = cAppMan::TheAppMan->Game->AI->Tick % 18;
      float speed = ~Velocity;
@@ -621,6 +961,36 @@ index ca22557..ac7dd5f 100644
          return;
      }
      int id;
+diff --git a/src/ai/boarder.h b/src/ai/boarder.h
+index 0831362..0240f03 100644
+--- a/src/ai/boarder.h
++++ b/src/ai/boarder.h
+@@ -3,6 +3,7 @@
+ #ifndef AI_BOARDER_H
+ #define AI_BOARDER_H
+ 
++#include "ps2/riders.h"
+ #include "ai/boarderanim.h"
+ #include "ai/boarderstate.h"
+ #include "ai/riderscore.h"
+@@ -78,7 +79,7 @@ public:
+     /* 0x024 */ float GoodReactionAmount; // descriptive name: how good the reason was
+     /* 0x028 */ int ViewIndex;
+     /* 0x02C */ int Unknown3C; // set to 0 when the rider is made; nothing reads it
+-    /* 0x030 */ tOpponentInfo Slots[6];
++    /* 0x030 */ tOpponentInfo FirstSlots[PORT_PS2_RIDERS]; // PORT: Slots' first six, as a replay saves them
+     /* 0x0F0 */ int CheckID; // the rider whose distance sets this one's speed, -1 for none (SSX 3 name)
+     /* 0x0F4 */ float LoCheckOffset; // how far ahead of the rider in CheckID this one should at least be; below 0 is behind
+     /* 0x0F8 */ float HiCheckOffset; // and how far at most
+@@ -215,6 +216,8 @@ static const float kBoostLevelHigh = 0.66599226f;
+ // A rider on the course, a player's or the computer's (SSX 3's cRider).
+ class cBoarder : public cBoarderCache, public cBoarderState {
+ public:
++    tPortRiderArray<tOpponentInfo> Slots; // PORT: what is between this rider and each other one; FirstSlots are its first six
++    void portStartFurtherDown(t4Vector* position, float* angle); // PORT: see game/riders.cpp
+     cBoarder();
+     virtual ~cBoarder();
+     virtual void update();
 diff --git a/src/ai/boardercontrol.cpp b/src/ai/boardercontrol.cpp
 index cba1590..c2560c2 100644
 --- a/src/ai/boardercontrol.cpp
@@ -1663,7 +2033,7 @@ index 848d9bc..4548f99 100644
  
  enum { NUM_MATERIAL_TEXTURES = 5 };
 diff --git a/src/animation/skelsequence.cpp b/src/animation/skelsequence.cpp
-index 564d336..c7a31c0 100644
+index 564d336..ab9d0a1 100644
 --- a/src/animation/skelsequence.cpp
 +++ b/src/animation/skelsequence.cpp
 @@ -325,7 +325,7 @@ void cBoarderSkeleton::mixJoints()
@@ -1675,6 +2045,28 @@ index 564d336..c7a31c0 100644
      if (Weight >= 1.0f) {
          Weight = 1.0f;
          FadeSpeed = 0.0f;
+@@ -342,12 +342,21 @@ void cSkelSequence::writeToReplayFrame(cBxReplayFrame* frame)
+ {
+     StateSize = sizeof(cSkelSequenceState);
+     StateMarker = kStateMarker_SkelSequence;
++#ifdef TRICKY_PORT
++    // PORT: only the state, as the function table comes before it here and is somewhere else in the next run
++    frame->write(ps2_ptr_cast<const char*>(static_cast<cSkelSequenceState*>(this)), sizeof(cSkelSequenceState));
++#else
+     frame->write(ps2_ptr_cast<const char*>(this), sizeof(cSkelSequenceState));
++#endif
+ }
+ 
+ void cSkelSequence::readFromReplayFrame(cBxReplayFrame* frame)
+ {
++#ifdef TRICKY_PORT
++    frame->portReadState(static_cast<cSkelSequenceState*>(this), sizeof(cSkelSequenceState), kStateMarker_SkelSequence);
++#else
+     frame->read(ps2_ptr_cast<char*>(this), sizeof(cSkelSequenceState));
++#endif
+ }
+ 
+ void tSkelSequenceList::addHead(cSkelSequence* node)
 diff --git a/src/bx/appman.cpp b/src/bx/appman.cpp
 index 6c91db0..2ac9f4e 100644
 --- a/src/bx/appman.cpp
@@ -1854,6 +2246,20 @@ index 50a953e..19c1bdc 100644
      void init(int numPools, const tBlockPoolDesc* descs);
      // Descriptive name: frees the memory of all groups.
      void purge();
+diff --git a/src/bx/bxobjnode.h b/src/bx/bxobjnode.h
+index a14d594..6a24af6 100644
+--- a/src/bx/bxobjnode.h
++++ b/src/bx/bxobjnode.h
+@@ -29,6 +29,9 @@ public:
+     void putFrameBlock(bool);
+     void getFrameBlock(bool);
+     // Descriptive name: reads without moving on.
++#ifdef TRICKY_PORT
++    void portReadState(void* state, int size, int marker); // PORT: see replay.cpp
++#endif
+     void peekReplayData(char* data, int size);
+     // Descriptive name: writes the two counters the sorted nodes get their index from.
+     void writeSortIndices();
 diff --git a/src/bx/math3d.cpp b/src/bx/math3d.cpp
 index 9f6d5cd..e4027c0 100644
 --- a/src/bx/math3d.cpp
@@ -1884,7 +2290,7 @@ index 9f6d5cd..e4027c0 100644
  
  // The rotation as a quaternion: from the trace when positive, otherwise from the largest diagonal term.
 diff --git a/src/camera/bxcamera.cpp b/src/camera/bxcamera.cpp
-index 059ab74..5ca319e 100644
+index 059ab74..bdc607b 100644
 --- a/src/camera/bxcamera.cpp
 +++ b/src/camera/bxcamera.cpp
 @@ -91,13 +91,13 @@ void tCamTarget::update(int restart)
@@ -1915,7 +2321,42 @@ index 059ab74..5ca319e 100644
                  }
              }
          }
-@@ -356,7 +356,7 @@ void cBxCamera::moveView()
+@@ -202,6 +202,13 @@ static inline void setCharacterTarget(cBxCamera* camera, int index)
+ {
+     for (int i = kCamActor_FirstCharacter; i < NUM_CAMERA_TARGETS; i++) {
+         if (cAppMan::TheAppMan->Game->getRider(index)->Entry->Rider == i - kCamActor_FirstCharacter) {
++#ifdef TRICKY_PORT
++            // PORT: with more than six riders several may be one character: a player goes before the rest.
++            if (cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated > PORT_PS2_RIDERS && camera->Targets[i].Boarder &&
++                cAppMan::TheAppMan->Game->getRider(index)->Entry->SlotId < 0) {
++                return;
++            }
++#endif
+             camera->Targets[i].Boarder = cAppMan::TheAppMan->Game->getRider(index);
+             return;
+         }
+@@ -224,7 +231,9 @@ void cBxCamera::setRider(cBoarder* rider)
+     int next = 1;
+     for (int i = 0; i < cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated; i++) {
+         if (cAppMan::TheAppMan->Game->getRider(i) != Targets[0].Boarder) {
+-            Targets[next++].Boarder = cAppMan::TheAppMan->Game->getRider(i);
++            if (next < kCamTarget_Landing) { // PORT: more riders than that have no place in the list
++                Targets[next++].Boarder = cAppMan::TheAppMan->Game->getRider(i);
++            }
+         } else {
+             if (i > 0) {
+                 Targets[kCamActor_BeforePlayer1].Boarder = cAppMan::TheAppMan->Game->getRider(i - 1);
+@@ -326,7 +335,8 @@ void cBxCamera::updateTargets()
+         LastTargets[i] = Targets[i];
+     }
+     HasTargets = 1;
+-    for (i = 0; i < cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated; i++) {
++    for (i = 0; i < ps2_min(cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated, static_cast<int>(kCamTarget_Landing));
++         i++) { // PORT: only the first of more riders are in the list
+         Targets[i].update(Restart);
+     }
+     if (Targets[0].Boarder) {
+@@ -356,7 +366,7 @@ void cBxCamera::moveView()
      }
      if (!Restart && !WantedShot.Restart) {
          if (!HasBlended || (WantedShot.HasPositionSmoothing && WantedShot.PositionSmoothing > 0)) {
@@ -1924,7 +2365,7 @@ index 059ab74..5ca319e 100644
              target = SmoothPosition;
          } else {
              SmoothPosition = WantedShot.Position;
-@@ -367,6 +367,7 @@ void cBxCamera::moveView()
+@@ -367,6 +377,7 @@ void cBxCamera::moveView()
          if (frames < 50.0f && WipeoutAmount > 0.0f) {
              frames = WipeoutAmount * 20.0f + 10.0f;
          }
@@ -1932,7 +2373,7 @@ index 059ab74..5ca319e 100644
          if (StillFrames < MAX_STILL_FRAMES) {
              Shot.Position += divided(target - Shot.Position, positionFrames);
          }
-@@ -384,7 +385,7 @@ void cBxCamera::moveView()
+@@ -384,7 +395,7 @@ void cBxCamera::moveView()
          }
          Shot.Yaw += angleDifference(WantedShot.Yaw, Shot.Yaw) / frames;
          Shot.Pitch += angleDifference(WantedShot.Pitch, Shot.Pitch) / frames;
@@ -1941,7 +2382,7 @@ index 059ab74..5ca319e 100644
          Shot.FieldOfView += (WantedShot.FieldOfView - Shot.FieldOfView) / frames;
      } else {
          WantedShot.Restart = CAMSHOT_UNSET;
-@@ -453,7 +454,7 @@ void cBxCamera::updateFade()
+@@ -453,7 +464,7 @@ void cBxCamera::updateFade()
          if (Shot.LastPicture > 0.99f) {
              Shot.LastPicture = 0.99f;
          }
@@ -1950,7 +2391,7 @@ index 059ab74..5ca319e 100644
          if (gFadeTime >= FADE_SECONDS) {
              gFadeRunning = false;
          }
-@@ -461,7 +462,7 @@ void cBxCamera::updateFade()
+@@ -461,7 +472,7 @@ void cBxCamera::updateFade()
          Shot.LastPicture = 0.0f;
      }
      if (gHoldFrames > 0) {
@@ -1959,7 +2400,7 @@ index 059ab74..5ca319e 100644
          Shot.LastPicture = 1.0f;
      }
  }
-@@ -492,7 +493,7 @@ void cBxCamera::useCamera(const char* name)
+@@ -492,7 +503,7 @@ void cBxCamera::useCamera(const char* name)
      libc__strcpy_newlib_(Name, name);
      CamCamera camera(name);
      if (camera.Data->StandsStill) {
@@ -1968,7 +2409,7 @@ index 059ab74..5ca319e 100644
          if (StillFrames > MAX_STILL_FRAMES) {
              StillFrames = MAX_STILL_FRAMES;
          }
-@@ -512,7 +513,11 @@ int gHoldFrames = 0;
+@@ -512,7 +523,11 @@ int gHoldFrames = 0;
  bool gFadeRunning = false;
  float gFadeTime = 0.0f;
  float gUnusedFadeValue = 0.0f;
@@ -1980,7 +2421,7 @@ index 059ab74..5ca319e 100644
  tCamModeName kCameraModeNames[8] = {
      { kCameraMode_Reverse, "chase reverse" },
      { kCameraMode_Board, "chase board" },
-@@ -751,7 +756,7 @@ void cBxCamera::updateScript()
+@@ -751,7 +766,7 @@ void cBxCamera::updateScript()
      if (IsScripted != 1 || IsOnPath) {
          return;
      }
@@ -1989,7 +2430,7 @@ index 059ab74..5ca319e 100644
      CamDirector director(Script.Name);
      if (!director.Data) {
          stopScript(1);
-@@ -804,7 +809,8 @@ void cBxCamera::updateScript()
+@@ -804,7 +819,8 @@ void cBxCamera::updateScript()
                  setMode(kCameraMode_ChaseFar);
                  break;
              case kCue_RandomScript:
@@ -1999,7 +2440,47 @@ index 059ab74..5ca319e 100644
                      setScript(director.Data->Cues[index].Name);
                      updateScript();
                      return;
-@@ -1246,7 +1252,7 @@ void cBxCamera::update()
+@@ -980,7 +996,7 @@ void findSceneRiders(int* player1, int* player2, int* beforePlayer1, int* afterP
+     if (*player1 > 0) {
+         *beforePlayer1 = *player1 - 1;
+     }
+-    if (*player1 < cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated - 1) {
++    if (*player1 < ps2_min(cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated, static_cast<int>(PORT_PS2_RIDERS)) - 1) { // PORT: the next one of the row
+         *afterPlayer1 = *player1 + 1;
+     }
+ }
+@@ -988,6 +1004,17 @@ void findSceneRiders(int* player1, int* player2, int* beforePlayer1, int* afterP
+ // Descriptive name: the index of the rider who is this character, or -1.
+ static inline int riderOfCharacter(int character)
+ {
++#ifdef TRICKY_PORT
++    // PORT: with more than six riders several may be one character: a player goes before the rest.
++    if (cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated > PORT_PS2_RIDERS) {
++        for (int i = 0; i < PORT_PS2_RIDERS; i++) {
++            const tRosterEntry* entry = cAppMan::TheAppMan->Game->getRider(i)->Entry;
++            if (entry->SlotId >= 0 && entry->Rider == character) {
++                return i;
++            }
++        }
++    }
++#endif
+     for (int i = 0; i < cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated; i++) {
+         if (cAppMan::TheAppMan->Game->getRider(i)->Entry->Rider == character) {
+             return i;
+@@ -1028,9 +1055,9 @@ void cBxCamera::startScene(tCamDirectorCue* cue)
+     findSceneRiders(&player1, &player2, &beforePlayer1, &afterPlayer1);
+ 
+     // The riders the scene names are used; the others are left for its places that any rider can take.
+-    int others[MAX_CAMERA_ACTORS];
+-    int used[MAX_CAMERA_ACTORS];
+-    for (int i = 0; i < MAX_CAMERA_ACTORS; i++) {
++    int others[MAX_CAMERA_ACTORS + PORT_MAX_RIDERS]; // PORT: for every rider, and never read past the last actor's
++    int used[MAX_CAMERA_ACTORS + PORT_MAX_RIDERS];
++    for (int i = 0; i < MAX_CAMERA_ACTORS + PORT_MAX_RIDERS; i++) {
+         others[i] = -1;
+         used[i] = 0;
+     }
+@@ -1246,7 +1273,7 @@ void cBxCamera::update()
          }
      }
  
@@ -2008,7 +2489,7 @@ index 059ab74..5ca319e 100644
      int running = IsScripted;
      cReplay* replay = cAppMan::TheAppMan->Game->Replay;
      HasMoved = 0;
-@@ -1267,12 +1273,12 @@ void cBxCamera::update()
+@@ -1267,12 +1294,12 @@ void cBxCamera::update()
          Targets[0].Boarder->ControlState != CS_GetupFromSit) {
          if (!IsBlocked && (Targets[0].Boarder->getMotionState() == MS_Wipeout ||
                             Targets[0].Boarder->getMotionState() == MS_WipeoutRecover)) {
@@ -2534,6 +3015,88 @@ index 2433c59..2a8faf8 100644
  };
  
  
+diff --git a/src/fe/fe3dstatemcoverlay.cpp b/src/fe/fe3dstatemcoverlay.cpp
+index 5230aa6..e22f99b 100644
+--- a/src/fe/fe3dstatemcoverlay.cpp
++++ b/src/fe/fe3dstatemcoverlay.cpp
+@@ -341,6 +341,10 @@ void cFEStateMCOverlay::callbackLoadStart()
+     }
+ }
+ 
++#ifdef TRICKY_PORT
++static bool g_port_riders_pending; // PORT: the part with more than six riders is being read
++#endif
++
+ void cFEStateMCOverlay::callbackReadStart()
+ {
+     switch (mFileType) {
+@@ -351,8 +355,11 @@ void cFEStateMCOverlay::callbackReadStart()
+     case kMCFileType_Replay: {
+         void* block = gGameData.ReplayFile;
+         ChecksumPending = true;
++#ifdef TRICKY_PORT
++        g_port_riders_pending = false;
++#endif
+         ReadPosition = static_cast<char*>(block);
+-        readFile(mFileCursor, static_cast<char*>(block), sizeof(tRaceRoster));
++        readFile(mFileCursor, static_cast<char*>(block), port_saved_roster_size()); // PORT: see ps2/riders.h
+         break;
+     }
+     }
+@@ -365,6 +372,31 @@ int cFEStateMCOverlay::callbackReadUpdate(int remaining)
+         return 0;
+     }
+     if (ChecksumPending) {
++#ifdef TRICKY_PORT
++        ChecksumPending = false;
++        ReadPosition += port_saved_roster_size();
++        if (!port_check_saved_roster(gGameData.ReplayFile)) {
++            return 0;
++        }
++        const int more = port_saved_riders_size(gGameData.ReplayFile);
++        if (more) { // PORT: more than six riders follow in a part of their own
++            g_port_riders_pending = true;
++            ReadData(ReadPosition, more);
++            ReadPosition += more;
++            return 1;
++        }
++    } else if (g_port_riders_pending) {
++        g_port_riders_pending = false;
++        if (!port_check_saved_riders(gGameData.ReplayFile)) {
++            return 0;
++        }
++        const int size = port_saved_file_size(gGameData.ReplayFile);
++        const int done = ReadPosition - static_cast<char*>(gGameData.ReplayFile);
++        gGameData.portGrowReplayFile(size);
++        ReadPosition = static_cast<char*>(gGameData.ReplayFile) + done;
++        readSetSize(size);
++        remaining = size - done;
++#else
+         tRaceRoster* roster = ps2_ptr_cast<tRaceRoster*>(ReadPosition);
+         ChecksumPending = false;
+         int checksum = roster->Checksum;
+@@ -374,6 +406,7 @@ int cFEStateMCOverlay::callbackReadUpdate(int remaining)
+         if (sum != checksum) {
+             return 0;
+         }
++#endif
+     }
+     if (remaining > 0) {
+         if (remaining > MAX_READ_SIZE) {
+@@ -404,10 +437,10 @@ int cFEStateMCOverlay::callbackReadEnd()
+     }
+     case kMCFileType_Replay: {
+         char* data = static_cast<char*>(gGameData.ReplayFile);
+-        const tWriteCheckSum* checkSum = ps2_ptr_cast<const tWriteCheckSum*>(data + kReplayFileSize - sizeof(tWriteCheckSum));
+-        data += sizeof(tRaceRoster);
++        const tWriteCheckSum* checkSum = ps2_ptr_cast<const tWriteCheckSum*>(data + gGameData.ReplayFileSize - sizeof(tWriteCheckSum));
++        data += port_saved_roster_size() + port_saved_riders_size(gGameData.ReplayFile); // PORT: see ps2/riders.h
+         int size = checkSum->Size;
+-        if (size <= 0) {
++        if (size <= 0 || size > gGameData.ReplayFileSize) {
+             return 0;
+         }
+         int sum = 0xDEADBEEF; // the start value of the checksum that the replay was saved with
 diff --git a/src/fe/fe3dstates_character.cpp b/src/fe/fe3dstates_character.cpp
 index 5841761..25c485e 100644
 --- a/src/fe/fe3dstates_character.cpp
@@ -3333,6 +3896,127 @@ index 12f5add..4165d93 100644
                          for (int j = 0; j < numModels; j++) {
                              tInstanceRecord* inst = models[j];
                              if (inst->Scripts->SurfaceType != eST_Undefined && (inst->m_iFlags & INST_CAN_BE_HIT) &&
+diff --git a/src/intersect/overlapman.cpp b/src/intersect/overlapman.cpp
+index 1801d3c..fad2500 100644
+--- a/src/intersect/overlapman.cpp
++++ b/src/intersect/overlapman.cpp
+@@ -5,6 +5,11 @@
+ #include "object/broadphasebox.h"
+ #include "bx/bxobjnode.h"
+ 
++#ifdef TRICKY_PORT
++#include <stdlib.h>
++namespace port { void log(int level, const char* format, ...); }
++#endif
++
+ tOverlapPool::tOverlapPool(int count)
+ {
+     Capacity = count;
+@@ -15,10 +20,19 @@ tOverlapPool::tOverlapPool(int count)
+         Items[i].NextActive = Items + i + 1;
+     }
+     Items[Capacity - 1].NextActive = 0;
++#ifdef TRICKY_PORT
++    PortParts[0] = Items;
++    PortNumParts = 1;
++#endif
+ }
+ 
+ tOverlapPool::~tOverlapPool()
+ {
++#ifdef TRICKY_PORT
++    for (int i = 1; i < PortNumParts; i++) {
++        delete[] PortParts[i];
++    }
++#endif
+     if (Items) {
+         delete[] Items;
+     }
+@@ -26,6 +40,20 @@ tOverlapPool::~tOverlapPool()
+ 
+ cBroadPhasePair* tOverlapPool::allocate()
+ {
++#ifdef TRICKY_PORT
++    if (!Free) { // PORT: another part of as many pairs
++        cBroadPhasePair* part = new ("Overlaps", 0) cBroadPhasePair[Capacity];
++        for (int i = 0; i < Capacity; i++) {
++            part[i].NextActive = i + 1 < Capacity ? &part[i + 1] : 0;
++        }
++        if (PortNumParts == kPortMaxParts) {
++            port::log(2, "collisions: more than %d pairs", kPortMaxParts * Capacity);
++            abort();
++        }
++        PortParts[PortNumParts++] = part;
++        Free = part;
++    }
++#endif
+     cBroadPhasePair* item = Free;
+     Used++;
+     Free = item->NextActive;
+@@ -41,11 +69,21 @@ void tOverlapPool::free(cBroadPhasePair* item)
+ 
+ cBroadPhasePair* tOverlapPool::getPair(int index)
+ {
++#ifdef TRICKY_PORT
++    return &PortParts[index / Capacity][index % Capacity];
++#endif
+     return &Items[index];
+ }
+ 
+ int tOverlapPool::getIndex(cBroadPhasePair* item)
+ {
++#ifdef TRICKY_PORT
++    for (int i = 0; i < PortNumParts; i++) {
++        if (item >= PortParts[i] && item < PortParts[i] + Capacity) {
++            return i * Capacity + static_cast<int>(item - PortParts[i]);
++        }
++    }
++#endif
+     return item - Items;
+ }
+ 
+@@ -136,10 +174,41 @@ cOverlapMan::~cOverlapMan()
+     }
+ }
+ 
++#ifdef TRICKY_PORT
++// PORT: the table is a triangle, whose places depend on how many boxes there can be, so everything moves.
++void cOverlapMan::portGrow()
++{
++    const int oldCapacity = Capacity;
++    tBoxOverlap* old = Overlaps;
++    Capacity *= 2;
++    Overlaps = new ("OverlapFlags", 0) tBoxOverlap[Capacity * (Capacity - 1) / 2];
++    MEM_fill(Overlaps, 0, Capacity * (Capacity - 1) / 2 * sizeof(tBoxOverlap));
++    const tBoxOverlap* from = old;
++    for (int i = 0; i < oldCapacity; i++) {
++        for (int j = i + 1; j < oldCapacity; j++) {
++            Overlaps[getOverlapIndex(i, j)] = *from++;
++        }
++    }
++    delete[] old;
++    int* indices = new ("OverlapIndex", 0) int[Capacity];
++    for (int i = 0; i < Capacity; i++) {
++        indices[i] = i < oldCapacity ? Indices.Indices[i] : i;
++    }
++    delete[] Indices.Indices;
++    Indices.Indices = indices;
++    Indices.Capacity = Capacity;
++}
++#endif
++
+ int cOverlapMan::addBox(cBroadPhaseBox* box)
+ {
+     for (int i = 0; i < 3; i++) { // the original has this empty loop too
+     }
++#ifdef TRICKY_PORT
++    if (Indices.Used == Indices.Capacity) {
++        portGrow();
++    }
++#endif
+     int index = Indices.allocate();
+     box->Index = index;
+     for (int i = 0; i < 3; i++) {
 diff --git a/src/intersect/tree.h b/src/intersect/tree.h
 index 15a8348..4a0b972 100644
 --- a/src/intersect/tree.h
@@ -3791,10 +4475,17 @@ index 6d28760..49a9f0b 100644
  
  void resetViewAndDepth()
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index e4ee29d..dcd5b5e 100644
+index e4ee29d..edfd7fd 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
-@@ -236,6 +236,13 @@ void cGameData::resetOptions()
+@@ -1,5 +1,6 @@
+ // Descriptive file name (the real one isn't known).
+ #include "common.h"
++#include "ps2/tick.h"
+ #include "main/gamedata.h"
+ #include "realmem.h"
+ #include "ai/motionstates.h"
+@@ -236,6 +237,13 @@ void cGameData::resetOptions()
      SET_COURSE_RECORDS(kVenueUntracked, 2, 7713, 140000, 7711, "RIPPER");
      SET_COURSE_RECORDS(kVenueUntracked, 3, 7714, 120000, 7711, "RIDESGOOD");
      SET_COURSE_RECORDS(kVenueUntracked, 4, 7715, 100000, 7711, "YAKBAR");
@@ -3808,7 +4499,20 @@ index e4ee29d..dcd5b5e 100644
      Options.OpenCourses =
          (1 << kVenueGaribaldi) | (1 << kVenueSnowdream) | (1 << kVenueElysiumAlps) | (1 << kVenueTrickTutorial);
      Options.OpenRiders = (1 << kFrontEndRiderOrder[0]) | (1 << kFrontEndRiderOrder[1]) |
-@@ -481,6 +488,9 @@ int cGameData::isCourseExcluded(int course)
+@@ -409,6 +417,12 @@ void cGameData::saveRecords()
+ 
+ void cGameData::setupRoster()
+ {
++#ifdef TRICKY_PORT
++    unsigned int testSeed;
++    if (port_test_seed(&testSeed)) { // PORT: a test run's race has the same riders each time
++        BXsrand(testSeed);
++    }
++#endif
+     if (Roster.Course == kVenueTrickTutorial) {
+         Roster.Mode = kGameModeLesson;
+     }
+@@ -481,6 +495,9 @@ int cGameData::isCourseExcluded(int course)
      return (masks[Roster.Mode] >> course) & 1;
  }
  
@@ -3818,7 +4522,7 @@ index e4ee29d..dcd5b5e 100644
  bool cGameData::isCourseOpen(int mode, int course)
  {
      // The courses that each mode offers: all but those of isCourseExcluded.
-@@ -496,6 +506,11 @@ bool cGameData::isCourseOpen(int mode, int course)
+@@ -496,6 +513,11 @@ bool cGameData::isCourseOpen(int mode, int course)
          ~kCourses_Tutorial,                   // kGameModeDemo
          ~kCourses_None                        // kGameModeTest
      };
@@ -3830,7 +4534,7 @@ index e4ee29d..dcd5b5e 100644
      if (gCheatUnlockAll) {
          return (masks[mode] >> course) & 1;
      }
-@@ -768,10 +783,19 @@ void func_00164630()
+@@ -768,10 +790,19 @@ void func_00164630()
  {
  }
  
@@ -3850,10 +4554,197 @@ index e4ee29d..dcd5b5e 100644
      fillStats(&Slots[index], &gBoardInfo[setup->Rider][setup->Board], stats);
  }
  
+@@ -1133,7 +1164,7 @@ void cGameData::setupEvent()
+         setupComputers();
+         break;
+     case kGameModePracticeKnockdown:
+-        Roster.Count = kMaxRiders;
++        Roster.Count = PORT_PS2_RIDERS; // PORT: six as on the PS2 (kMaxRiders is more)
+         setupRace();
+         break;
+     case kGameModePracticeShowoff:
+@@ -1203,7 +1234,7 @@ void cGameData::setupRandomRoster()
+     int keys[RIDER_COUNT];
+     int i;
+     Roster.HeatAndCourse = kHeat_None;
+-    Roster.Count = kMaxRiders;
++    Roster.Count = PORT_PS2_RIDERS; // PORT: the demo keeps its six (kMaxRiders is more)
+     for (i = 0; i < RIDER_COUNT; i++) {
+         riders[i] = i;
+         keys[i] = BXrand();
+@@ -1231,7 +1262,7 @@ void cGameData::setupComputers()
+     }
+     SORT_shell(RIDER_COUNT, keys, riders);
+     for (i = 0; i < Roster.Count; i++) {
+-        setupComputer(&gRiderRecords[riders[i]], 0, &Roster.Entries[i]);
++        setupComputer(&gRiderRecords[riders[i % RIDER_COUNT]], 0, &Roster.Entries[i]);
+     }
+     gpAggressionManager->setupRoster(Roster.Count, Roster.Entries, Slots);
+     gRaceOpening.chooseForRace(Roster.Entries[0].Rider, Roster.Course, Roster.Mode, kHeat_None);
+@@ -1308,6 +1339,14 @@ void cGameData::setupRace()
+                     rider = static_cast<tRiderId>(i);
+                 }
+             }
++#ifdef TRICKY_PORT
++            if (rider == RIDER_COUNT) { // PORT: everybody rides already, so they all draw again and ride once more
++                for (int i = 0; i < RIDER_COUNT; i++) {
++                    weights[i] = BXrand() % 10000;
++                }
++                continue;
++            }
++#endif
+             weights[rider] = -1;
+             riders[count] = rider;
+             count++;
+@@ -1318,12 +1357,45 @@ void cGameData::setupRace()
+         tRiderId firstPlayer = riders[0];
+         tRiderId rider;
+         int slot;
++#ifdef TRICKY_PORT
++        const int firstSlot = slots[0];
++#endif
+         for (int i = 0; i < Roster.Count; i++) {
+             int j = BXrand() % Roster.Count;
+             SWAP_PLACES(slots, riders, j, i, slot, rider);
+         }
++#ifdef TRICKY_PORT
++        // PORT: with several rows (ps2/riders.h) the players stand in the first, at the gate, where the race's opening
++        // looks for them.
++        for (int i = PORT_PS2_RIDERS; i < Roster.Count; i++) {
++            if (slots[i] >= 0) {
++                int j = i % PORT_PS2_RIDERS;
++                while (slots[j] >= 0) {
++                    j = (j + 1) % PORT_PS2_RIDERS;
++                }
++                SWAP_PLACES(slots, riders, j, i, slot, rider);
++            }
++        }
++        // And nobody twice in that row, but for players who picked the same rider.
++        for (int i = 0, next = PORT_PS2_RIDERS; Roster.Count > PORT_PS2_RIDERS && i < PORT_PS2_RIDERS; i++) {
++            for (int j = 0; j < PORT_PS2_RIDERS; j++) {
++                if (slots[i] < 0 && j != i && riders[j] == riders[i] && next < Roster.Count) {
++                    SWAP_PLACES(slots, riders, i, next, slot, rider);
++                    next++;
++                    j = -1; // the one who came instead is looked at as well
++                }
++            }
++        }
++#endif
++        const int firstRow = ps2_min(Roster.Count, static_cast<int>(PORT_PS2_RIDERS)); // PORT: the rest are in rows of their own
+         int playerPlace = 0;
++#ifdef TRICKY_PORT
++        // PORT: with more than six riders there may be others of the same character.
++        while (playerPlace < Roster.Count && (riders[playerPlace] != firstPlayer ||
++                                              (Roster.Count > PORT_PS2_RIDERS && slots[playerPlace] != firstSlot))) {
++#else
+         while (playerPlace < Roster.Count && riders[playerPlace] != firstPlayer) {
++#endif
+             playerPlace++;
+         }
+         if (Roster.Course == kVenueAlaska && (playerPlace == 2 || playerPlace == 3)) {
+@@ -1334,7 +1406,7 @@ void cGameData::setupRace()
+         if (rivals->Riders[0] != RIDER_COUNT) {
+             int rivalPlace = -1;
+             for (int i = 0; i < Roster.Count && rivalPlace == -1; i++) {
+-                if (riders[i] == rivals->Riders[0]) {
++                if (riders[i] == rivals->Riders[0] && (Roster.Count <= PORT_PS2_RIDERS || slots[i] < 0)) { // PORT: not a player
+                     rivalPlace = i;
+                 }
+             }
+@@ -1354,18 +1426,18 @@ void cGameData::setupRace()
+         if (rivals->Riders[1] != RIDER_COUNT) {
+             int rivalPlace = -1;
+             for (int i = 0; i < Roster.Count && rivalPlace == -1; i++) {
+-                if (riders[i] == rivals->Riders[1]) {
++                if (riders[i] == rivals->Riders[1] && (Roster.Count <= PORT_PS2_RIDERS || slots[i] < 0)) { // PORT: not a player
+                     rivalPlace = i;
+                 }
+             }
+             if (rivalPlace >= 0) {
+-                if (playerPlace == Roster.Count - 1) {
+-                    if (rivalPlace == Roster.Count - 2) {
++                if (playerPlace == firstRow - 1) {
++                    if (rivalPlace == firstRow - 2) {
+                         rivalPlace = playerPlace;
+                     }
+                     // Swaps the last two places, so that the rival fits behind the player.
+-                    SWAP_PLACES(slots, riders, playerPlace, Roster.Count - 2, slot, rider);
+-                    playerPlace = Roster.Count - 2;
++                    SWAP_PLACES(slots, riders, playerPlace, firstRow - 2, slot, rider);
++                    playerPlace = firstRow - 2;
+                 }
+                 // Puts the second rival right behind the player.
+                 SWAP_PLACES(slots, riders, playerPlace + 1, rivalPlace, slot, rider);
+@@ -1500,3 +1572,17 @@ void cGameData::allocReplayFile()
+     ReplayFileSize = kReplayFileSize;
+     ReplayFile = REAL__MEM_alloc("Replay load", kReplayFileSize, MEMF_FROMTOP);
+ }
++
++#ifdef TRICKY_PORT
++// PORT: a replay with more than six riders is bigger (ps2/riders.h): makes room for all of it, keeping what is there.
++void cGameData::portGrowReplayFile(int size)
++{
++    if (size > ReplayFileSize) {
++        void* file = REAL__MEM_alloc("Replay load", size, MEMF_FROMTOP);
++        MEM_copy(file, ReplayFile, ReplayFileSize);
++        REAL__MEM_free(ReplayFile);
++        ReplayFile = file;
++        ReplayFileSize = size;
++    }
++}
++#endif
+diff --git a/src/main/gamedata.h b/src/main/gamedata.h
+index 5892c95..7495d14 100644
+--- a/src/main/gamedata.h
++++ b/src/main/gamedata.h
+@@ -3,6 +3,7 @@
+ 
+ #include "main/raceopening.h"
+ #include "ai/riderstats.h"
++#include "ps2/riders.h"
+ 
+ // The game-data table at gGameData (unnamed; the code that works on it is `main/gamedata`): the riders
+ // of the race (roster), four player slots, the BXrand seed and what the front end shows about them. Only what
+@@ -11,7 +12,7 @@
+ // Descriptive names: the players' slots of cGameData, and the most riders a race has.
+ enum {
+     kNumPlayerSlots = 4,
+-    kMaxRiders = 6
++    kMaxRiders = PORT_MAX_RIDERS // PORT: 6 on the PS2 (ps2/riders.h)
+ };
+ 
+ // Descriptive names: how a rider gets on with another one of the race (cAggressionManager's tAggressionRelation).
+@@ -701,6 +702,9 @@ public:
+     int countNew(int id);
+     // Descriptive name: takes memory for a replay file that is to be read.
+     void allocReplayFile();
++#ifdef TRICKY_PORT
++    void portGrowReplayFile(int size);
++#endif
+     // Descriptive name: frees the replay file that was read.
+     void freeReplayFile();
+     // Descriptive name: the rider the player had when the roster was last made, -1 for another player and 12 for none.
 diff --git a/src/main/gamedatarecords.cpp b/src/main/gamedatarecords.cpp
-index eeac4e9..13d9473 100644
+index eeac4e9..10b1691 100644
 --- a/src/main/gamedatarecords.cpp
 +++ b/src/main/gamedatarecords.cpp
+@@ -25,14 +25,14 @@ inline void* copyMemory(void* dest, const void* source, unsigned int size)
+ void cGameData::useReplayRoster()
+ {
+     IsReplayLoaded = true;
+-    copyMemory(&Roster, ReplayFile, sizeof(Roster));
++    port_load_roster(&Roster, ReplayFile); // PORT: see ps2/riders.h
+ }
+ 
+ // Loads the replay, which follows the roster in its file, and frees the file.
+ void cGameData::loadReplay()
+ {
+     if (ReplayFile) {
+-        char* savedReplay = static_cast<char*>(ReplayFile) + sizeof(Roster);
++        char* savedReplay = static_cast<char*>(ReplayFile) + port_saved_roster_size() + port_saved_riders_size(ReplayFile);
+         cAppMan::TheAppMan->Game->Replay->load(&savedReplay);
+         freeReplayFile();
+     }
 @@ -171,8 +171,16 @@ void cGameData::countRide(int rider, int course)
      Options.RiderProgress[rider].Bests.TimesRidden[course]++;
  }
@@ -4027,8 +4918,81 @@ index 0268d78..e123177 100644
          x += 8.0f;
          y -= 8.0f;
          gShapeRenderer.setColour(0.4f, 0.0f, 0.0f, 0.0f);
+diff --git a/src/main/raceopening.cpp b/src/main/raceopening.cpp
+index b21be22..a1eb2ec 100644
+--- a/src/main/raceopening.cpp
++++ b/src/main/raceopening.cpp
+@@ -320,6 +320,26 @@ void cRaceOpening::chooseForRoster(tRaceRoster* roster)
+         if (roster->Entries[i].CheatCharacter != CHEAT_CHARACTER_NONE && cheatEntry < 0) {
+             cheatEntry = i;
+         }
++#ifdef TRICKY_PORT
++        // PORT: with more than six riders others may be the same character. The opening is about the player's, and as many
++        // of the others count as six riders have.
++        if (roster->Count > PORT_PS2_RIDERS) {
++            if (roster->Entries[i].SlotId >= 0) {
++                players++;
++            }
++            if (roster->Entries[i].Rider == Rider && (entry < 0 || roster->Entries[i].SlotId >= 0)) {
++                if (entry >= 0 && roster->Entries[entry].SlotId >= 0) {
++                    sameRiders++;
++                } else {
++                    entry = i;
++                    sameRiders = 1;
++                }
++            } else if (roster->Entries[i].Rider != Rider && otherCount < kNumRaceRivals) {
++                others[otherCount++] = roster->Entries[i].Rider;
++            }
++            continue;
++        }
++#endif
+         if (roster->Entries[i].Rider == Rider && entry < 0) {
+             entry = i;
+         } else {
+@@ -336,20 +356,21 @@ void cRaceOpening::chooseForRoster(tRaceRoster* roster)
+         entry = cheatEntry;
+     }
+     int heat = roster->HeatAndCourse & 0xFFFF;
++    const int numOthers = ps2_min(roster->Count - 1, static_cast<int>(kNumRaceRivals)); // PORT: others has no more
+     if (cheatEntry < 0 && sameRiders < 2) {
+         if (!allPresent) {
+             chooseRecordWithRivals(kRaceLoadMode_Loaded, RULES(kLoadedOpeningRules), Rider, roster->Course, roster->Mode,
+-                                   heat, others, roster->Count - 1);
++                                   heat, others, numOthers);
+             chooseRecordWithRivals(kRaceLoadMode_Course, RULES(kCourseOpeningRules), Rider, roster->Course, roster->Mode,
+-                                   heat, others, roster->Count - 1);
++                                   heat, others, numOthers);
+             chooseRecordWithRivals(kRaceLoadMode_Gate, RULES(kGateOpeningRules), Rider, roster->Course, roster->Mode,
+-                                   heat, others, roster->Count - 1);
++                                   heat, others, numOthers);
+         }
+         if (players < 2) {
+             chooseRecordWithRivals(kRaceLoadMode_Win, RULES(kWinOpeningRules), Rider, roster->Course, roster->Mode, heat,
+-                                   others, roster->Count - 1);
++                                   others, numOthers);
+             chooseRecordWithRivals(kRaceLoadMode_Lose, RULES(kLoseOpeningRules), Rider, roster->Course, roster->Mode, heat,
+-                                   others, roster->Count - 1);
++                                   others, numOthers);
+         }
+         CHOOSE_FACE_OFF(4, roster, heat, others);
+         CHOOSE_FACE_OFF(3, roster, heat, others);
+@@ -362,11 +383,11 @@ void cRaceOpening::chooseForRoster(tRaceRoster* roster)
+             Views[i] = RACEVIEW_NONE;
+         }
+         chooseRecordWithRivals(kRaceLoadMode_Loaded, RULES(kLoadedOpeningRules), RIDER_COUNT, roster->Course, roster->Mode,
+-                               heat, others, roster->Count - 1);
++                               heat, others, numOthers);
+         chooseRecordWithRivals(kRaceLoadMode_Course, RULES(kCourseOpeningRules), RIDER_COUNT, roster->Course,
+-                               roster->Mode, heat, others, roster->Count - 1);
++                               roster->Mode, heat, others, numOthers);
+         chooseRecordWithRivals(kRaceLoadMode_Gate, RULES(kGateOpeningRules), RIDER_COUNT, roster->Course, roster->Mode,
+-                               heat, others, roster->Count - 1);
++                               heat, others, numOthers);
+     }
+     roster->OpeningEntry = entry;
+     roster->Unknown91C = 0;
 diff --git a/src/main/raceprogress.cpp b/src/main/raceprogress.cpp
-index e1273a9..18639cc 100644
+index e1273a9..f18b31c 100644
 --- a/src/main/raceprogress.cpp
 +++ b/src/main/raceprogress.cpp
 @@ -105,6 +105,14 @@ int getShowoffMedal(int score, int course)
@@ -4046,6 +5010,53 @@ index e1273a9..18639cc 100644
      int index;
      tCourseOrder* order = findShowoffOrder(course, &index);
      for (int i = 0; i < 3; i++) {
+@@ -594,7 +602,7 @@ void cWorldCircuit::setupRace()
+ {
+     int index;
+     findRaceOrder(Roster->Course, &index);
+-    Roster->Count = kMaxRiders;
++    Roster->Count = PORT_PS2_RIDERS; // PORT: a circuit keeps the PS2's six (kMaxRiders is more)
+     Roster->HeatAndCourse = Heat + (index << 16);
+     // Before the first heat: the riders that a heat's opening asks for can't be picked at random, there or in an earlier heat.
+     if (Heat == kHeat_QuarterFinal) {
+@@ -630,8 +638,8 @@ void cWorldCircuit::setupRace()
+     gRaceOpening.reset();
+     gRaceOpening.chooseForRace(Slot->Info->Rider, Roster->Course, Roster->Mode, Heat);
+     tRaceRivals* rivals = gRaceOpening.getRivals();
+-    tRiderId riders[kMaxRiders];
+-    for (int i = 0; i < kMaxRiders; i++) {
++    tRiderId riders[PORT_PS2_RIDERS];
++    for (int i = 0; i < PORT_PS2_RIDERS; i++) {
+         riders[i] = RIDER_COUNT;
+     }
+     // The player starts between the first two rivals, and never third or fourth on Alaska.
+@@ -655,7 +663,7 @@ void cWorldCircuit::setupRace()
+         if (i != 0 && i != 1) {
+             tRiderId rival = rivals->Riders[i];
+             if (rival != RIDER_COUNT) {
+-                for (int j = 0; j < kMaxRiders; j++) {
++                for (int j = 0; j < PORT_PS2_RIDERS; j++) {
+                     if (riders[j] == RIDER_COUNT) {
+                         riders[j] = rival;
+                         gRivalChoices[rival].InRace = RIVAL_NO;
+@@ -676,7 +684,7 @@ void cWorldCircuit::setupRace()
+         }
+     }
+     int used = 0;
+-    for (int i = 0; i < kMaxRiders; i++) {
++    for (int i = 0; i < PORT_PS2_RIDERS; i++) {
+         if (riders[i] != RIDER_COUNT) {
+             used |= 1 << riders[i];
+         } else {
+@@ -703,7 +711,7 @@ void cWorldCircuit::setupRace()
+             used |= 1 << rider;
+         }
+     }
+-    for (int i = 0; i < kMaxRiders; i++) {
++    for (int i = 0; i < PORT_PS2_RIDERS; i++) {
+         setupEntry(i, riders[i]);
+     }
+     setupRelations(Roster->Count, Roster->Entries, Slot);
 diff --git a/src/main/raceprogress.h b/src/main/raceprogress.h
 index 2b17a00..871f0b2 100644
 --- a/src/main/raceprogress.h
@@ -4994,6 +6005,44 @@ index 4b3ef8d..8444053 100644
      };
  };
  
+diff --git a/src/object/broadphasebox.h b/src/object/broadphasebox.h
+index e83301b..88dfea8 100644
+--- a/src/object/broadphasebox.h
++++ b/src/object/broadphasebox.h
+@@ -68,6 +68,14 @@ public:
+     /* 0x04 */ int Used;
+     /* 0x08 */ cBroadPhasePair* Items;
+     /* 0x0C */ cBroadPhasePair* Free;
++#ifdef TRICKY_PORT
++    // PORT: the pool grows by as many pairs again when it runs out: there can be 128 riders, each with a box, and those
++    // near each other all make pairs.
++    enum { kPortMaxParts = 4096 };
++    cBroadPhasePair* PortParts[kPortMaxParts]; // Items is the first
++    int PortNumParts;
++    void portAddPart();
++#endif
+ };
+ 
+ // The edges along one axis.
+@@ -105,7 +113,7 @@ enum { OVERLAP_ALL_AXES = 7, MAX_BROAD_PHASE_BOXES = 256 };
+ // How two boxes overlap.
+ struct tBoxOverlap {
+     unsigned int Axes : 3;  // one bit for each axis they overlap on
+-    unsigned int Pair : 13; // their pair's index in the pool when they overlap on all three
++    unsigned int Pair : 29; // PORT: was 13 bits; // their pair's index in the pool when they overlap on all three
+ };
+ 
+ // The broad phase of up to MAX_BROAD_PHASE_BOXES boxes.
+@@ -137,6 +145,9 @@ public:
+     tBoxOverlap* getOverlap(int a, int b);
+     // Descriptive name: sorts the active pairs, and every box's own, by the sort numbers of their nodes.
+     void sortPairs();
++#ifdef TRICKY_PORT
++    void portGrow(); // PORT: makes room for twice as many boxes
++#endif
+ 
+     /* 0x00 */ int Capacity;
+     /* 0x04 */ tOverlapIndexPool Indices;
 diff --git a/src/object/counternode.cpp b/src/object/counternode.cpp
 index 2c0c618..499033d 100644
 --- a/src/object/counternode.cpp
@@ -5099,10 +6148,34 @@ index 540e1a3..cd81150 100644
      // Descriptive name: where the transform puts the origin.
      t4Vector getPosition() const
 diff --git a/src/object/keyframeanim.cpp b/src/object/keyframeanim.cpp
-index 6c7006e..77f8d29 100644
+index 6c7006e..ab10774 100644
 --- a/src/object/keyframeanim.cpp
 +++ b/src/object/keyframeanim.cpp
-@@ -60,13 +60,21 @@ cMeshAnimFrame::cMeshAnimFrame(const tAnimRecord* record, float time) : cAnimFra
+@@ -37,14 +37,23 @@ void cMeshAnimFrame::writeToReplayFrame(cBxReplayFrame* frame)
+ {
+     StateMarker = kStateMarker_AnimFrame;
+     StateSize = ANIM_FRAME_REPLAY_SIZE;
++#ifdef TRICKY_PORT
++    // PORT: from the state on, as the function table comes before it here and is somewhere else in the next run
++    frame->write(ps2_ptr_cast<const char*>(&StateSize), ANIM_FRAME_REPLAY_SIZE);
++#else
+     frame->write(ps2_ptr_cast<const char*>(this), ANIM_FRAME_REPLAY_SIZE);
++#endif
+     int offset = ps2_ptr_cast<int>(AnimRecord) - gCourseData.Resolver.RefMan.Header->ModelsOffset;
+     frame->write(ps2_ptr_cast<const char*>(&offset), sizeof(offset));
+ }
+ 
+ void cMeshAnimFrame::readFromReplayFrame(cBxReplayFrame* frame)
+ {
++#ifdef TRICKY_PORT
++    frame->portReadState(&StateSize, ANIM_FRAME_REPLAY_SIZE, kStateMarker_AnimFrame);
++#else
+     frame->read(ps2_ptr_cast<char*>(this), ANIM_FRAME_REPLAY_SIZE);
++#endif
+     int offset;
+     frame->read(ps2_ptr_cast<char*>(&offset), sizeof(offset));
+     AnimRecord = ps2_ptr_cast<const tAnimRecord*>(gCourseData.Resolver.RefMan.Header->ModelsOffset + offset);
+@@ -60,13 +69,21 @@ cMeshAnimFrame::cMeshAnimFrame(const tAnimRecord* record, float time) : cAnimFra
  // Evaluates every active channel at time into Vals.
  void cAnimFrame::update(float time)
  {
@@ -5386,7 +6459,7 @@ index 415ce04..642e1a2 100644
 +
  #endif /* OBJECT_OBJUNKNOWN346488_H */
 diff --git a/src/object/railmannode.cpp b/src/object/railmannode.cpp
-index 97f6dde..c082987 100644
+index 97f6dde..35f3705 100644
 --- a/src/object/railmannode.cpp
 +++ b/src/object/railmannode.cpp
 @@ -33,6 +33,20 @@
@@ -5519,7 +6592,35 @@ index 97f6dde..c082987 100644
          velocity += push;
      }
  }
-@@ -718,12 +737,12 @@ void cLapBoostNode::update()
+@@ -652,6 +671,7 @@ void cBoostNode::writeToReplayFrame(cBxReplayFrame* frame)
+ cLapBoostNode::cLapBoostNode(const int bucket, tInstanceRecord* inst, tMakeLapBoostData* data)
+     : cControllerNode(bucket, ATYPE_LAPBOOST, inst)
+ {
++    portMoreRiders();
+     Boost = t4Vector(data->BoostX, data->BoostY, data->BoostZ, 0.0f);
+     StateMaxSpeed = data->MaxSpeed * 100.0f;
+     StateDrag = data->Drag;
+@@ -666,7 +686,10 @@ cLapBoostNode::cLapBoostNode(const int bucket, tInstanceRecord* inst, tMakeLapBo
+ 
+ cLapBoostNode::cLapBoostNode(const int bucket, cBxReplayFrame* frame) : cControllerNode(bucket, frame)
+ {
++    portMoreRiders();
+     frame->read(ps2_ptr_cast<char*>(static_cast<cLapBoostNodeState*>(this)), sizeof(cLapBoostNodeState));
++    LapsLeft.More.read(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++    IsBoosted.More.read(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
+     OverlapBox.setOwner(this);
+     OverlapBox.setBounds(&Instance->m_fvMin, &Instance->m_fvMax);
+     cAppMan::TheAppMan->Game->OverlapMan->addBox(&OverlapBox);
+@@ -681,7 +704,7 @@ cLapBoostNode::~cLapBoostNode()
+ // the ground plane and pushes them along. Also notes where they came in, for the boost at the end of the tube.
+ void cLapBoostNode::update()
+ {
+-    int touched[6]; // by the riders' indices
++    int touched[PORT_MAX_RIDERS]; // by the riders' indices
+     for (int i = 0; i < cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated; i++) {
+         touched[i] = 0;
+     }
+@@ -718,12 +741,12 @@ void cLapBoostNode::update()
              gTubeEnds[rider->AIIndex] = end;
          }
          if (rider->MotionState == MS_WipeoutRecover) {
@@ -5535,7 +6636,7 @@ index 97f6dde..c082987 100644
              // The rider's body while they are wiping out.
              rider->Handler->cWipeOutMotion::Body.setV(rider->Velocity);
          }
-@@ -739,12 +758,12 @@ void cLapBoostNode::update()
+@@ -739,12 +762,12 @@ void cLapBoostNode::update()
                  rider->Position += offset;
              }
              IsBoosted[rider->AIIndex] = 1;
@@ -5551,7 +6652,39 @@ index 97f6dde..c082987 100644
                  velocity += push;
              }
          }
-@@ -822,7 +841,7 @@ void cRandomBoostNode::applyBoost(cBoarder* rider)
+@@ -778,6 +801,8 @@ void cLapBoostNode::writeToReplayFrame(cBxReplayFrame* frame)
+     state->StateSize = sizeof(cLapBoostNodeState);
+     state->StateMarker = kStateMarker_LapBoostNode;
+     frame->write(ps2_ptr_cast<const char*>(state), sizeof(cLapBoostNodeState));
++    LapsLeft.More.write(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++    IsBoosted.More.write(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
+ }
+ 
+ // Descriptive name: a direction that is still to be picked for a rider.
+@@ -786,16 +811,20 @@ void cLapBoostNode::writeToReplayFrame(cBxReplayFrame* frame)
+ cRandomBoostNode::cRandomBoostNode(const int bucket, tInstanceRecord* inst, tMakeRandomBoostData* data)
+     : cBoostNode(bucket, ATYPE_RANDOMBOOST, inst, data)
+ {
++    portMoreRiders();
+     OtherBoost = t4Vector(data->OtherBoostX, data->OtherBoostY, data->OtherBoostZ, 0.0f);
+-    MEM_fill(IsTouching, 0, sizeof(IsTouching));
+-    for (int i = 0; i < 6; i++) {
++    IsTouching.clear();
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         Directions[i] = t4Vector(NOT_PICKED, NOT_PICKED, NOT_PICKED, 0.0f);
+     }
+ }
+ 
+ cRandomBoostNode::cRandomBoostNode(const int bucket, cBxReplayFrame* frame) : cBoostNode(bucket, frame)
+ {
++    portMoreRiders();
+     frame->read(ps2_ptr_cast<char*>(static_cast<cRandomBoostNodeState*>(this)), sizeof(cRandomBoostNodeState));
++    Directions.More.read(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++    IsTouching.More.read(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
+ }
+ 
+ // Pushes a rider along a direction of its own: one picked at random between the node's two when it first gets here.
+@@ -822,7 +851,7 @@ void cRandomBoostNode::applyBoost(cBoarder* rider)
      t4Vector& velocity = rider->Velocity;
      float speed = MaxSpeed - velocity * direction;
      if (speed > 0.0f) {
@@ -5560,7 +6693,59 @@ index 97f6dde..c082987 100644
          velocity += push;
      }
      IsTouching[rider->AIIndex] = 1;
-@@ -886,7 +905,7 @@ void cTubeEndBoostNode::applyBoost(cBoarder* rider)
+@@ -830,7 +859,7 @@ void cRandomBoostNode::applyBoost(cBoarder* rider)
+ 
+ void cRandomBoostNode::boostStart()
+ {
+-    MEM_fill(IsTouching, 0, sizeof(IsTouching));
++    IsTouching.clear();
+ }
+ 
+ // A rider who has left it gets another direction the next time.
+@@ -852,27 +881,39 @@ void cRandomBoostNode::writeToReplayFrame(cBxReplayFrame* frame)
+     state->StateSize = sizeof(cRandomBoostNodeState);
+     state->StateMarker = kStateMarker_RandomBoostNode;
+     frame->write(ps2_ptr_cast<const char*>(state), sizeof(cRandomBoostNodeState));
++    Directions.More.write(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++    IsTouching.More.write(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++}
++
++// PORT: how many riders a replay frame has of gTubeEnds: never less than the PS2's six (ps2/riders.h).
++static inline int port_saved_riders()
++{
++    return ps2_max(cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated, static_cast<int>(PORT_PS2_RIDERS));
+ }
+ 
+ cTubeEndBoostNode::cTubeEndBoostNode(const int bucket, tInstanceRecord* inst, tMakeTubeEndBoostData* data)
+     : cBoostNode(bucket, ATYPE_TUBEENDBOOST, inst, data)
+ {
++    portMoreRiders();
+     EndBoosts[0] = t4Vector(data->EndBoosts[0][0], data->EndBoosts[0][1], data->EndBoosts[0][2], 0.0f);
+     EndBoosts[1] = t4Vector(data->EndBoosts[1][0], data->EndBoosts[1][1], data->EndBoosts[1][2], 0.0f);
+     EndBoosts[2] = t4Vector(data->EndBoosts[2][0], data->EndBoosts[2][1], data->EndBoosts[2][2], 0.0f);
+     EndSpeeds[0] = data->EndSpeeds[0] * 100.0f;
+     EndSpeeds[1] = data->EndSpeeds[1] * 100.0f;
+     EndSpeeds[2] = data->EndSpeeds[2] * 100.0f;
+-    MEM_fill(IsTouching, 0, sizeof(IsTouching));
+-    for (int i = 0; i < 6; i++) {
++    IsTouching.clear();
++    for (int i = 0; i < PORT_MAX_RIDERS; i++) {
+         Directions[i] = t4Vector(NOT_PICKED, NOT_PICKED, NOT_PICKED, 0.0f);
+     }
+ }
+ 
+ cTubeEndBoostNode::cTubeEndBoostNode(const int bucket, cBxReplayFrame* frame) : cBoostNode(bucket, frame)
+ {
++    portMoreRiders();
+     frame->read(ps2_ptr_cast<char*>(static_cast<cTubeEndBoostNodeState*>(this)), sizeof(cTubeEndBoostNodeState));
+-    frame->read(ps2_ptr_cast<char*>(gTubeEnds), sizeof(gTubeEnds));
++    Directions.More.read(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++    IsTouching.More.read(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++    frame->read(ps2_ptr_cast<char*>(gTubeEnds), port_saved_riders() * sizeof(gTubeEnds[0]));
+ }
+ 
+ // Pushes a rider along the direction and up to the speed of the end the rider was given.
+@@ -886,7 +927,7 @@ void cTubeEndBoostNode::applyBoost(cBoarder* rider)
      t4Vector& velocity = rider->Velocity;
      float speed = EndSpeeds[gTubeEnds[rider->AIIndex]] - velocity * direction;
      if (speed > 0.0f) {
@@ -5569,7 +6754,50 @@ index 97f6dde..c082987 100644
          velocity += push;
      }
      IsTouching[rider->AIIndex] = 1;
-@@ -980,7 +999,7 @@ void cZBoostNode::update()
+@@ -894,7 +935,7 @@ void cTubeEndBoostNode::applyBoost(cBoarder* rider)
+ 
+ void cTubeEndBoostNode::boostStart()
+ {
+-    MEM_fill(IsTouching, 0, sizeof(IsTouching));
++    IsTouching.clear();
+ }
+ 
+ // A rider who has left it gets a direction by how they entered the tube the next time.
+@@ -916,18 +957,21 @@ void cTubeEndBoostNode::writeToReplayFrame(cBxReplayFrame* frame)
+     state->StateSize = sizeof(cTubeEndBoostNodeState);
+     state->StateMarker = kStateMarker_TubeEndBoostNode;
+     frame->write(ps2_ptr_cast<const char*>(state), sizeof(cTubeEndBoostNodeState));
+-    frame->write(ps2_ptr_cast<char*>(gTubeEnds), sizeof(gTubeEnds));
++    Directions.More.write(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++    IsTouching.More.write(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
++    frame->write(ps2_ptr_cast<char*>(gTubeEnds), port_saved_riders() * sizeof(gTubeEnds[0]));
+ }
+ 
+ cZBoostNode::cZBoostNode(const int bucket, tInstanceRecord* inst, tMakeZBoostData* data)
+     : cControllerNode(bucket, ATYPE_ZBOOST, inst)
+ {
++    portMoreRiders();
+     Boost = t4Vector(data->BoostX, data->BoostY, data->BoostZ, 0.0f);
+     StateMaxSpeed = data->MaxSpeed * 100.0f;
+     StateDrag = data->Drag;
+     Height = data->Height;
+     Tolerance = data->Tolerance;
+-    MEM_fill(IsLifted, 0, sizeof(IsLifted));
++    IsLifted.clear();
+     OverlapBox.setOwner(this);
+     OverlapBox.setBounds(&Instance->m_fvMin, &Instance->m_fvMax);
+     cAppMan::TheAppMan->Game->OverlapMan->addBox(&OverlapBox);
+@@ -935,7 +979,9 @@ cZBoostNode::cZBoostNode(const int bucket, tInstanceRecord* inst, tMakeZBoostDat
+ 
+ cZBoostNode::cZBoostNode(const int bucket, cBxReplayFrame* frame) : cControllerNode(bucket, frame)
+ {
++    portMoreRiders();
+     frame->read(ps2_ptr_cast<char*>(static_cast<cZBoostNodeState*>(this)), sizeof(cZBoostNodeState));
++    IsLifted.More.read(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
+     OverlapBox.setOwner(this);
+     OverlapBox.setBounds(&Instance->m_fvMin, &Instance->m_fvMax);
+     cAppMan::TheAppMan->Game->OverlapMan->addBox(&OverlapBox);
+@@ -980,7 +1026,7 @@ void cZBoostNode::update()
                      t4Vector& velocity = rider->Velocity;
                      float speed = StateMaxSpeed - velocity * Boost;
                      if (speed > 0.0f) {
@@ -5578,7 +6806,15 @@ index 97f6dde..c082987 100644
                          velocity += push;
                      }
                      rider->Velocity.Vector.X = 0.0f;
-@@ -1086,10 +1105,10 @@ void cUVScrollNode::findModelSlot()
+@@ -1004,6 +1050,7 @@ void cZBoostNode::writeToReplayFrame(cBxReplayFrame* frame)
+     state->StateSize = sizeof(cZBoostNodeState);
+     state->StateMarker = kStateMarker_ZBoostNode;
+     frame->write(ps2_ptr_cast<const char*>(state), sizeof(cZBoostNodeState));
++    IsLifted.More.write(frame, cAppMan::TheAppMan->Game->AI->NumberOfRidersAllocated);
+ }
+ 
+ cUVScrollNode::cUVScrollNode(const int bucket, const int type, tInstanceRecord* inst, tMakeUVScrollData* data)
+@@ -1086,10 +1133,10 @@ void cUVScrollNode::findModelSlot()
  // those also speeds up and slows down.
  void cUVScrollNode::update()
  {
@@ -5591,7 +6827,7 @@ index 97f6dde..c082987 100644
          if (--Life == 0) {
              expire(true);
              return;
-@@ -1098,7 +1117,7 @@ void cUVScrollNode::update()
+@@ -1098,7 +1145,7 @@ void cUVScrollNode::update()
      if (TimeOn <= 0.0f && TimeOff <= 0.0f) {
          return;
      }
@@ -5600,7 +6836,7 @@ index 97f6dde..c082987 100644
      if (On) {
          if (TimeOn <= Time) {
              Time = 0.0f;
-@@ -1114,20 +1133,20 @@ void cUVScrollNode::update()
+@@ -1114,20 +1161,20 @@ void cUVScrollNode::update()
                  const t2Vector& scroll = UVScroll;
                  if (UVScroll.Vector.X < 0.0f) {
                      if (Time < TimeOn * 0.5f) {
@@ -5626,7 +6862,7 @@ index 97f6dde..c082987 100644
              }
              if (UV.Vector.X > 1.0f) {
                  UV.Vector.X -= 1.0f;
-@@ -1359,17 +1378,17 @@ cTexFlipNode::cTexFlipNode(const int bucket, cBxReplayFrame* frame) : cControlle
+@@ -1359,17 +1406,17 @@ cTexFlipNode::cTexFlipNode(const int bucket, cBxReplayFrame* frame) : cControlle
  // texture. The other two types take turns: a texture stays for a random time, the next one for six frames.
  void cTexFlipNode::update()
  {
@@ -5647,7 +6883,7 @@ index 97f6dde..c082987 100644
          if (Time >= 1.0f) {
              Time -= 1.0f;
              if (Type == kTexFlip_Even) {
-@@ -1564,13 +1583,13 @@ void cFenceNode::neighbourCollide(bool bNext, float force)
+@@ -1564,13 +1611,13 @@ void cFenceNode::neighbourCollide(bool bNext, float force)
  // to the fences beside it after their ticks.
  void cFenceNode::update()
  {
@@ -5664,7 +6900,7 @@ index 97f6dde..c082987 100644
      if (ForceMax < 0.01f && __builtin_fabsf(Force) < 0.01f) {
          expire(true);
          return;
-@@ -1793,13 +1812,13 @@ void cFlagNode::setupFlag()
+@@ -1793,13 +1840,13 @@ void cFlagNode::setupFlag()
  
  void cFlagNode::update()
  {
@@ -5680,7 +6916,7 @@ index 97f6dde..c082987 100644
      if (Phase >= 1.0f) {
          Phase -= 1.0f;
      }
-@@ -1890,10 +1909,10 @@ cCrackedNode::cCrackedNode(const int bucket, cBxReplayFrame* frame) : cControlle
+@@ -1890,10 +1937,10 @@ cCrackedNode::cCrackedNode(const int bucket, cBxReplayFrame* frame) : cControlle
  // Counts the node's times down; once its strength is used up it runs the instance's script or dies.
  void cCrackedNode::update()
  {
@@ -5693,7 +6929,7 @@ index 97f6dde..c082987 100644
          if (--Life == 0) {
              expire(true);
              return;
-@@ -2050,7 +2069,7 @@ void cCrowdBoxNode::initMaterials()
+@@ -2050,7 +2097,7 @@ void cCrowdBoxNode::initMaterials()
  // follows the crowd's sound level of a player within 200 m.
  void cCrowdBoxNode::update()
  {
@@ -5702,7 +6938,7 @@ index 97f6dde..c082987 100644
          Excitement = MAX_CROWD_EXCITEMENT;
          if (cAppMan::TheAppMan->Game->AI->CurrentAIState != AIS_PreRace) {
              Excitement = 0;
-@@ -2150,7 +2169,7 @@ cUVScrollTexFlipNode::cUVScrollTexFlipNode(const int bucket, cBxReplayFrame* fra
+@@ -2150,7 +2197,7 @@ cUVScrollTexFlipNode::cUVScrollTexFlipNode(const int bucket, cBxReplayFrame* fra
  void cUVScrollTexFlipNode::update()
  {
      if (FlipSpeed > 0.0f) {
@@ -5711,7 +6947,7 @@ index 97f6dde..c082987 100644
          if (FlipTime >= 1.0f) {
              FlipTime -= 1.0f;
              if (FlipType == kTexFlip_Even) {
-@@ -2346,7 +2365,7 @@ void cMeshAnimNode::init()
+@@ -2346,7 +2393,7 @@ void cMeshAnimNode::init()
  // Counts the life down (expiring at zero), then spins each mesh about its axis and lets it fall.
  void cMeshAnimNode::update()
  {
@@ -5720,7 +6956,7 @@ index 97f6dde..c082987 100644
          if (Type != kMeshAnim_ReturnsOnLoseFocus) {
              expire(true);
          }
-@@ -2356,12 +2375,12 @@ void cMeshAnimNode::update()
+@@ -2356,12 +2403,12 @@ void cMeshAnimNode::update()
      if (MeshActive) {
          tModelRecord* model = Instance->m_Model;
          for (int i = 0; i < model->m_iNumMeshes; i++) {
@@ -5736,7 +6972,7 @@ index 97f6dde..c082987 100644
          }
      }
  }
-@@ -2487,7 +2506,11 @@ void cTrickTriggerNode::update()
+@@ -2487,7 +2534,11 @@ void cTrickTriggerNode::update()
          }
          expire(true);
      } else if (Life > 0) {
@@ -5748,7 +6984,7 @@ index 97f6dde..c082987 100644
              expire(false);
          }
      }
-@@ -2653,7 +2676,11 @@ void cCameraNode::update()
+@@ -2653,7 +2704,11 @@ void cCameraNode::update()
      if (Finished) {
          return;
      }
@@ -5760,17 +6996,131 @@ index 97f6dde..c082987 100644
      if (Speed >= 0.0f) {
          if (Time >= End) {
              Time = End;
-@@ -3076,4 +3103,4 @@ int gNumCollideEmitters[6] = { 0 };
+@@ -3062,7 +3117,7 @@ void cRailManNode::writeToReplayFrame(cBxReplayFrame* frame)
+ // The unit's .data, at the end of the file (doc/data_sections.md).
+ #include "object/railmannode.h"
+ 
+-int gTubeEnds[6] = { 0 };
++int gTubeEnds[PORT_MAX_RIDERS] = { 0 };
+ float bendtable[8] = { 0.0f, 0.38267f, 0.7071f, 0.92387f, 0.92387f, 0.7071f, 0.38267f, 0.0f };
+ int gCrowdTexturesLoaded = 0;
+ int kCrowdAnimMaterials[NUM_CROWD_ANIMS][NUM_CROWD_ANIM_FRAMES] = {
+@@ -3072,8 +3127,8 @@ int kCrowdAnimMaterials[NUM_CROWD_ANIMS][NUM_CROWD_ANIM_FRAMES] = {
+     { 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1 },
+ };
+ unsigned int kCrowdPauseChance[MAX_CROWD_EXCITEMENT + 1] = { 256, 0, 50, 100, 200, 100, 50, 0 };
+-int gNumCollideEmitters[6] = { 0 };
++int gNumCollideEmitters[PORT_MAX_RIDERS] = { 0 };
  cRailManNode* cRailManNode::ActiveNode = 0;
  tMaterialRecord gCrowdMaterials[NUM_CROWD_TEXTURES] = { { 0 } };
  
 -tUVScrollModelUse gUVScrollModelUses[MAX_UV_SCROLL_MODELS] = { { 0 } };
 +tUVScrollModelUse gUVScrollModelUses[MAX_UV_SCROLL_MODELS] = {}; // PORT: {} (all zero, as { { 0 } }), as its pointer is a ps2::ptr32
 diff --git a/src/object/railmannode.h b/src/object/railmannode.h
-index d9bb377..9b3b25c 100644
+index d9bb377..5440e98 100644
 --- a/src/object/railmannode.h
 +++ b/src/object/railmannode.h
-@@ -416,7 +416,7 @@ enum tUVScrollDrawn { kUVScrollNotDrawn, kUVScrollDrawn };
+@@ -3,6 +3,7 @@
+ 
+ // The nodes that move and change the instances of a course: a script makes one, and it drives its instance until it expires.
+ 
++#include "ps2/riders.h"
+ #include "replay/recordheader.h"
+ #include "render/particle.h"
+ #include "common.h"
+@@ -255,8 +256,8 @@ public:
+     /* 0x10 */ t4Vector Boost; // the direction it pushes
+     /* 0x20 */ float StateMaxSpeed;
+     /* 0x24 */ float StateDrag;
+-    /* 0x28 */ short LapsLeft[6]; // for each rider; -1 once the last lap's boost is over
+-    /* 0x34 */ short IsBoosted[6]; // whether each rider was pulled to the middle
++    /* 0x28 */ short FirstLapsLeft[PORT_PS2_RIDERS]; // for each rider; -1 once the last lap's boost is over
++    /* 0x34 */ short FirstIsBoosted[PORT_PS2_RIDERS]; // whether each rider was pulled to the middle
+ };
+ 
+ // What a script asks for to make a lap boost node.
+@@ -281,14 +282,18 @@ public:
+     void writeToReplayFrame(cBxReplayFrame* frame);
+ 
+     /* 0x70 */ cBroadPhaseBox OverlapBox;
++    // PORT: for each rider: the first six are in the state above, as a replay saves them (ps2/riders.h).
++    tPortRiderArray<short> LapsLeft;
++    tPortRiderArray<short> IsBoosted;
++    void portMoreRiders() { LapsLeft.First = FirstLapsLeft; IsBoosted.First = FirstIsBoosted; }
+ };
+ 
+ // What a random boost node writes to the replay.
+ class cRandomBoostNodeState : public cReplayRecordHeader {
+ public:
+     /* 0x10 */ t4Vector OtherBoost; // the push lies between this one and Boost
+-    /* 0x20 */ t4Vector Directions[6]; // the one picked for each rider
+-    /* 0x80 */ char IsTouching[6]; // whether each rider is in the node
++    /* 0x20 */ t4Vector FirstDirections[PORT_PS2_RIDERS]; // the one picked for each rider
++    /* 0x80 */ char FirstIsTouching[PORT_PS2_RIDERS]; // whether each rider is in the node
+ };
+ 
+ // What a script asks for to make a random boost node.
+@@ -308,6 +313,10 @@ public:
+     virtual void boostEnd();
+     void writeToReplayFrame(cBxReplayFrame* frame);
+     virtual void applyBoost(cBoarder* rider);
++    // PORT: for each rider: the first six are in the state above, as a replay saves them (ps2/riders.h).
++    tPortRiderArray<t4Vector> Directions;
++    tPortRiderArray<char> IsTouching;
++    void portMoreRiders() { Directions.First = FirstDirections; IsTouching.First = FirstIsTouching; }
+ };
+ 
+ // Descriptive names: how a rider entered the tube of a lap boost node.
+@@ -318,15 +327,15 @@ enum tTubeEnd {
+ };
+ 
+ // Descriptive name: how each rider entered the tube, a tTubeEnd.
+-extern int gTubeEnds[6];
++extern int gTubeEnds[PORT_MAX_RIDERS];
+ 
+ // What a tube-end boost node writes to the replay.
+ class cTubeEndBoostNodeState : public cReplayRecordHeader {
+ public:
+     /* 0x10 */ t4Vector EndBoosts[3]; // the push for each tTubeEnd
+-    /* 0x40 */ t4Vector Directions[6]; // each rider's
++    /* 0x40 */ t4Vector FirstDirections[PORT_PS2_RIDERS]; // each rider's
+     /* 0xA0 */ float EndSpeeds[3];
+-    /* 0xAC */ char IsTouching[6]; // whether each rider is in the node
++    /* 0xAC */ char FirstIsTouching[PORT_PS2_RIDERS]; // whether each rider is in the node
+ };
+ 
+ // What a script asks for to make a tube-end boost node.
+@@ -347,6 +356,10 @@ public:
+     virtual void boostEnd();
+     void writeToReplayFrame(cBxReplayFrame* frame);
+     virtual void applyBoost(cBoarder* rider);
++    // PORT: for each rider: the first six are in the state above, as a replay saves them (ps2/riders.h).
++    tPortRiderArray<t4Vector> Directions;
++    tPortRiderArray<char> IsTouching;
++    void portMoreRiders() { Directions.First = FirstDirections; IsTouching.First = FirstIsTouching; }
+ };
+ 
+ // What a Z boost node writes to the replay.
+@@ -358,7 +371,7 @@ public:
+     /* 0x28 */ char StateUnknown28[4]; // nothing uses it
+     /* 0x2C */ float Height; // where it lifts the riders to
+     /* 0x30 */ float Tolerance; // from this far below on they are put at the height
+-    /* 0x34 */ char IsLifted[6]; // whether each rider is being lifted
++    /* 0x34 */ char FirstIsLifted[PORT_PS2_RIDERS]; // whether each rider is being lifted
+ };
+ 
+ // What a script asks for to make a Z boost node.
+@@ -382,6 +395,9 @@ public:
+     void writeToReplayFrame(cBxReplayFrame* frame);
+ 
+     /* 0x70 */ cBroadPhaseBox OverlapBox;
++    // PORT: for each rider: the first six are in the state above, as a replay saves them (ps2/riders.h).
++    tPortRiderArray<char> IsLifted;
++    void portMoreRiders() { IsLifted.First = FirstIsLifted; }
+ };
+ 
+ // What a UV scroll node writes to the replay.
+@@ -416,7 +432,7 @@ enum tUVScrollDrawn { kUVScrollNotDrawn, kUVScrollDrawn };
  
  // Descriptive name: a model that scroll nodes share.
  struct tUVScrollModelUse {
@@ -5779,7 +7129,7 @@ index d9bb377..9b3b25c 100644
      /* 0x4 */ int Count;
      /* 0x8 */ tUVScrollDrawn Drawn;
  };
-@@ -710,7 +710,7 @@ struct tCrowdBoxMaterialBlock {
+@@ -710,7 +726,7 @@ struct tCrowdBoxMaterialBlock {
      void setMaterial(int i, tMaterialRecord* material) { Materials[i] = material; }
  
      /* 0x00 */ int NumMaterials;
@@ -5788,7 +7138,7 @@ index d9bb377..9b3b25c 100644
  };
  
  // What a crowd box node writes to the replay.
-@@ -862,7 +862,7 @@ struct tCameraNodeData {
+@@ -862,7 +878,7 @@ struct tCameraNodeData {
      /* 0x0C */ int Reverse; // 1 to play from the end
      union {
          /* 0x10 */ int Animation; // its index
@@ -6301,20 +7651,135 @@ index 85f96e4..1fc5bdc 100644
  
  // Restarts a stalled VIF1 and counts the interrupt.
 diff --git a/src/render/bxps2tex.cpp b/src/render/bxps2tex.cpp
-index ad94d2f..97a1829 100644
+index ad94d2f..1069272 100644
 --- a/src/render/bxps2tex.cpp
 +++ b/src/render/bxps2tex.cpp
-@@ -853,6 +853,9 @@ void cPS2TexMan::layOutMemory(int start, int size, int high8Start, int high8Size
-             }
+@@ -64,6 +64,9 @@ void cPS2TexMan::Init()
+     NumTextures = 0;
+     NumPalettes = 0;
+     Textures = new ("mTexNodes", 0) tPS2TexEntry[MAX_TEXTURES];
++#ifdef TRICKY_PORT
++    PortTextureRoom = MAX_TEXTURES;
++#endif
+     BoundTexture1 = -1;
+     BoundTexture2 = -1;
+     LoadMemFlags = 0;
+@@ -176,9 +179,26 @@ static inline int sizeLog2(int size)
+     return -1;
+ }
+ 
++#ifdef TRICKY_PORT
++// PORT: room for one more loaded texture.
++void cPS2TexMan::portMakeRoom()
++{
++    if (NumLoadTextures == PortLoadRoom) {
++        tPS2TexEntry* textures = new ("mLoadTexNodes", LoadMemFlags ^ MEMF_FROMTOP) tPS2TexEntry[PortLoadRoom * 2];
++        MEM_copy(textures, LoadTextures, NumLoadTextures * sizeof(tPS2TexEntry));
++        delete[] LoadTextures;
++        LoadTextures = textures;
++        PortLoadRoom *= 2;
++    }
++}
++#endif
++
+ int cPS2TexMan::AddTexture(const char* data, unsigned int width, unsigned int height, unsigned int mipLevels,
+                            int texelFormat, const char* name, const char* clut, int clutFormat, eGMTexLockType lockType)
+ {
++#ifdef TRICKY_PORT
++    portMakeRoom();
++#endif
+     int lodLCM = 1;
+     int lodL = 0;
+     eGMTexLockType kind = GM_TEXTYPE_LOCKED8H;
+@@ -248,6 +268,9 @@ int cPS2TexMan::AddTexture(const char* data, unsigned int width, unsigned int he
+ // The two formats differ in the bytes of a texel, 2 and 4, and in what the GS calls them.
+ int cPS2TexMan::AddLockedFrameTexture(int width, int height, int texelFormat)
+ {
++#ifdef TRICKY_PORT
++    portMakeRoom();
++#endif
+     switch (texelFormat) {
+     case GM_TEXEL_ARGB1555: {
+         strncpy(LoadTextures[NumLoadTextures].Name, "LOCK", 5);
+@@ -436,6 +459,13 @@ void cPS2TexMan::layOutMemory(int start, int size, int high8Start, int high8Size
+     if (LoadTextures) {
+         NumTextures = NumLoadTextures;
+         NumPalettes = NumLoadPalettes;
++#ifdef TRICKY_PORT
++        if (NumTextures > PortTextureRoom) {
++            delete[] Textures;
++            Textures = new ("mTexNodes", 0) tPS2TexEntry[PortLoadRoom];
++            PortTextureRoom = PortLoadRoom;
++        }
++#endif
+         MEM_copy(Textures, LoadTextures, NumLoadTextures * sizeof(tPS2TexEntry));
+         if (LoadTextures) {
+             delete[] LoadTextures;
+@@ -465,6 +495,20 @@ void cPS2TexMan::layOutMemory(int start, int size, int high8Start, int high8Size
+     if (Slots) {
+         Slots = 0;
+     }
++#ifdef TRICKY_PORT
++    // PORT: there is no GS memory to divide up. All textures are with the host, however many there are.
++    Blocks = 0;
++    Slots = 0;
++    NumSlots = 0;
++    for (int i = 0; i < NumTextures; i++) {
++        Textures[i].Block = -1;
++        Textures[i].Slot = -1;
++        Textures[i].Priority = 0.0f;
++        if (Textures[i].TexelFormat == SCE_GS_PSMT8H) {
++            Textures[i].TexelFormat = SCE_GS_PSMT8;
++        }
++    }
++#else
+     int available;
+     int slotAddress;
+     tPS2TexBucket* buckets = new ("Buckets", MEMF_FROMTOP) tPS2TexBucket[NumTextures];
+@@ -801,6 +845,7 @@ void cPS2TexMan::layOutMemory(int start, int size, int high8Start, int high8Size
+         Slots[i].Texture = -1;
+         address += 4;
+     }
++#endif
+     UpdateLodSettings();
+     for (int i = 0; i < NumTextures; i++) {
+         switch (Textures[i].Kind) {
+@@ -816,6 +861,7 @@ void cPS2TexMan::layOutMemory(int start, int size, int high8Start, int high8Size
+             break;
          }
      }
-+#ifdef TRICKY_PORT // PORT: nothing uploads to a GS natively, so 8-bit textures stay as loaded (games/tricky/port)
-+    largest = 0;
++#ifndef TRICKY_PORT
+     if (cAppMan::TheAppMan->Game) {
+         SET_MIP_ADDRESS(MipTextureHigh8, MIP_8BIT_HIGH);
+         SET_MIP_ADDRESS(MipTexture8Bit, MIP_8BIT);
+@@ -844,6 +890,8 @@ void cPS2TexMan::layOutMemory(int start, int size, int high8Start, int high8Size
+         }
+     }
+ 
 +#endif
-     if (largest) {
-         char* buffer = static_cast<char*>(REAL__MEM_alloc("swizzle buffer", largest, MEMF_FROMTOP));
-         for (int i = 0; i < NumTextures; i++) {
-@@ -1095,7 +1098,12 @@ int cPS2TexMan::EnsureResident(int textureId, int slot, unsigned long long*& pac
++#ifndef TRICKY_PORT // PORT: nothing uploads to a GS natively, so 8-bit textures stay as loaded (games/tricky/port)
+     int largest = 0;
+     for (int i = 0; i < NumTextures; i++) {
+         if (Textures[i].TexelFormat == SCE_GS_PSMT8) {
+@@ -868,6 +916,7 @@ void cPS2TexMan::layOutMemory(int start, int size, int high8Start, int high8Size
+     if (buckets) {
+         delete[] buckets;
+     }
++#endif
+ }
+ 
+ void cPS2TexMan::UpdateTextures()
+@@ -910,6 +959,9 @@ void cPS2TexMan::beginLoad(int memFlags)
+     NumLoadPalettes = 0;
+     NumLockedTextures = 0;
+     LoadTextures = new ("mLoadTexNodes", memFlags ^ MEMF_FROMTOP) tPS2TexEntry[MAX_TEXTURES];
++#ifdef TRICKY_PORT
++    PortLoadRoom = MAX_TEXTURES;
++#endif
+     LoadMemFlags = memFlags;
+ }
+ 
+@@ -1095,7 +1147,12 @@ int cPS2TexMan::EnsureResident(int textureId, int slot, unsigned long long*& pac
  // Descriptive name: a doubleword of the scratchpad, the fast memory that this packet is built in.
  static inline unsigned long long& scratchpad(int index)
  {
@@ -6327,6 +7792,23 @@ index ad94d2f..97a1829 100644
  }
  
  void cPS2TexMan::UploadImage(int textureId, int address)
+diff --git a/src/render/bxps2tex.h b/src/render/bxps2tex.h
+index b956af4..1d25dc9 100644
+--- a/src/render/bxps2tex.h
++++ b/src/render/bxps2tex.h
+@@ -193,6 +193,12 @@ public:
+     /* 0x70 */ int BoundTexture1; // the texture in texture slot 1, or -1
+     /* 0x74 */ int BoundTexture2; // and in slot 2
+     /* 0x78 */ int NumViews; // of the game, when the LOD settings were made
++#ifdef TRICKY_PORT
++    // PORT: both lists of textures grow: 128 riders have more of them than the PS2 had room for.
++    int PortTextureRoom;
++    int PortLoadRoom;
++    void portMakeRoom();
++#endif
+ };
+ 
+ #endif /* RENDER_BXPS2TEX_H */
 diff --git a/src/render/bxshadow.cpp b/src/render/bxshadow.cpp
 index 014fe2a..49b3e40 100644
 --- a/src/render/bxshadow.cpp
@@ -6874,10 +8356,18 @@ index 9ca1ebf..a228db9 100644
      graphics->SetTexture(slot->Settings.TextureId, 0);
      while (particle) {
 diff --git a/src/render/particleman.h b/src/render/particleman.h
-index aeedf02..c933346 100644
+index aeedf02..6015259 100644
 --- a/src/render/particleman.h
 +++ b/src/render/particleman.h
-@@ -49,6 +49,9 @@ struct tParticleSlot {
+@@ -1,6 +1,7 @@
+ #ifndef RENDER_PARTICLEMAN_H
+ #define RENDER_PARTICLEMAN_H
+ 
++#include "ps2/riders.h"
+ #include "bx/bxobjnode.h"
+ #include "math/vector.h"
+ 
+@@ -49,10 +50,13 @@ struct tParticleSlot {
      /* 0x04 */ tDynamicParticle* Head;
      /* 0x08 */ int Count;
      /* 0x10 */ tParticleSettings Settings;
@@ -6887,6 +8377,11 @@ index aeedf02..c933346 100644
  };
  
  // Descriptive names.
+-#define MAX_PARTICLE_SLOTS 12
++#define MAX_PARTICLE_SLOTS (12 + 2 * (PORT_MAX_RIDERS - PORT_PS2_RIDERS)) // PORT: was 12; each rider's hands can glow
+ #define MAX_DYNAMIC_PARTICLES 250
+ 
+ // The emitters that move, and their particles.
 diff --git a/src/render/picturecoords.cpp b/src/render/picturecoords.cpp
 index 12289de..58e053d 100644
 --- a/src/render/picturecoords.cpp
@@ -7024,7 +8519,7 @@ index b81ec45..6773c1e 100644
  // names of four letters.
  class cPictureMan {
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 8218ec9..d519f88 100644
+index 8218ec9..284099d 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -95,6 +95,44 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
@@ -7109,7 +8604,17 @@ index 8218ec9..d519f88 100644
      if (clipped) {
          entry->FirstProgram = 3;
      } else {
-@@ -259,7 +317,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -192,6 +250,9 @@ void cPS2BezierMan::AddPatch(tPatchRecord* patch, const unsigned char* lod, cons
+ void cPS2BezierMan::QueueProjectiveTexture(const t4Vector* position, const t4Matrix* clipMatrix, const t4Matrix* uvMatrix,
+                                            float unusedValue, int texture)
+ {
++    if (mNumQueued >= MAX_QUEUED_TEXTURES) { // PORT: a shadow less rather than other memory written over
++        return;
++    }
+     mQueued[mNumQueued].Position = *position;
+     mQueued[mNumQueued].ClipMatrix = *clipMatrix;
+     mQueued[mNumQueued].UVMatrix = *uvMatrix;
+@@ -259,7 +320,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
                  packet[3] = VIF_CODES(0, VIF_UNPACK(21, VIF_TOPS));
                  writePatch(packet, 4, entry, list, program);
                  vifPtr = packet + 18;
@@ -7121,7 +8626,7 @@ index 8218ec9..d519f88 100644
              }
          }
      }
-@@ -278,7 +340,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
+@@ -278,7 +343,11 @@ void cPS2BezierMan::DrawPatches(cPS2GraphicsMan* gfxMan)
              writeLods(packet, 4, entry);
              writePatch(packet, 6, entry, list, program);
              vifPtr = packet + 20;
@@ -7133,7 +8638,7 @@ index 8218ec9..d519f88 100644
          }
      }
      gfxMan->SetTexture(-1, 0);
-@@ -341,7 +407,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -341,7 +410,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                      vifPtr = packet + 18;
                      end = packet + 16;
                      gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
@@ -7145,7 +8650,7 @@ index 8218ec9..d519f88 100644
                      gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
                      second = entry->FirstProgram + 2;
                      for (j = 0; j < numHits; j++) {
-@@ -366,7 +436,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -366,7 +439,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                              gfxMan->SetTexture(mQueued[hits[j]].Texture, 1);
                              lightMap = mQueued[hits[j]].Texture;
                          }
@@ -7157,7 +8662,7 @@ index 8218ec9..d519f88 100644
                      }
                      list->NumPatches--;
                      if (entry == list->Patches) {
-@@ -407,7 +481,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -407,7 +484,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                  vifPtr = packet + 20;
                  end = packet + 18;
                  gfxMan->SetSecondTextureMode(GM_SECOND_INVERT, 1);
@@ -7169,7 +8674,7 @@ index 8218ec9..d519f88 100644
                  gfxMan->SetSecondTextureMode(GM_SECOND_SUBTRACT, 1);
                  second = entry->FirstProgram + 2;
                  for (j = 0; j < numHits; j++) {
-@@ -434,7 +512,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
+@@ -434,7 +515,11 @@ void cPS2BezierMan::drawQueued(cPS2GraphicsMan* gfxMan)
                          gfxMan->SetTexture(mQueued[hits[j]].Texture, 1);
                          lightMap = mQueued[hits[j]].Texture;
                      }
@@ -7182,10 +8687,18 @@ index 8218ec9..d519f88 100644
                  list->NumPatches--;
                  if (entry == list->Patches) {
 diff --git a/src/render/ps2bezierman.h b/src/render/ps2bezierman.h
-index 3323016..56f38a3 100644
+index 3323016..b3f1917 100644
 --- a/src/render/ps2bezierman.h
 +++ b/src/render/ps2bezierman.h
-@@ -33,6 +33,10 @@ public:
+@@ -1,6 +1,7 @@
+ #ifndef RENDER_PS2BEZIERMAN_H
+ #define RENDER_PS2BEZIERMAN_H
+ 
++#include "ps2/riders.h"
+ #include "common.h"
+ #include "intersect/patchrecord.h"
+ #include "math/vector.h"
+@@ -33,6 +34,10 @@ public:
                                          float unusedValue, int texture) = 0;
  };
  
@@ -7196,7 +8709,16 @@ index 3323016..56f38a3 100644
  // The textures AddPatch draws a patch with.
  struct tPatchCacheRef {
      /* 0x0 */ int Texture;
-@@ -94,8 +98,13 @@ public:
+@@ -41,7 +46,7 @@ struct tPatchCacheRef {
+ 
+ // Descriptive names: how many patches a frame can have, and how many textures QueueProjectiveTexture can keep.
+ #define MAX_PATCHES 2048
+-#define MAX_QUEUED_TEXTURES 8
++#define MAX_QUEUED_TEXTURES (8 + 2 * PORT_MAX_RIDERS) // PORT: was 8; each view has the shadows of all riders
+ 
+ // What QueueProjectiveTexture was given.
+ struct tQueuedEntry {
+@@ -94,8 +99,13 @@ public:
      virtual void Purge();
      virtual void SetNearLOD(float lod) { mNearLODcm = lod; }
      virtual void SetFarLOD(float lod) { mFarLODcm = lod; }
@@ -7210,6 +8732,27 @@ index 3323016..56f38a3 100644
      virtual void SetLmapStart(int start) { mLmapStart = start; }
      virtual void EnableWireMode(bool enable) { mWireModeEnabled = enable; }
      virtual void EnableLightMaps(bool enable) { mLightMapsEnabled = enable; }
+diff --git a/src/render/ps2drawstateman.h b/src/render/ps2drawstateman.h
+index 298e043..d170c74 100644
+--- a/src/render/ps2drawstateman.h
++++ b/src/render/ps2drawstateman.h
+@@ -3,6 +3,7 @@
+ #define RENDER_PS2DRAWSTATEMAN_H
+ 
+ // Not part of render/bxps2tex.h: more units include that one than have tPS2DrawState's type name in the game.
++#include "ps2/riders.h"
+ #include "render/graphicsman.h"
+ #include "render/ps2drawstate.h"
+ 
+@@ -49,7 +50,7 @@ struct tDeferViewState {
+ // Descriptive names: how many different states a frame can have, and the number of the hash buckets for the texture states.
+ #define MAX_TEX_STATES 0x800
+ #define MAX_DRAW_STATES 0x1000
+-#define MAX_VIEW_STATES 32
++#define MAX_VIEW_STATES (32 + 4 * PORT_MAX_RIDERS) // PORT: was 32; every rider's shadow is drawn in a view of its own
+ #define MAX_WINDOWS 64
+ #define NUM_TEX_BUCKETS 512
+ 
 diff --git a/src/render/ps2graphicsman.h b/src/render/ps2graphicsman.h
 index 8f7fe06..39d9fb6 100644
 --- a/src/render/ps2graphicsman.h
@@ -7455,7 +8998,7 @@ index 70388cc..5da7340 100644
  
  cPatchTessellator gPatchTessellator;
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index 24fa177..d4a1c6d 100644
+index 24fa177..7924f6f 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
 @@ -15,7 +15,7 @@
@@ -7481,7 +9024,33 @@ index 24fa177..d4a1c6d 100644
  // Descriptive name: the buckets whose nodes a replay frame saves and restores one by one.
  enum { kNumReplayBuckets = 4 };
  extern const int kReplayBuckets[kNumReplayBuckets];
-@@ -551,6 +558,9 @@ void cReplay::stepFrame(int restore)
+@@ -41,12 +48,25 @@ extern const int kReplayBuckets[kNumReplayBuckets];
+ cReplay::cReplay(int riders, int players, int minutes)
+ {
+     FrameBlockSize = riders * 3 * 1024 + 32 * 1024;
++#ifdef TRICKY_PORT
++    // PORT: with more than six riders, as many frames as for six, each with room for all of them: what every rider has
++    // of every other, and what the course's boosts have of each (ps2/riders.h).
++    const int portBlockSize = FrameBlockSize + (riders - PORT_PS2_RIDERS) * (riders * static_cast<int>(sizeof(tOpponentInfo)) + 4096);
++    if (riders > PORT_PS2_RIDERS) {
++        FrameBlockSize = PORT_PS2_RIDERS * 3 * 1024 + 32 * 1024;
++    }
++#endif
+     MaxFrames = kReplayMemory / FrameBlockSize;
+     if (MaxFrames > kMaxReplayFrames) {
+         MaxFrames = kMaxReplayFrames;
+     }
+     SaveFrameTicks = minutes * kReplayTicksPerMinute / (MaxFrames - 10); // ten are left for those that are not always kept
+     SaveFrameTicks = SaveFrameTicks / 10 * 10; // a multiple of 10
++#ifdef TRICKY_PORT
++    if (riders > PORT_PS2_RIDERS) {
++        FrameBlockSize = portBlockSize;
++    }
++#endif
+     if (players == 1) {
+         MaxHighlights[0] = 4;
+         MaxHighlights[kHighlight_Trick] = 3;
+@@ -551,6 +571,9 @@ void cReplay::stepFrame(int restore)
              PlaybackFrame = findFrame(PlaybackTick);
          }
          PlaybackTick = PlaybackFrame->FrameStartTick;
@@ -7491,7 +9060,7 @@ index 24fa177..d4a1c6d 100644
          MOVE_CACHES(PlaybackTick);
          restoreFrame(PlaybackFrame);
          cAppMan::TheAppMan->Game->OverlayMan->hideOverlay(kOverlayPopFinish, -1);
-@@ -616,13 +626,16 @@ void cReplay::stepFrame(int restore)
+@@ -616,13 +639,16 @@ void cReplay::stepFrame(int restore)
      if (CameraTracks[Player].advance(PlaybackTick)) {
          applyCamera();
      }
@@ -7509,7 +9078,7 @@ index 24fa177..d4a1c6d 100644
  }
  
  void cReplay::applyCamera()
-@@ -860,7 +873,7 @@ void cReplay::update()
+@@ -860,7 +886,7 @@ void cReplay::update()
      if (cAppMan::TheAppMan->Game->isPausedOrInMenu()) {
          return;
      }
@@ -7518,7 +9087,7 @@ index 24fa177..d4a1c6d 100644
          ShowError--;
      }
      NextFrame = 0;
-@@ -893,10 +906,10 @@ void cReplay::update()
+@@ -893,10 +919,10 @@ void cReplay::update()
              }
          } else {
              // A frame is saved every second. It is always kept if its tick is a multiple of SaveFrameTicks, too.
@@ -7531,7 +9100,7 @@ index 24fa177..d4a1c6d 100644
                      if (frame) {
                          frame->FrameType++;
                      }
-@@ -1294,7 +1307,7 @@ int cReplay::beginHighlight()
+@@ -1294,7 +1320,7 @@ int cReplay::beginHighlight()
          for (i = 0; i < NumHighlights[Player]; i++) {
              int elapsed = PlaybackTick - Highlights[Player][i]->Frame->FrameStartTick;
              // One that ended up to 11 ticks ago goes on, too.
@@ -7540,7 +9109,7 @@ index 24fa177..d4a1c6d 100644
                  break;
              }
          }
-@@ -1388,10 +1401,40 @@ int cReplay::removeHighlight()
+@@ -1388,10 +1414,40 @@ int cReplay::removeHighlight()
  
  cReplayCache::cReplayCache()
  {
@@ -7581,7 +9150,7 @@ index 24fa177..d4a1c6d 100644
  
  void cReplayCache::reset()
  {
-@@ -1459,7 +1502,12 @@ bool cReplayCache::updateControlCmd(tControlCmd& cmd)
+@@ -1459,7 +1515,12 @@ bool cReplayCache::updateControlCmd(tControlCmd& cmd)
  
  void cReplayCache::addCmdFrame(const tControlCmd& cmd)
  {
@@ -7594,7 +9163,7 @@ index 24fa177..d4a1c6d 100644
          cAppMan::TheAppMan->Game->Replay->ReplayError = true;
          cAppMan::TheAppMan->Game->Replay->ShowError = 3 * kReplayTicksPerSecond;
      } else {
-@@ -1509,6 +1557,9 @@ bool cReplayCache::load(char** data)
+@@ -1509,6 +1570,9 @@ bool cReplayCache::load(char** data)
      MEM_copy(&header, *data, sizeof(header));
      *data += sizeof(header);
      RecordCursor = header.RecordCursor;
@@ -7604,7 +9173,29 @@ index 24fa177..d4a1c6d 100644
      int size;
      MEM_copy(&size, *data, sizeof(size));
      *data += sizeof(size);
-@@ -1994,7 +2045,7 @@ void cHighlight::clearFrame()
+@@ -1580,6 +1644,21 @@ void cBxReplayFrame::read(char* data, int size)
+     ReadData += size;
+ }
+ 
++#ifdef TRICKY_PORT
++// PORT: reads the state of an object with virtual functions. Until 29 December 2026 those were written from the object's
++// start, where a PC has the address of its function table: such a state is eight bytes late and lacks its last two numbers.
++void cBxReplayFrame::portReadState(void* state, int size, int marker)
++{
++    const int kTable = 8;
++    int header[4];
++    MEM_copy(header, ReadData, sizeof(header));
++    const bool late = header[1] != marker && header[3] == marker;
++    MEM_fill(state, 0, size);
++    MEM_copy(state, ReadData + (late ? kTable : 0), late ? size - kTable : size);
++    ReadData += size;
++}
++#endif
++
+ void cBxReplayFrame::peekReplayData(char* data, int size)
+ {
+     char* readPos = ReadData;
+@@ -1994,7 +2073,7 @@ void cHighlight::clearFrame()
  
  void cHighlight::setLength(int startTick)
  {
@@ -7613,7 +9204,7 @@ index 24fa177..d4a1c6d 100644
  }
  
  void cHighlight::save(char** data)
-@@ -2086,7 +2137,17 @@ void cReplay::saveGameState()
+@@ -2086,7 +2165,18 @@ void cReplay::saveGameState()
  void cReplay::initSave()
  {
      WriteBlock = static_cast<char*>(operator new(kWriteBlockSize, "WriteBlock", MEMF_FROMTOP));
@@ -7624,6 +9215,7 @@ index 24fa177..d4a1c6d 100644
 +            tmpSize = ps2_max(tmpSize, Caches[i]->RecordCursor * static_cast<int>(sizeof(tControlCmd)) * 9 / 8 + 0x800);
 +        }
 +    }
++    tmpSize = ps2_max(tmpSize, FrameBlockSize * 9 / 8 + 0x800); // PORT: a frame of many riders too
 +    WriteTmp = new ("WriteTmp", MEMF_FROMTOP) char[tmpSize];
 +#else
      WriteTmp = new ("WriteTmp", MEMF_FROMTOP) char[kWriteTmpSize];
@@ -7631,7 +9223,7 @@ index 24fa177..d4a1c6d 100644
      WriteState = kWrite_HeaderStart;
      WriteSrc = 0;
      WriteSrcSize = 0;
-@@ -2109,7 +2170,7 @@ void cReplay::initSave()
+@@ -2109,7 +2199,7 @@ void cReplay::initSave()
  void cReplay::writeBuffered()
  {
      if (WriteSrc && WriteSrcSize > 0) {
@@ -7640,7 +9232,7 @@ index 24fa177..d4a1c6d 100644
          if (size > 0) {
              MEM_copy(WriteData, WriteSrc, size);
              WriteData += size;
-@@ -2356,9 +2417,16 @@ void cReplay::writeInput()
+@@ -2356,9 +2446,16 @@ void cReplay::writeInput()
          cReplayCache* cache = entry;
          if (cache) {
              WriteCmdFrame = cache->Commands;
@@ -7657,7 +9249,7 @@ index 24fa177..d4a1c6d 100644
              WriteCacheSave = ps2_ptr_cast<tReplayCacheSave*>(WriteTmp);
              WriteCacheSave->Type = kSaveMark_Cache;
              WriteCacheSave->RecordCursor = cache->RecordCursor;
-@@ -2390,6 +2458,15 @@ void cReplay::writeSnapShots()
+@@ -2390,6 +2487,15 @@ void cReplay::writeSnapShots()
              HighlightRecorders[i]->save(&end);
          }
      }
@@ -7673,20 +9265,23 @@ index 24fa177..d4a1c6d 100644
      writeSetup(WriteTmp, end - WriteTmp);
      WriteState++;
  }
-@@ -2399,6 +2476,12 @@ void cReplay::writePadStart()
+@@ -2399,6 +2505,15 @@ void cReplay::writePadStart()
  {
      MEM_fill(WriteTmp, 0, kWriteTmpSize);
      WriteRemaining = kReplaySaveSize - WriteSaveSize;
 +#ifdef TRICKY_PORT
 +    // PORT: the roster before it is bigger here
-+    const int saveSize = kReplayFileSize - static_cast<int>(sizeof(tRaceRoster) + sizeof(tWriteCheckSum));
++    int saveSize = kReplayFileSize - port_saved_roster_size() - static_cast<int>(sizeof(tWriteCheckSum));
++    if (gGameData.getRoster()->Count > PORT_PS2_RIDERS) {
++        saveSize = ps2_max(saveSize, WriteSaveSize); // PORT: a file with that many is as big as it has to be
++    }
 +    WriteRemaining = saveSize - WriteSaveSize;
 +    port_tick_save_size(WriteSaveSize, saveSize);
 +#endif
      WriteState++;
  }
  
-@@ -2518,6 +2601,15 @@ bool cReplay::load(char** data)
+@@ -2518,6 +2633,15 @@ bool cReplay::load(char** data)
              recorder->load(data);
          }
      }
@@ -8291,10 +9886,40 @@ index ab34ae7..3c398f5 100644
      }
      switch (mMonitorType) {
      case MONITOR_BANK:
+diff --git a/src/sound/bankmonitor.h b/src/sound/bankmonitor.h
+index 1eec825..35bde98 100644
+--- a/src/sound/bankmonitor.h
++++ b/src/sound/bankmonitor.h
+@@ -1,6 +1,7 @@
+ #ifndef SOUND_BANKMONITOR_H
+ #define SOUND_BANKMONITOR_H
+ 
++#include "ps2/riders.h"
+ #include "common.h"
+ #include "math/vector.h"
+ #include "snd_internal.h"
+@@ -119,7 +120,7 @@ public:
+ };
+ 
+ // Descriptive name: how many sounds can be followed at a time.
+-enum { NUM_BANK_MONITORS = 64 };
++enum { NUM_BANK_MONITORS = 64 + 4 * (PORT_MAX_RIDERS - PORT_PS2_RIDERS) }; // PORT: was 64, for six riders
+ 
+ // Monitors the sounds played from banks.
+ class cBankMonitor : public cMonitor {
 diff --git a/src/sound/bxaudio.cpp b/src/sound/bxaudio.cpp
-index baca39c..d47811e 100644
+index baca39c..b477131 100644
 --- a/src/sound/bxaudio.cpp
 +++ b/src/sound/bxaudio.cpp
+@@ -897,7 +897,7 @@ void cBXAudio::InGameLoad()
+     markLoadStep("InGameLoadStart");
+     FileParser levels(kpAudioConfigFilename, MEMF_FROMTOP);
+     ReadVolumeScaling(&levels, "IGLEVELSCALING", track);
+-    i = 5; // set before these calls, as in the original
++    i = PORT_MAX_RIDERS - 1; // set before these calls, as in the original
+     MenuSoundHandle = -1;
+     ClearBankUse();
+     markLoadStep("InGameLoadA");
 @@ -1836,7 +1836,13 @@ void cBXAudio::WorldSound(tInstanceRecord* inst, int sound)
          OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX));
          OPTS_Position(&pos);
@@ -8309,6 +9934,27 @@ index baca39c..d47811e 100644
          OPTS_Viewport(GetClosestCamera(&pos));
          int handle = SFX_End();
          PlayHistoryAdd(ps2_ptr_cast<int>(inst), handle, mCounter + SOUND_REPEAT_DELAY, 0);
+diff --git a/src/sound/bxaudio.h b/src/sound/bxaudio.h
+index a75ab6c..a69aaa9 100644
+--- a/src/sound/bxaudio.h
++++ b/src/sound/bxaudio.h
+@@ -1,6 +1,7 @@
+ #ifndef SOUND_BXAUDIO_H
+ #define SOUND_BXAUDIO_H
+ 
++#include "ps2/riders.h"
+ #include "ai/trickname.h"
+ #include "bx/bxutil.h"
+ #include "common.h"
+@@ -650,7 +651,7 @@ public:
+     /* 0x6E00 */ int NumTrickNamesSaid; // how many trick names were said since the takeoff
+     /* 0x6E04 */ int TrickSpeechAccepted; // what the speech library made of the last trick name; 1 at a takeoff
+     /* 0x6E08 */ int ScriptSoundHandle; // the last sound PlayScriptEvent played
+-    /* 0x6E0C */ int RiderSoundHandles[6]; // a sound per rider, -1 for none
++    /* 0x6E0C */ int RiderSoundHandles[PORT_MAX_RIDERS]; // a sound per rider, -1 for none
+     /* 0x6E24 */ cCircBuffer mPlayHistory; // four ints per sound: instance, handle, time, stop (SSX 3's name)
+     /* 0x6E34 */ int mAudioUpdateState; // an eUpdateState (SSX 3's name)
+     /* 0x6E38 */ int mTurboHandle; // the turbo's sound (SSX 3's name)
 diff --git a/src/sound/icepick/worldsound.h b/src/sound/icepick/worldsound.h
 index cd366f1..7b36f56 100644
 --- a/src/sound/icepick/worldsound.h
@@ -8327,6 +9973,27 @@ index cd366f1..7b36f56 100644
  };
  
  // The file's start. In the file an instance is its key and its data an offset (descriptive name).
+diff --git a/src/sound/monitor.h b/src/sound/monitor.h
+index b1683ae..f8bc719 100644
+--- a/src/sound/monitor.h
++++ b/src/sound/monitor.h
+@@ -1,6 +1,7 @@
+ #ifndef SOUND_MONITOR_H
+ #define SOUND_MONITOR_H
+ 
++#include "ps2/riders.h"
+ #include "common.h"
+ #include "sound/sndplayopts.h"
+ 
+@@ -39,7 +40,7 @@ public:
+     /* 0x28 */ int mData4;
+ };
+ 
+-enum { NUM_MONITORS = 48 }; // descriptive name
++enum { NUM_MONITORS = 48 + 2 * (PORT_MAX_RIDERS - PORT_PS2_RIDERS) }; // PORT: was 48, for six riders; descriptive name
+ 
+ // Calls functions of the sound system after a time or again and again, from the sound library's 100 Hz callback.
+ class cMonitor : public cSndPlayOpts {
 diff --git a/src/sound/musicsys.cpp b/src/sound/musicsys.cpp
 index a66495c..ee2a26f 100644
 --- a/src/sound/musicsys.cpp
@@ -8421,21 +10088,38 @@ index 64955ea..a4eecec 100644
  
  // Makes a speech bank from its header, which is loaded from the bank's .hdr file when none is given. Returns 0 if there
  // is no such file.
+diff --git a/src/sound/ssxSpeech.cpp b/src/sound/ssxSpeech.cpp
+index d2fb5cf..9603c15 100644
+--- a/src/sound/ssxSpeech.cpp
++++ b/src/sound/ssxSpeech.cpp
+@@ -2923,7 +2923,10 @@ void cBXAudio::PlayScriptEvent(cBoarder* rider, int event)
+         int handle = Pop(ScriptHandles);
+         while (handle != SCRIPT_LINE_END) {
+             if (handle >= 0) {
+-                BANKMONITOR_GetHandle(handle, MONITOR_STREAM)->mPosition = &rider->Position;
++                cBankMonitorInstance* instance = BANKMONITOR_GetHandle(handle, MONITOR_STREAM);
++                if (instance) { // PORT: there is none when too many sounds were followed as it began
++                    instance->mPosition = &rider->Position;
++                }
+                 STREAM_ReleaseHold(SPEECH_GetStreamHandle(SPEECH_CHARACTER), handle);
+             }
+             handle = Pop(ScriptHandles);
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index fdde039..672064f 100644
+index fdde039..4cd41b3 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
-@@ -1,6 +1,9 @@
+@@ -1,6 +1,10 @@
  // Descriptive file name (the real one isn't known).
  #include "common.h"
  #include "stdio.h"
++#include "ps2/riders.h"
 +#ifdef TRICKY_PORT
 +int port_ui_stretch_edges(int on); // PORT: ui/uidef.h
 +#endif
  // Order matters for the match.
  #include "bx/appman.h"
  #include "object/objunknown346488.h"
-@@ -175,6 +178,50 @@ void getScoreColourAt(int index, tARGB* colour)
+@@ -175,6 +179,50 @@ void getScoreColourAt(int index, tARGB* colour)
  
  
  
@@ -8486,7 +10170,7 @@ index fdde039..672064f 100644
  
  cHUDOverlay::cHUDOverlay()
  {
-@@ -346,6 +393,12 @@ cHUDOverlay::cHUDOverlay()
+@@ -346,6 +394,12 @@ cHUDOverlay::cHUDOverlay()
          MedalPoints[0] = 800000;
          MedalPoints[1] = 500000;
          MedalPoints[2] = 250000;
@@ -8499,7 +10183,7 @@ index fdde039..672064f 100644
      } else {
          SET_MEDAL_POINTS(MedalPoints, course, kVenueGaribaldi, 55000, 40000, 25000)
          SET_MEDAL_POINTS(MedalPoints, course, kVenueSnowdream, 95000, 65000, 35000)
-@@ -745,9 +798,19 @@ void cHUDOverlay::renderBack()
+@@ -745,9 +799,19 @@ void cHUDOverlay::renderBack()
      if (cAppMan::TheAppMan->Game->OverlayMan->getPauseMenuOverlay()->isManagerActive()) {
          return;
      }
@@ -8519,7 +10203,7 @@ index fdde039..672064f 100644
      float scaleX = 640.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenWidth();
      float scaleY = 480.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenHeight();
      for (int i = 0; i < cAppMan::TheAppMan->Game->NumViews; i++) {
-@@ -769,9 +832,19 @@ void cHUDOverlay::renderFront()
+@@ -769,9 +833,19 @@ void cHUDOverlay::renderFront()
      if (cAppMan::TheAppMan->Game->OverlayMan->getPauseMenuOverlay()->isManagerActive()) {
          return;
      }
@@ -8539,7 +10223,7 @@ index fdde039..672064f 100644
      cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
      graphics->SetDrawLayer(5); // nothing is drawn in it: drawText sets HUD_LAYER_TEXT
      float scaleX = 640.0f / graphics->GetScreenWidth();
-@@ -867,7 +940,11 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
+@@ -867,7 +941,11 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
                  rider->UberIconHeight = part * 40.0f;
                  float speed = (1.0f - rider->UberIconHeight / 40.0f) * 0.15f;
                  float spin = rider->UberIconSpin;
@@ -8551,11 +10235,81 @@ index fdde039..672064f 100644
                      rider->UberIconSpin = spin - speed;
                  }
                  if (spin <= -3.0f) {
+@@ -1359,6 +1437,24 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+         alpha = 1.0f;
+     }
+     graphics->SetDrawLayer(HUD_LAYER_TEXT);
++    // PORT: the place stands to the left of a point; with ten riders and more all of it moves over to have room there.
++    float placeRoom = 0.0f;
++    const int numRiders = cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated;
++    if ((ShownParts & HUD_PLACE) && numRiders >= 10) {
++        const tHUDEntry& entry = gHUDLayouts[gHUDLayout].Entries[HUD_AT_PLACE]; // where it is at 4:3
++        const float leftEdge = 24.0f; // that of the rest of the display
++        placeRoom = TitleFont->textExtent(numRiders >= 100 ? "000" : "00", 0, entry.ScaleX) + leftEdge - entry.X;
++        if (placeRoom < 0.0f) {
++            placeRoom = 0.0f;
++        }
++        if (gHUDLayout == HUD_LAYOUT_LEFT) {
++            // The left one of two players has it by the line in the middle: it ends there and grows to the left.
++            char text[16];
++            sprintf(text, "/%d", numRiders);
++            const tHUDEntry& count = *getEntry(HUD_AT_NUM_RIDERS);
++            placeRoom = ps2_min(placeRoom, width - 6.0f - count.X - font->textExtent(text, 0, count.ScaleX));
++        }
++    }
+     if (ShownParts & HUD_PLACE) {
+         const tHUDEntry& entry = *getEntry(HUD_AT_PLACE);
+         const tHUDEntry& suffix = *getEntry(HUD_AT_PLACE_SUFFIX);
+@@ -1371,13 +1467,17 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+         } else {
+             gShapeRenderer.setColour(alpha, 1.0f, 1.0f, 1.0f);
+         }
+-        drawNumber(this, place, entry.Flags, left + entry.X, top + entry.Y, entry.ScaleX, 0.0f);
+-        float x = left + suffix.X;
++        drawNumber(this, place, entry.Flags, left + entry.X + placeRoom, top + entry.Y, entry.ScaleX, 0.0f);
++        float x = left + suffix.X + placeRoom;
+         float y = top + suffix.Y;
++#ifdef TRICKY_PORT
++        font->textShadowed(suffix.ScaleX, x, y, appText(port_place_text(place))); // PORT: 21st, 22nd and so on too
++#else
+         if (place >= 5) {
+             place = 4;
+         }
+         font->textShadowed(suffix.ScaleX, x, y, appText(suffixes[place - 1]));
++#endif
+     }
+     if (ShownParts & HUD_RACE_TIME) {
+         if (cAppMan::TheAppMan->Game->AI->CurrentAIState != AIS_Countdown) {
+@@ -1494,13 +1594,11 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+         font->textShadowed(entry.ScaleY + bounce, x, y - unitHeight, unit);
+     }
+     if ((ShownParts & (HUD_PLACE | HUD_MEDAL)) == HUD_PLACE) {
+-        char text[4];
+-        text[0] = '/';
+-        text[1] = '0' + cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated;
+-        text[2] = 0;
++        char text[16];
++        sprintf(text, "/%d", cAppMan::TheAppMan->getGame()->AI->NumberOfRidersAllocated); // PORT: there can be over 9
+         const tHUDEntry& entry = *getEntry(HUD_AT_NUM_RIDERS);
+         gShapeRenderer.setColour(alpha, 1.0f, 1.0f, 1.0f);
+-        font->textShadowed(entry.ScaleX, left + entry.X, top + entry.Y, text);
++        font->textShadowed(entry.ScaleX, left + entry.X + placeRoom, top + entry.Y, text);
+     }
+     if (ShownParts & HUD_LAPS_LEFT) {
+         for (int i = 0; i < cRiderMetrix::kNumHUDfx; i++) {
 diff --git a/src/ui/hudoverlay.h b/src/ui/hudoverlay.h
-index 1557278..101559e 100644
+index 1557278..1bb7637 100644
 --- a/src/ui/hudoverlay.h
 +++ b/src/ui/hudoverlay.h
-@@ -153,6 +153,9 @@ struct tHUDTable {
+@@ -1,6 +1,7 @@
+ #ifndef UI_HUDOVERLAY_H
+ #define UI_HUDOVERLAY_H
+ 
++#include "ps2/riders.h"
+ #include "ui/overlayman.h"
+ #include "math/vector.h"
+ 
+@@ -153,6 +154,9 @@ struct tHUDTable {
  extern tHUDTable gHUDLayouts[];
  // Descriptive name: The layout of the HUD in use.
  extern int gHUDLayout;
@@ -8565,7 +10319,16 @@ index 1557278..101559e 100644
  
  // A part of the boost meter. Descriptive names.
  struct tHUDMeterPart {
-@@ -261,7 +264,12 @@ public:
+@@ -223,7 +227,7 @@ struct tHUDRider {
+     // Descriptive name: whether the letters are drawn.
+     /* 0x0C0 */ bool ShowsUberLetters;
+     // Descriptive name: how far each rider is behind this one.
+-    /* 0x0C4 */ float RiderDistances[6];
++    /* 0x0C4 */ float RiderDistances[PORT_MAX_RIDERS];
+     // Descriptive name: how far each of the overlay's markers is ahead.
+     /* 0x0DC */ float MarkerDistances[MAX_HUD_MARKERS];
+ };
+@@ -261,7 +265,12 @@ public:
  
      // Order matters for the match.
      // Descriptive name: Returns where a part of the display is drawn.
@@ -8579,15 +10342,16 @@ index 1557278..101559e 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 1554f9a..0f9c38a 100644
+index 1554f9a..3382085 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
-@@ -43,6 +43,12 @@
+@@ -43,6 +43,13 @@
  
  #include "ui/overlaycolours.h"
  #include "ui/overlaydefaults.h"
 +#ifdef TRICKY_PORT
 +#include "ps2/options.h"
++#include "ps2/riders.h"
 +#endif
 +#ifdef TRICKY_PORT
 +int port_ui_stretch_edges(int on); // PORT: ui/uidef.h
@@ -8595,7 +10359,7 @@ index 1554f9a..0f9c38a 100644
  
  // Descriptive name: adds a line to the menu below a results table. Two statements: always use it inside braces.
  #define ADD_MENU_LINE(id, textId)                                  \
-@@ -444,7 +450,13 @@ void cScreenOverlay::renderBackForView()
+@@ -444,7 +451,13 @@ void cScreenOverlay::renderBackForView()
                  graphics->PushViewport();
                  graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
                  graphics->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1000.0f);
@@ -8609,7 +10373,7 @@ index 1554f9a..0f9c38a 100644
                  graphics->PopViewport();
              }
          } else if ((Flags >> view) & 1) {
-@@ -464,7 +476,13 @@ void cScreenOverlay::renderFrontForView()
+@@ -464,7 +477,13 @@ void cScreenOverlay::renderFrontForView()
                  graphics->PushViewport();
                  graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
                  graphics->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1000.0f);
@@ -8623,7 +10387,7 @@ index 1554f9a..0f9c38a 100644
                  graphics->PopViewport();
              }
          } else if ((Flags >> view) & 1) {
-@@ -1162,7 +1180,11 @@ void cBackdropOverlay::drawMenu(float x, float y, int align, const unsigned shor
+@@ -1162,7 +1181,11 @@ void cBackdropOverlay::drawMenu(float x, float y, int align, const unsigned shor
      float left = x;
      float top = y;
      // The selected text grows and shrinks a little with each frame.
@@ -8635,7 +10399,7 @@ index 1554f9a..0f9c38a 100644
          if (gSelectedTextScale > 1.1f || gSelectedTextScale < 0.99f) {
              gSelectedTextScaleStep = -gSelectedTextScaleStep;
          }
-@@ -1454,6 +1476,18 @@ cPauseMenuOverlay::cPauseMenuOverlay()
+@@ -1454,6 +1477,18 @@ cPauseMenuOverlay::cPauseMenuOverlay()
      setUpOptionsPage();
      PageDepth = -1;
      TrickInfo.Font = cAppMan::TheAppMan->MenuFont;
@@ -8654,7 +10418,7 @@ index 1554f9a..0f9c38a 100644
      gGameData.HasQuit = false;
      gGameData.HasNextEvent = 0;
      gGameData.HasNewRank = 0;
-@@ -1761,6 +1795,17 @@ void cPauseMenuOverlay::updateMainPage()
+@@ -1761,6 +1796,17 @@ void cPauseMenuOverlay::updateMainPage()
  {
      tPauseMenuPage* page = &Pages[kPausePage_Main];
      int buttons = getPressed(-1);
@@ -8672,7 +10436,7 @@ index 1554f9a..0f9c38a 100644
      if (buttons & (PAD_TRIANGLE | PAD_SELECT)) {
          playBackSound();
          if (TrickBookOpen) {
-@@ -2145,6 +2190,11 @@ void cCountdownOverlay::updateOverlay()
+@@ -2145,6 +2191,11 @@ void cCountdownOverlay::updateOverlay()
  
  void cCountdownOverlay::renderBack()
  {
@@ -8684,7 +10448,7 @@ index 1554f9a..0f9c38a 100644
      if (cAppMan::TheAppMan->Game->OverlayMan->isGamePaused()) {
          return;
      }
-@@ -2310,6 +2360,9 @@ void cPopFinishOverlay::renderBack()
+@@ -2310,6 +2361,9 @@ void cPopFinishOverlay::renderBack()
      if (Entries[view].Delay > 0) {
          return;
      }
@@ -8694,7 +10458,63 @@ index 1554f9a..0f9c38a 100644
      Entries[view].Alpha += 0.05f;
      if (Entries[view].Alpha > 1.0f) {
          Entries[view].Alpha = 1.0f;
-@@ -3149,6 +3202,9 @@ void cRaceResultsOverlay::renderFront()
+@@ -2404,13 +2458,18 @@ void cPopFinishOverlay::renderFront()
+         gShapeRenderer.setColour(COLOUR_YELLOW);
+         gShapeRenderer.scaleAlpha(Entries[view].Alpha);
+         int suffix;
+-        PICK_PLACE_SUFFIX(suffix, Entries[view].Place[0], '1');
+-        usprintf(text, "%c%s %s", Entries[view].Place[0], appText(suffix), appText(kOvPlace));
++        const int place = static_cast<unsigned char>(Entries[view].Place[0]) - '0'; // PORT: it can have three digits
++        suffix = port_place_text(place);
++        usprintf(text, "%d%s %s", place, appText(suffix), appText(kOvPlace));
+         float scale = 2.0f;
+         if (gGameData.Options.Settings.Language == kLanguageFrench) {
+             scale = 1.76f;
+         }
+-        TitleFont->textShadowed(scale, 175.0f, 225.0f, text);
++        if (place >= 10) { // PORT: a longer text wouldn't end where the game's do
++            TitleFont->textCentred(scale, 320.0f, 225.0f, text);
++        } else {
++            TitleFont->textShadowed(scale, 175.0f, 225.0f, text);
++        }
+     }
+     // The time or the points.
+     if (Entries[view].ResultText[0]) {
+@@ -2669,7 +2728,7 @@ void cRaceResultsOverlay::setupRaceResults()
+         setColumnHeader(4, appText(kOvTitleTime));
+         NumColumns = 5;
+     }
+-    NumRows = roster->Count;
++    NumRows = port_result_rows(); // PORT: no more than the PS2's six (ps2/riders.h)
+     // The menu below the table.
+     ADD_MENU_LINE(RESULTS_CONTINUE, kOvOptionNextEvent);
+     ADD_MENU_LINE(RESULTS_RESTART, kOvOptionRestart);
+@@ -2679,11 +2738,10 @@ void cRaceResultsOverlay::setupRaceResults()
+     setTitle(appText(kOvSingleEventResults));
+     int i;
+     // The table: place, name and time. The players' rows are yellow.
+-    for (i = 0; i < roster->Count; i++) {
+-        int entry = results->Order[i];
+-        int place = i + 1;
+-        int suffix;
+-        PICK_PLACE_SUFFIX(suffix, place, 1);
++    for (i = 0; i < NumRows; i++) {
++        int place = port_result_place(i) + 1;
++        int entry = results->Order[place - 1];
++        int suffix = port_place_text(place);
+         unsigned short text[24];
+         usprintf(text, "%d%s", place, appText(suffix));
+         setColumnText(0, i, text);
+@@ -2699,7 +2757,7 @@ void cRaceResultsOverlay::setupRaceResults()
+             formatRaceTime(results->FinishTimes[entry], getColumnText(4, i));
+         }
+         if (ShowsMedalList && roster->Entries[entry].SlotId >= 0) {
+-            Medal = getRaceMedal(i);
++            Medal = getRaceMedal(place - 1);
+             setMedalText();
+         }
+     }
+@@ -3149,13 +3207,16 @@ void cRaceResultsOverlay::renderFront()
              MenuFont->textShadowed(0.6f, gResultsColumnPositions[3], gResultsRowPositions[0] - 23.0f, text);
          }
          // The arrows beside the bars move to the side and start again.
@@ -8704,7 +10524,27 @@ index 1554f9a..0f9c38a 100644
          gResultsAnimFrame += 1.0f;
          if (gResultsAnimFrame > 30.0f) {
              gResultsAnimFrame = 0.0f;
-@@ -3594,6 +3650,14 @@ void cNextRaceOverlay::setupNextShowoff()
+         }
+         float time = gResultsAnimFrame / 2.5f;
+         for (int i = 0; i < NumRows; i++) {
+-            int entry = results->Order[i];
++            int entry = results->Order[port_result_place(i)]; // PORT: see ps2/riders.h
+             if (roster->Entries[entry].SlotId == -1) {
+                 drawChangeBar(gResultsColumnPositions[2], gResultsRowPositions[i] + 3.0f,
+                     results->Records[entry].AngerBefore[0], results->Records[entry].AngerAfter[0], time);
+@@ -3545,8 +3606,9 @@ void cNextRaceOverlay::setupNextRace()
+     }
+     // A row for each rider that the game controls.
+     int line = 0;
+-    NumRows = roster->Count - gGameData.countPlayers();
+-    for (int i = 0; i < roster->Count; i++) {
++    // PORT: of more than six riders only the first, who stand in the gate with the players.
++    NumRows = ps2_min(roster->Count, static_cast<int>(PORT_PS2_RIDERS)) - gGameData.countPlayers();
++    for (int i = 0; i < roster->Count && line < NumRows; i++) {
+         if (roster->Entries[i].SlotId == -1) {
+             setColumnText(0, line, roster->Entries[i].Name);
+             gResultsRowColours[line] = kResultsColourNone;
+@@ -3594,6 +3656,14 @@ void cNextRaceOverlay::setupNextShowoff()
          formatText(MedalPoints[1], format, text);
          sprintf(text, "%d", 250000);
          formatText(MedalPoints[2], format, text);
@@ -8719,7 +10559,16 @@ index 1554f9a..0f9c38a 100644
      } else {
          SET_MEDAL_POINTS(points, course, kVenueGaribaldi, "55000", "40000", "25000");
          SET_MEDAL_POINTS(points, course, kVenueSnowdream, "95000", "65000", "35000");
-@@ -5127,6 +5191,9 @@ void cPointDistributionOverlay::callbackWriteStart()
+@@ -3646,7 +3716,7 @@ void cNextRaceOverlay::renderBack()
+     if (mode == kGameModeCircuitRace || mode == kGameModePracticeRace) {
+         // How angry each rider of the computer is with the players.
+         int line = 0;
+-        for (int i = 0; i < roster->Count; i++) {
++        for (int i = 0; i < roster->Count && line < NumRows; i++) { // PORT: as many as there are rows
+             if (roster->Entries[i].SlotId == -1) {
+                 int anger = roster->Entries[i].Opinions[gGameData.findEntry(0)].Anger;
+                 int limit = roster->Entries[i].Opinions[gGameData.findEntry(0)].AngerLimit;
+@@ -5127,6 +5197,9 @@ void cPointDistributionOverlay::callbackWriteStart()
      SettingsWriteStart();
  }
  
@@ -8729,7 +10578,7 @@ index 1554f9a..0f9c38a 100644
  // Does not match yet, see doc/problematic_functions.md
  void cSelectNextVenueOverlay::onShow(int view)
  {
-@@ -5160,6 +5227,22 @@ void cSelectNextVenueOverlay::onShow(int view)
+@@ -5160,6 +5233,22 @@ void cSelectNextVenueOverlay::onShow(int view)
          NumVenues++;
          Venues[kNumShowoffVenues] = kVenuePipedream;
      }
@@ -8782,7 +10631,7 @@ index dd401ad..fd1cd0e 100644
 +
  #endif
 diff --git a/src/ui/replayoverlay.cpp b/src/ui/replayoverlay.cpp
-index 9e38361..1285d99 100644
+index 9e38361..c52566b 100644
 --- a/src/ui/replayoverlay.cpp
 +++ b/src/ui/replayoverlay.cpp
 @@ -476,11 +476,11 @@ void cReplayControlOverlay::updateOverlay()
@@ -8799,6 +10648,48 @@ index 9e38361..1285d99 100644
          ScrollTicks = ViewTicks / 10;
      }
  }
+@@ -1466,10 +1466,29 @@ void cReplayOverlay::callbackWriteStart()
+     char name[0x40];
+     char product[0x10];
+     char type[0x10];
++#ifdef TRICKY_PORT
++    // PORT: the roster is saved as the PS2 has it. With more than six riders the file is as big as it needs to be, which
++    // has to be known before it is written: the replay is packed once to see (ps2/riders.h).
++    cReplay* replay = cAppMan::TheAppMan->Game->Replay;
++    int replaySize = 0;
++    if (gGameData.getRoster()->Count > PORT_PS2_RIDERS) {
++        replay->initSave();
++        char* data;
++        for (int size = 0; replay->getSaveData(&data, size);) {
++            replaySize += size;
++        }
++        replay->freeSaveBuffers();
++    }
++    int headSize;
++    char* head = port_save_roster(*gGameData.getRoster(), replaySize, &headSize);
++    writeSetSize(gGameData.getRoster()->Count > PORT_PS2_RIDERS ? headSize + replaySize : static_cast<int>(kReplayFileSize));
++#endif
+     cAppMan::TheAppMan->Game->Replay->initSave();
++#ifndef TRICKY_PORT
+     tRaceRoster* roster = gGameData.getRoster();
+     roster->Checksum = 0; // counts as 0 in the sum
+     roster->Checksum = MEM_checksum(roster, sizeof(tRaceRoster));
++#endif
+     getProductCode(product, 0x10);
+     if (mFileType == kMCFileType_Replay) {
+         copyReplayFileName(type, 8);
+@@ -1478,7 +1497,11 @@ void cReplayOverlay::callbackWriteStart()
+         copySettingsFileName(type, 8);
+         sprintf(name, "%s-%s%04d", product, type, 1);
+     }
++#ifdef TRICKY_PORT
++    WriteFile(name, head, headSize);
++#else
+     WriteFile(name, ps2_ptr_cast<char*>(roster), sizeof(tRaceRoster));
++#endif
+ }
+ 
+ int cReplayOverlay::callbackWriteUpdate(int remaining)
 diff --git a/src/ui/uidef.h b/src/ui/uidef.h
 index 913605c..02e1f2f 100644
 --- a/src/ui/uidef.h
@@ -8838,6 +10729,23 @@ index 913605c..02e1f2f 100644
      // Whether the thing is updated.
      int isActive() { return Active; }
      // Whether the thing is drawn.
+diff --git a/src/util/bxps2memcard.cpp b/src/util/bxps2memcard.cpp
+index c2e7dbe..994c82b 100644
+--- a/src/util/bxps2memcard.cpp
++++ b/src/util/bxps2memcard.cpp
+@@ -894,7 +894,12 @@ void cPS2MemCard::Update()
+         SetState(kMC_FindSaveData);
+         return;
+     case kMC_FindSaveData:
++#ifdef TRICKY_PORT
++        // PORT: a replay with more than six riders is bigger than the PS2's (ps2/riders.h).
++        if (SaveEntry.Size != SaveDataSize && !(SaveDataSize >= kReplayFileSize && SaveEntry.Size >= kReplayFileSize)) {
++#else
+         if (SaveEntry.Size != SaveDataSize) {
++#endif
+             SetBrokenFile(FileSlot);
+             SetState(kMC_NextFile);
+         }
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
 index 53ae0ab..f28a144 100644
 --- a/src/util/menu.cpp
