@@ -834,3 +834,28 @@ SSX_TEST(RoomsRunThemselves) {
   t.Run(12.0, keep);
   CHECK(a.Racing() && b.Racing());
 }
+
+SSX_TEST(LatecomersWatchInRooms) {
+  Together t(3);
+  Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2];
+  room::Keeper keeper(host, {.game = "ssx3", .most = 6}, 5);
+  const auto keep = [&](size_t i, Party& p) {
+    if (i == 0) keeper.Update(t.net.now + t.ahead[0]);
+    else if (p.Racing() && p.Clock()) p.SendRider(SomeRider(static_cast<float>(*p.Clock()) * 20.0f, 0.0f), *p.Clock(), 500.0f);
+  };
+  t.Run(2.0, keep);
+  for (Party* p : {&a, &b}) p->SetPlays({"ssx3"}), p->SetMine("game/rider/x", {}, true, true);
+  t.Run(8.0, keep);
+  for (Party* p : {&a, &b}) p->Loaded(0.0);
+  t.Run(3.0, keep);
+  CHECK(a.Racing() && b.Racing() && a.Clock());
+  // The room rides nowhere, so all they hear of is players they were only just told of.
+  t.ahead.push_back(77.0);
+  t.all.push_back(Party::Join(std::make_unique<FakeTransport>(t.net, u16{103}), {1, 100}, "Late", "v1"));
+  Party& late = *t.all[3];
+  t.Run(3.0, keep);
+  CHECK(late.RaceOn() && !late.Racing() && late.CanLookOn());
+  late.LookOn();
+  t.Run(3.0, keep);
+  CHECK(late.LooksOn() && late.Clock() && std::abs(*late.Clock() - *a.Clock()) < 0.1 && late.RiderOf(a.Me()) && late.RiderOf(b.Me()));
+}
