@@ -338,6 +338,7 @@ private:
   void OnServerChoice(ui::Context& ui, const ServerResult& choice);
   // SSX Online has nothing to show without a game: back to the main screen, saying so.
   void LeaveOnlineWithoutGames();
+  void OpenSendRuns(ui::WidgetId returnTo);  // the question whether best runs go to the leaderboards
   bool AsksSignIn() const;  // there is a server, and they aren't signed in
   void LeaveSettings(ui::Context& ui);
   void NoteEvent();  // that what the lobby has selected is being played

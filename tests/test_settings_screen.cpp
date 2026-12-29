@@ -258,6 +258,24 @@ SSX_TEST(BestRunsAreSentOnlyAfterAYes) {
     h.Frame();
     CHECK(!h.app->DialogOpen());  // once
   }
+  // And as soon as somebody is signed in, but not while they still have to choose a name.
+  AppHarness h;
+  ServerView server{.state = ServerView::State::Online};
+  server.account.state = ServerAccount::State::NeedsName;
+  h.app->SetServer(server);
+  h.app->OpenOnlinePlay();
+  h.Frame();
+  h.Frame();
+  CHECK(!h.app->DialogOpen());
+  server.account.state = ServerAccount::State::SignedIn;
+  h.app->SetServer(server);
+  h.Frame();
+  h.Frame();
+  CHECK(h.app->DialogOpen());
+  h.Press(false, false, true, false, false);
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(!h.app->DialogOpen() && h.app->GetSettings().online.sendRuns == OnlineSettings::kShareOn);
 }
 
 SSX_TEST(SsxOnlineAsksWhoIsNotSignedIn) {

@@ -144,7 +144,7 @@ struct OnlineSettings {
   bool ghost = true;               // a single event is raced against an earlier run
   enum { kShareOff, kShareAsk, kShareOn };
   int shareOutfits = kShareAsk;    // the outfits from mods, with players of a party who share theirs (ADR 0010)
-  int sendRuns = kShareAsk;        // the best runs, to the official server's leaderboards; asked after the first one
+  int sendRuns = kShareAsk;        // the best runs, to the official server's leaderboards; asked once signed in, or after the first one
   bool goOnWithoutHost = false;    // a party goes on when its host leaves, among those who have this on and so get to know each other's address
   // The parties this player hosts: how many fit in, and how many seconds the others have once somebody has finished, one of
   // kFinishTimes.

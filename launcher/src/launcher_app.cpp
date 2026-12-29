@@ -665,6 +665,16 @@ bool LauncherApp::AsksSignIn() const {
   return server_.state != ServerView::State::NotOpen && server_.account.state == ServerAccount::State::Guest && !server_.account.kept;
 }
 
+void LauncherApp::OpenSendRuns(ui::WidgetId returnTo) {
+  dialog_ = {};
+  dialog_.kind = DialogKind::SendRuns;
+  dialog_.title = "Send your best runs to the leaderboards?";
+  dialog_.lines = {"The server gets your best runs with rider, outfit and result, and", "what you pressed, to check them. Others see them with your name.",
+                   "This includes the best runs you have already.", "You can change it in Settings > Games > SSX Online."};
+  dialogReturnFocus_ = returnTo;
+  focusDialog_ = true;
+}
+
 void LauncherApp::EnterOnline() {
   OpenOnline();
   askSignIn_ = !askedSignIn_;
@@ -1429,13 +1439,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       }
       if (askSendRuns_ && !modal && lobby_.Kind() == LobbyKind::SingleEvent) {
         askSendRuns_ = false;
-        dialog_ = {};
-        dialog_.kind = DialogKind::SendRuns;
-        dialog_.title = "Send your best runs to the leaderboards?";
-        dialog_.lines = {"The server gets your best runs with rider, outfit and result, and", "what you pressed, to check them. Others see them with your name.",
-                         "This includes the best runs you have already.", "You can change it in Settings > Games > SSX Online."};
-        dialogReturnFocus_ = ui.FocusedId();
-        focusDialog_ = true;
+        OpenSendRuns(ui.FocusedId());
       }
       lobby_.SetRaceGhost(settings_.online.ghost);
       lobby = lobby_.Update(ui, canvas, settings_.online);
@@ -1522,6 +1526,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       // The preview signs its player in after a while, as if they had approved it.
       if (server_.preview && server_.account.state == ServerAccount::State::SigningIn && !modal && (previewSignIn_ += ui.DeltaTime()) > 12.0f) {
         server_.account = {.state = ServerAccount::State::SignedIn, .name = "PreviewPlayer", .since = "December 2026"};
+      }
+      // Once they are signed in, before they play: then it is settled for the first best run already.
+      if (server_.account.state == ServerAccount::State::SignedIn && !server_.account.busy && !server_.preview && !modal && settings_.online.sendRuns == OnlineSettings::kShareAsk) {
+        OpenSendRuns(server_.hasParties ? ServerScreen::QuickMatchId() : ServerScreen::DirectId());
       }
       server = serverScreen_.Update(ui, canvas, server_, BuildLobbyContent(main_.Entries(), eventLists_), settings_.online.username);
     } else {
