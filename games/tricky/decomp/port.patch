@@ -1,5 +1,5 @@
 diff --git a/include/cdvd_internal.h b/include/cdvd_internal.h
-index bf596ed..bc5a2eb 100644
+index bf596ed6..bc5a2ebb 100644
 --- a/include/cdvd_internal.h
 +++ b/include/cdvd_internal.h
 @@ -133,7 +133,7 @@ int sceCdStop(void);
@@ -12,7 +12,7 @@ index bf596ed..bc5a2eb 100644
  void* libc__bsearch(const void* key, const void* base, unsigned int count, unsigned int size,
                      tCdCompare compare);
 diff --git a/include/eeasm.h b/include/eeasm.h
-index c942010..95e5358 100644
+index c9420103..95e53580 100644
 --- a/include/eeasm.h
 +++ b/include/eeasm.h
 @@ -4,6 +4,18 @@
@@ -44,7 +44,7 @@ index c942010..95e5358 100644
  // for the hand-written functions of snd/ps2/dtsencoder, as allowed by the project owner.
  #define ALIGN_TO_16 __asm__(".align 4")
 diff --git a/include/gamedelete.h b/include/gamedelete.h
-index d6157cd..270172d 100644
+index d6157cd2..270172d4 100644
 --- a/include/gamedelete.h
 +++ b/include/gamedelete.h
 @@ -8,6 +8,7 @@
@@ -63,7 +63,7 @@ index d6157cd..270172d 100644
  
  #endif /* GAMEDELETE_H */
 diff --git a/include/gamesock_libc.h b/include/gamesock_libc.h
-index 232af74..fd30b1e 100644
+index 232af74f..fd30b1e4 100644
 --- a/include/gamesock_libc.h
 +++ b/include/gamesock_libc.h
 @@ -5,9 +5,9 @@
@@ -80,7 +80,7 @@ index 232af74..fd30b1e 100644
  double libc__atof(const char* text);
  int vsprintf(char* dest, const char* format, char* args);
 diff --git a/include/gamevecdelete.h b/include/gamevecdelete.h
-index d3b26fe..00745e7 100644
+index d3b26fe9..00745e7c 100644
 --- a/include/gamevecdelete.h
 +++ b/include/gamevecdelete.h
 @@ -7,6 +7,7 @@
@@ -99,7 +99,7 @@ index d3b26fe..00745e7 100644
  
  #endif /* GAMEVECDELETE_H */
 diff --git a/include/realmem.h b/include/realmem.h
-index 934c0f6..6fdfb40 100644
+index 934c0f6b..6fdfb40b 100644
 --- a/include/realmem.h
 +++ b/include/realmem.h
 @@ -46,7 +46,7 @@ static inline int isInPool(const tMemPool* pool, const void* block)
@@ -121,7 +121,7 @@ index 934c0f6..6fdfb40 100644
      void* block;
      if (flags & MEMF_POOL) {
 diff --git a/include/spch.h b/include/spch.h
-index 810efd4..c09888c 100644
+index 810efd41..c09888c9 100644
 --- a/include/spch.h
 +++ b/include/spch.h
 @@ -8,7 +8,12 @@ extern "C" {
@@ -138,7 +138,7 @@ index 810efd4..c09888c 100644
  void SPCH_InitBankMem(int numBanks, void* bankMem);
  
 diff --git a/include/stdarg.h b/include/stdarg.h
-index d6c2966..e74e1cb 100644
+index d6c2966d..e74e1cbc 100644
 --- a/include/stdarg.h
 +++ b/include/stdarg.h
 @@ -4,8 +4,13 @@
@@ -163,7 +163,7 @@ index d6c2966..e74e1cb 100644
  
  #endif /* STDARG_H */
 diff --git a/include/string.h b/include/string.h
-index 0bbd432..ef0373c 100644
+index 0bbd432f..ef0373c9 100644
 --- a/include/string.h
 +++ b/include/string.h
 @@ -2,6 +2,8 @@
@@ -188,7 +188,7 @@ index 0bbd432..ef0373c 100644
  #ifdef __cplusplus
  }
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 9c82772..a1d2af2 100644
+index 9c827728..a1d2af2d 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
 @@ -160,9 +160,11 @@ void cAI::shutdown()
@@ -323,7 +323,7 @@ index 9c82772..a1d2af2 100644
          int finished = 1;
          if (ai.NumberOfPlayersAllocated > 0) {
 diff --git a/src/ai/aimanager.h b/src/ai/aimanager.h
-index 6f3db3d..a759771 100644
+index 6f3db3d7..a7597715 100644
 --- a/src/ai/aimanager.h
 +++ b/src/ai/aimanager.h
 @@ -5,6 +5,7 @@
@@ -352,7 +352,7 @@ index 6f3db3d..a759771 100644
      /* 0x110 */ cAsyncBigFile TextureArchive;
      /* 0x124 */ cAsyncBdrLoad BoarderLoad;
 diff --git a/src/ai/airefman.h b/src/ai/airefman.h
-index b593ee4..6f973c9 100644
+index b593ee4c..6f973c93 100644
 --- a/src/ai/airefman.h
 +++ b/src/ai/airefman.h
 @@ -30,7 +30,7 @@ struct tPS2TGroupEntry {
@@ -522,7 +522,7 @@ index b593ee4..6f973c9 100644
      /* 0x84 */ int VifData; // descriptive name: the packets of all meshes; an offset until resolved
  };
 diff --git a/src/ai/airpredictor.cpp b/src/ai/airpredictor.cpp
-index ab4ae38..a0b45c2 100644
+index ab4ae385..a0b45c2d 100644
 --- a/src/ai/airpredictor.cpp
 +++ b/src/ai/airpredictor.cpp
 @@ -108,7 +108,7 @@ void cAirPredictor::startLaunchIntoAir()
@@ -535,7 +535,7 @@ index ab4ae38..a0b45c2 100644
      ApexTimeLeft = ApexTime - CurAirTime;
  }
 diff --git a/src/ai/aistate.cpp b/src/ai/aistate.cpp
-index 8358d91..86e241a 100644
+index 8358d919..86e241ad 100644
 --- a/src/ai/aistate.cpp
 +++ b/src/ai/aistate.cpp
 @@ -10,12 +10,18 @@
@@ -595,7 +595,7 @@ index 8358d91..86e241a 100644
                      limit = -length;
                  } else {
 diff --git a/src/ai/aiworld.cpp b/src/ai/aiworld.cpp
-index dbde14b..9fc2d34 100644
+index dbde14b5..9fc2d349 100644
 --- a/src/ai/aiworld.cpp
 +++ b/src/ai/aiworld.cpp
 @@ -67,9 +67,10 @@ void shutdownWorld(cAIWorld* world)
@@ -700,7 +700,7 @@ index dbde14b..9fc2d34 100644
          if (id != -1) {
              cCourseRefMan& man = gCourseData.Resolver.RefMan;
 diff --git a/src/ai/aiworld.h b/src/ai/aiworld.h
-index 6591c0e..234bc9b 100644
+index 6591c0e8..234bc9bc 100644
 --- a/src/ai/aiworld.h
 +++ b/src/ai/aiworld.h
 @@ -4,6 +4,7 @@
@@ -730,7 +730,7 @@ index 6591c0e..234bc9b 100644
  
  // Called when a course is loaded and when it is left.
 diff --git a/src/ai/boarder.cpp b/src/ai/boarder.cpp
-index ca22557..ad4126d 100644
+index ca225570..ad4126dc 100644
 --- a/src/ai/boarder.cpp
 +++ b/src/ai/boarder.cpp
 @@ -36,6 +36,7 @@ cBoarder::cBoarder()
@@ -962,7 +962,7 @@ index ca22557..ad4126d 100644
      }
      int id;
 diff --git a/src/ai/boarder.h b/src/ai/boarder.h
-index 0831362..0240f03 100644
+index 08313623..0240f034 100644
 --- a/src/ai/boarder.h
 +++ b/src/ai/boarder.h
 @@ -3,6 +3,7 @@
@@ -992,7 +992,7 @@ index 0831362..0240f03 100644
      virtual ~cBoarder();
      virtual void update();
 diff --git a/src/ai/boardercontrol.cpp b/src/ai/boardercontrol.cpp
-index cba1590..c2560c2 100644
+index cba15909..c2560c2b 100644
 --- a/src/ai/boardercontrol.cpp
 +++ b/src/ai/boardercontrol.cpp
 @@ -190,10 +190,19 @@ bool cBoarder::updateTweak(bool isTweaking, int grab)
@@ -1016,7 +1016,7 @@ index cba1590..c2560c2 100644
          }
          // An uber trick plays on until its mark 3, whatever the player does.
 diff --git a/src/ai/boarderground.cpp b/src/ai/boarderground.cpp
-index 2980b29..3837f52 100644
+index 2980b29c..3837f52e 100644
 --- a/src/ai/boarderground.cpp
 +++ b/src/ai/boarderground.cpp
 @@ -164,7 +164,12 @@ void cBoarder::updateLeanOffset()
@@ -1045,7 +1045,7 @@ index 2980b29..3837f52 100644
          }
          time -= 0.2f;
 diff --git a/src/ai/boarderrender.cpp b/src/ai/boarderrender.cpp
-index 97cc3c6..b507893 100644
+index 97cc3c62..b5078936 100644
 --- a/src/ai/boarderrender.cpp
 +++ b/src/ai/boarderrender.cpp
 @@ -201,7 +201,7 @@ void cSnowStrips::addLanding(cBoarder* boarder, float amount)
@@ -1279,7 +1279,7 @@ index 97cc3c6..b507893 100644
      if (ModelLOD > last) {
          ModelLOD = last;
 diff --git a/src/ai/boardersound.cpp b/src/ai/boardersound.cpp
-index b420530..d91c63b 100644
+index b420530b..d91c63bb 100644
 --- a/src/ai/boardersound.cpp
 +++ b/src/ai/boardersound.cpp
 @@ -10,7 +10,7 @@
@@ -1292,7 +1292,7 @@ index b420530..d91c63b 100644
      }
      cWorldSound* sound = gCourseData.WorldSound;
 diff --git a/src/ai/boarderstate.h b/src/ai/boarderstate.h
-index 846695f..e45819d 100644
+index 846695f2..e45819dc 100644
 --- a/src/ai/boarderstate.h
 +++ b/src/ai/boarderstate.h
 @@ -70,7 +70,7 @@ enum tAngerCooling { kAngerCooling_GaveUp, kAngerCooling_HardBump, kAngerCooling
@@ -1305,7 +1305,7 @@ index 846695f..e45819d 100644
      void clear()
      {
 diff --git a/src/ai/computer.cpp b/src/ai/computer.cpp
-index cff6331..b8de4f3 100644
+index cff63312..b8de4f3a 100644
 --- a/src/ai/computer.cpp
 +++ b/src/ai/computer.cpp
 @@ -67,7 +67,11 @@ void cComputer::initAlways()
@@ -1388,7 +1388,7 @@ index cff6331..b8de4f3 100644
          LeadAccuracy = 1.0f;
      }
 diff --git a/src/ai/computer.h b/src/ai/computer.h
-index 0a13f9c..8830bdb 100644
+index 0a13f9c4..8830bdbf 100644
 --- a/src/ai/computer.h
 +++ b/src/ai/computer.h
 @@ -83,6 +83,12 @@ public:
@@ -1405,7 +1405,7 @@ index 0a13f9c..8830bdb 100644
  
  // Descriptive name: chooses how the rider steers, by a number of mCruiseLogic.
 diff --git a/src/ai/control/cruisecontrol.cpp b/src/ai/control/cruisecontrol.cpp
-index 8b1839b..652c06b 100644
+index 8b1839b5..652c06b8 100644
 --- a/src/ai/control/cruisecontrol.cpp
 +++ b/src/ai/control/cruisecontrol.cpp
 @@ -82,7 +82,7 @@ void cCruiseControl::lookBehind()
@@ -1451,7 +1451,7 @@ index 8b1839b..652c06b 100644
          float turn = cmd.CruiseCmd.getCruiseTurn();
          if (FinishTime >= 0) {
 diff --git a/src/ai/control/finishlinecontrol.cpp b/src/ai/control/finishlinecontrol.cpp
-index 71cdc7e..dc40d23 100644
+index 71cdc7e3..dc40d23d 100644
 --- a/src/ai/control/finishlinecontrol.cpp
 +++ b/src/ai/control/finishlinecontrol.cpp
 @@ -33,7 +33,7 @@ void cFinishLineControl::gainFocus(int previous)
@@ -1482,7 +1482,7 @@ index 71cdc7e..dc40d23 100644
      Opacity = bracket(0.0f, level, 1.0f);
      if (WaitSec > 0.2f) {
 diff --git a/src/ai/control/gatecontrol.cpp b/src/ai/control/gatecontrol.cpp
-index e18bf06..5f145ba 100644
+index e18bf064..5f145ba1 100644
 --- a/src/ai/control/gatecontrol.cpp
 +++ b/src/ai/control/gatecontrol.cpp
 @@ -86,7 +86,7 @@ void cGateAnticipateControl::update(const tControlCmd& cmd)
@@ -1495,7 +1495,7 @@ index e18bf06..5f145ba 100644
          HeldAtExtremeSec = 0.0f;
          if (previous < current) {
 diff --git a/src/ai/control/spincontrol.cpp b/src/ai/control/spincontrol.cpp
-index 45d278b..257b4b7 100644
+index 45d278ba..257b4b7a 100644
 --- a/src/ai/control/spincontrol.cpp
 +++ b/src/ai/control/spincontrol.cpp
 @@ -169,7 +169,7 @@ static inline void keepRange(float& low, float& high, float least)
@@ -1529,7 +1529,7 @@ index 45d278b..257b4b7 100644
      MaxSpinSpeed *= damping;
      MaxFlipSpeed *= damping;
 diff --git a/src/ai/motion/airmotion.cpp b/src/ai/motion/airmotion.cpp
-index 141f2d4..ad28154 100644
+index 141f2d4b..ad28154d 100644
 --- a/src/ai/motion/airmotion.cpp
 +++ b/src/ai/motion/airmotion.cpp
 @@ -32,7 +32,7 @@ void cAirMotion::loseFocus(int next)
@@ -1542,7 +1542,7 @@ index 141f2d4..ad28154 100644
      if (AirPredictor.GuessLandSurface != eST_Undefined) {
          if (SurfaceType != AirPredictor.GuessLandSurface) {
 diff --git a/src/ai/motion/groundmotion.cpp b/src/ai/motion/groundmotion.cpp
-index 6bf15cc..e4800da 100644
+index 6bf15cc1..e4800da0 100644
 --- a/src/ai/motion/groundmotion.cpp
 +++ b/src/ai/motion/groundmotion.cpp
 @@ -151,7 +151,7 @@ void cGroundMotion::resolve()
@@ -1609,7 +1609,7 @@ index 6bf15cc..e4800da 100644
          ChatterTime -= 2.0f * EA::Math::kPi;
      }
 diff --git a/src/ai/motion/railslidemotion.cpp b/src/ai/motion/railslidemotion.cpp
-index 68b60fe..f039ec9 100644
+index 68b60fe0..f039ec99 100644
 --- a/src/ai/motion/railslidemotion.cpp
 +++ b/src/ai/motion/railslidemotion.cpp
 @@ -9,6 +9,13 @@
@@ -1663,7 +1663,7 @@ index 68b60fe..f039ec9 100644
          } else {
              // Push the rider off the rail, away from it.
 diff --git a/src/ai/motion/wipeoutmotion.cpp b/src/ai/motion/wipeoutmotion.cpp
-index 4b75336..400ee64 100644
+index 4b75336f..400ee649 100644
 --- a/src/ai/motion/wipeoutmotion.cpp
 +++ b/src/ai/motion/wipeoutmotion.cpp
 @@ -47,7 +47,7 @@ extern unsigned int kGetUpSphereMask;
@@ -1747,7 +1747,7 @@ index 4b75336..400ee64 100644
      SphereTree.sphMask = kGetUpSphereMask;
      checkObjectCollisions();
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index 2d130a7..1690f28 100644
+index 2d130a7e..1690f283 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
 @@ -54,7 +54,7 @@ void cPadRumble::update()
@@ -1903,7 +1903,7 @@ index 2d130a7..1690f28 100644
  }
  
 diff --git a/src/ai/ridermetrix.cpp b/src/ai/ridermetrix.cpp
-index f22e373..eb63b18 100644
+index f22e3734..eb63b185 100644
 --- a/src/ai/ridermetrix.cpp
 +++ b/src/ai/ridermetrix.cpp
 @@ -775,6 +775,14 @@ float cRiderMetrix::evWipeout(int isDeath)
@@ -1922,7 +1922,7 @@ index f22e373..eb63b18 100644
          CurTrickAirTicks++;
      }
 diff --git a/src/animation/bdrload.cpp b/src/animation/bdrload.cpp
-index e0292d4..30bb8a3 100644
+index e0292d4c..30bb8a37 100644
 --- a/src/animation/bdrload.cpp
 +++ b/src/animation/bdrload.cpp
 @@ -28,6 +28,14 @@ extern tTextureFilePair kSuitTextureFilenames[];
@@ -1991,7 +1991,7 @@ index e0292d4..30bb8a3 100644
              return i;
          }
 diff --git a/src/animation/boardermodel.cpp b/src/animation/boardermodel.cpp
-index 161c767..feb8548 100644
+index 161c7679..feb8548e 100644
 --- a/src/animation/boardermodel.cpp
 +++ b/src/animation/boardermodel.cpp
 @@ -589,7 +589,7 @@ void cBoarderModelPart::resolveTextures(cBoarderTextures* textures)
@@ -2004,7 +2004,7 @@ index 161c767..feb8548 100644
  // The matrix of a position and three angles (radians).
  static inline void setFrameMatrix(t4Matrix& matrix, const t3Vector& position, const t3Vector& angles)
 diff --git a/src/animation/boardermodel.h b/src/animation/boardermodel.h
-index 848d9bc..4548f99 100644
+index 848d9bc9..4548f995 100644
 --- a/src/animation/boardermodel.h
 +++ b/src/animation/boardermodel.h
 @@ -98,7 +98,7 @@ struct tMdfKey {
@@ -2033,7 +2033,7 @@ index 848d9bc..4548f99 100644
  
  enum { NUM_MATERIAL_TEXTURES = 5 };
 diff --git a/src/animation/skelsequence.cpp b/src/animation/skelsequence.cpp
-index 564d336..ab9d0a1 100644
+index 564d3368..ab9d0a1d 100644
 --- a/src/animation/skelsequence.cpp
 +++ b/src/animation/skelsequence.cpp
 @@ -325,7 +325,7 @@ void cBoarderSkeleton::mixJoints()
@@ -2068,7 +2068,7 @@ index 564d336..ab9d0a1 100644
  
  void tSkelSequenceList::addHead(cSkelSequence* node)
 diff --git a/src/bx/appman.cpp b/src/bx/appman.cpp
-index 6c91db0..2ac9f4e 100644
+index 6c91db06..2ac9f4e4 100644
 --- a/src/bx/appman.cpp
 +++ b/src/bx/appman.cpp
 @@ -80,9 +80,19 @@ inline void cAppMan::runOneModule()
@@ -2123,7 +2123,7 @@ index 6c91db0..2ac9f4e 100644
      FracTick += GameRate;
      int frames = static_cast<int>(FracTick) - lastTick;
 diff --git a/src/bx/blockman.cpp b/src/bx/blockman.cpp
-index 495829d..e265e59 100644
+index 495829db..e265e59e 100644
 --- a/src/bx/blockman.cpp
 +++ b/src/bx/blockman.cpp
 @@ -3,6 +3,10 @@
@@ -2215,7 +2215,7 @@ index 495829d..e265e59 100644
  
  // Puts a block back on the free list of its group.
 diff --git a/src/bx/blockman.h b/src/bx/blockman.h
-index 50a953e..19c1bdc 100644
+index 50a953e7..19c1bdc5 100644
 --- a/src/bx/blockman.h
 +++ b/src/bx/blockman.h
 @@ -12,11 +12,11 @@ struct tMemPool {
@@ -2247,7 +2247,7 @@ index 50a953e..19c1bdc 100644
      // Descriptive name: frees the memory of all groups.
      void purge();
 diff --git a/src/bx/bxobjnode.h b/src/bx/bxobjnode.h
-index a14d594..6a24af6 100644
+index a14d594f..6a24af6e 100644
 --- a/src/bx/bxobjnode.h
 +++ b/src/bx/bxobjnode.h
 @@ -29,6 +29,9 @@ public:
@@ -2261,7 +2261,7 @@ index a14d594..6a24af6 100644
      // Descriptive name: writes the two counters the sorted nodes get their index from.
      void writeSortIndices();
 diff --git a/src/bx/math3d.cpp b/src/bx/math3d.cpp
-index 9f6d5cd..e4027c0 100644
+index 9f6d5cd2..e4027c0d 100644
 --- a/src/bx/math3d.cpp
 +++ b/src/bx/math3d.cpp
 @@ -14,8 +14,14 @@ float kASinCoeff[4] __attribute__((section(".sdata"))) =
@@ -2290,7 +2290,7 @@ index 9f6d5cd..e4027c0 100644
  
  // The rotation as a quaternion: from the trace when positive, otherwise from the largest diagonal term.
 diff --git a/src/camera/bxcamera.cpp b/src/camera/bxcamera.cpp
-index 059ab74..bdc607b 100644
+index 059ab740..bdc607bb 100644
 --- a/src/camera/bxcamera.cpp
 +++ b/src/camera/bxcamera.cpp
 @@ -91,13 +91,13 @@ void tCamTarget::update(int restart)
@@ -2505,7 +2505,7 @@ index 059ab74..bdc607b 100644
                  WipeoutAmount = 0.0f;
              }
 diff --git a/src/camera/camdata.cpp b/src/camera/camdata.cpp
-index 8d2518d..3f1ab15 100644
+index 8d2518d4..3f1ab15c 100644
 --- a/src/camera/camdata.cpp
 +++ b/src/camera/camdata.cpp
 @@ -135,7 +135,7 @@ int tCamData::placeShot(tCamShot* shot, tCamTarget* targets, int snap, float* an
@@ -2537,7 +2537,7 @@ index 8d2518d..3f1ab15 100644
      return moved;
  }
 diff --git a/src/camera/camera.h b/src/camera/camera.h
-index 699c488..5ae99e5 100644
+index 699c488b..5ae99e5b 100644
 --- a/src/camera/camera.h
 +++ b/src/camera/camera.h
 @@ -112,7 +112,11 @@ struct tCamLook {
@@ -2565,7 +2565,7 @@ index 699c488..5ae99e5 100644
  // Descriptive name: a camera's record in a file.
  struct tCamDataPair : tCamData {
 diff --git a/src/camera/campath.cpp b/src/camera/campath.cpp
-index a035a3f..8fec0d6 100644
+index a035a3f5..8fec0d62 100644
 --- a/src/camera/campath.cpp
 +++ b/src/camera/campath.cpp
 @@ -179,9 +179,9 @@ tCamShot CamPath::update(tCamTarget* targets, bool* ended)
@@ -2581,7 +2581,7 @@ index a035a3f..8fec0d6 100644
                  break;
              }
 diff --git a/src/fe/fe3dcharacter.cpp b/src/fe/fe3dcharacter.cpp
-index f8fc58e..865ae6e 100644
+index f8fc58ed..865ae6e2 100644
 --- a/src/fe/fe3dcharacter.cpp
 +++ b/src/fe/fe3dcharacter.cpp
 @@ -14,6 +14,9 @@
@@ -2704,7 +2704,7 @@ index f8fc58e..865ae6e 100644
          Body = body;
          BodyChanged = 1;
 diff --git a/src/fe/fe3dcharacter.h b/src/fe/fe3dcharacter.h
-index ecc3517..b158f4c 100644
+index ecc35174..b158f4cc 100644
 --- a/src/fe/fe3dcharacter.h
 +++ b/src/fe/fe3dcharacter.h
 @@ -121,6 +121,16 @@ public:
@@ -2725,7 +2725,7 @@ index ecc3517..b158f4c 100644
  
  
 diff --git a/src/fe/fe3ddialog.cpp b/src/fe/fe3ddialog.cpp
-index b070293..7da1509 100644
+index b0702932..7da1509e 100644
 --- a/src/fe/fe3ddialog.cpp
 +++ b/src/fe/fe3ddialog.cpp
 @@ -35,9 +35,75 @@ cFE3DDialog::cFE3DDialog(cFE3DState* state, cFE3DWidget* parent) : cFE3DWGroup(s
@@ -2805,7 +2805,7 @@ index b070293..7da1509 100644
      int saved = graphics->GetDrawLayer();
      gShapeRenderer.setColour(Colour);
 diff --git a/src/fe/fe3dscene.cpp b/src/fe/fe3dscene.cpp
-index 672a148..15c5877 100644
+index 672a148c..15c58773 100644
 --- a/src/fe/fe3dscene.cpp
 +++ b/src/fe/fe3dscene.cpp
 @@ -48,6 +48,12 @@
@@ -2849,7 +2849,7 @@ index 672a148..15c5877 100644
              gBucketMan.renderBucket(kBucket_Emitters);
          }
 diff --git a/src/fe/fe3dstate.cpp b/src/fe/fe3dstate.cpp
-index ba77197..455a65a 100644
+index ba771970..455a65a2 100644
 --- a/src/fe/fe3dstate.cpp
 +++ b/src/fe/fe3dstate.cpp
 @@ -23,9 +23,18 @@
@@ -3001,7 +3001,7 @@ index ba77197..455a65a 100644
  
  // Nothing refers to these: a number after the table, then a table of names.
 diff --git a/src/fe/fe3dstate.h b/src/fe/fe3dstate.h
-index 2433c59..2a8faf8 100644
+index 2433c59b..2a8faf8e 100644
 --- a/src/fe/fe3dstate.h
 +++ b/src/fe/fe3dstate.h
 @@ -32,6 +32,10 @@ enum tMenuCommandId {
@@ -3016,7 +3016,7 @@ index 2433c59..2a8faf8 100644
  
  
 diff --git a/src/fe/fe3dstatemcoverlay.cpp b/src/fe/fe3dstatemcoverlay.cpp
-index 5230aa6..e22f99b 100644
+index 5230aa6c..e22f99bf 100644
 --- a/src/fe/fe3dstatemcoverlay.cpp
 +++ b/src/fe/fe3dstatemcoverlay.cpp
 @@ -341,6 +341,10 @@ void cFEStateMCOverlay::callbackLoadStart()
@@ -3098,7 +3098,7 @@ index 5230aa6..e22f99b 100644
          }
          int sum = 0xDEADBEEF; // the start value of the checksum that the replay was saved with
 diff --git a/src/fe/fe3dstates_character.cpp b/src/fe/fe3dstates_character.cpp
-index 5841761..25c485e 100644
+index 58417619..25c485ed 100644
 --- a/src/fe/fe3dstates_character.cpp
 +++ b/src/fe/fe3dstates_character.cpp
 @@ -18,6 +18,10 @@
@@ -3652,7 +3652,7 @@ index 5841761..25c485e 100644
          setTextByID(HelpText, kFEHelp_UnlockedOutfit);
      } else {
 diff --git a/src/fe/fe3dstates_character.h b/src/fe/fe3dstates_character.h
-index bd1e43c..097ffc6 100644
+index bd1e43cc..097ffc6f 100644
 --- a/src/fe/fe3dstates_character.h
 +++ b/src/fe/fe3dstates_character.h
 @@ -293,6 +293,22 @@ public:
@@ -3699,7 +3699,7 @@ index bd1e43c..097ffc6 100644
  
  // Descriptive name: starts the music of the character screens.
 diff --git a/src/fe/fe3dstates_options.cpp b/src/fe/fe3dstates_options.cpp
-index 2ba9815..6d7ebd3 100644
+index 2ba98152..6d7ebd33 100644
 --- a/src/fe/fe3dstates_options.cpp
 +++ b/src/fe/fe3dstates_options.cpp
 @@ -683,6 +683,9 @@ void cFE3DStateOptions::onCreateScreen()
@@ -3723,7 +3723,7 @@ index 2ba9815..6d7ebd3 100644
          cFE3DWGroup* group = new ("f3stopwgrp", 0) cFE3DWGroup(this, 0);
          cFE3DWSingleLineText* title = new ("controller options title", MEMF_FROMTOP)
 diff --git a/src/fe/fe3dstates_title.cpp b/src/fe/fe3dstates_title.cpp
-index ad009e4..5df267b 100644
+index ad009e43..5df267bf 100644
 --- a/src/fe/fe3dstates_title.cpp
 +++ b/src/fe/fe3dstates_title.cpp
 @@ -23,6 +23,9 @@
@@ -3771,7 +3771,7 @@ index ad009e4..5df267b 100644
          int unlocked = gGameData.isCourseOpen(gGameData.getRoster()->Mode, kFrontEndVenueOrder[i]);
          VenueEntries[i]->setEnabled(unlocked);
 diff --git a/src/fe/fe3dstates_title.h b/src/fe/fe3dstates_title.h
-index 9d7eae9..7fe8280 100644
+index 9d7eae94..7fe82802 100644
 --- a/src/fe/fe3dstates_title.h
 +++ b/src/fe/fe3dstates_title.h
 @@ -317,6 +317,10 @@ public:
@@ -3786,7 +3786,7 @@ index 9d7eae9..7fe8280 100644
      void enableUnlockedVenues();
      void onSelect(cFE3DWidget* widget);
 diff --git a/src/fe/fe3dwgroup.h b/src/fe/fe3dwgroup.h
-index 9a96f23..5254541 100644
+index 9a96f23d..52545414 100644
 --- a/src/fe/fe3dwgroup.h
 +++ b/src/fe/fe3dwgroup.h
 @@ -123,8 +123,21 @@ public:
@@ -3812,7 +3812,7 @@ index 9a96f23..5254541 100644
          }
      }
 diff --git a/src/input/padcache.cpp b/src/input/padcache.cpp
-index 8c60ecc..3a83a2e 100644
+index 8c60ecc7..3a83a2e4 100644
 --- a/src/input/padcache.cpp
 +++ b/src/input/padcache.cpp
 @@ -20,7 +20,11 @@ void cPadCache::init()
@@ -3837,7 +3837,7 @@ index 8c60ecc..3a83a2e 100644
              Key = key;
              RepeatCount = 0;
 diff --git a/src/input/padcache.h b/src/input/padcache.h
-index 8d08c6e..ca34ab1 100644
+index 8d08c6e5..ca34ab19 100644
 --- a/src/input/padcache.h
 +++ b/src/input/padcache.h
 @@ -205,6 +205,9 @@ public:
@@ -3851,7 +3851,7 @@ index 8d08c6e..ca34ab1 100644
      /* 0x88 */ int LargeMotorFrames;
      /* 0x8C */ char Unknown8C[0xC0 - 0x8C]; // keeps the buffer on a multiple of 64
 diff --git a/src/input/ps2pad.cpp b/src/input/ps2pad.cpp
-index 4b0f50d..d2db39b 100644
+index 4b0f50da..d2db39b5 100644
 --- a/src/input/ps2pad.cpp
 +++ b/src/input/ps2pad.cpp
 @@ -2,6 +2,9 @@
@@ -3884,7 +3884,7 @@ index 4b0f50d..d2db39b 100644
              SmallMotorFrames--;
          } else if (SmallMotorFrames == 0) {
 diff --git a/src/intersect/intersect.cpp b/src/intersect/intersect.cpp
-index 12f5add..4165d93 100644
+index 12f5add6..4165d930 100644
 --- a/src/intersect/intersect.cpp
 +++ b/src/intersect/intersect.cpp
 @@ -553,7 +553,7 @@ float terrainIntersect(cCourseData* table, cWorldIntersectType* test, tIntersect
@@ -3897,7 +3897,7 @@ index 12f5add..4165d93 100644
                              tInstanceRecord* inst = models[j];
                              if (inst->Scripts->SurfaceType != eST_Undefined && (inst->m_iFlags & INST_CAN_BE_HIT) &&
 diff --git a/src/intersect/overlapman.cpp b/src/intersect/overlapman.cpp
-index 1801d3c..fad2500 100644
+index 1801d3cf..fad2500e 100644
 --- a/src/intersect/overlapman.cpp
 +++ b/src/intersect/overlapman.cpp
 @@ -5,6 +5,11 @@
@@ -4018,7 +4018,7 @@ index 1801d3c..fad2500 100644
      box->Index = index;
      for (int i = 0; i < 3; i++) {
 diff --git a/src/intersect/tree.h b/src/intersect/tree.h
-index 15a8348..4a0b972 100644
+index 15a83489..4a0b9721 100644
 --- a/src/intersect/tree.h
 +++ b/src/intersect/tree.h
 @@ -30,9 +30,9 @@ struct tSphTreeInfo {
@@ -4035,7 +4035,7 @@ index 15a8348..4a0b972 100644
      /* 0x38 */ t3Matrix momentOfInertia;
      /* 0x5C */ t3Matrix invMomentOfInertia;
 diff --git a/src/intersect/worldinttypes.h b/src/intersect/worldinttypes.h
-index 08d7592..01c6a10 100644
+index 08d75927..01c6a101 100644
 --- a/src/intersect/worldinttypes.h
 +++ b/src/intersect/worldinttypes.h
 @@ -16,9 +16,9 @@ struct tPatchRecord;
@@ -4052,7 +4052,7 @@ index 08d7592..01c6a10 100644
  
  // The base of a world object's intersection shape (SSX 3's names). Size 0x50: the vtable pointer sits at 0x40.
 diff --git a/src/lib/path/pathfinder.c b/src/lib/path/pathfinder.c
-index 99dde94..7704a17 100644
+index 99dde940..7704a177 100644
 --- a/src/lib/path/pathfinder.c
 +++ b/src/lib/path/pathfinder.c
 @@ -1192,7 +1192,7 @@ int PATH_destroy(int trackhandle)
@@ -4078,7 +4078,7 @@ index 99dde94..7704a17 100644
  int D_00349D34 = 0;
  int D_00349D38[2] = { 0 };
 diff --git a/src/lib/spch/spchinit.cpp b/src/lib/spch/spchinit.cpp
-index d3b4163..ba78545 100644
+index d3b4163f..ba785457 100644
 --- a/src/lib/spch/spchinit.cpp
 +++ b/src/lib/spch/spchinit.cpp
 @@ -67,7 +67,11 @@ void SPCH_InitEventRuleCallback(int callback)
@@ -4094,7 +4094,7 @@ index d3b4163..ba78545 100644
      iSPCH_ClearCallbacks();
      iSPCH_ClearExtVecs();
 diff --git a/src/main/courseresolve_common.cpp b/src/main/courseresolve_common.cpp
-index 091e20e..f64d44d 100644
+index 091e20e1..f64d44d4 100644
 --- a/src/main/courseresolve_common.cpp
 +++ b/src/main/courseresolve_common.cpp
 @@ -601,7 +601,11 @@ int cCourseResolve_Common::ResolveMesh(tPS2Mesh* mesh)
@@ -4130,7 +4130,7 @@ index 091e20e..f64d44d 100644
          return 0;
      }
 diff --git a/src/main/courseresolve_common.h b/src/main/courseresolve_common.h
-index 8d35cfa..58fc356 100644
+index 8d35cfa9..58fc3567 100644
 --- a/src/main/courseresolve_common.h
 +++ b/src/main/courseresolve_common.h
 @@ -45,6 +45,13 @@ inline T* addOffset(T* offset, const void* base)
@@ -4148,7 +4148,7 @@ index 8d35cfa..58fc356 100644
  class cCourseResolve_Common {
  public:
 diff --git a/src/main/courseresolve_ps2.cpp b/src/main/courseresolve_ps2.cpp
-index ede1fa8..5da6f50 100644
+index ede1fa8e..5da6f50e 100644
 --- a/src/main/courseresolve_ps2.cpp
 +++ b/src/main/courseresolve_ps2.cpp
 @@ -249,7 +249,11 @@ int ResolveModelDMAHierarchies(cCourseResolve_PS2* resolve, int count, tModelMes
@@ -4164,7 +4164,7 @@ index ede1fa8..5da6f50 100644
          ResolveMeshContextDMA(resolve, *context, modelFlags);
          context++;
 diff --git a/src/main/courseresolve_ps2.h b/src/main/courseresolve_ps2.h
-index 72acd3f..73659e0 100644
+index 72acd3fa..73659e01 100644
 --- a/src/main/courseresolve_ps2.h
 +++ b/src/main/courseresolve_ps2.h
 @@ -15,27 +15,27 @@ struct tInstanceRecord;
@@ -4317,7 +4317,7 @@ index 72acd3f..73659e0 100644
  };
  
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 6d28760..49a9f0b 100644
+index 6d287602..49a9f0b5 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
 @@ -47,6 +47,9 @@
@@ -4475,7 +4475,7 @@ index 6d28760..49a9f0b 100644
  
  void resetViewAndDepth()
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index e4ee29d..edfd7fd 100644
+index e4ee29df..edfd7fdf 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -1,5 +1,6 @@
@@ -4694,7 +4694,7 @@ index e4ee29d..edfd7fd 100644
 +}
 +#endif
 diff --git a/src/main/gamedata.h b/src/main/gamedata.h
-index 5892c95..7495d14 100644
+index 5892c95e..7495d14b 100644
 --- a/src/main/gamedata.h
 +++ b/src/main/gamedata.h
 @@ -3,6 +3,7 @@
@@ -4725,7 +4725,7 @@ index 5892c95..7495d14 100644
      void freeReplayFile();
      // Descriptive name: the rider the player had when the roster was last made, -1 for another player and 12 for none.
 diff --git a/src/main/gamedatarecords.cpp b/src/main/gamedatarecords.cpp
-index eeac4e9..10b1691 100644
+index eeac4e93..10b1691b 100644
 --- a/src/main/gamedatarecords.cpp
 +++ b/src/main/gamedatarecords.cpp
 @@ -25,14 +25,14 @@ inline void* copyMemory(void* dest, const void* source, unsigned int size)
@@ -4763,7 +4763,7 @@ index eeac4e9..10b1691 100644
  }
  
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
-index 8d9dd8b..d33ec4e 100644
+index 8d9dd8b4..d33ec4e8 100644
 --- a/src/main/gamerender.cpp
 +++ b/src/main/gamerender.cpp
 @@ -43,7 +43,7 @@ void renderModels(cCourseData* courseData)
@@ -4788,7 +4788,7 @@ index 8d9dd8b..d33ec4e 100644
              for (long long k = 0; k < numPatches; k++, patches++) {
                  tPatchRecord* patch = *patches;
 diff --git a/src/main/lessonman.cpp b/src/main/lessonman.cpp
-index 9504843..e1b50e6 100644
+index 95048439..e1b50e65 100644
 --- a/src/main/lessonman.cpp
 +++ b/src/main/lessonman.cpp
 @@ -262,14 +262,19 @@ void cLessonMan::showPose()
@@ -4830,7 +4830,7 @@ index 9504843..e1b50e6 100644
      float centres[kPicturesPerPage] = {0.166f, 0.333f, 0.5f, 0.666f, 0.833f};
      float widths[kPicturesPerPage] = {90.0f, 90.0f, 90.0f, 90.0f, 90.0f};
 diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
-index 0268d78..e123177 100644
+index 0268d78f..e123177e 100644
 --- a/src/main/loadmodules.cpp
 +++ b/src/main/loadmodules.cpp
 @@ -26,6 +26,9 @@
@@ -4919,7 +4919,7 @@ index 0268d78..e123177 100644
          y -= 8.0f;
          gShapeRenderer.setColour(0.4f, 0.0f, 0.0f, 0.0f);
 diff --git a/src/main/raceopening.cpp b/src/main/raceopening.cpp
-index b21be22..a1eb2ec 100644
+index b21be229..a1eb2ec5 100644
 --- a/src/main/raceopening.cpp
 +++ b/src/main/raceopening.cpp
 @@ -320,6 +320,26 @@ void cRaceOpening::chooseForRoster(tRaceRoster* roster)
@@ -4992,7 +4992,7 @@ index b21be22..a1eb2ec 100644
      roster->OpeningEntry = entry;
      roster->Unknown91C = 0;
 diff --git a/src/main/raceprogress.cpp b/src/main/raceprogress.cpp
-index e1273a9..f18b31c 100644
+index e1273a91..f18b31cd 100644
 --- a/src/main/raceprogress.cpp
 +++ b/src/main/raceprogress.cpp
 @@ -105,6 +105,14 @@ int getShowoffMedal(int score, int course)
@@ -5058,7 +5058,7 @@ index e1273a9..f18b31c 100644
      }
      setupRelations(Roster->Count, Roster->Entries, Slot);
 diff --git a/src/main/raceprogress.h b/src/main/raceprogress.h
-index 2b17a00..871f0b2 100644
+index 2b17a005..871f0b28 100644
 --- a/src/main/raceprogress.h
 +++ b/src/main/raceprogress.h
 @@ -37,6 +37,10 @@ tVenue getVenue(int index);
@@ -5073,7 +5073,7 @@ index 2b17a00..871f0b2 100644
  // Descriptive name: How many venues getShowoffVenue can give.
  extern const int kNumShowoffVenues;
 diff --git a/src/main/riderstats.cpp b/src/main/riderstats.cpp
-index d103d4c..ecc446c 100644
+index d103d4c5..ecc446c1 100644
 --- a/src/main/riderstats.cpp
 +++ b/src/main/riderstats.cpp
 @@ -6,6 +6,9 @@
@@ -5105,7 +5105,7 @@ index d103d4c..ecc446c 100644
          entry->CheatCharacter = CHEAT_CHARACTER_HIDDEN;
          entry->BodyModel = BODY_FILE_HIDDEN;
 diff --git a/src/main/riderstats_data.inc b/src/main/riderstats_data.inc
-index a0b9c5b..4cbd213 100644
+index a0b9c5bd..4cbd2139 100644
 --- a/src/main/riderstats_data.inc
 +++ b/src/main/riderstats_data.inc
 @@ -257,7 +257,11 @@ tVenueRecord gVenueRecords[13] = {
@@ -5121,7 +5121,7 @@ index a0b9c5b..4cbd213 100644
      { 9, "Big Air Dome", "BIGAD", 9000, "bigair", "bigair", 5 },
      { 10, "Trick Tutorial", "TRICKT", 0, "trick", "trick", 5 },
 diff --git a/src/math/eamath.h b/src/math/eamath.h
-index 0060d62..4205783 100644
+index 0060d62f..4205783a 100644
 --- a/src/math/eamath.h
 +++ b/src/math/eamath.h
 @@ -12,36 +12,22 @@ float fATan(float x);
@@ -5212,7 +5212,7 @@ index 0060d62..4205783 100644
  // Moves cur towards target by at most rate.
  inline float rateslide(float cur, float target, float rate)
 diff --git a/src/math/matrix.h b/src/math/matrix.h
-index a1f42da..21aaf85 100644
+index a1f42dae..21aaf851 100644
 --- a/src/math/matrix.h
 +++ b/src/math/matrix.h
 @@ -51,103 +51,43 @@ struct __attribute__((aligned(16))) t4Matrix {
@@ -5479,7 +5479,7 @@ index a1f42da..21aaf85 100644
  
  // v times the matrix's columns (SSX 3's name).
 diff --git a/src/math/vector.h b/src/math/vector.h
-index 58016cc..ebf0d62 100644
+index 58016cce..ebf0d623 100644
 --- a/src/math/vector.h
 +++ b/src/math/vector.h
 @@ -289,186 +289,80 @@ inline t4Vector operator*(const t4Vector& a, float scale);
@@ -5687,7 +5687,7 @@ index 58016cc..ebf0d62 100644
  
  // A box from its lowest to its highest corner (SSX 3's name). Size 0x20.
 diff --git a/src/math/vu0micro.h b/src/math/vu0micro.h
-index bdcf4b4..00e80fc 100644
+index bdcf4b4d..00e80fc9 100644
 --- a/src/math/vu0micro.h
 +++ b/src/math/vu0micro.h
 @@ -13,30 +13,47 @@
@@ -5867,7 +5867,7 @@ index bdcf4b4..00e80fc 100644
  
  #endif /* MATH_VU0MICRO_H */
 diff --git a/src/mem/memvalid.cpp b/src/mem/memvalid.cpp
-index a4b77fc..0302b8e 100644
+index a4b77fc4..0302b8e0 100644
 --- a/src/mem/memvalid.cpp
 +++ b/src/mem/memvalid.cpp
 @@ -164,6 +164,21 @@ int checkAllClasses(void)
@@ -5901,7 +5901,7 @@ index a4b77fc..0302b8e 100644
  // Order matters for the match.
  // The table of MEM_checksum: the CRC-16 of every byte, all the low halves and then the high ones. Descriptive name.
 diff --git a/src/object/animobject.cpp b/src/object/animobject.cpp
-index 7378c53..621270f 100644
+index 7378c537..621270f3 100644
 --- a/src/object/animobject.cpp
 +++ b/src/object/animobject.cpp
 @@ -144,7 +144,7 @@ void cAnimObjectNode::updateBounds()
@@ -5968,7 +5968,7 @@ index 7378c53..621270f 100644
              FlipTime -= 1.0f;
              if (RandomTexture && Flip.getNumTextures() >= 2) {
 diff --git a/src/object/animrecord.h b/src/object/animrecord.h
-index 4b3ef8d..8444053 100644
+index 4b3ef8d6..8444053a 100644
 --- a/src/object/animrecord.h
 +++ b/src/object/animrecord.h
 @@ -13,13 +13,13 @@ struct tSegmentRecord {
@@ -6006,7 +6006,7 @@ index 4b3ef8d..8444053 100644
  };
  
 diff --git a/src/object/broadphasebox.h b/src/object/broadphasebox.h
-index e83301b..88dfea8 100644
+index e83301b3..88dfea8e 100644
 --- a/src/object/broadphasebox.h
 +++ b/src/object/broadphasebox.h
 @@ -68,6 +68,14 @@ public:
@@ -6044,7 +6044,7 @@ index e83301b..88dfea8 100644
      /* 0x00 */ int Capacity;
      /* 0x04 */ tOverlapIndexPool Indices;
 diff --git a/src/object/counternode.cpp b/src/object/counternode.cpp
-index 2c0c618..499033d 100644
+index 2c0c6188..499033da 100644
 --- a/src/object/counternode.cpp
 +++ b/src/object/counternode.cpp
 @@ -218,7 +218,7 @@ void cCounterNode::update()
@@ -6057,7 +6057,7 @@ index 2c0c618..499033d 100644
      }
  }
 diff --git a/src/object/instancerecord.h b/src/object/instancerecord.h
-index 540e1a3..cd81150 100644
+index 540e1a36..cd811505 100644
 --- a/src/object/instancerecord.h
 +++ b/src/object/instancerecord.h
 @@ -11,6 +11,8 @@
@@ -6148,7 +6148,7 @@ index 540e1a3..cd81150 100644
      // Descriptive name: where the transform puts the origin.
      t4Vector getPosition() const
 diff --git a/src/object/keyframeanim.cpp b/src/object/keyframeanim.cpp
-index 6c7006e..ab10774 100644
+index 6c7006e3..ab107747 100644
 --- a/src/object/keyframeanim.cpp
 +++ b/src/object/keyframeanim.cpp
 @@ -37,14 +37,23 @@ void cMeshAnimFrame::writeToReplayFrame(cBxReplayFrame* frame)
@@ -6198,7 +6198,7 @@ index 6c7006e..ab10774 100644
              if (!segment->checkTime(time)) {
                  segment = current->nextSegment(*seg, time);
 diff --git a/src/object/keyframeanim.h b/src/object/keyframeanim.h
-index d42eede..1d6b590 100644
+index d42eede1..1d6b5908 100644
 --- a/src/object/keyframeanim.h
 +++ b/src/object/keyframeanim.h
 @@ -37,7 +37,11 @@ public:
@@ -6214,7 +6214,7 @@ index d42eede..1d6b590 100644
  class cAnimFrameState : public cReplayRecordHeader {
  public:
 diff --git a/src/object/lensfx.cpp b/src/object/lensfx.cpp
-index 3aab975..84b181f 100644
+index 3aab975e..84b181fb 100644
 --- a/src/object/lensfx.cpp
 +++ b/src/object/lensfx.cpp
 @@ -12,6 +12,10 @@
@@ -6298,7 +6298,7 @@ index 3aab975..84b181f 100644
  }
  
 diff --git a/src/object/lensfx.h b/src/object/lensfx.h
-index e1c7779..727f208 100644
+index e1c7779f..727f208f 100644
 --- a/src/object/lensfx.h
 +++ b/src/object/lensfx.h
 @@ -30,10 +30,17 @@ struct tLensRect {
@@ -6320,7 +6320,7 @@ index e1c7779..727f208 100644
      /* 0x14 */ int V;
      /* 0x18 */ int UW;
 diff --git a/src/object/materialrecord.h b/src/object/materialrecord.h
-index 4292704..e86fd10 100644
+index 4292704c..e86fd10f 100644
 --- a/src/object/materialrecord.h
 +++ b/src/object/materialrecord.h
 @@ -35,15 +35,15 @@ struct tMaterialRecord {
@@ -6352,7 +6352,7 @@ index 4292704..e86fd10 100644
  };
  
 diff --git a/src/object/meshrecord.h b/src/object/meshrecord.h
-index ada52f3..13b73a3 100644
+index ada52f33..13b73a3e 100644
 --- a/src/object/meshrecord.h
 +++ b/src/object/meshrecord.h
 @@ -12,13 +12,13 @@ struct tPS2MeshContext {
@@ -6381,7 +6381,7 @@ index ada52f3..13b73a3 100644
  
  #endif /* OBJECT_MESHRECORD_H */
 diff --git a/src/object/objnodes.cpp b/src/object/objnodes.cpp
-index 46fa022..f50ace1 100644
+index 46fa0223..f50ace15 100644
 --- a/src/object/objnodes.cpp
 +++ b/src/object/objnodes.cpp
 @@ -1,5 +1,8 @@
@@ -6414,7 +6414,7 @@ index 46fa022..f50ace1 100644
      clipGroups(&gCourseData, view, farZ);
      renderPatches(&gCourseData);
 diff --git a/src/object/objunknown346488.h b/src/object/objunknown346488.h
-index 415ce04..642e1a2 100644
+index 415ce046..642e1a24 100644
 --- a/src/object/objunknown346488.h
 +++ b/src/object/objunknown346488.h
 @@ -26,12 +26,16 @@ struct tPolyModelMeshList {
@@ -6459,7 +6459,7 @@ index 415ce04..642e1a2 100644
 +
  #endif /* OBJECT_OBJUNKNOWN346488_H */
 diff --git a/src/object/railmannode.cpp b/src/object/railmannode.cpp
-index 97f6dde..35f3705 100644
+index 97f6dded..35f3705c 100644
 --- a/src/object/railmannode.cpp
 +++ b/src/object/railmannode.cpp
 @@ -33,6 +33,20 @@
@@ -7017,7 +7017,7 @@ index 97f6dde..35f3705 100644
 -tUVScrollModelUse gUVScrollModelUses[MAX_UV_SCROLL_MODELS] = { { 0 } };
 +tUVScrollModelUse gUVScrollModelUses[MAX_UV_SCROLL_MODELS] = {}; // PORT: {} (all zero, as { { 0 } }), as its pointer is a ps2::ptr32
 diff --git a/src/object/railmannode.h b/src/object/railmannode.h
-index d9bb377..5440e98 100644
+index d9bb377b..5440e98c 100644
 --- a/src/object/railmannode.h
 +++ b/src/object/railmannode.h
 @@ -3,6 +3,7 @@
@@ -7148,7 +7148,7 @@ index d9bb377..5440e98 100644
  };
  
 diff --git a/src/object/scriptnode.cpp b/src/object/scriptnode.cpp
-index 83d29be..97aa388 100644
+index 83d29bea..97aa3885 100644
 --- a/src/object/scriptnode.cpp
 +++ b/src/object/scriptnode.cpp
 @@ -20,9 +20,24 @@
@@ -7198,7 +7198,7 @@ index 83d29be..97aa388 100644
  }
  
 diff --git a/src/object/scriptnode.h b/src/object/scriptnode.h
-index 112e726..28819c9 100644
+index 112e726e..28819c92 100644
 --- a/src/object/scriptnode.h
 +++ b/src/object/scriptnode.h
 @@ -79,7 +79,7 @@ struct tScriptData {
@@ -7271,7 +7271,7 @@ index 112e726..28819c9 100644
  };
  
 diff --git a/src/object/spline3d.cpp b/src/object/spline3d.cpp
-index a244e6d..e606925 100644
+index a244e6d1..e6069258 100644
 --- a/src/object/spline3d.cpp
 +++ b/src/object/spline3d.cpp
 @@ -121,7 +121,8 @@ float cSplineCursor::calcLength()
@@ -7285,7 +7285,7 @@ index a244e6d..e606925 100644
          segment = segment->mpNext;
      }
 diff --git a/src/object/splinepathnode.cpp b/src/object/splinepathnode.cpp
-index 1d00bd1..68d7808 100644
+index 1d00bd1b..68d7808c 100644
 --- a/src/object/splinepathnode.cpp
 +++ b/src/object/splinepathnode.cpp
 @@ -104,7 +104,7 @@ void cSplinePathNode::update()
@@ -7298,7 +7298,7 @@ index 1d00bd1..68d7808 100644
          Distance = 0.0f;
          if (EndMode == kSplinePathEnd_TurnBack) {
 diff --git a/src/realcore/file/cmn/loadpack.cpp b/src/realcore/file/cmn/loadpack.cpp
-index 57ef216..4afda06 100644
+index 57ef2161..4afda060 100644
 --- a/src/realcore/file/cmn/loadpack.cpp
 +++ b/src/realcore/file/cmn/loadpack.cpp
 @@ -10,6 +10,9 @@
@@ -7320,7 +7320,7 @@ index 57ef216..4afda06 100644
  
  // Loads a packed file and unpacks it into a new buffer. A file that isn't packed comes back as loaded.
 diff --git a/src/realcore/file/cmn/stream.cpp b/src/realcore/file/cmn/stream.cpp
-index 7dde178..e466a20 100644
+index 7dde1780..e466a203 100644
 --- a/src/realcore/file/cmn/stream.cpp
 +++ b/src/realcore/file/cmn/stream.cpp
 @@ -341,6 +341,23 @@ void startnextrequest(STREAMHEADERtag* stream, int priority)
@@ -7444,7 +7444,7 @@ index 7dde178..e466a20 100644
      state = stream->state;
      if (state == STREAM_FULL) {
 diff --git a/src/realcore/std/cmn/locale.cpp b/src/realcore/std/cmn/locale.cpp
-index 7764f49..d24130f 100644
+index 7764f494..d24130fd 100644
 --- a/src/realcore/std/cmn/locale.cpp
 +++ b/src/realcore/std/cmn/locale.cpp
 @@ -2,6 +2,9 @@
@@ -7468,7 +7468,7 @@ index 7764f49..d24130f 100644
 +#endif
  }
 diff --git a/src/realcore/system/cmn/memcopy.cpp b/src/realcore/system/cmn/memcopy.cpp
-index b561527..eac53c6 100644
+index b5615271..eac53c66 100644
 --- a/src/realcore/system/cmn/memcopy.cpp
 +++ b/src/realcore/system/cmn/memcopy.cpp
 @@ -7,6 +7,12 @@
@@ -7490,7 +7490,7 @@ index b561527..eac53c6 100644
          ".end MEM_copy\n");
 +#endif
 diff --git a/src/render/2drender.cpp b/src/render/2drender.cpp
-index 8e6c47a..6f3e51f 100644
+index 8e6c47a1..6f3e51f9 100644
 --- a/src/render/2drender.cpp
 +++ b/src/render/2drender.cpp
 @@ -27,8 +27,62 @@ c2DRender::c2DRender()
@@ -7613,7 +7613,7 @@ index 8e6c47a..6f3e51f 100644
  
  void c2DRender::drawRotatedRect(float angle, float x, float y, float w, float h)
 diff --git a/src/render/bxps2intc.cpp b/src/render/bxps2intc.cpp
-index 85f96e4..1fc5bdc 100644
+index 85f96e46..1fc5bdce 100644
 --- a/src/render/bxps2intc.cpp
 +++ b/src/render/bxps2intc.cpp
 @@ -59,6 +59,9 @@ void cPS2IntC::onFrameDrawn()
@@ -7651,7 +7651,7 @@ index 85f96e4..1fc5bdc 100644
  
  // Restarts a stalled VIF1 and counts the interrupt.
 diff --git a/src/render/bxps2tex.cpp b/src/render/bxps2tex.cpp
-index ad94d2f..1069272 100644
+index ad94d2f0..10692723 100644
 --- a/src/render/bxps2tex.cpp
 +++ b/src/render/bxps2tex.cpp
 @@ -64,6 +64,9 @@ void cPS2TexMan::Init()
@@ -7793,7 +7793,7 @@ index ad94d2f..1069272 100644
  
  void cPS2TexMan::UploadImage(int textureId, int address)
 diff --git a/src/render/bxps2tex.h b/src/render/bxps2tex.h
-index b956af4..1d25dc9 100644
+index b956af4f..1d25dc95 100644
 --- a/src/render/bxps2tex.h
 +++ b/src/render/bxps2tex.h
 @@ -193,6 +193,12 @@ public:
@@ -7810,7 +7810,7 @@ index b956af4..1d25dc9 100644
  
  #endif /* RENDER_BXPS2TEX_H */
 diff --git a/src/render/bxshadow.cpp b/src/render/bxshadow.cpp
-index 014fe2a..49b3e40 100644
+index 014fe2a2..49b3e40c 100644
 --- a/src/render/bxshadow.cpp
 +++ b/src/render/bxshadow.cpp
 @@ -63,12 +63,22 @@ void cPlayerShadow::CalculateShadowProjection(const t3Vector& pos, const t3Vecto
@@ -7848,7 +7848,7 @@ index 014fe2a..49b3e40 100644
  
  cPlayerShadow::cPlayerShadow()
 diff --git a/src/render/dmautil.cpp b/src/render/dmautil.cpp
-index a39de72..2d25629 100644
+index a39de72b..2d256298 100644
 --- a/src/render/dmautil.cpp
 +++ b/src/render/dmautil.cpp
 @@ -11,6 +11,7 @@ extern char D_1E0[];
@@ -7972,7 +7972,7 @@ index a39de72..2d25629 100644
  
  // Walks a DMA chain and rebases every REF tag's address onto the chain start, returning the address after the RET
 diff --git a/src/render/fogman.cpp b/src/render/fogman.cpp
-index a8527d5..807778b 100644
+index a8527d57..807778b2 100644
 --- a/src/render/fogman.cpp
 +++ b/src/render/fogman.cpp
 @@ -13,6 +13,12 @@
@@ -8038,7 +8038,7 @@ index a8527d5..807778b 100644
          unsigned long long* start = graphics->VifPtr;
          float topLeftST[2];
 diff --git a/src/render/font.cpp b/src/render/font.cpp
-index 04366f3..781e1ed 100644
+index 04366f39..781e1ed7 100644
 --- a/src/render/font.cpp
 +++ b/src/render/font.cpp
 @@ -14,6 +14,10 @@
@@ -8115,7 +8115,7 @@ index 04366f3..781e1ed 100644
          gTextCursorVisible ^= 1;
      }
 diff --git a/src/render/font.h b/src/render/font.h
-index 9a67093..c7faa95 100644
+index 9a67093c..c7faa954 100644
 --- a/src/render/font.h
 +++ b/src/render/font.h
 @@ -98,6 +98,9 @@ public:
@@ -8129,7 +8129,7 @@ index 9a67093..c7faa95 100644
  
  // Where a line of text stands to its x position (our names).
 diff --git a/src/render/fontload.cpp b/src/render/fontload.cpp
-index f0d2d1b..cff2289 100644
+index f0d2d1be..cff22892 100644
 --- a/src/render/fontload.cpp
 +++ b/src/render/fontload.cpp
 @@ -1,11 +1,17 @@
@@ -8171,7 +8171,7 @@ index f0d2d1b..cff2289 100644
      delete[] data;
      ScaleY = ScaleX = 1.0f;
 diff --git a/src/render/graphicstypes.h b/src/render/graphicstypes.h
-index f4cd7bd..edf1fde 100644
+index f4cd7bd6..edf1fde9 100644
 --- a/src/render/graphicstypes.h
 +++ b/src/render/graphicstypes.h
 @@ -58,7 +58,14 @@ struct tRGB {
@@ -8190,7 +8190,7 @@ index f4cd7bd..edf1fde 100644
      tARGB(float a, float r, float g, float b)
          : A(a),
 diff --git a/src/render/mdfblendedmatrix.h b/src/render/mdfblendedmatrix.h
-index 61a836f..f7a0834 100644
+index 61a836fa..f7a0834c 100644
 --- a/src/render/mdfblendedmatrix.h
 +++ b/src/render/mdfblendedmatrix.h
 @@ -11,7 +11,7 @@ struct tMdfBlendedMatrixComponent {
@@ -8203,7 +8203,7 @@ index 61a836f..f7a0834 100644
  };
  
 diff --git a/src/render/particle.cpp b/src/render/particle.cpp
-index 954b2df..3cc93c2 100644
+index 954b2df3..a331d53c 100644
 --- a/src/render/particle.cpp
 +++ b/src/render/particle.cpp
 @@ -301,10 +301,10 @@ void tNodeEffect::update()
@@ -8220,15 +8220,27 @@ index 954b2df..3cc93c2 100644
          if (Duration < 0.0f) {
              Duration = 0.0f;
          }
+@@ -319,6 +319,9 @@ void tNodeEffect::render()
+         return;
+     }
+     int index = bracket(0, BlendMode, 10);
++#ifdef TRICKY_PORT
++    index = index < 8 ? index : 0; // PORT: the table has no more than 8
++#endif
+     int blendMode = kParticleBlendModes[index];
+     graphics->SetDepthMask(1);
+     graphics->SetPixelTest(GM_DEPTHTEST_GREATER, GM_ALPHATEST_NONE, 0.08f);
 diff --git a/src/render/particleman.cpp b/src/render/particleman.cpp
-index 9ca1ebf..a228db9 100644
+index 9ca1ebf6..ba48893e 100644
 --- a/src/render/particleman.cpp
 +++ b/src/render/particleman.cpp
-@@ -13,6 +13,24 @@
+@@ -13,6 +13,26 @@
  #include "render/bxps2tex.h"
  #include "ui/overlaycolours.h"
  
 +#ifdef TRICKY_PORT
++#include "ai/aimanager.h"
++#include "main/game.h"
 +namespace port { void log(int level, const char* format, ...); }
 +// PORT: retail indexes the slots unchecked. A full manager makes addSlot return -1, which its callers pass back in
 +// (cBoarderRender's hand emitters), and Slots[-1] or Slots[MAX_PARTICLE_SLOTS] are other memory: the slot after the
@@ -8249,15 +8261,63 @@ index 9ca1ebf..a228db9 100644
  cParticleMan::cParticleMan(int bucket) : cBxObjNode(bucket)
  {
      ActiveSlots = 0;
-@@ -47,6 +65,7 @@ cParticleMan::~cParticleMan()
-     Pool = 0;
+@@ -31,6 +51,9 @@ cParticleMan::cParticleMan(int bucket) : cBxObjNode(bucket)
+         pool[i + 1].Prev = &pool[i];
+     }
+     pool[MAX_DYNAMIC_PARTICLES - 1].Next = 0;
++#ifdef TRICKY_PORT
++    PortBlocks = 0;
++#endif
  }
  
+ cParticleMan::~cParticleMan()
+@@ -45,10 +68,45 @@ cParticleMan::~cParticleMan()
+         delete[] pool;
+     }
+     Pool = 0;
++#ifdef TRICKY_PORT
++    while (PortBlocks) {
++        tDynamicParticle* block = PortBlocks;
++        PortBlocks = block->Next;
++        delete[] block;
++    }
++#endif
++}
 +
++#ifdef TRICKY_PORT
++// PORT: the 250 are enough for the stars of four or five riders at once. With the six the PS2 had they stay the limit, as
++// running out changes how many random numbers are drawn, and so the race.
++bool cParticleMan::portMore()
++{
++    cGame* game = cAppMan::TheAppMan->Game;
++    if (!game || !game->AI || game->AI->NumberOfRidersAllocated <= PORT_PS2_RIDERS) {
++        return false;
++    }
++    tDynamicParticle* block = new ("dynamic particles", 0) tDynamicParticle[MAX_DYNAMIC_PARTICLES + 1];
++    if (!block) {
++        return false;
++    }
++    block[0].Next = PortBlocks;
++    PortBlocks = block;
++    for (int i = 1; i <= MAX_DYNAMIC_PARTICLES; i++) {
++        freeParticle(&block[i]);
++    }
++    UsedCount += MAX_DYNAMIC_PARTICLES; // freeParticle counted them as given back
++    return true;
+ }
++#endif
+ 
  tDynamicParticle* cParticleMan::allocParticle()
  {
++#ifdef TRICKY_PORT
++    if (!FreeCount) {
++        portMore();
++    }
++#endif
      int count = FreeCount;
-@@ -93,18 +112,35 @@ int cParticleMan::addSlot(const tParticleSettings* settings)
+     if (!count) {
+         return 0;
+@@ -93,18 +151,35 @@ int cParticleMan::addSlot(const tParticleSettings* settings)
              break;
          }
      }
@@ -8293,7 +8353,7 @@ index 9ca1ebf..a228db9 100644
          return 0;
      }
      return &Slots[index].Settings;
-@@ -112,6 +148,11 @@ tParticleSettings* cParticleMan::getSettings(int index)
+@@ -112,6 +187,11 @@ tParticleSettings* cParticleMan::getSettings(int index)
  
  int cParticleMan::removeSlot(int index)
  {
@@ -8305,7 +8365,7 @@ index 9ca1ebf..a228db9 100644
      if (!ActiveSlots) {
          return 0;
      }
-@@ -137,11 +178,23 @@ int cParticleMan::removeSlot(int index)
+@@ -137,11 +217,23 @@ int cParticleMan::removeSlot(int index)
  // Moves an emitter to position, moves its particles on a tick, removes those whose time is up and makes new ones.
  int cParticleMan::updateSlot(int index, const t4Vector& position, const t4Vector& velocity)
  {
@@ -8329,7 +8389,7 @@ index 9ca1ebf..a228db9 100644
      slot->Settings.LastPosition = slot->Settings.Position;
      slot->Settings.Position = position;
      slot->Settings.Position.Vector.W = 1.0f;
-@@ -217,6 +270,11 @@ int cParticleMan::updateSlot(int index, const t4Vector& position, const t4Vector
+@@ -217,6 +309,11 @@ int cParticleMan::updateSlot(int index, const t4Vector& position, const t4Vector
  // Draws an emitter: a glow at its position, then its particles.
  int cParticleMan::renderSlot(int index)
  {
@@ -8341,7 +8401,7 @@ index 9ca1ebf..a228db9 100644
      if (!ActiveSlots || !Slots[index].Active) {
          return 0;
      }
-@@ -224,7 +282,12 @@ int cParticleMan::renderSlot(int index)
+@@ -224,7 +321,12 @@ int cParticleMan::renderSlot(int index)
      tDynamicParticle* particle = slot->Head;
      cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
      graphics->SetTexture(cAppMan::TheAppMan->EffectsLoader->Textures[FXTEX_LENS], 0);
@@ -8356,7 +8416,7 @@ index 9ca1ebf..a228db9 100644
      graphics->SetTexture(slot->Settings.TextureId, 0);
      while (particle) {
 diff --git a/src/render/particleman.h b/src/render/particleman.h
-index aeedf02..6015259 100644
+index aeedf024..8322e2ab 100644
 --- a/src/render/particleman.h
 +++ b/src/render/particleman.h
 @@ -1,6 +1,7 @@
@@ -8382,8 +8442,19 @@ index aeedf02..6015259 100644
  #define MAX_DYNAMIC_PARTICLES 250
  
  // The emitters that move, and their particles.
+@@ -83,6 +87,10 @@ public:
+     /* 0xB54 */ int FreeCount;
+     /* 0xB58 */ tDynamicParticle* FreeList;
+     /* 0xB5C */ int UsedCount;
++#ifdef TRICKY_PORT
++    bool portMore(); // PORT: more particles for a race with more riders than the PS2 had
++    tDynamicParticle* PortBlocks; // PORT: the blocks that made; the first of each only leads to the one before
++#endif
+ };
+ 
+ #endif // RENDER_PARTICLEMAN_H
 diff --git a/src/render/picturecoords.cpp b/src/render/picturecoords.cpp
-index 12289de..58e053d 100644
+index 12289de4..58e053d1 100644
 --- a/src/render/picturecoords.cpp
 +++ b/src/render/picturecoords.cpp
 @@ -25,6 +25,9 @@ void cPictureMan::clearPictures()
@@ -8417,7 +8488,7 @@ index 12289de..58e053d 100644
      PLACE_PICTURE(1, 159.0f, 63.0f, 256.0f, 193.5f, 66.5f, 224.5f, 255.5f);
      PLACE_PICTURE(2, 33.0f, 31.0f, 256.0f, 5.5f, 220.5f, 252.5f, 35.5f);
 diff --git a/src/render/pictureman.cpp b/src/render/pictureman.cpp
-index b337ba7..5d14365 100644
+index b337ba76..5d143653 100644
 --- a/src/render/pictureman.cpp
 +++ b/src/render/pictureman.cpp
 @@ -15,6 +15,9 @@ struct tTextureFile {
@@ -8484,7 +8555,7 @@ index b337ba7..5d14365 100644
  {
      if (index < 0) {
 diff --git a/src/render/pictureman.h b/src/render/pictureman.h
-index b81ec45..6773c1e 100644
+index b81ec45a..6773c1e7 100644
 --- a/src/render/pictureman.h
 +++ b/src/render/pictureman.h
 @@ -21,6 +21,30 @@ enum ePictureSet {
@@ -8519,7 +8590,7 @@ index b81ec45..6773c1e 100644
  // names of four letters.
  class cPictureMan {
 diff --git a/src/render/ps2bezierman.cpp b/src/render/ps2bezierman.cpp
-index 8218ec9..284099d 100644
+index 8218ec99..284099dd 100644
 --- a/src/render/ps2bezierman.cpp
 +++ b/src/render/ps2bezierman.cpp
 @@ -95,6 +95,44 @@ static inline void writeLods(unsigned long long* packet, int at, const tPatchEnt
@@ -8687,7 +8758,7 @@ index 8218ec9..284099d 100644
                  list->NumPatches--;
                  if (entry == list->Patches) {
 diff --git a/src/render/ps2bezierman.h b/src/render/ps2bezierman.h
-index 3323016..b3f1917 100644
+index 33230161..b3f19176 100644
 --- a/src/render/ps2bezierman.h
 +++ b/src/render/ps2bezierman.h
 @@ -1,6 +1,7 @@
@@ -8733,7 +8804,7 @@ index 3323016..b3f1917 100644
      virtual void EnableWireMode(bool enable) { mWireModeEnabled = enable; }
      virtual void EnableLightMaps(bool enable) { mLightMapsEnabled = enable; }
 diff --git a/src/render/ps2drawstateman.h b/src/render/ps2drawstateman.h
-index 298e043..d170c74 100644
+index 298e043c..d170c74a 100644
 --- a/src/render/ps2drawstateman.h
 +++ b/src/render/ps2drawstateman.h
 @@ -3,6 +3,7 @@
@@ -8754,7 +8825,7 @@ index 298e043..d170c74 100644
  #define NUM_TEX_BUCKETS 512
  
 diff --git a/src/render/ps2graphicsman.h b/src/render/ps2graphicsman.h
-index 8f7fe06..39d9fb6 100644
+index 8f7fe062..39d9fb6b 100644
 --- a/src/render/ps2graphicsman.h
 +++ b/src/render/ps2graphicsman.h
 @@ -57,6 +57,13 @@ public:
@@ -8783,7 +8854,7 @@ index 8f7fe06..39d9fb6 100644
  
  // The vertical blank and VIF1 DMA interrupt handlers.
 diff --git a/src/render/ps2screentint.cpp b/src/render/ps2screentint.cpp
-index bc0128f..cc1d417 100644
+index bc0128ff..cc1d4173 100644
 --- a/src/render/ps2screentint.cpp
 +++ b/src/render/ps2screentint.cpp
 @@ -8,6 +8,9 @@
@@ -8846,8 +8917,23 @@ index bc0128f..cc1d417 100644
      float drawX = x;
      float drawY = y;
      float top = entry->TexTop;
+diff --git a/src/render/valuetimeline.cpp b/src/render/valuetimeline.cpp
+index cabcbd4e..f6a4c4ba 100644
+--- a/src/render/valuetimeline.cpp
++++ b/src/render/valuetimeline.cpp
+@@ -14,6 +14,10 @@ inline void setVertex(tBxVertex& vertex, const tARGB& colour, const t4Vector& po
+     vertex.G = static_cast<int>(colour.G * 128.0f);
+     vertex.B = static_cast<int>(colour.B * 128.0f);
+     vertex.A = static_cast<int>(colour.A * 128.0f);
++#ifdef TRICKY_PORT
++    vertex.U = vertex.V = 0.0f; // PORT: left unset, though the texture is all white
++    vertex.Q = 1.0f;
++#endif
+     vertex.Position = position;
+ }
+ 
 diff --git a/src/render/vu0patch.cpp b/src/render/vu0patch.cpp
-index 70388cc..5da7340 100644
+index 70388cc4..5da73408 100644
 --- a/src/render/vu0patch.cpp
 +++ b/src/render/vu0patch.cpp
 @@ -1,75 +1,83 @@
@@ -8998,7 +9084,7 @@ index 70388cc..5da7340 100644
  
  cPatchTessellator gPatchTessellator;
 diff --git a/src/replay/replay.cpp b/src/replay/replay.cpp
-index 24fa177..7924f6f 100644
+index 24fa1774..7924f6f5 100644
 --- a/src/replay/replay.cpp
 +++ b/src/replay/replay.cpp
 @@ -15,7 +15,7 @@
@@ -9298,7 +9384,7 @@ index 24fa177..7924f6f 100644
      State = kPlaybackLoad;
      Cmd = kReplayCmd_FirstFrame;
 diff --git a/src/replay/replaycache.h b/src/replay/replaycache.h
-index b3f8df9..77bd707 100644
+index b3f8df93..77bd707c 100644
 --- a/src/replay/replaycache.h
 +++ b/src/replay/replaycache.h
 @@ -34,8 +34,17 @@ public:
@@ -9320,7 +9406,7 @@ index b3f8df9..77bd707 100644
      /* 0x8004 */ int PlaybackCursor;
      /* 0x8008 */ int PlaybackLeft; // for how many more frames the current command lasts
 diff --git a/src/shape/cmn/shplongname.cpp b/src/shape/cmn/shplongname.cpp
-index 7f70155..7ae385d 100644
+index 7f701556..7ae385d7 100644
 --- a/src/shape/cmn/shplongname.cpp
 +++ b/src/shape/cmn/shplongname.cpp
 @@ -26,6 +26,10 @@ char* SHAPE_longname(const SHAPE* shape)
@@ -9335,7 +9421,7 @@ index 7f70155..7ae385d 100644
      return count;
  }
 diff --git a/src/shape/cmn/shpsubs.cpp b/src/shape/cmn/shpsubs.cpp
-index fbfae50..2ed8c9a 100644
+index fbfae50e..2ed8c9a6 100644
 --- a/src/shape/cmn/shpsubs.cpp
 +++ b/src/shape/cmn/shpsubs.cpp
 @@ -1,9 +1,20 @@
@@ -9390,7 +9476,7 @@ index fbfae50..2ed8c9a 100644
          ".end SHAPE_name\n");
 +#endif
 diff --git a/src/snd/cmn/stpparse.cpp b/src/snd/cmn/stpparse.cpp
-index 6763156..7265598 100644
+index 6763156d..72655986 100644
 --- a/src/snd/cmn/stpparse.cpp
 +++ b/src/snd/cmn/stpparse.cpp
 @@ -19,6 +19,9 @@ int SNDI_parsetimbre(void** cursor, SNDIPATCHHEADER* patch)
@@ -9418,7 +9504,7 @@ index 6763156..7265598 100644
      val[SNDTAG_LFOVOL] = 0;
      val[SNDTAG_LFOVOLLENGTH] = 0;
 diff --git a/src/snd/extern/coda/ps2/lpcsynthesis.cpp b/src/snd/extern/coda/ps2/lpcsynthesis.cpp
-index 99406e2..0a05083 100644
+index 99406e29..0a05083e 100644
 --- a/src/snd/extern/coda/ps2/lpcsynthesis.cpp
 +++ b/src/snd/extern/coda/ps2/lpcsynthesis.cpp
 @@ -8,6 +8,35 @@
@@ -9464,7 +9550,7 @@ index 99406e2..0a05083 100644
 +#endif
  }
 diff --git a/src/snd/mix/sfft16.cpp b/src/snd/mix/sfft16.cpp
-index 200cee5..83f8f17 100644
+index 200cee58..83f8f174 100644
 --- a/src/snd/mix/sfft16.cpp
 +++ b/src/snd/mix/sfft16.cpp
 @@ -28,6 +28,13 @@ void SFILTER_ft16init(FT16STATE* ps)
@@ -9508,7 +9594,7 @@ index 200cee5..83f8f17 100644
 +#endif
  }
 diff --git a/src/snd/mix/sfrsf.cpp b/src/snd/mix/sfrsf.cpp
-index 0d4a120..d6e988b 100644
+index 0d4a120b..d6e988be 100644
 --- a/src/snd/mix/sfrsf.cpp
 +++ b/src/snd/mix/sfrsf.cpp
 @@ -6,6 +6,19 @@
@@ -9559,7 +9645,7 @@ index 0d4a120..d6e988b 100644
 +#endif
  }
 diff --git a/src/snd/mix/sfxrevc.cpp b/src/snd/mix/sfxrevc.cpp
-index 92c4ae9..fd5d4f7 100644
+index 92c4ae98..fd5d4f72 100644
 --- a/src/snd/mix/sfxrevc.cpp
 +++ b/src/snd/mix/sfxrevc.cpp
 @@ -54,6 +54,18 @@ void MIX_restorereverb(void)
@@ -9620,7 +9706,7 @@ index 92c4ae9..fd5d4f7 100644
  
  // The unit's .data, at the end of the file (doc/data_sections.md).
 diff --git a/src/snd/mix/smixer.cpp b/src/snd/mix/smixer.cpp
-index acf981e..a1afedb 100644
+index acf981eb..a1afedb3 100644
 --- a/src/snd/mix/smixer.cpp
 +++ b/src/snd/mix/smixer.cpp
 @@ -65,14 +65,14 @@ void MIX_create(MIXCONFIG* pmc)
@@ -9641,7 +9727,7 @@ index acf981e..a1afedb 100644
          }
      }
 diff --git a/src/snd/mix/supxaf.cpp b/src/snd/mix/supxaf.cpp
-index 9d7db41..5f6741b 100644
+index 9d7db416..5f6741b4 100644
 --- a/src/snd/mix/supxaf.cpp
 +++ b/src/snd/mix/supxaf.cpp
 @@ -350,6 +350,43 @@ extern int kXaPredictors[]; // descriptive name
@@ -9697,7 +9783,7 @@ index 9d7db41..5f6741b 100644
  
  // Order matters for the match.
 diff --git a/src/snd/ps2/smemcpy.cpp b/src/snd/ps2/smemcpy.cpp
-index aae9b38..55f8f8a 100644
+index aae9b387..55f8f8a9 100644
 --- a/src/snd/ps2/smemcpy.cpp
 +++ b/src/snd/ps2/smemcpy.cpp
 @@ -8,6 +8,9 @@
@@ -9717,7 +9803,7 @@ index aae9b38..55f8f8a 100644
 +#endif
  }
 diff --git a/src/snd/ps2/snddrv.cpp b/src/snd/ps2/snddrv.cpp
-index dcfd767..a225369 100644
+index dcfd7678..a225369c 100644
 --- a/src/snd/ps2/snddrv.cpp
 +++ b/src/snd/ps2/snddrv.cpp
 @@ -21,6 +21,7 @@ static char snddrvsifdata[0x30];                              // the data passed
@@ -9856,7 +9942,7 @@ index dcfd767..a225369 100644
 +#endif
  
 diff --git a/src/sound/bankmonitor.cpp b/src/sound/bankmonitor.cpp
-index ab34ae7..3c398f5 100644
+index ab34ae7b..3c398f55 100644
 --- a/src/sound/bankmonitor.cpp
 +++ b/src/sound/bankmonitor.cpp
 @@ -171,7 +171,7 @@ void cBankMonitorInstance::PosUpdate(int azimuth, int elevation)
@@ -9887,7 +9973,7 @@ index ab34ae7..3c398f5 100644
      switch (mMonitorType) {
      case MONITOR_BANK:
 diff --git a/src/sound/bankmonitor.h b/src/sound/bankmonitor.h
-index 1eec825..35bde98 100644
+index 1eec8251..35bde981 100644
 --- a/src/sound/bankmonitor.h
 +++ b/src/sound/bankmonitor.h
 @@ -1,6 +1,7 @@
@@ -9908,7 +9994,7 @@ index 1eec825..35bde98 100644
  // Monitors the sounds played from banks.
  class cBankMonitor : public cMonitor {
 diff --git a/src/sound/bxaudio.cpp b/src/sound/bxaudio.cpp
-index baca39c..b477131 100644
+index baca39cd..b477131a 100644
 --- a/src/sound/bxaudio.cpp
 +++ b/src/sound/bxaudio.cpp
 @@ -897,7 +897,7 @@ void cBXAudio::InGameLoad()
@@ -9935,7 +10021,7 @@ index baca39c..b477131 100644
          int handle = SFX_End();
          PlayHistoryAdd(ps2_ptr_cast<int>(inst), handle, mCounter + SOUND_REPEAT_DELAY, 0);
 diff --git a/src/sound/bxaudio.h b/src/sound/bxaudio.h
-index a75ab6c..a69aaa9 100644
+index a75ab6cc..a69aaa91 100644
 --- a/src/sound/bxaudio.h
 +++ b/src/sound/bxaudio.h
 @@ -1,6 +1,7 @@
@@ -9956,7 +10042,7 @@ index a75ab6c..a69aaa9 100644
      /* 0x6E34 */ int mAudioUpdateState; // an eUpdateState (SSX 3's name)
      /* 0x6E38 */ int mTurboHandle; // the turbo's sound (SSX 3's name)
 diff --git a/src/sound/icepick/worldsound.h b/src/sound/icepick/worldsound.h
-index cd366f1..7b36f56 100644
+index cd366f1b..7b36f567 100644
 --- a/src/sound/icepick/worldsound.h
 +++ b/src/sound/icepick/worldsound.h
 @@ -77,8 +77,13 @@ struct tInstanceAudioData {
@@ -9974,7 +10060,7 @@ index cd366f1..7b36f56 100644
  
  // The file's start. In the file an instance is its key and its data an offset (descriptive name).
 diff --git a/src/sound/monitor.h b/src/sound/monitor.h
-index b1683ae..f8bc719 100644
+index b1683ae4..f8bc7197 100644
 --- a/src/sound/monitor.h
 +++ b/src/sound/monitor.h
 @@ -1,6 +1,7 @@
@@ -9995,7 +10081,7 @@ index b1683ae..f8bc719 100644
  // Calls functions of the sound system after a time or again and again, from the sound library's 100 Hz callback.
  class cMonitor : public cSndPlayOpts {
 diff --git a/src/sound/musicsys.cpp b/src/sound/musicsys.cpp
-index a66495c..ee2a26f 100644
+index a66495c2..ee2a26fe 100644
 --- a/src/sound/musicsys.cpp
 +++ b/src/sound/musicsys.cpp
 @@ -86,6 +86,20 @@ int SND_update()
@@ -10044,7 +10130,7 @@ index a66495c..ee2a26f 100644
          gpSndUpdateHook = 0;
          if (gMusicShutdownCallback) {
 diff --git a/src/sound/speechsys.cpp b/src/sound/speechsys.cpp
-index 1626b08..815c36f 100644
+index 1626b080..815c36f8 100644
 --- a/src/sound/speechsys.cpp
 +++ b/src/sound/speechsys.cpp
 @@ -21,6 +21,15 @@ int gNumSpeechBanksLoaded = 0;
@@ -10072,7 +10158,7 @@ index 1626b08..815c36f 100644
  
  
 diff --git a/src/sound/speechsys.h b/src/sound/speechsys.h
-index 64955ea..a4eecec 100644
+index 64955eac..a4eececf 100644
 --- a/src/sound/speechsys.h
 +++ b/src/sound/speechsys.h
 @@ -19,7 +19,12 @@ public:
@@ -10089,7 +10175,7 @@ index 64955ea..a4eecec 100644
  // Makes a speech bank from its header, which is loaded from the bank's .hdr file when none is given. Returns 0 if there
  // is no such file.
 diff --git a/src/sound/ssxSpeech.cpp b/src/sound/ssxSpeech.cpp
-index d2fb5cf..9603c15 100644
+index d2fb5cfc..9603c15f 100644
 --- a/src/sound/ssxSpeech.cpp
 +++ b/src/sound/ssxSpeech.cpp
 @@ -2923,7 +2923,10 @@ void cBXAudio::PlayScriptEvent(cBoarder* rider, int event)
@@ -10105,7 +10191,7 @@ index d2fb5cf..9603c15 100644
              }
              handle = Pop(ScriptHandles);
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index fdde039..4cd41b3 100644
+index fdde0395..4cd41b31 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
 @@ -1,6 +1,10 @@
@@ -10298,7 +10384,7 @@ index fdde039..4cd41b3 100644
      if (ShownParts & HUD_LAPS_LEFT) {
          for (int i = 0; i < cRiderMetrix::kNumHUDfx; i++) {
 diff --git a/src/ui/hudoverlay.h b/src/ui/hudoverlay.h
-index 1557278..1bb7637 100644
+index 1557278d..1bb7637d 100644
 --- a/src/ui/hudoverlay.h
 +++ b/src/ui/hudoverlay.h
 @@ -1,6 +1,7 @@
@@ -10342,7 +10428,7 @@ index 1557278..1bb7637 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 1554f9a..3382085 100644
+index 1554f9ad..33820857 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -43,6 +43,13 @@
@@ -10602,7 +10688,7 @@ index 1554f9a..3382085 100644
          switch (Venues[i]) {
          case kVenueGaribaldi:
 diff --git a/src/ui/overlayrecord.h b/src/ui/overlayrecord.h
-index dd401ad..fd1cd0e 100644
+index dd401ad2..fd1cd0e7 100644
 --- a/src/ui/overlayrecord.h
 +++ b/src/ui/overlayrecord.h
 @@ -50,4 +50,24 @@ inline void drawPictureScaled(void* picture, float x, float y, int flags, float
@@ -10631,7 +10717,7 @@ index dd401ad..fd1cd0e 100644
 +
  #endif
 diff --git a/src/ui/replayoverlay.cpp b/src/ui/replayoverlay.cpp
-index 9e38361..c52566b 100644
+index 9e383613..c52566b0 100644
 --- a/src/ui/replayoverlay.cpp
 +++ b/src/ui/replayoverlay.cpp
 @@ -476,11 +476,11 @@ void cReplayControlOverlay::updateOverlay()
@@ -10691,7 +10777,7 @@ index 9e38361..c52566b 100644
  
  int cReplayOverlay::callbackWriteUpdate(int remaining)
 diff --git a/src/ui/uidef.h b/src/ui/uidef.h
-index 913605c..02e1f2f 100644
+index 913605c4..02e1f2f5 100644
 --- a/src/ui/uidef.h
 +++ b/src/ui/uidef.h
 @@ -122,6 +122,22 @@ enum tFrontEndSound {
@@ -10730,7 +10816,7 @@ index 913605c..02e1f2f 100644
      int isActive() { return Active; }
      // Whether the thing is drawn.
 diff --git a/src/util/bxps2memcard.cpp b/src/util/bxps2memcard.cpp
-index c2e7dbe..994c82b 100644
+index c2e7dbea..994c82b8 100644
 --- a/src/util/bxps2memcard.cpp
 +++ b/src/util/bxps2memcard.cpp
 @@ -894,7 +894,12 @@ void cPS2MemCard::Update()
@@ -10747,7 +10833,7 @@ index c2e7dbe..994c82b 100644
              SetState(kMC_NextFile);
          }
 diff --git a/src/util/menu.cpp b/src/util/menu.cpp
-index 53ae0ab..f28a144 100644
+index 53ae0abc..f28a1446 100644
 --- a/src/util/menu.cpp
 +++ b/src/util/menu.cpp
 @@ -1435,7 +1435,7 @@ tRect cMenuItem::textPreRender(const char* left, const char* center, const char*
@@ -10787,7 +10873,7 @@ index 53ae0ab..f28a144 100644
  }
  
 diff --git a/src/video/ps2videoplayer.cpp b/src/video/ps2videoplayer.cpp
-index 60b1358..7ead144 100644
+index 60b13582..7ead144e 100644
 --- a/src/video/ps2videoplayer.cpp
 +++ b/src/video/ps2videoplayer.cpp
 @@ -14,6 +14,18 @@
@@ -10929,7 +11015,7 @@ index 60b1358..7ead144 100644
      STREAM_destroy(Stream);
      sceMpegDelete(&Mpeg);
 diff --git a/src/video/videostreamman.cpp b/src/video/videostreamman.cpp
-index 3006d09..0cf2ec0 100644
+index 3006d098..0cf2ec0e 100644
 --- a/src/video/videostreamman.cpp
 +++ b/src/video/videostreamman.cpp
 @@ -288,6 +288,11 @@ int cVideoStreamMan::getMaterial(int slot)
@@ -10945,7 +11031,7 @@ index 3006d09..0cf2ec0 100644
          if (UseCounts[i] > 0) {
              Streams[i]->Update();
 diff --git a/src/video/videostreamman.h b/src/video/videostreamman.h
-index b77677a..cd7d9fd 100644
+index b77677a9..cd7d9fdd 100644
 --- a/src/video/videostreamman.h
 +++ b/src/video/videostreamman.h
 @@ -10,7 +10,11 @@ struct SHAPE;
@@ -10961,7 +11047,7 @@ index b77677a..cd7d9fd 100644
  };
  
 diff --git a/src/visualfx/snowfall.cpp b/src/visualfx/snowfall.cpp
-index e36d740..add88b4 100644
+index e36d740b..add88b4b 100644
 --- a/src/visualfx/snowfall.cpp
 +++ b/src/visualfx/snowfall.cpp
 @@ -100,7 +100,7 @@ void cSnowFallMan::wrapOffset()
@@ -10974,7 +11060,7 @@ index e36d740..add88b4 100644
      wrapOffset();
  }
 diff --git a/src/visualfx/transitionman.cpp b/src/visualfx/transitionman.cpp
-index 3d83294..01e8fe1 100644
+index 3d832949..01e8fe10 100644
 --- a/src/visualfx/transitionman.cpp
 +++ b/src/visualfx/transitionman.cpp
 @@ -18,7 +18,7 @@ void cTransitionMan::update()
@@ -10987,7 +11073,7 @@ index 3d83294..01e8fe1 100644
      case kTransition_Squeeze:
          Format = OldFormat;
 diff --git a/src/world/coursedata.cpp b/src/world/coursedata.cpp
-index 6c9d94d..5e9e361 100644
+index 6c9d94d6..5e9e361e 100644
 --- a/src/world/coursedata.cpp
 +++ b/src/world/coursedata.cpp
 @@ -65,6 +65,10 @@ struct tPackedMesh {

@@ -217,7 +217,10 @@ typedef struct SsxGfxDraw {
     uint8_t blend;            /* 0: off */
     uint8_t blend_op, blend_src, blend_dst;  /* colour */
     uint8_t alpha_op, alpha_src, alpha_dst;  /* alpha */
-    uint8_t rgb_from_alpha;   /* the output's colour is its alpha (masks written into textures) */
+    uint8_t rgb_from_alpha;   /* 1: the output's colour is its alpha (masks written into textures). 2: the colour is
+                                 multiplied by what the alpha (times alpha_scale) has over 1, and clamped to 1, so that
+                                 adding or taking away colour * alpha comes out right for consoles whose alphas go on
+                                 past 1. 0: neither */
     uint8_t dest_alpha_test;  /* frame draws only: 0 off; 1 drawn only where the frame's alpha is at least 1 (as
                                  written with alpha_scale), 2 only where it is below 1 (the GS's DATE/DATM) */
     float alpha_ref;
