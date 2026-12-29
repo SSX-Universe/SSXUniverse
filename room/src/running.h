@@ -43,6 +43,7 @@ public:
   // "pick <course> <event>", "start" or "end". False if it is none of them, or names what there isn't.
   bool Order(std::string_view line);
   std::string About() const { return keeper_.About(); }
+  Keeper::Listing HowListed() const { return keeper_.HowListed(); }
   int Players() const { return static_cast<int>(party_->Members().size()); }
 
 private:

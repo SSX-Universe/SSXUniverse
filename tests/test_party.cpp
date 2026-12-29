@@ -875,6 +875,65 @@ SSX_TEST(RoomsRunThemselves) {
   CHECK(a.StartsIn() && *a.StartsIn() <= 15.0);
 }
 
+SSX_TEST(WhoMadeARoomSetsIt) {
+  Together t(3);
+  Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2];
+  room::Keeper keeper(host, {.game = "ssx3", .most = 4}, 5);
+  const auto keep = [&](size_t i, Party&) { if (i == 0) keeper.Update(t.net.now + t.ahead[0]); };
+  t.Run(2.0, keep);
+  for (Party* p : {&a, &b}) p->SetPlays({"ssx3", "tricky"}), p->SetMine("game/rider/x", {}, false, true);
+  keeper.SetOwner(*host.AddressOf(a.Me()));
+  t.Run(1.0, keep);
+  CHECK(a.Keeps() && !b.Keeps() && !host.Keeps() && !a.Wishes());
+  // Nobody else has a say, and what makes no sense changes nothing.
+  const PartyEvent was = a.Event();
+  b.Wish({.event = PartyEvent{.playId = "tricky", .courseId = "tricky/course/gari"}});
+  a.Wish({.event = PartyEvent{.playId = "tennis", .courseId = "ssx3/course/MOUNTAIN"}});
+  CHECK(a.Wishes() && !b.Wishes());
+  t.Run(1.0, keep);
+  CHECK(!a.Wishes() && a.Event() == was && host.Event() == was);
+  // A lot at once: the last of it counts. A room keeps within what the server lets it have, and is there for everybody to see.
+  for (const u16 seconds : {u16{30}, u16{120}, u16{300}}) a.Wish({.room = PartyRoom{.most = 16, .open = true, .toFinish = seconds, .next = NextPick::Host, .listed = Listed::No}});
+  a.Wish({.event = PartyEvent{.playId = "tricky", .courseId = "tricky/course/gari", .choices = "abilities=50", .kind = EventKind::Slopestyle, .mirrored = true}});
+  t.Run(2.0, keep);
+  CHECK(!a.Wishes() && b.Room().most == 6 && b.Room().toFinish == 300 && b.Room().next == NextPick::Host && b.Room().server);
+  CHECK(b.Event().playId == "tricky" && b.Event().courseId == "tricky/course/gari" && b.Event().mirrored && b.Event().kind == EventKind::Slopestyle && ReadChoices(b.Event().choices).at("abilities") == "50");
+  CHECK((keeper.HowListed() == room::Keeper::Listing{6, true, Listed::No}) && b.StartsIn());
+  // During a race it waits. In a vote for another game that one's rules are theirs too, or the usual ones.
+  keeper.Start();
+  t.Run(1.0, keep);
+  CHECK(a.RaceOn() && a.Event().courseId == "tricky/course/gari");
+  a.LeaveRace();
+  a.Wish({.room = PartyRoom{.open = false, .next = NextPick::Vote}});
+  t.Run(1.0, keep);
+  CHECK(a.Wishes() && b.Room().next == NextPick::Host && b.RaceOn());
+  b.LeaveRace();
+  t.Run(1.0, keep);
+  CHECK(!a.Wishes() && b.Room().next == NextPick::Vote && !b.Room().open && b.Room().listed == Listed::No);
+  a.Wish({.event = PartyEvent{.playId = "ssx3", .courseId = "ssx3/course/ARA1", .choices = "abilities=3"}});
+  t.Run(1.0, keep);
+  a.Wish({.event = PartyEvent{.playId = "tricky", .courseId = "tricky/course/gari", .choices = "abilities=0"}});
+  t.Run(1.0, keep);
+  for (Party* p : {&a, &b}) p->SetPick(p->Turn(), {"ssx3", "ssx3/course/ARA1"});
+  t.Run(1.0, keep);
+  keeper.Start();
+  t.Run(1.0, keep);
+  CHECK(b.RaceOn() && b.Event().playId == "ssx3" && b.Event().courseId == "ssx3/course/ARA1" && ReadChoices(b.Event().choices).at("abilities") == "3");
+  // Whoever won picks the next one, and once its maker is gone the room is as they left it, but nobody is locked out.
+  a.Wish({.room = PartyRoom{.open = false, .next = NextPick::Winner}});
+  for (Party* p : {&a, &b}) p->Loaded(0.0);
+  t.Run(4.0, keep);
+  b.Finish(3.0, 0), a.Finish(3.5, 0);
+  t.Run(23.0, keep);
+  CHECK(!a.RaceOn() && b.Picker() == b.Me() && !b.Room().open);
+  b.SetPick(b.Turn(), {"tricky", "tricky/course/gari"});
+  t.Run(1.0, keep);
+  CHECK(a.Event().playId == "tricky" && a.Event().courseId == "tricky/course/gari" && ReadChoices(a.Event().choices).at("abilities") == "0" && a.StartsIn());
+  host.Drop(*host.AddressOf(a.Me()));
+  t.Run(1.0, keep);
+  CHECK(b.Room().open && b.Room().keeper == net::kNobody && b.Room().next == NextPick::Winner && b.Event().playId == "tricky");
+}
+
 SSX_TEST(LatecomersWatchInRooms) {
   Together t(3);
   Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2];

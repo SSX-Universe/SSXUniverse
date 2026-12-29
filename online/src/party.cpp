@@ -40,7 +40,7 @@
 namespace ssx::online {
 namespace {
 
-enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow, kNote, kLinks, kConnections, kWatch, kLimit, kComputers };
+enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow, kNote, kLinks, kConnections, kWatch, kLimit, kComputers, kWish };
 constexpr size_t kLongestBlow = 64, kMostBlows = 32;  // bytes; kept at once
 constexpr size_t kLongestId = 200;
 constexpr size_t kMostPlays = 32, kMostOffers = 8;
@@ -62,6 +62,7 @@ PartyRoom Allowed(PartyRoom room) {
   room.most = std::clamp<u8>(room.most, 2, Party::kMostPlayers);
   room.toFinish = std::clamp<u16>(room.toFinish, 10, 600);
   if (room.next >= NextPick::Count) room.next = NextPick::Host;
+  if (room.listed >= Listed::Count) room.listed = Listed::Unknown;
   if (!room.name.empty()) room.name = net::CleanPlayerName(room.name);
   return room;
 }
@@ -174,6 +175,7 @@ void Party::Update(double now) {
   std::sort(members_.begin(), members_.end(), [](const PartyMember& a, const PartyMember& b) { return a.id < b.id; });
   std::erase_if(riders_, [&](const auto& r) { return !Find(r.first); });
   if (stage_ == Stage::Connecting) stage_ = Stage::Lobby;
+  SendWish();
 
   if (judged_ != round_ && !RaceOn()) {  // over: who won it
     judged_ = round_;
@@ -258,6 +260,8 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       const u32 turn = r.U32();
       room.server = r.U8() != 0;
       const u64 begins = r.U64();
+      u32 heeded = 0;
+      if (!r.AtEnd()) room.keeper = r.U8(), room.listed = static_cast<Listed>(r.U8()), heeded = r.U32();  // rooms of 0.0.3 don't say
       if (!fromHost || !r.Ok() || event.kind >= EventKind::Count || event.opponents > kMostComputers || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
       if (event != event_) {
         for (PartyMember& m : members_) m.ready = m.ready && m.id == from;
@@ -267,6 +271,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       room_ = Allowed(std::move(room));
       winner_ = winner;
       begins_ = begins ? std::optional(Seconds(begins)) : std::nullopt;
+      if (wished_ == heeded) wished_.reset();
       SetTurn(turn);
       break;
     }
@@ -447,6 +452,25 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       if (r.Ok() && IsHost() && room_.server && who) offered_[from] = std::move(offers);
       break;
     }
+    case kWish: {
+      const u32 number = r.U32();
+      const u8 which = r.U8();
+      RoomWish wish;
+      if (which & 1) {
+        PartyEvent& e = wish.event.emplace();
+        e.playId = r.Text(), e.courseId = r.Text(), e.choices = r.Text();
+        e.kind = static_cast<EventKind>(r.U8()), e.mirrored = r.U8() != 0;
+        if (e.kind >= EventKind::Count || e.playId.size() > kLongestId || e.courseId.size() > kLongestId || e.choices.size() > kLongestChoices) return;
+      }
+      if (which & 2) {
+        PartyRoom& room = wish.room.emplace();
+        room.most = r.U8(), room.open = r.U8() != 0, room.toFinish = r.U16(), room.next = static_cast<NextPick>(r.U8()), room.listed = static_cast<Listed>(r.U8());
+        room = Allowed(std::move(room));
+      }
+      if (!r.Ok() || !IsHost() || !room_.server || !who || from != room_.keeper) return;
+      wish_ = std::move(wish), wished_ = number;
+      break;
+    }
     case kLimit: {
       const u32 round = r.U32(), ms = r.U32();
       if (!r.Ok() || round != round_ || !IsHost() || !room_.server || !who || !who->races) return;
@@ -588,7 +612,55 @@ void Party::SendEvent(net::PlayerId to) {
   w.U32(turn_);
   w.U8(room_.server ? 1 : 0);
   w.U64(begins_ ? std::max<u64>(Micro(*begins_), 1) : 0);
+  w.U8(room_.keeper);
+  w.U8(static_cast<u8>(room_.listed));
+  w.U32(heeded_);
   session_.Send(to, out, Delivery::Reliable);
+}
+
+void Party::Wish(RoomWish wish) {
+  if (!Keeps()) return;
+  if (wish.event) wish_.event = std::move(wish.event);
+  if (wish.room) wish_.room = std::move(wish.room);
+  SendWish();
+}
+
+// One at a time: what changes meanwhile goes with the next.
+void Party::SendWish() {
+  if (IsHost()) return;
+  if (!Keeps()) wish_ = {}, wished_.reset();
+  if (wished_ || (!wish_.event && !wish_.room) || session_.GetState() != net::Session::State::Open) return;
+  // Not from 1 on: the room may remember one of this player's from before they came back.
+  if (wishes_ == 0) wishes_ = std::random_device{}() | 1u;
+  wished_ = ++wishes_;
+  std::vector<u8> out;
+  net::Writer w(out);
+  w.U8(kWish);
+  w.U32(*wished_);
+  w.U8(static_cast<u8>((wish_.event ? 1 : 0) | (wish_.room ? 2 : 0)));
+  if (wish_.event) {
+    w.Text(wish_.event->playId);
+    w.Text(wish_.event->courseId);
+    w.Text(wish_.event->choices);
+    w.U8(static_cast<u8>(wish_.event->kind));
+    w.U8(wish_.event->mirrored ? 1 : 0);
+  }
+  if (wish_.room) {
+    w.U8(wish_.room->most);
+    w.U8(wish_.room->open ? 1 : 0);
+    w.U16(wish_.room->toFinish);
+    w.U8(static_cast<u8>(wish_.room->next));
+    w.U8(static_cast<u8>(wish_.room->listed));
+  }
+  wish_ = {};
+  session_.Send(HostId(), out, Delivery::Reliable);
+}
+
+void Party::WishDone() {
+  if (!IsHost() || !wished_) return;
+  heeded_ = *wished_;
+  wish_ = {}, wished_.reset();
+  SendEvent(net::kEveryone);
 }
 
 void Party::SetStartsIn(std::optional<double> seconds) {
@@ -667,6 +739,7 @@ void Party::SetEvent(const PartyEvent& event) {
 void Party::SetRoom(PartyRoom room) {
   room = Allowed(std::move(room));
   if (!IsHost() || room == room_) return;
+  if (room.keeper != room_.keeper) wish_ = {}, wished_.reset();
   room_ = room;
   session_.SetRoom(room_.most + (room_.server ? 1 : 0), room_.open);
   SendEvent(net::kEveryone);

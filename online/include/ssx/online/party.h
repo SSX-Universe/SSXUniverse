@@ -19,7 +19,8 @@
 
 namespace ssx::online {
 
-// Of what a party sends (party.cpp, rider_wire.cpp): raise it when that changes, as only the same play together.
+// Of what a party sends (party.cpp, rider_wire.cpp): raise it when that changes, as only the same play together. What is new at the
+// end of a message, or a message of its own, is left alone by those who don't know it, and only needs that where they have to.
 inline constexpr int kPartyVersion = 43;
 std::string PartyCompatibility();  // what a session is told of it
 
@@ -38,6 +39,8 @@ struct PartyEvent {
 // want, or one of all the votes, whichever chance picks.
 enum class NextPick : u8 { Host, Winner, Vote, VoteRandom, Count };
 
+enum class Listed : u8 { Unknown, No, Yes, Count };
+
 // How the host keeps the party itself, whatever is played.
 struct PartyRoom {
   u8 most = 6;          // players, 2 to Party::kMostPlayers; whoever is in already stays
@@ -46,8 +49,19 @@ struct PartyRoom {
   NextPick next = NextPick::Host;
   std::string name;     // as net::CleanPlayerName has it; empty for none
   bool server = false;  // the host is a room of the server: it only holds the party, and is neither a rider nor among its members
+  // Of such a room: the player who made it, while they are there (Party::Keeps), and whether others find it in the server's list,
+  // which it only knows once that player said so.
+  net::PlayerId keeper = net::kNobody;
+  Listed listed = Listed::Unknown;
   bool Votes() const { return next == NextPick::Vote || next == NextPick::VoteRandom; }
   bool operator==(const PartyRoom&) const = default;
+};
+
+// What the player who made a room would have there: either may be left out. PartyEvent::opponents, and of PartyRoom the name and
+// what says whose it is, are the room's own business.
+struct RoomWish {
+  std::optional<PartyEvent> event;
+  std::optional<PartyRoom> room;  // with Listed::Unknown that stays as it is
 };
 
 // In place of either in a vote: any that everybody has, whichever chance picks.
@@ -158,6 +172,13 @@ public:
   void SetEvent(const PartyEvent& event);  // the host's; nobody is ready for another one than they said
   const PartyRoom& Room() const { return room_; }
   void SetRoom(PartyRoom room);  // the host's
+  // Whether the room that holds this party takes both from this player, as a host sets them. The room says so, and checks it.
+  bool Keeps() const { return !plays_ && !IsHost() && room_.server && room_.keeper != net::kNobody && room_.keeper == Me(); }
+  void Wish(RoomWish wish);
+  bool Wishes() const { return wished_ || wish_.event || wish_.room; }  // until the room has done, or refused, what was asked last
+  // The room's: what its keeper would have, until WishDone.
+  const RoomWish* Wished() const { return IsHost() && wished_ ? &wish_ : nullptr; }
+  void WishDone();
   // This machine's player. Sent when any of it changes.
   void SetMine(const std::string& characterId, const std::string& outfit, bool ready, bool canPlay);
   void SetPlays(std::vector<std::string> plays);  // the games this machine has, for votes
@@ -269,6 +290,7 @@ private:
   void HandleMessage(net::PlayerId from, std::span<const u8> data);
   void SendEvent(net::PlayerId to);
   void SendMine(net::PlayerId to);
+  void SendWish();
   void SendRound(net::PlayerId to);
   void SendLoaded();
   void SendDone(const PartyMember& of);
@@ -299,6 +321,10 @@ private:
   Offers myOffers_;
   bool offersTold_ = true;
   std::map<net::PlayerId, Offers> offered_;
+  // The wish that is next, or in a room the one that came; the number of the one under way; and that of the room's last one.
+  RoomWish wish_;
+  std::optional<u32> wished_;
+  u32 wishes_ = 0, heeded_ = 0;
   std::optional<double> limit_, begins_;     // begins_: by the host's clock
   std::map<net::PlayerId, double> limits_;   // as each rider said, for a room
   bool ready_ = false, canPlay_ = false;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/launcher/event_lobby_screen.h"
 #include "ssx/launcher/join_screen.h"
 #include "ssx/launcher/vote_reveal.h"
 #include "ssx/net/relay.h"
@@ -19,6 +20,12 @@ namespace ssx::app {
 // What somebody would play next, as the party and the launcher have it.
 launcher::PartyPick PickOf(const online::PartyPick& p);
 online::PartyPick PickOf(const launcher::PartyPick& p);
+// What is set in the lobby of a room, for the room to have it so when its maker changes any of it. The computer riders go there on their own.
+struct LobbyWish {
+  online::PartyEvent event;
+  online::PartyRoom room;
+};
+LobbyWish WishOf(const launcher::EventLobbyScreen& lobby);  // with a game chosen
 launcher::VoteResult VoteOf(const online::Party& party);  // that its round came from
 
 // The online party this player is in, from a press of Host or Join until it is over: opens the network, looks the address
