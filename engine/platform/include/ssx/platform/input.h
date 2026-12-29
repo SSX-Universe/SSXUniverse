@@ -24,7 +24,7 @@ enum class Key : u8 {
   Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9,
   F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
   LeftShift, RightShift, LeftCtrl, RightCtrl, LeftAlt, RightAlt,
-  Minus, Equals, LeftBracket, RightBracket, Semicolon, Apostrophe, Comma, Period, Slash, Backslash,
+  Minus, Equals, LeftBracket, RightBracket, Semicolon, Apostrophe, Comma, Period, Slash, Backslash, Backquote,
   Insert, Delete, Home, End, PageUp, PageDown,
   Pad0, Pad1, Pad2, Pad3, Pad4, Pad5, Pad6, Pad7, Pad8, Pad9,  // the number pad
   MouseLeft, MouseRight, MouseMiddle, Mouse4, Mouse5, WheelUp, WheelDown,

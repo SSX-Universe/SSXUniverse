@@ -33,7 +33,7 @@ constexpr std::array<KeyNames, static_cast<size_t>(Key::Count)> kKeyNames = {{
     {"LeftShift", "Left Shift"}, {"RightShift", "Right Shift"}, {"LeftCtrl", "Left Ctrl"}, {"RightCtrl", "Right Ctrl"},
     {"LeftAlt", "Left Alt"}, {"RightAlt", "Right Alt"},
     {"Minus", "-"}, {"Equals", "="}, {"LeftBracket", "["}, {"RightBracket", "]"}, {"Semicolon", ";"},
-    {"Apostrophe", "'"}, {"Comma", ","}, {"Period", "."}, {"Slash", "/"}, {"Backslash", "\\"},
+    {"Apostrophe", "'"}, {"Comma", ","}, {"Period", "."}, {"Slash", "/"}, {"Backslash", "\\"}, {"Backquote", "`"},
     {"Insert", "Insert"}, {"Delete", "Delete"}, {"Home", "Home"}, {"End", "End"}, {"PageUp", "Page Up"}, {"PageDown", "Page Down"},
     {"Pad0", "Num 0"}, {"Pad1", "Num 1"}, {"Pad2", "Num 2"}, {"Pad3", "Num 3"}, {"Pad4", "Num 4"},
     {"Pad5", "Num 5"}, {"Pad6", "Num 6"}, {"Pad7", "Num 7"}, {"Pad8", "Num 8"}, {"Pad9", "Num 9"},

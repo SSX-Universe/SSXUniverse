@@ -168,6 +168,7 @@ struct Settings {
   std::string launcherStyle = "default";  // the launcher's look: kDefaultStyle, kLastGameStyle or a game's id (ssx/launcher/style.h)
   bool matchOnlineGame = false;            // SSX Online's menus look like the game picked there instead, if that has a look
   bool showVersion = true;                 // the version and commit in the corner of the launcher's screens
+  bool debugLog = false;                   // every run writes a log file
   std::string lastGame;                    // id of the game launched last, not SSX Online; empty: none yet
   GraphicsSettings graphics;
   DisplaySettings display;

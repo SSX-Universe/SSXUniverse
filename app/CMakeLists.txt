@@ -1,6 +1,7 @@
 set(ssx_app_sources
   src/main.cpp
   src/button_prompts.cpp
+  src/console.cpp
   src/input_mapper.cpp
   src/launcher_sound.cpp
   src/dressing_stage.cpp
@@ -53,6 +54,11 @@ add_custom_command(TARGET ssxuniverse POST_BUILD
   VERBATIM)
 if(WIN32)
   target_sources(ssxuniverse PRIVATE ssx_universe.rc)
+  # No console window opens with it; platform::UseConsole prints to the one it was started from.
+  set_target_properties(ssxuniverse PROPERTIES WIN32_EXECUTABLE ON)
+  if(MSVC)
+    target_link_options(ssxuniverse PRIVATE /ENTRY:mainCRTStartup)
+  endif()
 endif()
 
 # The launcher's own fonts are part of the executable, so it can't be without them.

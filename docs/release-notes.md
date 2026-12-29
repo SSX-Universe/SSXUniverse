@@ -2,6 +2,13 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+- **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.
+- **The ` key** shows the log over the launcher or a game.
+- **No console window** opens with the launcher any more, unless it is started with options.
+- **The download is portable now:** it comes with a `portable.ini`, so games, saves and settings go in `Data` beside the program. An update inside the launcher leaves this as you have it. If you unpack a download over a copy that has no `portable.ini`, leave that file out, or the launcher won't look where your games and saves are.
+
 ## 0.0.2
 
 **New**

@@ -223,6 +223,23 @@ std::vector<std::string> CommandLineArguments(int argc, char** argv) {
 #endif
 }
 
+void UseConsole(bool open) {
+#if defined(_WIN32)
+  const auto goesSomewhere = [](DWORD which) {
+    const HANDLE h = GetStdHandle(which);
+    return h && h != INVALID_HANDLE_VALUE && GetFileType(h) != FILE_TYPE_UNKNOWN;
+  };
+  const bool out = goesSomewhere(STD_OUTPUT_HANDLE), err = goesSomewhere(STD_ERROR_HANDLE);
+  if (out && err) return;
+  if (!AttachConsole(ATTACH_PARENT_PROCESS) && (!open || out || err || !AllocConsole())) return;
+  FILE* file = nullptr;
+  if (!out) freopen_s(&file, "CONOUT$", "w", stdout);
+  if (!err) freopen_s(&file, "CONOUT$", "w", stderr);
+#else
+  (void)open;
+#endif
+}
+
 bool StartProcess(const std::string& executable, const std::vector<std::string>& args) {
 #if defined(_WIN32)
   const std::wstring exe = Widen(executable);

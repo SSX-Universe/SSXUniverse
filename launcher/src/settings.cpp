@@ -230,6 +230,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("launcher.style = {}\n", s.launcherStyle);
   out += std::format("launcher.match_online_game = {}\n", s.matchOnlineGame);
   out += std::format("launcher.show_version = {}\n", s.showVersion);
+  out += std::format("launcher.debug_log = {}\n", s.debugLog);
   if (!s.lastGame.empty()) out += std::format("launcher.last_game = {}\n", s.lastGame);
   out += '\n';
 
@@ -322,6 +323,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
       if (ok && scale > 0 && scale != 3) s.graphics.renderScale = scale;
     }
     else if (key == "launcher.show_version") ok = ParseBool(value, s.showVersion);
+    else if (key == "launcher.debug_log") ok = ParseBool(value, s.debugLog);
     else if (key == "display.mode") ok = ParseWindowMode(value, s.display.mode);
     else if (key == "display.width") ok = ParseInt(value, s.display.width);
     else if (key == "display.height") ok = ParseInt(value, s.display.height);

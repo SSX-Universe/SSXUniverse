@@ -79,14 +79,14 @@ These versions are supported so far, all PlayStation 2, NTSC-U:
 
 - Games: `%LOCALAPPDATA%\SSX Universe\Library`
 - Settings: `%APPDATA%\SSX Universe\Launcher\settings.cfg`, a text file that you can edit
-- **Portable:** with a file named `portable.ini` beside the program, everything is in `Data` beside it instead
+- **Portable:** with a file named `portable.ini` beside the program, everything is in `Data` beside it instead. Downloads after 0.0.2 come with one
 
 </details>
 
 <details>
 <summary><b>Something went wrong?</b></summary>
 
-Run `"SSX Universe.exe" --log` and send us the newest file from `Logs`, in the folder with your settings (`Data\Logs` in a portable copy). It says what your PC is, what happened, and where a crash was. Add `--log-details` for more. [Discord](https://discord.gg/vxpH7uenwR) is the best place to ask.
+Turn on **Settings > Launcher > Debug log**, make it happen again, and send us the newest file from **Log files**, just below. It says what your PC is, what happened, and where a crash was. The <kbd>`</kbd> key, left of 1, shows the same on the screen. If the launcher doesn't start at all, run `"SSX Universe.exe" --log`; the file is in `Logs`, in the folder with your settings (`Data\Logs` in a portable copy). Add `--log-details` for more. [Discord](https://discord.gg/vxpH7uenwR) is the best place to ask.
 
 </details>
 
