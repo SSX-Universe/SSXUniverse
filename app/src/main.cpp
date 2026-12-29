@@ -2135,6 +2135,7 @@ int Run(Options opt) {
     discord.emplace(app::DiscordStatus::Setup{.client = kDiscordClient});
   }
   double discordNext = 0.0;
+  std::pair<std::string, std::string> discordParty;  // the code of the party shown there, and what it is called there
   // Into a party through Discord: whoever hosts one on the official server, or made it there, hands Discord its code, which only those get
   // whom Discord lets join. As several servers have parties, it says which one's it is.
   const auto discordSecret = [&](const std::string& code) { return std::format("ssx1 {} {}", Sha256::ToHex(Sha256::Of(serverAddress.data(), serverAddress.size())).substr(0, 8), code); };
@@ -2224,9 +2225,12 @@ int Run(Options opt) {
     app::DiscordStatus::Activity now{.details = "In the launcher", .state = {}};
     if (discordOpen()) {
       const int players = static_cast<int>(std::count_if(partyLink.Get()->Members().begin(), partyLink.Get()->Members().end(), [](const online::PartyMember& m) { return !m.computer; }));
-      // The id can be read by everybody who sees the profile, so it is made from what nobody else has.
-      const std::string id = "ssx party " + serverParty.token;
-      now.party = {.id = Sha256::ToHex(Sha256::Of(id.data(), id.size())).substr(0, 32), .secret = discordSecret(serverParty.code), .players = players, .most = std::max(app.LobbyUi().Room().most, players),
+      // The id can be read by everybody who sees the profile, so it says nothing about the party: it is drawn anew for each.
+      if (discordParty.first != serverParty.code) {
+        std::random_device chance;
+        discordParty = {serverParty.code, std::format("{:08x}{:08x}{:08x}{:08x}", chance(), chance(), chance(), chance())};
+      }
+      now.party = {.id = discordParty.second, .secret = discordSecret(serverParty.code), .players = players, .most = std::max(app.LobbyUi().Room().most, players),
                    .friends = app.GetSettings().discordJoin == launcher::Settings::kDiscordJoinFriends};
       party.clear();  // Discord says it
     }
