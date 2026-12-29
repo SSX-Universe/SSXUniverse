@@ -62,6 +62,7 @@ public:
   void Receive(const online::Blow& blow) override {
     if (const std::optional<Punch> punch = ReadPunch(blow.what)) stage_->Punched({blow.from, blow.to, punch->impulse, punch->way});
   }
+  void Correct(size_t rider, const online::Correction& to) override { stage_->Correct(rider, to); }
   void Watch(size_t rider, size_t player) override {
     stage_->Watch(rider, player);
     ShowViews();

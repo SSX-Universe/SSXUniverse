@@ -101,6 +101,18 @@ struct Blow {
   std::vector<u8> what;
 };
 
+// From where a rider is to where an earlier run of theirs was at that moment: how far, turned about which way and by how much,
+// and how fast they went then.
+struct Correction {
+  Vec3 by;                // m
+  Vec3 axis{0, 0, 1};
+  float turn = 0.0f;      // radians about it
+  Vec3 velocity;          // m/s
+  bool inAir = false, fallen = false, onRail = false;  // as they were
+  bool far = false;       // put somewhere else rather than moved there
+};
+Correction CorrectionTo(const RiderState& is, const RiderState& was);
+
 // Everybody who rides in a race, as one machine has them: they can touch each other, as far as their game lets them. Moves
 // in steps of a fixed length, so that the same input always gives the same ride.
 class Riders {
@@ -117,6 +129,9 @@ public:
   virtual const RiderState& State(size_t rider) const = 0;
   // Where somebody is whom another machine moves, before each step; null while nothing is known of them or they are gone.
   virtual void Place(size_t rider, const RiderState* state) { (void)rider, (void)state; }
+  // Before a step: a rider of this machine goes on from where an earlier run of theirs was. For a run from before the riding
+  // changed, which its input alone doesn't give again: what they do stays the input's, and where they are is the run's.
+  virtual void Correct(size_t rider, const Correction& to) { (void)rider, (void)to; }
   // Of the calls that are about one player of this machine, `player` is the rider that is theirs; several can be, as many as
   // Style::Players says. Each has a camera, which is in their own RiderState::camera.
   // Whom that player's camera shows from now on: themself, or another to watch them.
