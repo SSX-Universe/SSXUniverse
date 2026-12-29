@@ -42,6 +42,7 @@ struct PartyPlayer {
   PartyPick pick;           // for the next event
   std::vector<std::string> games;  // that they have, by id; empty: not known
   enum class Signal { Good, Poor, Bad, Lost } signal = Signal::Good;  // of their connection
+  int ping = -1;            // of it, there and back in ms: to the host, and the host's to the server; below 0: not known
   int slot = 0;             // what the server knows them by, for the host to remove them; 0: they can't be
 };
 

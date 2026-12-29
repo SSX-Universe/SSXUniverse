@@ -94,7 +94,7 @@ struct PartyMember {
   u32 points = 0;        // so far, or at the finish
   std::optional<double> time;  // seconds, once they finished
   // Their connection to the host, as the host said last: there and back in seconds (below 0: not known yet), how much gets
-  // lost (0 to 1), and what that makes. The host's own is always good, unless it is lost from here.
+  // lost (0 to 1), and what that makes. The host's own is the one to the server, where there is one.
   float ping = -1.0f, loss = 0.0f;
   Signal signal = Signal::Good;
 };
@@ -136,6 +136,8 @@ public:
   net::PlayerId HostId() const { return session_.HostId(); }
   // Whether this machine goes on without the host (net::SessionConfig::goesOn). At any time.
   void SetGoesOn(bool on);
+  // The host's, in a party on a server: how long it is to that and back, in seconds, for everybody to see.
+  void SetServerPing(std::optional<double> ping) { serverPing_ = ping; }
   // The host's, for whatever carries the packets: who is gone (net::Session::Drop), and where somebody is.
   void Drop(const platform::NetAddress& address) { session_.Drop(address); }
   std::optional<platform::NetAddress> AddressOf(net::PlayerId id) const { return session_.AddressOf(id); }
@@ -297,6 +299,7 @@ private:
   std::vector<Note> notes_;
   std::vector<News> news_;
   bool goesOn_ = false;
+  std::optional<double> serverPing_;
   bool wasHost_ = false;       // as of the last word of who is
   bool withoutHost_ = false;   // the race goes on though the host isn't in it: it only became the host since
   double nextTell_ = 0.0, nextLog_ = 0.0;

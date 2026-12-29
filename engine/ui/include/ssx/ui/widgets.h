@@ -31,6 +31,11 @@ bool OptionRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetI
 bool ButtonRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetId id, const Rect& row,
                std::string_view label, std::string_view hint = {});
 
+// How good somebody's connection is, beside their name: three bars, of which `left` are left. It stands on the line `at`, sized
+// for text of `px`, and is SignalWidth(px) wide. `empty` is the colour of the others.
+void DrawSignal(render::Canvas& canvas, Vec2 at, float px, int left, const Color& empty, float alpha = 1.0f);
+constexpr float SignalWidth(float px) { return px * 0.64f; }
+
 // Vertical scroll bar for a list showing `visible` of `total` entries from `first`. Drag the
 // thumb or click the track to move; mouse only (InteractFlags::NoFocus), since gamepads and
 // keys scroll by moving focus. Draws nothing when everything fits. Returns true when `first` changed.
