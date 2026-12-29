@@ -332,9 +332,9 @@ void Session::HandlePacket(const platform::NetAddress& from, std::span<const u8>
       if (host_) {
         DropPeer(static_cast<size_t>(found - peers_.begin()));
       } else if (state_ == State::Connecting) {
-        Close("The host ended the event");
+        Close("The host left");
       } else {
-        HostGone("The host ended the event");
+        HostGone("The host left");
       }
       return;
     default: return;

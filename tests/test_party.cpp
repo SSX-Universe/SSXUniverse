@@ -415,12 +415,40 @@ SSX_TEST(PartiesChooseWhatIsNext) {
   vote = host.CountVotes(any, 7);
   CHECK(vote.plays.choices.size() == 1 && host.EverybodyHas("game") && !host.EverybodyHas("other"));
   // Who is ready goes again; the votes are over with it.
-  host.SetMine("game/rider/x", "", false, true);
+  host.SetMine("game/rider/x", "", false, true), a.SetMine("game/rider/y", "", true, true);
   t.Run(0.5);
   host.Start(Party::Who::Ready, {"game", two.courseId}, vote);
   t.Run(1.0);
   CHECK(b.Event().courseId == two.courseId && b.Vote() == vote && a.Vote() == vote);
   CHECK(host.Racing() && !b.Racing() && host.Turn() == 2 && c.Turn() == 2 && !host.Next(any) && a.Find(c.Me())->pick.Empty());
+
+  // Who isn't in it can look on, also long after it began and at who is through already.
+  for (Party* p : {&host, &a}) p->Loaded(3.0);
+  const auto rides = [](size_t, Party& p) {
+    if (p.Racing() && p.Clock()) p.SendRider(SomeRider(static_cast<float>(*p.Clock()) * 20.0f, 0.0f), *p.Clock(), 500.0f);
+  };
+  t.Run(40.0, rides);
+  a.Finish(33.0, 70);
+  t.Run(1.0, rides);
+  CHECK(b.CanLookOn() && !host.CanLookOn() && !b.LooksOn());
+  b.LookOn();
+  t.Run(2.0, rides);
+  CHECK(b.LooksOn() && !b.Racing() && b.Clock() && std::abs(*b.Clock() - *host.Clock()) < 0.05);
+  const RiderState* const seen = b.Clock() ? b.RiderOf(host.Me()) : nullptr;
+  CHECK(seen && std::abs(seen->board.offset.x - static_cast<float>(*host.Clock()) * 20.0f) < 2.0f && !seen->bones.empty());
+  CHECK(b.Find(a.Me())->time == 33.0 && b.Find(a.Me())->points == 70);
+  b.LeaveRace();  // for them alone
+  t.Run(0.5, rides);
+  CHECK(!b.LooksOn() && b.CanLookOn() && host.RaceOn() && host.Racing());
+
+  // With nobody ready any more, those who are still in it go again, and not who left.
+  for (Party* p : {&host, &a, &b, &c}) p->SetMine("game/rider/x", "", false, true);
+  host.Finish(44.0, 0);
+  t.Run(0.5);
+  CHECK(host.CanStart(Party::Who::Ready));
+  host.Start(Party::Who::Ready);
+  t.Run(1.0);
+  CHECK(host.Racing() && a.Racing() && !b.Racing() && !b.LooksOn() && !c.Racing());
 }
 
 // With many of them, everybody hears every time of those close by and now and then of the others, and what the host sends stays
@@ -744,9 +772,9 @@ SSX_TEST(RoomsRunThemselves) {
   CHECK(a.RiderOf(b.Me()) && b.RiderOf(c.Me()) && !a.AllDone());  // through a room that rides nowhere
   a.Finish(6.0, 0), b.Finish(6.5, 0);
   c.LeaveRace();
-  t.Run(5.0, keep);
+  t.Run(8.0, keep);
   CHECK(host.AllDone() && host.RaceOn() && a.RaceOn() && a.Standings().size() == 3 && a.Standings()[0]->id == a.Me());
-  t.Run(13.0, keep);
+  t.Run(15.0, keep);
   CHECK(!host.RaceOn() && !a.RaceOn() && !a.Racing() && a.GetStage() == Party::Stage::Lobby && b.GetStage() == Party::Stage::Lobby);
   CHECK(a.Event().courseId == "ssx/course/snow" && a.Event().mirrored && keeper.About() == "ssx/course/snow mirror-race 0 ssx3");
   // That is played whatever they vote for, once they are ready again, and at once if the admin says so. A race that all leave is over.

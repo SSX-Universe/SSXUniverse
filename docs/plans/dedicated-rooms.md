@@ -29,7 +29,9 @@ Create Party makes a room too, on the server, which belongs to the player who ma
 | Somebody is there | It starts within 3 minutes, with everybody who can |
 | Everybody is ready | It starts after 5 seconds |
 | After a race | At least 15 seconds in the lobby |
-| Everybody is through | The race ends 15 seconds later, for all |
+| Everybody is through | The race ends 20 seconds later, for all (`Party::kRoomShows`; the owner's number) |
+| Somebody comes while a race is on | They can watch it from the lobby, and ride in the next |
+| Who made the room, or an admin, presses End Event | The race is over at once, for all |
 | It takes too long | It ends at the time limit of the riders' game, else after 15 minutes, a freeride after 10 |
 | Only who controls it picks (`pick`) | It waits until they have |
 | Its maps, if nothing else is said | A random one of the votes (`random`) |

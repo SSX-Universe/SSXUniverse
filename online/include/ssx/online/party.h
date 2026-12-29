@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -193,7 +194,8 @@ public:
   // The host's: the votes as they are now, of those for what everybody has. `has`: whether this machine has a course; only
   // that of the pick counts. `chance`: a number that decides where the votes don't.
   PartyVote CountVotes(const std::function<bool(const PartyPick&)>& has, u32 chance) const;
-  // Who a race is started with: everybody, who all have to be ready and able; those who are; or all who are able.
+  // Who a race is started with: everybody, who all have to be ready and able; those who are,
+  // with those who are still in the last race, for another go; or all who are able.
   enum class Who { Everybody, Ready, Able };
   bool CanStart(Who who = Who::Everybody) const;
   // The host's: characters for computer riders, of which each race takes the event's number (PartyEvent::opponents).
@@ -217,6 +219,7 @@ public:
   // Whether this machine moves the computer riders of this race: the host's, or in a room that of who made it. They are out of
   // the race when that one leaves it.
   bool MovesComputers() const { return computersBy_ != net::kNobody && computersBy_ == Me(); }
+  static constexpr double kRoomShows = 20.0;  // seconds that a room leaves everybody at the results, once all are through
   static constexpr net::PlayerId kFirstComputer = net::kLastPlayerId + 1;  // their ids, one after the other
   static constexpr size_t kMostComputers = 8;  // as far as kMostRiders has room for them
 
@@ -237,6 +240,11 @@ public:
   const RiderState* RiderOf(net::PlayerId id, const Ground* ground = nullptr, std::optional<double> at = std::nullopt, bool whole = false);
   // Whom this machine's player looks at instead of their own rider (kNobody), for the host to tell them more of that one.
   void Watch(net::PlayerId whom);
+  // Looking on at a race without being in it: for who joined while it runs, or left it for the lobby. From then on there is a
+  // Clock, and RiderOf says where everybody is. LeaveRace ends it, for this player alone.
+  bool CanLookOn() const;
+  void LookOn();
+  bool LooksOn() const { return looksOn_; }
   // What one of this machine's riders did to somebody else's (online::Blow), and what was done to this one's.
   struct TakenBlow {
     net::PlayerId from = net::kNobody, to = net::kNobody;  // `to` is this player, or a computer rider that this machine moves
@@ -308,6 +316,8 @@ private:
   };
   std::map<net::PlayerId, Vec3> places_;
   std::map<net::PlayerId, net::PlayerId> watches_;
+  std::set<net::PlayerId> lookers_;  // who looks on without riding
+  bool looksOn_ = false;             // as this player does
   std::map<net::PlayerId, Hears> hears_;
   u32 seed_ = 1;
   u32 round_ = 0;

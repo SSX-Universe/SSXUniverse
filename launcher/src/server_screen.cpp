@@ -57,6 +57,7 @@ std::string SanitizeCode(std::string_view text) {
 }
 
 ui::WidgetId ServerScreen::QuickMatchId() { return ui::HashId("server_quick"); }
+ui::WidgetId ServerScreen::RoomNameId() { return ui::HashId("server_room_name"); }
 ui::WidgetId ServerScreen::CreateId() { return ui::HashId("server_create"); }
 ui::WidgetId ServerScreen::CodeId() { return ui::HashId("server_code"); }
 ui::WidgetId ServerScreen::DirectId() { return ui::HashId("server_direct"); }
@@ -137,8 +138,9 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
   if (focusNext_ != ui::kNoWidget) ui.SetFocus(focusNext_);
   focusNext_ = ui::kNoWidget;
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
-  if (ui.InteractionEnabled() && editing_ == ui::kNoWidget && !keyboard_.IsOpen() && ui.AcceptedByNav(NameId()) && ui.RawInput().keyPressed == platform::Key::Unknown) {
-    keyboard_.Open(name_);
+  if (ui.InteractionEnabled() && editing_ == ui::kNoWidget && !keyboard_.IsOpen() && (ui.AcceptedByNav(NameId()) || ui.AcceptedByNav(RoomNameId())) && ui.RawInput().keyPressed == platform::Key::Unknown) {
+    keyboardRoom_ = ui.AcceptedByNav(RoomNameId());
+    keyboard_.Open(keyboardRoom_ ? roomName_ : name_);
     ui.AddCue(ui::Cue::Accept);
     keyboardNew_ = true;  // from the next frame, so that this press doesn't type
   }
@@ -261,8 +263,13 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
   if (filtering) DrawFilterList(f, content);
 
   if (lettered && enabled) {
-    if (keyboardNew_) keyboardNew_ = false;
-    else if (!keyboard_.Update(ui, canvas, theme_, "Your name", name_, kUsernameMaxChars)) name_ = SanitizeUsername(name_), focusNext_ = NameOkId();
+    if (keyboardNew_) {
+      keyboardNew_ = false;
+    } else if (keyboardRoom_) {
+      if (!keyboard_.Update(ui, canvas, theme_, "Room name", roomName_, kRoomNameMaxChars)) roomName_ = SanitizeRoomName(roomName_), focusNext_ = RoomNameId();
+    } else if (!keyboard_.Update(ui, canvas, theme_, "Your name", name_, kUsernameMaxChars)) {
+      name_ = SanitizeUsername(name_), focusNext_ = NameOkId();
+    }
   }
 
   // What was changed on the profile, also if it was left at once.
@@ -271,7 +278,7 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
     result.rider = profile_->rider, result.board = profile_->board, result.shown = profile_->shown;
     profile_.reset();
   }
-  const bool box = panel_ == Panel::Code || panel_ == Panel::Name || naming;  // whether there is one to type into
+  const bool box = panel_ == Panel::Code || panel_ == Panel::Name || panel_ == Panel::Create || naming;  // whether there is one to type into
   if ((typing || keyboard_.IsOpen()) && (result.action != ServerAction::None || !box)) StopTyping(ui);
   return result;
 }
@@ -506,6 +513,13 @@ void ServerScreen::DrawCreate(const Frame& f, const ServerAccount& account, cons
   f.Say(theme_.fontBold, 42, x, kPageTop + 42, room, theme_.textPrimary, "Create a party");
   f.Say(theme_.fontSemiBold, 26, x, kPageTop + 86, room, theme_.textDim, "It goes on without you. You can pick the next map, and start and end events.");
   float y = kPageTop + 124;
+  const std::string usual = account.name + "'s room";
+  const float box = std::round(room * 0.62f);
+  ui::InfoRow(ui, c, theme_, f.R(x, y, room, kButton), "Room name", "");
+  const bool was = editing_ != ui::kNoWidget;
+  ui::TextField(ui, c, theme_, RoomNameId(), f.R(x + room - box, y, box, kButton), roomName_, usual, kRoomNameMaxChars, editing_);
+  if (was && editing_ == ui::kNoWidget) roomName_ = SanitizeRoomName(roomName_);
+  y += kButton + kGap;
   ui::OptionRow(ui, c, theme_, ListedId(), f.R(x, y, room, kButton), "Who can join", listed_, {"Anybody", "With the code"});
   y += kButton + kGap;
   std::vector<std::string> counts;
@@ -518,7 +532,7 @@ void ServerScreen::DrawCreate(const Frame& f, const ServerAccount& account, cons
   for (const LobbyGame& g : content.games) games.push_back(g.name);
   const bool may = !games.empty();
   const ui::WidgetId game = ui::HashId("server_room_game"), next = ui::HashId("server_room_next");
-  std::vector<ui::WidgetId> rows{ListedId(), MostId()};
+  std::vector<ui::WidgetId> rows{RoomNameId(), ListedId(), MostId()};
   if (may) {
     roomGame_ = std::clamp(roomGame_, 0, static_cast<int>(games.size()) - 1);
     ui::OptionRow(ui, c, theme_, game, f.R(x, y, room, kButton), "Begins with", roomGame_, games);
@@ -534,6 +548,7 @@ void ServerScreen::DrawCreate(const Frame& f, const ServerAccount& account, cons
     result.action = ServerAction::CreateParty;
     result.listed = listed_ == 0;
     result.most = most_;
+    result.name = roomName_ = SanitizeRoomName(roomName_);
   }
   for (size_t i = 1; i < rows.size(); ++i) ui.LinkNav(rows[i - 1], ui::NavDirection::Down, rows[i]), ui.LinkNav(rows[i], ui::NavDirection::Up, rows[i - 1]);
   ui.LinkNav(MakeId(), ui::NavDirection::Left, CreateId());

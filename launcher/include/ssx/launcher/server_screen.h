@@ -111,6 +111,7 @@ public:
   static ui::WidgetId PartyId(int index);
   static ui::WidgetId LetterId(int letter);  // index into kCodeLetters
   static ui::WidgetId JoinCodeId();
+  static ui::WidgetId RoomNameId();
   static ui::WidgetId ListedId();
   static ui::WidgetId MostId();
   static ui::WidgetId MakeId();
@@ -133,6 +134,7 @@ public:
   static ui::WidgetId BackId();
 
   const std::string& Code() const { return code_; }
+  void SetRoomName(const std::string& name) { roomName_ = name; }  // what a new party is called at first; empty: after the player
   bool KeyboardOpen() const { return keyboard_.IsOpen(); }
   bool HasTabs() const { return panel_ == Panel::Account; }
 
@@ -177,11 +179,13 @@ private:
   int listed_ = 0;        // index of "Anybody", "With the code"
   int most_ = kUsualRoomPlayers;
   int roomGame_ = 0, roomNext_ = 1;
+  std::string roomName_;
   int accountTab_ = 0;
   int runScroll_ = 0;
   std::string name_, nameBefore_;  // what is in the box, and what they were called when it was opened
   TextKeyboard keyboard_;
   bool keyboardNew_ = false;  // opened this frame
+  bool keyboardRoom_ = false;  // for the party's name, else the player's
   // What was chosen for the profile, and is sent once nothing more changes for a moment.
   struct ProfileChoice {
     std::string rider, board;
