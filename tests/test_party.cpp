@@ -136,6 +136,7 @@ SSX_TEST(RidersSurviveTheWire) {
 }
 
 SSX_TEST(RemoteRidersMoveSmoothly) {
+ for (const double away : {0.05, 0.215}) {  // s: next door, and through a server on another continent
   RemoteRider r;
   CHECK(r.At(0.0) == nullptr);
   std::mt19937 random(3);
@@ -144,9 +145,9 @@ SSX_TEST(RemoteRidersMoveSmoothly) {
   };
   std::vector<Flying> flying;
   for (double t = 0.0; t < 10.0; t += 0.05) {
-    if (random() % 10 != 0) flying.push_back({t + 0.05 + static_cast<double>(random() % 30) / 1000.0, t});
+    if (random() % 10 != 0) flying.push_back({t + away + static_cast<double>(random() % 30) / 1000.0, t});
   }
-  float before = 0.0f, worst = 0.0f;
+  float before = 0.0f, worst = 0.0f, furthest = 0.0f;
   size_t next = 0;
   for (double now = 0.0; now < 9.5; now += 1.0 / 60.0) {
     for (; next < flying.size() && flying[next].arrives <= now; ++next) {
@@ -159,9 +160,12 @@ SSX_TEST(RemoteRidersMoveSmoothly) {
     if (!s) continue;
     if (now > 2.0) worst = std::max(worst, std::abs(s->board.offset.x - before - 20.0f / 60.0f));
     before = s->board.offset.x;
+    if (now > 2.0) furthest = std::max(furthest, static_cast<float>(now * 20.0) - before);
   }
   CHECK(worst < 0.07f);  // a third of a metre a frame, give or take
-  CHECK(r.Delay() > 0.08 && r.Delay() < 0.25);
+  CHECK(r.Delay() > away + 0.03 && r.Delay() < away + 0.2);
+  CHECK(furthest < (away < 0.1 ? 0.2f : 4.0f));  // who is near is where they are, who is far a little behind
+ }
 }
 
 // The host's clock as a guest knows it is put right gradually, never by a jump: a race is stepped by it, so a jump would

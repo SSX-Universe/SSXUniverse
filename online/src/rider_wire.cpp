@@ -679,6 +679,14 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
   } else {
     delay_ += std::clamp(wanted - delay_, -passed * kSlower, passed * (delay_ < wanted * 0.8 ? kSlowerAfter : kSlower));
   }
+  // Guessing further ahead than this goes wrong too often: whose word takes longer is shown a little behind instead. How seldom
+  // it comes doesn't count: in a party of many that is so for those who ride far off.
+  constexpr double kGuessed = 0.135, kFurthest = 0.35;  // seconds
+  const double behindWanted = std::clamp(late_ - kGuessed, 0.0, kFurthest), behindBefore = behind_;
+  if (shownAt_ < -1e8) behind_ = behindWanted;
+  else behind_ += std::clamp(behindWanted - behind_, -passed * kSlower, passed * kSlower);
+  const double then = now - behind_, thenBefore = shownAt_ < -1e8 ? then : now - passed - behindBefore;
+  delay_ = std::max(delay_, behind_);
   shownAt_ = now;
   const double at = now - delay_;
   const Known& latest = known_.back();
@@ -702,10 +710,10 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
     return middle(latest.state) + Guessed(latest.state, static_cast<float>(std::min(ahead, late_ + every_ + kCarriedOn)), ground);
   };
   // What turned out to be guessed wrong is taken back smoothly.
-  Vec3 here = place(now);
-  constexpr double kTakenBack = 0.08;  // seconds
+  Vec3 here = place(then);
+  const double kTakenBack = 0.08 + behind_ * 0.5;  // seconds: longer for who is far away, whose guesses go wrong by more
   if (passed < 0.1) {
-    const Vec3 wrong = (flies ? lastBody_ : lastAt_) - place(now - passed);
+    const Vec3 wrong = (flies ? lastBody_ : lastAt_) - place(thenBefore);
     if (Length(wrong) < kPutElsewhere) here = here + wrong * static_cast<float>(std::exp(-passed / kTakenBack));
   }
   // On a rail they turn with it, and else the way they were turning.
@@ -717,9 +725,9 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
     lift_ = 0.0f;
     lastAt_ = here, lastBody_ = shown_.bones.empty() ? here : shown_.bones[0].offset;
   } else {
-    const RiderState known = between(now), before = between(now - passed);
+    const RiderState known = between(then), before = between(thenBefore);
     Move(shown_, here - middle(shown_));
-    Turn(FacesAhead(known, static_cast<float>(now - latest.clock), here, ground), FacesAhead(before, static_cast<float>(now - passed - latest.clock), place(now - passed), ground), passed, here);
+    Turn(FacesAhead(known, static_cast<float>(then - latest.clock), here, ground), FacesAhead(before, static_cast<float>(thenBefore - latest.clock), place(thenBefore), ground), passed, here);
     // Never further into the snow than they were themselves, with either end of the board. More than a bit is another floor,
     // over their heads. It comes at once and goes slowly, or they would jump up and down.
     lastAt_ = shown_.board.offset, lastBody_ = shown_.bones.empty() ? lastAt_ : shown_.bones[0].offset;  // without the lift, or it would add up
