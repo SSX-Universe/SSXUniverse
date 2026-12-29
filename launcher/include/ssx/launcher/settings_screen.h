@@ -27,6 +27,7 @@ struct SettingsEnvironment {
   bool touchScreen = false;  // there is one: otherwise its settings are left out
   std::string logsFolder;      // where log files go, in the same way
   std::string picturesFolder;  // where F12's pictures go, if the system can show a folder; otherwise the row for it is left out
+  bool discord = false;        // it can be told what is played
 };
 
 // In the order of the list. Mods get a page once there is something on it (ROADMAP Phase 13).

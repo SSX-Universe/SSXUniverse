@@ -2,6 +2,7 @@
 #include "account_link.h"
 #include "button_prompts.h"
 #include "console.h"
+#include "discord_status.h"
 #include "event_types.h"
 #include "input_mapper.h"
 #include "launcher_sound.h"
@@ -98,6 +99,8 @@ constexpr bool kDevBuild = true;  // for testers (CMakeLists.txt): the window sa
 #else
 constexpr bool kDevBuild = false;
 #endif
+// SSX Universe's id at Discord. It is no secret: signing in shows it in the address of Discord's page.
+constexpr const char* kDiscordClient = "947837110436634624";
 #ifdef SSX_BUILD_KEY
 constexpr const char* kBuildKey = SSX_BUILD_KEY;  // never logged or shown
 #else
@@ -994,6 +997,7 @@ int Run(Options opt) {
   // F12's pictures and those of photo mode; with the saves in a test run.
   const std::string picturesFolder = platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Pictures");
   if (platform::CanOpenFolders()) env.picturesFolder = picturesFolder, env.logsFolder = LogsFolder();
+  env.discord = kDiscordClient[0] != 0 && platform::HasLocalPipes();
 
   log::Debug("Startup: the game library");
   // Game library and installs. Each hosted game contributes its importer.
@@ -2059,6 +2063,31 @@ int Run(Options opt) {
   log::Debug("Startup: the first picture");
   bool shown = false;
   app.SetButtons(&menuButtons);
+  // What the player's profile on Discord says. Test runs tell it nothing.
+  std::optional<app::DiscordStatus> discord;
+  if (kDiscordClient[0] != 0 && platform::HasLocalPipes() && !opt.background) discord.emplace(app::DiscordStatus::Setup{.client = kDiscordClient});
+  double discordNext = 0.0;
+  const auto showOnDiscord = [&] {
+    if (!discord || platform::NowSeconds() < discordNext) return;
+    discordNext = platform::NowSeconds() + 1.0;
+    if (!app.GetSettings().discordActivity) return discord->Show(std::nullopt);
+    std::string party;
+    if (const online::Party* p = partyLink.Get()) {
+      const auto players = std::count_if(p->Members().begin(), p->Members().end(), [](const online::PartyMember& m) { return !m.computer; });
+      if (players > 1) party = std::format("Party of {}", players);
+    }
+    app::DiscordStatus::Activity now{.details = "In the launcher", .state = {}};
+    if (game) {
+      now.details = app.Named({.gameId = runningGameId}).game;
+    } else if (onlineView) {
+      const launcher::RaceInfo race = app.Named(onlineView->Info());
+      now.details = "SSX Online: " + race.game;
+      now.state = onlineView->Watching() ? "Watching a replay" : std::format("{}{}{}", race.event, race.map.empty() ? "" : " on " + race.map, party.empty() ? "" : ", " + party);
+    } else if (!party.empty() || app.LobbyOpen()) {
+      now.details = "SSX Online", now.state = party.empty() ? "In the lobby" : party + ", in the lobby";
+    }
+    discord->Show(std::move(now));
+  };
   while (running) {
     {
       const launcher::ControlSettings& controls = app.GetSettings().controls;
@@ -2102,6 +2131,7 @@ int Run(Options opt) {
     const float dt = static_cast<float>(std::min(frameStart - last, 0.1));
     last = frameStart;
     notePictures();
+    showOnDiscord();
 
     // Not in the launcher's menus: buttons pressed for another program would start things here.
     platform::SetBackgroundControllers((game || onlineView) && app.GetSettings().controls.inBackground);

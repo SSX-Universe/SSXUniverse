@@ -4,6 +4,7 @@ add_library(ssx_platform STATIC
   src/filesystem.cpp
   src/http.cpp
   src/input.cpp
+  src/local_pipe.cpp
   src/module.cpp
   src/secret.cpp
   src/system_info.cpp

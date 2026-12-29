@@ -295,6 +295,7 @@ public:
   std::vector<std::pair<std::string, int>> TakeCheatChanges() { return std::move(cheatChanges_); }
   GameMenuAction UpdateGameMenu(ui::Context& ui, render::Canvas& canvas);
   // An SSX Online race under that menu, as it is now: shown beside it until the next OpenGameMenu.
+  RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
   void SetRaceInfo(RaceInfo race) { raceInfo_ = Named(std::move(race)); }
   // The same over the race itself, in the middle of the picture.
   void DrawRace(render::Canvas& canvas, Vec2 size, RaceInfo race, double now);
@@ -315,7 +316,6 @@ public:
 private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
-  RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
 
   enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, Update, Wait, SignOutEverywhere, DeleteAccount };
   std::string copied_;
