@@ -1,6 +1,6 @@
 # Signing in to SSX Online
 
-Status: proposed. The owner leans to Discord (26 December) and chose that guests can join by code. There is no server yet; only the screens exist (`launcher/server_screen.h`, shown with `--server-preview`). Before any of it is built it needs an ADR, as it brings in a service, personal data and the first network access to something that isn't a player.
+Status: decided in [ADR 0012](../adr/0012-sign-in-and-profiles.md) (29 December), which says how it goes and why. The owner chose Discord, and that guests can join by code. The game's side is built and tried against a stand-in for Discord on one machine; no version for players has a server to sign in to.
 
 ## What it is for
 
@@ -15,20 +15,17 @@ The official server has to know who somebody is, to keep bans, records and names
 | Quick Match, the open parties, creating a party | no | yes |
 | Online leaderboards | no | yes |
 
-## How it goes
+## In the game
 
-1. The launcher asks the server to begin, and gets an address and a short code that lasts a few minutes.
-2. It opens the address in the browser (Open in Browser does so again, and is the way on a phone or tablet). On another device the QR code leads to the same place, or the code is put in by hand.
-3. The server sends the player to Discord (OAuth2, authorization code), asking for `identify` only. That gives the id, name and picture, and no email.
-4. Discord sends them back to the server, which alone holds the application's secret. It looks up or makes our own account and gives the launcher a session token of ours.
-5. The launcher keeps that token, apart from the settings file, and never sees Discord's.
-
-So the program holds no secret, which an open-source one couldn't keep, and needs no port of its own on the player's machine. The code for a phone is ours, as Discord documents its own such flow for consoles only. Discord's Social SDK isn't needed; whether its terms go with the GPL wasn't found out.
+- `app::AccountLink` (`app/src/account_link.h`) does the asking, on a thread of its own, and the launcher's `ServerScreen` shows what it says (`ServerAccount`).
+- The session is kept in `account.dat` of the user data folder, for this user of this PC alone (`platform::Protect`), and never in the settings or the log.
+- To try it: `--server=http://127.0.0.1:<port>` with a server that has a stand-in for Discord. Builds for players don't take that option.
+- A test run with `--background` only logs the page it would open.
 
 ## What is kept
 
 - Our own account id, with the Discord id linked to it: another service can be linked later without anybody losing records or bans.
-- Name, address of the picture, online runs, bans.
+- Name, favourite rider and board, online runs, bans.
 - Deleting an account removes all of it but what a ban needs, which the privacy note has to say.
 
 ## To be decided

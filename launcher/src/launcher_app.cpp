@@ -386,7 +386,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
     detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, theme_.textPrimary, hints);
     return;
   }
-  const bool letters = (screen_ == Screen::Online && online_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen());
+  const bool letters = (screen_ == Screen::Online && online_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen()) || (screen_ == Screen::Server && serverScreen_.KeyboardOpen());
   if (screen_ == Screen::Outfit && outfits_ && outfits_->OwnScreen() != OutfitSource::Own::None) return;  // the game's own, with its own
   const bool carrying = screen_ == Screen::Workshop && workshop_.Carrying();
   if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : screen_ == Screen::Workshop ? workshop_.AcceptName(ui) : screen_ == Screen::Studio ? studioScreen_.AcceptName(ui) : "Select"});
@@ -394,6 +394,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
   if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch game", PromptButton::RightShoulder});
   if (screen_ == Screen::Leaderboards && leaderboards_.HasBest()) hints.push_back({PromptButton::West, "Your best"});
+  if (screen_ == Screen::Server && serverScreen_.HasTabs()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying && workshop_.OnMod(ui)) hints.push_back({PromptButton::West, "Move"});
   if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
@@ -865,9 +866,21 @@ void LauncherApp::OnServerChoice(ui::Context& ui, const ServerResult& choice) {
         OpenDirectConnect();
       }
       return;
+    case ServerAction::SignOutEverywhere:
+    case ServerAction::DeleteAccount: {
+      const bool gone = choice.action == ServerAction::DeleteAccount;
+      dialog_ = {};
+      dialog_.kind = gone ? DialogKind::DeleteAccount : DialogKind::SignOutEverywhere;
+      dialog_.title = gone ? "Delete your account?" : "Sign out everywhere?";
+      if (gone) dialog_.lines = {"The server forgets your name, your profile and your online runs,", "for good. What is on this computer stays."};
+      else dialog_.lines = {"Every computer and phone you signed in on has to sign in again,", "this one as well."};
+      dialogReturnFocus_ = ui.FocusedId();
+      focusDialog_ = true;
+      return;
+    }
     case ServerAction::SignIn:
       if (!server_.preview) break;
-      server_.account = {.state = ServerAccount::State::SigningIn, .code = "K7RM-42XP", .linkAddress = "example.com/link", .link = "https://example.com/"};
+      server_.account = {.state = ServerAccount::State::SigningIn, .link = "https://example.com/"};
       previewSignIn_ = 0.0f;
       return;
     case ServerAction::CancelSignIn:
@@ -875,13 +888,25 @@ void LauncherApp::OnServerChoice(ui::Context& ui, const ServerResult& choice) {
       if (!server_.preview) break;
       server_.account = {};
       return;
-    case ServerAction::DeleteAccount:
+    case ServerAction::SetName:
+      if (!server_.preview) break;
+      server_.account.name = choice.name;
+      return;
+    case ServerAction::SetProfile:
+      if (!server_.preview) break;
+      server_.account.rider = choice.rider, server_.account.board = choice.board, server_.account.shown = choice.shown;
+      return;
+    case ServerAction::GetData:
     case ServerAction::QuickMatch:
     case ServerAction::CreateParty:
     case ServerAction::JoinCode:
     case ServerAction::JoinParty: break;
   }
   // The app gets these once there is a server to ask.
+  if (!server_.preview && server_.state != ServerView::State::NotOpen) {
+    const bool there = server_.state == ServerView::State::Online || server_.state == ServerView::State::Ready;
+    return OpenMessage(there ? "No parties on the server yet" : "The official server can't be reached", {there ? "It only has accounts so far." : "Try again later.", "Until then, play together with Direct Connect."}, ui.FocusedId());
+  }
   OpenMessage("The official server isn't open yet", {"This will work once it is.", "Until then, play together with Direct Connect."}, ui.FocusedId());
 }
 
@@ -1451,12 +1476,13 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     } else if (screen_ == Screen::Server) {
       if (focusOnEnter_) {
         const bool signedIn = server_.account.state == ServerAccount::State::SignedIn;
-        ui.SetFocus(server_.state != ServerView::State::Online ? ServerScreen::DirectId() : signedIn ? ServerScreen::QuickMatchId() : ServerScreen::SignInId());
+        const bool there = server_.state == ServerView::State::Online || server_.state == ServerView::State::Ready;
+        ui.SetFocus(!there || (signedIn && !server_.hasParties) ? ServerScreen::DirectId() : signedIn ? ServerScreen::QuickMatchId() : ServerScreen::SignInId());
         focusOnEnter_ = false;
       }
       // The preview signs its player in after a while, as if they had approved it.
       if (server_.preview && server_.account.state == ServerAccount::State::SigningIn && !modal && (previewSignIn_ += ui.DeltaTime()) > 12.0f) {
-        server_.account = {.state = ServerAccount::State::SignedIn, .name = "PreviewPlayer"};
+        server_.account = {.state = ServerAccount::State::SignedIn, .name = "PreviewPlayer", .since = "December 2026"};
       }
       server = serverScreen_.Update(ui, canvas, server_, BuildLobbyContent(main_.Entries(), eventLists_), settings_.online.username);
     } else {
@@ -1581,12 +1607,21 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case JoinAction::None: break;
       }
     } else if (screen_ == Screen::Server) {
-      // The address comes from the server: nothing but a web page is opened for it.
-      if (server.action == ServerAction::OpenSignIn && server_.account.link.starts_with("https://")) {
+      // The address comes from the server, and the app has checked it: nothing but a web page is opened for it.
+      if (const std::string& link = server_.account.link; server.action == ServerAction::OpenSignIn && (link.starts_with("https://") || link.starts_with("http://127.0.0.1:"))) {
         result.action = AppAction::OpenLink;
-        result.link = server_.account.link;
+        result.link = link;
       }
-      OnServerChoice(ui, server);
+      // What the app asks the server; the rest is about the screens, or asked about first.
+      using enum ServerAction;
+      const bool there = !server_.preview && server_.state != ServerView::State::NotOpen;
+      if (there && (server.action == SignIn || server.action == CancelSignIn || server.action == SetName || server.action == SetProfile || server.action == GetData ||
+                    server.action == SignOut || server.action == Refresh)) {
+        result.action = AppAction::Server;
+        result.server = server;
+      } else {
+        OnServerChoice(ui, server);
+      }
     } else if (online.action == OnlineAction::Back) {
       screen_ = Screen::Main;
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
@@ -1601,6 +1636,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     result.action = AppAction::StartParty;
     result.anyway = true;
     NoteEvent();
+  }
+  if (askServer_ && result.action == AppAction::None) {
+    if (server_.preview) server_.account = {};
+    else result.action = AppAction::Server, result.server = *askServer_;
+    askServer_.reset();
   }
   if (leaveParty_) {
     leaveParty_ = false;
@@ -1623,7 +1663,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   struct ButtonSpec {
     const char* label;
     bool primary;
-    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits, 11 update
+    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits, 11 update, 12 start anyway, 13 sign out everywhere, 14 delete the account
   };
   std::vector<ButtonSpec> buttons;
   std::vector<std::string> lines = dialog_.lines;
@@ -1664,6 +1704,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case DialogKind::Update:
       buttons = {{"Update", true, 11}, {"Later", false, 0}};
+      break;
+    case DialogKind::SignOutEverywhere:
+      buttons = {{"Cancel", true, 0}, {"Sign out", false, 13}};
+      break;
+    case DialogKind::DeleteAccount:
+      buttons = {{"Cancel", true, 0}, {"Delete", false, 14}};
       break;
     case DialogKind::ReplaceMod:
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
@@ -1792,6 +1838,13 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       startParty_ = true;
       CloseDialog();
       ui.SetFocus(EventLobbyScreen::StartId());
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 13:
+    case 14:
+      askServer_ = ServerResult{.action = pressed == 13 ? ServerAction::SignOutEverywhere : ServerAction::DeleteAccount};
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 6:

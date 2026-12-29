@@ -37,7 +37,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, Server };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -93,6 +93,7 @@ struct AppResult {
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   bool anyway = false;    // StartParty: though not everybody is ready
   std::string link = {};  // OpenLink: a page for the system's browser
+  ServerResult server = {};  // Server: what the player wants of the official one
 };
 
 // The whole launcher: the main screen, the settings screen, install dialogs and the shared
@@ -291,7 +292,7 @@ private:
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
   RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, Update, Wait };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, Update, Wait, SignOutEverywhere, DeleteAccount };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -374,6 +375,7 @@ private:
   JoinScreen join_;
   ServerScreen serverScreen_;
   ServerView server_;
+  std::optional<ServerResult> askServer_;  // the player said yes to it
   float previewSignIn_ = 0.0f;  // seconds the server's preview has been signing in
   EventLobbyScreen lobby_;
   OutfitScreen outfit_;

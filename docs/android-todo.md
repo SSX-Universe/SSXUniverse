@@ -15,6 +15,7 @@ What is left of the Android port ([ADR 0008](adr/0008-android.md)) and where eac
 | Launcher | Camera cut-outs and rounded corners | open | Keep the menus inside the safe area. |
 | Launcher | On-screen keyboard for text fields | to check | SDL shows the system's; it may cover the field. |
 | Release | Signing key, where it is published | open | The owner's decision. |
+| SSX Online | Signing in to the official server | open | `platform::Protect` and `HttpTalk` do nothing here yet (the Keystore; a way to make web requests). The system can stop the game while the browser is in front, so an address that opens the app may be better (ADR 0012). |
 | Build | Continuous integration | open | |
 
 ## Done

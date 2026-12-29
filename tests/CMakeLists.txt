@@ -6,6 +6,7 @@ target_compile_definitions(ssx_test_ssx3_files PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_executable(ssx_tests
   test_main.cpp
+  test_account.cpp
   test_ui_context.cpp
   test_log.cpp
   test_xml.cpp
@@ -41,6 +42,7 @@ add_executable(ssx_tests
   test_ssx3_lui.cpp
   test_touch_controls.cpp
   test_update.cpp
+  ${CMAKE_SOURCE_DIR}/app/src/account_link.cpp
   ${CMAKE_SOURCE_DIR}/app/src/button_prompts.cpp
   ${CMAKE_SOURCE_DIR}/app/src/console.cpp
   ${CMAKE_SOURCE_DIR}/app/src/input_mapper.cpp

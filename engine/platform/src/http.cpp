@@ -2,6 +2,7 @@
 #include "ssx/platform/http.h"
 #include "ssx/platform/signature.h"
 
+#include <algorithm>
 #include <cstring>
 #include <format>
 #include <vector>
@@ -33,7 +34,9 @@ std::wstring Wide(const std::string& s) {
 
 }  // namespace
 
-bool HttpGet(const std::string& url, const HttpRules& rules, const std::function<bool(const void*, size_t)>& take, std::string& error) {
+// `status`: gets the answer's, and then any is taken and no redirect followed; null: it has to be 200.
+static bool Talk(const HttpAsk& ask, const HttpRules& rules, const std::function<bool(const void*, size_t)>& take, int* answered, std::string& error) {
+  const std::string& url = ask.url;
   const auto failed = [&](const char* what) {
     error = std::format("{} (error {})", what, GetLastError());
     return false;
@@ -54,16 +57,25 @@ bool HttpGet(const std::string& url, const HttpRules& rules, const std::function
   WinHttpSetTimeouts(session.h, 10000, 10000, 15000, 15000);
   Handle connection{WinHttpConnect(session.h, host.c_str(), parts.nPort, 0)};
   if (!connection.h) return failed("No connection");
-  Handle request{WinHttpOpenRequest(connection.h, L"GET", path.empty() ? L"/" : path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, secure ? WINHTTP_FLAG_SECURE : 0)};
+  Handle request{WinHttpOpenRequest(connection.h, Wide(ask.method).c_str(), path.empty() ? L"/" : path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, secure ? WINHTTP_FLAG_SECURE : 0)};
   if (!request.h) return failed("No connection");
-  DWORD off = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION | (secure ? 0u : static_cast<DWORD>(WINHTTP_DISABLE_REDIRECTS));
+  DWORD off = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION | (secure && !answered ? 0u : static_cast<DWORD>(WINHTTP_DISABLE_REDIRECTS));
   WinHttpSetOption(request.h, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off));
   DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
   WinHttpSetOption(request.h, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects));
-  if (!WinHttpSendRequest(request.h, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !WinHttpReceiveResponse(request.h, nullptr)) return failed("No answer");
+  std::wstring headers;
+  if (!ask.json.empty()) headers += L"Content-Type: application/json\r\n";
+  if (!ask.session.empty()) {
+    const auto plain = [](char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' || c == '_' || c == '.' || c == '~'; };
+    if (!std::all_of(ask.session.begin(), ask.session.end(), plain)) return error = "The session makes no sense", false;
+    headers += L"Authorization: Bearer " + Wide(ask.session) + L"\r\n";
+  }
+  const DWORD bodySize = static_cast<DWORD>(ask.json.size());
+  if (!WinHttpSendRequest(request.h, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), headers.empty() ? 0 : static_cast<DWORD>(-1), bodySize ? const_cast<char*>(ask.json.data()) : WINHTTP_NO_REQUEST_DATA, bodySize, bodySize, 0) || !WinHttpReceiveResponse(request.h, nullptr)) return failed("No answer");
   DWORD status = 0, size = sizeof(status);
   WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
-  if (status != 200) return error = std::format("The server answered {}", status), false;
+  if (answered) *answered = static_cast<int>(status);
+  else if (status != 200) return error = std::format("The server answered {}", status), false;
 
   std::vector<u8> piece(64 * 1024);
   for (u64 total = 0;;) {
@@ -76,6 +88,13 @@ bool HttpGet(const std::string& url, const HttpRules& rules, const std::function
     if (!take(piece.data(), got)) return error = "It couldn't be written", false;
   }
   return true;
+}
+
+bool HttpGet(const std::string& url, const HttpRules& rules, const std::function<bool(const void*, size_t)>& take, std::string& error) { return Talk({.url = url}, rules, take, nullptr, error); }
+
+bool HttpTalk(const HttpAsk& ask, const HttpRules& rules, HttpAnswer& answer, std::string& error) {
+  answer = {};
+  return Talk(ask, rules, [&](const void* data, size_t size) { return answer.body.append(static_cast<const char*>(data), size), true; }, &answer.status, error);
 }
 
 bool VerifyP256(std::span<const u8> key, std::span<const u8> digest, std::span<const u8> signature) {
@@ -103,6 +122,11 @@ bool VerifyP256(std::span<const u8> key, std::span<const u8> digest, std::span<c
 #else
 
 bool HttpGet(const std::string&, const HttpRules&, const std::function<bool(const void*, size_t)>&, std::string& error) {
+  error = "Not on this system yet";
+  return false;
+}
+
+bool HttpTalk(const HttpAsk&, const HttpRules&, HttpAnswer&, std::string& error) {
   error = "Not on this system yet";
   return false;
 }

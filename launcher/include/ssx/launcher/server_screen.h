@@ -1,10 +1,12 @@
 #pragma once
 
 #include "ssx/launcher/event_lobby_screen.h"
+#include "ssx/launcher/text_keyboard.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,29 +25,47 @@ struct ServerParty {
   int ping = -1;             // ms; -1 if it isn't known
 };
 
-// Who plays, as far as the official server knows. Signing in is Discord's: the player approves it on Discord's own page,
-// in the browser here or, by a short code, on another device such as a phone. The launcher never sees a password.
+// The player's best run on one of the online leaderboards.
+struct ServerRun {
+  std::string courseId, gameId, riderId;  // content ids; what isn't installed here is shown as such
+  EventType type = EventType::Race;
+  int place = 0, of = 0;
+  double time = 0.0;  // seconds
+  u32 points = 0;     // for events that go by them
+  bool old = false;   // ridden before the riding changed
+};
+
+// Who plays, as far as the official server knows (docs/adr/0012-sign-in-and-profiles.md). Signing in is Discord's: the player
+// approves it on Discord's own page, in the browser. The launcher never sees a password.
 struct ServerAccount {
-  enum class State { Guest, SigningIn, SignedIn };
+  enum class State { Guest, SigningIn, NeedsName, SignedIn, Banned };
   State state = State::Guest;
-  std::string name;  // signed in: as others see them
-  std::string code;  // signing in: to put in at linkAddress on another device
-  std::string linkAddress;  // short, as it is shown
-  std::string link;         // the same place with the code in it, for the browser here; https only
+  bool busy = false;         // the server is being asked for something
+  std::string problem;       // why the last thing didn't work, in a line
+  std::string link;          // signing in: the page to do it on; empty until it is known
+  std::string suggested;     // NeedsName: a name to begin with
+  std::string name;          // as others see them
+  std::string nameFrom;      // the day it can be changed again; empty: now
+  std::string rider, board;  // the ones they show on their profile, by content id; empty: none
+  bool shown = true;         // their runs are on the leaderboards for others
+  std::string since;         // the month they joined
+  std::vector<ServerRun> runs;
+  std::string banReason, banUntil;  // until: a day; empty for good
 };
 
 // SSX Online's official server as the app tells the launcher. There is none yet (docs/online-todo.md), so it is NotOpen
-// but for --server-preview, which shows the screen with made-up parties.
+// but for --server, for tests, and --server-preview, which shows the screen with made-up parties.
 struct ServerView {
-  enum class State { NotOpen, Connecting, Online, Unreachable };
+  enum class State { NotOpen, Ready, Connecting, Online, Unreachable };  // Ready: there is one, but nothing was asked of it yet
   State state = State::NotOpen;
   bool preview = false;      // made up, which the screen says
+  bool hasParties = false;   // it can bring players together; without it there are only accounts
   ServerAccount account;
   int playersOnline = 0;
   std::vector<ServerParty> parties;  // in the order to show them
 };
 
-enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, Refresh, SignIn, OpenSignIn, CancelSignIn, SignOut, DeleteAccount };
+enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };
 
 struct ServerResult {
   ServerAction action = ServerAction::None;
@@ -53,6 +73,9 @@ struct ServerResult {
   std::string partyId;     // JoinParty
   bool listed = true;      // CreateParty: anybody may join, else only with its code
   int most = 0;            // CreateParty: players
+  std::string name;          // SetName
+  std::string rider, board;  // SetProfile
+  bool shown = true;         // SetProfile
 };
 
 // Codes have no letters or digits that are easily taken for others.
@@ -64,7 +87,7 @@ std::string SanitizeCode(std::string_view text);  // in capitals, without what n
 //   top right   how the server is doing, and how many are playing
 //   left        Quick Match, Create Party, Join by Code
 //   right       the open parties, by kind of event and game; or the code to put in; or the new party's settings
-//   bottom      who is signed in, and Back
+//   bottom      who is signed in, which leads to their profile and account, and Back
 // Guests can only join by code; for everything else they are asked to sign in.
 class ServerScreen {
 public:
@@ -96,14 +119,27 @@ public:
   static ui::WidgetId OpenSignInId();
   static ui::WidgetId CancelSignInId();
   static ui::WidgetId AccountId();  // the plate with the player's name
+  static ui::WidgetId AccountTabId(int tab);  // Profile, Runs, Account
+  static ui::WidgetId RiderId();
+  static ui::WidgetId BoardId();
+  static ui::WidgetId ShownId();
+  static ui::WidgetId RunId(int index);
+  static ui::WidgetId RenameId();
+  static ui::WidgetId NameId();     // the box for a name
+  static ui::WidgetId NameOkId();
+  static ui::WidgetId DataId();
   static ui::WidgetId SignOutId();
+  static ui::WidgetId SignOutEverywhereId();
   static ui::WidgetId DeleteAccountId();
   static ui::WidgetId BackId();
 
   const std::string& Code() const { return code_; }
+  bool KeyboardOpen() const { return keyboard_.IsOpen(); }
+  bool HasTabs() const { return panel_ == Panel::Account; }
 
 private:
-  enum class Panel { Parties, Code, Create, Account };
+  enum class Panel { Parties, Code, Create, Account, Name };
+  static constexpr int kAccountTabs = 3;
   enum class Filter { None, Event, Game };
   struct Frame;
 
@@ -114,9 +150,15 @@ private:
   void DrawFilterList(const Frame& f, const LobbyContent& content);  // the open one, over everything else
   void DrawCode(const Frame& f, ServerResult& result);
   void DrawCreate(const Frame& f, ServerResult& result);
-  void DrawSignIn(const Frame& f, ServerResult& result);
+  void DrawSignIn(const Frame& f, const ServerAccount& account, ServerResult& result);
   void DrawSigningIn(const Frame& f, const ServerAccount& account, ServerResult& result);
-  void DrawAccount(const Frame& f, const ServerAccount& account, ServerResult& result);
+  void DrawBanned(const Frame& f, const ServerAccount& account, ServerResult& result);
+  void DrawName(const Frame& f, const ServerAccount& account, ServerResult& result);
+  void DrawAccount(const Frame& f, const ServerAccount& account, const LobbyContent& content, ServerResult& result);
+  void DrawProfile(const Frame& f, const ServerAccount& account, const LobbyContent& content, float top);
+  void DrawRuns(const Frame& f, const ServerAccount& account, const LobbyContent& content, float top);
+  void DrawManage(const Frame& f, const ServerAccount& account, float top, ServerResult& result);
+  void StopTyping(ui::Context& ui);
   void DrawPlate(const Frame& f, const ServerAccount& account, const std::string& guestName, const Rect& rect);
   void DrawFace(const Frame& f, const std::string& name, float x, float y, float size);
 
@@ -135,6 +177,18 @@ private:
   ui::WidgetId editing_ = ui::kNoWidget;
   int listed_ = 0;        // index of "Anybody", "With the code"
   int most_ = kUsualRoomPlayers;
+  int accountTab_ = 0;
+  int runScroll_ = 0;
+  std::string name_, nameBefore_;  // what is in the box, and what they were called when it was opened
+  TextKeyboard keyboard_;
+  bool keyboardNew_ = false;  // opened this frame
+  // What was chosen for the profile, and is sent once nothing more changes for a moment.
+  struct ProfileChoice {
+    std::string rider, board;
+    bool shown = true;
+    float waits = 0.0f;
+  };
+  std::optional<ProfileChoice> profile_;
 };
 
 }  // namespace ssx::launcher

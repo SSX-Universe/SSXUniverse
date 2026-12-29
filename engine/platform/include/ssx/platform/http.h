@@ -19,4 +19,20 @@ struct HttpRules {
 // never goes on from https to http.
 bool HttpGet(const std::string& url, const HttpRules& rules, const std::function<bool(const void*, size_t)>& take, std::string& error);
 
+// A question to a server of ours, which may be told who asks.
+struct HttpAsk {
+  std::string method = "GET";
+  std::string url;
+  std::string json;     // the body; empty for none
+  std::string session;  // sent as "Authorization: Bearer"; empty for nobody's
+};
+struct HttpAnswer {
+  int status = 0;  // whatever it is, also a refusal
+  std::string body;
+};
+
+// As HttpGet, but it never goes on to another address, so that nobody else is sent the session. True once the server
+// answered, whatever it said.
+bool HttpTalk(const HttpAsk& ask, const HttpRules& rules, HttpAnswer& answer, std::string& error);
+
 }  // namespace ssx::platform
