@@ -25,6 +25,7 @@
 #include "touch_controls.h"
 #include "updater.h"
 #include "ssx/core/log.h"
+#include "ssx/core/sha256.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ontour/importer.h"
 #include "ssx/games/ssx/events.h"
@@ -70,6 +71,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <deque>
 #include <format>
 #include <map>
 #include <optional>
@@ -173,6 +175,7 @@ struct Options {
   bool leaderboards = false;    // start on SSX Online's leaderboards (testing)
   bool serverPreview = false;   // start on the official server's screen, with made-up parties (testing)
   bool serverSignedIn = false;  // and signed in
+  std::string discordPipe;      // a pretend Discord's pipe (testing); empty: the real one, if it runs
   std::string server;           // where the official server is (testing); empty: there is none
   bool workshop = false, workshopPreview = false;  // start in the Workshop, also with made-up mods (testing)
   int workshopPage = 0;
@@ -273,6 +276,7 @@ void PrintUsage() {
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
       "  --label                 write on the picture what is running: the game itself, SSX Online or the launcher\n"
 #ifndef SSX_RELEASE_BUILD
+      "  --discord-pipe=NAME     tells what is played to a pretend Discord on that pipe (testing)\n"
       "  --server=ADDRESS        take that for SSX Online's official server: https, or http from 127.0.0.1 (testing)\n"
       "  --update-from=ADDRESS   look for a newer SSX Universe there: https, or http from 127.0.0.1 (testing)\n"
       "  --update-key=FILE       the public key it has to be signed with, 65 bytes in hex; one or two, a line each\n"
@@ -447,6 +451,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (arg == "--server-preview" || arg == "--server-preview=signed-in") {
       opt.serverPreview = true;
       opt.serverSignedIn = arg.ends_with("signed-in");
+    } else if (StartsWith(arg, "--discord-pipe=", v)) {
+      opt.discordPipe = v;
     } else if (StartsWith(arg, "--server=", v)) {
       opt.server = v;
     } else if (arg == "--admin") {
@@ -1905,9 +1911,22 @@ int Run(Options opt) {
   double motorsSaid[4]{};
   u32 heldAtResume[4]{};  // buttons held as the menu closed, kept from the game until released
   size_t menuPlayer = 0;  // in an SSX Online race with several players: whose the menu is
+  // What comes from Discord while a game or a race runs is answered in that menu.
+  std::string joinCode;     // of the party that the player pressed Join on in Discord; empty: none
+  bool joinAsked = false;   // they were asked about what they would leave for it
+  bool joinSaid = false;    // that it waits for them to finish
+  std::deque<app::DiscordStatus::Asker> askers;  // who want to join this player's party
+  constexpr const char* kJoinRow = "discord-join";
+  constexpr const char* kLetInRow = "discord-let-in";
+  constexpr const char* kTurnAwayRow = "discord-turn-away";
+  const auto discordRows = [&](launcher::GameMenuExtras& extras) {
+    if (!joinCode.empty()) extras.rows.emplace_back(kJoinRow, "Join the party"), extras.onRow = kJoinRow;
+    else if (!askers.empty()) extras.rows.emplace_back(kLetInRow, "Let " + askers.front().name + " in"), extras.rows.emplace_back(kTurnAwayRow, "Turn them away");
+  };
   const auto setMenu = [&](bool open, bool forOptions = false) {
     if ((!game && !onlineView) || open == menuOpen) return;
     menuOpen = open;
+    if (!open) joinCode.clear();  // they went on instead
     window->SetTextInput(false);
     if (onlineView) {
       if (open) menuPlayer = onlineView->TakeMenuPlayer();
@@ -1916,6 +1935,7 @@ int Run(Options opt) {
       const bool shared = partyLink.Get() != nullptr;  // a party's race waits for nobody
       launcher::GameMenuExtras extras;
       for (const online::CourseMap::Page& page : onlineView->MapPages(menuPlayer)) extras.rows.emplace_back(page.key, onlineView->HasGuests() ? std::format("{} (player {})", page.label, menuPlayer + 1) : page.label);
+      discordRows(extras);
       if (open) app.OpenGameMenu("SSX Online", {}, !shared, shared ? "The race goes on" : "Paused", std::move(extras));
       return;
     }
@@ -1936,6 +1956,7 @@ int Run(Options opt) {
         const int value = c.toggle || !c.choices.empty() ? game->GetCheat(c.key) : 0;
         cheats.push_back({c.key, c.label, c.note, c.toggle, c.toggle && value != 0, c.choices, value, c.category});
       }
+      discordRows(extras);
       app.OpenGameMenu(gameEntry >= 0 && gameEntry < static_cast<int>(entries.size())
                            ? entries[static_cast<size_t>(gameEntry)].name
                            : std::string("Game"),
@@ -2108,8 +2129,89 @@ int Run(Options opt) {
   app.SetButtons(&menuButtons);
   // What the player's profile on Discord says. Test runs tell it nothing.
   std::optional<app::DiscordStatus> discord;
-  if (kDiscordClient[0] != 0 && platform::HasLocalPipes() && !opt.background) discord.emplace(app::DiscordStatus::Setup{.client = kDiscordClient});
+  if (!opt.discordPipe.empty()) {  // a pretend one (testing)
+    discord.emplace(app::DiscordStatus::Setup{.client = kDiscordClient, .open = [name = opt.discordPipe](const std::string& asked) { return asked == "discord-ipc-0" ? platform::OpenLocalPipe(name) : nullptr; }});
+  } else if (kDiscordClient[0] != 0 && platform::HasLocalPipes() && !opt.background) {
+    discord.emplace(app::DiscordStatus::Setup{.client = kDiscordClient});
+  }
   double discordNext = 0.0;
+  // Into a party through Discord: whoever hosts one on the official server, or made it there, hands Discord its code, which only those get
+  // whom Discord lets join. As several servers have parties, it says which one's it is.
+  const auto discordSecret = [&](const std::string& code) { return std::format("ssx1 {} {}", Sha256::ToHex(Sha256::Of(serverAddress.data(), serverAddress.size())).substr(0, 8), code); };
+  const auto discordOpen = [&] {
+    if (!partyLink.Get() || !partyLink.OnServer() || !(serverParty.host ? !serverParty.token.empty() : serverParty.mine) || serverParty.code.empty()) return false;
+    return app.GetSettings().discordJoin != launcher::Settings::kDiscordJoinOff && app.LobbyUi().Room().open;
+  };
+  const auto answerAsker = [&](bool letIn) {
+    if (askers.empty()) return;
+    discord->Answer(askers.front().id, letIn);
+    askers.pop_front();
+  };
+  // Every frame, with whether the launcher's own screens are there.
+  const auto followDiscord = [&](bool inLauncher) {
+    if (!discord) return;
+    const double now = platform::NowSeconds();
+    if (const std::optional<std::string> secret = discord->TakeJoin()) {
+      const std::string code = launcher::SanitizeCode(std::string_view(*secret).substr(std::min(secret->size(), discordSecret({}).size())));
+      if (!account || code.size() != launcher::kCodeLength || *secret != discordSecret(code)) {
+        app.Note("Can't join that party", account ? "It isn't on this version's server" : "This version has no server to join it on", now);
+      } else if (partyLink.OnServer() && !serverParty.code.empty() && serverParty.code == code) {
+        app.Note("Can't join that party", "It is your own", now);
+      } else {
+        setMenu(false);
+        joinCode = code, joinAsked = joinSaid = false;
+        setMenu(true);  // it has a row for it
+      }
+    }
+    while (const std::optional<app::DiscordStatus::Asker> asker = discord->TakeAsker()) {
+      if (!discordOpen()) {
+        discord->Answer(asker->id, false);
+        continue;
+      }
+      std::erase_if(askers, [&](const app::DiscordStatus::Asker& a) { return a.id == asker->id; });
+      askers.push_back(*asker);
+      if (!inLauncher) app.Note(asker->name + " wants to join", menuOpen && !app.InGameMenuSettings() ? "Let them in here" : "Open the menu to let them in", now);
+      if (menuOpen && !app.InGameMenuSettings()) setMenu(false), setMenu(true);  // with rows for it
+    }
+    if (!askers.empty() && !discordOpen()) {
+      while (!askers.empty()) answerAsker(false);
+    }
+    if (!inLauncher) return;
+    if (const std::optional<std::pair<std::string, bool>> answer = app.TakeAnswer()) {
+      if (answer->first == kJoinRow) joinAsked = answer->second, joinCode = answer->second ? joinCode : std::string();
+      else if (!askers.empty() && answer->first == askers.front().id) answerAsker(answer->second);
+    }
+    if (app.DialogOpen()) return;
+    if (!joinCode.empty()) {
+      if (app.InStudio() || app.InOutfits()) {
+        if (!std::exchange(joinSaid, true)) app.Note("The party waits for you", "Close this screen to join it", now);
+        return;
+      }
+      if (partyLink.Get() && !joinAsked) {
+        app.Ask(kJoinRow, "Leave this party to join the other?", {serverParty.host || !partyLink.OnServer() ? "If you host this one, it ends for everybody." : "The others go on without you."}, "Join", "Stay", uiContext.FocusedId());
+        return;
+      }
+      const launcher::ServerView server = account->View();
+      const bool nameless = !account->SignedIn() && server.guests && app.GetSettings().online.username.empty();
+      if (nameless && std::exchange(joinSaid, true)) {
+        if (!app.InServer()) joinCode.clear();  // they went elsewhere
+        return;
+      }
+      if (partyLink.Get()) partyLink.Leave();
+      app.OpenOnlinePlay();
+      if (nameless) {
+        app.ServerUi().AskGuestName();
+        app.Note("Choose a name first", "Then you join the party", now);
+        return;
+      }
+      account->Look();
+      account->Do({.action = launcher::ServerAction::JoinCode, .code = std::exchange(joinCode, {})});
+      return;
+    }
+    if (!askers.empty()) {
+      app.Ask(askers.front().id, askers.front().name + " wants to join", {"They asked on Discord to join your party."}, "Let them in", "Turn away", uiContext.FocusedId());
+    }
+  };
   const auto showOnDiscord = [&] {
     if (!discord || platform::NowSeconds() < discordNext) return;
     discordNext = platform::NowSeconds() + 1.0;
@@ -2120,8 +2222,16 @@ int Run(Options opt) {
       if (players > 1) party = std::format("Party of {}", players);
     }
     app::DiscordStatus::Activity now{.details = "In the launcher", .state = {}};
+    if (discordOpen()) {
+      const int players = static_cast<int>(std::count_if(partyLink.Get()->Members().begin(), partyLink.Get()->Members().end(), [](const online::PartyMember& m) { return !m.computer; }));
+      // The id can be read by everybody who sees the profile, so it is made from what nobody else has.
+      const std::string id = "ssx party " + serverParty.token;
+      now.party = {.id = Sha256::ToHex(Sha256::Of(id.data(), id.size())).substr(0, 32), .secret = discordSecret(serverParty.code), .players = players, .most = std::max(app.LobbyUi().Room().most, players),
+                   .friends = app.GetSettings().discordJoin == launcher::Settings::kDiscordJoinFriends};
+      party.clear();  // Discord says it
+    }
     if (game) {
-      now.details = app.Named({.gameId = runningGameId}).game;
+      now.details = app.Named({.gameId = runningGameId}).game, now.state = game->Activity();
     } else if (onlineView) {
       const launcher::RaceInfo race = app.Named(onlineView->Info());
       now.details = "SSX Online: " + race.game;
@@ -2175,6 +2285,7 @@ int Run(Options opt) {
     last = frameStart;
     notePictures();
     showOnDiscord();
+    followDiscord(!game && !onlineView);
 
     // Not in the launcher's menus: buttons pressed for another program would start things here.
     platform::SetBackgroundControllers((game || onlineView) && app.GetSettings().controls.inBackground);
@@ -2331,6 +2442,11 @@ int Run(Options opt) {
         // The game's own button opened it: its sound comes from here, as the game's would only be heard on resuming.
         if (optionsAsked && cue == ui::Cue::None) cue = ui::Cue::Accept;
         for (const auto& [key, value] : app.TakeCheatChanges()) {
+          if (key == kJoinRow) {
+            joinAsked = true;
+            menuAction = launcher::GameMenuAction::Quit;
+            continue;
+          }
           log::Info("Cheat {} = {}", key, value);
           game->SetCheat(key, value);
         }
@@ -2653,13 +2769,19 @@ int Run(Options opt) {
       if (showing) ++frame, onlineTimes.EndFrame();
       else onlineTimes.Pause();
       applySettings();
-      if (menuAction == launcher::GameMenuAction::Resume) {
+      auto rowsPressed = menuAction == launcher::GameMenuAction::Resume ? app.TakeCheatChanges() : std::vector<std::pair<std::string, int>>{};
+      const bool joins = std::erase_if(rowsPressed, [&](const auto& row) { return row.first == kJoinRow; }) > 0;
+      if (joins) joinAsked = true;
+      if (menuAction == launcher::GameMenuAction::Resume && !joins) {
         setMenu(false);
-        for (const auto& [page, pressed] : app.TakeCheatChanges()) onlineView->OpenMap(page, menuPlayer);
+        for (const auto& [row, pressed] : rowsPressed) {
+          if (row == kLetInRow || row == kTurnAwayRow) answerAsker(row == kLetInRow);
+          else onlineView->OpenMap(row, menuPlayer);
+        }
       } else if (menuAction == launcher::GameMenuAction::Restart) {
         setMenu(false);
         onlineView->Restart();
-      } else if (menuAction == launcher::GameMenuAction::Quit || lobbyChosen || quitChosen) {
+      } else if (menuAction == launcher::GameMenuAction::Quit || lobbyChosen || quitChosen || joins) {
         app.SaveIfChanged();
         window->SetTextInput(false);
         menuOpen = false;
@@ -2671,7 +2793,7 @@ int Run(Options opt) {
           continue;
         }
         if (partyLink.Get()) partyLink.Get()->LeaveRace();
-        if (quitChosen) {
+        if (quitChosen || joins) {
           partyLink.Leave();
           app.OpenOnline();
         } else {

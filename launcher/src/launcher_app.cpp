@@ -473,9 +473,13 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   rows.push_back({kQuit, "Quit"});
   gameMenuBottom_ = top + titleH + static_cast<float>(rows.size()) * (detail::kRowHeight + detail::kRowGap);
   int pressed = -1;
+  int startsOn = gameMenuExtras_.onSettings ? kSettings : kResume;
+  for (size_t i = 0; i < gameMenuExtras_.rows.size(); ++i) {
+    if (!gameMenuExtras_.onRow.empty() && gameMenuExtras_.rows[i].first == gameMenuExtras_.onRow) startsOn = kExtra + static_cast<int>(i);
+  }
   for (size_t i = 0; i < rows.size(); ++i) {
     const ui::WidgetId id = ui::HashId("game_menu", rows[i].first);
-    if (gameMenuFocus_ && rows[i].first == (gameMenuExtras_.onSettings ? kSettings : kResume)) {
+    if (gameMenuFocus_ && rows[i].first == startsOn) {
       ui.SetFocus(id);
       gameMenuFocus_ = false;
     }
@@ -775,6 +779,13 @@ void LauncherApp::OpenMessage(std::string title, std::vector<std::string> lines,
   dialog_.title = std::move(title);
   dialog_.lines = std::move(lines);
   focusDialog_ = true;
+}
+
+void LauncherApp::Ask(std::string key, std::string title, std::vector<std::string> lines, std::string yes, std::string no, ui::WidgetId returnFocus, bool yesFirst) {
+  OpenMessage(std::move(title), std::move(lines), returnFocus);
+  dialog_.kind = DialogKind::Question;
+  dialog_.key = std::move(key), dialog_.yes = std::move(yes), dialog_.no = std::move(no);
+  dialog_.yesFirst = yesFirst;
 }
 
 void LauncherApp::OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
@@ -1879,7 +1890,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       buttons = {{"Cancel", true, 0}, {"Remove", false, 18}};
       break;
     case DialogKind::JoinDirect:
-      buttons = {{"Don't join", true, 22}, {"Join", false, 23}};
+      buttons = {{"Don't join", true, 24}, {"Join", false, 25}};
       break;
     case DialogKind::CloseParty:
       buttons = {{"Cancel", true, 0}, {"Close it", false, 21}};
@@ -1917,6 +1928,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::LeavePaint:
       buttons = {{"Save", true, 8}, {"Don't save", false, 9}, {"Cancel", false, 0}};
       break;
+    case DialogKind::Question: {
+      const std::string& first = dialog_.yesFirst ? dialog_.yes : dialog_.no;
+      const std::string& second = dialog_.yesFirst ? dialog_.no : dialog_.yes;
+      buttons = {{first.c_str(), true, dialog_.yesFirst ? 22 : 0}, {second.c_str(), false, dialog_.yesFirst ? 0 : 22}};
+      break;
+    }
     case DialogKind::Message:
       if (!dialog_.copy.empty()) buttons = {{dialog_.copied ? "Copied" : "Copy", true, 19}, {"Close", false, 0}};
       else buttons = {{"OK", true, 0}};
@@ -1981,10 +1998,11 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     const detail::ButtonHint hints[] = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, buttons.size() > 1 ? "Cancel" : "Close"}};
     detail::DrawHints(f, theme_, *hintButtons_, panelX + 8.0f, panelY + panelH + 36.0f, panelW, Color(1, 1, 1, 0.9f), hints);
   }
-  if (ui.Input().navCancel && pressed < 0) pressed = dialog_.kind == DialogKind::JoinDirect ? 22 : 0;  // Back always closes without doing anything
+  if (ui.Input().navCancel && pressed < 0) pressed = dialog_.kind == DialogKind::JoinDirect ? 24 : 0;  // Back always closes without doing anything
 
   switch (pressed) {
     case 0:
+      if (dialog_.kind == DialogKind::Question) answer_ = {dialog_.key, false};
       waitCancelled_ = dialog_.kind == DialogKind::Wait;
       if (dialog_.kind == DialogKind::ShareOutfits) shareAnswer_ = false;
       if (dialog_.kind == DialogKind::SendRuns) settings_.online.sendRuns = OnlineSettings::kShareOff, SaveIfChanged();
@@ -2022,6 +2040,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       if (modLibrary_) modLibrary_->Add(dialog_.sourcePath, true);
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 22:
+      answer_ = {dialog_.key, true};
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 10:
@@ -2066,11 +2090,11 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;
       break;
-    case 22:
-    case 23:
-      askServer_ = ServerResult{.action = pressed == 23 ? ServerAction::JoinDirect : ServerAction::DropDirect};
+    case 24:
+    case 25:
+      askServer_ = ServerResult{.action = pressed == 25 ? ServerAction::JoinDirect : ServerAction::DropDirect};
       answeredDirect_ = true;
-      if (pressed == 23) settings_.online.joinDirect = true, SaveIfChanged();
+      if (pressed == 25) settings_.online.joinDirect = true, SaveIfChanged();
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;

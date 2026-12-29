@@ -29,6 +29,7 @@ SSX_TEST(GameThreadsReadTheirOptionsAtOnce) {
   for (int i = 0; i < 3000 && !session.Finished(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
   CHECK(session.Finished());
   CHECK_EQ(session.ExitCode(), 0);
+  CHECK_EQ(session.Activity(), std::string("Race on nothing"));
   CHECK(session.Stop(5.0));
 }
 

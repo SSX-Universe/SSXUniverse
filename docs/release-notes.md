@@ -8,6 +8,7 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX Online: race info.** Pausing shows the map, the event, the game and how everybody is doing. Hold Tab, or press the right stick in, to see it while you ride.
 - **SSX Online: room settings.** In a party's lobby, Room settings has a name for the room, how many can play (up to 16), whether new players are let in, who picks the next game and map (the host, the winner or a vote, whose outcome two reels show while the race loads), and how long the others have once somebody has finished. Hosting 16 takes about 5 Mbit/s of upload. Runs against more than 6 others don't go on the leaderboard.
 - **SSX Online: your ghost in a party.** Your best run of Single Event on the same map rides beside you in a party too. Only you see it. Settings > Games > SSX Online > Ghost turns it off.
+- **SSX Online: runs with others count.** Your best runs in Online Play and Direct Connect keep a ghost to race and watch, as in Single Event, and can go to the online leaderboards. Races with more than six others don't.
 - **SSX Online: replays.** Your last ten races with others can be watched again, with the camera on any of the riders, under Replays in SSX Online's menu. Keep the ones you like for good. Races with more than 6 others aren't recorded.
 - **SSX Online: public rooms.** Turn on Public in Room settings, and others on your network find the room under Direct Connect without typing an address.
 - **SSX Online: username.** It is now set on the Direct Connect screen.
@@ -15,7 +16,8 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX Online: start gates.** Boards no longer show through the sides, gates open in time for riders of another game, and nobody stands in anybody else on SSX Tricky's Pipedream.
 - **SSX 3 clothes.** The Workshop's Outfit Studio now paints them too, one piece at a time: a top, a hat, a pair of boots. Each can have its own icon, picked from a file or captured from the piece. One mod can hold as many as you like, and in SSX Online they mix with everything else.
 - **Playing together needs the same version:** this one can't join parties of 0.0.2, or the other way round.
-- **Discord activity.** While Discord runs, your profile there shows the game you play, and in SSX Online the map and event. Settings > Launcher > Discord activity turns it off.
+- **Discord activity.** While Discord runs, your profile there shows the game, the map and the event you play. Settings > Launcher > Discord activity turns it off.
+- **Join through Discord.** Friends can ask to join a party you created in Online Play, and you let them in or not. Settings > Launcher > Join through Discord has the choice.
 - **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.
 - **The ` key** opens a console with the log, over the launcher or a game, where commands can be typed. There are only `help` and `clear` so far.
 - **Texture filtering** (Settings > Graphics) keeps snow, ice and signs sharp further away, up to 16x, in every game and SSX Online. It is off at first.

@@ -89,13 +89,14 @@ SSX_TEST(DiscordHearsWhatIsPlayed) {
                              .between = 0.0,
                              .again = 0.0});
   status.Show(app::DiscordStatus::Activity{"SSX \"3\"", ""});
-  CHECK(Until(d, [&] { return d.said.size() == 2; }));
+  CHECK(Until(d, [&] { return d.said.size() == 4; }));  // hello, two questions and the activity
   {
     const std::lock_guard lock(d.mutex);
     CHECK(d.said[0].first == 0 && d.said[0].second.find(R"("client_id":"42")") != std::string::npos);
     JsonValue v;
     std::string error;
-    CHECK(d.said[1].first == 1 && ParseJson(d.said[1].second, v, error));
+    CHECK(d.said[1].second.find("\"ACTIVITY_JOIN\"") != std::string::npos && d.said[2].second.find("ACTIVITY_JOIN_REQUEST") != std::string::npos);
+    CHECK(d.said[3].first == 1 && ParseJson(d.said[3].second, v, error));
     const JsonValue* const args = v.Find("args");
     const JsonValue* const activity = args ? args->Find("activity") : nullptr;
     CHECK(activity && activity->Text("details") && *activity->Text("details") == "SSX \"3\"" && !activity->Find("state"));
@@ -109,4 +110,31 @@ SSX_TEST(DiscordHearsWhatIsPlayed) {
   CHECK(Until(d, [&] { return d.opened == 2 && d.said.back().first == 1; }));  // Discord was started again: it is told again
   status.Show(app::DiscordStatus::Activity{std::string(200, 'x'), "Race"});
   CHECK(Until(d, [&] { return d.said.back().second.find(std::string(125, 'x') + "...\"") != std::string::npos; }));
+}
+
+SSX_TEST(FriendsJoinThroughDiscord) {
+  Pretend d;
+  app::DiscordStatus status({.client = "42",
+                             .open = [&](const std::string&) -> std::unique_ptr<platform::LocalPipe> { return std::make_unique<Line>(d); },
+                             .between = 0.0,
+                             .again = 0.0});
+  status.Show(app::DiscordStatus::Activity{"SSX Online", "In the lobby", app::DiscordStatus::Activity::Party{.id = "p", .secret = "s 1", .players = 2, .most = 6}});
+  CHECK(Until(d, [&] { return !d.said.empty() && d.said.back().second.find(R"("party":{"id":"p","size":[2,6],"privacy":0},"secrets":{"join":"s 1"})") != std::string::npos; }));
+  {
+    const std::lock_guard lock(d.mutex);
+    d.Answer(1, R"({"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","data":{"secret":""}})");
+    d.Answer(1, R"({"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","data":{"secret":"theirs"}})");
+    d.Answer(1, R"({"cmd":"DISPATCH","evt":"ACTIVITY_JOIN_REQUEST","data":{"user":{"id":"1\"2","username":"bad"}}})");
+    d.Answer(1, R"({"cmd":"DISPATCH","evt":"ACTIVITY_JOIN_REQUEST","data":{"user":{"id":"77","username":"zoe","global_name":"Zoe\nP"}}})");
+  }
+  std::optional<app::DiscordStatus::Asker> asker;
+  CHECK(Until(d, [&] { return asker || (asker = status.TakeAsker()); }));
+  CHECK(asker && asker->id == "77" && asker->name == "ZoeP");
+  CHECK(!status.TakeAsker());
+  CHECK_EQ(status.TakeJoin().value_or(""), std::string("theirs"));
+  CHECK(!status.TakeJoin());
+  status.Answer("77", true);
+  CHECK(Until(d, [&] { return d.said.back().second.find(R"("SEND_ACTIVITY_JOIN_INVITE","args":{"user_id":"77"})") != std::string::npos; }));
+  status.Answer("78", false);
+  CHECK(Until(d, [&] { return d.said.back().second.find(R"("CLOSE_ACTIVITY_JOIN_REQUEST","args":{"user_id":"78"})") != std::string::npos; }));
 }

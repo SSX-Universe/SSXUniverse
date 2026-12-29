@@ -518,6 +518,10 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
   if (env_.discord) {
     page.Toggle(ui::HashId("launcher_discord"), "Discord activity", settings.discordActivity, first.discordActivity,
                 "While Discord runs, your profile there shows the game you play, and the map and event in SSX Online.", [&settings](bool on) { settings.discordActivity = on; });
+    if (settings.discordActivity) {
+      page.Choice(ui::HashId("launcher_discord_join"), "Join through Discord", {"Off", "Ask first", "Friends"}, settings.discordJoin, first.discordJoin,
+                  "For parties you create in Online Play. Ask first: you let each player in. Friends: yours on Discord can join at once.", [&settings](int choice) { settings.discordJoin = choice; });
+    }
   }
   if (!env_.picturesFolder.empty()) {
     page.Button(ui::HashId("launcher_pictures"), "Pictures", "Open folder", std::format("F12 saves what is on the screen, here, in a game or in SSX Online. They go in {}", env_.picturesFolder),
@@ -536,6 +540,7 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
     settings.showVersion = first.showVersion;
     settings.debugLog = first.debugLog;
     settings.discordActivity = first.discordActivity;
+    settings.discordJoin = first.discordJoin;
   });
   DrawLines(f, page);
 }

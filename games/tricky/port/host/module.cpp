@@ -205,6 +205,11 @@ bool option_on(const char* key)
     return value == "true";
 }
 
+void set_activity(const char* text)
+{
+    if (g_host && g_host->set_activity) g_host->set_activity(g_host->host, text);
+}
+
 void open_menu()
 {
     if (g_host && g_host->open_menu) g_host->open_menu(g_host->host);
@@ -402,6 +407,7 @@ void present_cleared_frame(uint32_t colour, unsigned int width, unsigned int hei
 
 void present_frame(const SsxGfxFrame* frame)
 {
+    tell_now_playing();
     g_present_start = std::chrono::steady_clock::now().time_since_epoch().count();
     if (g_host && g_host->present && g_host->present(g_host->host, frame) != 0) {
         g_quit = true;

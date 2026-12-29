@@ -188,6 +188,8 @@ struct Settings {
   bool matchOnlineGame = false;            // SSX Online's menus look like the game picked there instead, if that has a look
   bool showVersion = true;                 // the version and commit in the corner of the launcher's screens
   bool debugLog = false;                   // every run writes a log file
+  static constexpr int kDiscordJoinOff = 0, kDiscordJoinAsk = 1, kDiscordJoinFriends = 2;
+  int discordJoin = kDiscordJoinAsk;      // who can join a party there that this player hosts on the official server
   bool discordActivity = true;             // Discord shows on the player's profile what they play
   std::string lastGame;                    // id of the game launched last, not SSX Online; empty: none yet
   GraphicsSettings graphics;

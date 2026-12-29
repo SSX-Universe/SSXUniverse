@@ -87,6 +87,11 @@ int frame_rate();
 // Opens the launcher's in-game menu on its settings; the game stops at its next present until the player goes on.
 void open_menu();
 
+// Tells the host what the player is doing now, in words (now_playing.cpp). On the game's thread.
+void tell_now_playing();
+// The host API's set_activity.
+void set_activity(const char* text);
+
 // Has the host keep the next frame handed to it as a picture of the player's (the photo mode).
 void save_picture();
 

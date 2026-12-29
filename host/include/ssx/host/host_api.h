@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 23u
+#define SSX_HOST_API_VERSION 24u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -416,6 +416,10 @@ typedef struct SsxHostApi {
      * when none is on. It and the files it names stay as they are while the game runs. Its pictures go to the host with the
      * textures they are for (SsxGfxTextureCommand::picture). */
     const char* (*mod_list)(void* host);
+
+    /* What the player is doing in the game, in a few words of UTF-8 such as "Race on Garibaldi", or null for nothing in
+     * particular: the launcher shows it where it says what is played. Can be said again every frame. */
+    void (*set_activity)(void* host, const char* text);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

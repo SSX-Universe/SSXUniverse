@@ -42,18 +42,15 @@ bool Receive(platform::LocalPipe& pipe, Op& op, std::string& json) {
 }
 
 // Reads what has come. False once the line is of no more use.
-bool Listen(platform::LocalPipe& pipe) {
+template <class Hear>
+bool Listen(platform::LocalPipe& pipe, const Hear& hear) {
   int waiting = 0;
   while ((waiting = pipe.Waiting()) > 0) {
     Op op{};
     std::string json;
     if (!Receive(pipe, op, json) || op == Op::Close) return false;
     if (op == Op::Ping && !Send(pipe, Op::Pong, json)) return false;
-    JsonValue said;
-    std::string error;
-    if (op == Op::Frame && ParseJson(json, said, error)) {
-      if (const std::string* event = said.Text("evt"); event && *event == "ERROR") log::Warn("Discord doesn't take what is played");
-    }
+    if (op == Op::Frame) hear(json);
   }
   return waiting == 0;
 }
@@ -81,6 +78,28 @@ std::string Line(const char* name, std::string text) {
   return std::format("\"{}\":{},", name, JsonQuoted(text));
 }
 
+constexpr size_t kLongestSecret = 128;  // bytes, as Discord has it
+constexpr size_t kMostAskers = 8;       // who wait for an answer; the first ones are forgotten
+constexpr size_t kLongestName = 64;     // bytes
+
+// A name of somebody at Discord, to be shown.
+std::string Shown(const std::string& name) {
+  std::string out;
+  for (const char c : name) {
+    if (static_cast<u8>(c) >= 0x20 && c != 0x7F) out += c;
+  }
+  if (out.size() > kLongestName) {
+    size_t end = kLongestName;
+    while (end > 0 && (static_cast<u8>(out[end]) & 0xC0) == 0x80) --end;
+    out.resize(end);
+  }
+  return out.empty() ? "Somebody" : out;
+}
+
+std::string PartyText(const DiscordStatus::Activity::Party& p) {
+  return std::format("\"party\":{{\"id\":{},\"size\":[{},{}],\"privacy\":{}}},\"secrets\":{{\"join\":{}}},", JsonQuoted(p.id), p.players, p.most, p.friends ? 1 : 0, JsonQuoted(p.secret));
+}
+
 }  // namespace
 
 DiscordStatus::DiscordStatus(Setup setup) : setup_(std::move(setup)) {}
@@ -105,6 +124,55 @@ void DiscordStatus::Show(std::optional<Activity> activity) {
   wake_.notify_all();
 }
 
+std::optional<std::string> DiscordStatus::TakeJoin() {
+  const std::lock_guard lock(mutex_);
+  return std::exchange(join_, std::nullopt);
+}
+
+std::optional<DiscordStatus::Asker> DiscordStatus::TakeAsker() {
+  const std::lock_guard lock(mutex_);
+  if (askers_.empty()) return std::nullopt;
+  Asker first = std::move(askers_.front());
+  askers_.pop_front();
+  return first;
+}
+
+void DiscordStatus::Answer(const std::string& id, bool letIn) {
+  {
+    const std::lock_guard lock(mutex_);
+    answers_.emplace_back(id, letIn);
+  }
+  wake_.notify_all();
+}
+
+void DiscordStatus::Hear(std::string_view json) {
+  JsonValue said;
+  std::string error;
+  if (!ParseJson(json, said, error)) return;
+  const std::string* const event = said.Text("evt");
+  const JsonValue* const data = said.Find("data");
+  if (!event || !data) return;
+  if (*event == "ERROR") {
+    const std::string* const what = said.Text("cmd");
+    log::Warn("Discord doesn't take {}", what && *what == "SET_ACTIVITY" ? "what is played" : "an answer or a question about joining");
+  } else if (*event == "ACTIVITY_JOIN") {
+    const std::string* const secret = data->Text("secret");
+    if (!secret || secret->empty() || secret->size() > kLongestSecret) return;
+    const std::lock_guard lock(mutex_);
+    join_ = *secret;
+  } else if (*event == "ACTIVITY_JOIN_REQUEST") {
+    const JsonValue* const user = data->Find("user");
+    const std::string* const id = user ? user->Text("id") : nullptr;
+    if (!id || id->empty() || id->size() > 20 || id->find_first_not_of("0123456789") != std::string::npos) return;
+    const std::string* name = user->Text("global_name");
+    if (!name || name->empty()) name = user->Text("username");
+    const std::lock_guard lock(mutex_);
+    std::erase_if(askers_, [&](const Asker& a) { return a.id == *id; });
+    if (askers_.size() >= kMostAskers) askers_.pop_front();
+    askers_.push_back({*id, Shown(name ? *name : std::string())});
+  }
+}
+
 void DiscordStatus::Work() {
   std::unique_ptr<platform::LocalPipe> pipe;
   std::optional<Activity> shown;
@@ -122,10 +190,16 @@ void DiscordStatus::Work() {
       const Activity activity = *wanted_;
       const long long since = since_;
       lock.unlock();
-      if (!pipe && (pipe = Connect(setup_))) log::Info("Discord shows what is played"), shown.reset();
+      if (!pipe && (pipe = Connect(setup_))) {
+        log::Info("Discord shows what is played");
+        shown.reset();
+        for (const char* event : {"ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"}) {
+          if (pipe && !Send(*pipe, Op::Frame, std::format("{{\"cmd\":\"SUBSCRIBE\",\"evt\":\"{}\",\"nonce\":\"{}\"}}", event, ++number))) pipe.reset();
+        }
+      }
       if (pipe && !Send(*pipe, Op::Frame,
-                        std::format("{{\"cmd\":\"SET_ACTIVITY\",\"args\":{{\"pid\":{},\"activity\":{{{}{}\"timestamps\":{{\"start\":{}}}}}}},\"nonce\":\"{}\"}}", platform::ProcessId(), Line("details", activity.details),
-                                    Line("state", activity.state), since, ++number))) {
+                        std::format("{{\"cmd\":\"SET_ACTIVITY\",\"args\":{{\"pid\":{},\"activity\":{{{}{}{}\"timestamps\":{{\"start\":{}}}}}}},\"nonce\":\"{}\"}}", platform::ProcessId(), Line("details", activity.details),
+                                    Line("state", activity.state), activity.party ? PartyText(*activity.party) : std::string(), since, ++number))) {
         pipe.reset();
       }
       if (pipe) shown = activity;
@@ -133,15 +207,21 @@ void DiscordStatus::Work() {
       lock.lock();
       continue;
     }
+    if (!pipe) answers_.clear();  // of a Discord that is gone
     if (pipe) {
+      const std::vector<std::pair<std::string, bool>> answers = std::exchange(answers_, {});
       lock.unlock();
-      if (!Listen(*pipe)) pipe.reset(), next = Clock::now() + Milliseconds(setup_.again);
+      bool fine = true;
+      for (const auto& [id, letIn] : answers) {
+        fine = fine && Send(*pipe, Op::Frame, std::format("{{\"cmd\":\"{}\",\"args\":{{\"user_id\":{}}},\"nonce\":\"{}\"}}", letIn ? "SEND_ACTIVITY_JOIN_INVITE" : "CLOSE_ACTIVITY_JOIN_REQUEST", JsonQuoted(id), ++number));
+      }
+      if (!fine || !Listen(*pipe, [this](const std::string& json) { Hear(json); })) pipe.reset(), next = Clock::now() + Milliseconds(setup_.again);
       lock.lock();
       if (!pipe) continue;
     }
     // While it is connected a look now and then at what Discord says, which also tells when it was closed.
     const auto look = Clock::now() + std::chrono::seconds(1);
-    wake_.wait_until(lock, due && next < look ? next : pipe ? look : next, [&] { return stop_ || !wanted_; });
+    wake_.wait_until(lock, due && next < look ? next : pipe ? look : next, [&] { return stop_ || !wanted_ || !answers_.empty(); });
   }
 }
 
