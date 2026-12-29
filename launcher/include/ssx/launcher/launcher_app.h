@@ -293,6 +293,8 @@ public:
   // wait until it has been seen.
   void ShowVote(const VoteResult& vote);
   bool VoteRunning() const { return vote_.Running(); }
+  bool VoteTurning() const { return vote_.Turning(); }
+  VoteReveal::Heard TakeVoteHeard() { return vote_.TakeHeard(); }
   bool InGameMenuSettings() const { return gameMenuSettings_; }
 
   // Writes the settings file if anything changed since the last save. Returns true if written.

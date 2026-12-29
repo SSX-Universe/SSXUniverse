@@ -12,7 +12,7 @@ namespace ssx::launcher {
 
 namespace {
 
-constexpr int kGoPast = 26;  // before the one that stays
+constexpr int kGoPast = 32;  // before the one that stays
 
 VoteReveal::Item ItemOf(const PartyPick& pick, bool game, const LobbyContent& content, const std::vector<std::pair<std::string, std::string>>& logos) {
   VoteReveal::Item item{.pick = pick, .name = game ? pick.gameId : "?"};
@@ -73,6 +73,7 @@ VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick pla
 void VoteReveal::Show(const VoteResult& vote, const LobbyContent& content, const std::vector<PartyPick>& anyGames, const std::vector<PartyPick>& anyMaps,
                       const std::vector<std::pair<std::string, std::string>>& logos) {
   time_ = 0.0f;
+  heard_ = {};
   reels_.clear();
   if (vote.Empty()) return;
   reels_.push_back(ReelOf(vote.games, true, vote.played, anyGames, vote.seed, content, logos));
@@ -81,16 +82,17 @@ void VoteReveal::Show(const VoteResult& vote, const LobbyContent& content, const
 
 float VoteReveal::At() const {
   const float left = 1.0f - std::min(time_ / kTurns, 1.0f);
-  return static_cast<float>(kGoPast) * (1.0f - left * left * left);
+  return static_cast<float>(kGoPast) * (1.0f - std::pow(left, 2.2f));  // slower and slower
 }
 
-void VoteReveal::Update(ui::Context& ui) {
+void VoteReveal::Update(float dt) {
   if (!Shown()) return;
   const float before = At();
-  const bool turned = time_ < kTurns;
-  time_ += std::clamp(ui.DeltaTime(), 0.0f, 0.05f);
-  if (turned && time_ >= kTurns) ui.AddCue(ui::Cue::Accept);
-  else if (std::floor(At() + 0.5f) != std::floor(before + 0.5f)) ui.AddCue(ui::Cue::Move);
+  const bool turned = Turning();
+  time_ += turned ? std::clamp(dt, 0.0f, 0.05f) : dt;
+  if (std::none_of(reels_.begin(), reels_.end(), [](const Reel& r) { return r.turns; })) return;
+  if (turned && !Turning()) heard_ = {Heard::What::Stops, 1.0f};
+  else if (std::floor(At() + 0.5f) != std::floor(before + 0.5f)) heard_ = {Heard::What::Passes, At() / static_cast<float>(kGoPast)};
 }
 
 void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) const {

@@ -1,8 +1,11 @@
 #include "launcher_sound.h"
 
+#include "reel_sounds.h"
+
 #include "ssx/core/log.h"
 #include "ssx/platform/filesystem.h"
 
+#include <algorithm>
 #include <chrono>
 
 namespace ssx::app {
@@ -75,7 +78,12 @@ void LauncherSound::Update(const State& state, ui::Cue cue) {
     else heard_ = "?";
   }
   mixer_.Tidy();
-  if (!output_ && sounds && (sounds->Bytes() > 0)) {
+  using Reel = launcher::VoteReveal::Heard;
+  if (state.reel.what != Reel::What::Nothing && !stop_) {
+    for (int i = 0; i < 6; ++i) ticks_.push_back(std::make_shared<Sound>(MakeReelTick(1.0f + 0.12f * static_cast<float>(i))));
+    stop_ = std::make_shared<Sound>(MakeReelStop());
+  }
+  if (!output_ && (stop_ || (sounds && sounds->Bytes() > 0))) {
     paused_ = false;
     output_ = platform::OpenAudioOutput(
         kRate, 2, [](i16* frames, int count, void* user) { static_cast<audio::Mixer*>(user)->Render(frames, count); }, &mixer_);
@@ -86,6 +94,8 @@ void LauncherSound::Update(const State& state, ui::Cue cue) {
   if (sounds && state.effectsVolume > 0.0f) {
     if (const Cued& c = sounds->cues[static_cast<int>(cue)]; c.sound) mixer_.Play(c.sound, c.gain);
   }
+  if (state.effectsVolume > 0.0f && state.reel.what == Reel::What::Passes) mixer_.Play(ticks_[std::min(static_cast<size_t>(state.reel.at * static_cast<float>(ticks_.size())), ticks_.size() - 1)], 1.0f);
+  if (state.effectsVolume > 0.0f && state.reel.what == Reel::What::Stops) mixer_.Play(stop_, 1.0f);
   // While a game plays there is nothing to hear: the device rests.
   if (const bool idle = mixer_.Idle(); idle != paused_) {
     paused_ = idle;

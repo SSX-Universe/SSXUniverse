@@ -2,6 +2,7 @@
 
 #include "ssx/audio/mixer.h"
 #include "ssx/launcher/style.h"
+#include "ssx/launcher/vote_reveal.h"
 #include "ssx/platform/audio.h"
 #include "ssx/ui/context.h"
 
@@ -24,6 +25,7 @@ public:
     std::vector<std::pair<std::string, u64>> styles;  // all there are, each with a number that changes with its files
     bool music = false;    // the launcher has the window, not a game
     float musicVolume = 1.0f, effectsVolume = 1.0f;
+    launcher::VoteReveal::Heard reel = {};  // of a party's vote, in this frame
   };
   // Every frame, with what the player did in it.
   void Update(const State& state, ui::Cue cue);
@@ -49,6 +51,8 @@ private:
   std::future<Sounds> reader_;
   std::string heard_;  // the style whose sounds are used, and its stamp
   u64 heardStamp_ = 0;
+  std::vector<std::shared_ptr<const Sound>> ticks_;  // from low to high, once there was a vote
+  std::shared_ptr<const Sound> stop_;
   bool paused_ = false;
   std::unique_ptr<platform::AudioOutput> output_;  // closed before the mixer goes
 };

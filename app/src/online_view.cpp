@@ -1247,7 +1247,7 @@ OnlineView::State OnlineView::Update(float dt) {
   controls_.Update(dt);
   for (size_t i = 0; i < guests_; ++i) others_[i].guest->controls.Update(dt);
   dt_ = !StepByStep() && !party_ ? static_cast<float>(pace_.Step(dt)) : dt;
-  if (state_ == State::Loading && loaded_) {
+  if (state_ == State::Loading && loaded_ && !(heldStill_ && party_)) {
     if (loader_.joinable()) loader_.join();
     if (ok_ && renderer_.SetCourse(course_)) {
       state_ = State::Showing;

@@ -1386,7 +1386,7 @@ int Run(Options opt) {
     const launcher::AudioSettings& a = app.GetSettings().audio;
     const float master = masterVolume();
     const float music = master * static_cast<float>(a.music) / 100.0f, effects = master * static_cast<float>(a.effects) / 100.0f;
-    sound.Update({app.StyleDir(), app.Styles(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
+    sound.Update({app.StyleDir(), app.Styles(), !game && !onlineView && !a.muteLauncherMusic, music, effects, app.TakeVoteHeard()}, cue);
     if (lobbyRoom) lobbyRoom->SetVolume(a.muteLobby ? 0.0f : effects);
     if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };
@@ -2372,7 +2372,7 @@ int Run(Options opt) {
       }
       onlineView->SetLook(seen);
       onlineTimes.Spent(app::FrameTimes::Rest);
-      onlineView->Hold(app.VoteRunning());
+      onlineView->Hold(app.VoteRunning(), app.VoteTurning());
       const app::OnlineView::State state = onlineView->Update(dt);
       onlineTimes.Spent(app::FrameTimes::Race);
       showRecords();
@@ -2435,7 +2435,7 @@ int Run(Options opt) {
         app.DrawLoading(waitingUi, canvas, onlineView->Validating() ? "Validating run" : onlineView->Waiting() ? "Waiting for the others" : "Loading course");
         waitingUi.EndFrame();
       }
-      ui::Cue cue = showing ? ui::Cue::None : waitingUi.FrameCue();
+      ui::Cue cue = ui::Cue::None;
       const launcher::GameMenuAction menuAction = menuOpen ? showMenu(view, dt, frame, cue) : launcher::GameMenuAction::None;
       fps.CountFrame(frameStart);
       g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));

@@ -327,7 +327,7 @@ void LauncherApp::DrawLoading(ui::Context& ui, render::Canvas& canvas, const std
   RefreshStyle(canvas, ui.Time(), false);
   const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
   detail::DrawBackground(f, theme_, vote_.Shown());
-  vote_.Update(ui);
+  vote_.Update(ui.DeltaTime());
   vote_.Draw(f, theme_);
   const float px = (vote_.Shown() ? 40.0f : 56.0f) * f.s;
   const std::string shown = detail::FitText(canvas, theme_.fontBold, px, text, (f.W - 160.0f) * f.s);

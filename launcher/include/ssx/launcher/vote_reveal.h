@@ -2,7 +2,6 @@
 
 #include "ssx/core/types.h"
 #include "ssx/launcher/join_screen.h"
-#include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
 
 #include <string>
@@ -34,7 +33,7 @@ struct VoteResult {
 };
 
 // Shows it while the race loads: two reels that turn at the same time, one for the game and one for the map, and stop on what is
-// played. It goes by the time that was drawn, so a picture that took long doesn't jump to the end.
+// played. While they turn, a picture that took long doesn't make them jump.
 class VoteReveal {
 public:
   struct Item {
@@ -55,18 +54,26 @@ public:
   void Clear() { reels_.clear(); }
   bool Shown() const { return !reels_.empty(); }
   // Not to the end yet: the race should wait for it.
+  bool Turning() const { return Shown() && time_ < kTurns; }
   bool Running() const { return Shown() && time_ < kTurns + kStays; }
-  void Update(ui::Context& ui);  // the time, and what is heard of it
+  void Update(float dt);
+  // What is heard of the last Update, once: a picture went past, with how far on the reels are (0 to 1), or they stopped.
+  struct Heard {
+    enum class What { Nothing, Passes, Stops } what = What::Nothing;
+    float at = 0.0f;
+  };
+  Heard TakeHeard() { return std::exchange(heard_, {}); }
   void Draw(const detail::ScreenFrame& f, const ui::Theme& theme) const;
 
   const std::vector<Reel>& Reels() const { return reels_; }
 
-  static constexpr float kTurns = 3.4f, kStays = 1.6f;  // seconds
+  static constexpr float kTurns = 4.0f, kStays = 3.0f;  // seconds
 
 private:
   float At() const;  // how many have gone past
   std::vector<Reel> reels_;
   float time_ = 0.0f;
+  Heard heard_;
 };
 
 }  // namespace ssx::launcher

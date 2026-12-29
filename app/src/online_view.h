@@ -71,8 +71,9 @@ public:
   // Loaded, but Update says Loading while the first pictures are made, which takes a graphics card much longer than any after
   // them. They are to be drawn, under whatever hides them.
   bool Readying() const { return state_ == State::Showing && readying_; }
-  // While something is shown that everybody should see before the race: with a party it waits, ready as it is.
-  void Hold(bool on) { held_ = on; }
+  // While something is shown that everybody should see before the race: with a party it waits, ready as it is. `moves`: and
+  // that moves, so what would hold the pictures up, giving the course to the graphics card, waits too.
+  void Hold(bool on, bool moves) { held_ = on, heldStill_ = moves; }
   // The party's next race. False if it isn't on this course with these people, which takes a new view.
   bool NextRound();
   // Where this player's finishes are kept, and the best time so far comes from. It must outlive the view.
@@ -338,7 +339,7 @@ private:
   std::vector<online::SoundMoment::Player> playersHeard_;  // likewise the guests
   std::vector<online::CameraView> ears_;                   // and where all players hear from
   std::map<std::pair<std::string, std::string>, online::Character> otherCharacters_;  // by who and in what; the loader's
-  bool held_ = false;
+  bool held_ = false, heldStill_ = false;
   bool waiting_ = false;   // for the others, once ready
   bool readying_ = false;
   int drawn_ = 0;          // pictures, while readying
