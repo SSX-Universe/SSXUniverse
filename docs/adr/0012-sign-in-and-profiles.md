@@ -55,6 +55,11 @@ another way.
 3. The real Discord, once the owner has registered an application there and read its terms, and there is a privacy note.
 4. Live, for invited testers and then for everybody, each with the owner's yes.
 
+**Builds for testers** (29 December 2026, the owner's decision) sign in at a server of their own, apart from the one for players: `SSX_DEV_BUILD=ON`
+with that server's address in `SSX_SERVER`. They say "dev" beside the version, keep everything in folders of their own ("SSX Universe Dev"; a
+portable one in `Data` beside it, so it needs a folder of its own), and get their updates from an address, key and channel of their own (ADR 0011).
+That server lets in only who is invited: anybody else is shown their Discord ID, to copy and hand on, and it has no guests. **Built**, against one on one machine.
+
 Names stated by the server in a party come later, and raise `kCompatibility`.
 
 ## Open

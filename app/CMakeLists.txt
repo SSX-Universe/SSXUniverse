@@ -90,12 +90,23 @@ if(SSX_UPDATE_FROM AND SSX_UPDATE_KEY)
   set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "SSX_UPDATE_FROM=\"${SSX_UPDATE_FROM}\"" "SSX_UPDATE_KEY=\"${SSX_UPDATE_KEY}\"" "SSX_UPDATE_CHANNEL=\"${SSX_UPDATE_CHANNEL}\"")
 endif()
+# SSX Online's official server for this build; none, and there is no Online Play. --server is only for one on this machine.
+set(SSX_SERVER "" CACHE STRING "The https address of SSX Online's official server, without a / at its end")
+if(SSX_SERVER)
+  if(NOT SSX_SERVER MATCHES "^https://[a-z0-9.-]+$")
+    message(FATAL_ERROR "SSX_SERVER has to be an https address without a path, such as https://play.example.org")
+  endif()
+  set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS "SSX_SERVER=\"${SSX_SERVER}\"")
+endif()
+if(SSX_DEV_BUILD)
+  set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS SSX_DEV_BUILD=1)
+endif()
 set(SSX_VERSION "${PROJECT_VERSION}" CACHE STRING "The version that this build says it is, to try updates out")
 # The version and commit drawn in the corner, stamped at every build (cmake/BuildVersion.cmake).
 set(build_version_source "${ssx_generated_dir}/build_version.cpp")
 add_custom_target(ssx_build_version
   COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" "-DOUTPUT=${build_version_source}"
-          "-DVERSION=${SSX_VERSION}" -P "${CMAKE_SOURCE_DIR}/cmake/BuildVersion.cmake"
+          "-DVERSION=${SSX_VERSION}" "-DDEV=${SSX_DEV_BUILD}" -P "${CMAKE_SOURCE_DIR}/cmake/BuildVersion.cmake"
   BYPRODUCTS "${build_version_source}"
   COMMENT "Stamping the build version" VERBATIM)
 target_sources(ssxuniverse PRIVATE "${build_version_source}")

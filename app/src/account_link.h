@@ -25,6 +25,7 @@ public:
     bool thisMachine = false;   // it may be on this machine, without https, and so may the page to sign in on (testing)
     std::string keepIn;         // the file that the session is kept in, protected; empty: only until the program ends
     std::string dataFolder;     // where the file with the player's data goes
+    bool guests = true;         // it lets those in by a party's code who aren't signed in
     int version = 0;            // of what parties send: only the same play together
     double patience = 300.0;    // seconds to sign in within
     std::function<bool(const platform::HttpAsk&, const platform::HttpRules&, platform::HttpAnswer&, std::string&)> talk = platform::HttpTalk;
@@ -34,6 +35,7 @@ public:
     std::string title;
     std::vector<std::string> lines;
     std::string folder;  // to show them; empty: none
+    std::string copy = {};  // what they may want to hand on, to copy
   };
 
   explicit AccountLink(Setup setup);

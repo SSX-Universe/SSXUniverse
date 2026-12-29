@@ -155,6 +155,12 @@ bool OpenLink(const std::string& link) {
   return false;
 }
 
+bool CopyText(const std::string& text) {
+  if (SDL_SetClipboardText(text.c_str())) return true;
+  log::Error("Nothing can be copied: {}", SDL_GetError());
+  return false;
+}
+
 bool OpenFolder(const std::string& path) {
 #if defined(_WIN32)
   return OpenLink(path);  // the shell takes a path as it is

@@ -235,6 +235,22 @@ SSX_TEST(AnEndedSessionIsForgotten) {
   CHECK_EQ(s.server.Count("DELETE /v1/me"), 1);
 }
 
+// A server for testers: who isn't invited is told what to hand on, and nobody comes in by a code without signing in.
+SSX_TEST(OnlyTheInvitedGetIntoATestersServer) {
+  Scene s;
+  s.server.Say("POST /v1/signin", 403, R"({"error":"not_invited","message":"...","discord":"80351110224678912"})");
+  s.SignIn();
+  std::optional<AccountLink::Said> said;
+  CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }));
+  CHECK(said->copy == "80351110224678912" && s.Reaches(ServerAccount::State::Guest));
+  s.server.Say("POST /v1/signin", 403, R"({"error":"not_invited","discord":"<b>1"})");
+  s.SignIn();
+  CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && said->copy.empty());
+  s.server.Say("POST /v1/join", 401, R"({"error":"sign_in"})");
+  s.link->Do({.action = ServerAction::JoinCode, .code = "ABC234"});
+  CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && !said->lines.empty());
+}
+
 SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   Scene s;
   const launcher::BoardAsk ask{"ssx3/course/ARA1", "ssx3", launcher::EventType::Race, {}};

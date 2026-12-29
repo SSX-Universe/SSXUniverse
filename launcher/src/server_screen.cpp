@@ -170,7 +170,7 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
   };
   const Choice choices[] = {{QuickMatchId(), "Quick Match", guest ? "Sign in first" : server.hasParties || !online ? "Into the first party with room" : "Not open yet", false, guest},
                             {CreateId(), "Create Party", guest ? "Sign in first" : server.hasParties || !online ? "Your event, your rules" : "Not open yet", panel_ == Panel::Create, guest},
-                            {CodeId(), "Join by Code", "A friend's party", panel_ == Panel::Code, false}};
+                            {CodeId(), "Join by Code", guest && !server.guests ? "Sign in first" : "A friend's party", panel_ == Panel::Code, guest && !server.guests}};
   constexpr int kChoices = static_cast<int>(std::size(choices));
   const float choiceH = std::min(124.0f, (f.bottom - kPageTop - (kChoices - 1) * kGap) / kChoices);
   for (int i = 0; i < kChoices; ++i) {
@@ -211,7 +211,7 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
     into = NameId();
   } else switch (panel_) {
     case Panel::Parties:
-      if (guest) DrawSignIn(f, server.account, result);
+      if (guest) DrawSignIn(f, server.account, server.guests, result);
       else DrawParties(f, server, content, result);
       into = !online || (!guest && !server.hasParties) ? DirectId() : guest ? SignInId() : EventFilterId();
       break;
@@ -237,7 +237,7 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
   // --- Who plays, bottom left ---
   if (online) {
     const Rect plate = f.R(kMargin, backY, left, kButton);
-    DrawPlate(f, server.account, guestName, plate);
+    DrawPlate(f, server.account, server.guests ? guestName : "Not signed in", server.guests, plate);
     if (ui.Interact(AccountId(), plate).clicked) {
       if (signingIn) focusNext_ = OpenSignInId();
       else if (guest) panel_ = Panel::Parties, focusNext_ = naming ? NameId() : banned ? DirectId() : SignInId();
@@ -533,7 +533,7 @@ void ServerScreen::DrawFace(const Frame& f, const std::string& name, float x, fl
   f.Say(theme_.fontBold, size * 0.62f, x + size * 0.5f, y + size * 0.5f, size, theme_.accentText, length == 0 ? "?" : name.substr(0, length), Frame::Side::Centre);
 }
 
-void ServerScreen::DrawPlate(const Frame& f, const ServerAccount& account, const std::string& guestName, const Rect& rect) {
+void ServerScreen::DrawPlate(const Frame& f, const ServerAccount& account, const std::string& guestName, bool guests, const Rect& rect) {
   const float s = f.s;
   const bool in = account.state == ServerAccount::State::SignedIn, open = panel_ == Panel::Account;
   const bool focused = f.ui.FocusedId() == AccountId();
@@ -544,10 +544,10 @@ void ServerScreen::DrawPlate(const Frame& f, const ServerAccount& account, const
   const std::string name = in ? account.name : guestName.empty() ? std::string("Guest") : guestName;
   DrawFace(f, name, x + 14, y + 14, h - 28);
   f.Say(theme_.fontSemiBold, 30, x + h, y + h * 0.34f, w - h - 18, theme_.OnRow(theme_.textPrimary, hot), name);
-  f.Say(theme_.fontSemiBold, 22, x + h, y + h * 0.70f, w - h - 18, theme_.OnRow(theme_.textDim, hot), in ? "Profile and account" : account.state == ServerAccount::State::NeedsName ? "No name on the server yet" : account.state == ServerAccount::State::Banned ? "Banned from the server" : "Playing as a guest");
+  f.Say(theme_.fontSemiBold, 22, x + h, y + h * 0.70f, w - h - 18, theme_.OnRow(theme_.textDim, hot), in ? "Profile and account" : account.state == ServerAccount::State::NeedsName ? "No name on the server yet" : account.state == ServerAccount::State::Banned ? "Banned from the server" : guests ? "Playing as a guest" : "For invited testers");
 }
 
-void ServerScreen::DrawSignIn(const Frame& f, const ServerAccount& account, ServerResult& result) {
+void ServerScreen::DrawSignIn(const Frame& f, const ServerAccount& account, bool guests, ServerResult& result) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   const float s = f.s;
@@ -569,7 +569,7 @@ void ServerScreen::DrawSignIn(const Frame& f, const ServerAccount& account, Serv
   if (ia.clicked) result.action = ServerAction::SignIn;
 
   f.Say(theme_.fontSemiBold, 26, centre, y + 78, room, theme_.textDim, "It opens Discord in your browser. We get your name and Discord ID, nothing else.", Side::Centre);
-  f.Say(theme_.fontSemiBold, 26, centre, y + 134, room, theme_.textPrimary, "No Discord? Join a friend's party as a guest with Join by Code.", Side::Centre);
+  f.Say(theme_.fontSemiBold, 26, centre, y + 134, room, theme_.textPrimary, guests ? "No Discord? Join a friend's party as a guest with Join by Code." : "Only for invited testers. There are no guests here.", Side::Centre);
   ui.LinkNav(SignInId(), ui::NavDirection::Left, QuickMatchId());
   ui.LinkNav(SignInId(), ui::NavDirection::Down, BackId());
   ui.LinkNav(BackId(), ui::NavDirection::Up, SignInId());

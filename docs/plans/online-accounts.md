@@ -20,6 +20,7 @@ The official server has to know who somebody is, to keep bans, records and names
 - `app::AccountLink` (`app/src/account_link.h`) does the asking, on a thread of its own, and the launcher's `ServerScreen` shows what it says (`ServerAccount`).
 - The session is kept in `account.dat` of the user data folder, for this user of this PC alone (`platform::Protect`), and never in the settings or the log.
 - To try it: `--server=http://127.0.0.1:<port>` with a server that has a stand-in for Discord. Builds for players don't take that option.
+- A build's own server is `SSX_SERVER` (CMake, https only); none, and there is no Online Play. A build for testers (`SSX_DEV_BUILD`, ADR 0012) has theirs, where only the invited get in and there are no guests (`ServerView::guests`).
 - A test run with `--background` only logs the page it would open.
 
 ## What is kept

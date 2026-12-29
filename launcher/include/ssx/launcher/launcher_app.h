@@ -198,7 +198,9 @@ public:
   // Whether the player wants it, once they said: on the notice, or later with the button.
   std::optional<bool> TakeUpdateAnswer() { return std::exchange(updateAnswer_, std::nullopt); }
   bool TakeWaitCancelled() { return std::exchange(waitCancelled_, false); }  // ask before ShowWait, which would open it again
-  void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
+  // With `copy`, a button copies that (TakeCopied).
+  void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget, std::string copy = {});
+  std::string TakeCopied() { return std::exchange(copied_, {}); }  // text for the clipboard; empty: none
   void SetModLibrary(std::unique_ptr<ModLibrary> mods) { modLibrary_ = std::move(mods); }
   // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.
   void SetButtons(render::ButtonImages* buttons) { memoryCards_.SetButtons(buttons); }
@@ -316,11 +318,14 @@ private:
   RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
 
   enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, Update, Wait, SignOutEverywhere, DeleteAccount };
+  std::string copied_;
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
     std::vector<std::string> lines;
     std::string notes;  // wrapped under the lines
+    std::string copy;   // Message: what its button copies
+    bool copied = false;
     std::string gameId;
     install::IdentifyResult identify;
     std::string sourcePath;

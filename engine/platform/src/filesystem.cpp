@@ -48,8 +48,8 @@ std::string PortableDataPath(const std::string& base) {
 
 std::string GetUserDataPath() {
   if (std::string portable = PortableDataPath(GetBasePath()); !portable.empty()) return portable;
-  // %APPDATA%\SSX Universe\Launcher\ on Windows; the platform's equivalent elsewhere.
-  char* pref = SDL_GetPrefPath("SSX Universe", "Launcher");
+  // %APPDATA%\SSX Universe\Launcher\ on Windows; the platform's equivalent elsewhere. A dev build has a name of its own.
+  char* pref = SDL_GetPrefPath(SSX_DATA_NAME, "Launcher");
   if (!pref) return {};
   std::string out(pref);
   SDL_free(pref);
