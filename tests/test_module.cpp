@@ -31,6 +31,7 @@ int Buttons(const SsxHostApi* host) {
 
 int Run(const SsxHostApi* host, int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "buttons") == 0) return Buttons(host);
+  host->set_activity(host->host, "Race on nothing");
   std::atomic<int> wrong{0};
   const auto ask = [&](const char* key, char letter, size_t length) {
     for (int i = 0; i < 50000; ++i) {

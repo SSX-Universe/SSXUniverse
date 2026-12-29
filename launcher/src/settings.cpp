@@ -188,6 +188,7 @@ void Sanitize(Settings& s) {
   s.online.roomFinish = Nearest(kFinishTimes, s.online.roomFinish);
   s.online.roomNext = static_cast<NextEvent>(std::clamp(static_cast<int>(s.online.roomNext), 0, static_cast<int>(NextEvent::Count) - 1));
   s.online.roomName = SanitizeRoomName(s.online.roomName);
+  s.discordJoin = std::clamp<int>(s.discordJoin, Settings::kDiscordJoinOff, Settings::kDiscordJoinFriends);
   s.online.sendRuns = std::clamp<int>(s.online.sendRuns, OnlineSettings::kShareOff, OnlineSettings::kShareOn);
   s.online.shareOutfits = std::clamp<int>(s.online.shareOutfits, OnlineSettings::kShareOff, OnlineSettings::kShareOn);
   std::erase_if(s.online.outfits, [](const auto& o) { return !IsOutfit(o.first, o.second); });
@@ -242,6 +243,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("launcher.show_version = {}\n", s.showVersion);
   out += std::format("launcher.debug_log = {}\n", s.debugLog);
   out += std::format("launcher.discord_activity = {}\n", s.discordActivity);
+  out += std::format("launcher.discord_join = {}\n", s.discordJoin);
   if (!s.lastGame.empty()) out += std::format("launcher.last_game = {}\n", s.lastGame);
   out += '\n';
 
@@ -341,6 +343,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "launcher.show_version") ok = ParseBool(value, s.showVersion);
     else if (key == "launcher.debug_log") ok = ParseBool(value, s.debugLog);
     else if (key == "launcher.discord_activity") ok = ParseBool(value, s.discordActivity);
+    else if (key == "launcher.discord_join") ok = ParseInt(value, s.discordJoin);
     else if (key == "display.mode") ok = ParseWindowMode(value, s.display.mode);
     else if (key == "display.width") ok = ParseInt(value, s.display.width);
     else if (key == "display.height") ok = ParseInt(value, s.display.height);

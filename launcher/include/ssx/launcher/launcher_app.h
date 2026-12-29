@@ -68,6 +68,7 @@ struct UpdateOffer {
 struct GameMenuExtras {
   std::vector<std::pair<std::string, std::string>> rows;  // the game's own (key, label), after Settings; pressing one resumes
   std::string gameId;       // whose options Settings shows first; empty: the page it was last on
+  std::string onRow;        // the key of one of `rows` to start on instead
   bool onSettings = false;  // starts on Settings rather than on Resume: the player asked for the game's options
 };
 
@@ -200,6 +201,10 @@ public:
   bool TakeWaitCancelled() { return std::exchange(waitCancelled_, false); }  // ask before ShowWait, which would open it again
   // With `copy`, a button copies that (TakeCopied).
   void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget, std::string copy = {});
+  // Asks something that comes up by itself, once nothing else is open (DialogOpen): the button that has the focus is the
+  // one that changes nothing, unless `yesFirst`. The answer is there once, with `key`; closing it is a no.
+  void Ask(std::string key, std::string title, std::vector<std::string> lines, std::string yes, std::string no, ui::WidgetId returnFocus, bool yesFirst = false);
+  std::optional<std::pair<std::string, bool>> TakeAnswer() { return std::exchange(answer_, std::nullopt); }
   std::string TakeCopied() { return std::exchange(copied_, {}); }  // text for the clipboard; empty: none
   void SetModLibrary(std::unique_ptr<ModLibrary> mods) { modLibrary_ = std::move(mods); }
   // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.
@@ -317,8 +322,9 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, Update, Wait, SignOutEverywhere, DeleteAccount };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, Update, Wait, SignOutEverywhere, DeleteAccount, Question };
   std::string copied_;
+  std::optional<std::pair<std::string, bool>> answer_;  // Question
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -331,6 +337,8 @@ private:
     std::string sourcePath;
     bool sourceIsDevice = false;
     std::string sourceName;
+    std::string key, yes, no;  // Question: what it is about, and its buttons
+    bool yesFirst = false;
     int slot = 0;  // RemovePlayer: whom, whose name is sourceName
   };
 

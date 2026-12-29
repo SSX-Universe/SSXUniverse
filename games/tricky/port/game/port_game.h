@@ -54,6 +54,10 @@ void film_note(const char* name, int pictures, bool skipped);
 
 // Opens the launcher's menu; the game is paused at its next present (the host API's open_menu).
 void open_menu();
+// Tells the host what the player is doing now, in words (now_playing.cpp). On the game's thread.
+void tell_now_playing();
+// The host API's set_activity.
+void set_activity(const char* text);
 
 // An option's text as it is, empty when the host doesn't say; for test runs' own (--game-option).
 std::string option_text(const char* key);

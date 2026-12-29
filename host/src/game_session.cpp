@@ -57,6 +57,8 @@ struct GameSession::Impl {
   std::atomic<bool> unlimited{false};             // the same
   std::atomic<int> renderScale{1};                // the same
   std::atomic<float> soundVolumes[3]{1.0f, 1.0f, 1.0f};  // the same, by SsxSoundKind
+  std::mutex activityLock;
+  std::string activity;  // the game's word of what the player does
   std::atomic<bool> menuRequest{false};           // set by the game's thread, taken by the main one
   std::atomic<bool> pictureRequest{false};        // the game's thread: the next frame it hands over is a picture
   bool pendingPicture = false;                    // lock; whether `pending` is
@@ -133,6 +135,13 @@ struct GameSession::Impl {
   static const char* ModListPath(void* host) {
     const std::string& path = From(host).launch.modList;
     return path.empty() ? nullptr : path.c_str();
+  }
+
+  static void SetActivity(void* host, const char* text) {
+    constexpr size_t kLongest = 200;
+    Impl& s = From(host);
+    std::lock_guard<std::mutex> guard(s.activityLock);
+    s.activity.assign(text ? text : "", text ? strnlen(text, kLongest) : 0);
   }
 
   static void OpenMenu(void* host) { From(host).menuRequest = true; }
@@ -219,6 +228,7 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.button_picture = &Impl::ButtonPicture;
   api.render_scale = &Impl::RenderScale;
   api.mod_list = &Impl::ModListPath;
+  api.set_activity = &Impl::SetActivity;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
   s.thread = std::thread([&s] {
@@ -378,6 +388,11 @@ void GameSession::SetSoundVolumes(float music, float effects, float voice) {
 bool GameSession::PicturePending() const {
   std::lock_guard<std::mutex> guard(impl_->lock);
   return impl_->pending && impl_->pendingPicture;
+}
+
+std::string GameSession::Activity() const {
+  std::lock_guard<std::mutex> guard(impl_->activityLock);
+  return impl_->activity;
 }
 
 bool GameSession::TakeMenuRequest() { return impl_->menuRequest.exchange(false); }

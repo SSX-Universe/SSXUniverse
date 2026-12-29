@@ -91,6 +91,9 @@ public:
   // Whether the game has asked for the in-game menu (its open_menu) since the last call.
   bool TakeMenuRequest();
 
+  // What the player is doing in the game, in its words (its set_activity); empty: it hasn't said.
+  std::string Activity() const;
+
   // Whether the frame that Update will play next is one the game wants kept as a picture (its save_picture).
   bool PicturePending() const;
 

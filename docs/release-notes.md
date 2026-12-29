@@ -15,7 +15,8 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX Online: start gates.** Boards no longer show through the sides, gates open in time for riders of another game, and nobody stands in anybody else on SSX Tricky's Pipedream.
 - **SSX 3 clothes.** The Workshop's Outfit Studio now paints them too, one piece at a time: a top, a hat, a pair of boots. Each can have its own icon, picked from a file or captured from the piece. One mod can hold as many as you like, and in SSX Online they mix with everything else.
 - **Playing together needs the same version:** this one can't join parties of 0.0.2, or the other way round.
-- **Discord activity.** While Discord runs, your profile there shows the game you play, and in SSX Online the map and event. Settings > Launcher > Discord activity turns it off.
+- **Discord activity.** While Discord runs, your profile there shows the game, the map and the event you play. Settings > Launcher > Discord activity turns it off.
+- **Join through Discord.** Friends can ask to join a party you created in Online Play, and you let them in or not. Settings > Launcher > Join through Discord has the choice.
 - **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.
 - **The ` key** opens a console with the log, over the launcher or a game, where commands can be typed. There are only `help` and `clear` so far.
 - **Texture filtering** (Settings > Graphics) keeps snow, ice and signs sharp further away, up to 16x, in every game and SSX Online. It is off at first.

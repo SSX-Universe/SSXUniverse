@@ -220,6 +220,7 @@ int option_int(const char* key, int fallback)
 
 void present_frame(const SsxGfxFrame& frame)
 {
+    tell_now_playing();
     g_present_start = std::chrono::steady_clock::now().time_since_epoch().count();
     if (g_host && g_host->present && g_host->present(g_host->host, &frame) != 0) {
         g_quit = true;
@@ -249,6 +250,13 @@ bool frame_rate_unlimited()
 {
     return (g_host && g_host->frame_rate_unlimited && g_host->frame_rate_unlimited(g_host->host)) ||
            option_on("uncapped", false); // the option: test runs only (--game-option)
+}
+
+void set_activity(const char* text)
+{
+    if (g_host && g_host->set_activity) {
+        g_host->set_activity(g_host->host, text);
+    }
 }
 
 void open_menu()
