@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,13 @@ std::string GetExecutablePath();
 
 // Starts a program with these arguments (UTF-8; argument 0 is not included) and does not wait for it.
 bool StartProcess(const std::string& executable, const std::vector<std::string>& args);
+
+// The same, but waits for its end and gives what it returned; nothing if it doesn't start or takes longer, when it is stopped.
+// Windows only.
+std::optional<int> RunProcess(const std::string& executable, const std::vector<std::string>& args, double seconds);
+
+// How many processes run this very file, this one included. 0 where the system doesn't say.
+int CountProcesses(const std::string& executable);
 
 // Ends the process at once: no destructors, no waiting for other threads. For leaving a game module that cannot
 // be unloaded (docs/adr/0005-decomp-integration.md); save anything that matters first.

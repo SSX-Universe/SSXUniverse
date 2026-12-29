@@ -20,6 +20,17 @@ option(SSX_BUILD_TESTS "Build unit tests" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 
+# Source files are named in assertions, and so in the program: without the folders of the computer it is built on. SDL's may lie
+# elsewhere (FETCHCONTENT_SOURCE_DIR_SDL3).
+if(MSVC)
+  foreach(dir IN ITEMS "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}" "${FETCHCONTENT_SOURCE_DIR_SDL3}")
+    if(dir)
+      file(TO_NATIVE_PATH "${dir}/" dir)
+      add_compile_options("/d1trimfile:${dir}")
+    endif()
+  endforeach()
+endif()
+
 include(SSXTargetDefaults)
 include(Dependencies)
 include(Shaders)

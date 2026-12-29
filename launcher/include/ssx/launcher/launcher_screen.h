@@ -11,7 +11,10 @@
 
 namespace ssx::launcher {
 
-enum class LauncherAction { None, Quit, OpenSettings, OpenDiscord, OpenMemoryCards, Play, Install };
+enum class LauncherAction { None, Quit, OpenSettings, OpenDiscord, OpenMemoryCards, CheckForUpdate, GetUpdate, Play, Install };
+
+// The button for updates of SSX Universe itself, left of Discord. There is none where updates don't come from anywhere.
+enum class UpdateButton { None, Check, Checking, Get };  // Get: there is one that the player hasn't taken
 
 // The project's Discord server.
 inline constexpr const char* kDiscordLink = "https://discord.gg/vxpH7uenwR";
@@ -23,7 +26,7 @@ struct LauncherResult {
 
 // The main launcher screen. Layout (all in a 1080-unit-high virtual space, scaled to the window):
 //   left          game selection bar (text for now, icons later), SSX Online at the bottom
-//   top right     Discord, memory cards, settings and close buttons
+//   top right     updates, Discord, memory cards, settings and close buttons
 //   middle right  logo of the selected entry (text placeholder)
 //   bottom right  Play / Install button
 class LauncherScreen {
@@ -33,6 +36,8 @@ public:
 
   // Builds and draws one frame. Returns what the user asked for, if anything.
   LauncherResult Update(ui::Context& ui, render::Canvas& canvas);
+
+  void SetUpdateButton(UpdateButton button) { update_ = button; }
 
   int Selected() const { return selected_; }
   void Select(int index);
@@ -63,11 +68,14 @@ private:
   LauncherAction DrawPlayButton(Frame& f);
   bool DiscordButton(Frame& f, ui::WidgetId id, const Rect& rect);
   bool MemoryCardButton(Frame& f, ui::WidgetId id, const Rect& rect);
+  LauncherAction DrawUpdateButton(Frame& f, float right);
   bool IconButton(Frame& f, ui::WidgetId id, const Rect& rect, bool gear);
 
   std::vector<GameEntry> entries_;
   ui::Theme theme_;
   int selected_ = 0;
+  UpdateButton update_ = UpdateButton::None;
+  float turn_ = 0.0f;  // of its arrow while it looks for one
   std::vector<std::pair<size_t, GameEntry>> hidden_;  // the entries left out, with their places in the full list
   bool showUnstarted_ = true;
   bool pressedRow_ = false;

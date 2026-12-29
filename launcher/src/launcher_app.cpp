@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <sstream>
 #include <optional>
 
 namespace ssx::launcher {
@@ -40,6 +41,23 @@ std::string FitText(render::Canvas& c, render::FontId font, float px, const std:
     if (c.MeasureText(font, px, out) <= maxWidth) return out;
   }
   return out;
+}
+
+// Text in lines no wider than `maxWidth` pixels, broken at spaces and where it has line ends itself.
+std::vector<std::string> WrapText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth) {
+  std::vector<std::string> lines;
+  std::istringstream in(text);
+  for (std::string given; std::getline(in, given);) {
+    lines.emplace_back();
+    std::istringstream words(given);
+    for (std::string word; words >> word;) {
+      std::string& line = lines.back();
+      if (line.empty()) line = word;
+      else if (const std::string longer = line + " " + word; c.MeasureText(font, px, longer) <= maxWidth) line = longer;
+      else lines.push_back(word);
+    }
+  }
+  return lines;
 }
 
 constexpr float kSideBarHintX = 32.0f, kPageHintX = 76.0f;  // where the line of button hints starts
@@ -658,7 +676,24 @@ void LauncherApp::ShowWait(std::string title, std::string line) {
   dialog_.lines = {std::move(line)};
 }
 
+void LauncherApp::OpenUpdate() {
+  dialog_ = {};
+  dialogReturnFocus_ = ui::kNoWidget;
+  dialog_.kind = DialogKind::Update;
+  dialog_.title = std::format("SSX Universe {} is out", updateOffer_->version);
+  dialog_.lines.push_back(std::format("You have {}.  {}", updateOffer_->running, updateOffer_->about));
+  if (!updateOffer_->rebuilds.empty()) {
+    std::string names;
+    for (const std::string& name : updateOffer_->rebuilds) names += (names.empty() ? "" : ", ") + name;
+    dialog_.lines.push_back(std::format("Made ready again afterwards, which can take minutes: {}", names));
+  }
+  dialog_.notes = std::move(updateOffer_->notes);
+  updateOffer_.reset();
+  focusDialog_ = true;
+}
+
 void LauncherApp::EndWait() {
+  waitCancelled_ = false;
   if (dialog_.kind == DialogKind::Wait) CloseDialog();
 }
 
@@ -1218,6 +1253,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     }
   }
 
+  if (updateOffer_ && dialog_.kind == DialogKind::None && screen_ == Screen::Main && !(installer_ && installer_->Busy())) OpenUpdate();
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
   if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio) {
     const auto& entries = main_.Entries();
@@ -1393,6 +1429,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case LauncherAction::OpenSettings: OpenSettings(settingsScreen_.Page()); break;
         case LauncherAction::OpenDiscord: result.action = AppAction::OpenDiscord; break;
         case LauncherAction::OpenMemoryCards: OpenMemoryCards(); break;
+        case LauncherAction::CheckForUpdate: result.action = AppAction::CheckForUpdate; break;
+        case LauncherAction::GetUpdate:
+          if (installer_ && installer_->Busy()) OpenMessage("A game is being made ready", {"The update can go in once that is done."}, ui::HashId("update"));
+          else updateAnswer_ = true;
+          break;
         case LauncherAction::Quit: result.action = AppAction::Quit; break;
         case LauncherAction::Play:
           if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) OpenOnline();
@@ -1517,7 +1558,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   struct ButtonSpec {
     const char* label;
     bool primary;
-    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits
+    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits, 11 update
   };
   std::vector<ButtonSpec> buttons;
   std::vector<std::string> lines = dialog_.lines;
@@ -1553,6 +1594,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::ShareOutfits:
       buttons = {{"Don't share", true, 0}, {"Share", false, 10}};
       break;
+    case DialogKind::Update:
+      buttons = {{"Update", true, 11}, {"Later", false, 0}};
+      break;
     case DialogKind::ReplaceMod:
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
       break;
@@ -1568,6 +1612,14 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
 
   // Layout (virtual units).
   const float panelW = std::min(1100.0f, f.W - 120.0f);
+  if (!dialog_.notes.empty()) {  // as many lines as there is room for
+    constexpr size_t kMostLines = 11;
+    std::vector<std::string> notes = WrapText(canvas, theme_.fontSemiBold, 30 * s, dialog_.notes, (panelW - 112.0f) * s);
+    const size_t room = kMostLines - lines.size() - 1;
+    if (notes.size() > room) notes.resize(room), notes.back() += " \xE2\x80\xA6";
+    lines.emplace_back();
+    lines.insert(lines.end(), notes.begin(), notes.end());
+  }
   const float lineH = 46.0f;
   const float panelH = 70 + 64 + 24 + static_cast<float>(lines.size()) * lineH + 40 + 76 + 56;
   const float panelX = (f.W - panelW) * 0.5f;
@@ -1620,6 +1672,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case 0:
       waitCancelled_ = dialog_.kind == DialogKind::Wait;
       if (dialog_.kind == DialogKind::ShareOutfits) shareAnswer_ = false;
+      if (dialog_.kind == DialogKind::Update) updateAnswer_ = false;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
@@ -1643,6 +1696,11 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     }
     case 5:
       browseRequested_ = true;  // the dialog stays open; a chosen image replaces it
+      break;
+    case 11:
+      updateAnswer_ = true;
+      CloseDialog();
+      ui.SetFocus(main_.PressedId());
       break;
     case 7:
       if (modLibrary_) modLibrary_->Add(dialog_.sourcePath, true);

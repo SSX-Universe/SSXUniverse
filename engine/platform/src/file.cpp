@@ -322,6 +322,18 @@ bool RenamePath(const std::string& from, const std::string& to) {
   return !ec;
 }
 
+bool SyncFile(const std::string& path) {
+#if defined(_WIN32)
+  const HANDLE file = CreateFileW(ToPath(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return false;
+  const bool done = FlushFileBuffers(file) != 0;
+  CloseHandle(file);
+  return done;
+#else
+  return PathExists(path);  // nothing needs it there yet
+#endif
+}
+
 u64 FreeDiskSpace(const std::string& path) {
   std::filesystem::path p = ToPath(path);
   std::error_code ec;

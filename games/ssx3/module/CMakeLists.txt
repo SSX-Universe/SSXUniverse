@@ -87,7 +87,7 @@ target_compile_definitions(ssx3game PRIVATE SSX3AR_WITH_GAME=1 _CRT_SECURE_NO_WA
 target_compile_options(ssx3game PRIVATE -fno-exceptions -fsigned-char)
 if(WIN32)
     # /errorlimit:0 reports every unresolved symbol, not just the first 20.
-    target_link_options(ssx3game PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG")
+    target_link_options(ssx3game PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/PDBALTPATH:ssx3game.pdb")
 else()
     # The module's own names stay its own (-Bsymbolic): the game replaces operator new, and its functions share names
     # with other libraries'. Only the module's entry point is seen from outside.

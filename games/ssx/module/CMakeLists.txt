@@ -69,4 +69,4 @@ target_include_directories(ssxgame PRIVATE ${SSX1_PORT_DIR}/include ${SSX_HOST_I
 target_compile_definitions(ssxgame PRIVATE SSX1_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
 target_compile_options(ssxgame PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
 # /demangle:no: the names of missing symbols as port/missing_symbols.txt keeps them.
-target_link_options(ssxgame PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/demangle:no")
+target_link_options(ssxgame PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/PDBALTPATH:ssxgame.pdb" "LINKER:/demangle:no")

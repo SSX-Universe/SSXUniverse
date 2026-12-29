@@ -69,4 +69,4 @@ target_include_directories(trickygame PRIVATE ${TRICKY_PORT_DIR}/include ${SSX_H
 target_compile_definitions(trickygame PRIVATE TRICKY_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
 target_compile_options(trickygame PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
 # /demangle:no: the names of missing symbols as port/missing_symbols.txt keeps them.
-target_link_options(trickygame PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/demangle:no")
+target_link_options(trickygame PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/PDBALTPATH:trickygame.pdb" "LINKER:/demangle:no")
