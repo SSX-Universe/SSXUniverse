@@ -29,7 +29,7 @@ struct VoteResult {
   Count games, maps;
   PartyPick played;  // what it is going to be
   u32 seed = 1;      // the order that things go past in
-  bool Empty() const { return games.choices.empty() && maps.choices.empty(); }
+  bool held = false;  // there was one, whether anybody voted or not
 };
 
 // Shows it while the race loads: two reels that turn at the same time, one for the game and one for the map, and stop on what is
@@ -45,7 +45,6 @@ public:
     std::vector<Item> items;  // those that go past, once each
     size_t won = 0;           // of them
     std::string why;          // said once it has stopped
-    bool turns = false;       // without votes it only says what stays
   };
 
   // `anyGames`, `anyMaps`: what a vote for any of them could come to, which then go past. `logos`: pictures of games, by id.

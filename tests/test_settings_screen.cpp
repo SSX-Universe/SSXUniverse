@@ -1225,9 +1225,9 @@ SSX_TEST(PartiesVoteForWhatEverybodyHas) {
   CHECK(drawn[0] != drawn[1]);
 
   VoteReveal reveal;
-  VoteResult vote{.maps = {{{{"", "ssx3/course/one"}, 1}, {{"", kAnyPick}, 1}}, 1}, .played = {"ssx3", "ssx3/course/two", EventType::Slopestyle}};
+  VoteResult vote{.maps = {{{{"", "ssx3/course/one"}, 1}, {{"", kAnyPick}, 1}}, 1}, .played = {"ssx3", "ssx3/course/two", EventType::Slopestyle}, .held = true};
   reveal.Show(vote, lobby.Content(), {{.gameId = "ssx3"}}, lobby.VoteMaps(), {});
-  CHECK(reveal.Running() && reveal.Reels().size() == 2 && !reveal.Reels()[0].turns);
+  CHECK(reveal.Running() && reveal.Reels().size() == 2);  // though nobody voted for a game
   CHECK(reveal.Reels()[1].items.size() == 2 && reveal.Reels()[1].items[reveal.Reels()[1].won].name == "Two");
   reveal.Show({}, lobby.Content(), {}, {}, {});
   CHECK(!reveal.Shown());
