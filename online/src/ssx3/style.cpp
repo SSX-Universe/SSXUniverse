@@ -85,7 +85,6 @@ public:
     }
     state_.velocity = Three(r.getVelocity()) * kMetres;
     ShowFlight();
-    state_.onRail = r.getMotionState() == game::MS_Railslide;
     LightUp();
     const float through = r.FadePercent;  // of being put back
     state_.fade = r.getControlState() == game::CS_Reset ? std::clamp(1.0f - std::abs(through * 2.0f - 1.0f), 0.0f, 1.0f) : 0.0f;
@@ -170,12 +169,13 @@ public:
 
 private:
   void ShowFlight() {
-    const bool before = state_.inAir;
+    const bool before = state_.inAir, slid = state_.onRail;
     online::RiderFlight& f = state_.flight;
     state_.inAir = InAir();
+    state_.onRail = R().getMotionState() == game::MS_Railslide;
     state_.fallen = Down();
     f.since += kStep;
-    if (state_.inAir != before) f.since = 0.0f, f.turnedAt = state_.board.offset;
+    if (state_.inAir != before || state_.onRail != slid) f.since = 0.0f, f.turnedAt = state_.board.offset;
     const game::cAirPredictor& flight = *R().AirPredictor;
     const bool foreseen = state_.inAir && R().getMotionState() == game::MS_Air && flight.isSimDone() && flight.getAirTimeLeft() > 0.0f;
     f.landsIn = foreseen ? flight.getAirTimeLeft() : 0.0f;

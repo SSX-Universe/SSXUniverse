@@ -892,6 +892,29 @@ SSX_TEST(LateRidersAreGuessedAlongTheGround) {
   CHECK(walled.x < 80.0f && walled.x > 77.0f);
   CHECK(guess(77, nullptr).x > 80.0f);
 
+  // On a rail they follow it, though it bends, and turn with it; at its end they fly on. Whoever falls onto it slides too.
+  CoursePath bend;
+  bend.pieces.resize(1);
+  bend.pieces[0].c = {Vec3{0, 0, 0}, Vec3{0, -20, 0}, Vec3{40, 0, 0}, Vec3{20, 45, 30}};  // from (20, 45) along x, 20 m aside at its end
+  const std::vector<CourseRail> rails{{.path = 0}};
+  const Ground railed(patches, {}, {}, {}, {&bend, 1}, rails);
+  const auto slide = [&](float along, float above, Vec3 velocity, double ahead) {
+    RemoteRider r;
+    RiderState s;
+    s.board = {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}, {20 + 40 * along, 45 - 20 * along * along, 30 + above}};
+    s.velocity = velocity, s.onRail = above == 0.0f, s.inAir = above > 0.0f;
+    r.Add(0.0, 0.0, s);
+    (void)r.At(0.0, &railed);
+    return *r.At(ahead, &railed);
+  };
+  const auto aside = [](float x) { return 45 - 20 * (x - 20) * (x - 20) / 1600; };
+  const RiderState slid = slide(0.5f, 0.0f, {17.9f, -8.9f, 0}, 0.3);
+  CHECK(slid.board.offset.x > 44.0f && Near(slid.board.offset.y, aside(slid.board.offset.x), 0.05f) && Near(slid.board.offset.z, 30, 0.05f));
+  CHECK(slid.board.y.y < -0.03f && Near(Length(slid.board.y), 1.0f, 0.001f));
+  CHECK(slide(0.98f, 0.0f, {14.5f, -13.8f, 0}, 0.3).board.offset.z < 29.9f);
+  const Vec3 fell = slide(0.0f, 0.5f, {20, 0, -6}, 0.3).board.offset;
+  CHECK(fell.x > 25.0f && Near(fell.y, aside(fell.x), 0.1f) && Near(fell.z, 30, 0.1f));
+
   // Where the snow falls away faster than they could fall, they fly on: they aren't pulled down it, to jump back up once word
   // comes that they were in the air.
   const Ground steep(Slope(4, 3, 1.0f));

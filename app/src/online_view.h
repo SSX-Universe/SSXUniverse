@@ -2,6 +2,7 @@
 
 #include "pad_owners.h"
 #include "pad_tracker.h"
+#include "wire_check.h"
 
 #include "ssx/core/math.h"
 #include "ssx/online/records.h"
@@ -158,6 +159,8 @@ public:
   };
   std::optional<Verdict> TakeVerdict() { return std::exchange(verdict_, std::nullopt); }
   void CheckGhost(online::Ghost ghost) { check_ = std::make_unique<online::Ghost>(std::move(ghost)); }
+  // For test runs: also logs how this rider would look to somebody over such a connection.
+  void CheckWire(const net::Trouble& trouble) { wire_ = std::make_unique<WireCheck>(trouble); }
   // The words over the picture, into the canvas.
   void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
   // Before the frame's render passes.
@@ -434,6 +437,7 @@ private:
   void Lead(const online::Ghost& run);
   void SeeLed(const online::Ghost& run);
   void LogLed() const;
+  std::unique_ptr<WireCheck> wire_;
   struct { double sum = 0.0; float most = 0.0f; int steps = 0, far = 0; } ledOff_;  // m from the run while led; steps more than a metre
   bool watching_ = false;    // `check_` is shown at its own pace
   bool validating_ = false;
