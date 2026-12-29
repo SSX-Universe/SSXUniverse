@@ -631,7 +631,7 @@ void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& err
 
 // The first few of them, and how many more there are.
 static std::string NameList(const std::vector<std::string>& names) {
-  constexpr size_t kMost = 4;
+  constexpr size_t kMost = 2;  // what fits on a line
   std::string out;
   for (size_t i = 0; i < std::min(names.size(), kMost); ++i) out += (i == 0 ? "" : ", ") + names[i];
   return names.size() > kMost ? out + std::format(" and {} more", names.size() - kMost) : out;
