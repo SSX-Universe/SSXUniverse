@@ -20,6 +20,7 @@ struct PartyPlayer {
   bool ready = false;
   bool canPlay = false;     // has what the event needs
   bool riding = false;      // in a race that is on
+  enum class Signal { Good, Poor, Bad, Lost } signal = Signal::Good;  // of their connection
 };
 
 // The kinds of event every SSX game has, as the menus list them.

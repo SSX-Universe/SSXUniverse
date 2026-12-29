@@ -135,6 +135,7 @@ struct OnlineSettings {
   bool ghost = true;               // a single event is raced against an earlier run
   enum { kShareOff, kShareAsk, kShareOn };
   int shareOutfits = kShareAsk;    // the outfits from mods, with players of a party who share theirs (ADR 0010)
+  bool goOnWithoutHost = false;    // a party goes on when its host leaves, among those who have this on and so get to know each other's address
   bool operator==(const OnlineSettings&) const = default;
 };
 

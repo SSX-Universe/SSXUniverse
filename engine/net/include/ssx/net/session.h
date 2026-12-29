@@ -28,6 +28,9 @@ struct SessionConfig {
   // Who can play together: two machines join only when theirs are the same (the program's and the content's version).
   std::string compatibility;
   int maxPlayers = 16;  // the host's: itself included, up to kMaxPlayers
+  // Whether this machine goes on with the others who want that, too, when the host is gone, and may become the host itself.
+  // Only among those is anybody but the host told where a machine can be reached: its address on the network.
+  bool goesOn = false;
 };
 
 struct SessionPlayer {
@@ -36,14 +39,16 @@ struct SessionPlayer {
 };
 
 struct SessionEvent {
-  enum class Kind { Connected, PlayerJoined, PlayerLeft, Message, Closed } kind;
-  PlayerId player = kNobody;  // who joined or left, or who sent the message
+  enum class Kind { Connected, PlayerJoined, PlayerLeft, Message, HostChanged, Closed } kind;
+  PlayerId player = kNobody;  // who joined or left, who sent the message, or who is the host now
   std::vector<u8> data;       // Message
   std::string reason;         // Closed: for the player
 };
 
 // A group of machines in one event: a host, and those who joined it (ADR 0006). The others only talk to the host, which
-// passes their messages on, so only the host has to be reachable. Not thread-safe; nothing in it waits. Call Update
+// passes their messages on, so only the host has to be reachable. Who loses the connection for less than kSilenceTimeout keeps
+// their place, and what was sent to them reliably still arrives. When the host is gone for good, those who want to
+// (SessionConfig::goesOn) go on with the first of them as the host: what was on its way then may be lost. Not thread-safe; nothing in it waits. Call Update
 // often (every frame or more) with a clock in seconds.
 class Session {
 public:
@@ -52,6 +57,9 @@ public:
     Reliable,  // arrives, once, in the order sent
     Latest,    // for state sent many times a second: may get lost, and one older than the last that arrived is dropped
   };
+
+  static constexpr double kSilenceTimeout = 45.0;  // seconds until somebody who isn't heard of is given up
+  static constexpr double kQuietAfter = 3.0;       // and until their connection is taken for lost for now
 
   static Session Host(std::unique_ptr<Transport> transport, SessionConfig config);
   static Session Join(std::unique_ptr<Transport> transport, const platform::NetAddress& host, SessionConfig config);
@@ -71,10 +79,18 @@ public:
 
   State GetState() const { return state_; }
   bool IsHost() const { return host_; }
+  PlayerId HostId() const { return hostId_; }  // kHostId, until another takes over
+  void SetGoesOn(bool on);                     // SessionConfig::goesOn, at any time
   PlayerId LocalId() const { return localId_; }
   const std::vector<SessionPlayer>& Players() const { return players_; }  // this one included
   // There and back in seconds: to the host, or the host's to a player. Nothing until it is known.
   std::optional<double> RoundTrip(PlayerId player) const;
+  // The part of the packets that got lost lately on the way to them or from them, 0 to 1: as RoundTrip, only the host's.
+  float Loss(PlayerId player) const;
+  // For how many seconds nothing has come from them, and whether that is too long. For the host that is everybody: the others
+  // only know it of the host.
+  double QuietFor(PlayerId player) const;
+  bool Quiet(PlayerId player) const { return QuietFor(player) > kQuietAfter; }
 
 private:
   struct Outgoing {
@@ -98,6 +114,17 @@ private:
     u32 expected = 0;                        // their next reliable message
     std::map<u32, std::vector<u8>> waiting;  // reliable ones that came early
     bool overflowed = false;
+    bool goesOn = false;                     // theirs, at the host
+    u32 packetsSent = 0;
+    // Of their packets: the newest number, how many came since the count began and from which number on, and what that made.
+    u32 newest = 0, came = 0, countedFrom = 0;
+    double countedSince = -1.0;
+    float lost = 0.0f, lostThere = 0.0f;     // of theirs here, and of this machine's there as they say
+  };
+  // Who goes on without the host, by their ids, as the host last said.
+  struct Heir {
+    PlayerId id = kNobody;
+    platform::NetAddress address;
   };
 
   Session(std::unique_ptr<Transport> transport, SessionConfig config, bool host);
@@ -110,6 +137,13 @@ private:
   void Queue(Peer& peer, u8 kind, PlayerId from, PlayerId to, u32 latestSequence, std::span<const u8> data);
   void FlushPeer(Peer& peer);
   void SendHello();
+  void SendHeirs();
+  void ReadHeirs(std::span<const u8> data);
+  void HostGone(std::string why);
+  void LookForHost();
+  void HandleGoOn(const platform::NetAddress& from, u64 token, std::span<const u8> body);
+  void TakeOver();
+  void SendTaken(const Peer& peer);
   void SendWelcome(const Peer& peer);
   void SendBare(const platform::NetAddress& to, u64 token, u8 type, std::span<const u8> body);
   bool HasPlayer(PlayerId id) const;
@@ -133,6 +167,15 @@ private:
   std::deque<SessionEvent> events_;
   u32 latestSequence_ = 0;
   std::map<PlayerId, u32> newestLatest_;  // by sender
+  PlayerId hostId_ = kHostId;
+  std::vector<Heir> heirs_;
+  u64 heirsSecret_ = 0;       // what those tell each other by
+  double hostGone_ = -1.0;    // since when, while another is looked for
+  double nextLook_ = 0.0;
+  bool saidSo_ = false;       // the host did, rather than going quiet
+  bool othersLook_ = false;   // another who goes on has lost the host as well
+  double tookOver_ = -1.0;    // when this machine did
+  std::vector<PlayerId> gone_;  // since then
 };
 
 // A player's name as it is shown: valid UTF-8 without control characters, up to 32 bytes; never empty.

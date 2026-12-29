@@ -38,6 +38,8 @@ The engine only sees these through interfaces, and names no game. No game is its
 
 **Connections** (`engine/net`): one player hosts and the others join by address, over UDP, with the host passing messages on. The session sits on a transport interface, so a server with join codes can replace the direct connection without changes above it. There is no account, and nothing is sent to anyone but the session's players. Course and outfit ids are sent, never their contents.
 
+**When connections fail** (29 December 2026, asked for by the owner): whoever loses theirs keeps their place for 45 seconds, rides on meanwhile, and hears what they missed once they are back, also from another address. When the host is gone, the first of the others becomes the host and the race goes on by the same clock, without the host's computer riders. For that the others have to know where to find each other, which only the host does otherwise. The owner had doubts about players' addresses being given to each other, so only those who turn on "Go on if the host leaves" (off at first) are told of each other, and only they go on; for everybody else the party ends with its host, as before. They still send only to the host, never straight to each other: direct connections between players were put aside for the same doubts. Over the internet it depends on the players' routers whether the new host can be reached.
+
 ## Alternatives considered
 
 - **Drive the game's own module online**, as a second build of it with online code in (the first plan). The quickest way to SSX 3 races, but another game's course, HUD or physics could not go into it.

@@ -983,6 +983,9 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   CHECK(!h.app->GetSettings().online.fullRiderDetail);
   h.Press(false, true, false, false, false);  // the ghost
   h.Press(false, true, false, false, false);  // modded outfits
+  h.Press(false, true, false, false, false);  // without the host
+  h.Press(false, false, false, true, false);
+  CHECK(h.app->GetSettings().online.goOnWithoutHost);
   h.Press(false, true, false, false, false);
   h.Press(false, false, false, true, false);  // mph -> km/h
   CHECK(h.app->GetSettings().online.metricSpeed);

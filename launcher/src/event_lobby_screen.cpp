@@ -1410,8 +1410,9 @@ void EventLobbyScreen::DrawNames(Frame& f) {
     const PartyPlayer& p = party_.players[i];
     const LobbyScene::Person& at = scene_.people[i];
     Text& t = texts.emplace_back();
-    t.ready = p.canPlay && !p.riding && (p.ready || p.host);
-    t.state = p.riding ? "RIDING" : Lacks(p) ? "DOESN'T HAVE THIS EVENT" : p.host ? "HOST" : p.ready ? "READY" : "CHOOSING";
+    t.ready = p.canPlay && !p.riding && (p.ready || p.host) && p.signal != PartyPlayer::Signal::Lost;
+    t.state = p.signal == PartyPlayer::Signal::Lost ? "CONNECTION LOST" : p.riding ? "RIDING" : Lacks(p) ? "DOESN'T HAVE THIS EVENT" : p.host ? "HOST" : p.ready ? "READY" : "CHOOSING";
+    if (p.signal == PartyPlayer::Signal::Poor || p.signal == PartyPlayer::Signal::Bad) t.state += kDot + std::string(p.signal == PartyPlayer::Signal::Bad ? "BAD CONNECTION" : "POOR CONNECTION");
     if (!at.shown) t.state = Upper(NameOfCharacter(p.characterId)) + kDot + t.state;
     constexpr float kMostWidth = 250.0f, kPad = 14.0f;
     t.namePx = (p.me ? 32.0f : 27.0f) * s, t.statePx = 20 * s;
@@ -1512,8 +1513,9 @@ void EventLobbyScreen::DrawParty(Frame& f) {
     c.FillRect(f.R(x, y + height * 0.2f, 6, height * 0.6f), theme_.accent.MulAlpha(p.me ? 1.0f : 0.4f), theme_.Round(3 * s));
     const float namePx = height * 0.42f * s, subPx = height * 0.28f * s;
     c.DrawTextBaseline(theme_.fontBold, namePx, Vec2((x + 28) * s, (y + height * 0.47f) * s), theme_.textPrimary, p.name);
-    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 28) * s, (y + height * 0.82f) * s), theme_.textDim, (p.me ? CharacterName(0) : NameOfCharacter(p.characterId)) + (p.host ? std::string(kDot) + "Host" : std::string()));
-    const char* state = p.riding ? "RIDING" : Lacks(p) ? "DOESN'T HAVE THIS EVENT" : p.host ? "" : p.ready ? "READY" : "CHOOSING";
+    c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 28) * s, (y + height * 0.82f) * s), theme_.textDim, (p.me ? CharacterName(0) : NameOfCharacter(p.characterId)) + (p.host ? std::string(kDot) + "Host" : std::string()) +
+                           (p.signal == PartyPlayer::Signal::Poor ? std::string(kDot) + "Poor connection" : p.signal == PartyPlayer::Signal::Bad ? std::string(kDot) + "Bad connection" : std::string()));
+    const char* state = p.signal == PartyPlayer::Signal::Lost ? "CONNECTION LOST" : p.riding ? "RIDING" : Lacks(p) ? "DOESN'T HAVE THIS EVENT" : p.host ? "" : p.ready ? "READY" : "CHOOSING";
     const float px = 24 * s;
     c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(rect.x + rect.w - 24 * s - c.MeasureText(theme_.fontSemiBold, px, state), f.CapBaseline(theme_.fontSemiBold, px, rect.Center().y)),
                        p.ready && p.canPlay && !p.riding ? theme_.accent : theme_.textDim, state);
@@ -1522,7 +1524,7 @@ void EventLobbyScreen::DrawParty(Frame& f) {
 
   // What is being waited for, beside Start.
   const size_t others = party_.players.size() > 1 ? party_.players.size() - 1 : 0;
-  const bool all = std::all_of(party_.players.begin(), party_.players.end(), [](const PartyPlayer& p) { return p.host || (p.ready && p.canPlay); });
+  const bool all = std::all_of(party_.players.begin(), party_.players.end(), [](const PartyPlayer& p) { return p.host || p.signal == PartyPlayer::Signal::Lost || (p.ready && p.canPlay); });
   const char* what = party_.raceOn                ? "A race is on. You are in the next one."
                      : Follows() && !hasEvent_    ? "You need the host's game and map installed."
                      : Follows()                  ? (ready_ ? "Waiting for the host to start." : "Press Ready when you are.")

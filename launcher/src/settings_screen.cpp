@@ -921,6 +921,9 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
     page.Choice(OnlineRowId(OnlineRow::ShareOutfits), "Share modded outfits", {"Off", "Ask", "On"}, online.shareOutfits, first.shareOutfits,
                 "In Direct Connect, players who both share send each other the pictures of their modded outfits and boards. Nobody checks them, so do it only with people you trust.",
                 [&online](int i) { online.shareOutfits = i; });
+    page.Toggle(OnlineRowId(OnlineRow::GoOn), "Go on if the host leaves", online.goOnWithoutHost, first.goOnWithoutHost,
+                "In Direct Connect, another player's PC becomes the host. Only players who have this on go on, and their PCs are told each other's internet address for it.",
+                [&online](bool on) { online.goOnWithoutHost = on; });
     page.Heading("HUD and camera");
     page.Choice(OnlineRowId(OnlineRow::Speed), "Speed units", {"mph", "km/h"}, online.metricSpeed ? 1 : 0, first.metricSpeed ? 1 : 0, "What the speed in the HUD is shown in.",
                 [&online](int i) { online.metricSpeed = i == 1; });
@@ -946,6 +949,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
       online.sideBySide = first.sideBySide;
       online.ghost = first.ghost;
       online.shareOutfits = first.shareOutfits;
+      online.goOnWithoutHost = first.goOnWithoutHost;
     });
     DrawLines(f, page);
     return;

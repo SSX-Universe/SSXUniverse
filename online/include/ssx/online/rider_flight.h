@@ -11,6 +11,8 @@ struct RiderFlight {
   Vec3 turnedAt;         // where the board was then
   float landsIn = 0.0f;  // seconds until they come down, as their game foresees it; 0 for not known, or not in the air
   Vec3 landsAt;
+  Vec3 pull;             // m/s²: how their way bends and how they speed up just now
+  Vec3 spin;             // radians a second about it: how all of them turns, as their body does
 };
 
 }  // namespace ssx::online

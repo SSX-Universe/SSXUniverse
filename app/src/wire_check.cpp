@@ -25,15 +25,20 @@ void WireCheck::Step(size_t rider, const online::RiderState& real, double clock,
   if (rider >= riders_.size()) riders_.resize(rider + 1);
   Rider& r = riders_[rider];
   const auto chance = [this] { return static_cast<double>(random_()) / static_cast<double>(std::mt19937::max()); };
-  if (r.pace.Due(real, clock)) {
+  if (r.teller.Due(real, clock)) {
     Sent s{clock + trouble_.delay + trouble_.jitter * chance(), clock, {}};
-    online::WriteRider(real, s.data, false);
+    if (const online::BoneLinks* links = r.teller.NewLinks()) {
+      std::vector<u8> told;
+      online::WriteLinks(*links, told);
+      (void)r.seen.AddLinks(told);
+    }
+    r.teller.Write(real, s.data, false);
     ++sent_, bytes_ += s.data.size();
     if (chance() >= trouble_.loss) r.onItsWay.push_back(std::move(s));
   }
   std::stable_sort(r.onItsWay.begin(), r.onItsWay.end(), [](const Sent& a, const Sent& b) { return a.arrives < b.arrives; });
   while (!r.onItsWay.empty() && r.onItsWay.front().arrives <= clock) {
-    if (online::RiderState s; online::ReadRider(r.onItsWay.front().data, s)) r.seen.Add(r.onItsWay.front().clock, clock, std::move(s));
+    (void)r.seen.Add(r.onItsWay.front().clock, clock, r.onItsWay.front().data);
     r.onItsWay.erase(r.onItsWay.begin());
   }
   const online::RiderState* const s = r.seen.At(clock, &ground);
@@ -53,7 +58,14 @@ void WireCheck::Step(size_t rider, const online::RiderState& real, double clock,
   const auto count = [&](Off& off) {
     off.metres.push_back(online::Length(s->board.offset - real.board.offset));
     off.jumps.push_back(online::Length(went - really));
-    off.degrees.push_back(std::acos(std::clamp(online::Dot(online::Normalised(s->board.y), online::Normalised(real.board.y)), -1.0f, 1.0f)) * 57.29578f);
+    // Nearly half a turn is the same board with its other end counted as the front, which nobody sees.
+    const float turned = std::acos(std::clamp(online::Dot(online::Normalised(s->board.y), online::Normalised(real.board.y)), -1.0f, 1.0f)) * 57.29578f;
+    off.degrees.push_back(turned > 150.0f ? 180.0f - turned : turned);
+    if (const size_t bones = real.bones.size(); bones > 0 && s->bones.size() == bones) {
+      float sum = 0.0f;
+      for (size_t i = 0; i < bones; ++i) sum += online::Length(s->bones[i].offset - s->board.offset - (real.bones[i].offset - real.board.offset));
+      off.limbs.push_back(sum / static_cast<float>(bones));
+    }
     off.otherwise += as != now;
   };
   count(off_[now]);
@@ -66,8 +78,8 @@ void WireCheck::Log() const {
   for (size_t i = 0; i < kKinds; ++i) {
     const Off& o = off_[i];
     if (!o.metres.empty()) {
-      log::Info("SSX Online:   {}, {} steps: off by {:.3f} m, 1 in 100 {:.2f}, at most {:.2f}; jumping by {:.3f}, 1 in 100 {:.2f}, at most {:.2f}; board turned {:.1f} degrees, 1 in 100 {:.0f}; stood otherwise in {}", kNames[i],
-                o.metres.size(), Mean(o.metres), Most(o.metres, 0.99f), Most(o.metres, 1.0f), Mean(o.jumps), Most(o.jumps, 0.99f), Most(o.jumps, 1.0f), Mean(o.degrees), Most(o.degrees, 0.99f), o.otherwise);
+      log::Info("SSX Online:   {}, {} steps: off by {:.3f} m, 1 in 100 {:.2f}, at most {:.2f}; jumping by {:.3f}, 1 in 100 {:.2f}, at most {:.2f}; board turned {:.1f} degrees, 1 in 100 {:.0f}; body {:.3f} m, 1 in 100 {:.2f}; stood otherwise in {}", kNames[i],
+                o.metres.size(), Mean(o.metres), Most(o.metres, 0.99f), Most(o.metres, 1.0f), Mean(o.jumps), Most(o.jumps, 0.99f), Most(o.jumps, 1.0f), Mean(o.degrees), Most(o.degrees, 0.99f), Mean(o.limbs), Most(o.limbs, 0.99f), o.otherwise);
     }
   }
 }

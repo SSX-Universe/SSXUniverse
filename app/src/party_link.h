@@ -8,6 +8,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace ssx::app {
 
@@ -33,6 +35,10 @@ public:
     std::string title, reason;
   };
   std::optional<End> TakeEnd();
+  // What to tell the player while it lasts, each once: a title and a line.
+  std::vector<std::pair<std::string, std::string>> TakeNews();
+  // Whether to go on without the host (Party::SetGoesOn). At any time.
+  void SetGoesOn(bool on) { goesOn_ = on; }
   launcher::PartyView View() const;
 
 private:
@@ -42,6 +48,8 @@ private:
   std::optional<net::Trouble> trouble_;
   std::unique_ptr<net::Transport> Transport(std::unique_ptr<platform::UdpSocket> socket) const;
   bool joining_ = false;  // not in yet
+  bool goesOn_ = false;
+  u16 port_ = 0;          // of this machine
   std::string name_, joinAddress_;
   std::future<std::optional<platform::NetAddress>> looksUp_;
   std::unique_ptr<online::Party> party_;

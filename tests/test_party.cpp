@@ -71,8 +71,39 @@ SSX_TEST(RidersSurviveTheWire) {
   sent.doing = 0x2A5F1234;
   sent.flight = {.since = 0.25f, .turnedAt = {-1440, 1, 2}, .landsIn = 1.5f, .landsAt = {-1400, 5, -20}};
   std::vector<u8> bytes;
+  // With what the bones keep their places on, which is found by watching, they take less than half.
+  {
+    RiderTeller teller;
+    RemoteRider there;
+    std::vector<u8> data;
+    float off = 0.0f;
+    for (int i = 0; i < 200; ++i) {
+      RiderState moving = sent;
+      const float bend = std::sin(static_cast<float>(i) * 0.2f);
+      moving.bones[0] = Turned(static_cast<float>(i) * 0.05f, 0.2f, sent.board.offset + Vec3{0, 0, 1}, 0.94f);
+      for (size_t n = 1; n < moving.bones.size(); ++n) {
+        const Placement& on = moving.bones[n - 1];
+        moving.bones[n] = Turned(bend + static_cast<float>(n), bend * 0.4f, on.Point({0.05f, 0.02f, 0.03f}), 0.94f);
+      }
+      const double clock = static_cast<double>(i) * 0.06;
+      CHECK(teller.Due(moving, clock));
+      if (const BoneLinks* links = teller.NewLinks()) {
+        std::vector<u8> told;
+        WriteLinks(*links, told);
+        CHECK(there.AddLinks(told));
+        for (size_t cut = 0; cut < told.size(); ++cut) CHECK(!there.AddLinks(std::span(told).first(cut)));
+      }
+      data.clear();
+      teller.Write(moving, data, false);
+      RiderState read;
+      CHECK(there.Add(clock, clock, data));
+      if (const RiderState* s = there.At(clock); s && i > 100) off = std::max(off, Length(s->board.offset - moving.board.offset));
+      if (i > 100) CHECK(data.size() < 240 && !ReadRider(data, read));  // which can't be read without them
+    }
+    CHECK(off < 0.05f);
+  }
   WriteRider(sent, bytes);
-  CHECK(bytes.size() < 480);
+  CHECK(bytes.size() < 500);
   RiderState got;
   CHECK(ReadRider(bytes, got));
   CHECK(got.bones.size() == sent.bones.size() && got.shapes.size() == 3 && got.onRail && !got.inAir);
@@ -275,8 +306,64 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   CHECK(host.Members().size() == 2 && host.Standings().size() == 3);  // who raced stays in the results
   t.all.erase(t.all.begin());  // and the host
   t.ahead.erase(t.ahead.begin());
-  t.Run(12.0);
+  t.Run(net::Session::kSilenceTimeout + 2.0);
   CHECK(t.all[0]->GetStage() == Party::Stage::Closed && !t.all[0]->WhyClosed().empty());
+}
+
+// Somebody loses the connection in a race and comes back to it; then the host goes, and the race goes on without it.
+SSX_TEST(PartiesOutliveLostConnections) {
+  Together t(3);
+  for (auto& p : t.all) p->SetGoesOn(true);
+  t.Run(3.0);
+  Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2];
+  host.SetComputers({"game/rider/c1"});
+  host.SetEvent({"game", "game/course/one", "", EventKind::Race, 1});
+  t.Run(1.0);
+  host.SetMine("game/rider/x", "", true, true), a.SetMine("game/rider/y", "", true, true), b.SetMine("game/rider/z", "", true, true);
+  t.Run(1.0);
+  host.Start();
+  t.Run(0.5);
+  for (auto& p : t.all) p->Loaded(1.0);
+  t.Run(3.0);
+  const auto ride = [&](size_t i, Party& p) {
+    if (const auto clock = p.Clock()) p.SendRider(SomeRider(static_cast<float>(*clock) * 20.0f, static_cast<float>(i)), *clock, 500.0f);
+  };
+  t.Run(4.0, ride);
+  CHECK(a.RiderOf(b.Me()) && b.RiderOf(a.Me()) && a.Find(b.Me())->signal != Signal::Lost && a.Find(b.Me())->ping > 0.05f);
+
+  // b is out of reach for 15 seconds, and finishes meanwhile.
+  const net::PlayerId bId = b.Me();
+  const auto cut = [&] { std::erase_if(t.net.flying, [](const FakeNetwork::Packet& p) { return p.from.port == 102 || p.to.port == 102; }); };
+  t.Run(15.0, [&](size_t i, Party& p) { ride(i, p), cut(); });
+  CHECK(a.Find(bId)->signal == Signal::Lost && host.Find(bId)->signal == Signal::Lost && b.Find(host.Me())->signal == Signal::Lost);
+  CHECK(b.Racing() && a.Find(bId)->here && !a.RiderOf(bId));
+  b.Finish(61.5, 10);
+  t.Run(3.0, ride);
+  CHECK(b.Racing() && a.RiderOf(bId) && a.Find(bId)->time && std::abs(*a.Find(bId)->time - 61.5) < 1e-6 && a.Find(bId)->signal != Signal::Lost);
+  CHECK(b.RiderOf(a.Me()) && b.RiderOf(host.Me()));
+  bool lost = false, back = false;
+  for (const Party::News& n : a.TakeNews()) lost = lost || n.kind == Party::News::Kind::Lost, back = back || n.kind == Party::News::Kind::Back;
+  CHECK(lost && back);
+
+  // The host's machine is gone without a word.
+  const double clock = *a.Clock(), apart = *b.Clock() - clock, at = t.net.now;
+  t.all.erase(t.all.begin()), t.ahead.erase(t.ahead.begin());
+  std::erase_if(t.net.flying, [](const FakeNetwork::Packet& p) { return p.from.port == 100; });
+  t.Run(20.0, ride);
+  CHECK(a.IsHost() && !b.IsHost() && b.HostId() == a.Me() && a.Members().size() == 3 && b.Members().size() == 3);  // with the computer rider
+  CHECK(a.Racing() && b.Racing() && a.RaceOn() && b.RaceOn() && b.RiderOf(a.Me()) && !b.Find(Party::kFirstComputer)->here);
+  CHECK(std::abs(*a.Clock() - clock - (t.net.now - at)) < 0.1 && std::abs(*b.Clock() - *a.Clock() - apart) < 0.1);
+  a.Finish(70.0, 20);
+  t.Run(1.0);
+  CHECK(b.Find(a.Me())->time && b.AllDone() && a.AllDone() && b.Event() == a.Event());
+  // And it can start the next.
+  CHECK(a.CanStart());
+  a.Start();
+  t.Run(1.0);
+  CHECK(a.Racing() && b.Racing() && b.Round() == a.Round() && b.GetStage() == Party::Stage::Loading);
+  a.Loaded(1.0), b.Loaded(1.0);
+  t.Run(3.0);
+  CHECK(a.Clock() && b.Clock() && std::abs(*a.Clock() - *b.Clock()) < 0.05);
 }
 
 // The host rides computer riders for everybody: the others get them like players, but only from the host.

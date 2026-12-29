@@ -24,6 +24,9 @@ struct PartyEvent {
   bool operator==(const PartyEvent&) const = default;
 };
 
+// How good somebody's connection to the host is.
+enum class Signal : u8 { Good, Poor, Bad, Lost };
+
 struct PartyMember {
   net::PlayerId id = net::kNobody;
   std::string name;
@@ -39,6 +42,10 @@ struct PartyMember {
   float left = 0.0f;     // m to the finish, once anything came of them
   u32 points = 0;        // so far, or at the finish
   std::optional<double> time;  // seconds, once they finished
+  // Their connection to the host, as the host said last: there and back in seconds (below 0: not known yet), how much gets
+  // lost (0 to 1), and what that makes. The host's own is always good, unless it is lost from here.
+  float ping = -1.0f, loss = 0.0f;
+  Signal signal = Signal::Good;
 };
 
 // People who play an event together, over a net::Session: who is there and what they chose, then a race that begins for
@@ -46,7 +53,9 @@ struct PartyMember {
 // and draws nothing. Call Update every frame.
 //
 // The host decides what is played, when it starts and when it is over. Everybody else's word is only taken about
-// themselves.
+// themselves. Whoever loses the connection for a while (net::Session::kSilenceTimeout) keeps their place in the race. When the
+// host is gone, those who want to (SetGoesOn) go on with another of them as the host, in the same race by the same clock,
+// but without its computer riders.
 class Party {
 public:
   enum class Stage { Connecting, Lobby, Loading, Racing, Closed };
@@ -61,8 +70,11 @@ public:
   Stage GetStage() const { return stage_; }
   const std::string& WhyClosed() const { return why_; }
   bool IsHost() const { return session_.IsHost(); }
+  net::PlayerId HostId() const { return session_.HostId(); }
+  // Whether this machine goes on without the host (net::SessionConfig::goesOn). At any time.
+  void SetGoesOn(bool on);
   net::PlayerId Me() const { return session_.LocalId(); }
-  const std::vector<PartyMember>& Members() const { return members_; }  // this one included, the host first
+  const std::vector<PartyMember>& Members() const { return members_; }  // this one included, by their ids
   const PartyMember* Find(net::PlayerId id) const;
 
   // --- The lobby ---
@@ -78,6 +90,13 @@ public:
     std::vector<u8> what;
   };
   void SendNote(net::PlayerId to, std::span<const u8> what);
+  // What happened that players should hear of: somebody's connection got lost or came back, or there is another host.
+  struct News {
+    enum class Kind { Lost, Back, NewHost } kind;
+    net::PlayerId who = net::kNobody;
+    std::string name;
+  };
+  std::vector<News> TakeNews() { return std::exchange(news_, {}); }
   std::vector<Note> TakeNotes() { return std::exchange(notes_, {}); }
   // Whether everybody else is ready and able.
   bool CanStart() const;
@@ -129,6 +148,11 @@ private:
   void SendEvent(net::PlayerId to);
   void SendMine(net::PlayerId to);
   void SendRound(net::PlayerId to);
+  void SendLoaded();
+  void SendDone(const PartyMember& of);
+  void HostChanged();
+  void TellConnections();
+  void NoteConnection(PartyMember& m, float ping, float loss, bool lost);
   void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers);
   bool IsComputer(net::PlayerId id) const;
   void Go(double at);
@@ -156,10 +180,15 @@ private:
   double offset_ = 0.0, wantedOffset_ = 0.0, nextAsk_ = -1e9;
   double waits_ = 0.0, loadBy_ = 0.0;
   std::optional<double> startsAt_;  // on the host's clock
-  std::map<net::PlayerId, RiderPace> paces_;
+  std::map<net::PlayerId, RiderTeller> tellers_;
   std::map<net::PlayerId, RemoteRider> riders_;
   std::vector<TakenBlow> blows_;
   std::vector<Note> notes_;
+  std::vector<News> news_;
+  bool goesOn_ = false;
+  bool wasHost_ = false;       // as of the last word of who is
+  bool withoutHost_ = false;   // the race goes on though the host isn't in it: it only became the host since
+  double nextTell_ = 0.0, nextLog_ = 0.0;
 };
 
 }  // namespace ssx::online
