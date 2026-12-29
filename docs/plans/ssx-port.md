@@ -11,6 +11,12 @@ To see it: `--play=ssx --game-option=quick_race=1` goes through the menus to a r
 race each time and logs "race check" lines to compare; a replay of it logs how far it is off. After the update at which `test_finish`
 ended the race a replay may drift, as that end is forced from outside. `test_boost=true` boosts again and again. `test_rules=<bits>` sets what the cheats and settings change about
 a race: 1 unlimited boost, 2 uncapped speed, 4 no catching up, and 8, 16 or 24 for easy, medium or hard computer riders.
+
+**Many riders.** A race can have up to 128 (`race_riders=<n>`, `PORT_MAX_RIDERS` in `ps2/riders.h`). What the game keeps for each
+rider is sized from that constant; where six are part of a saved replay or a loaded table, `PortRiderList` and members named `More...`
+have the others, which go into a replay's frames only in a race that has them. Whatever loops over riders has to work for all of them.
+With more than six, `test_finish` brings the player in a second after the others.
+
 `quick_race_ai=1` lets the computer ride for the player: the race has no player then, as in the game's demo, and the screen follows the
 last rider. With `test_seed` the same race comes out each time, to the last bit. `record_ride=<file>` and `record_view=<file>` write
 down what every rider did, and the camera and bones of whom the screen shows, at each update (columns in `port/game/tick.cpp`), to

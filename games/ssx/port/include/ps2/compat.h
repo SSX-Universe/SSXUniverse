@@ -19,6 +19,7 @@
 #define SSX1_PORT 1
 
 #include "ps2/ptr32.h"
+#include "ps2/riders.h"
 #include "ps2/tick.h"
 #include "ps2/sdk_names.h"
 
