@@ -485,6 +485,16 @@ SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {
   CHECK(!session->Receive(from, packet) && !line->RoundTrip());
   comes = {says(2, 3005, 0, std::vector<u8>(8, 0))};
   CHECK(!session->Receive(from, packet) && line->RoundTrip() && std::abs(*line->RoundTrip() - 0.25) < 1e-6);
+  // Answers that lay unread while either machine loaded something don't count as the way being long.
+  {
+    net::RoundTripMeter meter;
+    meter.Look(0.0);
+    meter.Look(2.0);
+    meter.Add(2.0, 1.5);
+    CHECK(!meter.Best());
+    for (double now = 2.0; now < 9.0; now += 0.1) meter.Look(now), meter.Add(now, now < 3.0 ? 1.0e-3 : now < 4.0 ? 0.9 : 0.2);
+    CHECK(meter.Best() && std::abs(*meter.Best() - 0.2) < 1e-9);
+  }
   for (double t = 0.5; t < 9.0; t += 0.5) line->Update(t);
   CHECK(line->Ended() == RelayLine::End::None);
   comes = {says(5, 3006, 0, {2})};

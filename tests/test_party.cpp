@@ -144,26 +144,31 @@ SSX_TEST(RemoteRidersMoveSmoothly) {
     double arrives, clock;
   };
   std::vector<Flying> flying;
-  for (double t = 0.0; t < 10.0; t += 0.05) {
+  for (double t = 0.0; t < 20.0; t += 0.05) {
     if (random() % 10 != 0) flying.push_back({t + away + static_cast<double>(random() % 30) / 1000.0, t});
   }
-  float before = 0.0f, worst = 0.0f, furthest = 0.0f;
+  float before = 0.0f, worst = 0.0f, furthest = 0.0f, apart = 0.0f;
+  double delay = 0.0;  // while they are raced against
   size_t next = 0;
-  for (double now = 0.0; now < 9.5; now += 1.0 / 60.0) {
+  for (double now = 0.0; now < 19.5; now += 1.0 / 60.0) {
     for (; next < flying.size() && flying[next].arrives <= now; ++next) {
       RiderState s;
       s.board.offset = {static_cast<float>(flying[next].clock * 20.0), 0, 0};
       s.velocity = {20, 0, 0};
+      s.shapes = {static_cast<float>(flying[next].clock)};  // how they stand: by this one can tell when
       r.Add(flying[next].clock, now, std::move(s));
     }
-    const RiderState* s = r.At(now);
+    const RiderState* s = r.At(now, nullptr, now > 9.5);  // from then on they are only watched
     if (!s) continue;
     if (now > 2.0) worst = std::max(worst, std::abs(s->board.offset.x - before - 20.0f / 60.0f));
     before = s->board.offset.x;
-    if (now > 2.0) furthest = std::max(furthest, static_cast<float>(now * 20.0) - before);
+    if (now < 9.5) delay = r.Delay();
+    if (now > 14.0) apart = std::max(apart, std::abs(s->shapes[0] - before / 20.0f));
+    if (now > 2.0 && now < 9.5) furthest = std::max(furthest, static_cast<float>(now * 20.0) - before);
   }
   CHECK(worst < 0.07f);  // a third of a metre a frame, give or take
-  CHECK(r.Delay() > away + 0.03 && r.Delay() < away + 0.2);
+  CHECK(apart < 0.002f);  // s: they stand as they did where they are shown
+  CHECK(delay > away + 0.03 && delay < away + 0.2);
   CHECK(furthest < (away < 0.1 ? 0.2f : 4.0f));  // who is near is where they are, who is far a little behind
  }
 }

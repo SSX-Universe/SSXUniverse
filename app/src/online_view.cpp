@@ -735,7 +735,8 @@ void OnlineView::RewindTape() {
   const online::Ghost& run = replay_->run;
   playedParty_ = online::Party::Replay(replay_->tape, {.playId = run.gameId, .courseId = run.courseId, .choices = online::WriteChoices(run.rules.choices), .kind = run.rules.kind, .mirrored = run.rules.mirrored}, run.rules.seed, launcher::SanitizeUsername(run.player));
   party_ = playedParty_.get();
-  played_ = 0;
+  played_ = ahead_ = 0;
+  for (Other& other : others_) other.ahead = {};
   ownCamera_ = replayOver_ = false;
 }
 
@@ -752,6 +753,16 @@ void OnlineView::PlayHeard() {
       if (!ownCamera_) riders_->NextCamera(0);
     } else {
       party_->Play(h);
+    }
+  }
+  constexpr u32 kAhead = 60;  // steps
+  for (; ahead_ < heard.size() && heard[ahead_].step <= static_cast<u32>(steps_) + kAhead; ++ahead_) {
+    const online::Tape::Heard& h = heard[ahead_];
+    if (h.kind != Kind::Word && h.kind != Kind::Links) continue;
+    for (Other& other : others_) {
+      if (other.Here() || other.id != h.who) continue;
+      if (h.kind == Kind::Links) (void)other.ahead.AddLinks(h.data);
+      else (void)other.ahead.Add(h.clock, h.clock, h.data);
     }
   }
 }
@@ -978,11 +989,18 @@ void OnlineView::Ride(float dt) {
         other.before = riders_->State(i + 1);
         continue;
       }
-      const online::RiderState* const there = party_->RiderOf(other.id, &ground_, RaceClock() + step);  // after this step, however many a picture takes
+      const online::RiderState* const there = party_->RiderOf(other.id, &ground_, RaceClock() + step, phase == online::RidePhase::Finished);  // after this step, however many a picture takes; whole once this player only watches
       riders_->Place(i + 1, there);
       if (there) {
         other.before = other.known ? other.now : *there;
         other.now = *there;
+        // A replay knows how they stood just then, which this player couldn't. Where they are stays as it was, as that is part of the race.
+        if (online::RiderState stood; replay_ && phase != online::RidePhase::Finished && other.ahead.Then(RaceClock() + step, stood)) {
+          const online::Vec3 by = there->board.offset - stood.board.offset;
+          stood.board.offset = there->board.offset;
+          for (online::Placement& bone : stood.bones) bone.offset = bone.offset + by;
+          if (stood.bones.size() == there->bones.size()) other.now.board = stood.board, other.now.bones = std::move(stood.bones), other.now.shapes = std::move(stood.shapes);
+        }
       }
       other.known = there != nullptr;
     }

@@ -76,12 +76,18 @@ public:
   bool Add(double clock, double now, std::span<const u8> data);
   bool AddLinks(std::span<const u8> data);
   // As they are at `now`. Null before anything came, and when nothing has for some seconds. `ground` may be null: then guesses go straight on.
-  const RiderState* At(double now, const Ground* ground = nullptr);
+  // With `whole`, for who only watches them: the place, too, is as of when they stood like that, so that the two go together, and
+  // nothing is guessed. Else they are put where they are by now, as whoever rides beside them needs it. It takes a few seconds to change.
+  const RiderState* At(double now, const Ground* ground = nullptr, bool whole = false);
+  // How they were at `clock` by what came before and after it, for a replay, which knows both. False where it doesn't. Forgets what was before.
+  bool Then(double clock, RiderState& out);
+  double Behind() const { return behind_; }  // how long ago they were where they are shown
   double Delay() const { return delay_; }
   // Where they were as it was last told.
   std::optional<Vec3> LastPlace() const { return known_.empty() ? std::nullopt : std::optional(known_.back().state.board.offset); }
 
 private:
+  RiderState KnownAt(double clock) const;
   void Turn(const Placement& as, const Placement& before, double passed, Vec3 middle);
   struct Known {
     double clock;

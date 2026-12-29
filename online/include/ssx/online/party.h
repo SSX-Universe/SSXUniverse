@@ -214,7 +214,7 @@ public:
   // Somebody else's, to be drawn now. Null when nothing is known of them.
   // `ground`: what they ride on, for what is guessed. `at`: as of when, by Clock and never earlier than asked for before;
   // now without it.
-  const RiderState* RiderOf(net::PlayerId id, const Ground* ground = nullptr, std::optional<double> at = std::nullopt);
+  const RiderState* RiderOf(net::PlayerId id, const Ground* ground = nullptr, std::optional<double> at = std::nullopt, bool whole = false);
   // Whom this machine's player looks at instead of their own rider (kNobody), for the host to tell them more of that one.
   void Watch(net::PlayerId whom);
   // What one of this machine's riders did to somebody else's (online::Blow), and what was done to this one's.

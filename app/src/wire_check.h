@@ -32,7 +32,8 @@ private:
   struct Rider {
     std::vector<Sent> onItsWay;
     online::RiderTeller teller;
-    online::RemoteRider seen;
+    online::RemoteRider seen, watched;  // as a racer sees them, and as who only watches
+    std::vector<std::pair<double, online::RiderState>> was;  // the last second of the real one
     online::Vec3 before, realBefore;
     std::vector<online::Vec3> offBefore;  // each bone from the real one
     Kind last = kSnow;
@@ -41,6 +42,7 @@ private:
   };
   std::vector<Rider> riders_;
   std::array<Off, kKinds> off_;
+  std::array<std::vector<float>, kKinds> bodies_, turned_;  // for who watches, from how they really were where they are shown: m, degrees
   size_t sent_ = 0, bytes_ = 0;
 };
 
