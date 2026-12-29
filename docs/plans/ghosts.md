@@ -90,8 +90,9 @@ to keep that:
 - A was measured: runs against 5 or 6 computer riders were ridden again without those, led by their marks. The way holds (2 to 6 cm
   off on average, 3 m at most, 0.5 to 2 s for each rider), the tricks don't: 810 points became 1280, 3430 became 2890, and 6980
   became 0. Computer riders have no input to hand round either, and whoever left early hands round nothing.
-- B sends nothing more than now. Of one rider come about 21 messages a second of 230 to 300 bytes, so 0.3 to 0.4 MB a minute. With 16
-  riders a guest keeps 7 to 9 MB of a 3 minute race, as those further off are heard of less often, and the host, who hears all, 13 to 17 MB.
+- B sends nothing more than now. Of one rider come about 21 messages a second of 230 to 300 bytes, so 0.3 to 0.4 MB a minute.
+- Races against more than 6 others aren't recorded at this stage, neither as ghosts nor as replays (the owner's decision, 29 December:
+  `kMostOpponentsKept` holds for both). With 16 riders it would be 7 to 9 MB for a guest and 13 to 17 MB for the host.
   The others move by the poses that came, so it plays in later versions too.
 - With B this player's own ride should come out to the last bit, as `RemoteRider` only goes by what it is told and when. Not tried.
   For that nothing but the steps may ask where somebody is: `OnlineView` also asks once for the picture, which moves what the
@@ -99,12 +100,13 @@ to keep that:
 - What the others' race display shows is only sent once somebody has finished, so watching somebody else in a replay has none before that.
 - Such a file has the others' names and outfits in it. What is painted on an outfit (ADR 0010) stays out.
 - A run that others got in the way of can be proven only together with what arrived, which the player could have made up. Whether a
-  party's runs count on the online leaderboards is open.
+  party's runs count on the online leaderboards is open. Suggested: not at first. An official server that passes the traffic on could
+  note a fingerprint of it to check such a run against, which costs it little; the files are about 30 times as big as a solo run's.
 
 Steps, if the owner wants it:
 
 1. This player's own best as a ghost beside a race in a party. It is ridden again while the race loads, only they see it, and nothing is sent.
-2. Recording (B), and a check that rides it again, with two programs over a bad connection (`--online-net`).
+2. Recording (B) of races against up to 6 others, and a check that rides it again, with two programs over a bad connection (`--online-net`).
 3. Watch a replay, with the camera on anybody. The last ten races are kept by themselves, and any of them can be kept for good.
 4. A party's run on the leaderboard gets a ghost as well, to be raced in Single Event (up to 6 others, as now).
 
