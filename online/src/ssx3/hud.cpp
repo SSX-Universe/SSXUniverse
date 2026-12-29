@@ -192,7 +192,7 @@ public:
     game::cHUDRace& race = w.Race;
     const bool waits = v.starts && v.clock < 0.0, through = v.phase == online::RidePhase::Finished;
     // ONLINE: once the finish has been shown, whom the player watches has the display as if they were the one who plays.
-    const bool showing = through && v.watching && (!results_ || standingsDue_ || standingsUp_);
+    const bool showing = through && v.watching && (!results_ || v.looksOn || standingsDue_ || standingsUp_);
     if (showing && !showing_) sinceWatching_ = 0;
     if (showing != showing_ && results_) hud_->handleEvent(showing ? 4 : 3, nullptr);
     showing_ = showing;
@@ -254,7 +254,7 @@ public:
     hud_->onUpdate();
     if (showing) hud_->mRenderFlags &= ~0x10u;  // ONLINE: nor a slopestyle event's three best, who are on the list (Board)
     if (length <= 0.0f || showing) w.TrackerShown = 0;  // ONLINE: the list says it (Board)
-    if (through && results_) AfterFinish(v);
+    if (through && results_ && !v.looksOn) AfterFinish(v);
     presses_.Clear();
     stepped_ = true;
   }
@@ -511,6 +511,13 @@ private:
         hud_->renderQuad(game::t2Vector(from - 4.0f, y - 1.0f), game::t2Vector(to - from + 8.0f, kRow - 1.0f), game::t2Vector(1.0f, 1.0f), game::cfm_sav::FE_HUD_SlopeStyle_kSSPlayerRankBoxColour);
         w.Graphics.SetDrawLayer(kLayer + 2);
       }
+      if (p.here && !p.out) {  // how far down they are
+        const game::t2Vector at(from + 27.0f, y + kRow - 4.0f), all(to - from - 27.0f, 1.8f);
+        w.Graphics.SetDrawLayer(kLayer + 1);
+        hud_->renderQuad(at, all, game::t2Vector(1.0f, 1.0f), game::tARGB(0.35f, 0.0f, 0.0f, 0.0f));
+        w.Graphics.SetDrawLayer(kLayer + 2);
+        if (const float done = v.Done(p); done > 0.0f) hud_->renderQuad(at, game::t2Vector(all.x * done, all.y), game::t2Vector(1.0f, 1.0f), game::tARGB(1.0f, 1.0f, 1.0f, 1.0f));
+      }
       const game::tARGB colour = p.me ? game::tARGB(1.0f, 1.0f, 1.0f, 0.0f) : game::kBigRadioTextSongColour;
       const float digit = write(numbers_, std::to_string(rank), from, y, kSize, 30.0f, colour);
       write(numbers_, rank % 10 == 1 && rank != 11 ? "ST" : rank % 10 == 2 && rank != 12 ? "ND" : rank % 10 == 3 && rank != 13 ? "RD" : "TH", from + digit + 1.0f, y + 1.0f, kSize * 0.5f, 30.0f, colour);
@@ -531,13 +538,14 @@ private:
   // Which camera the player watches them with, in the bottom right corner.
   void Camera(const HudView& v) const {
     if (v.camera.empty()) return;
-    constexpr float kSize = 0.6f, kRight = 24.0f, kBottom = 456.0f;
+    constexpr float kSize = 0.6f, kRight = 24.0f;
+    const float bottom = v.lines.empty() ? 456.0f : 428.0f;  // above what is said at the bottom, which can be long
     std::string line = Plain(v.camera);
     for (char& c : line) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     world_->Graphics.SetDrawLayer(29);
     numbers_.setScale(kSize, kSize);
     numbers_.Color = game::tARGB(1.0f, 1.0f, 1.0f, 1.0f);
-    numbers_.text(640.0f + world_->Margin - kRight - numbers_.textExtent(kSize, kSize, line.c_str(), nullptr, false), kBottom - numbers_.getMaxCharHeight() * kSize, line.c_str());
+    numbers_.text(640.0f + world_->Margin - kRight - numbers_.textExtent(kSize, kSize, line.c_str(), nullptr, false), bottom - numbers_.getMaxCharHeight() * kSize, line.c_str());
     numbers_.setScale(1.0f, 1.0f);
   }
 

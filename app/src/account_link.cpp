@@ -695,8 +695,9 @@ struct AccountLink::Shared {
         if (r.mine) got.mine = true;
         if (got.title.empty()) got.title = r.name;  // a room that no player hosts doesn't know its own
       }
-      got.rides = got.mine && !Yes(a.said, "direct");
-      if (!Yes(a.said, "direct") || got.mine || agreed) return void(ticket = std::move(got));
+      got.direct = Yes(a.said, "direct");
+      got.rides = got.mine && !got.direct;
+      if (!got.direct || got.mine || agreed) return void(ticket = std::move(got));
       asksDirect = AsksDirect{std::move(got), code, id, Now()};
       view.asksDirect = true;
     });

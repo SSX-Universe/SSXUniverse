@@ -144,6 +144,15 @@ PartyMember* Party::Get(net::PlayerId id) {
 
 const PartyMember* Party::Find(net::PlayerId id) const { return const_cast<Party*>(this)->Get(id); }
 
+void Party::ListPlayers() {
+  for (const net::SessionPlayer& p : session_.Players()) {
+    if (Get(p.id) || Hidden(p.id)) continue;
+    PartyMember m{.id = p.id, .name = p.name};
+    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = m.shown = myOutfit_, m.ready = ready_, m.canPlay = canPlay_, m.pick = myPick_, m.plays = myPlays_;
+    members_.push_back(std::move(m));
+  }
+}
+
 void Party::Update(double now) {
   const double passed = std::clamp(now - now_, 0.0, 0.1);
   now_ = now;
@@ -161,12 +170,7 @@ void Party::Update(double now) {
     return left;
   });
   if (computersBy_ != HostId() && !Find(computersBy_)) ComputersOut();
-  for (const net::SessionPlayer& p : session_.Players()) {
-    if (Get(p.id) || Hidden(p.id)) continue;
-    PartyMember m{.id = p.id, .name = p.name};
-    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = m.shown = myOutfit_, m.ready = ready_, m.canPlay = canPlay_, m.pick = myPick_, m.plays = myPlays_;
-    members_.push_back(std::move(m));
-  }
+  ListPlayers();
   std::sort(members_.begin(), members_.end(), [](const PartyMember& a, const PartyMember& b) { return a.id < b.id; });
   std::erase_if(riders_, [&](const auto& r) { return !Find(r.first); });
   if (stage_ == Stage::Connecting) stage_ = Stage::Lobby;
@@ -351,7 +355,9 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
     case kGo: {
       const u32 round = r.U32();
       const double at = Seconds(r.U64());
-      if (!fromHost || !r.Ok() || round != round_ || stage_ != Stage::Loading || std::abs(at - HostNow()) > kLongestWait * 2.0 + net::Session::kSilenceTimeout) return;
+      if (!fromHost || !r.Ok() || round != round_ || startsAt_ || (stage_ != Stage::Loading && !looksOn_)) return;
+      // Who looks on may hear of a start that was long ago.
+      if (at - HostNow() > kLongestWait * 2.0 + net::Session::kSilenceTimeout || (!looksOn_ && HostNow() - at > kLongestWait * 2.0 + net::Session::kSilenceTimeout)) return;
       Go(at);
       break;
     }
@@ -455,7 +461,17 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
     case kWatch: {
       const u32 round = r.U32();
       const net::PlayerId whom = r.U8();
-      if (!r.Ok() || round != round_ || !IsHost()) return;
+      if (!r.Ok() || round != round_ || !who) return;
+      if (!who->races || !who->here) {  // they look on, and missed what is only said once
+        if (whom == net::kNobody) lookers_.erase(from);
+        else if (lookers_.insert(from).second) {
+          for (auto& [id, teller] : tellers_) teller.Again();
+          for (const PartyMember& m : members_) {
+            if (m.time && (m.id == Me() || (m.computer && MovesComputers()))) SendDone(m);
+          }
+        }
+      }
+      if (!IsHost()) return;
       watches_[from] = whom;
       hears_.erase(from);
       break;
@@ -757,14 +773,25 @@ bool Party::Goes(net::PlayerId to, std::span<const u8> data) {
 }
 
 void Party::Watch(net::PlayerId whom) {
-  if (!Racing()) return;
-  if (IsHost()) return;  // it hears everything anyway
+  if (!Racing() && !looksOn_) return;
+  if (IsHost() && !looksOn_) return;  // it hears everything anyway
   std::vector<u8> out;
   net::Writer w(out);
   w.U8(kWatch);
   w.U32(round_);
   w.U8(whom);
-  session_.Send(HostId(), out, Delivery::Reliable);
+  session_.Send(looksOn_ ? net::kEveryone : HostId(), out, Delivery::Reliable);
+}
+
+bool Party::CanLookOn() const {
+  return !plays_ && (stage_ == Stage::Lobby || stage_ == Stage::Loading || stage_ == Stage::Racing) && RaceOn() && !Racing();
+}
+
+void Party::LookOn() {
+  if (looksOn_ || !CanLookOn()) return;
+  looksOn_ = true;
+  Watch(Me());  // nobody in particular yet
+  if (!startsAt_ && !IsHost()) SendLoaded();  // to be told when it began
 }
 
 void Party::Show(net::PlayerId id, const std::string& outfit) {
@@ -788,10 +815,11 @@ void Party::Start(Who who) { Start(who, event_, {}); }
 
 void Party::Start(Who who, const PartyEvent& event, PartyVote vote, net::PlayerId computersBy) {
   if (!CanStart(who) || event.courseId.empty()) return;
+  const bool again = who == Who::Ready && RaceOn();  // else they all went back to the lobby
   std::vector<net::PlayerId> ids;
   for (const PartyMember& m : members_) {
     // Without those who couldn't get ready for it, or can't play it: they are in the next one.
-    if (!m.computer && (m.id == Me() || (m.signal != Signal::Lost && m.canPlay && (m.ready || who == Who::Able)))) ids.push_back(m.id);
+    if (!m.computer && (m.id == Me() || (m.signal != Signal::Lost && m.canPlay && (m.ready || who == Who::Able || (again && m.races && m.here))))) ids.push_back(m.id);
   }
   const net::PlayerId by = computersBy == net::kNobody ? HostId() : computersBy;
   std::vector<std::string> computers = by == HostId() || std::find(ids.begin(), ids.end(), by) != ids.end() ? computers_ : std::vector<std::string>{};
@@ -856,7 +884,10 @@ void Party::BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& wh
   keeps_ = true;
   places_.clear();
   watches_.clear();
+  lookers_.clear();
+  looksOn_ = false;
   hears_.clear();
+  ListPlayers();  // who joins hears of the race before Update has listed those in it
   for (PartyMember& m : members_) {
     m.races = m.here = std::find(who.begin(), who.end(), m.id) != who.end();
     m.loaded = false;
@@ -935,7 +966,7 @@ void Party::SendRider(const RiderState& rider, double clock, float left, net::Pl
   w.U32(static_cast<u32>(static_cast<i32>(std::lround(clock * 1000.0))));
   w.F32(left);
   w.U32(rider.points);
-  const bool watched = std::any_of(members_.begin(), members_.end(), [this](const PartyMember& m) { return m.races && (m.time || Out(m)); });
+  const bool watched = !lookers_.empty() || std::any_of(members_.begin(), members_.end(), [this](const PartyMember& m) { return m.races && (m.time || Out(m)); });
   teller.Write(rider, out, watched);
   if (watched && out.size() > net::kMaxMessage) {  // how they look goes before what their display says
     out.resize(kRiderHeader);
@@ -996,6 +1027,11 @@ void Party::SendDone(const PartyMember& of) {
 }
 
 void Party::LeaveRace() {
+  if (looksOn_) {
+    Watch(net::kNobody);
+    looksOn_ = false;
+    return;
+  }
   if (stage_ != Stage::Loading && stage_ != Stage::Racing) return;
   if (PartyMember* me = Get(Me())) me->here = false;
   std::vector<u8> out;

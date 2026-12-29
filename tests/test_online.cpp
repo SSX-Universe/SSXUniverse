@@ -2278,7 +2278,10 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   const auto listed = draw(watching);
   CHECK(Near(topOf(listed, 14), 400.0f - 120.0f, 0.01f));
   CHECK_EQ(std::count_if(listed.begin(), listed.end(), [](const HudQuad& q) { return q.layer == 27 && q.at.x < 320.0f; }), 3);  // its panel
-  CHECK_EQ(std::count_if(listed.begin(), listed.end(), [](const HudQuad& q) { return q.layer == 28; }), 1);                       // and the one watched
+  CHECK_EQ(std::count_if(listed.begin(), listed.end(), [](const HudQuad& q) { return q.layer == 28; }), 1 + 3);                   // the one watched, and a line for each who is on their way or there
+  CHECK_EQ(watching.Done(watching.standings[0]), 1.0f);  // as long as what they have behind them
+  CHECK(Near(watching.Done(watching.standings[1]), 1.0f - 120.0f / watching.length, 0.001f));
+  CHECK_EQ(watching.Done(watching.standings[2]), 0.0f);
   CHECK(std::all_of(listed.begin(), listed.end(), [](const HudQuad& q) { return q.layer < 27 || q.at.x + q.size.x < 340.0f; }));
   watching.standings.resize(40);
   shown(watching);

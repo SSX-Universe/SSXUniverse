@@ -23,6 +23,10 @@ The official server has to know who somebody is, to keep bans, records and names
 - A build's own server is `SSX_SERVER` (CMake, https only); none, and there is no Online Play. A build for testers (`SSX_DEV_BUILD`, ADR 0012) has theirs, where only the invited get in and there are no guests (`ServerView::guests`).
 - A test run with `--background` only logs the page it would open.
 
+### Nobody there
+
+Asked for by the owner, so that who has gone away doesn't cost the server anything. `app::IdleWatch` (`app/src/idle_watch.h`): 10 minutes without a press, a stick or the mouse, on whatever screen, and the player leaves their party there, with "Still there?" for the last minute; loading doesn't count. Not in Direct Connect or a direct room, and not a host by the old way while others are in their party, as it would end for them. The list of open parties isn't asked for either until something is touched. `--online-idle=<seconds>` makes it shorter to try it.
+
 ## What is kept
 
 - Our own account id, with the Discord id linked to it: another service can be linked later without anybody losing records or bans.

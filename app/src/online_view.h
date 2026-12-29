@@ -74,12 +74,14 @@ public:
   bool Waiting() const { return waiting_; }
   // Loaded, but Update says Loading while the first pictures are made, which takes a graphics card much longer than any after
   // them. They are to be drawn, under whatever hides them.
+  bool Shows() const { return state_ == State::Showing && !readying_; }
   bool Readying() const { return state_ == State::Showing && readying_; }
   // While something is shown that everybody should see before the race: with a party it waits, ready as it is. `moves`: and
   // that moves, so what would hold the pictures up, giving the course to the graphics card, waits too.
   void Hold(bool on, bool moves) { held_ = on, heldStill_ = moves; }
   // The party's next race. False if it isn't on this course with these people, which takes a new view.
   bool NextRound();
+  bool Spectates() const { return spectates_; }  // this player isn't in the party's race, and only looks on
   // Where this player's finishes are kept, and the best time so far comes from. It must outlive the view.
   void SetRecords(online::Records* records);
   // The folder that keeps the ghosts of the runs in those records, each as online::GhostFileName has it. With `raceBest` a run
@@ -226,11 +228,12 @@ private:
   bool NextInLobby() const;
   std::string WaitsFor() const;  // before a party can race again; empty if it can
   u32 usedPad_ = 0;
-  bool AtResults() const { return seats_[0].hud && seats_[0].hud->ShowsResults() && race_ && race_->Phase() == online::RidePhase::Finished && !seats_[0].watched && (!guests_ || resultsUp_); }
+  bool AtResults() const { return seats_[0].hud && seats_[0].hud->ShowsResults() && !spectates_ && race_ && race_->Phase() == online::RidePhase::Finished && !seats_[0].watched && (!guests_ || resultsUp_); }
   void Press(online::HudKey key);
   // After this player's finish: whom to watch of those still riding, 0 for nobody.
   bool StillRiding(size_t rider) const;
   void Spectate();
+  void LookOn();
   void SpectateFrom(size_t player);
   bool Freeride() const { return rules_.kind == online::EventKind::Freeride; }
   online::RidePhase Phase(size_t player = 0) const;  // a player's at this window, as the race display, the sounds and the riding have it
@@ -491,6 +494,8 @@ private:
   void LogLed() const;
   std::unique_ptr<WireCheck> wire_;
   struct { double sum = 0.0; float most = 0.0f; int steps = 0, far = 0; } ledOff_;  // m from the run while led; steps more than a metre
+  bool spectates_ = false;
+  std::optional<double> doneAt_;  // since when everybody in a party's race is through, by its clock
   bool watching_ = false;    // `check_` is shown at its own pace
   bool validating_ = false;
   std::optional<Verdict> verdict_;
