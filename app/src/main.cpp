@@ -161,7 +161,7 @@ struct Options {
   int gameLeaveFrame = -1;     // scripted leave (testing)
   int playAgain = 0;           // how often --play starts its game again after leaving it (testing)
   std::vector<int> gameMenuFrames;  // scripted in-game menu toggles (testing)
-  std::vector<int> consoleFrames;  // when ` is pressed: console@frame of --game-keys
+  std::vector<std::pair<int, std::string>> consoleFrames;  // console@frame of --game-keys: ` is pressed; console-help@frame: that is run
   std::vector<int> pictureFrames;  // when F12 is pressed: picture@frame of --game-keys
   std::vector<std::pair<int, std::string>> gameMenuKeys;  // scripted menu navigation: (frame, --keys name) (testing)
   bool background = false;     // the window is never shown and never takes the focus (testing)
@@ -226,7 +226,8 @@ void PrintUsage() {
       "  --select=N              preselect launcher entry N (for testing)\n"
       "  --memory-cards          start on the memory cards\n"
       "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join, join2, join3 (Start on another controller)\n"
-      "                          pad-added shows the controller notice, console opens or closes the console\n"
+      "                          pad-added shows the controller notice, console opens or closes the console,\n"
+      "                          console-help runs its command help\n"
       "  --play=GAME             start an installed game at once (its id, e.g. ssx3)\n"
       "  --play-again=N          start --play's game again N times after leaving it (for testing)\n"
       "  --saves=PATH            games write their saves under PATH instead of the user data folder\n"
@@ -450,8 +451,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
           opt.pictureFrames.push_back(std::atoi(item.c_str() + 8));
           continue;
         }
-        if (at == 7 && item.compare(0, 7, "console") == 0) {
-          opt.consoleFrames.push_back(std::atoi(item.c_str() + 8));
+        if (at != std::string::npos && (item.starts_with("console@") || item.starts_with("console-"))) {
+          opt.consoleFrames.emplace_back(std::atoi(item.c_str() + at + 1), at > 8 ? item.substr(8, at - 8) : std::string());
           continue;
         }
         if (at == 4 && item.compare(0, 4, "menu") == 0) {
@@ -934,6 +935,7 @@ int Run(Options opt) {
     }
   }
   if (!device) return CantStart(opt, "This computer's graphics card can't be used. It needs Vulkan or Direct3D 12 (with Shader Model 6): updating its driver may help.");
+  device->SetAnisotropy(static_cast<u32>(settings.graphics.anisotropy));
   log::Info("Backend: {} on {}", rhi::BackendName(device->GetBackend()), device->GetAdapterName());
 
   const std::string base = platform::GetBasePath();
@@ -1197,7 +1199,9 @@ int Run(Options opt) {
   bool pictureAsked = false;
   const auto picturePressed = [](const platform::Event& e) { return e.type == platform::EventType::KeyDown && e.key == platform::Key::F12 && !e.repeat; };
   const auto consoleScripted = [&](int scriptFrame) {
-    if (std::find(opt.consoleFrames.begin(), opt.consoleFrames.end(), scriptFrame) != opt.consoleFrames.end()) g_console.Toggle();
+    for (const auto& [when, line] : opt.consoleFrames) {
+      if (when == scriptFrame) line.empty() ? g_console.Toggle() : g_console.Run(line);
+    }
   };
   const auto pictureScripted = [&](int scriptFrame) { return std::find(opt.pictureFrames.begin(), opt.pictureFrames.end(), scriptFrame) != opt.pictureFrames.end(); };
   // After the frame that was captured for one: the part of it that is the picture, and what it is of.
@@ -1753,6 +1757,7 @@ int Run(Options opt) {
     }
     setRenderScale();
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
+    device->SetAnisotropy(static_cast<u32>(current.graphics.anisotropy));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
     if (game && current.gameOptions != applied.gameOptions) {
       const auto options = gameOptionsFor(runningGameId);
@@ -1825,7 +1830,7 @@ int Run(Options opt) {
     const launcher::GameMenuAction action = app.UpdateGameMenu(uiContext, canvas);
     cue = uiContext.FrameCue();
     uiContext.EndFrame();
-    window->SetTextInput(uiContext.TextInputActive());
+    window->SetTextInput(uiContext.TextInputActive() || g_console.Shown());
     return action;
   };
   // Scripted runs ignore the real mouse, so a cursor over the window can't move the focus.
@@ -1942,6 +1947,7 @@ int Run(Options opt) {
       input.SetClaimedSources({});
       input.BeginFrame();
       events.clear();
+      window->SetTextInput(g_console.Shown());
       window->PollEvents(events);
       noteControllers(events);
       for (const platform::Event& e : events) touch.OnEvent(e);
@@ -2208,6 +2214,7 @@ int Run(Options opt) {
       events.clear();
       bool toggleMenu = menuAsked(frame);
       consoleScripted(frame);
+      window->SetTextInput(g_console.Shown());
       window->PollEvents(events);
       noteControllers(events);
       for (const platform::Event& e : events) touch.OnEvent(e);
@@ -2474,6 +2481,7 @@ int Run(Options opt) {
       if (opt.keys[static_cast<size_t>(frame - 3)] == "settings") app.ToggleSettings(uiContext);  // F1
       else if (opt.keys[static_cast<size_t>(frame - 3)] == "picture") pictureAsked = true;  // F12
       else if (opt.keys[static_cast<size_t>(frame - 3)] == "console") g_console.Toggle();
+      else if (opt.keys[static_cast<size_t>(frame - 3)].starts_with("console-")) g_console.Run(opt.keys[static_cast<size_t>(frame - 3)].substr(8));
       else if (opt.keys[static_cast<size_t>(frame - 3)] == "pad-added") app.NoteController("Test Controller", true, platform::NowSeconds());
       else if (!InjectKey(input, opt.keys[static_cast<size_t>(frame - 3)])) {
         log::Warn("Unknown scripted key '{}'", opt.keys[static_cast<size_t>(frame - 3)]);
@@ -2525,7 +2533,7 @@ int Run(Options opt) {
     if (!pictureAsked && !posing) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (opt.label && !posing) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
     if (!posing && (opt.label || app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
-    window->SetTextInput(uiContext.TextInputActive());
+    window->SetTextInput(uiContext.TextInputActive() || g_console.Shown());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
     if (outfitRoom) outfitRoom->Draw(*cl, view);

@@ -1,0 +1,42 @@
+#include <string>
+#include <vector>
+
+#include "../app/src/console.h"
+#include "test_framework.h"
+
+using namespace ssx;
+using platform::Key;
+
+SSX_TEST(ConsoleTakesTypedCommands) {
+  app::Console console;
+  std::vector<std::vector<std::string>> ran;
+  console.AddCommand({"try", "", [&](const std::vector<std::string>& words) { ran.push_back(words); }});
+  const auto press = [&](Key key) {
+    platform::Event e;
+    e.type = platform::EventType::KeyDown, e.key = key;
+    return console.TakeEvent(e, false);
+  };
+  const auto type = [&](const char* text) {
+    platform::Event e;
+    e.type = platform::EventType::TextInput, e.text = text;
+    return console.TakeEvent(e, false);
+  };
+
+  CHECK(!press(Key::A));  // hidden, it leaves everything to the game
+  CHECK(!type("a"));
+  CHECK(press(Key::Backquote));
+  CHECK(type("`"));  // what that key writes isn't typed
+  CHECK(!press(Key::F1));
+
+  CHECK(press(Key::T) && type("TRY  one tw\xC3\xB6x"));  // names go in any letters
+  press(Key::Left), press(Key::Left), press(Key::Backspace), type("o"), press(Key::Right), press(Key::Backspace);
+  type("!"), press(Key::Enter);
+  CHECK_EQ(ran.size(), size_t{1});
+  CHECK((ran.at(0) == std::vector<std::string>{"one", "to!x"}));
+  press(Key::Enter);  // nothing typed
+  type("nonsense"), press(Key::Enter);
+  press(Key::Up), press(Key::Up), press(Key::Enter);
+  CHECK_EQ(ran.size(), size_t{2});
+  press(Key::Escape);
+  CHECK(!console.Shown());
+}
