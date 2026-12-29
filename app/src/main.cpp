@@ -94,7 +94,7 @@ extern const char kSsx3DecompCommit[];
 namespace {
 
 #ifdef SSX_DEV_BUILD
-constexpr bool kDevBuild = true;  // for testers (CMakeLists.txt): it always says so
+constexpr bool kDevBuild = true;  // for testers (CMakeLists.txt): the window says so, and the version
 #else
 constexpr bool kDevBuild = false;
 #endif
@@ -2526,7 +2526,7 @@ int Run(Options opt) {
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
       if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
-      if (opt.label || fps.shown || (!showing && (kDevBuild || app.GetSettings().showVersion))) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
+      if (opt.label || fps.shown || (!showing && app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       updateSound(cue);
       canvas.Upload(*cl);
       if (showing || onlineView->Readying()) {
@@ -2736,7 +2736,7 @@ int Run(Options opt) {
     if (!posing) fps.Draw(canvas, theme.fontSemiBold, scale);
     if (!pictureAsked && !posing) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (opt.label && !posing) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
-    if (!posing && (opt.label || (kDevBuild || app.GetSettings().showVersion))) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
+    if (!posing && (opt.label || app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     window->SetTextInput(uiContext.TextInputActive() || g_console.Shown());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
