@@ -3,6 +3,7 @@
 #include "ssx/net/transport.h"
 
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -75,6 +76,10 @@ public:
 
   // At most kMaxMessage bytes, to a player or kEveryone. Goes out with the next Update. False when it can't be sent.
   bool Send(PlayerId to, std::span<const u8> data, Delivery delivery);
+  // The host's: asked before a Latest message, its own or one it passes on, goes out to one player. False leaves it out for
+  // them, for state that they can do with less of.
+  using Filter = std::function<bool(PlayerId to, std::span<const u8> data)>;
+  void SetFilter(Filter filter) { filter_ = std::move(filter); }
   // Tells the others and closes.
   void Leave();
 
@@ -166,6 +171,7 @@ private:
   double started_ = -1.0;
   double nextHello_ = 0.0;
   std::vector<SessionPlayer> players_;
+  Filter filter_;
   std::vector<Peer> peers_;  // the host's: everybody else; otherwise the host
   std::deque<SessionEvent> events_;
   u32 latestSequence_ = 0;

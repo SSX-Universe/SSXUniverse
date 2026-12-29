@@ -24,12 +24,25 @@ struct PartyEvent {
   bool operator==(const PartyEvent&) const = default;
 };
 
+// Who chooses what is played next: the host, whoever won the last race, or all of them by vote.
+enum class NextPick : u8 { Host, Winner, Vote, Count };
+
 // How the host keeps the party itself, whatever is played.
 struct PartyRoom {
   u8 most = 6;          // players, 2 to Party::kMostPlayers; whoever is in already stays
   bool open = true;     // others can still come in
   u16 toFinish = 60;    // seconds for the others once somebody has finished, 10 to 600
+  NextPick next = NextPick::Host;
+  std::string name;     // as net::CleanPlayerName has it; empty for none
   bool operator==(const PartyRoom&) const = default;
+};
+
+// What one of the players would play next.
+struct PartyPick {
+  std::string playId, courseId;  // as PartyEvent has them; both empty: nothing yet
+  EventKind kind = EventKind::Race;  // for a course that is there for more than one
+  bool Empty() const { return courseId.empty(); }
+  bool operator==(const PartyPick&) const = default;
 };
 
 // How good somebody's connection to the host is.
@@ -42,6 +55,7 @@ struct PartyMember {
   std::string shown;  // the outfit that this machine shows them in: `outfit`, unless Show said otherwise since
   bool ready = false;
   bool canPlay = false;  // has everything the event needs
+  PartyPick pick;         // for the next event, where they have a say in it (PartyRoom::next)
   bool computer = false;  // a computer rider, whom the host moves: no name of its own, never in the lobby
   // In the race that is on, or was last.
   bool races = false;
@@ -67,7 +81,10 @@ struct PartyMember {
 class Party {
 public:
   enum class Stage { Connecting, Lobby, Loading, Racing, Closed };
-  static constexpr int kMostPlayers = 6;  // the owner's choice. The host sends everybody to everybody, which costs it up to 3 Mbit/s
+  // The owner's choice, and as many riders as the games' own code has been given room for. The host sends everybody to
+  // everybody: up to 1.5 Mbit/s with 6, and 6 with 16, of whom each hears of those further off less often (Goes).
+  static constexpr int kMostPlayers = 16;
+  static constexpr size_t kMostRiders = 16;  // in a race, with the computer riders
   static constexpr double kToFinish = 60.0;  // seconds for the others once somebody has finished, unless the host says otherwise (PartyRoom)
 
   // `compatibility`: two play together only when theirs are the same.
@@ -108,15 +125,32 @@ public:
   };
   std::vector<News> TakeNews() { return std::exchange(news_, {}); }
   std::vector<Note> TakeNotes() { return std::exchange(notes_, {}); }
-  // Whether everybody else is ready and able.
-  bool CanStart() const;
+  // Counts the events there were: with each, what was picked for the next one is over.
+  u32 Turn() const { return turn_; }
+  // What this player would play next. Of an earlier turn it is ignored.
+  void SetPick(u32 turn, const PartyPick& pick);
+  // Who chooses the next event now: the host, or the winner while they are there. Nobody when it is voted on.
+  net::PlayerId Picker() const;
+  // The host's: what the others would have it play, if they have a say in it and said so: the winner's, or what has the most
+  // votes, with what is set already going first among equals. `has`: whether it can be played here.
+  template <class Has>
+  std::optional<PartyPick> Next(Has&& has) const {
+    std::vector<const PartyMember*> say;
+    for (const PartyMember& m : members_) {
+      if (!m.computer && !m.pick.Empty() && has(m.pick)) say.push_back(&m);
+    }
+    return Leading(say);
+  }
+  // Who a race is started with: everybody, who all have to be ready and able; those who are; or all who are able.
+  enum class Who { Everybody, Ready, Able };
+  bool CanStart(Who who = Who::Everybody) const;
   // The host's: characters for computer riders, of which each race takes the event's number (PartyEvent::opponents).
   void SetComputers(std::vector<std::string> characters) { computers_ = std::move(characters); }
   // How long the event may last (Style::TimeLimit), which every machine works out for itself.
   void SetTimeLimit(std::optional<double> seconds) { limit_ = seconds; }
-  void Start();  // the host's: a race with everybody who is there, also right after another
+  void Start(Who who = Who::Everybody);  // the host's: a race, also right after another
   static constexpr net::PlayerId kFirstComputer = net::kLastPlayerId + 1;  // their ids, one after the other
-  static constexpr size_t kMostComputers = 8;
+  static constexpr size_t kMostComputers = 8;  // as far as kMostRiders has room for them
 
   // --- The race ---
   u32 Round() const { return round_; }  // another one for each race
@@ -133,6 +167,8 @@ public:
   // `ground`: what they ride on, for what is guessed. `at`: as of when, by Clock and never earlier than asked for before;
   // now without it.
   const RiderState* RiderOf(net::PlayerId id, const Ground* ground = nullptr, std::optional<double> at = std::nullopt);
+  // Whom this machine's player looks at instead of their own rider (kNobody), for the host to tell them more of that one.
+  void Watch(net::PlayerId whom);
   // What one of this machine's riders did to somebody else's (online::Blow), and what was done to this one's.
   struct TakenBlow {
     net::PlayerId from = net::kNobody, to = net::kNobody;  // `to` is this player, or at the host one of its computer riders
@@ -165,6 +201,9 @@ private:
   void NoteConnection(PartyMember& m, float ping, float loss, bool lost);
   void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers);
   bool IsComputer(net::PlayerId id) const;
+  std::optional<PartyPick> Leading(const std::vector<const PartyMember*>& say) const;
+  bool Goes(net::PlayerId to, std::span<const u8> data);
+  void SetTurn(u32 turn);
   void Go(double at);
   PartyMember* Get(net::PlayerId id);
   double HostNow() const { return now_ + offset_; }
@@ -180,6 +219,20 @@ private:
   std::vector<std::string> computers_;
   std::optional<double> limit_;
   bool ready_ = false, canPlay_ = false;
+  PartyPick myPick_;
+  u32 turn_ = 0;
+  u32 judged_ = 0;                       // the last round that is over
+  net::PlayerId winner_ = net::kNobody;  // of that one, as the host has it
+  // Where everybody in the race was last, and whom they look at; for the host, whose riders each hears of every time and how
+  // often the others came up.
+  struct Hears {
+    double until = -1e9;
+    std::vector<net::PlayerId> near;
+    std::map<net::PlayerId, u32> others;
+  };
+  std::map<net::PlayerId, Vec3> places_;
+  std::map<net::PlayerId, net::PlayerId> watches_;
+  std::map<net::PlayerId, Hears> hears_;
   u32 seed_ = 1;
   u32 round_ = 0;
   double now_ = 0.0;

@@ -348,7 +348,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (StartsWith(arg, "--online-options=", v)) {
       opt.onlineChoices = online::ReadChoices(v);
     } else if (StartsWith(arg, "--online-opponents=", v)) {
-      opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, launcher::kMaxOpponents);
+      opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, static_cast<int>(online::Party::kMostRiders) - 1);
     } else if (StartsWith(arg, "--online-game=", v)) {
       opt.onlineGame = v;
     } else if (StartsWith(arg, "--online-rider=", v)) {
@@ -2447,7 +2447,7 @@ int Run(Options opt) {
     }
     // The party in their waiting room, which is that of the game that is played, so that all of them see the same, or of the
     // one this player's character is from where that one has none.
-    const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online ? partyLink.Get() : nullptr;
+    const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online && !app.LobbyUi().ListsPlayers() ? partyLink.Get() : nullptr;
     const online::PartyMember* waits = waiting ? waiting->Find(waiting->Me()) : nullptr;
     if (const std::string game(waits ? online::ContentGame(waits->characterId) : std::string_view()); game.empty()) {
       lobbyRoom.reset();  // nor for somebody of a game that has nothing to show yet
@@ -2703,7 +2703,7 @@ int Run(Options opt) {
       case launcher::AppAction::JoinParty: partyLink.Join(current.online.joinAddress, current.online.username); break;
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;
       case launcher::AppAction::StartParty:
-        if (partyLink.Get()) partyLink.Get()->Start();
+        if (partyLink.Get()) partyLink.Get()->Start(result.anyway ? online::Party::Who::Able : online::Party::Who::Everybody);
         break;
       case launcher::AppAction::BrowseForImage:
         if (!window->ShowOpenFileDialog({{"Disc images (.iso, .bin, .cue)", "iso;bin;cue"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
@@ -2738,11 +2738,16 @@ int Run(Options opt) {
         if (picks && party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.SetEventType(opt.onlineEvent), lobby.PickMap(opt.onlineCourse);
         lobby.SetReady(lobby.CanPlay());
       }
+      // The winner's or the voters' word on what is next.
+      if (party->IsHost()) {
+        if (const auto next = party->Next([&](const online::PartyPick& p) { return lobby.Has(app::PickOf(p)); })) lobby.TakePick(app::PickOf(*next));
+      }
+      party->SetPick(lobby.Turn(), app::PickOf(lobby.Pick()));
       const online::EventRules rules = app::RulesOf(lobby.Settings().type, {});
       const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
       party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
                        rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored});
-      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish)});
+      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish), .next = static_cast<online::NextPick>(lobby.Room().next), .name = lobby.Room().name});
       // The host's computer riders: characters of the game that is played, in an order of chance for each course.
       const std::string chosen = lobby.CurrentGame()->id + " " + lobby.MapContentId();
       if (static std::string shuffledFor; party->IsHost() && shuffledFor != chosen) {

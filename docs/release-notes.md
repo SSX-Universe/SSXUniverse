@@ -6,7 +6,8 @@ What each version brings to players, newest first. The text of a version is also
 
 - **SSX Online:** other riders no longer jump about or sink into the snow over the internet, and playing as SSX (2000), other riders' board trails no longer fade out.
 - **SSX Online: race info.** Pausing shows the map, the event, the game and how everybody is doing. Hold Tab, or press the right stick in, to see it while you ride.
-- **SSX Online: room settings.** In a party's lobby, Event settings > Room settings has how many can play, whether new players are let in, and how long the others have once somebody has finished.
+- **SSX Online: room settings.** In a party's lobby, Room settings has a name for the room, how many can play (up to 16), whether new players are let in, who picks the next game and map (the host, the winner or a vote), and how long the others have once somebody has finished. Hosting 16 takes about 5 Mbit/s of upload. Runs against more than 6 others don't go on the leaderboard.
+- **SSX Online: starting a party.** The host can start before everybody is ready, and is asked first.
 - **SSX Online: start gates.** Boards no longer show through the sides, gates open in time for riders of another game, and nobody stands in anybody else on SSX Tricky's Pipedream.
 - **Playing together needs the same version:** this one can't join parties of 0.0.2, or the other way round.
 - **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.

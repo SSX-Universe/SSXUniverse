@@ -13,6 +13,10 @@
 
 namespace ssx::app {
 
+// What somebody would play next, as the party and the launcher have it.
+launcher::PartyPick PickOf(const online::PartyPick& p);
+online::PartyPick PickOf(const launcher::PartyPick& p);
+
 // The online party this player is in, from a press of Host or Join until it is over: opens the network, looks the address
 // up without holding the launcher up, and tells the launcher's screens what they show.
 class PartyLink {

@@ -511,6 +511,7 @@ void Session::Deliver(PlayerId from, PlayerId to, std::span<const u8> data, Deli
 void Session::Queue(Peer& peer, u8 kind, PlayerId from, PlayerId to, u32 latestSequence, std::span<const u8> data) {
   const bool latest = kind == kMessageLatest;
   if (latest && now_ - peer.lastHeard > kQuietAfter) return;  // it would be out of date by the time they are back
+  if (latest && host_ && filter_ && !filter_(peer.id, data)) return;
   if (!latest && peer.reliable.size() >= kMaxBacklog) {
     peer.overflowed = true;  // Update lets them go
     return;

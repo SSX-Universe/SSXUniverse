@@ -509,7 +509,8 @@ SSX_TEST(APartysHostStartsOnceAllAreReady) {
   CHECK(h.Press(false, false, false, false, true).action == AppAction::None);
   CHECK(h.app->DialogOpen());
   h.Frame();
-  h.Press(false, false, false, false, true);
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::None);  // Wait has the focus
+  CHECK(!h.app->DialogOpen());
   party.players[1].ready = true;
   h.app->SetParty(party);
   h.Frame();

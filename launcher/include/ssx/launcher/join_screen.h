@@ -11,6 +11,21 @@
 
 namespace ssx::launcher {
 
+// The kinds of event every SSX game has, as the menus list them.
+enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride, Count };  // those without a leaderboard last
+constexpr bool ByPoints(EventType type) { return type == EventType::Slopestyle || type == EventType::MirrorSlopestyle; }
+constexpr bool OnLeaderboards(EventType type) { return type != EventType::Freeride; }
+// Of the two that a map can be for, race or slopestyle, the one that this is held like.
+constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType::Slopestyle : EventType::Race; }
+
+// What a player of a party would play next, where they have a say in it.
+struct PartyPick {
+  std::string gameId, courseId;  // empty: nothing yet
+  EventType event = EventType::Race;  // race or slopestyle, for a map that is listed for each
+  bool Empty() const { return courseId.empty(); }
+  bool operator==(const PartyPick&) const = default;
+};
+
 // One of those in an online party, for the lobby.
 struct PartyPlayer {
   std::string name;
@@ -20,21 +35,17 @@ struct PartyPlayer {
   bool ready = false;
   bool canPlay = false;     // has what the event needs
   bool riding = false;      // in a race that is on
+  PartyPick pick;           // for the next event
   enum class Signal { Good, Poor, Bad, Lost } signal = Signal::Good;  // of their connection
 };
 
-// The kinds of event every SSX game has, as the menus list them.
-enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride, Count };  // those without a leaderboard last
-constexpr bool ByPoints(EventType type) { return type == EventType::Slopestyle || type == EventType::MirrorSlopestyle; }
-constexpr bool OnLeaderboards(EventType type) { return type != EventType::Freeride; }
-// Of the two that a map can be for, race or slopestyle, the one that this is held like.
-constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType::Slopestyle : EventType::Race; }
-
 // How the host keeps the party, whatever is played (Room settings).
 struct RoomSettings {
-  int most = kMostRoomPlayers;  // players
+  int most = kUsualRoomPlayers;  // players
   bool open = true;             // others can still come in; a new party always is
   int toFinish = 60;            // seconds for the others once somebody has finished
+  NextEvent next = NextEvent::Host;
+  std::string name;             // empty for none; see SanitizeRoomName
   bool operator==(const RoomSettings&) const = default;
 };
 
@@ -48,6 +59,9 @@ struct PartyView {
   bool raceOn = false;      // without this player, who can join the next one
   int most = 0;             // players there is room for
   RoomSettings room;        // the host's
+  u32 turn = 0;             // another one for each event: what was picked before is over
+  bool picks = false;       // this player has a say in what is next: it is theirs to choose, or voted on
+  std::string picker;       // when it is the choice of somebody else than the host: whose
   std::string address;      // for the host to give to the others; while connecting, where to
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options

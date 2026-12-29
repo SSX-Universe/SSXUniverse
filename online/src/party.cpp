@@ -1,6 +1,9 @@
 // What is sent between a party's machines. Every message starts with what it is (u8).
-//   Event   host to all: the game (text), the course (text), the options (text), the kind (u8), computer riders (u8)
-//   Mine    to all: the sender's character and outfit (texts), flags (u8)
+//   Event   host to all: the game (text), the course (text), the options (text), the kind (u8), computer riders (u8),
+//           mirrored (u8); the room: most players, open (u8), seconds to finish (u16), who picks next (u8), its name (text);
+//           who won last (u8), and the turn (u32: how many events there were)
+//   Mine    to all: the sender's character and outfit (texts), flags (u8), the turn (u32) and what they would play next in it:
+//           the game and the course (texts), the kind (u8)
 //   Ask     to the host, may get lost: the sender's clock (u64, microseconds)
 //   Answer  back: that clock, the host's (u64 each)
 //   Begin   host to all: a round (u32), who is in it (u8 and ids), and the computer riders' characters (u8 and texts)
@@ -14,6 +17,7 @@
 //   Links   to all: the round (u32), whose rider's (u8), then which of their bones keep their place on which (BoneLinks)
 //   Connections  host to all, may get lost: for each player their id (u8), there and back in ms (u16, 0xFFFF: not known), how much
 //           gets lost (u8, 255: all) and whether the connection is lost for now (u8)
+//   Watch   to the host: the round (u32), whom the sender looks at (u8, kNobody: their own rider)
 //   Note    to anybody: whatever the application has to say (outfit_share.cpp)
 #include "ssx/online/party.h"
 
@@ -30,7 +34,7 @@
 namespace ssx::online {
 namespace {
 
-enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow, kNote, kLinks, kConnections };
+enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow, kNote, kLinks, kConnections, kWatch };
 constexpr size_t kLongestBlow = 64, kMostBlows = 32;  // bytes; kept at once
 constexpr size_t kLongestId = 200;
 constexpr size_t kMostNotes = 1024;  // kept for an application that doesn't take them
@@ -49,6 +53,8 @@ using Delivery = net::Session::Delivery;
 PartyRoom Allowed(PartyRoom room) {
   room.most = std::clamp<u8>(room.most, 2, Party::kMostPlayers);
   room.toFinish = std::clamp<u16>(room.toFinish, 10, 600);
+  if (room.next >= NextPick::Count) room.next = NextPick::Host;
+  if (!room.name.empty()) room.name = net::CleanPlayerName(room.name);
   return room;
 }
 
@@ -57,7 +63,9 @@ double Seconds(u64 micro) { return static_cast<double>(static_cast<i64>(micro)) 
 
 }  // namespace
 
-Party::Party(net::Session session) : session_(std::move(session)), wasHost_(session_.IsHost()) {}
+Party::Party(net::Session session) : session_(std::move(session)), wasHost_(session_.IsHost()) {
+  session_.SetFilter([this](net::PlayerId to, std::span<const u8> data) { return Goes(to, data); });  // a party stays where it is
+}
 
 std::unique_ptr<Party> Party::Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility) {
   return std::unique_ptr<Party>(new Party(net::Session::Host(std::move(transport), {std::move(name), std::move(compatibility), kMostPlayers})));
@@ -92,12 +100,22 @@ void Party::Update(double now) {
   for (const net::SessionPlayer& p : session_.Players()) {
     if (Get(p.id)) continue;
     PartyMember m{.id = p.id, .name = p.name};
-    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = m.shown = myOutfit_, m.ready = ready_, m.canPlay = canPlay_;
+    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = m.shown = myOutfit_, m.ready = ready_, m.canPlay = canPlay_, m.pick = myPick_;
     members_.push_back(std::move(m));
   }
   std::sort(members_.begin(), members_.end(), [](const PartyMember& a, const PartyMember& b) { return a.id < b.id; });
   std::erase_if(riders_, [&](const auto& r) { return !Find(r.first); });
   if (stage_ == Stage::Connecting) stage_ = Stage::Lobby;
+
+  if (judged_ != round_ && !RaceOn()) {  // over: who won it
+    judged_ = round_;
+    if (IsHost()) {
+      const auto order = Standings();
+      const auto first = std::find_if(order.begin(), order.end(), [](const PartyMember* m) { return !m->computer; });
+      winner_ = first != order.end() && (*first)->time && !Out(**first) ? (*first)->id : net::kNobody;
+      SendEvent(net::kEveryone);
+    }
+  }
 
   if (!IsHost() && now_ >= nextAsk_) {
     std::vector<u8> ask;
@@ -166,20 +184,28 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       event.kind = static_cast<EventKind>(r.U8());
       event.opponents = r.U8();
       event.mirrored = r.U8() != 0;
-      const PartyRoom room{.most = r.U8(), .open = r.U8() != 0, .toFinish = r.U16()};
+      PartyRoom room{.most = r.U8(), .open = r.U8() != 0, .toFinish = r.U16(), .next = static_cast<NextPick>(r.U8())};
+      room.name = r.Text();
+      const net::PlayerId winner = r.U8();
+      const u32 turn = r.U32();
       if (!fromHost || !r.Ok() || event.kind >= EventKind::Count || event.opponents > kMostComputers || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
       if (event != event_) {
         for (PartyMember& m : members_) m.ready = m.ready && m.id == from;
         ready_ = false;
       }
       event_ = std::move(event);
-      if (room == Allowed(room)) room_ = room;
+      room_ = Allowed(std::move(room));
+      winner_ = winner;
+      SetTurn(turn);
       break;
     }
     case kMine: {
       std::string character = r.Text(), outfit = r.Text();
       const u8 flags = r.U8();
-      if (!r.Ok() || character.size() > kLongestId || !ValidOutfit(outfit)) return;
+      const u32 turn = r.U32();
+      PartyPick pick{.playId = r.Text(), .courseId = r.Text(), .kind = static_cast<EventKind>(r.U8())};
+      if (!r.Ok() || character.size() > kLongestId || !ValidOutfit(outfit) || pick.playId.size() > kLongestId || pick.courseId.size() > kLongestId || pick.kind >= EventKind::Count) return;
+      who->pick = turn == turn_ ? std::move(pick) : PartyPick{};
       who->characterId = std::move(character);
       if (outfit != who->outfit) who->shown = outfit;
       who->outfit = std::move(outfit);
@@ -253,6 +279,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       if (whose != from && (!fromHost || !IsComputer(whose))) return;
       PartyMember* about = Get(whose);
       if (!r.Ok() || round != round_ || !about || !about->races || !about->here || from == Me() || !now || !riders_[whose].Add(clock, *now, data.subspan(kRiderHeader))) return;
+      if (const auto place = riders_[whose].LastPlace(); place && IsHost()) places_[whose] = *place;
       if (std::isfinite(left) && !about->time) about->left = std::max(left, 0.0f);
       if (!about->time) about->points = points;
       break;
@@ -305,6 +332,14 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       who->here = false;
       riders_.erase(from);
       if (fromHost) stage_ = Stage::Lobby;
+      break;
+    }
+    case kWatch: {
+      const u32 round = r.U32();
+      const net::PlayerId whom = r.U8();
+      if (!r.Ok() || round != round_ || !IsHost()) return;
+      watches_[from] = whom;
+      hears_.erase(from);
       break;
     }
     case kNote:
@@ -409,6 +444,10 @@ void Party::SendEvent(net::PlayerId to) {
   w.U8(room_.most);
   w.U8(room_.open ? 1 : 0);
   w.U16(room_.toFinish);
+  w.U8(static_cast<u8>(room_.next));
+  w.Text(room_.name);
+  w.U8(winner_);
+  w.U32(turn_);
   session_.Send(to, out, Delivery::Reliable);
 }
 
@@ -419,6 +458,10 @@ void Party::SendMine(net::PlayerId to) {
   w.Text(myCharacter_);
   w.Text(myOutfit_);
   w.U8(static_cast<u8>((ready_ ? 1 : 0) | (canPlay_ ? 2 : 0)));
+  w.U32(turn_);
+  w.Text(myPick_.playId);
+  w.Text(myPick_.courseId);
+  w.U8(static_cast<u8>(myPick_.kind));
   session_.Send(to, out, Delivery::Reliable);
 }
 
@@ -430,7 +473,7 @@ void Party::SetEvent(const PartyEvent& event) {
 }
 
 void Party::SetRoom(PartyRoom room) {
-  room = Allowed(room);
+  room = Allowed(std::move(room));
   if (!IsHost() || room == room_) return;
   room_ = room;
   session_.SetRoom(room_.most, room_.open);
@@ -447,6 +490,80 @@ void Party::SetMine(const std::string& characterId, const std::string& outfit, b
   if (session_.GetState() == net::Session::State::Open) SendMine(net::kEveryone);
 }
 
+void Party::SetTurn(u32 turn) {
+  if (std::exchange(turn_, turn) == turn) return;
+  myPick_ = {};
+  for (PartyMember& m : members_) m.pick = {};
+}
+
+void Party::SetPick(u32 turn, const PartyPick& pick) {
+  if (turn != turn_ || pick == myPick_) return;
+  myPick_ = pick;
+  if (PartyMember* me = Get(Me())) me->pick = pick;
+  if (session_.GetState() == net::Session::State::Open) SendMine(net::kEveryone);
+}
+
+net::PlayerId Party::Picker() const {
+  if (room_.next == NextPick::Vote) return net::kNobody;
+  return room_.next == NextPick::Winner && Find(winner_) ? winner_ : HostId();
+}
+
+// `say`: whose picks count, by their ids.
+std::optional<PartyPick> Party::Leading(const std::vector<const PartyMember*>& say) const {
+  if (room_.next == NextPick::Winner && Picker() != Me()) {
+    for (const PartyMember* m : say) {
+      if (m->id == Picker()) return m->pick;
+    }
+  }
+  if (room_.next != NextPick::Vote) return std::nullopt;
+  const PartyMember* best = nullptr;
+  int most = 0;
+  for (const PartyMember* m : say) {
+    const int votes = static_cast<int>(std::count_if(say.begin(), say.end(), [&](const PartyMember* o) { return o->pick == m->pick; })) * 2 +
+                      (m->pick.playId == event_.playId && m->pick.courseId == event_.courseId ? 1 : 0);
+    if (votes > most) most = votes, best = m;
+  }
+  return best ? std::optional(best->pick) : std::nullopt;
+}
+
+// Whether word of a rider goes out to this player now. Everybody hears every time of the few who are closest to them, or to whom
+// they look at, and of the others now and then: they are far away, and how they go on is guessed well (RemoteRider). Else what
+// the host sends would grow with the square of the players.
+bool Party::Goes(net::PlayerId to, std::span<const u8> data) {
+  constexpr size_t kClosest = 5;
+  constexpr u32 kFarEvery = 4;
+  constexpr double kLook = 0.25;  // seconds until it is looked again who is close
+  if (data.size() < kRiderHeader || data[0] != kRider || places_.size() <= kClosest + 1) return true;
+  const net::PlayerId whose = data[1 + 4];
+  Hears& hears = hears_[to];
+  if (now_ >= hears.until) {
+    hears.until = now_ + kLook;
+    hears.near.clear();
+    const auto watched = watches_.find(to);
+    const net::PlayerId from = watched != watches_.end() && places_.contains(watched->second) ? watched->second : to;
+    const auto at = places_.find(from);
+    std::vector<std::pair<float, net::PlayerId>> others;
+    for (const auto& [id, place] : places_) {
+      const PartyMember* m = Find(id);
+      if (id != to && m && m->races && m->here) others.push_back({at != places_.end() ? Length(place - at->second) : 0.0f, id});
+    }
+    std::sort(others.begin(), others.end());
+    for (size_t i = 0; i < std::min(others.size(), kClosest); ++i) hears.near.push_back(others[i].second);
+  }
+  return std::find(hears.near.begin(), hears.near.end(), whose) != hears.near.end() || hears.others[whose]++ % kFarEvery == 0;
+}
+
+void Party::Watch(net::PlayerId whom) {
+  if (!Racing()) return;
+  if (IsHost()) return;  // it hears everything anyway
+  std::vector<u8> out;
+  net::Writer w(out);
+  w.U8(kWatch);
+  w.U32(round_);
+  w.U8(whom);
+  session_.Send(HostId(), out, Delivery::Reliable);
+}
+
 void Party::Show(net::PlayerId id, const std::string& outfit) {
   if (PartyMember* m = Get(id); m && ValidOutfit(outfit)) m->shown = outfit;
 }
@@ -458,23 +575,26 @@ void Party::SendNote(net::PlayerId to, std::span<const u8> what) {
   session_.Send(to, out, Delivery::Reliable);
 }
 
-bool Party::CanStart() const {
+bool Party::CanStart(Who who) const {
   return IsHost() && stage_ != Stage::Closed && canPlay_ && !event_.courseId.empty() &&
-         std::all_of(members_.begin(), members_.end(), [&](const PartyMember& m) { return m.id == Me() || m.computer || m.signal == Signal::Lost || (m.ready && m.canPlay); }) &&
+         (who != Who::Everybody || std::all_of(members_.begin(), members_.end(), [&](const PartyMember& m) { return m.id == Me() || m.computer || m.signal == Signal::Lost || (m.ready && m.canPlay); })) &&
          !(withoutHost_ && RaceOn());
 }
 
-void Party::Start() {
-  if (!CanStart()) return;
+void Party::Start(Who who) {
+  if (!CanStart(who)) return;
   std::vector<net::PlayerId> ids;
   for (const PartyMember& m : members_) {
-    if (!m.computer && (m.id == Me() || m.signal != Signal::Lost)) ids.push_back(m.id);  // without those who couldn't get ready for it
+    // Without those who couldn't get ready for it, or can't play it: they are in the next one.
+    if (!m.computer && (m.id == Me() || (m.signal != Signal::Lost && m.canPlay && (m.ready || who == Who::Able)))) ids.push_back(m.id);
   }
   std::vector<std::string> computers = computers_;
-  computers.resize(std::min<size_t>(computers.size(), std::min<size_t>(event_.opponents, kMostComputers)));
+  computers.resize(std::min<size_t>(computers.size(), std::min<size_t>({event_.opponents, kMostComputers, kMostRiders - std::min(ids.size(), kMostRiders)})));
   std::erase_if(computers, [](const std::string& c) { return c.size() > kLongestId; });
   BeginRound(round_ + 1, std::random_device{}(), ids, computers);
   SendRound(net::kEveryone);
+  SetTurn(turn_ + 1);
+  SendEvent(net::kEveryone);
 }
 
 void Party::SendRound(net::PlayerId to) {
@@ -513,6 +633,9 @@ void Party::BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& wh
   riders_.clear();
   gone_.clear();
   blows_.clear();
+  places_.clear();
+  watches_.clear();
+  hears_.clear();
   for (PartyMember& m : members_) {
     m.races = m.here = std::find(who.begin(), who.end(), m.id) != who.end();
     m.loaded = false;
@@ -570,6 +693,7 @@ void Party::SendRider(const RiderState& rider, double clock, float left, net::Pl
   else if (!IsHost() || !IsComputer(who)) return;
   RiderTeller& teller = tellers_[who];
   if (!Racing() || !teller.Due(rider, clock)) return;
+  if (IsHost()) places_[who] = rider.board.offset;
   if (const BoneLinks* links = teller.NewLinks()) {
     std::vector<u8> told;
     net::Writer t(told);

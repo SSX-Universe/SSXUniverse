@@ -629,10 +629,18 @@ void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& err
   OpenMessage("Ghost added", {what, std::format("{}, {}, played as {}", map, EventTypeName(run->type), game), "It is on the leaderboards."});
 }
 
+// The first few of them, and how many more there are.
+static std::string NameList(const std::vector<std::string>& names) {
+  constexpr size_t kMost = 2;  // what fits on a line
+  std::string out;
+  for (size_t i = 0; i < std::min(names.size(), kMost); ++i) out += (i == 0 ? "" : ", ") + names[i];
+  return names.size() > kMost ? out + std::format(" and {} more", names.size() - kMost) : out;
+}
+
 void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetLastEvent(settings_.online.last);
-  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .toFinish = settings_.online.roomFinish});
+  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .toFinish = settings_.online.roomFinish, .next = settings_.online.roomNext, .name = settings_.online.roomName});
   lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
 }
 
@@ -1021,7 +1029,10 @@ void LauncherApp::OpenLeaderboards() {
 
 void LauncherApp::NoteEvent() {
   settings_.online.last = lobby_.ThisEvent();
-  if (lobby_.Kind() == LobbyKind::Online) settings_.online.roomPlayers = lobby_.Room().most, settings_.online.roomFinish = lobby_.Room().toFinish;
+  if (const RoomSettings& room = lobby_.Room(); lobby_.Kind() == LobbyKind::Online) {
+    settings_.online.roomPlayers = room.most, settings_.online.roomFinish = room.toFinish;
+    settings_.online.roomNext = room.next, settings_.online.roomName = room.name;
+  }
   if (const std::string id = lobby_.CharacterContentId(0); !id.empty()) settings_.online.character = id, lobby_.SetLastCharacter(id);
   SaveIfChanged();
 }
@@ -1325,13 +1336,14 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       screen_ = Screen::Lobby;
       focusOnEnter_ = true;
     }
+    if (screen_ != Screen::Lobby) lobby_.StopTyping(ui);
     if (focusStart_ && screen_ == Screen::Lobby && !modal) ui.SetFocus(EventLobbyScreen::StartId());
     focusStart_ = false;
     if (screen_ == Screen::Main) {
       r = main_.Update(ui, canvas);
     } else if (screen_ == Screen::Lobby) {
       if (focusOnEnter_) {
-        const bool follows = lobby_.Kind() == LobbyKind::Online && !party_.host;  // the rows above are the host's
+        const bool follows = lobby_.Kind() == LobbyKind::Online && !party_.host && !party_.picks;  // the rows above are the host's
         ui.SetFocus(EventLobbyScreen::ItemId(follows ? EventLobbyScreen::Item::Character : EventLobbyScreen::Item::Game));
         focusOnEnter_ = false;
       }
@@ -1485,9 +1497,23 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case LobbyAction::Start:
           if (const std::string course = lobby_.MapContentId(), notYet = lobby_.NotYet(); notYet.empty() && !course.empty()) {
             if (lobby_.Kind() == LobbyKind::Online) {
-              const auto holdsUp = std::find_if(party_.players.begin(), party_.players.end(), [](const PartyPlayer& p) { return !p.host && (!p.ready || !p.canPlay); });
-              if (holdsUp == party_.players.end()) result.action = AppAction::StartParty, NoteEvent();
-              else OpenMessage("Not everybody is ready", {std::format("{} {}", holdsUp->name, holdsUp->canPlay ? "hasn't pressed Ready yet." : "doesn't have this game or map.")}, EventLobbyScreen::StartId());
+              std::vector<std::string> unready, without;
+              for (const PartyPlayer& p : party_.players) {
+                if (p.host || p.signal == PartyPlayer::Signal::Lost) continue;
+                if (!p.canPlay) without.push_back(p.name);
+                else if (!p.ready) unready.push_back(p.name);
+              }
+              if (unready.empty() && without.empty()) {
+                result.action = AppAction::StartParty, NoteEvent();
+                break;
+              }
+              dialog_ = {};
+              dialog_.kind = DialogKind::StartAnyway;
+              dialog_.title = "Start without waiting?";
+              if (!unready.empty()) dialog_.lines.push_back(std::format("Not ready, ride as they are: {}", NameList(unready)));
+              if (!without.empty()) dialog_.lines.push_back(std::format("Can't play it, sit it out: {}", NameList(without)));
+              dialogReturnFocus_ = EventLobbyScreen::StartId();
+              focusDialog_ = true;
               break;
             }
             NoteEvent();
@@ -1557,6 +1583,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     }
   }
 
+  if (std::exchange(startParty_, false) && party_.host && party_.state == PartyView::State::Open && screen_ == Screen::Lobby && result.action == AppAction::None) {
+    result.action = AppAction::StartParty;
+    result.anyway = true;
+    NoteEvent();
+  }
   if (leaveParty_) {
     leaveParty_ = false;
     party_ = {};
@@ -1604,6 +1635,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::ConfirmUninstall:
       // The safe choice is the primary, focused button.
       buttons = {{"Cancel", true, 0}, {"Uninstall", false, 4}};
+      break;
+    case DialogKind::StartAnyway:
+      buttons = {{"Wait", true, 0}, {"Start anyway", false, 12}};
       break;
     case DialogKind::LeaveParty:
       buttons = {{"Stay", true, 0}, {"Leave", false, 6}};
@@ -1739,6 +1773,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       CloseDialog();
       dialogReturnFocus_ = ui::kNoWidget;
       LeavePaint(pressed == 8);
+      break;
+    case 12:
+      startParty_ = true;
+      CloseDialog();
+      ui.SetFocus(EventLobbyScreen::StartId());
+      dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 6:
       leaveParty_ = true;

@@ -134,7 +134,7 @@ private:
   std::string code_;
   ui::WidgetId editing_ = ui::kNoWidget;
   int listed_ = 0;        // index of "Anybody", "With the code"
-  int most_ = kMostPlayers;
+  int most_ = kUsualRoomPlayers;
 };
 
 }  // namespace ssx::launcher

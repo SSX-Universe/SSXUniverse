@@ -78,6 +78,8 @@ public:
   // As they are at `now`. Null before anything came, and when nothing has for some seconds. `ground` may be null: then guesses go straight on.
   const RiderState* At(double now, const Ground* ground = nullptr);
   double Delay() const { return delay_; }
+  // Where they were as it was last told.
+  std::optional<Vec3> LastPlace() const { return known_.empty() ? std::nullopt : std::optional(known_.back().state.board.offset); }
 
 private:
   void Turn(const Placement& as, const Placement& before, double passed, Vec3 middle);

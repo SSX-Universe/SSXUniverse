@@ -13,7 +13,7 @@ namespace {
 constexpr std::string_view kMagic = "SSXGHOST";
 constexpr u16 kVersion = 5;  // 1 had no player, 2 no conditions, sums or program, 3 no boards of others in outfits, 4 no riding
 constexpr float kStick = 32767.0f;
-constexpr size_t kMostOpponents = 127, kMostLayouts = 1000, kLongestText = 4000;
+constexpr size_t kMostLayouts = 1000, kLongestText = 4000;
 constexpr u32 kButtons = (1u << static_cast<u32>(PadButton::Count)) - 1;
 
 i16 Short(float v) { return static_cast<i16>(std::lround(std::clamp(std::isfinite(v) ? v : 0.0f, -1.0f, 1.0f) * kStick)); }
@@ -250,7 +250,8 @@ bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
   g.rules.choices = ReadChoices(r.Text());
   g.rules.seed = r.U32();
   const size_t opponents = r.U16();
-  if (kind >= static_cast<u8>(EventKind::Count) || opponents > kMostOpponents) return Fail(error, "it makes no sense");
+  if (kind >= static_cast<u8>(EventKind::Count)) return Fail(error, "it makes no sense");
+  if (opponents > kMostOpponentsKept) return Fail(error, "it has too many opponents");
   for (size_t i = 0; i < opponents && r.Ok(); ++i) g.opponents.push_back(r.Text());
   g.stepsPerSecond = r.U16();
   g.time = std::bit_cast<double>(r.U64());

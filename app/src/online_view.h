@@ -213,6 +213,7 @@ private:
   void DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const;
   void DrawBoard(render::Canvas& canvas, const ui::Theme& theme, const Rect& part) const;
   std::string WhatNow() const;  // at the finish
+  bool NextInLobby() const;
   std::string WaitsFor() const;  // before a party can race again; empty if it can
   u32 usedPad_ = 0;
   bool AtResults() const { return seats_[0].hud && seats_[0].hud->ShowsResults() && race_ && race_->Phase() == online::RidePhase::Finished && !seats_[0].watched && (!guests_ || resultsUp_); }

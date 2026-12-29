@@ -22,6 +22,9 @@ struct RideVersions {
   bool operator==(const RideVersions&) const = default;
 };
 
+// A run against more than this many others, players or computer riders, is neither a ghost nor on a leaderboard (the owner's decision).
+constexpr size_t kMostOpponentsKept = 6;
+
 // A finished run, kept as what its player held at each step: riding by that again from the same start is the same run, as riders
 // move in steps of a fixed length and chance comes from a seed. It holds content ids and no game data.
 struct Ghost {

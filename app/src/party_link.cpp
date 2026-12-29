@@ -13,7 +13,7 @@ namespace ssx::app {
 namespace {
 
 // Raise it when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp): only the same play together.
-constexpr const char* kCompatibility = "ssx-universe party 35";
+constexpr const char* kCompatibility = "ssx-universe party 36";
 
 // Where others on the same network find this machine.
 std::string AddressHere(u16 port) { return platform::ToString(platform::LocalNetworkAddress(port).value_or(platform::NetAddress{0x7F000001, port})); }
@@ -81,6 +81,16 @@ void PartyLink::Update(double now) {
   if (party_->IsHost() && address_.empty()) address_ = AddressHere(port_);  // since the one before is gone
 }
 
+static_assert(static_cast<int>(online::NextPick::Winner) == static_cast<int>(launcher::NextEvent::Winner) && static_cast<int>(online::NextPick::Vote) == static_cast<int>(launcher::NextEvent::Vote));
+
+launcher::PartyPick PickOf(const online::PartyPick& p) {
+  return {.gameId = p.playId, .courseId = p.courseId, .event = p.kind == online::EventKind::Slopestyle ? launcher::EventType::Slopestyle : launcher::EventType::Race};
+}
+
+online::PartyPick PickOf(const launcher::PartyPick& p) {
+  return {.playId = p.gameId, .courseId = p.courseId, .kind = p.event == launcher::EventType::Slopestyle ? online::EventKind::Slopestyle : online::EventKind::Race};
+}
+
 std::vector<std::pair<std::string, std::string>> PartyLink::TakeNews() {
   using Kind = online::Party::News::Kind;
   std::vector<std::pair<std::string, std::string>> out;
@@ -112,7 +122,11 @@ launcher::PartyView PartyLink::View() const {
   view.state = launcher::PartyView::State::Open;
   view.host = party_->IsHost();
   view.most = party_->Room().most;
-  view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish};
+  view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish, .next = static_cast<launcher::NextEvent>(party_->Room().next), .name = party_->Room().name};
+  view.turn = party_->Turn();
+  const net::PlayerId picker = party_->Picker();
+  view.picks = picker == net::kNobody || picker == party_->Me();
+  if (const online::PartyMember* m = party_->Find(picker); m && !view.picks && picker != party_->HostId()) view.picker = m->name;
   view.address = address_;
   view.gameId = party_->Event().playId;
   view.courseId = party_->Event().courseId;
@@ -123,7 +137,7 @@ launcher::PartyView PartyLink::View() const {
   for (const online::PartyMember& m : party_->Members()) {
     if (m.computer) continue;  // there for a race
     const bool riding = view.raceOn && m.races && m.here;
-    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal)});
+    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .pick = PickOf(m.pick), .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal)});
   }
   return view;
 }
