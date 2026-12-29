@@ -293,6 +293,10 @@ void ServerScreen::DrawStatus(const Frame& f, const ServerView& server) {
       light = Color(0.30f, 0.80f, 0.42f, 1.0f);
       break;
   }
+  if (server.wrongVersion) {
+    name = "Official server: incorrect version", light = Color(0.90f, 0.32f, 0.28f, 1.0f);
+    more = server.wants.empty() ? "It needs another version" : "It needs version " + server.wants;
+  }
   if (server.preview) more += std::string(more.empty() ? "" : kDot) + "a preview, made up";
   const float right = f.W - kMargin, room = f.width * 0.8f, s = f.s;
   const float w = std::min(room, f.canvas.MeasureText(theme_.fontSemiBold, 30 * s, name) / s);
@@ -389,9 +393,9 @@ void ServerScreen::DrawParties(const Frame& f, const ServerView& server, const L
     const float centre = f.x + f.width * 0.5f, y = (kPageTop + f.bottom) * 0.5f, room = f.width - 2 * kPad;
     const bool waiting = server.state == State::Connecting, down = server.state == State::Unreachable, up = server.state == State::Online;
     f.Say(theme_.fontBold, 48, centre, y - 100, room, theme_.textPrimary,
-          waiting ? "Connecting to the official server" : down ? "The official server can't be reached" : up ? "No parties on the server yet" : "The official server isn't open yet", Side::Centre);
+          waiting ? "Connecting to the official server" : down && server.wrongVersion ? "Incorrect version" : down ? "The official server can't be reached" : up ? "No parties on the server yet" : "The official server isn't open yet", Side::Centre);
     f.Say(theme_.fontSemiBold, 28, centre, y - 40, room, theme_.textDim,
-          waiting ? "This can take a few seconds." : down ? "Check your connection, or try again later." : up ? "It only has accounts so far. Open parties will be listed here." : "Once it is, everybody's open parties are listed here.", Side::Centre);
+          waiting ? "This can take a few seconds." : down && server.wrongVersion ? "The server needs " + (server.wants.empty() ? std::string("another version") : "version " + server.wants) + " of SSX Universe." : down ? "Check your connection, or try again later." : up ? "It only has accounts so far. Open parties will be listed here." : "Once it is, everybody's open parties are listed here.", Side::Centre);
     f.Say(theme_.fontSemiBold, 28, centre, y - 4, room, theme_.textDim, "With Direct Connect you can play together by address.", Side::Centre);
     const float w = std::min(340.0f, (room - kGap) * 0.5f);
     const float x = down ? centre - w - kGap * 0.5f : centre - w * 0.5f;

@@ -41,6 +41,7 @@ struct BoardAsk {
 struct OnlineBoards {
   enum class State { None, SignIn, Loading, Ready, Unreachable };  // None: there is no server
   State state = State::None;
+  bool wrongVersion = false;         // Unreachable: as the server doesn't take this build
   BoardAsk ask;                      // what the rest is about
   std::vector<LeaderboardRun> bests;  // of every map
   bool loaded = false;               // `runs` and `of` have come

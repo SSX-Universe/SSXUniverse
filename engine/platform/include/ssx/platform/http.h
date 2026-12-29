@@ -26,6 +26,7 @@ struct HttpAsk {
   std::string json;     // the body; empty for none
   bool file = false;    // it isn't JSON but a file's bytes
   std::string session;  // sent as "Authorization: Bearer"; empty for nobody's
+  std::string build;    // which build asks, letters and digits, sent as "X-Ssx-Build"; empty: not said
 };
 struct HttpAnswer {
   int status = 0;  // whatever it is, also a refusal

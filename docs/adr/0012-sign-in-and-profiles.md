@@ -59,6 +59,10 @@ another way.
 with that server's address in `SSX_SERVER`. They say "dev" beside the version, keep everything in folders of their own ("SSX Universe Dev"; a
 portable one in `Data` beside it, so it needs a folder of its own), and get their updates from an address, key and channel of their own (ADR 0011).
 That server lets in only who is invited: anybody else is shown their Discord ID, to copy and hand on, and it has no guests. **Built**, against one on one machine.
+Each such build has a key of its own (`SSX_BUILD_KEY`, 64 small hex digits), sent with every question as `X-Ssx-Build`, and that server answers only the
+newest build: the others show "Incorrect version" and which one is needed, stay signed in, and finish the party they are in. The key keeps old
+builds out, not somebody who takes a build apart. It is never logged, shown or kept in a repository. Such a build may be made without an
+address for updates and handed out by hand.
 
 Names stated by the server in a party come later, and raise `kCompatibility`.
 

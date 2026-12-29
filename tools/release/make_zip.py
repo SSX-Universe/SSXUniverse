@@ -31,7 +31,8 @@ def main() -> int:
     if f"{version} (".encode() not in program:
         print(f"The program isn't version {version}")
         return 1
-    if b"/v1/update/" not in program:
+    tester = re.search(re.escape(version).encode() + rb" \([0-9a-f]+\+?\) dev", program)  # may be handed out by hand, without updates
+    if b"/v1/update/" not in program and not tester:
         print("The program looks for no updates: SSX_UPDATE_FROM and SSX_UPDATE_KEY weren't set")
         return 1
     for name, content in data.items():
