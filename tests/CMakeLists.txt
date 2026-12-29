@@ -37,6 +37,7 @@ add_executable(ssx_tests
   test_settings_screen.cpp
   test_button_prompts.cpp
   test_console.cpp
+  test_discord.cpp
   test_ssx3_files.cpp
   test_ssx3_importer.cpp
   test_ssx3_lui.cpp
@@ -45,6 +46,7 @@ add_executable(ssx_tests
   ${CMAKE_SOURCE_DIR}/app/src/account_link.cpp
   ${CMAKE_SOURCE_DIR}/app/src/button_prompts.cpp
   ${CMAKE_SOURCE_DIR}/app/src/console.cpp
+  ${CMAKE_SOURCE_DIR}/app/src/discord_status.cpp
   ${CMAKE_SOURCE_DIR}/app/src/input_mapper.cpp
   ${CMAKE_SOURCE_DIR}/app/src/pad_tracker.cpp
   ${CMAKE_SOURCE_DIR}/app/src/touch_controls.cpp

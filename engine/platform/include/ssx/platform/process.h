@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ssx/core/types.h"
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -18,6 +20,9 @@ std::optional<int> RunProcess(const std::string& executable, const std::vector<s
 
 // How many processes run this very file, this one included. 0 where the system doesn't say.
 int CountProcesses(const std::string& executable);
+
+// The system's number of this process.
+u32 ProcessId();
 
 // Ends the process at once: no destructors, no waiting for other threads. For leaving a game module that cannot
 // be unloaded (docs/adr/0005-decomp-integration.md); save anything that matters first.

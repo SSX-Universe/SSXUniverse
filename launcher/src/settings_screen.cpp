@@ -515,6 +515,10 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
               "Music behind the launcher's own screens, for styles that have some. Games keep theirs.", [&settings](bool on) { settings.audio.muteLauncherMusic = !on; });
   page.Toggle(ui::HashId("launcher_version"), "Show version", settings.showVersion, first.showVersion,
               "The version of SSX Universe, in the bottom right corner. Useful when you report a fault.", [&settings](bool on) { settings.showVersion = on; });
+  if (env_.discord) {
+    page.Toggle(ui::HashId("launcher_discord"), "Discord activity", settings.discordActivity, first.discordActivity,
+                "While Discord runs, your profile there shows the game you play, and the map and event in SSX Online.", [&settings](bool on) { settings.discordActivity = on; });
+  }
   if (!env_.picturesFolder.empty()) {
     page.Button(ui::HashId("launcher_pictures"), "Pictures", "Open folder", std::format("F12 saves what is on the screen, here, in a game or in SSX Online. They go in {}", env_.picturesFolder),
                 [this] { picturesRequest_ = true; });
@@ -531,6 +535,7 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
     settings.audio.muteLauncherMusic = first.audio.muteLauncherMusic;
     settings.showVersion = first.showVersion;
     settings.debugLog = first.debugLog;
+    settings.discordActivity = first.discordActivity;
   });
   DrawLines(f, page);
 }

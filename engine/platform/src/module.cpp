@@ -338,6 +338,14 @@ int CountProcesses(const std::string& executable) {
 #endif
 }
 
+u32 ProcessId() {
+#if defined(_WIN32)
+  return GetCurrentProcessId();
+#else
+  return static_cast<u32>(getpid());
+#endif
+}
+
 void TerminateProcessNow(int code) {
   std::fflush(stdout);
   std::fflush(stderr);
