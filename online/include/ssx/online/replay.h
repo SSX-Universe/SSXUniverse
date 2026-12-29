@@ -37,6 +37,10 @@ struct ReplayInfo {
 };
 
 inline constexpr size_t kLongestReplay = 48u << 20;  // bytes; a race that gets longer isn't kept
+// A run in a party is sent to the leaderboards as such a file as well, up to its finish and without anybody's name: only together with
+// what was heard of the others does it come out the same when it is ridden again.
+inline constexpr size_t kLongestRace = 12u << 20;  // bytes; without it a run can only be ridden alone
+std::string RaceFileName(const std::string& ghostName);  // beside its ghost, until it is sent
 inline constexpr size_t kReplayInfo = 8192;          // as many bytes of a file as ReadReplayInfo can need
 
 std::vector<u8> WriteReplay(const Replay& replay);

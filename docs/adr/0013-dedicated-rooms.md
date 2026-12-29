@@ -19,6 +19,10 @@ to the server, to the host, back to the server and to the others. The party also
   layer (`ssx_udp`). It builds for Linux with g++ alone.
 - `ssx-room` never talks to the web service. Whoever starts it gives it the ticket and hands on the orders, by lines.
 
+- **Changed on 30 December (the owner):** a room of one's own runs on its owner's PC and is reached there directly, so that the
+  server only lists it. This is the one exception to "no direct connections between players": the owner chose to open it, and whoever
+  joins is asked first, once. The server has the rooms that players make with Create Party.
+
 ## Alternatives considered
 
 - **The relay copies one packet to several players**, with a player as the host: as short a way, but the party still ends with its host.
@@ -30,5 +34,6 @@ to the server, to the host, back to the server and to the others. The party also
 
 - For two players nothing gets faster; from three on, what a guest does reaches the others with one trip through the server and not two.
 - It doesn't check anybody's riding.
-- The party number went up to 42.
+- The party number went up to 42, and to 43 with the changes below.
+- A room has no games, so computer riders in it are moved by the machine of the player who made it, and end with them.
 - Headers of the party must not bring in graphics, sound or files again, or `ssx-room` no longer builds.

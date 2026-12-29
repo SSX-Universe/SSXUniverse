@@ -1736,13 +1736,13 @@ int Run(Options opt) {
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
     if (!party && !run) rules.seed = opt.onlineSeed;
-    if (run) computers = watch ? run->opponents : std::vector<std::string>{};
-    if (ghost) computers = ghost->opponents, rules.seed = ghost->rules.seed;
+    if (run) computers = watch && !run->party ? run->opponents : std::vector<std::string>{};
+    if (ghost) computers = ghost->party ? std::vector<std::string>{} : ghost->opponents, rules.seed = ghost->rules.seed;
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests), replay);
     if (!run) {
       onlineView->KeepReplays([&](online::Replay kept) { replays.Add(kept); });
       onlineView->SetRecords(&records);
-      onlineView->KeepGhosts(ghostFolder, raceBest);
+      onlineView->KeepGhosts(ghostFolder, raceBest, !OfficialServer(opt).address.empty() && app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOff);
     } else if (watch) {
       onlineView->Watch(*run);
     } else {
@@ -1779,7 +1779,8 @@ int Run(Options opt) {
     else app.OnRunUnavailable("Its game isn't installed, or is being installed right now.");
     return false;
   };
-  const auto watchReplay = [&](const std::string& file) -> bool {
+  // Or, for a run in a party, ridden again among what was heard of the others (online::RaceFileName).
+  const auto watchReplay = [&](const std::string& file, bool watch = true) -> bool {
     std::vector<u8> data;
     std::string error = "it isn't there";
     auto replay = std::make_shared<online::Replay>();
@@ -1789,7 +1790,7 @@ int Run(Options opt) {
       return false;
     }
     const online::Ghost run = replay->run;
-    if (startOnline(run.courseId, run.characterId, run.gameId, 0, run.rules, nullptr, {}, false, &run, true, {}, replay)) return true;
+    if (startOnline(run.courseId, run.characterId, run.gameId, 0, run.rules, nullptr, {}, false, &run, watch, {}, replay)) return true;
     app.OnRunUnavailable("Its game isn't installed, or is being installed right now.");
     return false;
   };
@@ -1807,6 +1808,8 @@ int Run(Options opt) {
   };
   if (opt.onlineWatch.ends_with(".replay")) {
     if (!watchReplay(opt.onlineWatch)) return 1;
+  } else if (opt.onlineValidate.ends_with(".race")) {
+    if (!watchReplay(opt.onlineValidate, false)) return 1;
   } else if (!opt.onlineWatch.empty() || !opt.onlineValidate.empty()) {
     if (!rideRun(opt.onlineWatch.empty() ? opt.onlineValidate : opt.onlineWatch, !opt.onlineWatch.empty())) return 1;
   }
@@ -2028,6 +2031,7 @@ int Run(Options opt) {
     std::istringstream lines(std::string(text.begin(), text.end()));
     for (std::string line; std::getline(lines, line);) sentRuns.insert(line);
   }
+  const std::string kRaceEnd = online::RaceFileName({});
   const auto sentLine = [&](const std::string& name) { return serverAddress + " " + name; };
   const auto bestRuns = [&] {
     std::set<std::string> boards, names;
@@ -2046,6 +2050,10 @@ int Run(Options opt) {
       std::set<std::string> now = bestRuns();
       const bool better = !std::includes(bests.begin(), bests.end(), now.begin(), now.end());
       bests = std::move(now);
+      for (const platform::DirectoryEntry& f : platform::ListDirectory(ghostFolder)) {  // of runs that are no longer to be sent
+        const std::string run = f.name.ends_with(kRaceEnd) ? f.name.substr(0, f.name.size() - kRaceEnd.size()) : std::string();
+        if (!run.empty() && (!bests.contains(run) || sentRuns.contains(sentLine(run)))) platform::RemovePath(platform::JoinPath(ghostFolder, f.name));
+      }
       if (better && account->SignedIn() && app.GetSettings().online.sendRuns == launcher::OnlineSettings::kShareAsk) app.AskSendRuns();
     }
     if (const std::string done = account->TakeSent(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
@@ -2053,6 +2061,7 @@ int Run(Options opt) {
       for (const std::string& line : sentRuns) text += line + "\n";
       platform::CreateDirectories(onlineSaves);
       platform::WriteFile(sentPath, text);
+      if (const std::string race = online::RaceFileName(platform::JoinPath(ghostFolder, done)); platform::PathExists(race)) platform::RemovePath(race);
     }
     if (app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOn || !account->CanSend()) return;
     for (const std::string& name : bests) {
@@ -2064,6 +2073,7 @@ int Run(Options opt) {
         continue;
       }
       if (!run.player.empty()) run.player.clear(), file = online::WriteGhost(run);  // the server knows whose it is
+      if (std::vector<u8> race; platform::ReadFile(online::RaceFileName(platform::JoinPath(ghostFolder, name)), race) && !race.empty()) file = std::move(race);  // has the ghost in it
       return account->Send(name, std::move(file));
     }
   };
@@ -2482,6 +2492,7 @@ int Run(Options opt) {
       // Whose own room it is can do all but hide in it. This goes by its name, which only shows the buttons: the server knows better.
       if (partyView.roomHosts && !serverParty.title.empty()) partyView.room.name = serverParty.title;
       if (partyView.roomHosts && (serverParty.mine || (!me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)))) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
+      partyView.ridesComputers = partyView.roomHosts && serverParty.rides;
       if (partyView.powers.Any()) {
         for (const app::AccountLink::Seat& s : seats) {
           if (s.slot != serverParty.relay.slot && s.slot > 0) partyView.seats.push_back({s.slot, s.name});
@@ -2552,8 +2563,9 @@ int Run(Options opt) {
         const auto result = [&](double time, u32 scored) { return points ? launcher::PointsText(scored) + " points in " + launcher::RunTimeText(time) : launcher::RunTimeText(time); };
         std::vector<std::string> lines;
         if (verdict->Holds()) lines = {std::format("Ridden again it finishes with the same result: {}.", result(run.time, run.points))};
+        else if (run.party) lines = {"It was ridden in a party. Without the others it goes another way, so it can't be checked by itself."};
         else lines = {"Ridden again it isn't the same run."};  // no more than that, which would only help who made it up; the detailed log has it
-        app.OnRunValidated(verdict->Holds(), std::move(lines));
+        app.OnRunValidated(verdict->Holds(), std::move(lines), run.party.has_value());
         shake({});
         onlineView.reset();
         frame = 0;
@@ -3131,6 +3143,21 @@ int Run(Options opt) {
         std::mt19937 chance(partyScripted ? 1u : std::random_device{}());
         std::shuffle(characters.begin(), characters.end(), chance);
         party->SetComputers(std::move(characters));
+      }
+      // In a room on the server that this player made they are its, for whichever game the room comes to, and others in each event.
+      if (partyView.ridesComputers) {
+        static std::map<std::string, std::vector<std::string>> shuffled;
+        if (static std::optional<u32> shuffledIn; shuffledIn != party->Turn()) {
+          shuffledIn = party->Turn();
+          shuffled = onlineRiders;
+          std::mt19937 chance{std::random_device{}()};
+          for (auto& [play, riders] : shuffled) std::shuffle(riders.begin(), riders.end(), chance);
+        }
+        online::Party::Offers offers;
+        for (const auto& [play, riders] : shuffled) {
+          offers[play] = {riders.begin(), riders.begin() + static_cast<std::ptrdiff_t>(std::min(riders.size(), static_cast<size_t>(std::max(lobby.Settings().opponents, 0))))};
+        }
+        party->OfferComputers(std::move(offers));
       }
       std::vector<std::string> plays;
       for (const launcher::LobbyGame& g : lobby.Content().games) plays.push_back(g.id);

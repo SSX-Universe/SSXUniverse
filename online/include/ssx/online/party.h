@@ -19,7 +19,7 @@
 namespace ssx::online {
 
 // Of what a party sends (party.cpp, rider_wire.cpp): raise it when that changes, as only the same play together.
-inline constexpr int kPartyVersion = 42;
+inline constexpr int kPartyVersion = 43;
 std::string PartyCompatibility();  // what a session is told of it
 
 // What a party is going to play, as its host chose it: content ids, which only name what everybody has to have themselves.
@@ -28,7 +28,7 @@ struct PartyEvent {
   std::string courseId;
   std::string choices;   // of that game's options (WriteChoices)
   EventKind kind = EventKind::Race;
-  u8 opponents = 0;      // computer riders, whom the host rides
+  u8 opponents = 0;      // computer riders
   bool mirrored = false;
   bool operator==(const PartyEvent&) const = default;
 };
@@ -91,7 +91,7 @@ struct PartyMember {
   bool ready = false;
   bool canPlay = false;  // has everything the event needs
   PartyPick pick;         // for the next event, where they have a say in it (PartyRoom::next)
-  bool computer = false;  // a computer rider, whom the host moves: no name of its own, never in the lobby
+  bool computer = false;  // a computer rider, whom one machine moves (Party::MovesComputers): no name of its own, never in the lobby
   std::vector<std::string> plays;  // the games they have, as PartyEvent::playId; empty: not known yet
   // In the race that is on, or was last.
   bool races = false;
@@ -206,8 +206,17 @@ public:
   void SetTimeLimit(std::optional<double> seconds);
   void Start(Who who = Who::Everybody);  // the host's: a race, also right after another
   // The same of what a vote came to. Whoever was ready for it is ready for that.
-  void Start(Who who, const PartyEvent& event, PartyVote vote);
+  // `computersBy`: whose machine moves the computer riders, if not the host's. Without them in the race there are none.
+  void Start(Who who, const PartyEvent& event, PartyVote vote, net::PlayerId computersBy = net::kNobody);
   const PartyVote& Vote() const { return vote_; }  // that this round came from; empty without one
+  // In a room, which can't ride: as whom computers would ride on this player's machine, by the game played. The room only takes it
+  // from who made it (room::Keeper::SetOwner), and nobody else has to say so.
+  using Offers = std::map<std::string, std::vector<std::string>>;
+  void OfferComputers(Offers offers);
+  std::vector<std::string> Offered(net::PlayerId by, const std::string& playId) const;  // the host's
+  // Whether this machine moves the computer riders of this race: the host's, or in a room that of who made it. They are out of
+  // the race when that one leaves it.
+  bool MovesComputers() const { return computersBy_ != net::kNobody && computersBy_ == Me(); }
   static constexpr net::PlayerId kFirstComputer = net::kLastPlayerId + 1;  // their ids, one after the other
   static constexpr size_t kMostComputers = 8;  // as far as kMostRiders has room for them
 
@@ -220,7 +229,7 @@ public:
   // Seconds since the start by the host's clock, below zero before it. Nothing until everybody has loaded.
   std::optional<double> Clock() const;
   // After a step, with the race's time at it. Sent only as often as it is worth it.
-  // `who`: one of the host's computer riders instead of this machine's player.
+  // `who`: one of the computer riders that this machine moves, instead of its player.
   void SendRider(const RiderState& rider, double clock, float left, net::PlayerId who = net::kNobody);
   // Somebody else's, to be drawn now. Null when nothing is known of them.
   // `ground`: what they ride on, for what is guessed. `at`: as of when, by Clock and never earlier than asked for before;
@@ -230,10 +239,10 @@ public:
   void Watch(net::PlayerId whom);
   // What one of this machine's riders did to somebody else's (online::Blow), and what was done to this one's.
   struct TakenBlow {
-    net::PlayerId from = net::kNobody, to = net::kNobody;  // `to` is this player, or at the host one of its computer riders
+    net::PlayerId from = net::kNobody, to = net::kNobody;  // `to` is this player, or a computer rider that this machine moves
     std::vector<u8> what;
   };
-  void SendBlow(net::PlayerId to, std::span<const u8> what, net::PlayerId by = net::kNobody);  // `by`: a computer rider of the host's
+  void SendBlow(net::PlayerId to, std::span<const u8> what, net::PlayerId by = net::kNobody);  // `by`: a computer rider that this machine moves
   std::vector<TakenBlow> TakeBlows() { return std::exchange(blows_, {}); }
   void Finish(double time, u32 points, net::PlayerId who = net::kNobody);
   // Out of the race, back in the lobby. When it is the host, also one that doesn't ride, the race is over for all.
@@ -258,7 +267,8 @@ private:
   void HostChanged();
   void TellConnections();
   void NoteConnection(PartyMember& m, float ping, float loss, bool lost);
-  void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers);
+  void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, net::PlayerId by, const std::vector<std::string>& computers);
+  void ComputersOut();
   bool IsComputer(net::PlayerId id) const;
   bool Goes(net::PlayerId to, std::span<const u8> data);
   void SetTurn(u32 turn);
@@ -276,6 +286,10 @@ private:
   PartyRoom room_;
   std::string myCharacter_, myOutfit_;
   std::vector<std::string> computers_;
+  net::PlayerId computersBy_ = net::kNobody;
+  Offers myOffers_;
+  bool offersTold_ = true;
+  std::map<net::PlayerId, Offers> offered_;
   std::optional<double> limit_, begins_;     // begins_: by the host's clock
   std::map<net::PlayerId, double> limits_;   // as each rider said, for a room
   bool ready_ = false, canPlay_ = false;

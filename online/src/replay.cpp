@@ -56,6 +56,8 @@ bool ReadInfo(net::Reader& r, ReplayInfo& out) {
 
 }  // namespace
 
+std::string RaceFileName(const std::string& ghostName) { return ghostName + ".race"; }
+
 std::vector<u8> WriteReplay(const Replay& replay) {
   std::vector<u8> out;
   net::Writer w(out);

@@ -107,7 +107,8 @@ struct PartyView {
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options
   EventType eventType = EventType::Race;
-  int opponents = 0;  // computer riders, whom the host rides
+  int opponents = 0;  // computer riders
+  bool ridesComputers = false;  // no player hosts, and it is this player who says how many there are
   std::vector<PartyPlayer> players;
   // What somebody painted that was seen here, which can be reported to the server; they may have left since.
   struct Painted {

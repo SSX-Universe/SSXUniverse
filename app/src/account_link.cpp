@@ -266,6 +266,7 @@ const char* Explain(const std::string& word) {
       {"other_version", "They have another version of SSX Universe. Only the same version plays together."},
       {"server_full", "The server has no room for another party right now."},
       {"full", "The party is full."},
+      {"struck", "It was taken off the leaderboards."},
       {"sign_in", "Sign in first. This server has no guests."},
       {"no_name", "Choose a name for your account first."},
       {"no_power", "The server doesn't let you do that."},
@@ -690,8 +691,11 @@ struct AccountLink::Shared {
       Ticket got = room.value_or(Ticket{.listed = code.empty()});
       got.relay = std::move(*relay), got.party = std::move(party);
       for (const launcher::ListedRoom& r : view.parties) {
-        if (r.id == got.party && r.mine) got.mine = true;
+        if (r.id != got.party) continue;
+        if (r.mine) got.mine = true;
+        if (got.title.empty()) got.title = r.name;  // a room that no player hosts doesn't know its own
       }
+      got.rides = got.mine && !Yes(a.said, "direct");
       if (!Yes(a.said, "direct") || got.mine || agreed) return void(ticket = std::move(got));
       asksDirect = AsksDirect{std::move(got), code, id, Now()};
       view.asksDirect = true;
@@ -759,12 +763,13 @@ struct AccountLink::Shared {
 
   void SendRun(const Stop& stop, const std::string& name, std::string ghost, const std::string& whose) {
     const Answer a = Ask("POST", "/v1/runs", std::move(ghost), whose, kMostAnswer, true);
-    constexpr std::string_view kForGood[] = {"twice", "not_better", "not_counted", "other_version", "not_a_ghost", "bad_request", "not_allowed"};
+    constexpr std::string_view kForGood[] = {"twice", "struck", "not_better", "not_counted", "other_version", "not_a_ghost", "bad_request", "not_allowed"};
     const bool done = a.kind == Answer::Kind::Fine || std::find(std::begin(kForGood), std::end(kForGood), a.word) != std::end(kForGood);
     if (a.kind == Answer::Kind::Fine) log::Info("The run {} is on the server, and is shown once it is checked", name);
     Show(stop, [&] {
       sending = false;
       if (Ended(a)) return;
+      if (a.word == "struck") said = Said{"A run wasn't taken", {Why(a)}, {}};
       if (done) sent = name;
       else sendFrom = Now() + kSendRetry;
     });

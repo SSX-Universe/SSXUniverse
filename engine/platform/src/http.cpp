@@ -76,7 +76,15 @@ static bool Talk(const HttpAsk& ask, const HttpRules& rules, const std::function
     headers += L"X-Ssx-Build: " + Wide(ask.build) + L"\r\n";
   }
   const DWORD bodySize = static_cast<DWORD>(ask.json.size());
-  if (!WinHttpSendRequest(request.h, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), headers.empty() ? 0 : static_cast<DWORD>(-1), bodySize ? const_cast<char*>(ask.json.data()) : WINHTTP_NO_REQUEST_DATA, bodySize, bodySize, 0) || !WinHttpReceiveResponse(request.h, nullptr)) return failed("No answer");
+  if (!WinHttpSendRequest(request.h, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), headers.empty() ? 0 : static_cast<DWORD>(-1), WINHTTP_NO_REQUEST_DATA, 0, bodySize, 0)) return failed("No answer");
+  // In pieces, as the time allowed is for each: a large file may take a slow connection minutes.
+  for (DWORD at = 0; at < bodySize;) {
+    DWORD wrote = 0;
+    if (stopped()) return error = "Stopped", false;
+    if (!WinHttpWriteData(request.h, ask.json.data() + at, std::min<DWORD>(bodySize - at, 32 * 1024), &wrote) || wrote == 0) return failed("No answer");
+    at += wrote;
+  }
+  if (!WinHttpReceiveResponse(request.h, nullptr)) return failed("No answer");
   DWORD status = 0, size = sizeof(status);
   WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
   if (answered) *answered = static_cast<int>(status);

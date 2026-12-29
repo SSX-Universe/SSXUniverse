@@ -391,7 +391,7 @@ void EventLobbyScreen::SetParty(const PartyView& party) {
   if (changed) ready_ = false;  // they were ready for something else
   room_ = party.room;           // which this player goes on with as the next host
   settings_.type = party.eventType;
-  settings_.opponents = party.opponents;
+  if (!party.ridesComputers) settings_.opponents = party.opponents;
   hasEvent_ = false;
   for (int i = 0; i < CustomTab(); ++i) {
     if (content_.games[static_cast<size_t>(i)].id != party.gameId) continue;
@@ -936,7 +936,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (Follows()) DrawChosen(f, first, row++, "Event", EventTypeName(settings_.type));
     else if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     if (settings_.type == EventType::Freeride) {
-    } else if (Follows()) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
+    } else if (Follows() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
     else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";

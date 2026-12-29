@@ -613,8 +613,8 @@ void LauncherApp::OnGhostExported(const std::string& path) {
   else OpenMessage("Ghost saved", {"Send this file to whoever wants to race it:", path}, dialogReturnFocus_);
 }
 
-void LauncherApp::OnRunValidated(bool holds, std::vector<std::string> lines) {
-  OpenMessage(holds ? "This run is valid" : "This run isn't valid", std::move(lines), leaderboards_.LastRunId());
+void LauncherApp::OnRunValidated(bool holds, std::vector<std::string> lines, bool unknown) {
+  OpenMessage(holds ? "This run is valid" : unknown ? "This run can't be checked" : "This run isn't valid", std::move(lines), leaderboards_.LastRunId());
 }
 
 void LauncherApp::OnGhostFetched(const std::string& file, const std::string& problem) {

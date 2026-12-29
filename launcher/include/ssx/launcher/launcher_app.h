@@ -256,7 +256,7 @@ public:
   void SetLeaderboards(std::vector<LeaderboardRun> runs);
   // What became of a ghost that the leaderboards asked to export, and of a file that was dropped on the window. Empty: it failed.
   void OnGhostExported(const std::string& path);
-  void OnRunValidated(bool holds, std::vector<std::string> lines);  // what came of ValidateRun
+  void OnRunValidated(bool holds, std::vector<std::string> lines, bool unknown = false);  // `unknown`: it doesn't hold, but may be honest  // what came of ValidateRun
   // The ghost of a run that is only on the server is in this file now, and among those of SetLeaderboards (FetchGhost); or why not.
   void OnGhostFetched(const std::string& file, const std::string& problem);
   void OnRunUnavailable(const std::string& reason);  // WatchRun, ValidateRun

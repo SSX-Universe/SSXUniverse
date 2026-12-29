@@ -100,6 +100,12 @@ bool Room::Order(std::string_view line) {
   if (what == "pick") return keeper_.Pick(course, event);
   if (what == "start") return keeper_.Start(), true;
   if (what == "end") return keeper_.End(), true;
+  if (what == "owner") {
+    int slot = 0;
+    const auto [at, error] = std::from_chars(course.data(), course.data() + course.size(), slot);
+    if (error != std::errc() || at != course.data() + course.size() || slot < 1 || slot > 254) return false;
+    return keeper_.SetOwner(net::RelayAddress(static_cast<u8>(slot))), true;
+  }
   return false;
 }
 

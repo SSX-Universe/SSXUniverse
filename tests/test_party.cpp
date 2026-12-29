@@ -770,6 +770,36 @@ SSX_TEST(RoomsRunThemselves) {
   keeper.End();
   t.Run(1.0, keep);
   CHECK(!a.Racing() && !b.Racing() && !a.RaceOn() && a.GetStage() == Party::Stage::Lobby);
+  // Computer riders are moved by whose room it is, and only that one is asked for them.
+  b.OfferComputers({{"ssx3", {"ssx3/rider/x", "ssx3/rider/y"}}});
+  c.OfferComputers({{"ssx3", {"ssx3/rider/z"}}});
+  keeper.SetOwner(*host.AddressOf(b.Me()));
+  t.Run(1.0, keep);
+  CHECK(a.Event().playId == "ssx3" && a.Event().opponents == 2);
+  keeper.Start();
+  t.Run(1.0, keep);
+  for (Party* p : {&a, &b, &c}) p->Loaded(0.0);
+  t.Run(3.0, keep);
+  const net::PlayerId computer = Party::kFirstComputer;
+  CHECK(b.MovesComputers() && !a.MovesComputers() && !host.MovesComputers() && a.Find(computer + 1) && a.Find(computer)->computer && !a.Find(computer + 2));
+  const auto rides = [&](size_t i, Party& p) {
+    if (i > 0 && p.Racing() && p.Clock()) {  // the first one tries it too
+      for (const net::PlayerId id : {p.Me(), computer}) p.SendRider(SomeRider(static_cast<float>(*p.Clock()) * 20.0f, 0.0f), *p.Clock(), 500.0f, id == p.Me() ? net::kNobody : id);
+    }
+    keep(i, p);
+  };
+  t.Run(3.0, rides);
+  CHECK(a.RiderOf(computer) && c.RiderOf(computer) && a.RiderOf(b.Me()));
+  const std::array<u8, 1> hit{5};
+  a.SendBlow(computer, hit), a.Finish(3.0, 0, computer), b.Finish(4.0, 0, computer + 1);
+  t.Run(1.0, rides);
+  const auto blows = b.TakeBlows();
+  CHECK(blows.size() == 1 && blows[0].to == computer && c.TakeBlows().empty() && !c.Find(computer)->time && c.Find(computer + 1)->time);
+  b.LeaveRace();
+  t.Run(1.0, rides);
+  CHECK(!a.Find(computer)->here && a.Find(computer + 1)->here && a.RaceOn() && a.Racing());
+  keeper.End();
+  t.Run(1.0, keep);
   // Nobody presses Ready: it begins all the same.
   t.Run(170.0, keep);
   CHECK(!a.RaceOn() && a.StartsIn() && *a.StartsIn() < 11.0);

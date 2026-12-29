@@ -58,6 +58,7 @@ public:
     bool listed = false;             // or joined from the list
     int most = 0;
     bool mine = false;               // a room that no player hosts, and this player's own
+    bool rides = false;              // there this player's machine moves the computer riders: not in one on somebody's own machine
     std::string title;               // what such a room is called, where it doesn't know itself
   };
   std::optional<Ticket> TakeTicket();
