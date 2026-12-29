@@ -221,6 +221,10 @@ Boards/Checkers/Board.png
   ([ADR 0010](../adr/0010-sharing-modded-outfits.md)). Still to come: on the official server, only mods that were downloaded from official
   sources are shown ([online-mod-outfits.md](online-mod-outfits.md)).
 
+- **Filters**, over the list: all of the game's mods or those of one kind (`type`), and only those that are on or off. A mod switched under On or Off
+  stays until the filter changes. A mod moved past another one trades places with it in the whole order.
+- Mods are listed here alone: the two studios have only what one can be made for (the owner's decision).
+
 ## The Outfit Studio
 
 The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's riders opens it (`launcher/outfit_studio.h`,
@@ -229,10 +233,20 @@ The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's
 - On the left the pictures of what they wear unless something else is chosen (outfit 1), then the outfit's name and Finalize outfit; on
   the right the rider in them. The board isn't part of it and isn't shown: boards are made on their own (the owner's decision; The Board Studio).
 - Pressing a picture opens it to be painted on (`launcher/paint_screen.h`; what can be done to it and undone is `launcher/paint_sheet.h`):
-  brush, eraser (which brings back the game's own), fill, picking a colour, zoom, undo, and twice the size for finer strokes. The rider
+  brush, eraser (which brings back the game's own), fill, transform, zoom, undo, and twice the size for finer strokes. The buttons
+  have pictures on them (`launcher/src/paint_icons.h`), and say what they do when pointed at. The colour is a button that opens the wheel, its
+  three numbers, some colours to begin with and picking one from the picture. The rider
   beside it has it on as it is painted. Open image puts a PNG in its place, Export image writes a new file in the rider's `Exported` folder
   and opens that, and Save image makes it the player's own for that texture. Painting leaves the alpha alone, as games keep how much something shines in it. With a
   controller or the keys, Accept on the picture takes hold of a pen, and Back lets go of it.
+- It has layers: the background, which is the picture itself with the alpha the game keeps things in, and any number over it that are see-through
+  until painted on, each with an opacity, hidden or shown, moved, merged down or deleted. The eraser makes those see-through again. Open image
+  puts a picture on the layer that is chosen: in place of the background, or in the middle of another. What is saved, exported and
+  made into a mod has them all in one; they are kept beside it in `Layers/<texture>/`, and are there the next time unless the picture was
+  changed elsewhere since.
+- Transform moves, sizes, turns and flips what is on the chosen layer, by a box around it (a corner keeps its shape, an edge doesn't)
+  or by its rows and buttons; the background stays where it is. The layer keeps what it was before (`PaintSheet::Layer::source`) until it is
+  painted on or the picture is closed, so doing it again and again loses nothing.
 - Dropping a PNG on the window gives it to the texture with the focus, or puts it on what is being painted. Export in the list writes the game's as a PNG
   to paint on. They lie in `Outfits/<game>/<rider>/` of the user data (`Suit.png`, `Boots.png`), and what is there is on the rider, at once
   whenever it is saved. Reset renames the file to `... (before).png`: nothing the player painted is deleted.

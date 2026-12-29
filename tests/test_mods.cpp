@@ -640,6 +640,10 @@ SSX_TEST(ModsForSsxModManagerAreConverted) {
   CHECK(m.id == "sam.snows-up" && m.gameId == "tricky" && m.name == "Snow's Up!" && m.version == "1.2" && m.kind == launcher::ModKind::Level && m.about == "Two lines" && m.files == 1);
   CHECK_EQ(InBig(Overlaid(overlay("1"), "data/models/snow.big"), "data/models/snow.pbd"), std::string("new"));
 
+  put("board.zip", Zip({{"ModInfo.json", info}, {"ModInstructions.txt", "Big Insert,Mod\\M,Game\\DATA\\CHAR\\MDLPS2.BIG\r\n"}, {"M/DATA/CHAR/board.mpf", "new"}, {"M/DATA/CHAR/mac1_bord.ssh", "new"}}));
+  CHECK(convert(platform::JoinPath(folder, "board.zip")) == ManagerMod::Converted);
+  CHECK(ReadMod(zip).kind == launcher::ModKind::Board);
+
   // One with instructions, in a zip with everything in one folder.
   const std::string steps =
       "Big Insert,Mod\\MDL,Game\\DATA\\CHAR\\MDLPS2.BIG\r\nBig Extract,Game\\DATA\\AUDIO\\MUSIC.BIG,Game\\DATA\\Songs\r\nCopy,Mod\\MUS,Game\\DATA\\Songs\r\n"

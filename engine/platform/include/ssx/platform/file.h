@@ -85,6 +85,8 @@ bool RemovePath(const std::string& path, const std::atomic<bool>& stop);
 bool RemoveEmptyDirectory(const std::string& path);
 // Renames a file or folder, replacing an existing file target.
 bool RenamePath(const std::string& from, const std::string& to);
+// Waits until what was written to a file is on the disk itself, for what has to outlast a power cut. True if it is.
+bool SyncFile(const std::string& path);
 // Bytes available to this user on the volume holding `path` (or its nearest existing parent).
 u64 FreeDiskSpace(const std::string& path);
 // File name part of a path ("SSX 3 (NTSC).iso").

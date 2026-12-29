@@ -36,7 +36,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, FinalizeOutfit, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -51,6 +51,14 @@ struct GameCheat {
   std::vector<std::string> choices = {};
   int choice = 0;       // the one in force
   std::string category = {};  // heading it is listed under; cheats of one category come together
+};
+
+// A newer SSX Universe, for the player to say whether they want it now.
+struct UpdateOffer {
+  std::string version, running;       // the new one and this one
+  std::string about;                  // its date and size
+  std::string notes;                  // what is new, in lines of plain text
+  std::vector<std::string> rebuilds;  // names of the installed games that will be made ready anew after it
 };
 
 // What else a running game's menu has.
@@ -128,12 +136,13 @@ public:
   const Settings& GetSettings() const { return settings_; }
   // Display > Show FPS counter, for the app's F3 key. The app draws the counter itself, over a running game too.
   void SetShowFps(bool show) { settings_.graphics.showFps = show; }
-  // A short notice that a controller was connected or disconnected, with its name, shown for a few seconds in the
-  // launcher, over a game and in SSX Online (DrawNotices). `now` is in seconds.
-  void NoteController(const std::string& name, bool connected, double now);
-  // The same with a text of the app's own: a short title and what it is about.
+  // A notice of something that happened: a short title and what it is about, shown for a few seconds in the launcher, over
+  // a game and in SSX Online (DrawNotices). Everything that pops up by itself and needs no answer is one of these. The
+  // same one again takes the place of the first. `now` is in seconds.
   void Note(const std::string& title, const std::string& text, double now);
-  // Draws the notices still showing, top centre of a picture of `size`, in the current style. False when there are none,
+  // That a controller was connected or disconnected, with its name.
+  void NoteController(const std::string& name, bool connected, double now);
+  // Draws the notices still showing, bottom left in a picture of `size`, in the current style. False when there are none,
   // so a game's picture needs no overlay for them.
   bool DrawNotices(render::Canvas& canvas, Vec2 size, double now);
   bool HasNotices(double now) const;
@@ -174,7 +183,12 @@ public:
   // A window for as long as something takes before a game can start; the player can call it off (WaitCancelled).
   void ShowWait(std::string title, std::string line);
   void EndWait();
-  bool WaitCancelled() const { return waitCancelled_; }
+  // Asks once the main screen is there with nothing over it. The answer is there once; closing it is a no.
+  void OfferUpdate(UpdateOffer offer) { updateOffer_ = std::move(offer); }
+  void SetUpdateButton(UpdateButton button) { main_.SetUpdateButton(button); }
+  // Whether the player wants it, once they said: on the notice, or later with the button.
+  std::optional<bool> TakeUpdateAnswer() { return std::exchange(updateAnswer_, std::nullopt); }
+  bool TakeWaitCancelled() { return std::exchange(waitCancelled_, false); }  // ask before ShowWait, which would open it again
   void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
   void SetModLibrary(std::unique_ptr<ModLibrary> mods) { modLibrary_ = std::move(mods); }
   // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.
@@ -268,11 +282,12 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, LeavePaint, ShareOutfits, Wait };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, LeavePaint, ShareOutfits, Update, Wait };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
     std::vector<std::string> lines;
+    std::string notes;  // wrapped under the lines
     std::string gameId;
     install::IdentifyResult identify;
     std::string sourcePath;
@@ -286,6 +301,7 @@ private:
   void FinalizeAsked(AppResult& result);
   void OnPaintAsked(PaintScreen::Ask asked, AppResult& result);
   void LeavePaint(bool save);
+  bool SavePainted();  // and says so, or why not
   void ListMods();
   void AddMod(const std::string& path);  // as the player has them, in the Workshop
   void OnWorkshopAsked(const WorkshopScreen::Asked& asked);
@@ -300,6 +316,7 @@ private:
   void OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
                    const std::string& sourceName);
   void OpenConfirmUninstall(const std::string& gameId);
+  void OpenUpdate();
   void CloseDialog();
   void DrawDialog(ui::Context& ui, render::Canvas& canvas);
   void DrawSettingsHints(ui::Context& ui, render::Canvas& canvas);
@@ -376,6 +393,8 @@ private:
   int outfitSeat_ = 0;  // whose they are, in the lobby
   PartyView party_;
   std::optional<bool> shareAnswer_;
+  std::optional<UpdateOffer> updateOffer_;  // not asked yet
+  std::optional<bool> updateAnswer_;
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
   Settings settings_;

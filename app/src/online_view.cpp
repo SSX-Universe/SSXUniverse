@@ -1680,6 +1680,7 @@ void OnlineView::SpectateFrom(size_t player) {
   }
   const double now = race_->Clock();
   if (now - RaceOf(player)->Time() < (guests_ ? kFinishShows : kFirst)) return;
+  if (!seat.watched && seat.hud && seat.hud->FinishUp()) return;
   if (seat.watched && StillRiding(*seat.watched)) seat.watchedSince = now;  // they are seen to their finish
   if (seat.watched && (now - seat.watchedSince < kStays || (guests_ && AllThrough()))) return;
   WatchNext(player, 1);

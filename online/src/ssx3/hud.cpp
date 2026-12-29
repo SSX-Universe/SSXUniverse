@@ -138,6 +138,8 @@ public:
 
   bool ShowsResults() const override { return results_; }
   bool ResultsUp() const override { return standingsUp_; }
+  // Until just before the game's own finish screen goes away by itself, so that the standings don't come up in between.
+  bool FinishUp() const override { return results_ && sinceFinish_ > 0 && !standingsDue_ && !standingsUp_ && sinceFinish_ < kFinishShows + kFinishScreen; }
   void Press(online::HudKey key) override { presses_.Press(key); }
   online::HudChoice TakeChoice() override {
     const int chosen = std::exchange(world_->Chosen, 0);
@@ -204,7 +206,8 @@ public:
     race.ByPoints = v.event == online::EventKind::Slopestyle;
     const auto mine = std::find_if(v.standings.begin(), v.standings.end(), [](const auto& p) { return p.me; });
     race.Points = mine != v.standings.end() ? static_cast<int>(std::min<u32>(mine->points, 99999999)) : 0;
-    race.EndOfRaceTimer = v.endsIn > 0.0 ? static_cast<int>(std::min(v.endsIn, 3600.0) * 60.0 + 0.999) : 0;
+    // ONLINE: not over the picture of whom the player watches: it is for those who still ride.
+    race.EndOfRaceTimer = v.endsIn > 0.0 && !showing ? static_cast<int>(std::min(v.endsIn, 3600.0) * 60.0 + 0.999) : 0;
     race.TimeLimitTicks = v.limit > 0.0 ? static_cast<int>(std::min(v.limit, 360000.0) * 60.0 + 0.5) : 0;
     if (v.starts && clock_ < 0.0 && clock_ > -1.0 && v.clock >= 0.0) hud_->handleEvent(6, nullptr);  // GO
     clock_ = v.clock;
@@ -296,7 +299,7 @@ private:
       w.UI.getStateStack()->push(finish_);
     }
     w.UI.update();
-    if (finish_ && finish_->Done) {
+    if (finish_ && (finish_->Done || v.watching)) {
       finish_ = nullptr;
       w.UI.getStateStack()->purgeNormalStates();
       standingsDue_ = true;
@@ -577,6 +580,7 @@ private:
   game::cOVState_RACE_FINISHOV* finish_ = nullptr;  // while it shows
   bool standingsDue_ = false, standingsUp_ = false;
   static constexpr int kFinishShows = 180;          // steps that the time stands there before the game's screens
+  static constexpr int kFinishScreen = 170;         // and those have the first of them, which goes away after 180
   int sinceFinish_ = 0;                             // steps
   bool showing_ = false;                            // the display of whom the player watches,
   int sinceWatching_ = 0;                           // for so many steps

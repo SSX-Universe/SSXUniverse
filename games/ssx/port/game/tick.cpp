@@ -373,7 +373,7 @@ struct tRideTotals {
     double updates, speed;
     int air, rail, wipeout;                       // updates spent so
     int takeoffs, hops, rails, wipeouts, resets;  // hops: landings within 40 60ths of taking off, which cost speed
-    int last[6], left[6], control[6];
+    int last[PORT_MAX_RIDERS], left[PORT_MAX_RIDERS], control[PORT_MAX_RIDERS];
     int ticks;
 };
 tRideTotals g_ride;
@@ -443,7 +443,7 @@ struct tCommand {
     int control; // the ControlState it is for
     unsigned int bits;
 };
-tCommand g_commands[6];
+tCommand g_commands[PORT_MAX_RIDERS];
 
 // The file a recording goes to, opened the first time; null when there is none to make. Several races of one run follow each
 // other in it.
@@ -501,7 +501,7 @@ void record_ride()
     const cAI* ai = recorded_race();
     FILE* file = ai ? g_rideFile.get() : nullptr;
     if (!file) return;
-    for (int i = 0; i < ai->NumberOfRidersAllocated && i < 6; i++) {
+    for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
         const cBoarder& r = *ai->Boarders[i];
         fprintf(file, "%d %d %d %d %d %d %d", ai->Tick, i, (int)r.MotionState, (int)r.ControlState, r.SurfaceType,
                 (int)r.IsRidingFakie, (int)r.IsGoofyStance);
@@ -569,7 +569,7 @@ void record_view()
 
 void port_test_note_command(int rider, int control, unsigned int command)
 {
-    if (rider >= 0 && rider < 6) g_commands[rider] = {control, command};
+    if (rider >= 0 && rider < PORT_MAX_RIDERS) g_commands[rider] = {control, command};
 }
 
 void port_test_race_view()
@@ -612,7 +612,7 @@ void port_test_race_update()
         g_ride.control[i] = control;
     }
     if (!tickFrame60() || ++g_ride.ticks % 600 != 0) return;
-    char text[200];
+    char text[600]; // of a large race only as many riders as fit
     int at = 0;
     unsigned int hash = 2166136261u;
     for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
@@ -620,6 +620,7 @@ void port_test_race_update()
         unsigned int bits;
         memcpy(&bits, &left, 4);
         hash = (hash ^ bits) * 16777619u;
+        if (at + 40 > (int)sizeof(text)) continue;
         at += snprintf(text + at, sizeof(text) - at, " %.0f", left / 100.0f);
         if (ai->Boarders[i]->FinishTime >= 0) {
             at += snprintf(text + at, sizeof(text) - at, " (finished in %.2f)", ai->Boarders[i]->FinishTime / 100.0);

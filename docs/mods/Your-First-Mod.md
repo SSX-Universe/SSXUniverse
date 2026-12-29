@@ -1,6 +1,8 @@
 # Your First Mod
 
-This makes an outfit for Mac in SSX Tricky. You need a paint program and a text editor such as Notepad.
+This makes an outfit for Mac in SSX Tricky by hand. If you only want to paint, the [Outfit Studio](The-Studios.md) does the rest for you.
+
+You need a paint program and a text editor such as Notepad.
 
 ## 1. Make the folders
 

@@ -391,6 +391,106 @@ SSX_TEST(C0fbArchiveListsItsMembersAndRefusesDamage) {
   CHECK_EQ(members.size(), 1u);
 }
 
+SSX_TEST(PaintingHasLayers) {
+  using ssx::launcher::PaintSheet;
+  Image game{32, 16, std::vector<u8>(32 * 16 * 4, 60)};
+  PaintSheet sheet(game, game);
+  const auto at = [&](u32 x, u32 y) { return &sheet.Picture().rgba[(size_t{y} * sheet.Picture().width + x) * 4]; };
+  const auto stroke = [&](bool erase, PaintSheet::Rgb colour) {
+    sheet.Begin({.width = 6.0f, .erase = erase, .colour = colour});
+    sheet.Line({4, 8}, {20, 8});
+    sheet.End();
+  };
+  CHECK(!sheet.CanRemove() && !sheet.CanMerge());  // the background stays
+  sheet.AddLayer();
+  stroke(false, {200, 0, 0});
+  sheet.AddLayer();
+  stroke(false, {0, 200, 0});
+  CHECK(at(10, 8)[1] == 200 && at(10, 8)[3] == 60 && at(10, 1)[0] == 60);
+  CHECK(sheet.LayerAt(0).pixels->rgba == game.rgba);
+  sheet.SetOpacity(2, 40), sheet.SetOpacity(2, 50);
+  CHECK(at(10, 8)[0] == 100 && at(10, 8)[1] == 100);
+  sheet.Undo();  // both at once
+  CHECK(at(10, 8)[1] == 200 && sheet.LayerCount() == 3);
+  sheet.Redo();
+  const Image mixed = sheet.Picture();
+  const auto alike = [](const Image& a, const Image& b) {  // but for what eight bits can't hold
+    return std::equal(a.rgba.begin(), a.rgba.end(), b.rgba.begin(), b.rgba.end(), [](u8 x, u8 y) { return std::abs(x - y) <= 2; });
+  };
+
+  sheet.MergeDown();
+  CHECK(sheet.LayerCount() == 2 && sheet.Active() == 1 && alike(sheet.Picture(), mixed));
+  stroke(true, {});
+  CHECK(at(10, 8)[0] == 60 && at(10, 8)[1] == 60);  // rubbed out, down to what is under it
+  sheet.Undo(), sheet.Undo();
+  CHECK(sheet.LayerCount() == 3 && sheet.Picture().rgba == mixed.rgba);
+  sheet.MoveLayer(-1);
+  CHECK(sheet.Active() == 1 && at(10, 8)[0] == 200 && !sheet.CanMove(-1));
+  sheet.SetShown(2, false);
+  CHECK(at(10, 8)[1] == 130);
+  sheet.RemoveLayer();
+  CHECK(sheet.Picture().rgba == game.rgba);
+  sheet.Undo(), sheet.Undo(), sheet.Undo();
+  CHECK(sheet.Picture().rgba == mixed.rgba);
+
+  // As it was saved, and beside a picture that isn't theirs.
+  std::vector<PaintSheet::Layer> layers;
+  for (int i = 0; i < sheet.LayerCount(); ++i) layers.push_back(sheet.LayerAt(i));
+  PaintSheet again(mixed, game), other(game, game);
+  CHECK(again.Restore(layers) && again.LayerCount() == 3 && !again.Changed() && again.Picture().rgba == mixed.rgba);
+  CHECK(!other.Restore(layers) && other.LayerCount() == 1 && other.Picture().rgba == game.rgba);
+  layers[1].pixels = std::make_shared<Image>(Image{4, 4, std::vector<u8>(64)});
+  CHECK(!again.Restore(layers));
+
+  sheet.Enlarge();
+  CHECK(sheet.LayerCount() == 3 && sheet.LayerAt(2).pixels->width == 64 && at(20, 16)[0] == 100);
+  CHECK(sheet.Replace({4, 4, std::vector<u8>(64, 255)}));  // on this layer, in the middle
+  CHECK(sheet.Picture().width == 64 && at(32, 16)[0] > 120 && at(2, 2)[0] == 60);
+  while (sheet.CanUndo()) sheet.Undo();
+  CHECK(sheet.LayerCount() == 1 && sheet.Picture().rgba == game.rgba && !sheet.Changed());
+}
+
+SSX_TEST(PaintedLayersCanBePlaced) {
+  using ssx::launcher::PaintSheet;
+  Image game{32, 32, std::vector<u8>(32 * 32 * 4, 60)};
+  PaintSheet sheet(game, game);
+  const auto red = [&](u32 x, u32 y) { return sheet.Picture().rgba[(size_t{y} * 32 + x) * 4]; };
+  sheet.Place({.move = {4, 0}}, 1);
+  CHECK(!sheet.CanUndo() && sheet.Content(1.0f).Empty());  // the background stays
+  sheet.AddLayer();
+  Image stripes{32, 32, std::vector<u8>(32 * 32 * 4)};  // eight wide and four high, brighter to the right
+  for (u32 y = 10; y < 14; ++y) {
+    for (u32 x = 8; x < 16; ++x) stripes.rgba[(size_t{y} * 32 + x) * 4] = static_cast<u8>(100 + (x - 8) * 20), stripes.rgba[(size_t{y} * 32 + x) * 4 + 3] = 255;
+  }
+  CHECK(sheet.Replace(stripes));
+  const Image was = sheet.Picture();
+  const PaintSheet::Area content = sheet.Content(1.0f);
+  CHECK(content.x == 8 && content.y == 10 && content.width == 8 && content.height == 4);
+
+  sheet.Place({.move = {3, 0}}, 1), sheet.Place({.move = {40, 0}}, 1), sheet.Place({.move = {5, 2}}, 1);
+  CHECK(red(13, 12) == 100 && red(20, 15) == 240 && red(12, 12) == 60 && red(8, 10) == 60);  // back from outside it, and sharp
+  sheet.Place({.wide = -1.0f}, 2);
+  CHECK(red(8, 10) == 240 && red(15, 13) == 100);
+  sheet.Place({.degrees = 90.0f}, 3);  // clockwise: the left end is up
+  CHECK(red(12, 8) == 100 && red(12, 15) == 240 && red(8, 11) == 60);
+  sheet.Place({.wide = 2.0f, .high = 0.5f}, 4);
+  CHECK(red(5, 11) < 130 && red(18, 11) > 215 && red(12, 10) == 60 && red(12, 13) == 60);
+  sheet.Place({}, 5);
+  CHECK(sheet.Picture().rgba == was.rgba);  // nothing was lost on the way
+
+  for (int i = 0; i < 4; ++i) sheet.Undo();
+  CHECK(red(13, 12) == 100 && sheet.Placed(1.0f).move.x == 5.0f);
+  sheet.Undo();  // all of the first drag
+  CHECK(sheet.Picture().rgba == was.rgba && sheet.Placed(1.0f) == PaintSheet::Placement{});
+  sheet.Redo();
+  sheet.Begin({.width = 3.0f, .colour = {250, 0, 0}}), sheet.Line({2, 2}, {2, 2}), sheet.End();
+  CHECK(sheet.Placed(1.0f) == PaintSheet::Placement{} && sheet.Content(1.0f).x <= 1);  // painted on, that is what it is
+  sheet.Undo();
+  CHECK(red(13, 12) == 100 && red(2, 2) == 60);
+  sheet.Place({.move = {1e6f, -1e6f}, .wide = 50.0f, .high = 0.001f, .degrees = 33.0f, .stretch = 3.0f}, 6);  // far outside
+  CHECK(sheet.Picture().rgba == game.rgba);
+}
+
 SSX_TEST(PaintingCanBeUndone) {
   using ssx::launcher::PaintSheet;
   Image game{32, 16, std::vector<u8>(32 * 16 * 4, 60)};

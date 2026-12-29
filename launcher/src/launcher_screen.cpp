@@ -144,8 +144,9 @@ void LauncherScreen::LinkButtons(Frame& f) {
   ui.LinkWrap(RowId(last), ui::NavDirection::Down, RowId(0));
   ui.LinkNav(PlayId(), ui::NavDirection::Left, row);
   ui.LinkNav(PlayId(), ui::NavDirection::Up, icon);
-  ui.LinkNav(ui::HashId("discord"), ui::NavDirection::Left, row);
-  for (const char* id : {"discord", "memory_cards", "settings", "close"}) ui.LinkNav(ui::HashId(id), ui::NavDirection::Down, play ? PlayId() : row);
+  ui.LinkNav(ui::HashId("discord"), ui::NavDirection::Left, update_ == UpdateButton::None ? row : ui::HashId("update"));
+  ui.LinkNav(ui::HashId("update"), ui::NavDirection::Left, row);
+  for (const char* id : {"update", "discord", "memory_cards", "settings", "close"}) ui.LinkNav(ui::HashId(id), ui::NavDirection::Down, play ? PlayId() : row);
 }
 
 void LauncherScreen::DrawBackground(Frame& f) { detail::DrawBackground(f, theme_); }
@@ -238,12 +239,63 @@ bool LauncherScreen::MemoryCardButton(Frame& f, ui::WidgetId id, const Rect& rec
   return ia.clicked;
 }
 
+// An arrow going round to look for an update, with what it does under it as the picture alone could mean other things; once
+// there is one, a wide button in the accent colour that gets it.
+LauncherAction LauncherScreen::DrawUpdateButton(Frame& f, float right) {
+  if (update_ == UpdateButton::None) return LauncherAction::None;
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  const ui::WidgetId id = ui::HashId("update");
+  if (update_ == UpdateButton::Get) {
+    constexpr const char* kLabel = "Update now";
+    const float px = 30 * s, textWidth = c.MeasureText(theme_.fontBold, px, kLabel);
+    const float width = textWidth / s + 82.0f;
+    const Rect rect = f.R(right - width, kIconMargin, width, kIconSize);
+    const ui::Interaction ia = f.ui.Interact(id, rect);
+    const float hot = f.ui.Animate(id ^ 0x9E3779B9u, ia.focused || (ia.hovered && !f.ui.UsingNav()) ? 1.0f : 0.0f);
+    c.FillRect(rect, Color::Lerp(theme_.accent, Color(1, 1, 1, 1), 0.18f * hot), theme_.Round(14 * s));
+    if (ia.focused && f.ui.UsingNav()) c.StrokeRect(rect.Inflated(4 * s), theme_.Ink(0.9f), 2 * s, theme_.Round(18 * s));
+    const Color col = theme_.accentText;
+    const Vec2 ctr(rect.x + 34 * s, rect.Center().y);
+    c.DrawLine(ctr + Vec2(0, -13) * s, ctr + Vec2(0, 0) * s, 4 * s, col);
+    c.FillTriangle({ctr + Vec2(-9, -2) * s, ctr + Vec2(9, -2) * s, ctr + Vec2(0, 7) * s}, {col, col, col});
+    c.FillRect(Rect(ctr.x - 13 * s, ctr.y + 10 * s, 26 * s, 4 * s), col, 1 * s);
+    c.DrawTextBaseline(theme_.fontBold, px, Vec2(rect.x + 60 * s, f.CapBaseline(theme_.fontBold, px, ctr.y)), col, kLabel);
+    return ia.clicked ? LauncherAction::GetUpdate : LauncherAction::None;
+  }
+  const Rect rect = f.R(right - kIconSize, kIconMargin, kIconSize, kIconSize);
+  float hot = 0.0f;
+  const ui::Interaction ia = detail::IconButtonPlate(f, theme_, id, rect, &hot);
+  const Vec2 ctr = rect.Center();
+  const Color col = detail::IconColor(theme_, hot);
+  const bool looking = update_ == UpdateButton::Checking;
+  turn_ = looking ? std::fmod(turn_ + f.ui.DeltaTime() * 5.0f, 2.0f * kPi) : 0.0f;
+  const auto at = [&](float angle, float radius) { return ctr + Vec2(std::cos(angle), std::sin(angle)) * (radius * s); };
+  for (const float half : {0.0f, kPi}) {
+    constexpr int kPieces = 10;
+    constexpr float kLong = 2.2f;  // of the half turn, the rest is the arrow's head
+    const float start = turn_ + half + 0.2f;
+    for (int i = 0; i < kPieces; ++i) {
+      const float a = start + kLong * static_cast<float>(i) / kPieces, b = start + kLong * static_cast<float>(i + 1) / kPieces;
+      c.DrawLine(at(a, 12), at(b, 12), 3.5f * s, col);
+    }
+    const float end = start + kLong;
+    c.FillTriangle({at(end - 0.05f, 5.5f), at(end - 0.05f, 18.5f), at(end + 0.65f, 12.5f)}, {col, col, col});
+  }
+  if (hot > 0.01f) {
+    const char* const label = looking ? "Looking for updates" : "Check for updates";
+    const float px = 24 * s, width = c.MeasureText(theme_.fontSemiBold, px, label);
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(ctr.x - width * 0.5f, rect.y + rect.h + 30 * s), theme_.mainText.WithAlpha(theme_.mainText.a * hot), label);
+  }
+  return ia.clicked && !looking ? LauncherAction::CheckForUpdate : LauncherAction::None;
+}
+
 LauncherAction LauncherScreen::DrawTopRightButtons(Frame& f) {
   const float closeX = f.W - kIconMargin - kIconSize;
   const float settingsX = closeX - kIconGap - kIconSize;
   const float cardsX = settingsX - kIconGap - kIconSize;
   const float discordX = cardsX - kIconGap - kIconSize;
-  LauncherAction action = LauncherAction::None;
+  LauncherAction action = DrawUpdateButton(f, discordX - kIconGap);
   if (DiscordButton(f, ui::HashId("discord"), f.R(discordX, kIconMargin, kIconSize, kIconSize))) {
     action = LauncherAction::OpenDiscord;
   }

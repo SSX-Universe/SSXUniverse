@@ -117,6 +117,9 @@ private:
   bool ShowFigure(bool racing);
   void Settle();  // waits for what is loading
   void PutSheetAway();
+  std::string LayersFolder() const;  // of what is being painted on
+  bool KeepLayers() const;
+  void FindLayers();
 
   rhi::Device& device_;
   Setup setup_;

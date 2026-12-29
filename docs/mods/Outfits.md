@@ -2,6 +2,8 @@
 
 An outfit mod adds outfits **beside** the game's own, for the riders of SSX (2000) and SSX Tricky. The game's outfits stay as they are.
 
+The [Outfit Studio](The-Studios.md) makes these for you. This page is for making one by hand.
+
 ## What goes in the mod
 
 Each outfit has a folder of its own. A mod can have as many as you like, for different riders of the same game:
@@ -40,7 +42,8 @@ Outfits/
 
 - Add only the ones you changed. The rest comes from the outfit the rider has on.
 - Each has to be laid out like the game's own texture for that rider. They can be larger.
-- An outfit changes only how a rider looks. Their shape, board and abilities stay the same.
+- Mind the [brightness](Changing-Game-Files.md#brightness).
+- An outfit changes only how a rider looks. Their shape, board and abilities stay the same. [Boards](Boards.md) are made on their own.
 
 ## Wearing one
 

@@ -4,6 +4,7 @@ add_library(ssx_install STATIC
   src/install_job.cpp
   src/kept_files.cpp
   src/library.cpp
+  src/update.cpp
 )
 target_include_directories(ssx_install PUBLIC include)
 target_link_libraries(ssx_install PUBLIC ssx_vfs)

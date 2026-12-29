@@ -20,6 +20,8 @@ constexpr float kTabHeight = 66.0f;
 constexpr float kGamesTop = 222.0f;
 constexpr float kGameHeight = 54.0f;
 constexpr float kPageTop = 296.0f;
+constexpr float kFilterHeight = 48.0f;  // over the list of mods
+constexpr int kFilterOn = 1 + static_cast<int>(ModKind::Other) + 1, kFilterOff = kFilterOn + 1;
 constexpr float kColumnGap = 36.0f;
 constexpr float kGap = 10.0f;
 constexpr float kRowHeight = 92.0f;
@@ -47,12 +49,17 @@ std::string ByLine(const WorkshopMod& m) {
   return line;
 }
 
+// The kinds in the order the filters have them.
+constexpr std::pair<ModKind, const char*> kKindFilters[] = {{ModKind::Outfit, "Outfits"}, {ModKind::Board, "Boards"}, {ModKind::Music, "Music"},
+                                                            {ModKind::Level, "Levels"}, {ModKind::Texture, "Textures"}, {ModKind::Other, "Other"}};
+
 ui::WidgetId ActionId(int which) { return ui::HashId("workshop_action", which); }
 
 }  // namespace
 
 struct WorkshopFrame : detail::ScreenFrame {
   float listWidth = 0.0f, detailX = 0.0f, detailWidth = 0.0f, pageBottom = 0.0f;
+  float listTop = kPageTop;  // of what is on the left
 
   enum class Side { Left, Right, Centre };
   // A line of text centred on `y` (virtual units, as `x` and `room`), made smaller if it is wider than `room`.
@@ -68,6 +75,7 @@ ui::WidgetId WorkshopScreen::TabId(WorkshopPage page) { return ui::HashId("works
 ui::WidgetId WorkshopScreen::ItemId(int index) { return ui::HashId("workshop_item", index); }
 ui::WidgetId WorkshopScreen::GripId(int index) { return ui::HashId("workshop_grip", index); }
 ui::WidgetId WorkshopScreen::GameTabId(int game) { return ui::HashId("workshop_game", game); }
+ui::WidgetId WorkshopScreen::FilterId(int which) { return ui::HashId("workshop_filter", which); }
 ui::WidgetId WorkshopScreen::DownloadId() { return ui::HashId("workshop_download"); }
 ui::WidgetId WorkshopScreen::ImportId() { return ui::HashId("workshop_import"); }
 ui::WidgetId WorkshopScreen::BackId() { return ui::HashId("workshop_back"); }
@@ -113,7 +121,7 @@ void WorkshopScreen::Open(const std::string& gameId, WorkshopPage page) {
   }
   page_ = page;
   if (page_ != WorkshopPage::Mods && GameId() == kOnlineMods) game_ = 0;
-  item_ = scroll_ = 0;
+  SetFilter({}, {});
   focusNext_ = TabId(page);
 }
 
@@ -123,6 +131,24 @@ void WorkshopScreen::ShowPage(WorkshopPage page) {
   if (page_ != WorkshopPage::Mods && GameId() == kOnlineMods) game_ = 0;
   item_ = scroll_ = 0;
   sure_ = false;
+  kept_.clear();
+}
+
+void WorkshopScreen::SetFilter(std::optional<ModKind> kind, std::optional<bool> on) {
+  kind_ = kind;
+  on_ = on;
+  kept_.clear();
+  item_ = scroll_ = 0;
+  sure_ = false;
+}
+
+bool WorkshopScreen::PassesFilter(const WorkshopMod& mod) const {
+  if (kind_ && mod.kind != *kind_) return false;
+  return !on_ || mod.enabled == *on_ || std::find(kept_.begin(), kept_.end(), mod.id) != kept_.end();
+}
+
+bool WorkshopScreen::HasFilters() const {
+  return page_ == WorkshopPage::Mods && std::any_of(mods_.begin(), mods_.end(), [&, game = GameId()](const WorkshopMod& m) { return m.gameId == game; });
 }
 
 std::vector<WorkshopScreen::Item> WorkshopScreen::Items() const {
@@ -136,10 +162,13 @@ std::vector<WorkshopScreen::Item> WorkshopScreen::Items() const {
   if (page_ == WorkshopPage::Boards && game_ < static_cast<int>(content_.games.size())) {
     for (const LobbyBoard& b : content_.games[static_cast<size_t>(game_)].boards) items.push_back({.board = &b});
   }
+  if (page_ == WorkshopPage::Outfits || page_ == WorkshopPage::Boards) return items;  // to make them: what is made is on the list
   constexpr ModKind kKinds[] = {ModKind::Other, ModKind::Outfit, ModKind::Board, ModKind::Music, ModKind::Level, ModKind::Texture};
+  int place = 0;
   for (size_t i = 0; i < mods_.size(); ++i) {
     if (mods_[i].gameId != game) continue;
-    if (page_ == WorkshopPage::Mods || mods_[i].kind == kKinds[static_cast<size_t>(page_)]) items.push_back({.mod = static_cast<int>(i)});
+    ++place;
+    if (page_ == WorkshopPage::Mods ? PassesFilter(mods_[i]) : mods_[i].kind == kKinds[static_cast<size_t>(page_)]) items.push_back({.mod = static_cast<int>(i), .place = place});
   }
   return items;
 }
@@ -148,6 +177,7 @@ void WorkshopScreen::Toggle(int mod) {
   WorkshopMod& m = mods_[static_cast<size_t>(mod)];
   if (!m.fault.empty()) return;
   m.enabled = !m.enabled;
+  if (on_ && std::find(kept_.begin(), kept_.end(), m.id) == kept_.end()) kept_.push_back(m.id);
   asked_ = {Ask::Changed, m.id, m.gameId};
 }
 
@@ -219,11 +249,11 @@ int WorkshopScreen::Carry(const WorkshopFrame& f, const std::vector<Item>& items
   int to = -1;
   if (byPointer_ && in.mouseDown) {
     const float pitch = rowHeight + kGap, last = f.pageBottom - rowHeight, top = in.mousePos.y / f.s - grabbed_;
-    const int way = top < kPageTop - rowHeight * 0.25f ? -1 : top > last + rowHeight * 0.25f ? 1 : 0;
+    const int way = top < f.listTop - rowHeight * 0.25f ? -1 : top > last + rowHeight * 0.25f ? 1 : 0;
     edge_ = way == 0 ? 0.0f : edge_ + f.ui.DeltaTime() * 7.0f;
     if (edge_ >= 1.0f) edge_ = 0.0f, scroll_ = std::clamp(scroll_ + way, 0, std::max(0, count - visible));
-    heldTop_ = std::clamp(top, kPageTop, last);
-    to = std::clamp(scroll_ + static_cast<int>(std::lround((heldTop_ - kPageTop) / pitch)), 0, count - 1);
+    heldTop_ = std::clamp(top, f.listTop, last);
+    to = std::clamp(scroll_ + static_cast<int>(std::lround((heldTop_ - f.listTop) / pitch)), 0, count - 1);
   } else if (!byPointer_ && f.ui.UsingNav()) {
     for (int i = 0; i < count; ++i) {
       if (f.ui.FocusedId() == GripId(i)) to = i;
@@ -246,10 +276,13 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   f.listWidth = f.detailX - kColumnGap - kMargin;
   f.pageBottom = f.H - kBottom - kBackHeight - 28.0f;
 
+  // A kind that the game has none of, or none any more, would leave the list empty.
+  if (kind_ && std::none_of(mods_.begin(), mods_.end(), [&, game = GameId()](const WorkshopMod& m) { return m.gameId == game && m.kind == *kind_; })) SetFilter({}, on_);
+
   constexpr int kPages = kWorkshopPages;
   if (const int step = (ui.Input().navNextTab ? 1 : 0) - (ui.Input().navPrevTab ? 1 : 0); step != 0 && ui.InteractionEnabled() && !Carrying()) {
     ShowPage(static_cast<WorkshopPage>((static_cast<int>(page_) + step + kPages) % kPages));
-    focusNext_ = Items().empty() ? AboveItems() : ItemId(0);
+    focusNext_ = !Items().empty() ? ItemId(0) : content_.games.empty() ? TabId(page_) : GameTabId(game_);
     ui.AddCue(ui::Cue::Move);
   }
   // Square picks up the mod that has the focus, wherever on its row that is, and puts it down again.
@@ -274,14 +307,18 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   item_ = std::clamp(item_, 0, std::max(0, static_cast<int>(items.size()) - 1));
   DrawTabs(f);
   DrawGames(f);
+  if (HasFilters()) DrawFilters(f), f.listTop = kPageTop + kFilterHeight + 14.0f;
   items = Items();  // of the page and game it is now
   item_ = std::clamp(item_, 0, std::max(0, static_cast<int>(items.size()) - 1));
   const bool online = GameId() == kOnlineMods;
   if (content_.games.empty()) {
     f.Say(theme_.fontSemiBold, 34, f.W * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, "No games installed", WorkshopFrame::Side::Centre);
+  } else if (items.empty() && HasFilters()) {
+    f.Say(theme_.fontSemiBold, 34, kMargin + f.listWidth * 0.5f, kPageTop + 200, f.listWidth, theme_.textPrimary, on_ && *on_ ? "None of these are on" : "None of these are off", WorkshopFrame::Side::Centre);
   } else if (items.empty()) {
     f.Say(theme_.fontSemiBold, 34, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 150, f.W - 2 * kMargin, theme_.textPrimary, online ? "No outfit or board mods yet" : kNothing[static_cast<int>(page_)], WorkshopFrame::Side::Centre);
-    f.Say(theme_.fontRegular, 28, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 200, f.W - 2 * kMargin, theme_.textDim,
+    if (page_ != WorkshopPage::Outfits && page_ != WorkshopPage::Boards)
+      f.Say(theme_.fontRegular, 28, kMargin + (f.W - 2 * kMargin) * 0.5f, kPageTop + 200, f.W - 2 * kMargin, theme_.textDim,
           online ? "The outfit and board mods in your games' lists are shown here. Mods that change a game's files can't be used in SSX Online." : "Drop a mod's zip or folder on this window to add it.",
           WorkshopFrame::Side::Centre);
   } else {
@@ -297,7 +334,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   const float room = f.W - 2 * kMargin - (downloads ? 4 : 2) * (kBackWidth + 20) - 40;
   const std::string count = on == 1 ? "1 mod is on." : std::format("{} mods are on.", on);
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, room, theme_.textDim,
-        !note_.empty() ? note_ : online ? count + " Only outfits and boards can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
+        !note_.empty() || page_ == WorkshopPage::Outfits || page_ == WorkshopPage::Boards ? note_ : online ? count + " Only outfits and boards can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
   const ui::WidgetId folder = ui::HashId("workshop_folder"), up = items.empty() ? AboveItems() : ItemId(item_);
   if (downloads) {
     if (ui::Button(ui, canvas, theme_, DownloadId(), f.R(f.W - kMargin - 4 * kBackWidth - 60, y, kBackWidth, kBackHeight), "Download mods", false)) asked_ = {Ask::Download, {}};
@@ -324,13 +361,19 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   ui.LinkNav(folder, ui::NavDirection::Right, BackId());
   ui.LinkNav(BackId(), ui::NavDirection::Left, folder);
   ui.LinkNav(BackId(), ui::NavDirection::Up, items.empty() ? AboveItems() : ActionId(0));
-  if (!content_.games.empty()) ui.LinkNav(GameTabId(game_), ui::NavDirection::Down, items.empty() ? BackId() : ItemId(item_));
+  if (!content_.games.empty()) ui.LinkNav(GameTabId(game_), ui::NavDirection::Down, HasFilters() ? AboveItems() : items.empty() ? BackId() : ItemId(item_));
+  if (HasFilters()) {
+    for (int i = 0; i <= kFilterOff; ++i) ui.LinkNav(FilterId(i), ui::NavDirection::Down, items.empty() ? BackId() : ItemId(item_));
+  }
   lastFocus_ = ui.FocusedId();
   return !leave;
 }
 
-// What is over the mods for a controller: the selected game's tab.
-ui::WidgetId WorkshopScreen::AboveItems() const { return content_.games.empty() ? TabId(page_) : GameTabId(game_); }
+// What is over the mods for a controller: the filter that is chosen, or the selected game's tab.
+ui::WidgetId WorkshopScreen::AboveItems() const {
+  if (HasFilters()) return FilterId(kind_ ? 1 + static_cast<int>(*kind_) : 0);
+  return content_.games.empty() ? TabId(page_) : GameTabId(game_);
+}
 
 // One tab of a bar right across the page, of `count`.
 ui::Interaction WorkshopScreen::BarTab(const WorkshopFrame& f, ui::WidgetId id, int index, int count, float top, float height, float px, const std::string& name, bool shown) {
@@ -357,7 +400,7 @@ void WorkshopScreen::DrawTabs(const WorkshopFrame& f) {
     const auto page = static_cast<WorkshopPage>(i);
     const ui::Interaction ia = BarTab(f, TabId(page), i, kPages, kTabsTop, kTabHeight, 32, kPageNames[i], before == page);
     if (ia.clicked || (ia.focused && ui.UsingNav())) ShowPage(page);
-    if (ia.clicked && ui.AcceptedByNav(TabId(page))) focusNext_ = AboveItems();
+    if (ia.clicked && ui.AcceptedByNav(TabId(page))) focusNext_ = content_.games.empty() ? TabId(page) : GameTabId(game_);
     if (i > 0) ui.LinkNav(TabId(page), ui::NavDirection::Left, TabId(static_cast<WorkshopPage>(i - 1)));
     if (i + 1 < kPages) ui.LinkNav(TabId(page), ui::NavDirection::Right, TabId(static_cast<WorkshopPage>(i + 1)));
     ui.LinkNav(TabId(page), ui::NavDirection::Down, content_.games.empty() ? BackId() : GameTabId(game_));
@@ -372,7 +415,7 @@ void WorkshopScreen::DrawGames(const WorkshopFrame& f) {
   f.canvas.FillRect(f.R(kMargin, kGamesTop, f.W - 2 * kMargin, kGameHeight), theme_.Ink(0.03f), theme_.Round(12 * f.s));
   for (int i = 0; i < count; ++i) {
     const ui::Interaction ia = BarTab(f, GameTabId(i), i, count, kGamesTop, kGameHeight, 28, content_.games[static_cast<size_t>(i)].name, before == i);
-    if ((ia.clicked || (ia.focused && ui.UsingNav())) && i != game_) game_ = i, item_ = scroll_ = 0, sure_ = false;
+    if ((ia.clicked || (ia.focused && ui.UsingNav())) && i != game_) game_ = i, SetFilter(kind_, on_);
     if (ia.clicked && ui.AcceptedByNav(GameTabId(i)) && !Items().empty()) focusNext_ = ItemId(0);
     ui.LinkNav(GameTabId(i), ui::NavDirection::Left, GameTabId(std::max(i - 1, 0)));
     ui.LinkNav(GameTabId(i), ui::NavDirection::Right, GameTabId(std::min(i + 1, count - 1)));
@@ -380,8 +423,57 @@ void WorkshopScreen::DrawGames(const WorkshopFrame& f) {
   }
 }
 
+// Over the list: buttons for all of the game's mods or those of one kind, for each kind it has, and at the right for those
+// that are on or off, which another press takes back.
+void WorkshopScreen::DrawFilters(const WorkshopFrame& f) {
+  struct Filter {
+    int id;
+    std::string name;
+    bool chosen;
+    float width = 0.0f;
+  };
+  int all = 0, of[static_cast<size_t>(ModKind::Other) + 1] = {};
+  for (const WorkshopMod& m : mods_) {
+    if (m.gameId == GameId()) ++all, ++of[static_cast<size_t>(m.kind)];
+  }
+  std::vector<Filter> filters = {{0, std::format("All {}", all), !kind_}};
+  for (const auto& [kind, name] : kKindFilters) {
+    if (const int n = of[static_cast<size_t>(kind)]; n > 0) filters.push_back({1 + static_cast<int>(kind), std::format("{} {}", name, n), kind_ == kind});
+  }
+  filters.push_back({kFilterOn, "On", on_ == true});
+  filters.push_back({kFilterOff, "Off", on_ == false});
+
+  constexpr float kPx = 25.0f, kPad = 22.0f, kBetween = 10.0f;
+  float wide = kBetween * static_cast<float>(filters.size());
+  for (Filter& filter : filters) wide += filter.width = std::max(70.0f, f.canvas.MeasureText(theme_.fontSemiBold, kPx * f.s, filter.name) / f.s + 2 * kPad);
+  const float k = std::min(1.0f, f.listWidth / wide);
+  ui::Context& ui = f.ui;
+  float x = kMargin;
+  for (size_t i = 0; i < filters.size(); ++i) {
+    const Filter& filter = filters[i];
+    if (filter.id == kFilterOn) x = kMargin + f.listWidth - (filter.width + kBetween + filters[i + 1].width) * k;
+    const Rect rect = f.R(x, kPageTop, filter.width * k, kFilterHeight);
+    const ui::Interaction ia = ui.Interact(FilterId(filter.id), rect);
+    const float hot = ui.Animate(FilterId(filter.id) ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
+    const Rect line = f.R(x + 14, kPageTop + kFilterHeight - 5, filter.width * k - 28, 4);
+    f.canvas.FillRect(rect, theme_.RowFill(theme_.Ink((filter.chosen ? 0.14f : 0.05f) + 0.06f * hot), hot), theme_.Round(10 * f.s));
+    if (filter.chosen) f.canvas.FillRect(line, theme_.OnRow(theme_.accent, hot), theme_.Round(2 * f.s));
+    if (ia.focused && ui.UsingNav()) f.canvas.StrokeRect(rect, theme_.accent, 2 * f.s, theme_.Round(10 * f.s));
+    f.Say(theme_.fontSemiBold, kPx, x + filter.width * k * 0.5f, kPageTop + kFilterHeight * 0.5f, (filter.width - 16) * k, theme_.OnRow(filter.chosen || hot > 0.5f ? theme_.textPrimary : theme_.textDim, hot),
+          filter.name, WorkshopFrame::Side::Centre);
+    ui.LinkNav(FilterId(filter.id), ui::NavDirection::Up, GameTabId(game_));
+    ui.LinkNav(FilterId(filter.id), ui::NavDirection::Left, FilterId(filters[i > 0 ? i - 1 : 0].id));
+    ui.LinkNav(FilterId(filter.id), ui::NavDirection::Right, FilterId(filters[std::min(i + 1, filters.size() - 1)].id));
+    if (ia.clicked && !Carrying()) {
+      if (const bool on = filter.id == kFilterOn; on || filter.id == kFilterOff) SetFilter(kind_, on_ == on ? std::optional<bool>() : on);
+      else SetFilter(filter.id == 0 ? std::optional<ModKind>() : static_cast<ModKind>(filter.id - 1), on_);
+    }
+    x += (filter.width + kBetween) * k;
+  }
+}
+
 void WorkshopScreen::Scroll(const WorkshopFrame& f, int lines, int visible, int columns, int count) {
-  if (const ui::InputFrame& in = f.ui.Input(); in.wheel != 0.0f && f.R(kMargin, kPageTop, f.listWidth, f.pageBottom - kPageTop).Contains(in.mousePos)) {
+  if (const ui::InputFrame& in = f.ui.Input(); in.wheel != 0.0f && f.R(kMargin, f.listTop, f.listWidth, f.pageBottom - f.listTop).Contains(in.mousePos)) {
     scroll_ -= static_cast<int>(std::lround(in.wheel));
   }
   if (f.ui.FocusedId() != lastFocus_) {
@@ -439,14 +531,14 @@ void WorkshopScreen::DrawPicture(const WorkshopFrame& f, const Rect& at, const I
 void WorkshopScreen::DrawList(const WorkshopFrame& f, const std::vector<Item>& items) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
-  const float s = f.s, height = f.pageBottom - kPageTop;
+  const float s = f.s, height = f.pageBottom - f.listTop;
   const int count = static_cast<int>(items.size()), visible = std::max(1, static_cast<int>((height + kGap) / (kRowHeight + kGap)));
   const float rowH = (height + kGap) / static_cast<float>(visible) - kGap, pitch = rowH + kGap;
   Scroll(f, count, visible, 1, count);
   int held = Carry(f, items, rowH, visible);
   const bool dragging = held >= 0 && byPointer_;
   const float width = f.listWidth - (count > visible ? 22.0f : 0.0f);
-  c.PushClip(f.R(kMargin - 4, kPageTop - 4, f.listWidth + 8, height + 8));
+  c.PushClip(f.R(kMargin - 4, f.listTop - 4, f.listWidth + 8, height + 8));
 
   const auto draw = [&](int i, float y) {
     const int mod = items[static_cast<size_t>(i)].mod;
@@ -483,7 +575,7 @@ void WorkshopScreen::DrawList(const WorkshopFrame& f, const std::vector<Item>& i
                    theme_.OnRow(lit ? theme_.accent : theme_.Ink(0.40f), hot));
     }
 
-    if (usable) f.Say(theme_.fontBold, 28, kMargin + kGrip + 20, middle, 40, theme_.OnRow(theme_.textDim, hot), std::to_string(i + 1), WorkshopFrame::Side::Centre);
+    if (usable) f.Say(theme_.fontBold, 28, kMargin + kGrip + 20, middle, 40, theme_.OnRow(theme_.textDim, hot), std::to_string(items[static_cast<size_t>(i)].place), WorkshopFrame::Side::Centre);
     const float art = rowH - 20, artX = kMargin + kGrip + 46;
     DrawPicture(f, f.R(artX, y + 10, art, art), items[static_cast<size_t>(i)], true);
     const float textX = artX + art + 22, right = kMargin + width - 24;
@@ -508,18 +600,18 @@ void WorkshopScreen::DrawList(const WorkshopFrame& f, const std::vector<Item>& i
   for (int i = 0; i < count; ++i) {
     // Each slides to its new place when another is moved past it.
     const WorkshopMod& m = mods_[static_cast<size_t>(items[static_cast<size_t>(i)].mod)];
-    const float place = ui.Animate(ui::HashId("workshop_place_" + m.gameId + m.id), i == held && dragging ? static_cast<float>(scroll_) + (heldTop_ - kPageTop) / pitch : static_cast<float>(i), i == held && dragging ? 1000.0f : 18.0f);
-    if (i != held && i >= scroll_ - 1 && i <= scroll_ + visible) draw(i, kPageTop + (place - static_cast<float>(scroll_)) * pitch);
+    const float place = ui.Animate(ui::HashId("workshop_place_" + m.gameId + m.id), i == held && dragging ? static_cast<float>(scroll_) + (heldTop_ - f.listTop) / pitch : static_cast<float>(i), i == held && dragging ? 1000.0f : 18.0f);
+    if (i != held && i >= scroll_ - 1 && i <= scroll_ + visible) draw(i, f.listTop + (place - static_cast<float>(scroll_)) * pitch);
   }
-  if (held >= 0) draw(held, dragging ? heldTop_ : kPageTop + static_cast<float>(held - scroll_) * pitch);
+  if (held >= 0) draw(held, dragging ? heldTop_ : f.listTop + static_cast<float>(held - scroll_) * pitch);
   c.PopClip();
-  ui::ScrollBar(ui, c, theme_, ui::HashId("workshop_scroll"), f.R(kMargin + f.listWidth - 8, kPageTop, 8, height), scroll_, visible, count);
+  ui::ScrollBar(ui, c, theme_, ui::HashId("workshop_scroll"), f.R(kMargin + f.listWidth - 8, f.listTop, 8, height), scroll_, visible, count);
 }
 
 void WorkshopScreen::DrawGrid(const WorkshopFrame& f, const std::vector<Item>& items) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
-  const float s = f.s, height = f.pageBottom - kPageTop;
+  const float s = f.s, height = f.pageBottom - f.listTop;
   const int count = static_cast<int>(items.size());
   const int columns = std::max(2, static_cast<int>((f.listWidth + kCardGap) / 260.0f));
   const float room = f.listWidth - 22.0f;
@@ -528,11 +620,11 @@ void WorkshopScreen::DrawGrid(const WorkshopFrame& f, const std::vector<Item>& i
   const int visible = std::max(1, static_cast<int>((height + kCardGap) / (cardW * 0.62f + kCardText + kCardGap)));
   const float cardH = (height + kCardGap) / static_cast<float>(visible) - kCardGap;
   Scroll(f, lines, visible, columns, count);
-  c.PushClip(f.R(kMargin - 4, kPageTop - 4, f.listWidth + 8, height + 8));
+  c.PushClip(f.R(kMargin - 4, f.listTop - 4, f.listWidth + 8, height + 8));
   for (int i = std::max(0, (scroll_ - 1) * columns); i < std::min(count, (scroll_ + visible + 1) * columns); ++i) {
     const Item& item = items[static_cast<size_t>(i)];
     const int line = i / columns, column = i % columns;
-    const float x = kMargin + static_cast<float>(column) * (cardW + kCardGap), y = kPageTop + static_cast<float>(line - scroll_) * (cardH + kCardGap);
+    const float x = kMargin + static_cast<float>(column) * (cardW + kCardGap), y = f.listTop + static_cast<float>(line - scroll_) * (cardH + kCardGap);
     const Rect rect = f.R(x, y, cardW, cardH);
     const bool inView = line >= scroll_ && line < scroll_ + visible;
     const ui::Interaction ia = ui.Interact(ItemId(i), rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
@@ -560,7 +652,7 @@ void WorkshopScreen::DrawGrid(const WorkshopFrame& f, const std::vector<Item>& i
     ui.LinkNav(ItemId(i), ui::NavDirection::Right, column + 1 < columns && i + 1 < count ? ItemId(i + 1) : ActionId(0));
   }
   c.PopClip();
-  ui::ScrollBar(ui, c, theme_, ui::HashId("workshop_scroll"), f.R(kMargin + f.listWidth - 8, kPageTop, 8, height), scroll_, visible, lines);
+  ui::ScrollBar(ui, c, theme_, ui::HashId("workshop_scroll"), f.R(kMargin + f.listWidth - 8, f.listTop, 8, height), scroll_, visible, lines);
 }
 
 void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>& items) {

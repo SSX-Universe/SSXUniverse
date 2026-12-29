@@ -20,6 +20,7 @@ set(ssx_app_sources
   src/screenshot.cpp
   src/shared_ghosts.cpp
   src/touch_controls.cpp
+  src/updater.cpp
 )
 if(ANDROID)
   # A library that SDL's activity loads and starts (android/, engine/platform/src/sdl/android_main.cpp).
@@ -65,11 +66,26 @@ foreach(weight Regular SemiBold Bold)
   target_sources(ssxuniverse PRIVATE "${font_source}")
 endforeach()
 
+# What a build for players is made with: it takes none of the options for trying updates out (docs/adr/0011-self-update.md).
+option(SSX_RELEASE_BUILD "A build for players, not for testing" OFF)
+if(SSX_RELEASE_BUILD)
+  target_compile_definitions(ssxuniverse PRIVATE SSX_RELEASE_BUILD=1)
+endif()
+# Where an ordinary start looks for updates, and the public key they are signed with (65 bytes in hex; two with a comma between them).
+# Without both a build looks for nothing.
+set(SSX_UPDATE_FROM "" CACHE STRING "The https address with update.json, ending in /")
+set(SSX_UPDATE_KEY "" CACHE STRING "The public key of updates, in hex")
+set(SSX_UPDATE_CHANNEL "test" CACHE STRING "The channel of updates that this build takes")
+if(SSX_UPDATE_FROM AND SSX_UPDATE_KEY)
+  set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "SSX_UPDATE_FROM=\"${SSX_UPDATE_FROM}\"" "SSX_UPDATE_KEY=\"${SSX_UPDATE_KEY}\"" "SSX_UPDATE_CHANNEL=\"${SSX_UPDATE_CHANNEL}\"")
+endif()
+set(SSX_VERSION "${PROJECT_VERSION}" CACHE STRING "The version that this build says it is, to try updates out")
 # The version and commit drawn in the corner, stamped at every build (cmake/BuildVersion.cmake).
 set(build_version_source "${ssx_generated_dir}/build_version.cpp")
 add_custom_target(ssx_build_version
   COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" "-DOUTPUT=${build_version_source}"
-          "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_SOURCE_DIR}/cmake/BuildVersion.cmake"
+          "-DVERSION=${SSX_VERSION}" -P "${CMAKE_SOURCE_DIR}/cmake/BuildVersion.cmake"
   BYPRODUCTS "${build_version_source}"
   COMMENT "Stamping the build version" VERBATIM)
 target_sources(ssxuniverse PRIVATE "${build_version_source}")

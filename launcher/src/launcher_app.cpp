@@ -5,12 +5,14 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/system_info.h"
+#include "ssx/platform/time.h"
 #include "ssx/launcher/style.h"
 #include "ssx/ui/widgets.h"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <sstream>
 #include <optional>
 
 namespace ssx::launcher {
@@ -39,6 +41,23 @@ std::string FitText(render::Canvas& c, render::FontId font, float px, const std:
     if (c.MeasureText(font, px, out) <= maxWidth) return out;
   }
   return out;
+}
+
+// Text in lines no wider than `maxWidth` pixels, broken at spaces and where it has line ends itself.
+std::vector<std::string> WrapText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth) {
+  std::vector<std::string> lines;
+  std::istringstream in(text);
+  for (std::string given; std::getline(in, given);) {
+    lines.emplace_back();
+    std::istringstream words(given);
+    for (std::string word; words >> word;) {
+      std::string& line = lines.back();
+      if (line.empty()) line = word;
+      else if (const std::string longer = line + " " + word; c.MeasureText(font, px, longer) <= maxWidth) line = longer;
+      else lines.push_back(word);
+    }
+  }
+  return lines;
 }
 
 constexpr float kSideBarHintX = 32.0f, kPageHintX = 76.0f;  // where the line of button hints starts
@@ -242,6 +261,8 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
 namespace {
 constexpr double kNoticeSeconds = 3.0;
 constexpr double kNoticeFade = 0.25;
+constexpr float kNoticeLeft = 40.0f;
+constexpr float kNoticeBottom = 104.0f;  // what the buttons do is under them (DrawScreenHints)
 constexpr size_t kMaxNotices = 4;  // more at once would cover the picture; the oldest goes first
 }  // namespace
 
@@ -250,6 +271,7 @@ void LauncherApp::NoteController(const std::string& name, bool connected, double
 }
 
 void LauncherApp::Note(const std::string& title, const std::string& text, double now) {
+  std::erase_if(notices_, [&](const Notice& n) { return n.title == title && n.name == text; });
   notices_.push_back({title, text, now});
   if (notices_.size() > kMaxNotices) notices_.erase(notices_.begin());
 }
@@ -266,10 +288,11 @@ bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
   const float titlePx = 24.0f * s, namePx = 34.0f * s, pad = 18.0f * s, gap = 10.0f * s;
   const float h = pad * 2.0f + titlePx + namePx + 6.0f * s;
   const float maxW = size.x * 0.6f;
-  float y = 40.0f * s;
-  for (const Notice& n : notices_) {
+  float y = size.y - kNoticeBottom * s - h;  // the latest at the bottom
+  for (auto notice = notices_.rbegin(); notice != notices_.rend(); ++notice) {
+    const Notice& n = *notice;
     const double age = now - n.shown;
-    // Slides down and fades in, then fades out.
+    // Slides in from the side and fades in, then fades out.
     const float in = static_cast<float>(std::clamp(age / kNoticeFade, 0.0, 1.0));
     const float out = static_cast<float>(std::clamp((kNoticeSeconds - age) / kNoticeFade, 0.0, 1.0));
     const float a = std::min(in, out);
@@ -277,14 +300,14 @@ bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
     const float w = std::clamp(std::max(canvas.MeasureText(theme_.fontBold, namePx, name),
                                         canvas.MeasureText(theme_.fontSemiBold, titlePx, n.title)) + pad * 2.0f + 6.0f * s,
                                320.0f * s, maxW);
-    const float x = (size.x - w) * 0.5f, top = y - (1.0f - in) * 20.0f * s;
+    const float x = kNoticeLeft * s - (1.0f - in) * 30.0f * s, top = y;
     canvas.FillRect(Rect(x, top, w, h), theme_.panel.WithAlpha(0.94f * a), theme_.Round(10.0f * s));
     canvas.FillRect(Rect(x, top, 6.0f * s, h), theme_.accent.WithAlpha(a), theme_.Round(3.0f * s));
     canvas.DrawTextBaseline(theme_.fontSemiBold, titlePx, Vec2(x + pad + 6.0f * s, top + pad + titlePx * 0.85f),
                             theme_.textDim.WithAlpha(theme_.textDim.a * a), n.title);
     canvas.DrawTextBaseline(theme_.fontBold, namePx, Vec2(x + pad + 6.0f * s, top + pad + titlePx + 6.0f * s + namePx * 0.85f),
                             theme_.textPrimary.WithAlpha(a), name);
-    y += h + gap;
+    y -= h + gap;
   }
   return true;
 }
@@ -347,8 +370,8 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   if (screen_ == Screen::Studio && studio_ && studio_->Posing()) return;
   if (paints) {
     const bool pen = paintScreen_.HoldsPen();
-    hints.push_back({PromptButton::South, pen || paintScreen_.OnPicture(ui) ? "Paint" : "Select"});
-    hints.push_back({PromptButton::East, pen ? "Done" : "Back"});
+    hints.push_back({PromptButton::South, pen || paintScreen_.OnPicture(ui) ? paintScreen_.PressDoes() : "Select"});
+    hints.push_back({PromptButton::East, pen || paintScreen_.PicksColour() ? "Done" : "Back"});
     if (pen) hints.push_back({PromptButton::LeftShoulder, "Zoom", PromptButton::RightShoulder}), hints.push_back({PromptButton::West, "Undo"});
     detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, theme_.textPrimary, hints);
     return;
@@ -653,7 +676,24 @@ void LauncherApp::ShowWait(std::string title, std::string line) {
   dialog_.lines = {std::move(line)};
 }
 
+void LauncherApp::OpenUpdate() {
+  dialog_ = {};
+  dialogReturnFocus_ = ui::kNoWidget;
+  dialog_.kind = DialogKind::Update;
+  dialog_.title = std::format("SSX Universe {} is out", updateOffer_->version);
+  dialog_.lines.push_back(std::format("You have {}.  {}", updateOffer_->running, updateOffer_->about));
+  if (!updateOffer_->rebuilds.empty()) {
+    std::string names;
+    for (const std::string& name : updateOffer_->rebuilds) names += (names.empty() ? "" : ", ") + name;
+    dialog_.lines.push_back(std::format("Made ready again afterwards, which can take minutes: {}", names));
+  }
+  dialog_.notes = std::move(updateOffer_->notes);
+  updateOffer_.reset();
+  focusDialog_ = true;
+}
+
 void LauncherApp::EndWait() {
+  waitCancelled_ = false;
   if (dialog_.kind == DialogKind::Wait) CloseDialog();
 }
 
@@ -1053,16 +1093,22 @@ void LauncherApp::OnPaintAsked(PaintScreen::Ask asked, AppResult& result) {
   const PaintSheet* const sheet = studio_->Sheet();
   if (asked == Ask::OpenImage) result.action = AppAction::BrowseForPicture, studioAsked_ = studio_->SheetRow();
   else if (asked == Ask::ExportImage) result.action = AppAction::ExportSheet;
-  else if (asked == Ask::SaveImage && !studio_->SaveSheet()) OpenMessage("The picture couldn't be saved", {"Is there room on the disk?"}, PaintScreen::SaveId());
+  else if (asked == Ask::SaveImage) SavePainted();
   else if (asked == Ask::Leave && sheet && sheet->Changed()) {
     OpenMessage("Save what you painted?", {"It isn't saved yet."}, PaintScreen::PictureId());
     dialog_.kind = DialogKind::LeavePaint;
   } else if (asked == Ask::Leave) LeavePaint(false);
 }
 
+bool LauncherApp::SavePainted() {
+  if (!studio_->SaveSheet()) return OpenMessage("The picture couldn't be saved", {"Is there room on the disk?"}, PaintScreen::SaveId()), false;
+  Note("Image saved", studio_->SheetName(), platform::NowSeconds());
+  return true;
+}
+
 void LauncherApp::LeavePaint(bool save) {
   if (!studio_) return;
-  if (save && !studio_->SaveSheet()) return OpenMessage("The picture couldn't be saved", {"Is there room on the disk?"}, PaintScreen::SaveId());
+  if (save && !SavePainted()) return;
   studio_->CloseSheet();
 }
 
@@ -1207,6 +1253,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     }
   }
 
+  if (updateOffer_ && dialog_.kind == DialogKind::None && screen_ == Screen::Main && !(installer_ && installer_->Busy())) OpenUpdate();
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
   if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio) {
     const auto& entries = main_.Entries();
@@ -1382,6 +1429,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case LauncherAction::OpenSettings: OpenSettings(settingsScreen_.Page()); break;
         case LauncherAction::OpenDiscord: result.action = AppAction::OpenDiscord; break;
         case LauncherAction::OpenMemoryCards: OpenMemoryCards(); break;
+        case LauncherAction::CheckForUpdate: result.action = AppAction::CheckForUpdate; break;
+        case LauncherAction::GetUpdate:
+          if (installer_ && installer_->Busy()) OpenMessage("A game is being made ready", {"The update can go in once that is done."}, ui::HashId("update"));
+          else updateAnswer_ = true;
+          break;
         case LauncherAction::Quit: result.action = AppAction::Quit; break;
         case LauncherAction::Play:
           if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) OpenOnline();
@@ -1506,7 +1558,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   struct ButtonSpec {
     const char* label;
     bool primary;
-    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits
+    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits, 11 update
   };
   std::vector<ButtonSpec> buttons;
   std::vector<std::string> lines = dialog_.lines;
@@ -1542,6 +1594,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::ShareOutfits:
       buttons = {{"Don't share", true, 0}, {"Share", false, 10}};
       break;
+    case DialogKind::Update:
+      buttons = {{"Update", true, 11}, {"Later", false, 0}};
+      break;
     case DialogKind::ReplaceMod:
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
       break;
@@ -1557,6 +1612,14 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
 
   // Layout (virtual units).
   const float panelW = std::min(1100.0f, f.W - 120.0f);
+  if (!dialog_.notes.empty()) {  // as many lines as there is room for
+    constexpr size_t kMostLines = 11;
+    std::vector<std::string> notes = WrapText(canvas, theme_.fontSemiBold, 30 * s, dialog_.notes, (panelW - 112.0f) * s);
+    const size_t room = kMostLines - lines.size() - 1;
+    if (notes.size() > room) notes.resize(room), notes.back() += " \xE2\x80\xA6";
+    lines.emplace_back();
+    lines.insert(lines.end(), notes.begin(), notes.end());
+  }
   const float lineH = 46.0f;
   const float panelH = 70 + 64 + 24 + static_cast<float>(lines.size()) * lineH + 40 + 76 + 56;
   const float panelX = (f.W - panelW) * 0.5f;
@@ -1609,6 +1672,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case 0:
       waitCancelled_ = dialog_.kind == DialogKind::Wait;
       if (dialog_.kind == DialogKind::ShareOutfits) shareAnswer_ = false;
+      if (dialog_.kind == DialogKind::Update) updateAnswer_ = false;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
@@ -1632,6 +1696,11 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     }
     case 5:
       browseRequested_ = true;  // the dialog stays open; a chosen image replaces it
+      break;
+    case 11:
+      updateAnswer_ = true;
+      CloseDialog();
+      ui.SetFocus(main_.PressedId());
       break;
     case 7:
       if (modLibrary_) modLibrary_->Add(dialog_.sourcePath, true);

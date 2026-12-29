@@ -7,6 +7,7 @@
 #include "ssx/ui/theme.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,10 +21,10 @@ inline constexpr int kWorkshopPages = static_cast<int>(WorkshopPage::Boards) + 1
 // The Workshop, opened from the main menu:
 //   top      a bar with its pages: the list of all mods, the Outfit Studio and the Board Studio
 //   under it a bar with every installed game
-//   left     the mods of that page for that game. The list of all has them in the order they are used in, which
-//            dragging one by its grip changes (a controller picks it up there, left of the mod); the others as pictures;
-//            the Outfit Studio begins with the game's riders, for whom one can be made, and the
-//            Board Studio with the types of boards it has
+//   left     on the list, that game's mods in the order they are used in, which dragging one by its grip changes (a
+//            controller picks it up there, left of the mod), with buttons over them that leave some out; in the
+//            Outfit Studio the game's riders, for whom one can be made, and in the Board Studio the types of boards
+//            it has. Mods are only on the list (the owner's decision)
 //   right    whatever has the focus, and what can be done with it
 //   bottom   on the list of all mods Download mods and Import mods, then the Mods folder and Back
 class WorkshopScreen {
@@ -59,6 +60,7 @@ public:
   static ui::WidgetId ItemId(int index);
   static ui::WidgetId GripId(int index);  // what a mod of the list is dragged by
   static ui::WidgetId GameTabId(int game);
+  static ui::WidgetId FilterId(int which);  // over them: 0 for all, 1 + the ModKind, and after those On and Off
   static ui::WidgetId DownloadId();  // on the list of all mods
   static ui::WidgetId ImportId();    // beside it
   static ui::WidgetId BackId();
@@ -75,6 +77,7 @@ public:
 private:
   struct Item {
     int mod = -1;                             // index into mods_, or
+    int place = 0;                            // of a mod: which it is of its game's, those left out counted too
     const LobbyCharacter* rider = nullptr;    // one of the game's, or
     const LobbyBoard* board = nullptr;        // a type of its boards
     // Of the last two:
@@ -82,6 +85,10 @@ private:
     const std::string& ContentId() const { return rider ? rider->contentId : board->contentId; }
   };
   std::vector<Item> Items() const;
+  bool PassesFilter(const WorkshopMod& mod) const;
+  void SetFilter(std::optional<ModKind> kind, std::optional<bool> on);
+  bool HasFilters() const;
+  void DrawFilters(const struct WorkshopFrame& f);
   void ShowPage(WorkshopPage page);
   void Toggle(int mod);
   void MoveTo(const std::vector<Item>& items, int from, int to);
@@ -109,6 +116,9 @@ private:
   int game_ = 0;
   int item_ = 0;
   int scroll_ = 0;  // lines
+  std::optional<ModKind> kind_;     // of the list only mods of this kind, or
+  std::optional<bool> on_;          // only those that are on, or off
+  std::vector<std::string> kept_;   // switched since then: they stay, so that a wrong press can be put right
   bool sure_ = false;      // Remove was pressed once
   std::string carried_;        // the mod that is being moved, empty for none
   bool byPointer_ = false;     // dragged, not carried with a controller

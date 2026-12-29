@@ -12,6 +12,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <psapi.h>
 #include <shellapi.h>
 #else
 #include <dlfcn.h>
@@ -241,6 +242,55 @@ bool StartProcess(const std::string& executable, const std::vector<std::string>&
   (void)executable;
   (void)args;
   return false;
+#endif
+}
+
+std::optional<int> RunProcess(const std::string& executable, const std::vector<std::string>& args, double seconds) {
+#if defined(_WIN32)
+  const std::wstring exe = Widen(executable);
+  std::wstring commandLine = QuoteArgument(exe);
+  for (const std::string& a : args) commandLine += L" " + QuoteArgument(Widen(a));
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi{};
+  if (!CreateProcessW(exe.c_str(), commandLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+    log::Error("Could not start {} (error {})", executable, GetLastError());
+    return std::nullopt;
+  }
+  DWORD code = 0;
+  const bool ended = WaitForSingleObject(pi.hProcess, static_cast<DWORD>(seconds * 1000.0)) == WAIT_OBJECT_0 && GetExitCodeProcess(pi.hProcess, &code);
+  if (!ended) {
+    TerminateProcess(pi.hProcess, 1);
+    WaitForSingleObject(pi.hProcess, 5000);
+  }
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  return ended ? std::optional<int>(static_cast<int>(code)) : std::nullopt;
+#else
+  (void)executable, (void)args, (void)seconds;
+  return std::nullopt;
+#endif
+}
+
+int CountProcesses(const std::string& executable) {
+#if defined(_WIN32)
+  const std::wstring wanted = Widen(executable);
+  std::vector<DWORD> ids(1024);
+  DWORD bytes = 0;
+  while (K32EnumProcesses(ids.data(), static_cast<DWORD>(ids.size() * sizeof(DWORD)), &bytes) && bytes == ids.size() * sizeof(DWORD)) ids.resize(ids.size() * 2);
+  int count = 0;
+  for (size_t i = 0; i < bytes / sizeof(DWORD); ++i) {
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, ids[i]);
+    if (!process) continue;
+    wchar_t path[32768];
+    DWORD length = static_cast<DWORD>(std::size(path));
+    if (QueryFullProcessImageNameW(process, 0, path, &length) && CompareStringOrdinal(path, static_cast<int>(length), wanted.c_str(), static_cast<int>(wanted.size()), TRUE) == CSTR_EQUAL) ++count;
+    CloseHandle(process);
+  }
+  return count;
+#else
+  (void)executable;
+  return 0;
 #endif
 }
 

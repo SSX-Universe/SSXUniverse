@@ -114,7 +114,10 @@ public:
 
   // Whether it shows the results after the finish, and asks there what to do next. If not, the engine does in its own plain way.
   virtual bool ShowsResults() const { return false; }
-  virtual bool ResultsUp() const { return false; }  // and whether they are up now, after whatever comes before them
+  virtual bool ResultsUp() const { return false; }
+  // Whether it still shows how this player finished: until then their picture stays on them, or it would look like the finish of
+  // whom they watch next.
+  virtual bool FinishUp() const { return false; }  // and whether they are up now, after whatever comes before them
   virtual void Press(HudKey) {}  // for the next step
   virtual HudChoice TakeChoice() { return HudChoice::None; }
   // Adds what is to be heard of it since it was last asked, by numbers that only RideSounds::Play of the same game knows.
