@@ -641,7 +641,7 @@ static std::string NameList(const std::vector<std::string>& names) {
 void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetLastEvent(settings_.online.last);
-  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .toFinish = settings_.online.roomFinish, .next = settings_.online.roomNext, .name = settings_.online.roomName});
+  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .listed = settings_.online.roomPublic, .toFinish = settings_.online.roomFinish, .next = settings_.online.roomNext, .name = settings_.online.roomName});
   lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
 }
 
@@ -1056,7 +1056,7 @@ void LauncherApp::NoteEvent() {
   settings_.online.last = lobby_.ThisEvent();
   if (const RoomSettings& room = lobby_.Room(); lobby_.Kind() == LobbyKind::Online) {
     settings_.online.roomPlayers = room.most, settings_.online.roomFinish = room.toFinish;
-    settings_.online.roomNext = room.next, settings_.online.roomName = room.name;
+    settings_.online.roomNext = room.next, settings_.online.roomName = room.name, settings_.online.roomPublic = room.listed;
   }
   if (const std::string id = lobby_.CharacterContentId(0); !id.empty()) settings_.online.character = id, lobby_.SetLastCharacter(id);
   SaveIfChanged();
@@ -1458,7 +1458,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         ui.SetFocus(JoinScreen::HostId());
         focusOnEnter_ = false;
       }
-      join = join_.Update(ui, canvas, settings_.online, party_);
+      join = join_.Update(ui, canvas, settings_.online, party_, rooms_, BuildLobbyContent(main_.Entries(), eventLists_));
     } else if (screen_ == Screen::Server) {
       if (focusOnEnter_) {
         const bool signedIn = server_.account.state == ServerAccount::State::SignedIn;
@@ -1588,6 +1588,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case JoinAction::Join:
           result.action = AppAction::JoinParty;
           SaveIfChanged();
+          break;
+        case JoinAction::JoinRoom:
+          result.action = AppAction::JoinParty;
+          result.address = join_.Room();
           break;
         case JoinAction::Cancel: leaveParty_ = true; break;
         case JoinAction::None: break;

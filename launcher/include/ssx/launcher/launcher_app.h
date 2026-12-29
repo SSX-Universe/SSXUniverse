@@ -93,6 +93,7 @@ struct AppResult {
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   bool anyway = false;    // StartParty: though not everybody is ready
   std::string link = {};  // OpenLink: a page for the system's browser
+  std::string address = {};  // JoinParty: of a room that was picked from the list; empty for the one in the settings
   ServerResult server = {};  // Server: what the player wants of the official one
 };
 
@@ -229,6 +230,7 @@ public:
   void OpenOnlinePlay();     // the official server's screen
   bool InServer() const { return screen_ == Screen::Server; }
   // How the official server is doing, and what it lists.
+  void SetRooms(std::vector<ListedRoom> rooms) { rooms_ = std::move(rooms); }  // public ones on this network
   void SetServer(ServerView server) { server_ = std::move(server); }
   ServerScreen& ServerUi() { return serverScreen_; }
   // Maps and characters the game modules supply for events; others get stand-ins.
@@ -373,6 +375,7 @@ private:
   JoinScreen join_;
   ServerScreen serverScreen_;
   ServerView server_;
+  std::vector<ListedRoom> rooms_;
   std::optional<ServerResult> askServer_;  // the player said yes to it
   float previewSignIn_ = 0.0f;  // seconds the server's preview has been signing in
   EventLobbyScreen lobby_;

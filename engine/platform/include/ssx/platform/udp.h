@@ -37,7 +37,8 @@ public:
 };
 
 // Opens a socket on a port (0: any free one). With loopbackOnly, only this machine can reach it. Null, with the reason
-// logged, when it can't.
-std::unique_ptr<UdpSocket> OpenUdpSocket(u16 port, bool loopbackOnly = false);
+// logged, when it can't. With `toEverybody` it may also send to all machines on the network at once (kEverybody).
+std::unique_ptr<UdpSocket> OpenUdpSocket(u16 port, bool loopbackOnly = false, bool toEverybody = false);
+inline constexpr u32 kEverybody = 0xFFFFFFFF;
 
 }  // namespace ssx::platform

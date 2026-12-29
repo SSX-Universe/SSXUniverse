@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/join_screen.h"
+#include "ssx/net/room_list.h"
 #include "ssx/net/transport.h"
 #include "ssx/online/party.h"
 
@@ -44,15 +45,25 @@ public:
   // Whether to go on without the host (Party::SetGoesOn). At any time.
   void SetGoesOn(bool on) { goesOn_ = on; }
   launcher::PartyView View() const;
+  // Whether the party this player hosts is to be found by others on this network. At any time.
+  void SetListed(bool on) { listed_ = on; }
+  // The public rooms on this network, while the player looks for one: call it every frame then, which is what asks for them.
+  std::vector<launcher::ListedRoom> Rooms(double now);
 
 private:
   void Fail(std::string reason);
+  void Answer(double now);
 
   bool loopbackOnly_;
   std::optional<net::Trouble> trouble_;
   std::unique_ptr<net::Transport> Transport(std::unique_ptr<platform::UdpSocket> socket) const;
   bool joining_ = false;  // not in yet
   bool goesOn_ = false;
+  bool listed_ = false;
+  std::unique_ptr<net::RoomAnswerer> answerer_;  // while it is listed
+  double noAnswererUntil_ = 0.0;
+  std::unique_ptr<net::RoomFinder> finder_;      // while the player looks
+  double looked_ = 0.0;
   u16 port_ = 0;          // of this machine
   std::string name_, joinAddress_;
   std::future<std::optional<platform::NetAddress>> looksUp_;

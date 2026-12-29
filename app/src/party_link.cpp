@@ -6,7 +6,9 @@
 #include "ssx/platform/time.h"
 #include "ssx/platform/udp.h"
 
+#include <algorithm>
 #include <chrono>
+#include <random>
 #include <thread>
 
 namespace ssx::app {
@@ -55,6 +57,7 @@ void PartyLink::Leave() {
   joining_ = false;
   address_.clear();
   end_.reset();
+  answerer_.reset();
 }
 
 void PartyLink::Fail(std::string reason) {
@@ -73,12 +76,46 @@ void PartyLink::Update(double now) {
     port_ = socket->Port();
     party_ = online::Party::Join(Transport(std::move(socket)), *host, name_, kCompatibility);
   }
+  if (finder_ && now - looked_ > 1.0) finder_.reset();
   if (!party_) return;
   party_->SetGoesOn(goesOn_);
   party_->Update(now);
   if (party_->GetStage() == online::Party::Stage::Closed) return Fail(party_->WhyClosed());
   if (party_->GetStage() != online::Party::Stage::Connecting) joining_ = false;
   if (party_->IsHost() && address_.empty()) address_ = AddressHere(port_);  // since the one before is gone
+  Answer(now);
+}
+
+void PartyLink::Answer(double now) {
+  if (!listed_ || !party_->IsHost() || !party_->Room().open || party_->Event().courseId.empty()) return answerer_.reset();
+  if (!answerer_) {
+    if (now < noAnswererUntil_) return;
+    std::unique_ptr<platform::UdpSocket> socket;
+    for (int i = 0; i < net::kRoomPorts && !socket; ++i) socket = platform::OpenUdpSocket(static_cast<u16>(net::kFirstRoomPort + i), loopbackOnly_);
+    if (!socket) return void(noAnswererUntil_ = now + 30.0);
+    log::Info("SSX Online: the party is listed on this network, by UDP port {}", socket->Port());
+    answerer_ = std::make_unique<net::RoomAnswerer>(net::MakeUdpTransport(std::move(socket)));
+  }
+  const auto players = std::count_if(party_->Members().begin(), party_->Members().end(), [](const online::PartyMember& m) { return !m.computer; });
+  answerer_->Update(now, {.name = party_->Room().name, .host = name_, .compatibility = kCompatibility, .playId = party_->Event().playId, .courseId = party_->Event().courseId,
+                          .event = static_cast<u8>(TypeOf(party_->Event().kind, party_->Event().mirrored)), .players = static_cast<u8>(players), .most = party_->Room().most, .racing = party_->RaceOn(), .port = port_});
+}
+
+std::vector<launcher::ListedRoom> PartyLink::Rooms(double now) {
+  looked_ = now;
+  if (!finder_) {
+    std::unique_ptr<platform::UdpSocket> socket = platform::OpenUdpSocket(0, loopbackOnly_, true);
+    if (!socket) return {};
+    finder_ = std::make_unique<net::RoomFinder>(net::MakeUdpTransport(std::move(socket)), std::vector<u32>{loopbackOnly_ ? 0x7F000001u : platform::kEverybody}, std::random_device{}());
+  }
+  finder_->Update(now);
+  std::vector<launcher::ListedRoom> out;
+  for (const net::RoomFinder::Found& f : finder_->Rooms()) {
+    if (f.room.event >= static_cast<u8>(launcher::EventType::Count)) continue;
+    out.push_back({.id = platform::ToString(f.address), .name = f.room.name, .host = f.room.host, .gameId = f.room.playId, .courseId = f.room.courseId, .type = static_cast<launcher::EventType>(f.room.event),
+                   .players = f.room.players, .most = f.room.most, .raceOn = f.room.racing, .otherVersion = f.room.compatibility != kCompatibility, .ping = f.ping});
+  }
+  return out;
 }
 
 static_assert(static_cast<int>(online::NextPick::Winner) == static_cast<int>(launcher::NextEvent::Winner) && static_cast<int>(online::NextPick::Vote) == static_cast<int>(launcher::NextEvent::Vote));

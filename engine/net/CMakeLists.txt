@@ -1,4 +1,5 @@
 add_library(ssx_net STATIC
+  src/room_list.cpp
   src/session.cpp
   src/transport.cpp
 )

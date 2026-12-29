@@ -150,6 +150,7 @@ struct OnlineSettings {
   int roomFinish = 60;
   NextEvent roomNext = NextEvent::Host;
   std::string roomName;            // empty: none; see SanitizeRoomName
+  bool roomPublic = false;         // others find them in the list of rooms
   bool operator==(const OnlineSettings&) const = default;
 };
 

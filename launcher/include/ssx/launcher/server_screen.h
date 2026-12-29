@@ -13,18 +13,6 @@
 
 namespace ssx::launcher {
 
-// A party the official server lists: anybody can join it.
-struct ServerParty {
-  std::string id;            // the server's name for it
-  std::string host;          // the player's name
-  std::string gameId;        // the game it is played as
-  std::string courseId;      // content id; one that isn't installed here is shown as such
-  EventType type = EventType::Race;
-  int players = 0, most = 0;
-  bool raceOn = false;       // who joins now waits for the next one
-  int ping = -1;             // ms; -1 if it isn't known
-};
-
 // The player's best run on one of the online leaderboards.
 struct ServerRun {
   std::string courseId, gameId, riderId;  // content ids; what isn't installed here is shown as such
@@ -62,7 +50,7 @@ struct ServerView {
   bool hasParties = false;   // it can bring players together; without it there are only accounts
   ServerAccount account;
   int playersOnline = 0;
-  std::vector<ServerParty> parties;  // in the order to show them
+  std::vector<ListedRoom> parties;  // in the order to show them
 };
 
 enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };

@@ -2182,7 +2182,9 @@ int Run(Options opt) {
 
     // The online party goes on whatever is shown, and says when its races begin and end.
     partyLink.SetGoesOn(app.GetSettings().online.goOnWithoutHost);
+    partyLink.SetListed(app.LobbyUi().Room().listed);
     partyLink.Update(frameStart);
+    if (app.InJoin()) app.SetRooms(partyLink.Rooms(frameStart));
     for (const auto& [title, line] : partyLink.TakeNews()) app.Note(title, line, platform::NowSeconds());
     if (!partyLink.Get()) sharesHere.reset();
     if (const auto said = app.TakeShareAnswer()) sharesHere = *said;
@@ -2734,7 +2736,7 @@ int Run(Options opt) {
         if (studio) studio->Finalize();
         break;
       case launcher::AppAction::HostParty: partyLink.Host(current.online.username); break;
-      case launcher::AppAction::JoinParty: partyLink.Join(current.online.joinAddress, current.online.username); break;
+      case launcher::AppAction::JoinParty: partyLink.Join(result.address.empty() ? current.online.joinAddress : result.address, current.online.username); break;
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;
       case launcher::AppAction::StartParty:
         if (partyLink.Get()) partyLink.Get()->Start(result.anyway ? online::Party::Who::Able : online::Party::Who::Everybody);

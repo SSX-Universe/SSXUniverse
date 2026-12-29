@@ -144,7 +144,7 @@ std::optional<NetAddress> LocalNetworkAddress(u16 port) {
   return found && address.ip != 0 ? std::optional(address) : std::nullopt;
 }
 
-std::unique_ptr<UdpSocket> OpenUdpSocket(u16 port, bool loopbackOnly) {
+std::unique_ptr<UdpSocket> OpenUdpSocket(u16 port, bool loopbackOnly, bool toEverybody) {
   if (!StartSockets()) {
     log::Error("The network could not be started");
     return nullptr;
@@ -172,6 +172,7 @@ std::unique_ptr<UdpSocket> OpenUdpSocket(u16 port, bool loopbackOnly) {
 #else
   if (fcntl(handle, F_SETFL, fcntl(handle, F_GETFL, 0) | O_NONBLOCK) != 0) return fail("can't be read without waiting");
 #endif
+  if (const int on = 1; toEverybody) setsockopt(handle, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof(on));
   sockaddr_in address = ToSystem({loopbackOnly ? 0x7F000001u : 0u, port});
   if (bind(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) return fail("can't be opened");
   SocketLength length = sizeof(address);

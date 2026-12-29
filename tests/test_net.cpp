@@ -1,3 +1,4 @@
+#include "ssx/net/room_list.h"
 #include "ssx/net/session.h"
 #include "ssx/net/wire.h"
 #include "ssx/platform/time.h"
@@ -333,4 +334,57 @@ SSX_TEST(Net_UdpOnLoopback) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   CHECK(got);
+}
+
+// Only machines of the same network find a room, and what they hear of it is checked.
+SSX_TEST(PublicRoomsAreFound) {
+  using namespace net;
+  constexpr u32 kHere = 0xC0A80005, kFaraway = 0x08080808;
+  struct Wire final : Transport {
+    std::vector<std::pair<platform::NetAddress, std::vector<u8>>>*in, *out;
+    platform::NetAddress me;
+    void Send(const platform::NetAddress& to, std::span<const u8> p) override {
+      if (to.port == kFirstRoomPort || to.port == 5000) out->push_back({me, {p.begin(), p.end()}});
+    }
+    bool Receive(platform::NetAddress& from, std::vector<u8>& p) override {
+      if (in->empty()) return false;
+      from = in->front().first, p = in->front().second;
+      in->erase(in->begin());
+      return true;
+    }
+  };
+  std::vector<std::pair<platform::NetAddress, std::vector<u8>>> asked, answered;
+  auto a = std::make_unique<Wire>(), b = std::make_unique<Wire>();
+  a->in = &asked, a->out = &answered, a->me = {kHere, kFirstRoomPort};
+  b->in = &answered, b->out = &asked, b->me = {kHere + 1, 5000};
+  RoomAnswerer host(std::move(a));
+  RoomFinder finder(std::move(b), {0xFFFFFFFF}, 7);
+  RoomInfo room{.name = "Friday\n night", .host = "Ann", .compatibility = "v1", .playId = "ssx3", .courseId = "ssx3/course/ARA1", .event = 1, .players = 2, .most = 6, .port = 27020};
+  finder.Update(1.0);
+  const auto question = asked;
+  host.Update(1.0, room);
+  CHECK(answered.size() == 1 && answered[0].second.size() <= question.at(0).second.size());
+  const auto answer = answered.at(0);
+  finder.Update(1.1);
+  CHECK(finder.Rooms().size() == 1 && finder.Rooms()[0].address == (platform::NetAddress{kHere, 27020}) && finder.Rooms()[0].room.courseId == room.courseId);
+  CHECK(finder.Rooms()[0].room.name.find('\n') == std::string::npos);
+  // Questions from the internet, and short ones, get no answer; nor does an answer to another question count.
+  asked = {{{kFaraway, 5000}, question[0].second}, {{kHere + 1, 5000}, {question[0].second.begin(), question[0].second.begin() + 9}}};
+  host.Update(1.2, room);
+  CHECK(answered.empty());
+  finder.Update(20.0);
+  CHECK(finder.Rooms().empty());
+  answered = {answer};
+  finder.Update(20.1);
+  CHECK(finder.Rooms().empty());
+  // Damaged ones are dropped.
+  asked.clear();
+  finder.Update(30.0);
+  asked.erase(asked.begin() + 1, asked.end());
+  host.Update(30.0, room);
+  const auto good = answered.at(0);
+  answered.clear();
+  for (size_t n = 0; n < good.second.size(); ++n) answered.push_back({good.first, {good.second.begin(), good.second.begin() + static_cast<std::ptrdiff_t>(n)}});
+  finder.Update(30.1);
+  CHECK(finder.Rooms().empty());
 }
