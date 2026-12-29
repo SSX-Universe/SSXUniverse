@@ -463,7 +463,7 @@ SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {
     return p;
   };
   line->Update(0.0);
-  CHECK(sent.size() == 1 && sent[0].size() == kRelayExtra && sent[0][0] == 0x12 && sent[0][1] == 8);  // Alive, at once
+  CHECK(sent.size() == 1 && sent[0].size() == kRelayExtra + 8 && sent[0][0] == 0x12 && sent[0][1] == 8);  // Alive, at once
   const auto session = MakeRelayTransport(line);
   session->Send(RelayHost(), std::vector<u8>{1, 2, 3});
   CHECK(sent.size() == 2 && sent[1][0] == 0x11 && sent[1][9] == 2 && sent[1][17] == 0);
@@ -479,9 +479,15 @@ SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {
   CHECK(!session->Receive(from, packet));  // far too late
   comes = {says(4, 3001, 2, {})};
   CHECK(!session->Receive(from, packet) && line->TakeGone().empty());  // that is for the host to hear
+  // What Alive brings comes back as it was: the time it was sent. Anything else says nothing.
+  line->Update(0.25);
+  comes = {says(2, 3003, 0, {1, 2, 3}), says(2, 3004, 0, std::vector<u8>(8, 0xFF))};
+  CHECK(!session->Receive(from, packet) && !line->RoundTrip());
+  comes = {says(2, 3005, 0, std::vector<u8>(8, 0))};
+  CHECK(!session->Receive(from, packet) && line->RoundTrip() && std::abs(*line->RoundTrip() - 0.25) < 1e-6);
   for (double t = 0.5; t < 9.0; t += 0.5) line->Update(t);
   CHECK(line->Ended() == RelayLine::End::None);
-  comes = {says(5, 3002, 0, {2})};
+  comes = {says(5, 3006, 0, {2})};
   CHECK(!session->Receive(from, packet) && line->Ended() == RelayLine::End::Removed);
 
   ticket.slot = 0;  // they host

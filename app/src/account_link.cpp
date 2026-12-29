@@ -32,6 +32,7 @@ using Stop = std::shared_ptr<std::atomic<bool>>;
 
 constexpr u64 kMostAnswer = 256 * 1024;       // bytes
 constexpr u64 kMostGhost = 2 * 1024 * 1024;   // a file larger than that isn't taken by the server either
+constexpr u64 kMostLook = 256 * 1024;         // what somebody wears from mods
 constexpr u64 kMostData = 16 * 1024 * 1024;   // of everything the server has about somebody
 constexpr double kBoardLasts = 60.0;          // and until a leaderboard is asked for again
 constexpr double kBoardRetry = 20.0;          // when it couldn't be had
@@ -299,6 +300,9 @@ struct AccountLink::Shared {
   std::string sent;
   std::string fetching;  // the run whose ghost the player waits for
   std::optional<Fetched> fetched;
+  u32 lookSend = 0, lookGet = 0;  // the latest of each
+  std::optional<std::string> lookSent;
+  std::optional<std::vector<u8>> look;
   bool listAsked = false;
   double listFrom = -1e9;
   bool joins = false;  // a way into a party is being asked for
@@ -552,7 +556,9 @@ struct AccountLink::Shared {
     }
     auto relay = a.kind == Answer::Kind::Fine ? ReadRelay(a.said.Find("relay")) : std::nullopt;
     if (!relay) return NoWayIn(stop, "Couldn't join the party", a);
-    Show(stop, [&] { joins = false, ticket = Ticket{.relay = std::move(*relay)}; });
+    std::string party = Shown(a.said.Text("party"), 64);
+    if (!std::all_of(party.begin(), party.end(), PlainLetter)) party.clear();
+    Show(stop, [&] { joins = false, ticket = Ticket{.relay = std::move(*relay), .party = std::move(party), .token = {}, .code = {}, .listed = code.empty()}; });
   }
 
   void CreateParty(const Stop& stop, bool listed, int most, const std::string& whose) {
@@ -788,6 +794,46 @@ void AccountLink::Remove(const Ticket& party, int slot, const std::string& name)
   Shared& s = *shared_;
   const std::lock_guard lock(s.mutex);
   s.Add([party, slot, name](Shared& t, const Stop& stop) { t.RemovePlayer(stop, party, slot, name); });
+}
+
+void AccountLink::SendLook(const Ticket& party, const std::string& what, std::vector<u8> packed) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  const u32 number = ++s.lookSend;
+  s.lookSent.reset();
+  if (s.session.empty() || party.party.empty()) return void(s.lookSent = "sign_in");
+  s.Add([number, path = std::format("/v1/parties/{}/look", party.party), what, packed = std::string(packed.begin(), packed.end()), whose = s.session](Shared& t, const Stop& stop) {
+    const Shared::Answer a = packed.empty() ? t.Ask("DELETE", path.c_str(), {}, whose) : t.Ask("POST", (path + "?of=" + InAddress(what)).c_str(), packed, whose, kMostAnswer, true);
+    t.Show(stop, [&] {
+      if (t.lookSend == number) t.lookSent = a.kind == Shared::Answer::Kind::Fine ? std::string() : a.kind == Shared::Answer::Kind::NoServer ? "no_server" : a.word.empty() ? "refused" : a.word;
+      t.Ended(a);
+    });
+  });
+}
+
+std::optional<std::string> AccountLink::TakeLookSent() {
+  const std::lock_guard lock(shared_->mutex);
+  return std::exchange(shared_->lookSent, std::nullopt);
+}
+
+void AccountLink::GetLook(const Ticket& party, u8 slot) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  const u32 number = ++s.lookGet;
+  s.look.reset();
+  if (s.session.empty() || party.party.empty()) return void(s.look.emplace());
+  s.Add([number, path = std::format("/v1/parties/{}/looks/{}", party.party, slot), whose = s.session](Shared& t, const Stop& stop) {
+    const Shared::Answer a = t.Ask("GET", path.c_str(), {}, whose, kMostLook, false, true);
+    t.Show(stop, [&] {
+      if (t.lookGet == number) t.look = a.kind == Shared::Answer::Kind::Fine ? std::vector<u8>(a.body.begin(), a.body.end()) : std::vector<u8>();
+      t.Ended(a);
+    });
+  });
+}
+
+std::optional<std::vector<u8>> AccountLink::TakeLook() {
+  const std::lock_guard lock(shared_->mutex);
+  return std::exchange(shared_->look, std::nullopt);
 }
 
 void AccountLink::Look() {

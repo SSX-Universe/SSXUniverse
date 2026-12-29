@@ -24,7 +24,13 @@ std::vector<u8> Deflate(std::span<const u8> bytes) {
 }
 
 bool Inflate(std::span<const u8> packed, std::span<u8> out) {
-  return !packed.empty() && !out.empty() && tinfl_decompress_mem_to_mem(out.data(), out.size(), packed.data(), packed.size(), 0) == out.size();
+  if (packed.empty() || out.empty()) return false;
+  tinfl_decompressor state;
+  tinfl_init(&state);
+  size_t read = packed.size(), written = out.size();
+  const tinfl_status status = tinfl_decompress(&state, packed.data(), &read, out.data(), out.data(), &written, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF | TINFL_FLAG_HAS_MORE_INPUT);  // else it makes up what is missing
+  // It reads ahead: whole bytes that are still in its bits are behind the end.
+  return status == TINFL_STATUS_DONE && read == packed.size() && state.m_num_bits < 8 && written == out.size();
 }
 
 }  // namespace ssx::vfs

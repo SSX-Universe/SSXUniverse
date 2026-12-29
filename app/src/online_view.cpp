@@ -7,6 +7,7 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/time.h"
+#include "ssx/ui/widgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1673,13 +1674,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
     if (signal == online::Signal::Good) return;
     // Three bars, of which two, one or none are left.
     const int left = signal == online::Signal::Poor ? 2 : signal == online::Signal::Bad ? 1 : 0;
-    const float bar = px * 0.16f, from = x + canvas.MeasureText(theme.fontBold, px, name) + px * 0.3f;
-    for (int i = 0; i < 3; ++i) {
-      const float tall = px * (0.28f + 0.22f * static_cast<float>(i));
-      const Rect rect(from + static_cast<float>(i) * bar * 1.5f, at.y - tall, bar, tall);
-      canvas.FillRect(Rect(rect.x + px * 0.05f, rect.y + px * 0.05f, rect.w, rect.h), Color(0, 0, 0, 0.6f * seen));
-      canvas.FillRect(rect, i >= left ? Color(1, 1, 1, 0.3f * seen) : left == 1 ? Color(1.0f, 0.25f, 0.2f, seen) : Color(1.0f, 0.75f, 0.1f, seen));
-    }
+    ui::DrawSignal(canvas, Vec2(x + canvas.MeasureText(theme.fontBold, px, name) + px * 0.3f, at.y), px, left, Color(1, 1, 1, 0.3f), seen);
   };
   for (Other& other : others_) {
     // As they are drawn. Asking the party anew would change what it guesses next, which a replay couldn't repeat.

@@ -35,6 +35,8 @@ public:
 
   void Update(double now);  // every frame
   End Ended() const { return end_; }
+  // To the relay and back, in seconds, once it has answered.
+  std::optional<double> RoundTrip() const { return roundTrip_; }
 
   // `slot`: whom it is for or from. Only the host can reach others than the host.
   void Send(u8 slot, std::span<const u8> packet);
@@ -53,6 +55,7 @@ private:
   u64 sent_ = 0, newest_ = 0;
   std::bitset<1024> had_;  // of the counters up to the newest, by their remainder
   double now_ = -1.0, aliveAt_ = -1.0, heard_ = 0.0;
+  std::optional<double> roundTrip_;
   End end_ = End::None;
   std::vector<u8> gone_;  // slots
 };

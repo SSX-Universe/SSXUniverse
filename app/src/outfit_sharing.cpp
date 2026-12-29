@@ -13,6 +13,9 @@
 namespace ssx::app {
 namespace {
 
+constexpr double kSettled = 2.0;    // seconds in the same outfit, before it goes to the server
+constexpr double kSendAgain = 60.0;  // when the server had no room for it
+
 constexpr char kSent = '~';  // before the hash, where an outfit's text has a mod's id, which can't have one
 
 // What of an outfit's text is from mods (Content::LoadCharacter): "<own>@<type>:<board>+<outfit>", either of which may be missing,
@@ -115,7 +118,8 @@ void OutfitSharing::Work(Job& job) {
   }
   std::map<std::string, Image> images;
   if (!job.hash.empty()) {
-    if (online::UnpackOutfit(job.packed, *job.textures, images)) job.images = std::make_shared<std::map<std::string, Image>>(std::move(images));
+    std::string hash;
+    if (online::UnpackOutfit(job.packed, *job.textures, images, job.server ? online::kServerOutfits : online::kDirectOutfits, &hash) && (!job.server || hash == job.hash)) job.images = std::make_shared<std::map<std::string, Image>>(std::move(images));
     return;
   }
   if (!job.looks.empty()) {  // painted pieces: what comes of them on the clothes
@@ -132,7 +136,9 @@ void OutfitSharing::Work(Job& job) {
     std::vector<u8> bytes;
     if (Image picture; platform::ReadFile(path, bytes) && platform::DecodePng(bytes, 4096, picture)) images.emplace(name, std::move(picture));
   }
-  job.packed = online::PackOutfit(*job.textures, images);
+  const online::OutfitLimits& limits = job.server ? online::kServerOutfits : online::kDirectOutfits;
+  job.packed = online::PackOutfit(*job.textures, images, limits);
+  if (job.server) job.key = online::OutfitHash(job.packed, limits);
 }
 
 void OutfitSharing::Start(Job job) {
@@ -157,31 +163,58 @@ void OutfitSharing::Finish() {
   if (job_.hash.empty()) {
     if (exchange_ && job_.characterId == mineCharacter_ && what == WhatOf(mineCharacter_, Split(mineOutfit_).Clothes(), Split(mineOutfit_).boardGame)) {
       log::Info("SSX Online: this player's outfit and board are {} bytes for the others", job_.packed.size());
-      exchange_->SetMine(what, std::move(job_.packed));
+      if (!job_.server) exchange_->SetMine(what, std::move(job_.packed));
+      else if (send_ && !job_.packed.empty()) sending_ = what, sendingHash_ = job_.key, there_ = true, send_(what, std::move(job_.packed));
     }
-  } else {
-    if (!job_.images) log::Warn("SSX Online: an outfit that was sent for {} can't be used", job_.characterId);
-    sent_[job_.hash] = {job_.characterId, job_.boardGame, std::move(job_.images)};
+  } else if (job_.images) {
+    sent_[job_.key] = {job_.characterId, job_.boardGame, job_.hash, std::move(job_.images)};
     ++revision_;
+  } else {
+    log::Warn("SSX Online: an outfit that was sent for {} can't be used", job_.characterId);
+    if (const online::OutfitExchange::Outfit* theirs = exchange_ ? exchange_->Of(job_.who) : nullptr; theirs && theirs->hash == job_.hash) exchange_->Refuse(job_.who);
   }
   job_ = {};
 }
 
-void OutfitSharing::Update(online::Party* party, bool on, double now) {
+void OutfitSharing::Update(online::Party* party, bool on, double now, const Server* server) {
+  if (server) send_ = server->send;
+  else send_ = nullptr;
   Finish();
   if (!party || party->GetStage() == online::Party::Stage::Closed) {
     if (!sent_.empty()) ++revision_;
     exchange_.reset(), sent_.clear(), textures_.clear(), has_.clear();
     mineCharacter_.clear(), mineOutfit_.clear();
+    sending_.clear(), wornSeen_.clear(), getting_.reset(), sendAgain_ = -1.0, there_ = false;
     return;
   }
   if (!exchange_) exchange_ = std::make_unique<online::OutfitExchange>();
-  exchange_->Update(*party, on, now);
+  exchange_->Update(*party, on, now, server ? std::optional(server->slot) : std::nullopt);
+  if (server) {
+    if (const std::optional<std::string> why = server->sent(); why && !sending_.empty()) {
+      if (why->empty()) exchange_->SetMineThere(sending_, sendingHash_);
+      else if (*why == "busy" || *why == "too_many" || *why == "no_server") sendAgain_ = now + kSendAgain;
+      if (!why->empty()) log::Info("SSX Online: the server didn't take this player's outfit: {}", *why);
+      sending_.clear();
+    }
+    if (std::optional<std::vector<u8>> got = server->got(); got && getting_) exchange_->Came(*std::exchange(getting_, std::nullopt), std::move(*got));
+    if (!getting_ && (getting_ = exchange_->Next())) server->get(getting_->slot);
+    if (sendAgain_ >= 0.0 && now >= sendAgain_) sendAgain_ = -1.0, mineCharacter_.clear(), mineOutfit_.clear();
+  } else {
+    sending_.clear(), getting_.reset();
+  }
 
   // This player's own, once it is another. It is read only if somebody is to have it.
-  if (const online::PartyMember* me = party->Find(party->Me()); on && me && !thread_.joinable() && (me->characterId != mineCharacter_ || me->outfit != mineOutfit_)) {
+  // Nor does the server get each one that they only try on.
+  bool ready = true;
+  if (const online::PartyMember* me = party->Find(party->Me()); server && me) {
+    if (const std::string worn = me->characterId + " " + me->outfit; worn != wornSeen_) wornSeen_ = worn, wornSince_ = now;
+    ready = exchange_->Anybody() && now - wornSince_ >= kSettled && sending_.empty() && party->GetStage() == online::Party::Stage::Lobby;
+  }
+  if (const online::PartyMember* me = party->Find(party->Me()); on && ready && me && !thread_.joinable() && (me->characterId != mineCharacter_ || me->outfit != mineOutfit_)) {
     mineCharacter_ = me->characterId, mineOutfit_ = me->outfit;
     exchange_->SetMine({}, {});
+    if (server && std::exchange(there_, false)) server->send({}, {});
+    sendAgain_ = -1.0;
     if (const Worn mine = Split(mineOutfit_); mine.Any()) {
       const std::string game(online::ContentGame(mineCharacter_));
       std::map<std::string, std::string> files;
@@ -194,10 +227,14 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
       }
       const std::vector<online::ModBoard> boards = ownBoards_(mine.boardGame.empty() ? game : mine.boardGame);
       if (const online::ModBoard* board = Find(boards, mine.board)) files.emplace(std::format("{}{}", kBoardOf, board->type), board->picture);
-      if (!files.empty() || !looks.empty()) Start({.characterId = mineCharacter_, .clothes = mine.Clothes(), .looks = std::move(looks), .boardGame = mine.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = std::move(files), .hash = {}, .packed = {}, .images = {}});
+      if (!files.empty() || !looks.empty()) Start({.characterId = mineCharacter_, .clothes = mine.Clothes(), .looks = std::move(looks), .boardGame = mine.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = std::move(files), .hash = {}, .key = {}, .server = server != nullptr, .packed = {}, .images = {}});
     }
   }
-  if (!on) mineCharacter_.clear(), mineOutfit_.clear();
+  if (!on) {
+    mineCharacter_.clear(), mineOutfit_.clear();
+    exchange_->SetMine({}, {});
+    if (server && std::exchange(there_, false)) server->send({}, {});
+  }
 
   std::set<std::string> worn;
   for (const online::PartyMember& m : std::vector<online::PartyMember>(party->Members())) {
@@ -219,13 +256,12 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
       });
       const bool board = !wears.board.empty() && lacks("@" + wears.boardGame + ":" + wears.board, [&] { return Find(ownBoards_(wears.boardGame.empty() ? game : wears.boardGame), wears.board) != nullptr; });
       if (outfit || board) {
-        worn.insert(theirs->hash);
-        const auto got = sent_.find(theirs->hash);
+        const std::string key = theirs->characterId + " " + theirs->hash;
+        worn.insert(key);
+        const auto got = sent_.find(key);
         if (got == sent_.end()) {
-          if (!thread_.joinable()) Start({.characterId = m.characterId, .clothes = wears.Clothes(), .looks = {}, .boardGame = wears.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = {}, .hash = theirs->hash, .packed = theirs->packed, .images = {}});
-        } else if (!got->second.images) {
-          exchange_->Refuse(m.id);
-        } else if (got->second.characterId == m.characterId && got->second.boardGame == wears.boardGame) {
+          if (!thread_.joinable()) Start({.characterId = m.characterId, .clothes = wears.Clothes(), .looks = {}, .boardGame = wears.boardGame, .content = {}, .boardContent = {}, .textures = {}, .files = {}, .hash = theirs->hash, .key = key, .who = m.id, .server = server != nullptr, .packed = theirs->packed, .images = {}});
+        } else {
           const auto sent = [&](bool ofBoard) { return std::any_of(got->second.images->begin(), got->second.images->end(), [&](const auto& i) { return (BoardTypeOf(i.first) >= 0) == ofBoard; }); };
           const std::string id = kSent + theirs->hash;
           shown = wears.own;
@@ -242,18 +278,18 @@ void OutfitSharing::Update(online::Party* party, bool on, double now) {
 
 std::vector<online::ModOutfit> OutfitSharing::Of(const std::string& gameId) const {
   std::vector<online::ModOutfit> out;
-  for (const auto& [hash, s] : sent_) {
-    if (s.images && online::ContentGame(s.characterId) == gameId) out.push_back({.id = kSent + hash, .character = KeyOf(s.characterId), .name = {}, .pictures = {}, .images = s.images});
+  for (const auto& [key, s] : sent_) {
+    if (online::ContentGame(s.characterId) == gameId) out.push_back({.id = kSent + s.hash, .character = KeyOf(s.characterId), .name = {}, .pictures = {}, .images = s.images});
   }
   return out;
 }
 
 std::vector<online::ModBoard> OutfitSharing::Boards(const std::string& gameId) const {
   std::vector<online::ModBoard> out;
-  for (const auto& [hash, s] : sent_) {
-    if (!s.images || (s.boardGame.empty() ? online::ContentGame(s.characterId) : std::string_view(s.boardGame)) != gameId) continue;
+  for (const auto& [key, s] : sent_) {
+    if ((s.boardGame.empty() ? online::ContentGame(s.characterId) : std::string_view(s.boardGame)) != gameId) continue;
     for (const auto& [name, image] : *s.images) {
-      if (const int type = BoardTypeOf(name); type >= 0) out.push_back({.id = kSent + hash, .name = {}, .type = type, .picture = {}, .image = std::shared_ptr<const Image>(s.images, &image)});
+      if (const int type = BoardTypeOf(name); type >= 0) out.push_back({.id = kSent + s.hash, .name = {}, .type = type, .picture = {}, .image = std::shared_ptr<const Image>(s.images, &image)});
     }
   }
   return out;

@@ -1457,8 +1457,8 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         dialog_ = {};
         dialog_.kind = DialogKind::ShareOutfits;
         dialog_.title = "Share modded outfits and boards?";
-        dialog_.lines = {"Somebody here has an outfit or a board from a mod. Players who share send each other",
-                         "the pictures, straight from their machines. Nobody has checked what is in them, so",
+        dialog_.lines = {party_.sharesThere ? "Somebody here has an outfit or a board from a mod. Players who share get each other's" : "Somebody here has an outfit or a board from a mod. Players who share send each other",
+                         party_.sharesThere ? "pictures through the server, until they leave. Nobody has checked what is in them, so" : "the pictures, straight from their machines. Nobody has checked what is in them, so",
                          "only do this with people you trust.",
                          "Otherwise, those you don't have are shown as the rider's own."};
         dialogReturnFocus_ = ui.FocusedId();

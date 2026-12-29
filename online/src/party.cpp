@@ -16,7 +16,7 @@
 //   Out     to all: the round (u32): the sender left it; from the host it is over for everybody
 //   Links   to all: the round (u32), whose rider's (u8), then which of their bones keep their place on which (BoneLinks)
 //   Connections  host to all, may get lost: for each player their id (u8), there and back in ms (u16, 0xFFFF: not known), how much
-//           gets lost (u8, 255: all) and whether the connection is lost for now (u8)
+//           gets lost (u8, 255: all) and whether the connection is lost for now (u8). The host's own is the one to the server, if any
 //   Watch   to the host: the round (u32), whom the sender looks at (u8, kNobody: their own rider)
 //   Note    to anybody: whatever the application has to say (outfit_share.cpp)
 #include "ssx/online/party.h"
@@ -362,7 +362,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
         const u16 ms = r.U16();
         const float loss = static_cast<float>(r.U8()) / 255.0f;
         const bool lost = r.U8() != 0;
-        if (PartyMember* m = Get(id); r.Ok() && m && !m->computer && id != from) NoteConnection(*m, ms == 0xFFFF ? -1.0f : static_cast<float>(ms) / 1000.0f, loss, lost && id != Me());
+        if (PartyMember* m = Get(id); r.Ok() && m && !m->computer) NoteConnection(*m, ms == 0xFFFF ? -1.0f : static_cast<float>(ms) / 1000.0f, loss, id == from ? m->signal == Signal::Lost : lost && id != Me());
       }
       break;
     }
@@ -434,6 +434,7 @@ void Party::HostChanged() {
   const bool first = !IsHost() || !wasHost_;
   wasHost_ = IsHost();
   if (first) {
+    for (PartyMember& m : members_) m.ping = -1.0f, m.loss = 0.0f;  // those were to the one before
     answers_.clear();
     wantedOffset_ = offset_;
     nextAsk_ = now_;
@@ -487,9 +488,10 @@ void Party::TellConnections() {
     net::Writer w(out);
     w.U8(kConnections);
     for (PartyMember& m : members_) {
-      if (m.computer || m.id == Me()) continue;
-      const std::optional<double> ping = session_.RoundTrip(m.id);
-      NoteConnection(m, ping ? static_cast<float>(*ping) : -1.0f, session_.Loss(m.id), lost(m.id));
+      const bool mine = m.id == Me();
+      if (m.computer || (mine && !serverPing_)) continue;
+      const std::optional<double> ping = mine ? serverPing_ : session_.RoundTrip(m.id);
+      NoteConnection(m, ping ? static_cast<float>(*ping) : -1.0f, mine ? 0.0f : session_.Loss(m.id), !mine && lost(m.id));
       w.U8(m.id);
       w.U16(ping ? static_cast<u16>(std::clamp(*ping * 1000.0, 0.0, 65534.0)) : u16{0xFFFF});
       w.U8(static_cast<u8>(m.loss * 255.0f + 0.5f));
@@ -497,7 +499,7 @@ void Party::TellConnections() {
     }
     if (out.size() > 1) session_.Send(net::kEveryone, out, Delivery::Latest);
   } else if (PartyMember* host = Get(HostId())) {
-    NoteConnection(*host, 0.0f, 0.0f, lost(HostId()));
+    NoteConnection(*host, host->ping, host->loss, lost(HostId()));
   }
   if (now_ < nextLog_ || stage_ != Stage::Racing) return;
   nextLog_ = now_ + kLogEvery;

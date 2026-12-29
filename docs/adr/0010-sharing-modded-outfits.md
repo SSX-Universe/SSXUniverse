@@ -31,7 +31,20 @@ pictures are mostly the game's own textures with something painted over them. Wh
 
 - Rule 8 has this one exception. Anything else that is to be sent needs its own decision.
 - Nobody checks what the pictures show. Turning the setting off shows everybody's default outfit at once.
-- An official server won't use this: it shows only mods from its own list (docs/plans/online-mod-outfits.md, step 3).
+- ~~An official server won't use this~~: since 29 December 2026 it does, see below.
+
+## Through the official server
+
+The project owner asked for it on 29 December 2026. It replaces "through the server nothing painted is shared".
+
+- In a party there each game uploads what its player painted, and gets the others' from the server, never from them. The party only
+  says that there is something and gives its hash, which the game holds what it got against.
+- Both have to be signed in and to share, and the party must not be public: nobody can report a picture yet.
+- **Only pictures.** The server takes nothing but the format in `online/src/outfit_share.cpp`, held to strictly: exact lengths and nothing behind
+  them, no colour that isn't painted, no picture without a painted pixel, 256 KB, 16 pictures, 512 a side and 1,048,576 pixels in all. It packs the
+  pixels again. The game checks all of it once more, and so it does over a direct connection.
+- What a picture shows, no check can tell, nor whether a changed game sent a whole texture of the original.
+- The server keeps it in memory, until the player leaves.
 
 ## Taking it out
 

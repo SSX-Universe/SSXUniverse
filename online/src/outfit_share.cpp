@@ -1,14 +1,16 @@
 // What is sent, as a Party::Note. It starts with what it is (u8).
-//   Offer  to all: whether the sender shares at all (u8), then whose outfit it is (text, empty for none), its hash (20 bytes), its size (u32)
-//   Ask    to who offered it: the hash (20 bytes), from which byte (u32)
+//   Offer  to all: whether the sender shares at all (u8), then whose outfit it is (text, empty for none), its hash (32 bytes), its size (u32), and in
+//          a party on the server the sender's slot there (u8), by which to ask the server for it; then there is no Ask and no Piece
+//   Ask    to who offered it: the hash (32 bytes), from which byte (u32)
 //   Piece  back: the hash, from which byte, and the bytes: kPiece of them, or what is left
 // An outfit is packed as: how many pictures (u8), then for each its number among the character's own (u8), its width and height (u16
 // each), and how many bytes follow (u32), which unpack to one byte for each pixel, whether it is another than the game's, and then all
-// pixels (RGBA), 0 where they are the game's.
+// pixels (RGBA), 0 where they are the game's. There is one way only to write the same thing, up to the packing: the numbers go up, whether
+// it is another is 0 or 1, and no picture is without one.
 #include "ssx/online/outfit_share.h"
 
 #include "ssx/core/packed_image.h"
-#include "ssx/core/sha1.h"
+#include "ssx/core/sha256.h"
 #include "ssx/net/wire.h"
 #include "ssx/vfs/deflate.h"
 
@@ -29,13 +31,13 @@ constexpr size_t kPieceSize = 1000;
 constexpr size_t kAhead = 16 * kPieceSize;  // asked for at once, so that whatever else has to be sent never waits long
 constexpr double kAskAgain = 5.0;           // seconds without an answer
 constexpr int kMostAnswers = 64;            // to one player in a frame
-constexpr size_t kHash = std::tuple_size_v<Sha1::Digest>;
+constexpr size_t kHash = std::tuple_size_v<Sha256::Digest>;
 constexpr size_t kLongestId = 200;
+constexpr double kGetAgain = 5.0;  // seconds until the server is asked once more for what it didn't have
+constexpr int kMostTries = 4;
 
 std::string HashOf(std::span<const u8> bytes) {
-  Sha1 sha;
-  sha.Update(bytes.data(), bytes.size());
-  return Sha1::ToHex(sha.Finish());
+  return Sha256::ToHex(Sha256::Of(bytes.data(), bytes.size()));
 }
 
 void PutHash(net::Writer& w, const std::string& hex) {
@@ -43,15 +45,56 @@ void PutHash(net::Writer& w, const std::string& hex) {
 }
 
 std::string GetHash(net::Reader& r) {
-  Sha1::Digest digest{};
+  Sha256::Digest digest{};
   const std::span<const u8> bytes = r.Bytes(kHash);
   std::copy(bytes.begin(), bytes.end(), digest.begin());
-  return Sha1::ToHex(digest);
+  return Sha256::ToHex(digest);
 }
 
-}  // namespace
+// One picture of those that were sent: `raw` as above.
+struct Sent {
+  u8 number = 0;
+  u32 width = 0, height = 0;
+  std::vector<u8> raw;
+};
 
-std::vector<u8> PackOutfit(std::span<const OutfitTexture> own, const std::map<std::string, Image>& pictures) {
+// Everything that can be said about it without the character's own pictures.
+bool Read(std::span<const u8> packed, const OutfitLimits& limits, std::vector<Sent>& out, std::string* hash) {
+  net::Reader r(packed);
+  const size_t count = r.U8();
+  if (packed.size() > limits.bytes || count == 0 || count > kMostPictures) return false;
+  Sha256 sha;
+  sha.Update(packed.data(), 1);
+  size_t all = 0;
+  for (size_t n = 0; n < count; ++n) {
+    Sent s{.number = r.U8(), .width = r.U16(), .height = r.U16(), .raw = {}};
+    const std::span<const u8> bytes = r.Bytes(r.U32());
+    if (!r.Ok() || (n > 0 && s.number <= out.back().number)) return false;  // they come in order, so none is there twice
+    if (s.width == 0 || s.height == 0 || s.width > kLongestSide || s.height > kLongestSide) return false;
+    const size_t pixels = size_t{s.width} * s.height;
+    if ((all += pixels) > limits.pixels) return false;
+    s.raw.resize(pixels * 5);
+    if (!vfs::Inflate(bytes, s.raw)) return false;
+    bool any = false;
+    for (size_t i = 0; i < pixels; ++i) {
+      const u8* const is = &s.raw[pixels + i * 4];
+      if (s.raw[i] > 1 || (s.raw[i] == 0 && std::any_of(is, is + 4, [](u8 b) { return b != 0; }))) return false;
+      any |= s.raw[i] == 1;
+    }
+    if (!any) return false;
+    std::vector<u8> head;
+    net::Writer w(head);
+    w.U8(s.number), w.U16(static_cast<u16>(s.width)), w.U16(static_cast<u16>(s.height));
+    sha.Update(head.data(), head.size());
+    sha.Update(s.raw.data(), s.raw.size());
+    out.push_back(std::move(s));
+  }
+  if (!r.AtEnd()) return false;
+  if (hash) *hash = Sha256::ToHex(sha.Finish());
+  return true;
+}
+
+std::vector<u8> Pack(std::span<const OutfitTexture> own, const std::map<std::string, Image>& pictures) {
   std::vector<u8> out{0};
   net::Writer w(out);
   for (size_t number = 0; number < own.size() && number < 256; ++number) {
@@ -62,7 +105,7 @@ std::vector<u8> PackOutfit(std::span<const OutfitTexture> own, const std::map<st
     const Image game = Scaled(own[number].picture, picture.width, picture.height);
     const size_t pixels = size_t{picture.width} * picture.height;
     std::vector<u8> raw(pixels * 5, 0);
-    bool any = picture.width != own[number].picture.width || picture.height != own[number].picture.height;
+    bool any = false;
     for (size_t i = 0; i < pixels; ++i) {
       const u8 *const is = &picture.rgba[i * 4], *const was = &game.rgba[i * 4];
       if (std::equal(is, is + 4, was, [](u8 a, u8 b) { return std::abs(a - b) <= kAlike; })) continue;
@@ -81,40 +124,87 @@ std::vector<u8> PackOutfit(std::span<const OutfitTexture> own, const std::map<st
   return out[0] == 0 ? std::vector<u8>{} : out;
 }
 
-bool UnpackOutfit(std::span<const u8> packed, std::span<const OutfitTexture> own, std::map<std::string, Image>& pictures) {
-  pictures.clear();
-  net::Reader r(packed);
-  const size_t count = r.U8();
-  if (count == 0 || count > kMostPictures) return false;
-  std::map<std::string, Image> read;
-  size_t next = 0;  // they come in order, so none is there twice
-  for (size_t n = 0; n < count; ++n) {
-    const size_t number = r.U8();
-    const u32 width = r.U16(), height = r.U16();
-    const std::span<const u8> bytes = r.Bytes(r.U32());
-    if (!r.Ok() || number < next || number >= own.size() || own[number].picture.Empty()) return false;
-    if (width == 0 || height == 0 || width > kLongestSide || height > kLongestSide) return false;
-    next = number + 1;
-    const size_t pixels = size_t{width} * height;
-    std::vector<u8> raw(pixels * 5);
-    if (!vfs::Inflate(bytes, raw)) return false;
-    Image picture = Scaled(own[number].picture, width, height);
-    for (size_t i = 0; i < pixels; ++i) {
-      if (raw[i]) std::copy_n(&raw[pixels + i * 4], 4, &picture.rgba[i * 4]);
-    }
-    read.insert_or_assign(own[number].Key(), std::move(picture));
+}  // namespace
+
+std::vector<u8> PackOutfit(std::span<const OutfitTexture> own, const std::map<std::string, Image>& pictures, const OutfitLimits& limits) {
+  std::map<std::string, Image> sent;
+  for (const OutfitTexture& t : own) {
+    const auto of = pictures.find(t.Key());
+    if (of == pictures.end() || of->second.Empty() || t.picture.Empty()) continue;
+    Image& picture = sent[t.Key()] = of->second;
+    while (std::max(picture.width, picture.height) > kLongestSide) HalveImage(picture);
   }
-  if (!r.AtEnd()) return false;
+  while (true) {
+    size_t pixels = 0;
+    Image* largest = nullptr;
+    for (auto& [key, picture] : sent) {
+      const size_t its = size_t{picture.width} * picture.height;
+      pixels += its;
+      if (!largest || its > size_t{largest->width} * largest->height) largest = &picture;
+    }
+    if (pixels <= limits.pixels) {
+      std::vector<u8> out = Pack(own, sent);
+      if (out.size() <= limits.bytes) return out;
+    }
+    if (std::max(largest->width, largest->height) <= 16) return {};
+    HalveImage(*largest);
+  }
+}
+
+std::string OutfitHash(std::span<const u8> packed, const OutfitLimits& limits) {
+  std::vector<Sent> sent;
+  std::string hash;
+  return Read(packed, limits, sent, &hash) ? hash : std::string();
+}
+
+bool UnpackOutfit(std::span<const u8> packed, std::span<const OutfitTexture> own, std::map<std::string, Image>& pictures, const OutfitLimits& limits, std::string* hash) {
+  pictures.clear();
+  std::vector<Sent> sent;
+  if (!Read(packed, limits, sent, hash)) return false;
+  std::map<std::string, Image> read;
+  for (const Sent& s : sent) {
+    if (s.number >= own.size() || own[s.number].picture.Empty()) return false;
+    const size_t pixels = size_t{s.width} * s.height;
+    Image picture = Scaled(own[s.number].picture, s.width, s.height);
+    for (size_t i = 0; i < pixels; ++i) {
+      if (s.raw[i]) std::copy_n(&s.raw[pixels + i * 4], 4, &picture.rgba[i * 4]);
+    }
+    read.insert_or_assign(own[s.number].Key(), std::move(picture));
+  }
   pictures = std::move(read);
   return true;
 }
 
 void OutfitExchange::SetMine(const std::string& characterId, std::vector<u8> packed) {
-  if (packed.size() > kLongest || characterId.size() > kLongestId) packed.clear();
+  if (packed.size() > kDirectOutfits.bytes || characterId.size() > kLongestId) packed.clear();
   Outfit mine;
   if (!packed.empty()) mine = {characterId, HashOf(packed), std::move(packed)};
   if (mine.hash == mine_.hash && mine.characterId == mine_.characterId) return;
   mine_ = std::move(mine), changed_ = on_;
+}
+
+void OutfitExchange::SetMineThere(const std::string& characterId, const std::string& hash) {
+  const bool good = hash.size() == kHash * 2 && characterId.size() <= kLongestId;
+  mine_ = good ? Outfit{characterId, hash, {}} : Outfit{}, changed_ = on_;
+}
+
+std::optional<OutfitExchange::ToGet> OutfitExchange::Next() const {
+  if (!on_ || !slot_) return std::nullopt;
+  for (const auto& [id, o] : others_) {
+    if (!o.refused && o.size > 0 && o.outfit.packed.empty() && now_ >= o.from) return ToGet{id, o.slot, o.outfit.hash};
+  }
+  return std::nullopt;
+}
+
+void OutfitExchange::Came(const ToGet& what, std::vector<u8> packed) {
+  const auto known = others_.find(what.who);
+  if (known == others_.end() || known->second.outfit.hash != what.hash) return;  // they have another one on by now
+  Other& o = known->second;
+  if (packed.empty() || packed.size() > kServerOutfits.bytes) {
+    o.from = now_ + kGetAgain, o.refused = ++o.tries >= kMostTries;
+  } else {
+    o.size = packed.size(), o.outfit.packed = std::move(packed);
+  }
 }
 
 void OutfitExchange::Tell(Party& party, net::PlayerId to) const {
@@ -125,7 +215,8 @@ void OutfitExchange::Tell(Party& party, net::PlayerId to) const {
   if (on_) {
     w.Text(mine_.characterId);
     PutHash(w, mine_.hash.empty() ? std::string(kHash * 2, '0') : mine_.hash);
-    w.U32(static_cast<u32>(mine_.packed.size()));
+    w.U32(slot_ && !mine_.hash.empty() ? 1 : static_cast<u32>(mine_.packed.size()));  // the server's has the size it gives it
+    if (slot_) w.U8(*slot_);
   }
   party.SendNote(to, out);
 }
@@ -138,14 +229,15 @@ void OutfitExchange::Take(Party& party, const Party::Note& note) {
     if (!shares) return void(others_.erase(note.from));
     std::string character = r.Text(), hash = GetHash(r);
     const size_t size = r.U32();
-    if (!r.Ok() || character.size() > kLongestId || size > kLongest) return;
+    const u8 slot = slot_ ? r.U8() : u8{0};
+    if (!r.Ok() || character.size() > kLongestId || size > kDirectOutfits.bytes) return;
     Other& o = others_[note.from];
-    if (o.outfit.hash == hash && o.outfit.characterId == character && o.size == size) return;
-    o = {.outfit = {std::move(character), std::move(hash), {}}, .size = size, .heard = now_};
+    if (o.outfit.hash == hash && o.outfit.characterId == character && (slot_ ? o.slot == slot : o.size == size)) return;
+    o = {.outfit = {std::move(character), std::move(hash), {}}, .size = size, .heard = now_, .slot = slot};
     return;
   }
   const auto known = others_.find(note.from);
-  if (!on_ || known == others_.end()) return;
+  if (!on_ || slot_ || known == others_.end()) return;
   Other& o = known->second;
   const std::string hash = GetHash(r);
   const size_t from = r.U32();
@@ -170,8 +262,8 @@ void OutfitExchange::Take(Party& party, const Party::Note& note) {
   }
 }
 
-void OutfitExchange::Update(Party& party, bool on, double now) {
-  now_ = now;
+void OutfitExchange::Update(Party& party, bool on, double now, std::optional<u8> slot) {
+  now_ = now, slot_ = slot;
   if (on != on_) on_ = on, changed_ = true;
   for (auto& [id, o] : others_) o.answers = 0;
   for (const Party::Note& note : party.TakeNotes()) Take(party, note);
@@ -187,7 +279,7 @@ void OutfitExchange::Update(Party& party, bool on, double now) {
   }
   changed_ = false;
 
-  if (!on_ || party.GetStage() != Party::Stage::Lobby) return;
+  if (!on_ || slot_ || party.GetStage() != Party::Stage::Lobby) return;
   for (auto& [id, o] : others_) {
     const size_t got = o.outfit.packed.size();
     if (o.refused || got >= o.size) continue;

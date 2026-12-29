@@ -185,6 +185,17 @@ bool OptionRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
   return index != old;
 }
 
+void DrawSignal(render::Canvas& c, Vec2 at, float px, int left, const Color& empty, float alpha) {
+  const float bar = px * 0.16f;
+  const Color lit = left >= 3 ? Color(0.35f, 0.85f, 0.45f, 1.0f) : left == 1 ? Color(1.0f, 0.25f, 0.2f, 1.0f) : Color(1.0f, 0.75f, 0.1f, 1.0f);
+  for (int i = 0; i < 3; ++i) {
+    const float tall = px * (0.28f + 0.22f * static_cast<float>(i));
+    const Rect rect(at.x + static_cast<float>(i) * bar * 1.5f, at.y - tall, bar, tall);
+    c.FillRect(Rect(rect.x + px * 0.05f, rect.y + px * 0.05f, rect.w, rect.h), Color(0, 0, 0, 0.6f * alpha));
+    c.FillRect(rect, (i < left ? lit : empty).MulAlpha(alpha));
+  }
+}
+
 bool ButtonRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id, const Rect& row, std::string_view label,
                std::string_view hint) {
   const RowState st = RowBegin(ctx, c, theme, id, row, label, InteractFlags::None, true);

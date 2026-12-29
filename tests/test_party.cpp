@@ -467,6 +467,11 @@ SSX_TEST(PartiesOutliveLostConnections) {
   };
   t.Run(4.0, ride);
   CHECK(a.RiderOf(b.Me()) && b.RiderOf(a.Me()) && a.Find(b.Me())->signal != Signal::Lost && a.Find(b.Me())->ping > 0.05f);
+  // The host's own is the one to a server, which the others hear of; without one nothing is known of it.
+  CHECK(b.Find(host.Me())->ping < 0.0f && b.Find(host.Me())->signal == Signal::Good);
+  host.SetServerPing(0.215);
+  t.Run(2.0);
+  CHECK(std::abs(b.Find(host.Me())->ping - 0.215f) < 0.002f && b.Find(host.Me())->signal == Signal::Poor && host.Find(host.Me())->signal == Signal::Poor);
 
   // b is out of reach for 15 seconds, and finishes meanwhile.
   const net::PlayerId bId = b.Me();

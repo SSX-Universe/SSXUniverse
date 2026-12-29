@@ -64,7 +64,9 @@ void RelayLine::Update(double now) {
   if (now - heard_ > kLostAfter) return void(end_ = End::Lost);
   if (aliveAt_ >= 0.0 && now - aliveAt_ < kAliveEvery) return;
   aliveAt_ = now;
-  Put(Type::Alive, 0, {});
+  std::vector<u8> when;  // comes back as it is
+  PutU64(when, static_cast<u64>(now * 1e6));
+  Put(Type::Alive, 0, when);
 }
 
 void RelayLine::Put(Type type, u8 slot, std::span<const u8> contents) {
@@ -115,7 +117,10 @@ bool RelayLine::Receive(u8& slot, std::vector<u8>& packet) {
       end_ = why == 2 ? End::Removed : why == 3 ? End::Silent : why == 4 ? End::TooMuch : why == 5 ? End::Stopping : End::Over;
     }
     if (type == Type::Gone && ticket_.slot == 0 && in[17] != 0 && std::find(gone_.begin(), gone_.end(), in[17]) == gone_.end()) gone_.push_back(in[17]);
-    // Alive has done its part.
+    if (type == Type::Alive && packet.size() == 8) {
+      const double took = now_ - static_cast<double>(GetU64(packet.data())) / 1e6;
+      if (took >= 0.0 && took < kLostAfter) roundTrip_ = roundTrip_ ? *roundTrip_ + (took - *roundTrip_) / 4.0 : took;
+    }
   }
   return false;
 }
