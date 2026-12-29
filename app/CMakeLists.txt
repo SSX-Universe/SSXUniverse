@@ -1,5 +1,6 @@
 set(ssx_app_sources
   src/main.cpp
+  src/account_link.cpp
   src/button_prompts.cpp
   src/console.cpp
   src/input_mapper.cpp

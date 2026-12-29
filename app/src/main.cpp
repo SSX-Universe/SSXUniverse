@@ -1,4 +1,5 @@
 // SSX Universe entry point. Boots the platform layer, a render device, and the in-engine launcher.
+#include "account_link.h"
 #include "button_prompts.h"
 #include "console.h"
 #include "event_types.h"
@@ -151,6 +152,7 @@ struct Options {
   bool leaderboards = false;    // start on SSX Online's leaderboards (testing)
   bool serverPreview = false;   // start on the official server's screen, with made-up parties (testing)
   bool serverSignedIn = false;  // and signed in
+  std::string server;           // where the official server is (testing); empty: there is none
   bool workshop = false, workshopPreview = false;  // start in the Workshop, also with made-up mods (testing)
   int workshopPage = 0;
   bool memoryCards = false;     // start on the memory cards (testing)
@@ -247,6 +249,7 @@ void PrintUsage() {
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
       "  --label                 write on the picture what is running: the game itself, SSX Online or the launcher\n"
 #ifndef SSX_RELEASE_BUILD
+      "  --server=ADDRESS        take that for SSX Online's official server: https, or http from 127.0.0.1 (testing)\n"
       "  --update-from=ADDRESS   look for a newer SSX Universe there: https, or http from 127.0.0.1 (testing)\n"
       "  --update-key=FILE       the public key it has to be signed with, 65 bytes in hex; one or two, a line each\n"
 #endif
@@ -414,6 +417,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (arg == "--server-preview" || arg == "--server-preview=signed-in") {
       opt.serverPreview = true;
       opt.serverSignedIn = arg.ends_with("signed-in");
+    } else if (StartsWith(arg, "--server=", v)) {
+      opt.server = v;
     } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
       opt.workshop = true;
       opt.workshopPreview = arg != "--workshop";
@@ -652,8 +657,8 @@ std::string OtherVersion(online::RideVersions run, std::string_view gameId, std:
 // The official server's screen filled with made-up parties, on the games' own maps (--server-preview).
 launcher::ServerView PreviewServer(const std::vector<launcher::GameEventLists>& lists, bool signedIn) {
   constexpr const char* kHosts[] = {"PowderHound", "Nel", "RailRunner", "Kaz", "SnowOwl", "Backside", "Juno", "IceBreaker", "Tuck", "Summit", "Rook", "Moss"};
-  launcher::ServerView server{.state = launcher::ServerView::State::Online, .preview = true};
-  if (signedIn) server.account = {.state = launcher::ServerAccount::State::SignedIn, .name = "PreviewPlayer"};
+  launcher::ServerView server{.state = launcher::ServerView::State::Online, .preview = true, .hasParties = true};
+  if (signedIn) server.account = {.state = launcher::ServerAccount::State::SignedIn, .name = "PreviewPlayer", .since = "December 2026"};
   int i = 0;
   for (const char* host : kHosts) {
     if (lists.empty()) break;
@@ -665,6 +670,7 @@ launcher::ServerView PreviewServer(const std::vector<launcher::GameEventLists>& 
     }
     if (there.empty()) continue;
     const launcher::LobbyMap& map = *there[static_cast<size_t>(i * 3 / 2) % there.size()];
+    if (signedIn) server.account.runs.push_back({.courseId = i == 9 ? "other/course/x" : map.contentId, .gameId = played.gameId, .type = map.event, .place = 1 + i * i * 3, .of = 40 + i * 31, .time = 95.0 + i * 7.31, .points = 180000u + static_cast<u32>(i) * 41230u, .old = i == 4});
     server.parties.push_back({.id = host, .host = host, .gameId = played.gameId, .courseId = i == 9 ? "other/course/x" : map.contentId, .type = map.event,
                               .players = i == 5 ? 6 : 1 + i * 7 % 5, .most = 6, .raceOn = i % 4 == 3, .ping = 18 + i * 13});
     server.playersOnline += server.parties.back().players;
@@ -1882,6 +1888,22 @@ int Run(Options opt) {
     updater = std::make_unique<app::Updater>(std::move(*source));
     updater->Check();
   }
+  // SSX Online's official server. No version for players has one yet (docs/adr/0012-sign-in-and-profiles.md).
+  std::unique_ptr<app::AccountLink> account;
+#ifdef SSX_RELEASE_BUILD
+  if (!opt.server.empty()) log::Warn("This build takes no --server");
+#else
+  if (!opt.server.empty()) {
+    while (opt.server.ends_with('/')) opt.server.pop_back();
+    const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
+    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = opt.server, .thisMachine = true, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account")});
+  }
+#endif
+  bool onServer = false;  // the player is looking at Online Play
+  const auto openLink = [&](const std::string& link) {
+    if (opt.background) log::Info("Would open {}", link);  // test runs only say so
+    else platform::OpenLink(link);
+  };
   bool updateOffered = false, updateAsked = false;  // the notice was shown; the player pressed the button that looks for one
   int picturesShown = 0;
   if (g_updated.what == install::UpdateStart::New) app.Note("SSX Universe is up to date", std::format("Version {}", g_updated.to), platform::NowSeconds());
@@ -2589,6 +2611,18 @@ int Run(Options opt) {
       log::Info("Update: version {} works, and {} is gone", g_updated.to, g_updated.from);
       g_updated.what = install::UpdateStart::Nothing;
     }
+    if (account) {
+      if (app.InServer() && !onServer) account->Look();
+      onServer = app.InServer();
+      app.SetServer(account->View());
+      if (const std::string link = account->TakeLink(); !link.empty()) openLink(link);
+      if (!app.DialogOpen()) {
+        if (auto said = account->TakeSaid()) {
+          app.OpenMessage(said->title, said->lines, uiContext.FocusedId());
+          if (!said->folder.empty() && !opt.background && platform::CanOpenFolders()) platform::OpenFolder(said->folder);
+        }
+      }
+    }
     if (updater) {
       using State = app::Updater::State;
       if (updater->Now() == State::Found && !updateOffered) {
@@ -2721,8 +2755,10 @@ int Run(Options opt) {
         else platform::OpenLink(launcher::kDiscordLink);
         break;
       case launcher::AppAction::OpenLink:
-        if (opt.background) log::Info("Would open {}", result.link);
-        else platform::OpenLink(result.link);
+        openLink(result.link);
+        break;
+      case launcher::AppAction::Server:
+        if (account) account->Do(result.server);
         break;
       case launcher::AppAction::None: break;
     }

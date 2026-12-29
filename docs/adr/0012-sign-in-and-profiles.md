@@ -1,6 +1,6 @@
 # ADR 0012: Signing in to SSX Online with Discord, and profiles of our own
 
-- **Status:** Proposed (2026-12-29). Waits for the project owner's yes; nothing of it is built in the game.
+- **Status:** Accepted (project owner, 2026-12-29). Step 1 below is built; steps 3 and 4 each wait for a yes of their own.
 
 ## Context
 
@@ -43,13 +43,13 @@ another way.
 
 - AGENTS.md has to say that the official server may be contacted once the player has signed in, and what is sent.
 - The launcher's screens change: choosing a name, profile, account, banned, and failed or took too long are new, and the text that a picture comes
-  from Discord goes.
+  from Discord goes, as do the code and the QR picture, which have no use this way (the owner agreed).
 - Who loses their Discord account loses this one, until a second way to sign in can be linked. Accounts have an id of ours for that.
 - A program on the same PC, run by the same user, could read the session as it can read anything else of theirs. Signing out everywhere ends it.
 
 ## Order
 
-1. In the game, against a stand-in for Discord on one machine: signing in, the name, profile and account screens. No version for players contacts anything yet.
+1. In the game, against a stand-in for Discord on one machine: signing in, the name, profile and account screens. No version for players contacts anything yet. **Built** (`app/src/account_link.h`, `launcher/server_screen.h`, `--server`).
 2. The online leaderboards under real accounts.
 3. The real Discord, once the owner has registered an application there and read its terms, and there is a privacy note.
 4. Live, for invited testers and then for everybody, each with the owner's yes.
@@ -58,7 +58,6 @@ Names stated by the server in a party come later, and raise `kCompatibility`.
 
 ## Open
 
-- **The code and QR picture** on the launcher's sign-in screen have no use on a PC this way. Suggested: take them out there. The owner's to decide.
 - **Android:** the system can stop the game while the browser is in front, so an address that opens the app may be better. Not tried. Nothing here rules it out.
 - **The lowest age** (13 suggested) and the privacy note.
 - Whether Discord takes any port on `127.0.0.1`, and a PKCE sign-in without the application's secret, shows only with the real application.

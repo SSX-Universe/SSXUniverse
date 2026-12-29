@@ -1,0 +1,236 @@
+// Signing in to SSX Online's official server (docs/adr/0012-sign-in-and-profiles.md), with a made-up server and browser.
+#include "test_framework.h"
+
+#include "../app/src/account_link.h"
+#include "ssx/platform/file.h"
+#include "ssx/platform/filesystem.h"
+#include "ssx/platform/secret.h"
+
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <map>
+#include <mutex>
+#include <thread>
+
+using namespace ssx;
+using namespace ssx::app;
+using launcher::ServerAccount;
+using launcher::ServerAction;
+using launcher::ServerView;
+
+namespace {
+
+constexpr const char* kAuthorize = "http://127.0.0.1:9/authorize";
+
+struct MadeUpServer {
+  std::mutex mutex;
+  std::map<std::string, std::pair<int, std::string>> says;  // "GET /v1/me": status and body
+  std::vector<platform::HttpAsk> asked;
+  bool down = false;
+
+  MadeUpServer() {
+    says["GET /v1/signin"] = {200, std::format("{{\"client\":\"42\",\"authorize\":\"{}\"}}", kAuthorize)};
+    says["POST /v1/signin"] = {200, R"({"session":"secret-session","account":"a1","name":"","suggested":"Mac"})"};
+    says["GET /v1/me"] = {200, R"({"account":"a1","name":"","rider":"","board":"","since":"2026-12","places":[]})"};
+    says["POST /v1/me"] = {200, R"({"account":"a1","name":"Mac","rider":"ssx3/rider/mac","hidden":true,"since":"2026-12","nameChange":"2999-01-28T10:00:00Z","places":[{"course":"c","event":"race","game":"g","place":3,"of":9,"time":61.5},{"event":"odd"}]})"};
+    says["POST /v1/me/signout"] = says["DELETE /v1/me"] = {200, "{}"};
+    says["GET /v1/me/data"] = {200, R"({"discord":"1"})"};
+  }
+  void Say(const std::string& to, int status, const std::string& body) {
+    const std::lock_guard lock(mutex);
+    says[to] = {status, body};
+  }
+  int Count(const std::string& what) {
+    const std::lock_guard lock(mutex);
+    return static_cast<int>(std::count_if(asked.begin(), asked.end(), [&](const auto& a) { return a.method + " " + a.url.substr(a.url.find("/v1")) == what; }));
+  }
+  bool Talk(const platform::HttpAsk& ask, platform::HttpAnswer& answer, std::string& error) {
+    const std::lock_guard lock(mutex);
+    asked.push_back(ask);
+    if (down) return error = "down", false;
+    const auto& [status, body] = says.at(ask.method + " " + ask.url.substr(ask.url.find("/v1")));
+    answer = {status, body};
+    return true;
+  }
+};
+
+struct Scene {
+  std::string folder = (std::filesystem::temp_directory_path() / std::format("ssx_account_{}", std::chrono::steady_clock::now().time_since_epoch().count())).string();
+  MadeUpServer server;
+  std::unique_ptr<AccountLink> link;
+
+  Scene() { platform::CreateDirectories(folder), Start(); }
+  ~Scene() { link.reset(), platform::RemovePath(folder); }
+  std::string Kept() const { return platform::JoinPath(platform::JoinPath(folder, "new"), "account.dat"); }
+  void Start(double patience = 20.0) {
+    link.reset();
+    link = std::make_unique<AccountLink>(AccountLink::Setup{.server = "http://127.0.0.1:1", .thisMachine = true, .keepIn = Kept(), .dataFolder = platform::JoinPath(folder, "Account"), .patience = patience,
+                                                            .talk = [this](const auto& ask, const auto&, auto& answer, auto& error) { return server.Talk(ask, answer, error); }});
+  }
+  template <class Is>
+  bool Until(Is is) {
+    for (int i = 0; i < 1000; ++i) {
+      if (is(link->View())) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+  }
+  bool Reaches(ServerAccount::State state) {
+    return Until([&](const ServerView& v) { return v.account.state == state && !v.account.busy; });
+  }
+  // The address the browser is sent back to, up to its '?', and the state.
+  std::pair<std::string, std::string> Press() {
+    link->Do({.action = ServerAction::SignIn});
+    std::string page;
+    Until([&](const ServerView&) { return !(page = link->TakeLink()).empty(); });
+    const auto part = [&](const std::string& name) { const size_t at = page.find(name + "=") + name.size() + 1; return page.substr(at, page.find('&', at) - at); };
+    const std::string back = part("redirect_uri");  // http%3A%2F%2F127.0.0.1%3A<port>%2F
+    const size_t port = back.rfind("%3A") + 3;
+    return {"http://127.0.0.1:" + back.substr(port, back.find("%2F", port) - port) + "/", part("state")};
+  }
+  static bool Browse(const std::string& url) {
+    std::string error, page;
+    return platform::HttpGet(url, {.most = 4096, .thisMachine = true}, [&](const void* d, size_t n) { return page.append(static_cast<const char*>(d), n), true; }, error) && page.find("SSX Universe") != std::string::npos;
+  }
+  void SignIn() {
+    const auto [back, state] = Press();
+    Browse(back + "?code=abc&state=" + state);
+  }
+};
+
+}  // namespace
+
+SSX_TEST(OnlyDiscordsOwnPageIsOpenedToSignIn) {
+  // The verifier and its challenge are the example of RFC 7636.
+  const std::string link = SignInLink("https://discord.com/oauth2/authorize", "42", "s", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", 5000, false);
+  CHECK(link.starts_with("https://discord.com/oauth2/authorize?client_id=42&"));
+  CHECK(link.find("code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&") != std::string::npos);
+  CHECK(link.find("redirect_uri=http%3A%2F%2F127.0.0.1%3A5000%2F&") != std::string::npos);
+  for (const char* other : {"http://discord.com/oauth2/authorize", "https://discord.com.example.com/oauth2/authorize", "https://discord.com/oauth2/authorize?x=1", "file:///C:/x.exe", "http://127.0.0.1:80/a", ""})
+    CHECK(SignInLink(other, "42", "s", "v", 5000, false).empty());
+  CHECK(!SignInLink(kAuthorize, "42", "s", "v", 5000, true).empty());
+  CHECK(SignInLink("http://127.0.0.1:80@example.com/", "42", "s", "v", 5000, true).empty());
+}
+
+SSX_TEST(OnlyTheRightAnswerSignsIn) {
+  CHECK(!ReadSignInAnswer("code=abc", "s"));
+  CHECK(!ReadSignInAnswer("code=abc&state=other", "s"));
+  CHECK(!ReadSignInAnswer("state=s", "s"));
+  CHECK(!ReadSignInAnswer("code=a%22b&state=s", "s"));
+  CHECK(!ReadSignInAnswer("code=abc&state=", ""));
+  CHECK(!ReadSignInAnswer("code=" + std::string(500, 'a') + "&state=s", "s"));
+  CHECK_EQ(ReadSignInAnswer("state=s&code=abc", "s")->code, std::string("abc"));
+  CHECK(ReadSignInAnswer("error=access_denied&state=s", "s")->code.empty());
+}
+
+SSX_TEST(SigningInTakesANameAndLasts) {
+  if (!platform::Protect(std::vector<u8>{1})) return;  // not on this system yet
+  Scene s;
+  s.link->Look();
+  CHECK(s.link->View().state == ServerView::State::Ready);
+  CHECK(s.server.asked.empty());  // nobody is contacted before the player wants it
+
+  const auto [back, state] = s.Press();
+  CHECK(!Scene::Browse(back + "favicon.ico"));
+  CHECK(!Scene::Browse(back + "?code=abc&state=wrong"));
+  CHECK(s.link->View().account.state == ServerAccount::State::SigningIn);
+  CHECK(Scene::Browse(back + "?code=abc&state=" + state));
+  CHECK(s.Reaches(ServerAccount::State::NeedsName));
+  CHECK_EQ(s.link->View().account.suggested, std::string("Mac"));
+
+  s.server.Say("POST /v1/me", 409, R"({"error":"name_taken"})");
+  s.link->Do({.action = ServerAction::SetName, .name = "Mac"});
+  CHECK(s.Until([](const ServerView& v) { return !v.account.problem.empty(); }));
+  CHECK(s.link->View().account.state == ServerAccount::State::NeedsName);
+  s.server.says["POST /v1/me"] = MadeUpServer().says["POST /v1/me"];
+  s.link->Do({.action = ServerAction::SetName, .name = "Mac"});
+  CHECK(s.Reaches(ServerAccount::State::SignedIn));
+  const ServerAccount me = s.link->View().account;
+  CHECK_EQ(me.name, std::string("Mac"));
+  CHECK_EQ(me.since, std::string("December 2026"));
+  CHECK_EQ(me.nameFrom, std::string("28 January 2999"));
+  CHECK(!me.shown);
+  CHECK_EQ(me.runs.size(), size_t{1});
+
+  // The session is on the disk, but not to be read there.
+  std::vector<u8> kept;
+  CHECK(platform::ReadFile(s.Kept(), kept));
+  CHECK(std::string(kept.begin(), kept.end()).find("secret-session") == std::string::npos);
+  s.server.Say("GET /v1/me", 200, R"({"name":"Mac"})");
+  s.Start();
+  s.link->Look();
+  CHECK(s.Reaches(ServerAccount::State::SignedIn));
+  CHECK_EQ(s.server.asked.back().session, std::string("secret-session"));
+
+  s.link->Do({.action = ServerAction::SignOut});
+  CHECK(s.link->View().account.state == ServerAccount::State::Guest);
+  CHECK(!platform::PathExists(s.Kept()));
+  s.link.reset();
+  CHECK_EQ(s.server.Count("POST /v1/me/signout"), 1);  // the server hears of it though the program ended
+}
+
+SSX_TEST(SigningInCanGoWrong) {
+  Scene s;
+  const auto problem = [&] { return s.Until([](const ServerView& v) { return v.account.state == ServerAccount::State::Guest && !v.account.problem.empty(); }); };
+  s.server.down = true;
+  s.link->Do({.action = ServerAction::SignIn});
+  CHECK(problem());
+  s.server.down = false;
+  s.server.Say("GET /v1/signin", 200, "<html>Welcome to our hotel</html>");
+  s.link->Do({.action = ServerAction::SignIn});
+  CHECK(problem());
+  s.server.Say("GET /v1/signin", 200, R"({"client":"42","authorize":"https://example.com/"})");
+  s.link->Do({.action = ServerAction::SignIn});
+  CHECK(problem());
+  CHECK(s.link->TakeLink().empty());
+  s.server.says = MadeUpServer().says;
+
+  auto [back, state] = s.Press();
+  CHECK(Scene::Browse(back + "?error=access_denied&state=" + state));
+  CHECK(problem());
+  s.Press();
+  s.link->Do({.action = ServerAction::CancelSignIn});
+  CHECK(s.link->View().account.state == ServerAccount::State::Guest);
+  s.server.Say("POST /v1/signin", 403, R"({"error":"banned","reason":"Cheating","until":"2027-02-01T00:00:00Z"})");
+  s.SignIn();
+  CHECK(s.Reaches(ServerAccount::State::Banned));
+  CHECK_EQ(s.link->View().account.banUntil, std::string("1 February 2027"));
+  s.Start(0.2);
+  s.link->Do({.action = ServerAction::SignIn});
+  CHECK(problem());  // nobody came back in time
+}
+
+SSX_TEST(AnEndedSessionIsForgotten) {
+  if (!platform::Protect(std::vector<u8>{1})) return;
+  Scene s;
+  s.server.Say("GET /v1/me", 200, R"({"name":"Mac"})");
+  s.SignIn();
+  CHECK(s.Reaches(ServerAccount::State::SignedIn));
+  s.server.down = true;  // which is no reason to sign anybody out
+  s.link->Do({.action = ServerAction::Refresh});
+  CHECK(s.Until([](const ServerView& v) { return v.state == ServerView::State::Unreachable; }));
+  CHECK(platform::PathExists(s.Kept()));
+  s.server.down = false;
+  s.server.Say("GET /v1/me", 401, R"({"error":"sign_in"})");
+  s.link->Do({.action = ServerAction::Refresh});
+  CHECK(s.Reaches(ServerAccount::State::Guest));
+  CHECK(!platform::PathExists(s.Kept()));
+
+  // A file from another computer can't be read, and stays.
+  CHECK(platform::WriteFile(s.Kept(), "not for this one"));
+  s.Start();
+  CHECK(!s.link->View().account.problem.empty());
+  CHECK(platform::PathExists(s.Kept()));
+
+  s.server.Say("GET /v1/me", 200, R"({"name":"Mac"})");
+  s.SignIn();
+  CHECK(s.Reaches(ServerAccount::State::SignedIn));
+  s.link->Do({.action = ServerAction::GetData});
+  std::optional<AccountLink::Said> said;
+  CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }));
+  CHECK(platform::PathExists(platform::JoinPath(said->folder, "SSX Online account.json")));
+  s.link->Do({.action = ServerAction::DeleteAccount});
+  CHECK(s.Reaches(ServerAccount::State::Guest));
+  CHECK_EQ(s.server.Count("DELETE /v1/me"), 1);
+}

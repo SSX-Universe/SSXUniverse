@@ -195,7 +195,7 @@ SSX_TEST(APartyGoesOnBehindTheSettings) {
 namespace {
 
 ServerView SampleServer() {
-  ServerView server{.state = ServerView::State::Online, .playersOnline = 9, .account = {.state = ServerAccount::State::SignedIn, .name = "Mac"}};
+  ServerView server{.state = ServerView::State::Online, .hasParties = true, .account = {.state = ServerAccount::State::SignedIn, .name = "Mac"}, .playersOnline = 9};
   for (int i = 0; i < 20; ++i) {
     server.parties.push_back({.id = "p" + std::to_string(i), .host = "Host", .gameId = i % 2 ? "tricky" : "ssx3", .courseId = "ssx3/course/one",
                               .type = i % 4 < 2 ? EventType::Race : EventType::Slopestyle, .players = 2, .most = 6, .ping = 20 + i});
@@ -273,7 +273,7 @@ SSX_TEST(GuestsOnlyJoinByCodeUntilTheySignIn) {
 
   accept(ServerScreen::QuickMatchId());
   CHECK(accept(ServerScreen::SignInId()).action == ServerAction::SignIn);
-  server.account = {.state = ServerAccount::State::SigningIn, .code = "ABCD", .linkAddress = "example.com"};
+  server.account = {.state = ServerAccount::State::SigningIn, .link = "https://example.com/"};
   frame();
   CHECK_EQ(h.ctx.FocusedId(), ServerScreen::OpenSignInId());
   CHECK(accept(ServerScreen::OpenSignInId()).action == ServerAction::OpenSignIn);
@@ -284,7 +284,23 @@ SSX_TEST(GuestsOnlyJoinByCodeUntilTheySignIn) {
   frame();
   CHECK(accept(ServerScreen::QuickMatchId()).action == ServerAction::QuickMatch);
   accept(ServerScreen::AccountId());
-  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::SignOutId());
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::AccountTabId(0));
+  accept(ServerScreen::ShownId());
+  ServerResult sent;
+  for (int i = 0; i < 90 && sent.action == ServerAction::None; ++i) sent = frame();
+  CHECK(sent.action == ServerAction::SetProfile && !sent.shown);  // by itself, a moment after the last change
+  accept(ServerScreen::AccountTabId(2));
+  accept(ServerScreen::RenameId());
+  accept(ServerScreen::NameId());
+  CHECK(screen.KeyboardOpen());
+  accept(TextKeyboard::KeyId('K'));
+  accept(TextKeyboard::DoneId());
+  const ServerResult named = accept(ServerScreen::NameOkId());
+  CHECK(named.action == ServerAction::SetName);
+  CHECK_EQ(named.name, std::string("Mack"));
+  server.account.name = named.name;
+  frame();
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::RenameId());
   CHECK(accept(ServerScreen::SignOutId()).action == ServerAction::SignOut);
 }
 
