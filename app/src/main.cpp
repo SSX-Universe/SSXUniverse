@@ -127,6 +127,8 @@ struct Options {
   std::string settingsFile;    // empty = user data folder
   bool noSave = false;
   std::string libraryPath;     // empty = <local data>/Library
+  bool admin = false, adminYes = false;  // --admin: no window, but commands for the official server, `adminLine` or typed ones
+  std::string adminLine;
   bool room = false;           // --room: no window, but a room of SSX Online that the account signed in here owns
   std::vector<std::string> roomArgs;
   std::string exportText;      // --export-text: a folder for the installed games' texts as tables, for who makes mods
@@ -207,7 +209,7 @@ void PrintUsage() {
       "  --no-validation         disable the Vulkan validation layer\n"
       "  --settings-file=PATH    read and write settings here instead of the user data folder\n"
       "  --no-save               never write the settings file\n"
-      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--private]\n"
+      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--port N] [--private]\n"
       "                          hold a room for others on the official server, without a window, until Ctrl+C\n"
       "  --export-text=PATH      write the installed games' texts to a folder as CSV files, for mods, and stop\n"
       "  --export-textures=PATH  the same for their textures, as PNG files\n"
@@ -289,10 +291,13 @@ bool StartsWith(const std::string& s, const char* prefix, std::string& value) {
 bool ParseOptions(std::vector<std::string> args, Options& opt) {
   opt.args = std::move(args);
   bool roomValue = false;  // the next one belongs to the one before
+  bool adminLine = false;  // and may, if it is no option
   for (const std::string& arg : opt.args) {
     std::string v;
     if (std::exchange(roomValue, false)) {
       opt.roomArgs.push_back(arg);
+    } else if (std::exchange(adminLine, false) && !arg.starts_with("--")) {
+      opt.adminLine = arg;
     } else if (arg == "--help" || arg == "-h") {
       PrintUsage();
       return false;
@@ -444,11 +449,15 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.serverSignedIn = arg.ends_with("signed-in");
     } else if (StartsWith(arg, "--server=", v)) {
       opt.server = v;
+    } else if (arg == "--admin") {
+      opt.admin = true, adminLine = true;
+    } else if (opt.admin && arg == "--yes") {
+      opt.adminYes = true;
     } else if (arg == "--room") {
       opt.room = true;
     } else if (opt.room && arg == "--private") {
       opt.roomArgs.push_back(arg);
-    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next")) {
+    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next" || arg == "--port")) {
       opt.roomArgs.push_back(arg), roomValue = true;
     } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
       opt.workshop = true;
@@ -2471,7 +2480,8 @@ int Run(Options opt) {
       }
       partyView.powers = me.powers;
       // Whose own room it is can do all but hide in it. This goes by its name, which only shows the buttons: the server knows better.
-      if (partyView.roomHosts && !me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
+      if (partyView.roomHosts && !serverParty.title.empty()) partyView.room.name = serverParty.title;
+      if (partyView.roomHosts && (serverParty.mine || (!me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)))) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
       if (partyView.powers.Any()) {
         for (const app::AccountLink::Seat& s : seats) {
           if (s.slot != serverParty.relay.slot && s.slot > 0) partyView.seats.push_back({s.slot, s.name});
@@ -3070,7 +3080,11 @@ int Run(Options opt) {
         openLink(result.link);
         break;
       case launcher::AppAction::Server:
-        if (account) account->Do(result.server);
+        if (account) {
+          launcher::ServerResult asked = result.server;
+          if (asked.action == launcher::ServerAction::CreateParty) asked.name = app.LobbyUi().Room().name;
+          account->Do(asked);
+        }
         break;
       case launcher::AppAction::None: break;
     }
@@ -3159,10 +3173,11 @@ int main(int argc, char** argv) {
   const std::string program = platform::GetExecutablePath();
   g_updated = install::StartAfterUpdate(app::Updater::FolderOf(program), kVersionNumber);
   if (g_updated.what == install::UpdateStart::GoBack) return platform::StartProcess(program, ArgsToStartAgain(opt)) ? 0 : 1;
-  if (opt.room) {
+  if (opt.room || opt.admin) {
     const ServerPlace server = OfficialServer(opt);
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-    return app::RunOwnRoom({.server = server.address, .thisMachine = server.here, .session = platform::JoinPath(folder, "account.dat"), .build = kBuildKey}, opt.roomArgs);
+    const app::OwnRoom own{.server = server.address, .thisMachine = server.here, .session = platform::JoinPath(folder, "account.dat"), .build = kBuildKey};
+    return opt.admin ? app::RunAdmin(own, opt.adminLine, opt.adminYes) : app::RunOwnRoom(own, opt.roomArgs);
   }
   log::Debug("Startup: windows and input");
   if (!platform::Init(opt.log, !opt.background)) return CantStart(opt, "The system gives it no window or input.");

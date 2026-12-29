@@ -8,6 +8,7 @@
 #include "../engine/net/src/seal.h"
 #include "ssx/core/sha256.h"
 #include "ssx/net/relay.h"
+#include "ssx/net/room_door.h"
 
 #include <chrono>
 #include <deque>
@@ -435,6 +436,60 @@ SSX_TEST(PacketsForTheRelayAreSealed) {
     }
     CHECK(!Unseal(key, nonce, std::span(packet).first(33), 18, back));
   }
+}
+
+// A room on somebody's own machine: its players use what they use for the relay, and nobody else gets a word out of it.
+SSX_TEST(ADoorOnlyOpensToWhoWasLetIn) {
+  FakeNetwork n;
+  const platform::NetAddress here{1, 50};
+  RoomDoor door(std::make_unique<FakeTransport>(n, here.port));
+  const auto ticket = [](u8 slot, u8 key) {
+    RelayTicket t{.connection = u64{slot} * 1000, .slot = slot};
+    t.sendKey.fill(key), t.receiveKey.fill(static_cast<u8>(key + 1));
+    return t;
+  };
+  const auto guest = [](const RelayTicket& t) { return DoorGuest{t.slot, t.connection, t.receiveKey, t.sendKey}; };
+  const RelayTicket one = ticket(1, 10), two = ticket(2, 20), stranger = ticket(3, 30), looks = ticket(255, 40);
+  RelayTicket wrong = two;
+  wrong.sendKey.fill(99);
+  auto a = std::make_unique<RelayLine>(std::make_unique<FakeTransport>(n, u16{51}), here, one);
+  RelayLine b(std::make_unique<FakeTransport>(n, u16{52}), here, two), c(std::make_unique<FakeTransport>(n, u16{53}), here, stranger), d(std::make_unique<FakeTransport>(n, u16{54}), here, wrong), e(std::make_unique<FakeTransport>(n, u16{55}), here, looks);
+  const std::array<DoorGuest, 3> guests{guest(one), guest(two), guest(looks)};
+  door.SetGuests(guests);
+  platform::NetAddress from;
+  std::vector<u8> packet;
+  u8 slot = 9;
+  std::vector<std::vector<u8>> came, heard;  // by the room, and by the second player
+  double now = 0.0;
+  const auto run = [&](double seconds) {
+    for (const double end = now + seconds; now < end; now += 0.05) {
+      n.now = now;
+      door.Update(now);
+      while (door.Receive(from, packet)) {
+        came.push_back(packet);
+        CHECK(from == RelayAddress(1) || from == RelayAddress(2));
+      }
+      for (RelayLine* l : {a.get(), &b, &c, &d, &e}) {
+        if (l) l->Update(now);
+      }
+      CHECK(!c.Receive(slot, packet) && !d.Receive(slot, packet) && !e.Receive(slot, packet) && !(a && a->Receive(slot, packet)));
+      while (b.Receive(slot, packet)) heard.push_back(packet);
+    }
+  };
+  run(1.0);
+  CHECK(a->Answered() && b.Answered() && e.Answered() && !c.Answered() && !d.Answered());
+  a->Send(0, std::vector<u8>{1}), b.Send(0, std::vector<u8>{2}), c.Send(0, std::vector<u8>{3}), d.Send(0, std::vector<u8>{4}), e.Send(0, std::vector<u8>{5});
+  run(1.0);
+  CHECK(came.size() == 2);
+  door.Send(RelayAddress(2), std::vector<u8>{7});
+  run(0.5);
+  CHECK(heard == std::vector<std::vector<u8>>{{7}});
+  a.reset();  // says that it leaves
+  run(0.5);
+  CHECK(door.TakeGone() == std::vector<u8>{1} && door.Left() == std::vector<u64>{1000} && door.TakeGone().empty());
+  door.SetGuests(std::span(guests).subspan(0, 1));  // the server put the other one out
+  run(0.5);
+  CHECK(b.Ended() == RelayLine::End::Removed && door.TakeGone() == std::vector<u8>{2});
 }
 
 SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {

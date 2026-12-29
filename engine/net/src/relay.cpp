@@ -1,6 +1,6 @@
 #include "ssx/net/relay.h"
 
-#include "seal.h"
+#include "envelope.h"
 
 #include "ssx/net/session.h"
 
@@ -9,25 +9,9 @@
 namespace ssx::net {
 namespace {
 
-constexpr size_t kHeader = 18;  // version and type, connection (8), counter (8), slot; what is sealed follows
-constexpr u8 kVersion = 1;
 constexpr double kAliveEvery = 1.0, kMeasureEvery = 0.26;  // no more than 4 a second
 constexpr double kLostAfter = 10.0;
-static_assert(kRelayExtra == kHeader + kSealSize);
-
-void PutU64(std::vector<u8>& out, u64 v) {
-  for (int i = 0; i < 8; ++i) out.push_back(static_cast<u8>(v >> (8 * i)));
-}
-u64 GetU64(const u8* p) {
-  u64 v = 0;
-  for (int i = 7; i >= 0; --i) v = (v << 8) | p[i];
-  return v;
-}
-SealNonce NonceOf(u64 counter) {
-  SealNonce nonce{};
-  for (size_t i = 0; i < 8; ++i) nonce[i] = static_cast<u8>(counter >> (8 * i));
-  return nonce;
-}
+static_assert(kRelayExtra == kEnvelopeHeader + kSealSize);
 
 class RelayTransport final : public Transport {
 public:
@@ -72,42 +56,22 @@ void RelayLine::Update(double now) {
 }
 
 void RelayLine::Put(Type type, u8 slot, std::span<const u8> contents) {
-  std::vector<u8> packet;
-  packet.reserve(contents.size() + kRelayExtra);
-  packet.push_back(static_cast<u8>((kVersion << 4) | static_cast<u8>(type)));
-  PutU64(packet, ticket_.connection);
-  PutU64(packet, ++sent_);
-  packet.push_back(slot);
-  Seal(ticket_.sendKey, NonceOf(sent_), contents, packet);
-  under_->Send(relay_, packet);
+  ++sent_;
+  under_->Send(relay_, Enveloped(static_cast<EnvelopeType>(type), ticket_.connection, sent_, slot, ticket_.sendKey, contents));
 }
 
 void RelayLine::Send(u8 slot, std::span<const u8> packet) {
   if (end_ == End::None && packet.size() <= kMaxPacket) Put(Type::Data, slot, packet);
 }
 
-bool RelayLine::Fresh(u64 counter) {
-  const u64 size = had_.size();
-  if (counter == 0 || counter + size <= newest_) return false;
-  if (counter > newest_) {
-    if (counter - newest_ >= size) had_.reset();
-    else for (u64 c = newest_ + 1; c < counter; ++c) had_.reset(c % size);
-    newest_ = counter;
-  } else if (had_.test(counter % size)) {
-    return false;
-  }
-  had_.set(counter % size);
-  return true;
-}
-
 bool RelayLine::Receive(u8& slot, std::vector<u8>& packet) {
   platform::NetAddress from;
   std::vector<u8> in;
   while (end_ == End::None && under_->Receive(from, in)) {
-    if (from != relay_ || in.size() < kRelayExtra || in[0] >> 4 != kVersion || GetU64(&in[1]) != ticket_.connection) continue;
+    if (from != relay_ || in.size() < kRelayExtra || in[0] >> 4 != kEnvelopeVersion || GetU64(&in[1]) != ticket_.connection) continue;
     const u64 counter = GetU64(&in[9]);
     // Only what is genuine counts as had.
-    if (!Unseal(ticket_.receiveKey, NonceOf(counter), in, kHeader, packet) || !Fresh(counter)) continue;
+    if (!Unseal(ticket_.receiveKey, NonceOf(counter), in, kEnvelopeHeader, packet) || !had_.Take(counter)) continue;
     heard_ = now_;
     const Type type = static_cast<Type>(in[0] & 15);
     if (type == Type::Data) {

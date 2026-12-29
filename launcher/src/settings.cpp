@@ -275,6 +275,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.side_by_side = {}\n", s.online.sideBySide);
   out += std::format("online.send_runs = {}\n", s.online.sendRuns);
   out += std::format("online.share_outfits = {}\n", s.online.shareOutfits);
+  out += std::format("online.join_direct = {}\n", s.online.joinDirect);
   out += std::format("online.go_on_without_host = {}\n", s.online.goOnWithoutHost);
   out += std::format("online.room_players = {}\nonline.room_finish = {}\n", s.online.roomPlayers, s.online.roomFinish);
   out += std::format("online.room_next = {}\nonline.room_name = {}\n", static_cast<int>(s.online.roomNext), s.online.roomName);
@@ -392,6 +393,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.room_public") ok = ParseBool(value, s.online.roomPublic);
     else if (key == "online.room_name") s.online.roomName = value;
     else if (key == "online.room_finish") ok = ParseInt(value, s.online.roomFinish);
+    else if (key == "online.join_direct") ok = ParseBool(value, s.online.joinDirect);
     else if (key == "online.go_on_without_host") ok = ParseBool(value, s.online.goOnWithoutHost);
     else if (key == "online.ghost") ok = ParseBool(value, s.online.ghost);
     else if (key.starts_with("outfit.")) {

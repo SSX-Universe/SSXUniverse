@@ -61,6 +61,9 @@ struct ListedRoom {
   bool otherVersion = false; // of SSX Universe: they can't play together
   int ping = -1;             // ms; -1 if it isn't known
   std::string tag;           // of its host, as PartyPlayer::tag
+  std::string owner;         // of a room that no player hosts: whose it is, if it is a player's
+  bool mine = false;         // that is this player
+  bool direct = false;       // on its owner's machine, which sees the address of who joins
 };
 
 // What the server lets a player do in parties there: it checks each time, so this is only which buttons to show.

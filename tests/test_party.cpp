@@ -715,14 +715,15 @@ SSX_TEST(RoomsRunThemselves) {
   // Only the players are there for anybody, and the room has none of the places.
   CHECK(host.Members().size() == 3 && a.Members().size() == 3 && !a.Find(a.HostId()) && !host.Find(host.Me()));
   CHECK(a.Room().server && a.Room().most == 3 && a.Event() == host.Event() && ContentGame(a.Event().courseId) == "tricky");
-  CHECK(!a.StartsIn() && host.GetStage() == Party::Stage::Lobby);
+  // Somebody is there, so it begins within three minutes.
+  CHECK(a.StartsIn() && *a.StartsIn() > 170.0 && *a.StartsIn() <= 180.0 && host.GetStage() == Party::Stage::Lobby);
   c.SetPlays({"ssx3"});  // who hasn't got everything
   for (Party* p : {&a, &b}) p->SetPlays({"ssx3", "tricky"}), p->SetMine("game/rider/x", {}, false, true);
   a.SetPick(a.Turn(), {"ssx3", "ssx3/course/ARA1"});
   b.SetPick(b.Turn(), {"ssx3", "tricky/course/gari"});  // which one of them can't
   a.SetMine("game/rider/x", {}, true, true);
   t.Run(2.0, keep);
-  CHECK(a.StartsIn() && b.StartsIn() && *b.StartsIn() > 40.0 && *b.StartsIn() < 45.0 && std::abs(*a.StartsIn() - *host.StartsIn()) < 0.2);
+  CHECK(a.StartsIn() && b.StartsIn() && *b.StartsIn() > 170.0 && *b.StartsIn() < 180.0 && std::abs(*a.StartsIn() - *host.StartsIn()) < 0.2);
   b.SetMine("game/rider/x", {}, true, true);
   c.SetMine("game/rider/x", {}, true, true);
   t.Run(8.0, keep);
@@ -769,4 +770,9 @@ SSX_TEST(RoomsRunThemselves) {
   keeper.End();
   t.Run(1.0, keep);
   CHECK(!a.Racing() && !b.Racing() && !a.RaceOn() && a.GetStage() == Party::Stage::Lobby);
+  // Nobody presses Ready: it begins all the same.
+  t.Run(170.0, keep);
+  CHECK(!a.RaceOn() && a.StartsIn() && *a.StartsIn() < 11.0);
+  t.Run(12.0, keep);
+  CHECK(a.Racing() && b.Racing());
 }

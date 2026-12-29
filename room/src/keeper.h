@@ -54,7 +54,7 @@ private:
   std::vector<Map> maps_;
   std::mt19937 chance_;
   double now_ = 0.0, freeSince_ = 0.0;
-  std::optional<double> startsAt_, doneSince_;
+  std::optional<double> startsAt_, readyAt_, doneSince_;  // readyAt_: sooner, as everybody is ready
   std::optional<online::PartyEvent> later_;  // picked while a race is on
   bool picked_ = false;                      // what is set is an admin's choice: no vote on it
 };

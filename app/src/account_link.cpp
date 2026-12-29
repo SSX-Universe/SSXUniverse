@@ -41,6 +41,7 @@ constexpr double kBoardRetry = 20.0;          // when it couldn't be had
 constexpr double kSendRetry = 300.0;          // a run that the server had no time or room for
 constexpr double kListEvery = 5.0;           // the open parties
 constexpr double kMeasureEvery = 60.0;       // how far the relays are, while the list is open
+constexpr double kDirectLasts = 20.0;        // a place in a room, unused; the room gives it away after 30
 constexpr double kSeatsEvery = 10.0;         // who is in the party the player is in
 constexpr double kTellEvery = 2.0;           // how the player's own is
 constexpr double kTellAgain = 10.0;          // when the server had no time for it
@@ -185,15 +186,15 @@ bool ReadKey(const std::string* text, std::array<u8, 32>& key) {
 }
 
 // The server's "relay".
-std::optional<net::RelayTicket> ReadRelay(const JsonValue* from) {
+std::optional<net::RelayTicket> ReadRelay(const JsonValue* from, bool withAddress = true) {
   net::RelayTicket out;
   if (!from || from->type != JsonValue::Type::Object) return std::nullopt;
   const std::string *address = from->Text("address"), *connection = from->Text("connection");
-  if (!address || address->empty() || address->size() > 255 || !std::all_of(address->begin(), address->end(), [](char c) { return PlainLetter(c) || c == ':'; })) return std::nullopt;
+  if (withAddress && (!address || address->empty() || address->size() > 255 || !std::all_of(address->begin(), address->end(), [](char c) { return PlainLetter(c) || c == ':'; }))) return std::nullopt;
   if (!connection || connection->size() != 16) return std::nullopt;
   if (const auto [end, error] = std::from_chars(connection->data(), connection->data() + 16, out.connection, 16); error != std::errc{} || end != connection->data() + 16) return std::nullopt;
   if (!ReadKey(from->Text("sendKey"), out.sendKey) || !ReadKey(from->Text("receiveKey"), out.receiveKey)) return std::nullopt;
-  out.address = *address;
+  if (withAddress) out.address = *address;
   out.slot = static_cast<u8>(std::min(Number(*from, "slot"), 255.0));
   return out;
 }
@@ -208,11 +209,13 @@ std::vector<launcher::ListedRoom> ReadParties(const JsonValue& said, std::vector
     launcher::ListedRoom room{.id = Shown(p.Text("party"), 64), .name = Shown(p.Text("name"), 32), .host = Shown(p.Text("host"), 32), .gameId = Shown(p.Text("game"), 32), .courseId = Shown(p.Text("course"), 64), .type = event.value_or(launcher::EventType::Race),
                               .players = static_cast<int>(std::min(Number(p, "players"), 99.0)), .most = static_cast<int>(std::min(Number(p, "most"), 99.0)), .raceOn = Yes(p, "race")};
     const JsonValue* const ping = p.Find("ping");
-    room.ping = ping && ping->type == JsonValue::Type::Number ? static_cast<int>(std::min(Number(p, "ping"), 9999.0)) : Yes(p, "room") && room.host.empty() ? 0 : -1;  // the server's own are beside its relay
+    room.ping = ping && ping->type == JsonValue::Type::Number ? static_cast<int>(std::min(Number(p, "ping"), 9999.0)) : Yes(p, "room") && room.host.empty() && !Yes(p, "direct") ? 0 : -1;  // the server's own are beside its relay
     const std::string* const relay = p.Text("relay");
-    if (Yes(p, "direct")) continue;  // on its owner's machine without the relay: not yet
     room.tag = TagOf(p.Find("hostTags"));
-    if (Yes(p, "room")) {  // which nobody hosts: the server's, or somebody's own
+    room.direct = Yes(p, "direct");
+    if (Yes(p, "room")) {
+      room.mine = true, room.owner = room.host;  // if it is the asker's own is looked at with their name
+      // which nobody hosts: the server's, or somebody's own
       const std::string region = Shown(p.Text("region"), 16);
       if (room.name.empty()) room.name = !room.host.empty() ? room.host + "'s room" : region.empty() ? "Server room" : "Server room, " + region;
       if (room.name == room.host + "'s room") room.host.clear();
@@ -281,7 +284,7 @@ const char* Explain(const std::string& word) {
 
 }  // namespace
 
-std::optional<net::RelayTicket> ReadRelayTicket(const JsonValue* from) { return ReadRelay(from); }
+std::optional<net::RelayTicket> ReadRelayTicket(const JsonValue* from, bool withAddress) { return ReadRelay(from, withAddress); }
 const char* ExplainServer(const std::string& word) { return Explain(word); }
 
 std::string KeptSession(const std::string& file, const std::string& server) {
@@ -375,6 +378,12 @@ struct AccountLink::Shared {
   double tellFrom = -1e9;
   double measureFrom = -1e9;  // of the thread that asks
   std::map<std::string, int> relayWays;  // ms there and back, by address; only for the few that the server names
+  struct AsksDirect {
+    Ticket ticket;
+    std::string code, id;
+    double since = 0.0;
+  };
+  std::optional<AsksDirect> asksDirect;  // until the player has said whether they want to
   std::string seatsOf;  // the party
   double seatsFrom = -1e9;
   std::vector<Seat> seats;
@@ -597,6 +606,7 @@ struct AccountLink::Shared {
       view.state = ServerView::State::Online;
       view.hasParties = true;
       view.parties = ReadParties(a.said, ways);
+      for (launcher::ListedRoom& r : view.parties) r.mine = r.mine && !view.account.name.empty() && r.owner == view.account.name;
       for (size_t i = 0; i < view.parties.size(); ++i) toHost.push_back(view.parties[i].ping), view.parties[i].ping = Whole(ways[i], toHost[i]);
       if (how.kind == Answer::Kind::Fine) view.playersOnline = static_cast<int>(std::min(Number(how.said, "players"), 1e6));
     });
@@ -649,7 +659,8 @@ struct AccountLink::Shared {
   }
 
   // Into a party: by its code, by its name in the list, or the first with room if there is neither.
-  void JoinParty(const Stop& stop, const std::string& code, std::string id, const std::string& whose) {
+  // `room`: one that was just opened there for this player, with its code. `agreed`: they know that a direct one sees their address.
+  void JoinParty(const Stop& stop, const std::string& code, std::string id, const std::string& whose, std::optional<Ticket> room = std::nullopt, bool agreed = false) {
     std::vector<std::string> tries{id};
     if (code.empty() && id.empty()) {
       tries.clear();
@@ -657,7 +668,7 @@ struct AccountLink::Shared {
       if (list.kind != Answer::Kind::Fine) return NoWayIn(stop, "Couldn't join a party", list);
       std::vector<std::string> ways;
       std::vector<launcher::ListedRoom> rooms = ReadParties(list.said, ways);
-      std::erase_if(rooms, [](const launcher::ListedRoom& r) { return r.players >= r.most; });
+      std::erase_if(rooms, [](const launcher::ListedRoom& r) { return r.players >= r.most || r.direct; });  // nor one that they have to be asked about
       std::stable_partition(rooms.begin(), rooms.end(), [](const launcher::ListedRoom& r) { return !r.raceOn; });  // no waiting, if possible
       for (size_t i = 0; i < std::min<size_t>(rooms.size(), 3); ++i) tries.push_back(rooms[i].id);
       if (tries.empty()) {
@@ -674,7 +685,17 @@ struct AccountLink::Shared {
     if (!relay) return NoWayIn(stop, "Couldn't join the party", a);
     std::string party = Shown(a.said.Text("party"), 64);
     if (!std::all_of(party.begin(), party.end(), PlainLetter)) party.clear();
-    Show(stop, [&] { joins = false, ticket = Ticket{.relay = std::move(*relay), .party = std::move(party), .token = {}, .code = {}, .listed = code.empty()}; });
+    Show(stop, [&] {
+      joins = false;
+      Ticket got = room.value_or(Ticket{.listed = code.empty()});
+      got.relay = std::move(*relay), got.party = std::move(party);
+      for (const launcher::ListedRoom& r : view.parties) {
+        if (r.id == got.party && r.mine) got.mine = true;
+      }
+      if (!Yes(a.said, "direct") || got.mine || agreed) return void(ticket = std::move(got));
+      asksDirect = AsksDirect{std::move(got), code, id, Now()};
+      view.asksDirect = true;
+    });
   }
 
   void CreateParty(const Stop& stop, bool listed, int most, const std::string& whose) {
@@ -685,11 +706,19 @@ struct AccountLink::Shared {
     Show(stop, [&] { joins = false, ticket = Ticket{.relay = std::move(*relay), .host = true, .party = party, .token = token, .code = code, .listed = listed, .most = most}; });
   }
 
-  void CreateRoom(const Stop& stop, const std::string& game, int most, launcher::NextEvent next, const std::string& whose) {
-    const char* const how = next == launcher::NextEvent::Host ? "pick" : next == launcher::NextEvent::VoteRandom ? "random" : "vote";
-    const Answer a = Ask("POST", "/v1/rooms", std::format("{{\"compatibility\":{},\"game\":{},\"most\":{},\"next\":\"{}\"}}", setup.version, JsonQuoted(game), most, how), whose);
-    if (a.kind != Answer::Kind::Fine) return NoWayIn(stop, "The room couldn't be opened", a);
-    Show(stop, [&] { joins = false, listFrom = -1e9, said = Said{"The room opens", {"It is on the list in a few seconds.", "It closes once nobody was in it for a while."}, {}}; });
+  // A room of this player's on the server, which goes on without them. Where there is no place for one they host the party themself.
+  void CreateOwnRoom(const Stop& stop, const launcher::ServerResult& what, const std::string& whose) {
+    const char* const how = what.next == launcher::NextEvent::Host ? "pick" : what.next == launcher::NextEvent::VoteRandom ? "random" : "vote";
+    const Answer a = Ask("POST", "/v1/rooms", std::format("{{\"mine\":true,\"compatibility\":{},\"game\":{},\"most\":{},\"next\":\"{}\",\"listed\":{},\"name\":{}}}", setup.version, JsonQuoted(what.gameId), what.most, how, what.listed, JsonQuoted(what.name)), whose);
+    const std::string party = Shown(a.said.Text("party"), 64), code = launcher::SanitizeCode(Shown(a.said.Text("code"), 16));
+    if (a.kind == Answer::Kind::Fine && !party.empty() && std::all_of(party.begin(), party.end(), PlainLetter)) {
+      std::string title;
+      Show(stop, [&] { title = what.name.empty() ? view.account.name + "'s room" : what.name; });
+      return JoinParty(stop, {}, party, whose, Ticket{.code = code, .listed = what.listed, .most = what.most, .mine = true, .title = title});
+    }
+    if (a.kind == Answer::Kind::NoServer || (!a.word.empty() && a.word != "no_rooms" && a.word != "server_full" && a.word != "busy")) return NoWayIn(stop, "The room couldn't be opened", a);
+    log::Info("SSX Online: the server has no place for a room, so this player hosts the party");
+    CreateParty(stop, what.listed, what.most, whose);
   }
 
   // For those with powers. `title`: what to say if it doesn't work.
@@ -1077,7 +1106,7 @@ void AccountLink::Do(const launcher::ServerResult& what) {
     case ServerAction::CreateParty:
       if (s.joins || whose.empty()) return;
       s.joins = true;
-      if (what.room) return s.Add([whose, what](Shared& t, const Stop& stop) { t.CreateRoom(stop, what.gameId, what.most, what.next, whose); });
+      if (what.room) return s.Add([whose, what](Shared& t, const Stop& stop) { t.CreateOwnRoom(stop, what, whose); });
       s.Add([whose, listed = what.listed, most = what.most](Shared& t, const Stop& stop) { t.CreateParty(stop, listed, most, whose); });
       return;
     case ServerAction::QuickMatch:
@@ -1087,6 +1116,16 @@ void AccountLink::Do(const launcher::ServerResult& what) {
       s.joins = true;
       s.Add([whose, code = what.action == ServerAction::JoinCode ? what.code : std::string(), id = what.action == ServerAction::JoinParty ? what.partyId : std::string()](Shared& t, const Stop& stop) { t.JoinParty(stop, code, id, whose); });
       return;
+    case ServerAction::JoinDirect:
+    case ServerAction::DropDirect: {
+      s.view.asksDirect = false;
+      std::optional<Shared::AsksDirect> was = std::exchange(s.asksDirect, std::nullopt);
+      if (!was || what.action == ServerAction::DropDirect || s.joins) return;
+      if (Now() - was->since < kDirectLasts) return void(s.ticket = std::move(was->ticket));
+      s.joins = true;
+      s.Add([whose, was = std::move(*was)](Shared& t, const Stop& stop) { t.JoinParty(stop, was.code, was.id, whose, std::nullopt, true); });
+      return;
+    }
     case ServerAction::Refresh:
       s.asked = s.listFrom = -1e9;
       lock.unlock();

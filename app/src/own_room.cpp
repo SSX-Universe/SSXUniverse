@@ -5,6 +5,7 @@
 
 #include "ssx/core/json.h"
 #include "ssx/core/log.h"
+#include "ssx/net/room_list.h"
 #include "ssx/platform/http.h"
 #include "ssx/platform/process.h"
 
@@ -13,6 +14,7 @@
 #include <format>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <thread>
 #include <utility>
@@ -67,16 +69,36 @@ struct Post {
   std::mutex mutex;  // of what follows
   std::vector<std::string> orders;
   std::string about, told;
-  bool over = false;
+  std::optional<std::vector<net::DoorGuest>> guests;  // whom to let in, once the server has said something new
+  std::vector<u64> left;                              // of them, who is gone
+  bool reachable = false;                             // from the internet, as the server has tried
+  bool over = false, gone = false;                    // gone: the server doesn't have it any more
 };
 
 void FetchOrders(const std::shared_ptr<Post>& post) {
+  u64 seen = 0;
   for (u64 done = 0;;) {
-    const Answer a = Ask(post->own, "POST", "/v1/parties/" + post->party + "/orders", std::format("{{\"done\":{}}}", done), post->token);
+    std::string left;
+    {
+      const std::lock_guard lock(post->mutex);
+      for (const u64 c : post->left) left += std::format("{}\"{:016x}\"", left.empty() ? "" : ",", c);
+    }
+    const Answer a = Ask(post->own, "POST", "/v1/parties/" + post->party + "/orders", std::format("{{\"done\":{},\"seen\":{},\"left\":[{}]}}", done, seen, left), post->token);
     const JsonValue* list = a.status == 200 ? a.said.Find("orders") : nullptr;
     {
       const std::lock_guard lock(post->mutex);
       if (post->over) return;
+      if (a.Text("error") == "not_host" || a.Text("error") == "no_party") return void(post->gone = true);
+      if (const JsonValue* players = a.status == 200 ? a.said.Find("players") : nullptr) {
+        std::vector<net::DoorGuest> guests;
+        for (const JsonValue& p : players->items) {
+          const std::optional<net::RelayTicket> t = ReadRelayTicket(&p, false);
+          if (t && guests.size() < 256) guests.push_back({t->slot, t->connection, t->sendKey, t->receiveKey});
+        }
+        post->guests = std::move(guests);
+      }
+      if (const JsonValue* version = a.said.Find("version"); version && version->type == JsonValue::Type::Number && version->number >= 0.0 && version->number < 1e15) seen = static_cast<u64>(version->number);
+      if (const JsonValue* reachable = a.said.Find("reachable")) post->reachable = reachable->type == JsonValue::Type::Bool && reachable->boolean;
       for (const JsonValue& o : list ? list->items : std::vector<JsonValue>{}) {
         const JsonValue* n = o.Find("n");
         const std::string* line = o.Text("line");
@@ -86,7 +108,7 @@ void FetchOrders(const std::shared_ptr<Post>& post) {
       }
     }
     // The server holds its answer back until there is something, so it can be asked again at once.
-    std::this_thread::sleep_for(std::chrono::duration<double>(list ? 0.2 : kRetry));
+    std::this_thread::sleep_for(std::chrono::duration<double>(list ? 0.05 : 5.0));
   }
 }
 
@@ -118,7 +140,7 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
   std::vector<std::string> rest(args.begin(), args.end());
   const bool listed = std::erase(rest, "--private") == 0;
   if (const std::string wrong = room::ReadSetup(rest, setup); !wrong.empty()) {
-    return Fail(wrong + "\n  --room [--game ssx|tricky|ssx3] [--most 2 to 6] [--next vote|random|pick] [--private]");
+    return Fail(wrong + "\n  --room [--game ssx|tricky|ssx3] [--most 2 to 6] [--next vote|random|pick] [--port 27020] [--private]");
   }
   if (setup.most > 6) return Fail("at most 6 can ride in a party on the server.");
   if (own.server.empty()) return Fail("this version of SSX Universe has no server.");
@@ -131,23 +153,28 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
   if (name.empty()) return Fail(ExplainServer("no_name"));
   setup.name = OwnRoomName(name);
 
-  const Answer made = Ask(own, "POST", "/v1/parties", std::format("{{\"compatibility\":{},\"most\":{},\"room\":true}}", online::kPartyVersion, setup.most), session);
+  // First its port, which the server tries, and which the owner has to have opened to the internet.
+  std::string why;
+  const std::unique_ptr<room::Room> room = room::Room::OpenHere(setup.port, own.thisMachine, setup, why);
+  if (!room) return Fail(why + ".");
+  std::string local;  // where those at home reach it
+  if (const auto at = platform::LocalNetworkAddress(setup.port); at && !own.thisMachine && at->ip >> 24 != 127 && net::OnThisNetwork(at->ip)) {
+    local = std::format(",\"local\":\"{}.{}.{}.{}\"", at->ip >> 24, at->ip >> 16 & 255, at->ip >> 8 & 255, at->ip & 255);
+  }
+  const Answer made = Ask(own, "POST", "/v1/parties", std::format("{{\"compatibility\":{},\"most\":{},\"room\":true,\"port\":{}{}}}", online::kPartyVersion, setup.most, setup.port, local), session);
   if (made.status != 200) return Fail(made.status == 0 ? "the server can't be reached. Try again later." : ExplainServer(made.Text("error")));
-  const auto ticket = ReadRelayTicket(made.said.Find("relay"));
   const auto post = std::make_shared<Post>();
   post->own = own, post->party = made.Text("party"), post->token = made.Text("hostToken");
   const std::string code = launcher::SanitizeCode(made.Text("code"));
-  if (!ticket || !Plain(post->party) || !Plain(post->token)) return Fail("the server's answer makes no sense.");
-  std::string why;
-  const std::unique_ptr<room::Room> room = room::Room::Open(*ticket, setup, why);
-  if (!room) return Fail(why + ".");
-
+  if (!Plain(post->party) || !Plain(post->token)) return Fail("the server's answer makes no sense.");
   std::thread(FetchOrders, post).detach();
   std::thread(TellAbout, post).detach();
-  Say(std::format("{} is open{}, code {}. Ctrl+C closes it.", setup.name, listed ? ", and on the list" : "", code));
+  Say(std::format("{} is open at UDP port {}, code {}. Ctrl+C closes it.", setup.name, setup.port, code));
+  Say("Players come straight to this PC, and see its address on the internet.");
+  const double opened = room::Now();
+  bool warned = false, wasReachable = false;
   std::string shown;
   bool good = true;
-  int ping = -1;  // ms
   while (!platform::StopAsked() && (good = room->Update())) {
     std::vector<std::string> orders;
     std::istringstream words(room->About());
@@ -157,12 +184,17 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
     {
       const std::lock_guard lock(post->mutex);
       orders.swap(post->orders);
-      if (const auto way = room->RoundTrip()) {
-        if (const int now = static_cast<int>(*way * 100.0 + 0.5) * 10; ping < 0 || std::abs(now - ping) > 20) ping = now;  // not each time that it changes a little
+      if (post->gone) {
+        good = false;
+        break;
       }
+      if (post->guests) room->SetGuests(*std::exchange(post->guests, std::nullopt));
+      post->left = room->Left();
+      if (post->reachable && !wasReachable) wasReachable = true, Say(listed ? "It can be reached from the internet, and is on the list." : "It can be reached from the internet.");
+      else if (!post->reachable && !warned && room::Now() - opened > 12.0) warned = true, Say(std::format("The server can't reach it yet: UDP port {} has to be forwarded to this PC in the router, and let through its firewall. Until then only those on this network can join, by the code.", setup.port));
       if (room->Ready()) {
-        post->about = std::format("{{\"listed\":{},\"open\":true,\"game\":{},\"course\":{},\"event\":{},\"most\":{},\"race\":{},\"computers\":0,\"modifiers\":false{}}}", listed, quoted(game),
-                                  quoted(course), quoted(event), setup.most, race == "1", ping < 0 ? std::string() : std::format(",\"ping\":{}", ping));
+        post->about = std::format("{{\"listed\":{},\"open\":true,\"game\":{},\"course\":{},\"event\":{},\"most\":{},\"race\":{},\"computers\":0,\"modifiers\":false}}", listed, quoted(game),
+                                  quoted(course), quoted(event), setup.most, race == "1");
       }
     }
     for (const std::string& line : orders) room->Order(line);
@@ -172,9 +204,58 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
     const std::lock_guard lock(post->mutex);
     post->over = true;
   }
-  if (!good) return Fail("it is over, " + room->Why() + ".");
+  if (!good) return Fail(room->Why().empty() ? "the server has ended it." : "it is over, " + room->Why() + ".");
   Say("Closed.");
   return 0;
+}
+
+int RunAdmin(const OwnRoom& own, const std::string& only, bool yes) {
+  // Names in what the server says are players', so nothing in it may move the cursor or the like.
+  const auto print = [](const std::string& text) {
+    std::string clean;
+    for (const char c : text) clean += static_cast<unsigned char>(c) < 0x20 || c == 0x7F ? ' ' : c;
+    Say(clean);
+  };
+  const auto wrong = [&](const std::string& why) {
+    print(why);
+    return 1;
+  };
+  if (only.empty()) platform::OpenConsoleToAsk();
+  if (own.server.empty()) return wrong("This version of SSX Universe has no server.");
+  const std::string session = KeptSession(own.session, own.server);
+  // One line there and what comes back. False if nothing was done.
+  const auto send = [&](const std::string& line) {
+    std::string token;
+    for (int turn = 0; turn < 2; ++turn) {
+      const Answer a = Ask(own, "POST", "/v1/admin", std::format("{{\"line\":{}{}}}", JsonQuoted(line), token.empty() ? std::string() : ",\"confirmed\":" + JsonQuoted(token)), session);
+      if (a.status == 0) return print("The server can't be reached. Try again later."), false;
+      if (a.status != 200) return print(a.Text("message").empty() ? ExplainServer(a.Text("error")) : a.Text("message")), false;
+      const JsonValue* const lines = a.said.Find("lines");
+      for (const JsonValue& l : lines ? lines->items : std::vector<JsonValue>{}) {
+        if (l.type == JsonValue::Type::String) print(l.text);
+      }
+      token = a.Text("token");
+      if (token.empty() || turn == 1) {
+        const JsonValue* const failed = a.said.Find("failed");
+        return !(failed && failed->type == JsonValue::Type::Bool && failed->boolean) && token.empty();
+      }
+      print(a.Text("confirm"));
+      if (yes) continue;
+      if (!only.empty()) return print("Nothing was done. Add --yes to do it."), false;
+      std::fputs("y/N: ", stdout), std::fflush(stdout);
+      std::string answer;
+      if (!platform::ReadConsoleLine(answer) || (answer != "y" && answer != "Y" && answer != "yes")) return print("Nothing was done."), false;
+    }
+    return false;
+  };
+  constexpr const char* kNobody = "Nobody is signed in here. Start SSX Universe, sign in under SSX Online, and try again.";
+  if (!only.empty()) return session.empty() ? wrong(kNobody) : send(only) ? 0 : 1;
+  Say(session.empty() ? kNobody : "Commands for the server's admins. \"help\" lists them, \"quit\" ends.");
+  for (std::string line;;) {
+    std::fputs("> ", stdout), std::fflush(stdout);
+    if (!platform::ReadConsoleLine(line) || line == "quit" || line == "exit") return 0;
+    if (!line.empty() && !session.empty()) send(line);
+  }
 }
 
 }  // namespace ssx::app

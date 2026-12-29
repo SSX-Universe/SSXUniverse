@@ -57,6 +57,8 @@ public:
     std::string token, code;         // for who hosts
     bool listed = false;             // or joined from the list
     int most = 0;
+    bool mine = false;               // a room that no player hosts, and this player's own
+    std::string title;               // what such a room is called, where it doesn't know itself
   };
   std::optional<Ticket> TakeTicket();
   // What the list says of the party this player hosts.
@@ -129,7 +131,7 @@ std::string SignInLink(std::string_view authorize, std::string_view client, std:
 // The session kept in `file` for `server`, to go on with; empty if there is none.
 std::string KeptSession(const std::string& file, const std::string& server);
 // The server's "relay": a way into a party.
-std::optional<net::RelayTicket> ReadRelayTicket(const JsonValue* from);
+std::optional<net::RelayTicket> ReadRelayTicket(const JsonValue* from, bool withAddress = true);
 // Why the server refused something, for the player, from its own word for it.
 const char* ExplainServer(const std::string& word);
 

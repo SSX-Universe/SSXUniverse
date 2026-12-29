@@ -318,7 +318,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, CloseParty, Update, Wait, SignOutEverywhere, DeleteAccount };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount };
   std::string copied_;
   struct Dialog {
     DialogKind kind = DialogKind::None;
@@ -411,6 +411,7 @@ private:
   bool askSendRuns_ = false;
   bool askSignIn_ = false, askedSignIn_ = false;
   std::optional<ServerResult> askServer_;  // the player said yes to it
+  bool answeredDirect_ = false;  // whether to join a direct room; what is known of the server is a frame old
   float previewSignIn_ = 0.0f;  // seconds the server's preview has been signing in
   EventLobbyScreen lobby_;
   OutfitScreen outfit_;

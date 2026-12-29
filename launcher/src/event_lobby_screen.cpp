@@ -764,7 +764,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
                      : !notYet.empty()          ? notYet.c_str()
                                                 : nullptr;
   if (note) detail::DrawNote(f, theme_, kMargin, 200, note);
-  else if (kind_ == LobbyKind::Online && party_.host && !party_.code.empty()) detail::DrawNote(f, theme_, kMargin, HasScene() ? 184 : 200, "Friends join with the code " + party_.code + ", under Online Play.");
+  else if (kind_ == LobbyKind::Online && (party_.host || party_.roomHosts) && !party_.code.empty()) detail::DrawNote(f, theme_, kMargin, HasScene() ? 184 : 200, "Friends join with the code " + party_.code + ", under Online Play.");
   else if (kind_ == LobbyKind::Online && party_.host && !party_.address.empty()) {
     const std::string here = "Others on your network join at " + party_.address + ".", away = "Over the internet they need your public address and that port open.";
     if (HasScene()) {  // no further than the rows
@@ -1944,7 +1944,7 @@ void EventLobbyScreen::DrawParty(Frame& f) {
   const auto picker = std::find_if(party_.players.begin(), party_.players.end(), [&](const PartyPlayer& p) { return p.name == party_.picker; });
   const std::string what = party_.raceOn          ? "A race is on. You are in the next one."
                      : party_.roomHosts && !CanPlay() ? (Votes() ? "There is no game that everybody has." : "You need this game and map installed.")
-                     : party_.roomHosts && party_.startsIn ? std::format("{}The next event starts in {}.", ready_ ? "" : "Press Ready to be in it. ", *party_.startsIn)
+                     : party_.roomHosts && party_.startsIn ? std::format("The next event starts in {}:{:02}{}", *party_.startsIn / 60, *party_.startsIn % 60, ready_ ? "." : ", or once all are ready.")
                      : party_.roomHosts && ready_ ? "It starts in a moment."
                      : party_.roomHosts           ? (Votes() && pick_.gameId.empty() && pick_.courseId.empty() ? "Vote for the next game and map, and press Ready." : "Press Ready when you are.")
                      : wins && pick_.Empty()      ? "You won: pick the next game and map."
