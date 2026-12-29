@@ -357,6 +357,7 @@ std::optional<float> MeetsRail(const RiderState& rider, Vec3 pull, float seconds
 // there, or wherever they meet the snow before that, along it. And no further than what stands in the way.
 Vec3 Guessed(const RiderState& rider, float seconds, const Ground* ground) {
   constexpr float kChest = 0.9f, kAbove = 2.0f, kBelow = 4.0f, kKeptOff = 0.3f;  // m
+  constexpr float kFalls = 5.0f;     // m/s²: less isn't a fall
   constexpr float kHardest = 60.0f;  // m/sÂ²: a flight that would take more of a pull isn't believed
   const Vec3 from = rider.board.offset;
   if (!(seconds > 0.0f)) return {};
@@ -393,6 +394,8 @@ Vec3 Guessed(const RiderState& rider, float seconds, const Ground* ground) {
       const Vec3 needed = (rider.flight.landsAt - from - rider.velocity * left) * (2.0f / (left * left));
       if (Length(needed) < kHardest) pull = needed;
     }
+    // They say how they fall themselves: where they will land is their board's place, which goes round them in a trick.
+    if (rider.flight.pull.z < -kFalls && Length(rider.flight.pull) < kHardest) pull = rider.flight.pull;
     if (const std::optional<Vec3> on = ontoRail(pull)) return *on;
     to = to + pull * (0.5f * seconds * seconds);
     GroundHit hit;
@@ -452,6 +455,67 @@ RiderState Within(const RiderState& a, const RiderState& b, float part) {
   return s;
 }
 
+// The turn by an axis whose length is the angle.
+Vec3 Turned(Vec3 v, Vec3 by) {
+  const float angle = Length(by);
+  if (!(angle > 1e-5f)) return v;
+  const Vec3 axis = by * (1.0f / angle);
+  const float c = std::cos(angle), s = std::sin(angle);
+  return v * c + Cross(axis, v) * s + axis * (Dot(axis, v) * (1.0f - c));
+}
+Placement Turned(const Placement& p, Vec3 by) { return {Turned(p.x, by), Turned(p.y, by), Turned(p.z, by), Turned(p.offset, by)}; }
+
+// From `a` to `b`, as such a turn.
+Vec3 TurnFrom(const Placement& a, const Placement& b) {
+  const Vec3 across = (Cross(a.x, b.x) + Cross(a.y, b.y) + Cross(a.z, b.z)) * 0.5f;
+  const float sine = Length(across), cosine = (Dot(a.x, b.x) + Dot(a.y, b.y) + Dot(a.z, b.z) - 1.0f) * 0.5f;
+  return sine > 1e-5f ? across * (std::atan2(sine, cosine) / sine) : Vec3{};
+}
+
+// What is turned as a whole: their body, or who has none.
+Placement Facing(const RiderState& s) {
+  const Placement& p = s.bones.empty() ? s.board : s.bones[0];
+  return {Normalised(p.x), Normalised(p.y), Normalised(p.z), {}};
+}
+
+std::optional<Vec3> Slope(Vec3 place, const Ground* ground) {
+  constexpr float kAround = 3.0f;  // m
+  GroundHit hit;
+  if (!ground || !ground->Nearest(place + kUp * kAround, place - kUp * kAround, 0.5f, hit) || hit.normal.z < kWall) return std::nullopt;
+  return hit.normal;
+}
+
+// How far the lowest end of their board is over the ground, or less than 0 under it.
+std::optional<float> LowestEnd(const Placement& board, const Ground* ground) {
+  constexpr float kHalf = 0.75f;  // m
+  std::optional<float> lowest;
+  for (const float end : {-kHalf, 0.0f, kHalf}) {
+    const std::optional<float> height = Height(board.offset + Normalised(board.y) * end, ground);
+    if (height && (!lowest || *height < *lowest)) lowest = height;
+  }
+  return lowest;
+}
+
+// Which way somebody faces `ahead` seconds after they were known like this, and at another place by then: they go on turning,
+// but nobody does for long. On the snow they lean with it and only turn on it, and a landing ends a spin.
+Placement FacesAhead(const RiderState& known, float ahead, Vec3 place, const Ground* ground) {
+  constexpr float kGoesOn = 0.25f;  // s
+  const Placement as = Facing(known);
+  if (!(ahead > 0.0f)) return as;
+  float goes = std::min(ahead, kGoesOn);
+  if (known.inAir) {
+    if (known.flight.landsIn > 0.0f) goes = std::min(goes, known.flight.landsIn);
+    return Turned(as, known.flight.spin * goes);
+  }
+  const std::optional<Vec3> stood = Slope(known.board.offset, ground), stands = Slope(place, ground);
+  const Vec3 up = stood.value_or(kUp);
+  const Placement turned = Turned(as, up * (Dot(known.flight.spin, up) * goes));
+  if (!stood || !stands) return turned;
+  const Vec3 across = Cross(*stood, *stands);
+  const float sine = Length(across);
+  return sine > 1e-4f ? Turned(turned, across * (std::atan2(sine, Dot(*stood, *stands)) / sine)) : turned;
+}
+
 }  // namespace
 
 // A jump, a landing, getting onto a rail or off it or being put back on the course hardly waits for its turn, and is told again
@@ -461,7 +525,7 @@ bool RiderTeller::Due(const RiderState& rider, double clock) {
   wasInAir_ = rider.inAir, wasOnRail_ = rider.onRail;
   // How they turn and speed up, evened out over a few steps.
   const double passed = clock - before_;
-  const Placement& body = rider.bones.empty() ? rider.board : rider.bones[0];
+  const Placement body = Facing(rider);
   if (jumped || other || !(passed > 0.001 && passed < 0.1)) {
     pull_ = {};
     if (jumped || !(passed < 0.1)) spin_ = {};
@@ -573,41 +637,21 @@ void RemoteRider::Add(double clock, double now, RiderState state) {
   while (known_.size() > kMostKnown) known_.erase(known_.begin());
 }
 
-// Turns them, who stand as they did a moment ago, the way they face by now: between two that are known where that reaches so far,
-// else as they were turning, which a landing ends.
-void RemoteRider::TurnToNow(const RiderState& known, double ahead, double passed) {
-  constexpr float kGoesOn = 0.25f;     // s
+// Turns them, who stand as they did a moment ago, to face `as`. `before` is what that was `passed` seconds ago by what is known
+// now: where they were shown otherwise, that was guessed wrong, and is taken back smoothly, unless it is another way altogether.
+void RemoteRider::Turn(const Placement& as, const Placement& before, double passed, Vec3 middle) {
   constexpr double kTakenBack = 0.06;  // s
-  const auto body = [](const RiderState& s) { return s.bones.empty() ? s.board : s.bones[0]; };
-  const auto unit = [](const Placement& p) { return Placement{Normalised(p.x), Normalised(p.y), Normalised(p.z), {}}; };
-  // From `a` to `b`, as a turn about an axis: its length is the angle.
-  const auto from = [](const Placement& a, const Placement& b) {
-    const Vec3 across = (Cross(a.x, b.x) + Cross(a.y, b.y) + Cross(a.z, b.z)) * 0.5f;
-    const float sine = Length(across), cosine = (Dot(a.x, b.x) + Dot(a.y, b.y) + Dot(a.z, b.z) - 1.0f) * 0.5f;
-    return sine > 1e-5f ? across * (std::atan2(sine, cosine) / sine) : Vec3{};
-  };
-  const auto turned = [](const Placement& p, Vec3 by) {
-    const float angle = Length(by);
-    if (!(angle > 1e-5f)) return p;
-    const Vec3 axis = by * (1.0f / angle);
-    const float c = std::cos(angle), s = std::sin(angle);
-    const auto turn = [&](Vec3 v) { return v * c + Cross(axis, v) * s + axis * (Dot(axis, v) * (1.0f - c)); };
-    return Placement{turn(p.x), turn(p.y), turn(p.z), turn(p.offset)};
-  };
-  float goes = std::min(static_cast<float>(ahead), kGoesOn);
-  if (known.inAir && known.flight.landsIn > 0.0f) goes = std::min(goes, known.flight.landsIn);
-  const Placement as = turned(unit(body(known)), known.flight.spin * goes);
-  // What was guessed wrong is taken back smoothly, unless that is another way altogether.
+  constexpr float kMost = 2.8f;        // rad: nearly the other way round, which has no shortest way back
   Placement is = as;
   if (passed < 0.1) {
-    const Vec3 wrong = from(faces_, as);
-    if (Length(wrong) < 1.5f) is = turned(as, wrong * -static_cast<float>(std::exp(-passed / kTakenBack)));
+    const Vec3 wrong = TurnFrom(before, faces_);
+    if (Length(wrong) < kMost) is = Turned(as, wrong * static_cast<float>(std::exp(-passed / kTakenBack)));
   }
   faces_ = is;
-  const Vec3 by = from(unit(body(shown_)), is), middle = shown_.board.offset;
+  const Vec3 by = TurnFrom(Facing(shown_), is);
   const auto turn = [&](Placement& p) {
     p.offset = p.offset - middle;
-    p = turned(p, by);
+    p = Turned(p, by);
     p.offset = p.offset + middle;
   };
   turn(shown_.board);
@@ -646,33 +690,49 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
     const Known &a = known_[next - 1], &b = known_[next];
     return Within(a.state, b.state, static_cast<float>((clock - a.clock) / (b.clock - a.clock)));
   };
+  shown_ = between(at);
+  // In the air it is their body that flies on as it did, and the board goes round it in a trick.
+  const bool flies = latest.state.inAir && !shown_.onRail && !latest.state.bones.empty() && !shown_.bones.empty();
+  const auto middle = [flies](const RiderState& s) { return flies && !s.bones.empty() ? s.bones[0].offset : s.board.offset; };
   // Where they are: between what is known where that reaches so far, and on from the latest of it where not. Two who ride
   // side by side have to see each other where they are, or they would never touch.
   const auto place = [&](double clock) {
     const double ahead = clock - latest.clock;
-    if (ahead <= 0.0) return between(clock).board.offset;
-    return latest.state.board.offset + Guessed(latest.state, static_cast<float>(std::min(ahead, late_ + every_ + kCarriedOn)), ground);
+    if (ahead <= 0.0) return middle(between(clock));
+    return middle(latest.state) + Guessed(latest.state, static_cast<float>(std::min(ahead, late_ + every_ + kCarriedOn)), ground);
   };
-  shown_ = between(at);
   // What turned out to be guessed wrong is taken back smoothly.
   Vec3 here = place(now);
   constexpr double kTakenBack = 0.08;  // seconds
   if (passed < 0.1) {
-    const Vec3 wrong = lastAt_ - place(now - passed);
+    const Vec3 wrong = (flies ? lastBody_ : lastAt_) - place(now - passed);
     if (Length(wrong) < kPutElsewhere) here = here + wrong * static_cast<float>(std::exp(-passed / kTakenBack));
   }
-  lastAt_ = here;  // without what follows, or it would add up from picture to picture
-  // Never further into the snow than they were themselves. More than a bit is another floor, over their heads.
-  constexpr float kLifted = 1.5f;  // m
-  if (!shown_.onRail) {
-    const float deepest = std::min(Height(shown_.board.offset, ground).value_or(0.0f), 0.0f);
-    if (const std::optional<float> height = Height(here, ground); height && *height < deepest && deepest - *height < kLifted) here.z += deepest - *height;
-  }
   // On a rail they turn with it, and else the way they were turning.
-  const bool rails = shown_.onRail && ground && ground->RailCount() > 0;
-  if (rails) TurnWithRail(shown_, shown_.board.offset, here, *ground);
-  Move(shown_, here - shown_.board.offset);
-  TurnToNow(rails ? shown_ : between(now), rails ? 0.0 : std::max(now - latest.clock, 0.0), passed);
+  if (shown_.onRail && ground && ground->RailCount() > 0) {
+    TurnWithRail(shown_, shown_.board.offset, here, *ground);
+    Move(shown_, here - shown_.board.offset);
+    const Placement as = Facing(shown_);
+    Turn(as, as, passed, here);
+    lift_ = 0.0f;
+    lastAt_ = here, lastBody_ = shown_.bones.empty() ? here : shown_.bones[0].offset;
+  } else {
+    const RiderState known = between(now), before = between(now - passed);
+    Move(shown_, here - middle(shown_));
+    Turn(FacesAhead(known, static_cast<float>(now - latest.clock), here, ground), FacesAhead(before, static_cast<float>(now - passed - latest.clock), place(now - passed), ground), passed, here);
+    // Never further into the snow than they were themselves, with either end of the board. More than a bit is another floor,
+    // over their heads. It comes at once and goes slowly, or they would jump up and down.
+    lastAt_ = shown_.board.offset, lastBody_ = shown_.bones.empty() ? lastAt_ : shown_.bones[0].offset;  // without the lift, or it would add up
+    constexpr float kLifted = 1.5f;  // m
+    constexpr double kLetDown = 0.12;  // s
+    float lift = 0.0f;
+    if (const std::optional<float> lowest = LowestEnd(shown_.board, ground)) {
+      const float deepest = std::min(LowestEnd(known.board, ground).value_or(0.0f), 0.0f);
+      if (*lowest < deepest && deepest - *lowest < kLifted) lift = deepest - *lowest;
+    }
+    lift_ = std::max(lift, passed < 0.1 ? lift_ * static_cast<float>(std::exp(-passed / kLetDown)) : 0.0f);
+    if (lift_ > 0.0f) Move(shown_, kUp * lift_);
+  }
   while (known_.size() > 2 && known_[1].clock < at) known_.erase(known_.begin());
   return &shown_;
 }
