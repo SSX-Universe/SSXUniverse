@@ -75,7 +75,9 @@ struct VisibleUniforms {
   float depth;
   float scale;
   float reversed;  // 1 when the frame's depth is 1 near .. 0 far
-  float unused;
+  float shrinks;
+  float centre[2];
+  float none, full;
 };
 static_assert(sizeof(VisibleUniforms) % 16 == 0);
 
@@ -976,6 +978,10 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       v.depth = d.visible_depth;
       v.scale = static_cast<float>(renderScale);
       v.reversed = depthReversed ? 1.0f : 0.0f;
+      v.shrinks = d.visible_shrinks != 0 ? 1.0f : 0.0f;
+      std::memcpy(v.centre, d.visible_centre, sizeof(v.centre));
+      v.none = d.visible_none;
+      v.full = d.visible_full > d.visible_none ? d.visible_full : 0.0f;
       cl.PushVertexUniforms(0, &v, sizeof(v));
     }
     ScissorRect(cl, pass.target, d.scissor);

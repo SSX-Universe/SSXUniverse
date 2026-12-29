@@ -1,6 +1,6 @@
 // The vertex shader of a game draw with visible_rect set (host/host_api.h, SsxGfxDraw): the colour's alpha is
 // multiplied by how much of the rectangle the frame's depth leaves in view. Light halos and the sun fade this way as
-// they go behind things. Worked out per vertex, as a sprite has few of those and covers many pixels. The fragment
+// they go behind things, or get smaller (shrinks). Worked out per vertex, as a sprite has few of those and covers many pixels. The fragment
 // shader it is used with is game_draw's; the one here only fills the build's vertex and fragment pair.
 //
 // SDL_GPU binding layout (docs/adr/0002-sdl-gpu-backend.md):
@@ -13,7 +13,10 @@ cbuffer VisibleUniforms : register(b0, space1) {
   float depth;    // the point's depth: a sample at this or further leaves it in view
   float scale;    // texels of the depth texture to a frame pixel
   float reversed; // 1 when the depth is 1 near .. 0 far, so that further is less
-  float unused;
+  float shrinks;  // 1: the corners move towards centre instead, and the alpha stays
+  float2 centre;  // in clip space
+  float none;     // with full above 0: so many pixels in view are nothing, and full are all
+  float full;
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 0)]] Texture2D<float> frameDepth : register(t0, space0);
@@ -47,6 +50,7 @@ float Visibility() {
       if (reversed > 0.5 ? d <= depth : d >= depth) visible += 1.0;
     }
   }
+  if (full > 0.0) return max((visible - none) / (full - none), 0.0);
   const float area = float(w * h);
   if (samples == area) return visible / area;
   const float half_ = area * 0.5;
@@ -55,9 +59,11 @@ float Visibility() {
 
 VSOutput VSMain(VSInput i) {
   VSOutput o;
-  o.position = i.pos;
+  const float share = Visibility();
+  const bool smaller = shrinks > 0.5;
+  o.position = smaller ? float4(centre + (i.pos.xy - centre) * share, i.pos.zw) : i.pos;
   o.uv = i.uv;
-  o.colour = float4(i.colour.rgb, i.colour.a * Visibility());
+  o.colour = float4(i.colour.rgb, smaller ? i.colour.a : i.colour.a * share);
   o.uv1 = i.uv1;
   return o;
 }

@@ -132,6 +132,10 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   every picture, and depths at 100 m by a third of a metre. SDL_GPU passes it with the draw's other numbers, and a CPU
   rasteriser takes it off each vertex.
 - Since version 22 a game gets the list of files that mods change (`mod_list`); see [mod-format.md](../plans/mod-format.md).
+- Since version 25 a light that fades by how much of it is in view (`SsxGfxDraw::visible_rect`) can say how many pixels in view are
+  nothing of it and how many all (`visible_none`, `visible_full`), and get smaller instead of fainter (`visible_shrinks`,
+  `visible_centre`), as SSX (2000)'s lights and sun do; all 0 is as before. In SDL_GPU the vertex shader that counts the pixels
+  does it; a CPU rasteriser counts them once for a draw and moves its corners.
 - Since version 24 a game says in a few words what the player is doing (`set_activity`), for the launcher to show.
 - Since version 23 a texture can name a mod's picture to be shown in its place (`SsxGfxTextureCommand::picture`), which the host
   reads by itself, so a large one never holds the game up; the game no longer gets its pixels (`mod_picture` is gone). For
