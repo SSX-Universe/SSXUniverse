@@ -174,6 +174,7 @@ public:
   // Not while a dialog is open, a key is being chosen or text typed. Returns whether it did.
   bool ToggleSettings(ui::Context& ui);
   void OpenOnline();
+  void EnterOnline();  // from the main screen: asks whoever isn't signed in, once while the program runs
   // Single Event's lobby, with the installed games.
   void OpenSingleEvent();
   // The outfit screen, over the lobby. `outfits` has to be there for as long as InOutfits says so.
@@ -337,6 +338,7 @@ private:
   void OnServerChoice(ui::Context& ui, const ServerResult& choice);
   // SSX Online has nothing to show without a game: back to the main screen, saying so.
   void LeaveOnlineWithoutGames();
+  bool AsksSignIn() const;  // there is a server, and they aren't signed in
   void LeaveSettings(ui::Context& ui);
   void NoteEvent();  // that what the lobby has selected is being played
   void OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& result);
@@ -394,6 +396,7 @@ private:
   ServerView server_;
   std::vector<ListedRoom> rooms_;
   bool askSendRuns_ = false;
+  bool askSignIn_ = false, askedSignIn_ = false;
   std::optional<ServerResult> askServer_;  // the player said yes to it
   float previewSignIn_ = 0.0f;  // seconds the server's preview has been signing in
   EventLobbyScreen lobby_;

@@ -260,31 +260,40 @@ SSX_TEST(BestRunsAreSentOnlyAfterAYes) {
   }
 }
 
-SSX_TEST(OnlinePlayAsksWhoIsNotSignedIn) {
-  AppHarness h;
+SSX_TEST(SsxOnlineAsksWhoIsNotSignedIn) {
   ServerView server{.state = ServerView::State::Ready};
-  const auto open = [&] {
-    h.app->SetServer(server);
-    h.app->OpenOnline();
+  for (const bool signIn : {false, true}) {
+    AppHarness h;
+    const auto enter = [&] {
+      h.app->SetServer(server);
+      h.app->EnterOnline();
+      h.Frame();
+      h.Frame();
+    };
+    server.account.kept = true;  // signed in, though the server hasn't been asked
+    enter();
+    CHECK(!h.app->DialogOpen() && h.app->InOnline());
+    server.account.kept = false;
+    enter();
+    CHECK(h.app->DialogOpen() && h.app->InOnline());
+    if (!signIn) h.Press(false, false, true, false, false);  // to Continue offline
+    const AppResult said = h.Press(false, false, false, false, true);
+    if (signIn) {
+      CHECK(said.action == AppAction::Server || h.Frame().action == AppAction::Server);
+      CHECK(h.app->InServer());
+      continue;
+    }
     h.Frame();
+    CHECK(!h.app->DialogOpen() && h.app->InOnline());
+    enter();
+    CHECK(!h.app->DialogOpen());  // once
     h.ctx.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));
     h.Press(false, false, false, false, true);
     h.Frame();
-  };
-  open();
-  CHECK(h.app->DialogOpen() && !h.app->InServer());
-  h.Press(false, false, false, false, false, true);  // Back: not after all
-  CHECK(!h.app->DialogOpen() && h.app->InOnline() && !h.app->InServer());
-  open();
-  h.Press(false, false, true, false, false);  // to Continue offline
-  h.Press(false, false, false, false, true);
-  h.Frame();
-  h.Frame();
-  CHECK(h.app->InServer());
-  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::NameId());  // there is no username yet
-  server.account.kept = true;  // signed in, though the server hasn't been asked
-  open();
-  CHECK(!h.app->DialogOpen() && h.app->InServer());
+    h.Frame();
+    CHECK(!h.app->DialogOpen() && h.app->InServer());
+    CHECK_EQ(h.ctx.FocusedId(), ServerScreen::NameId());  // there is no username yet
+  }
 }
 
 SSX_TEST(GuestsOnlyJoinByCodeUntilTheySignIn) {
