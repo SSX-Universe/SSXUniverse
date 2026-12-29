@@ -12,6 +12,7 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX Online: still there?** Nobody at the controls for 10 minutes, and you leave a party on the server, after a warning that any press takes back.
 - **SSX Online: watching a race that is on.** Join a party in the middle of a race and press Watch in the lobby: the race display, everybody's place and how far down each of them is, and left and right for another rider.
 - **SSX Online: End Event and Quit.** The host's in-game menu has both: End Event takes everybody back to the lobby, Quit leaves the party. Nobody stays ready after an event.
+- **SSX Online: stats.** The outfit screens of SSX Tricky and SSX (2000) show the stats your rider has with the event's Rider abilities. In SSX Tricky, "The most they can be" is now each rider's own most, as in the game: they had more than that, so earlier runs as SSX Tricky or on its maps are marked as of an old version.
 - **SSX Online: replays.** Your last ten races with others can be watched again, with the camera on any of the riders, under Replays in SSX Online's menu. Keep the ones you like for good. Races with more than 6 others aren't recorded.
 - **SSX Online: public rooms.** Turn on Public in Room settings, and others on your network find the room under Direct Connect without typing an address.
 - **SSX Online: username.** It is now set on the Direct Connect screen.

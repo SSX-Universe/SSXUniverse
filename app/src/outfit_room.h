@@ -66,6 +66,8 @@ public:
   void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }
   // Whether they are dressed on their own game's screen, if it has one, or on the launcher's plain one. May change at any time.
   void SetOwnScreen(bool own) { ownWanted_ = own; }
+  // How much of what they can become they have in the event that is chosen, for the screens that show it (Style::Abilities).
+  void SetAbilities(float share) { abilities_ = share; }
   void OnEvent(const platform::Event& event) { controls_.OnEvent(event); }
   void Update(float dt);
   // Draws them, outside any render pass, after the launcher's screen has said how large.
@@ -112,6 +114,7 @@ private:
   LookControls controls_;
 
   // Their own game's screen, if it has one and it can be shown.
+  float abilities_ = 1.0f;
   bool ownWanted_ = true, canStage_ = false;
   std::unique_ptr<DressingStage> dressed_;
   bool stageAsked_ = false, stagePainted_ = false;

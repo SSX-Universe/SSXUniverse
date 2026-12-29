@@ -57,7 +57,7 @@ public:
 
   void Draw(const View& view, std::vector<online::HudQuad>& out, std::vector<Spot>& spots) const override {
     CharCustScreen::State state = state_;
-    state.width = view.width;
+    state.width = view.width, state.abilities = view.abilities;
     const Outfit worn = Outfit::Read(view.outfit).value_or(Outfit{});
     const online::RiddenBoard rides = online::FindBoard(own_, worn.board, worn.other, all_, {});
     state.board = facts_.boards[static_cast<size_t>(rides.stats)];

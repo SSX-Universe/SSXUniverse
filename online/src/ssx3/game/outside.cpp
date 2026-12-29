@@ -202,9 +202,11 @@ eBELocationID cBENewRaceInterface::getLocationIDFromScript(int script) const
 }
 
 // The number at the end of a course's name.
-eBEPeakID cBENewRaceInterface::getLocationPeak() const
+eBEPeakID cBENewRaceInterface::getLocationPeak() const { return PeakOfLocation(SSXApp->Location); }
+
+eBEPeakID PeakOfLocation(eBELocationID location)
 {
-    switch (SSXApp->Location) {
+    switch (location) {
     case kLOCATION_ARA1: case kLOCATION_ASS1: case kLOCATION_ABA1: case kLOCATION_BHP1: case kLOCATION_ABC1: return kPEAK_1;
     case kLOCATION_BRA2: case kLOCATION_DSS2: case kLOCATION_CBA2: case kLOCATION_CHP2: case kLOCATION_DBC2: return kPEAK_2;
     default: return kPEAK_3;

@@ -144,6 +144,10 @@ std::optional<RiderFacts> FactsOf(const std::string& filesDir, std::string_view 
   return facts;
 }
 
+int RiderFacts::Has(size_t stat, float abilities) const {
+  return stats[stat] + static_cast<int>(std::clamp(abilities, 0.0f, 1.0f) * static_cast<float>(most[stat] - stats[stat]) + 0.5f);
+}
+
 online::RiderBoards BoardsOf(const RiderFacts& facts) {
   online::RiderBoards out{.key = facts.key, .name = facts.name, .boards = {}};
   for (const RiderFacts::Board& b : facts.boards) out.boards.push_back({.name = b.name, .type = b.kind, .worth = std::accumulate(b.more.begin(), b.more.end(), 0)});

@@ -19,6 +19,7 @@ public:
     Cursor cursor = Cursor::Accept;
     bool choosing = false;  // one of them, with the arrows
     RiderFacts::Board board;  // what they ride: its name, its type, and what it gives them
+    float abilities = 1.0f;  // DressingRoom::View::abilities
     int tick = 0, pulseTick = 0;  // 60ths of a second, and when the cursor came to where it is
     bool mods = false;      // whether the button for the mods' outfits is there, or for everybody's boards
     std::vector<std::string> modList;  // while that list is open: all of it, which one is chosen and the first that is shown

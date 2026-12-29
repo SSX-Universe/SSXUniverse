@@ -372,6 +372,11 @@ game::eBELocationID LocationOf(std::string_view courseId) {
   return online::ContentGame(courseId) == "ssx3" && at != kCodes.end() ? static_cast<game::eBELocationID>(at - kCodes.begin()) : game::kLOCATION_ARA1;
 }
 
+int AbilityOnPeak(game::eBELocationID location) {
+  const game::eBEPeakID peak = game::PeakOfLocation(location);
+  return peak == game::kPEAK_3 ? 7 : peak == game::kPEAK_2 ? 4 : 1;
+}
+
 namespace {
 
 constexpr int kDebounce = 3;  // steps in which a button keeps still before the game believes it
@@ -635,8 +640,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   app_->AngerPulses = moves.AngerPulses();
   for (const Build::Effect& e : build.effects) app_->Build[index].Bolts.push_back({e.kind, {e.places[0], e.places[1]}});
   // As cComputer::setAttributeLevels, unless something else was chosen for the players.
-  const game::eBEPeakID peak = game::cBENewRaceInterface().getLocationPeak();
-  const int byPeak = peak == game::kPEAK_3 ? 7 : peak == game::kPEAK_2 ? 4 : 1;
+  const int byPeak = AbilityOnPeak(game::SSXApp->Location);
   game::cBEStatInterface().setStatLevel(index, setup.by != MovedBy::Computer && rules_.abilities > 0 ? rules_.abilities : byPeak);
   game::initDefaultUberVariants(game::cBELibrary::getCharacterID(index), &app_->UberChoices[index]);
   for (const int grab : UberGrabs()) {

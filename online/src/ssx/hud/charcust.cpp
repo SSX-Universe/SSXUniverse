@@ -390,7 +390,7 @@ private:
             for (int i = 0; i < kStats; ++i) {
                 const size_t k = static_cast<size_t>(i);
                 const int bonus = static_cast<int>(static_cast<float>(board.more[k]) * 0.0600000024f);  // cGameData::fillStats
-                StatRow(kStatNames[k], rider_.begins[k], bonus, rider_.stats[k] + bonus, 0, -0x28 + kSpacing * (i + 1));
+                StatRow(kStatNames[k], rider_.Has(k, state.abilities), bonus, rider_.stats[k] + bonus, 0, -0x28 + kSpacing * (i + 1));
             }
             TextRow("RANKING", rank, app_->Menu, 0x2D, -0x3A);
             // cFE3DRiderScreen's mark over the rank

@@ -54,7 +54,7 @@ static const tBoardInfo* bestOfKind(const tBoardInfo (&boards)[kNumBoards], int 
 }
 
 // ONLINE: cRosterFiller::setupPlayer and setupComputer, without the files that the model comes from. amount is how much of what
-// the points of a player's career add to the rider's own abilities they have, 0 to 1.
+// the points of a player's career can add to the rider's own stats they have, 0 to 1: up to the rider's StatScale, never to 100.
 void cGameData::setupEntry(int index, int rider, int board, bool isGoofy, float amount, bool isPlayer, bool levelBoards)
 {
     tRosterEntry* entry = &Roster.Entries[index];
@@ -75,15 +75,19 @@ void cGameData::setupEntry(int index, int rider, int board, bool isGoofy, float 
     entry->BoardKind = info->Kind;
     entry->Unknown67 = entry->Unknown66 = -1;
     MEM_copy(entry->Stats, record->Stats, kNumAbilities);
+    unsigned char stats[kNumStats];
+    averageStats(stats, record->Stats);
     for (int i = 0; i < kNumStats; i++) {
         float bonus = info->Bonuses[i] * 0.2f;
+        // ONLINE: ScaledStats is that share of the way from what they begin with to their most.
+        float rise = stats[i] >= 100 ? 0.0f : amount * static_cast<float>(record->StatScale[i] - stats[i]) / static_cast<float>(100 - stats[i]);
         for (int j = 0; j < kStatAttributes[i].Count; j++) {
             int source = kStatAttributes[i].Indices[j];
             float start = record->Stats[source];
             if (isPlayer) {
-                entry->Stats[source] = EA::Math::floatToInt(bonus + (start + amount * (100.0f - start)) * 0.8f);
+                entry->Stats[source] = EA::Math::floatToInt(bonus + (start + rise * (100.0f - start)) * 0.8f);
             } else {
-                entry->Stats[source] = EA::Math::floatToInt(start + amount * (100.0f - start));
+                entry->Stats[source] = EA::Math::floatToInt(start + rise * (100.0f - start));
             }
         }
     }

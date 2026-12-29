@@ -692,7 +692,7 @@ constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's loo
 
 constexpr OnlineGame kOnlineGames[] = {
     {"ssx", 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"tricky", 2, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
     {"ssx3", 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
@@ -2935,6 +2935,9 @@ int Run(Options opt) {
     }
     if (outfitRoom) {
       outfitRoom->SetOwnScreen(!studio && ownOutfitScreen(outfitRoom->CharacterId()));
+      if (const launcher::LobbyGame* plays = app.LobbyUi().CurrentGame()) {
+        if (const OnlineGame* rides = FindOnlineGame(plays->id)) outfitRoom->SetAbilities(rides->style({})->Abilities(app.LobbyUi().Choices(), app.LobbyUi().MapContentId()));
+      }
       outfitRoom->Update(dt);
     } else if (app.InLobby() && !onlineView) {
       const std::string character = app.LobbyUi().CharacterContentId(0);

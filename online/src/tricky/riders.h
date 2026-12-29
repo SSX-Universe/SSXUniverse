@@ -53,6 +53,7 @@ struct RiderFacts {
   std::array<Board, kBoards> boards;
   // Edging, speed, stability and tricks as the game's menus show them: at the beginning, and the most they can become.
   std::array<int, kStats> stats{}, most{};
+  int Has(size_t stat, float abilities) const;  // with that share of what there is to learn, as cGameData::setupEntry gives it to them
   // The character that a cheat brings has one outfit and one board, and is otherwise `id`, whom he stands in for.
   bool cheat = false;
 };

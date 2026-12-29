@@ -275,15 +275,15 @@ public:
     const online::RiddenBoard rides = online::FindBoard(own_, worn.board, worn.other, all_, {});
     RiderFacts::Board shown = facts_.boards[static_cast<size_t>(rides.stats)];
     shown.kind = static_cast<RiderFacts::Kind>(rides.type);
-    Board(shown, side, y, out);
+    Board(shown, view.abilities, side, y, out);
   }
 
 private:
   // The game's own list that another one comes down over; any other list itself.
   static i32 Under(i32 list) { return list == online::Wardrobe::kMods ? kSuitList : online::MoreBoards::Has(list) ? kBoardList : list; }
 
-  // cFE3DStateCustomBoard::showBoard: what a rider who has only begun has with it.
-  void Board(const RiderFacts::Board& board, float side, float y, std::vector<HudQuad>& out) const {
+  // cFE3DStateCustomBoard::showBoard: what the rider has with it in the event that is chosen.
+  void Board(const RiderFacts::Board& board, float abilities, float side, float y, std::vector<HudQuad>& out) const {
     menu_.Draw(texts_.at(board.kind == RiderFacts::Freestyle ? kCharBoardFreestyle : board.kind == RiderFacts::Alpine ? kCharBoardAlpine : kCharBoardBX), Vec2(20.0f + side, y + 18.0f), 0.8f, kWhite, out);
     constexpr TextId kNames[] = {kCharTitleEdging, kCharTitleSpeed, kCharTitleStability, kCharTitleTricks};
     constexpr float kScale = 0.7f, kEach = 5.0f, kHigh = 10.0f;
@@ -291,7 +291,7 @@ private:
       const float middle = y + 45.0f + static_cast<float>(i) * 15.0f, textY = middle - menu_.Height() * kScale * 0.5f, x = 178.0f + side;
       const std::u16string& name = texts_.at(kNames[i]);
       menu_.Draw(name, Vec2(168.0f + side - menu_.Width(name, kScale), textY), kScale, kWhite, out);
-      const int all = facts_.most[i] + board.more[i], has = std::min(facts_.stats[i], all), more = std::min(has + board.more[i], all);
+      const int all = facts_.most[i] + board.more[i], has = facts_.Has(i, abilities), more = std::min(has + board.more[i], all);
       const float width = static_cast<float>(all) * kEach;
       Put(kBarEmpty, Vec2(x, middle - kHigh * 0.5f), Vec2(width, kHigh), kEmpty, out);
       Put(kBarEnd, Vec2(x + width, middle - kHigh * 0.5f), Vec2(6.0f, kHigh), kEmpty, out);
