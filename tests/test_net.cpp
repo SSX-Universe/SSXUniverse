@@ -5,8 +5,13 @@
 #include "fake_network.h"
 #include "test_framework.h"
 
+#include "../engine/net/src/seal.h"
+#include "ssx/core/sha256.h"
+#include "ssx/net/relay.h"
+
 #include <chrono>
 #include <deque>
+#include <format>
 #include <optional>
 #include <random>
 #include <string>
@@ -387,4 +392,79 @@ SSX_TEST(PublicRoomsAreFound) {
   for (size_t n = 0; n < good.second.size(); ++n) answered.push_back({good.first, {good.second.begin(), good.second.begin() + static_cast<std::ptrdiff_t>(n)}});
   finder.Update(30.1);
   CHECK(finder.Rooms().empty());
+}
+
+using namespace ssx::net;
+
+// What golang.org/x/crypto/chacha20poly1305 makes of the same (NewX).
+SSX_TEST(PacketsForTheRelayAreSealed) {
+  constexpr std::pair<size_t, const char*> kRight[] = {{0, "570fcff6961719b5"}, {1, "48e10ad48d70484e"}, {15, "34b43aff814c970d"}, {16, "d0c368f33f749b0b"}, {17, "5258aaca12af0a14"},
+                                                       {63, "79ea0fc162c52f91"}, {64, "0ad0fa7df501e0f3"}, {65, "e0314149fab5ca2f"}, {127, "1a8840d0796f5f93"}, {1200, "53797ee3630e4472"}};
+  for (const auto& [size, right] : kRight) {
+    SealKey key;
+    SealNonce nonce;
+    std::vector<u8> packet(18), plain(size), back;
+    for (size_t i = 0; i < key.size(); ++i) key[i] = static_cast<u8>(200 + i * 7 + size);
+    for (size_t i = 0; i < nonce.size(); ++i) nonce[i] = static_cast<u8>(255 - i * 3);
+    for (size_t i = 0; i < packet.size(); ++i) packet[i] = static_cast<u8>(i * 11);
+    for (size_t i = 0; i < plain.size(); ++i) plain[i] = static_cast<u8>(255 - i * 5);
+    Seal(key, nonce, plain, packet);
+    const auto sum = Sha256::Of(packet.data(), packet.size());
+    std::string text;
+    for (size_t i = 0; i < 8; ++i) text += std::format("{:02x}", sum[i]);
+    CHECK_EQ(text, std::string(right));
+    CHECK(Unseal(key, nonce, packet, 18, back) && back == plain);
+    for (const size_t at : {size_t{0}, size_t{17}, packet.size() - 17, packet.size() - 1}) {
+      packet[at] ^= 1;
+      CHECK(!Unseal(key, nonce, packet, 18, back) && back.empty());
+      packet[at] ^= 1;
+    }
+    CHECK(!Unseal(key, nonce, std::span(packet).first(33), 18, back));
+  }
+}
+
+SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {
+  struct Wire final : Transport {
+    std::vector<std::vector<u8>>*sent, *comes;
+    platform::NetAddress who{0x7F000001, 9};
+    void Send(const platform::NetAddress&, std::span<const u8> p) override { sent->emplace_back(p.begin(), p.end()); }
+    bool Receive(platform::NetAddress& from, std::vector<u8>& p) override {
+      if (comes->empty()) return false;
+      from = who, p = comes->front(), comes->erase(comes->begin());
+      return true;
+    }
+  };
+  std::vector<std::vector<u8>> sent, comes;
+  auto wire = std::make_unique<Wire>();
+  wire->sent = &sent, wire->comes = &comes;
+  RelayTicket ticket{.connection = 0x0102030405060708, .slot = 1};
+  ticket.sendKey.fill(1), ticket.receiveKey.fill(2);
+  auto line = std::make_shared<RelayLine>(std::move(wire), platform::NetAddress{0x7F000001, 9}, ticket);
+  const auto says = [&](u8 type, u64 counter, u8 slot, std::vector<u8> what) {
+    std::vector<u8> p{static_cast<u8>(0x10 | type), 8, 7, 6, 5, 4, 3, 2, 1};
+    SealNonce nonce{};
+    for (int i = 0; i < 8; ++i) p.push_back(static_cast<u8>(counter >> (8 * i))), nonce[static_cast<size_t>(i)] = p.back();
+    p.push_back(slot);
+    Seal(ticket.receiveKey, nonce, what, p);
+    return p;
+  };
+  line->Update(0.0);
+  CHECK(sent.size() == 1 && sent[0].size() == kRelayExtra && sent[0][0] == 0x12 && sent[0][1] == 8);  // Alive, at once
+  const auto session = MakeRelayTransport(line);
+  session->Send(RelayHost(), std::vector<u8>{1, 2, 3});
+  CHECK(sent.size() == 2 && sent[1][0] == 0x11 && sent[1][9] == 2 && sent[1][17] == 0);
+
+  platform::NetAddress from;
+  std::vector<u8> packet;
+  std::vector<u8> bad = says(1, 6, 0, {9});
+  bad.back() ^= 1;
+  comes = {says(1, 5, 3, {7}), says(1, 5, 3, {7}), bad, {}, {1, 2}, says(1, 4, 0, {8}), says(1, 3000, 0, {6}), says(1, 6, 0, {5})};
+  CHECK(session->Receive(from, packet) && packet == std::vector<u8>{7} && from != RelayHost());
+  CHECK(session->Receive(from, packet) && packet == std::vector<u8>{8} && from == RelayHost());  // late, but new; the one again and the bad one are left out
+  CHECK(session->Receive(from, packet) && packet == std::vector<u8>{6});
+  CHECK(!session->Receive(from, packet));  // far too late
+  for (double t = 0.5; t < 9.0; t += 0.5) line->Update(t);
+  CHECK(line->Ended() == RelayLine::End::None);
+  comes = {says(5, 3001, 0, {2})};
+  CHECK(!session->Receive(from, packet) && line->Ended() == RelayLine::End::Removed);
 }

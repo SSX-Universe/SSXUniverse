@@ -116,6 +116,7 @@ struct ControlSettings {
 inline constexpr size_t kUsernameMaxChars = 16;
 inline constexpr std::array<int, 4> kRenderDistances{1, 2, 4, 8};
 inline constexpr int kFewestRoomPlayers = 2, kMostRoomPlayers = 16, kUsualRoomPlayers = 6;
+inline constexpr int kMostServerPlayers = 6;  // on the official server
 inline constexpr size_t kRoomNameMaxChars = 24;
 // Who chooses what a party plays next: its host, whoever won the last race, or all of them by vote.
 enum class NextEvent { Host, Winner, Vote, Count };

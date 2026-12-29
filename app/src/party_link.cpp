@@ -8,14 +8,15 @@
 
 #include <algorithm>
 #include <chrono>
+#include <format>
 #include <random>
 #include <thread>
 
 namespace ssx::app {
 namespace {
 
-// Raise it when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp): only the same play together.
-constexpr const char* kCompatibility = "ssx-universe party 36";
+// Raise PartyLink::kVersion when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp).
+const std::string kCompatibility = std::format("ssx-universe party {}", PartyLink::kVersion);
 
 // Where others on the same network find this machine.
 std::string AddressHere(u16 port) { return platform::ToString(platform::LocalNetworkAddress(port).value_or(platform::NetAddress{0x7F000001, port})); }
@@ -45,6 +46,21 @@ void PartyLink::Join(const std::string& address, const std::string& name) {
   name_ = name;
   joinAddress_ = address;
   joining_ = true;
+  LookUp(address);
+}
+
+void PartyLink::GoThrough(const net::RelayTicket& relay, bool host, const std::string& code, const std::string& name) {
+  Leave();
+  name_ = name;
+  joinAddress_ = "the server";
+  joining_ = !host;
+  ticket_ = relay;
+  hosts_ = host;
+  code_ = code;
+  LookUp(relay.address);
+}
+
+void PartyLink::LookUp(const std::string& address) {
   // On a thread nobody waits for: looking a name up can take the system many seconds.
   std::promise<std::optional<platform::NetAddress>> found;
   looksUp_ = found.get_future();
@@ -53,6 +69,9 @@ void PartyLink::Join(const std::string& address, const std::string& name) {
 
 void PartyLink::Leave() {
   party_.reset();  // tells the others
+  relay_.reset();  // and the relay
+  ticket_.reset();
+  code_.clear();
   looksUp_ = {};
   joining_ = false;
   address_.clear();
@@ -70,24 +89,38 @@ void PartyLink::Fail(std::string reason) {
 void PartyLink::Update(double now) {
   if (looksUp_.valid() && looksUp_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     const std::optional<platform::NetAddress> host = looksUp_.get();
-    if (!host) return Fail("There is no such address: " + joinAddress_);
+    if (!host) return Fail(ticket_ ? "The server can't be reached. Try again later." : "There is no such address: " + joinAddress_);
     std::unique_ptr<platform::UdpSocket> socket = platform::OpenUdpSocket(0, loopbackOnly_);
     if (!socket) return Fail("The network could not be opened.");
     port_ = socket->Port();
-    party_ = online::Party::Join(Transport(std::move(socket)), *host, name_, kCompatibility);
+    if (ticket_) {
+      relay_ = std::make_shared<net::RelayLine>(Transport(std::move(socket)), *host, *ticket_);
+      ticket_.reset();
+      relay_->Update(now);
+      if (hosts_) party_ = online::Party::Host(net::MakeRelayTransport(relay_), name_, kCompatibility);
+      else party_ = online::Party::Join(net::MakeRelayTransport(relay_), net::RelayHost(), name_, kCompatibility);
+      log::Info("SSX Online: {} a party through the server", hosts_ ? "hosting" : "joining");
+    } else party_ = online::Party::Join(Transport(std::move(socket)), *host, name_, kCompatibility);
   }
   if (finder_ && now - looked_ > 1.0) finder_.reset();
   if (!party_) return;
-  party_->SetGoesOn(goesOn_);
+  party_->SetGoesOn(goesOn_ && !relay_);  // through the server nobody knows the others' addresses
+  if (relay_) relay_->Update(now);
   party_->Update(now);
+  if (relay_ && relay_->Ended() != net::RelayLine::End::None) {
+    using End = net::RelayLine::End;
+    const End why = relay_->Ended();
+    return Fail(why == End::Over ? "The host closed it, or a new one of theirs took its place." : why == End::Removed ? "The host removed you from it." : why == End::Stopping ? "The server is being restarted. Try again in a few minutes."
+                : "The connection to the server was lost.");
+  }
   if (party_->GetStage() == online::Party::Stage::Closed) return Fail(party_->WhyClosed());
   if (party_->GetStage() != online::Party::Stage::Connecting) joining_ = false;
-  if (party_->IsHost() && address_.empty()) address_ = AddressHere(port_);  // since the one before is gone
+  if (party_->IsHost() && address_.empty() && !relay_) address_ = AddressHere(port_);  // since the one before is gone
   Answer(now);
 }
 
 void PartyLink::Answer(double now) {
-  if (!listed_ || !party_->IsHost() || !party_->Room().open || party_->Event().courseId.empty()) return answerer_.reset();
+  if (!listed_ || relay_ || !party_->IsHost() || !party_->Room().open || party_->Event().courseId.empty()) return answerer_.reset();
   if (!answerer_) {
     if (now < noAnswererUntil_) return;
     std::unique_ptr<platform::UdpSocket> socket;
@@ -152,6 +185,8 @@ std::optional<PartyLink::End> PartyLink::TakeEnd() {
 launcher::PartyView PartyLink::View() const {
   using Stage = online::Party::Stage;
   launcher::PartyView view;
+  view.server = OnServer();
+  view.code = code_;
   if (!party_ || party_->GetStage() == Stage::Connecting) {
     if (party_ || looksUp_.valid()) view.state = launcher::PartyView::State::Connecting, view.address = joinAddress_;
     return view;

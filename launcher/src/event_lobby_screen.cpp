@@ -718,6 +718,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
                      : !notYet.empty()          ? notYet.c_str()
                                                 : nullptr;
   if (note) detail::DrawNote(f, theme_, kMargin, 200, note);
+  else if (kind_ == LobbyKind::Online && party_.host && !party_.code.empty()) detail::DrawNote(f, theme_, kMargin, HasScene() ? 184 : 200, "Friends join with the code " + party_.code + ", under Online Play.");
   else if (kind_ == LobbyKind::Online && party_.host && !party_.address.empty()) {
     const std::string here = "Others on your network join at " + party_.address + ".", away = "Over the internet they need your public address and that port open.";
     if (HasScene()) {  // no further than the rows
@@ -921,7 +922,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, "None", kRoomNameMaxChars, editing_);
     if (was && editing_ == ui::kNoWidget) room.name = SanitizeRoomName(room.name);
   }
-  ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, kMostRoomPlayers, 1, "");
+  ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, party_.server ? kMostServerPlayers : kMostRoomPlayers, 1, "");
   ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
   if (!Follows()) ui::ToggleRow(ui, c, theme_, listed, f.Row(row++), "Public", room.listed);
   int who = static_cast<int>(room.next);
@@ -933,7 +934,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
                              : on == next ? (room.next == NextEvent::Winner ? "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. What has the most votes when the host starts is played."
                                                                             : "The host picks the next game and map.")
-                             : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
+                             : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
 }
 
 std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {

@@ -1058,8 +1058,8 @@ void LauncherApp::OpenLeaderboards() {
 void LauncherApp::NoteEvent() {
   settings_.online.last = lobby_.ThisEvent();
   if (const RoomSettings& room = lobby_.Room(); lobby_.Kind() == LobbyKind::Online) {
-    settings_.online.roomPlayers = room.most, settings_.online.roomFinish = room.toFinish;
-    settings_.online.roomNext = room.next, settings_.online.roomName = room.name, settings_.online.roomPublic = room.listed;
+    if (!lobbyOnServer_) settings_.online.roomPlayers = room.most, settings_.online.roomPublic = room.listed;  // those are chosen anew there
+    settings_.online.roomFinish = room.toFinish, settings_.online.roomNext = room.next, settings_.online.roomName = room.name;
   }
   if (const std::string id = lobby_.CharacterContentId(0); !id.empty()) settings_.online.character = id, lobby_.SetLastCharacter(id);
   SaveIfChanged();
@@ -1193,9 +1193,10 @@ void LauncherApp::OnPartyClosed(const std::string& title, const std::string& rea
   party_ = {};
   CloseOutfits();
   if (boardsOverLobby_) CloseLeaderboards();
+  if (screen_ == Screen::Lobby && lobbyOnServer_) OpenOnlinePlay();
   if (screen_ == Screen::Lobby) screen_ = Screen::Join;
   if (screen_ == Screen::Settings) {  // open over the party's lobby, which they no longer lead back to
-    if (settingsFrom_ == Screen::Lobby) settingsFrom_ = Screen::Join;
+    if (settingsFrom_ == Screen::Lobby) settingsFrom_ = lobbyOnServer_ ? Screen::Server : Screen::Join;
     if (settingsFrom_ == Screen::Join) settingsFocus_ = JoinScreen::JoinId();
     OpenMessage(title, {reason}, settingsScreen_.TabId(settingsScreen_.Page()));
     return;
@@ -1358,9 +1359,15 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     LobbyResult lobby;
     JoinAction join = JoinAction::None;
     ServerResult server;
-    if (screen_ == Screen::Join && party_.state == PartyView::State::Open) {
+    if ((screen_ == Screen::Join || screen_ == Screen::Server) && party_.state == PartyView::State::Open) {
       lobby_.Reset(LobbyKind::Online);
       FillLobby();
+      lobbyOnServer_ = party_.server;
+      if (party_.server && party_.host) {
+        RoomSettings room = lobby_.Room();
+        room.listed = serverRoom_.first, room.most = serverRoom_.second;
+        lobby_.SetRoom(room);
+      }
       screen_ = Screen::Lobby;
       focusOnEnter_ = true;
     }
@@ -1622,8 +1629,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       // What the app asks the server; the rest is about the screens, or asked about first.
       using enum ServerAction;
       const bool there = !server_.preview && server_.state != ServerView::State::NotOpen;
+      if (there && server.action == JoinCode && server_.account.state != ServerAccount::State::SignedIn && settings_.online.username.empty()) {
+        serverScreen_.AskGuestName();  // what the others see
+        server.action = None;
+      }
       if (there && (server.action == SignIn || server.action == CancelSignIn || server.action == SetName || server.action == SetProfile || server.action == GetData ||
-                    server.action == SignOut || server.action == Refresh)) {
+                    server.action == SignOut || server.action == Refresh || server.action == QuickMatch || server.action == CreateParty || server.action == JoinCode || server.action == JoinParty)) {
         result.action = AppAction::Server;
         result.server = server;
       } else {
@@ -1652,6 +1663,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   if (leaveParty_) {
     leaveParty_ = false;
     party_ = {};
+    if (screen_ == Screen::Lobby && lobbyOnServer_) OpenOnlinePlay();
     if (screen_ == Screen::Lobby) screen_ = Screen::Join, focusOnEnter_ = true;
     result.action = AppAction::LeaveParty;
   }

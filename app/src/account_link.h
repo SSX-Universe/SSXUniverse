@@ -2,6 +2,7 @@
 
 #include "ssx/launcher/leaderboard_screen.h"
 #include "ssx/launcher/server_screen.h"
+#include "ssx/net/relay.h"
 #include "ssx/platform/http.h"
 
 #include <functional>
@@ -24,6 +25,7 @@ public:
     bool thisMachine = false;   // it may be on this machine, without https, and so may the page to sign in on (testing)
     std::string keepIn;         // the file that the session is kept in, protected; empty: only until the program ends
     std::string dataFolder;     // where the file with the player's data goes
+    int version = 0;            // of what parties send: only the same play together
     double patience = 300.0;    // seconds to sign in within
     std::function<bool(const platform::HttpAsk&, const platform::HttpRules&, platform::HttpAnswer&, std::string&)> talk = platform::HttpTalk;
   };
@@ -41,6 +43,27 @@ public:
 
   void Look();  // the player opened Online Play
   void Do(const launcher::ServerResult& what);
+  // The open parties, while the player looks at them: call it every frame then. Nothing is asked for a guest.
+  void ListParties();
+  // A way into a party on the server, once, after Do has asked for one.
+  struct Ticket {
+    net::RelayTicket relay;
+    bool host = false;
+    std::string party, token, code;  // for who hosts
+    bool listed = false;
+    int most = 0;
+  };
+  std::optional<Ticket> TakeTicket();
+  // What the list says of the party this player hosts.
+  struct About {
+    bool listed = false, open = false, raceOn = false, modifiers = false;
+    std::string gameId, courseId;
+    std::string event;  // as EventName has it
+    int most = 0, computers = 0;
+    bool operator==(const About&) const = default;
+  };
+  static std::string EventName(launcher::EventType type);
+  void Tell(const Ticket& party, const About& about);  // every frame: it is sent when it changes
   launcher::ServerView View() const;
   std::optional<Said> TakeSaid();
   // The leaderboard the player looks at: call it every frame then. Without a session nothing is asked. The runs have no names of

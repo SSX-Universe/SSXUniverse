@@ -219,6 +219,8 @@ public:
   void OnEventEnded();
   // The online party there is, every frame. Direct Connect's screens follow it.
   void SetParty(PartyView party) { party_ = std::move(party); }
+  // How a party that is created on the official server begins.
+  void SetServerRoom(bool listed, int most) { serverRoom_ = {listed, most}; }
   // Asks, once the lobby shows, whether the best runs go to the server's leaderboards (OnlineSettings::sendRuns).
   void AskSendRuns() { askSendRuns_ = true; }
   // What the player said to PartyView::askSharing, once.
@@ -407,6 +409,8 @@ private:
   OutfitSource* outfits_ = nullptr;
   int outfitSeat_ = 0;  // whose they are, in the lobby
   PartyView party_;
+  std::pair<bool, int> serverRoom_{false, kUsualRoomPlayers};
+  bool lobbyOnServer_ = false;  // the lobby's party goes through the official server
   std::optional<bool> shareAnswer_;
   std::optional<UpdateOffer> updateOffer_;  // not asked yet
   std::optional<bool> updateAnswer_;

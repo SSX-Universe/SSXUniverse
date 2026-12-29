@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/join_screen.h"
+#include "ssx/net/relay.h"
 #include "ssx/net/room_list.h"
 #include "ssx/net/transport.h"
 #include "ssx/online/party.h"
@@ -22,6 +23,9 @@ online::PartyPick PickOf(const launcher::PartyPick& p);
 // up without holding the launcher up, and tells the launcher's screens what they show.
 class PartyLink {
 public:
+  // Of what a party sends: only the same play together.
+  static constexpr int kVersion = 36;
+
   // loopbackOnly: only programs on this machine can take part (test runs, which then need no firewall's leave).
   explicit PartyLink(bool loopbackOnly) : loopbackOnly_(loopbackOnly) {}
   // For test runs: what an internet connection does to what is sent (--online-net).
@@ -30,6 +34,9 @@ public:
   void Host(const std::string& name);
   void Join(const std::string& address, const std::string& name);
   void Leave();
+  // Over the official server's relay instead, with what the server gave for it (AccountLink::Ticket).
+  void GoThrough(const net::RelayTicket& relay, bool host, const std::string& code, const std::string& name);
+  bool OnServer() const { return relay_ != nullptr || ticket_.has_value(); }
 
   // Every frame, before anything asks about the party.
   void Update(double now);
@@ -52,6 +59,7 @@ public:
 
 private:
   void Fail(std::string reason);
+  void LookUp(const std::string& address);
   void Answer(double now);
 
   bool loopbackOnly_;
@@ -69,6 +77,10 @@ private:
   std::future<std::optional<platform::NetAddress>> looksUp_;
   std::unique_ptr<online::Party> party_;
   std::string address_;  // the host's, for the others
+  std::optional<net::RelayTicket> ticket_;  // until the relay's address is known
+  bool hosts_ = false;                      // with that
+  std::shared_ptr<net::RelayLine> relay_;
+  std::string code_;
   std::optional<End> end_;
 };
 

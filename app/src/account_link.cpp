@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -34,6 +35,9 @@ constexpr u64 kMostData = 16 * 1024 * 1024;   // of everything the server has ab
 constexpr double kBoardLasts = 60.0;          // and until a leaderboard is asked for again
 constexpr double kBoardRetry = 20.0;          // when it couldn't be had
 constexpr double kSendRetry = 300.0;          // a run that the server had no time or room for
+constexpr double kListEvery = 5.0;           // the open parties
+constexpr double kTellEvery = 2.0;           // how the player's own is
+constexpr double kTellAgain = 10.0;          // when the server had no time for it
 constexpr double kAskAgain = 60.0;            // seconds until looking at the screen asks the server again
 constexpr const char* kNoServer = "The server can't be reached. Try again later.";
 
@@ -109,7 +113,7 @@ std::optional<launcher::EventType> EventOf(const std::string* word) {
   using enum launcher::EventType;
   if (!word) return std::nullopt;
   return *word == "race" ? std::optional(Race) : *word == "slopestyle" ? std::optional(Slopestyle) : *word == "mirror-race" ? std::optional(MirrorRace)
-       : *word == "mirror-slopestyle" ? std::optional(MirrorSlopestyle) : std::nullopt;
+       : *word == "mirror-slopestyle" ? std::optional(MirrorSlopestyle) : *word == "freeride" ? std::optional(Freeride) : std::nullopt;
 }
 
 // What `profile` says of the player themself.
@@ -136,7 +140,44 @@ void Read(const JsonValue& profile, ServerAccount& account) {
 
 const char* EventWord(launcher::EventType type) {
   using enum launcher::EventType;
-  return type == Race ? "race" : type == Slopestyle ? "slopestyle" : type == MirrorRace ? "mirror-race" : type == MirrorSlopestyle ? "mirror-slopestyle" : "";
+  return type == Race ? "race" : type == Slopestyle ? "slopestyle" : type == MirrorRace ? "mirror-race" : type == MirrorSlopestyle ? "mirror-slopestyle" : type == Freeride ? "freeride" : "";
+}
+
+// 64 hex digits.
+bool ReadKey(const std::string* text, std::array<u8, 32>& key) {
+  if (!text || text->size() != 64) return false;
+  for (size_t i = 0; i < key.size(); ++i) {
+    const char* const at = text->data() + 2 * i;
+    if (const auto [end, error] = std::from_chars(at, at + 2, key[i], 16); error != std::errc{} || end != at + 2) return false;
+  }
+  return true;
+}
+
+// The server's "relay".
+std::optional<net::RelayTicket> ReadRelay(const JsonValue* from) {
+  net::RelayTicket out;
+  if (!from || from->type != JsonValue::Type::Object) return std::nullopt;
+  const std::string *address = from->Text("address"), *connection = from->Text("connection");
+  if (!address || address->empty() || address->size() > 255 || !std::all_of(address->begin(), address->end(), [](char c) { return PlainLetter(c) || c == ':'; })) return std::nullopt;
+  if (!connection || connection->size() != 16) return std::nullopt;
+  if (const auto [end, error] = std::from_chars(connection->data(), connection->data() + 16, out.connection, 16); error != std::errc{} || end != connection->data() + 16) return std::nullopt;
+  if (!ReadKey(from->Text("sendKey"), out.sendKey) || !ReadKey(from->Text("receiveKey"), out.receiveKey)) return std::nullopt;
+  out.address = *address;
+  out.slot = static_cast<u8>(std::min(Number(*from, "slot"), 255.0));
+  return out;
+}
+
+// The server's list, without what makes no sense.
+std::vector<launcher::ListedRoom> ReadParties(const JsonValue& said) {
+  std::vector<launcher::ListedRoom> out;
+  const JsonValue* const parties = said.Find("parties");
+  for (const JsonValue& p : parties ? parties->items : std::vector<JsonValue>{}) {
+    const auto event = EventOf(p.Text("event"));
+    launcher::ListedRoom room{.id = Shown(p.Text("party"), 64), .host = Shown(p.Text("host"), 32), .gameId = Shown(p.Text("game"), 32), .courseId = Shown(p.Text("course"), 64), .type = event.value_or(launcher::EventType::Race),
+                              .players = static_cast<int>(std::min(Number(p, "players"), 99.0)), .most = static_cast<int>(std::min(Number(p, "most"), 99.0)), .raceOn = Yes(p, "race")};
+    if (!room.id.empty() && std::all_of(room.id.begin(), room.id.end(), PlainLetter) && out.size() < 100) out.push_back(std::move(room));
+  }
+  return out;
 }
 
 // "2026-12-29", or with "T10:15:00Z" behind it, as Unix time; 0 for anything else. A day alone is its noon: the same day for
@@ -171,6 +212,11 @@ const char* Explain(const std::string& word) {
       {"name_not_allowed", "This name can't be used."},
       {"name_taken", "Somebody has this name, or one very like it."},
       {"name_too_soon", "A name can be changed once in 30 days."},
+      {"no_party", "There is no such party. It may be over, or full."},
+      {"other_version", "They have another version of SSX Universe. Only the same version plays together."},
+      {"server_full", "The server has no room for another party right now."},
+      {"full", "The party is full."},
+      {"no_name", "Choose a name for your account first."},
       {"busy", "The server is busy. Try again in a minute."},
       {"too_many", "Too many tries. Wait a few minutes and try again."},
   };
@@ -246,6 +292,14 @@ struct AccountLink::Shared {
   bool sending = false;
   double sendFrom = -1e9;  // not before
   std::string sent;
+  bool listAsked = false;
+  double listFrom = -1e9;
+  bool joins = false;  // a way into a party is being asked for
+  std::optional<Ticket> ticket;
+  std::string toldParty;
+  About told;
+  bool telling = false;
+  double tellFrom = -1e9;
   int changesToSend = 0;  // of the profile: until they are through, the player's word holds, not the server's
 
   // --- For whoever holds the lock ---
@@ -258,7 +312,8 @@ struct AccountLink::Shared {
     for (const Job& j : jobs) *j.stop = true;
     changesToSend = 0;
     ForgetBoards();
-    sending = false;
+    sending = listAsked = joins = telling = false;
+    listFrom = -1e9;
   }
   void ForgetBoards() {  // they say which runs are the player's
     boards.clear();
@@ -269,6 +324,8 @@ struct AccountLink::Shared {
     ForgetBoards();
     view.account = {};
     view.account.problem = std::move(problem);
+    view.parties.clear();
+    view.hasParties = false;
     view.state = ServerView::State::Ready;
   }
 
@@ -421,6 +478,74 @@ struct AccountLink::Shared {
     });
   }
 
+  void AskList(const Stop& stop, const std::string& whose) {
+    const Answer a = Ask("GET", std::format("/v1/parties?compatibility={}", setup.version).c_str(), {}, whose), how = Ask("GET", "/v1/status", {}, {});
+    Show(stop, [&] {
+      listAsked = false;
+      listFrom = Now() + (a.kind == Answer::Kind::Fine ? kListEvery : kBoardRetry);
+      if (Ended(a)) return;
+      if (a.kind == Answer::Kind::NoServer) return void(view.state = ServerView::State::Unreachable);
+      if (a.kind != Answer::Kind::Fine) return;
+      view.state = ServerView::State::Online;
+      view.hasParties = true;
+      view.parties = ReadParties(a.said);
+      if (how.kind == Answer::Kind::Fine) view.playersOnline = static_cast<int>(std::min(Number(how.said, "players"), 1e6));
+    });
+  }
+
+  // Into a party: by its code, by its name in the list, or the first with room if there is neither.
+  void JoinParty(const Stop& stop, const std::string& code, std::string id, const std::string& whose) {
+    std::vector<std::string> tries{id};
+    if (code.empty() && id.empty()) {
+      tries.clear();
+      const Answer list = Ask("GET", std::format("/v1/parties?compatibility={}", setup.version).c_str(), {}, whose);
+      if (list.kind != Answer::Kind::Fine) return NoWayIn(stop, "Couldn't join a party", list);
+      std::vector<launcher::ListedRoom> rooms = ReadParties(list.said);
+      std::erase_if(rooms, [](const launcher::ListedRoom& r) { return r.players >= r.most; });
+      std::stable_partition(rooms.begin(), rooms.end(), [](const launcher::ListedRoom& r) { return !r.raceOn; });  // no waiting, if possible
+      for (size_t i = 0; i < std::min<size_t>(rooms.size(), 3); ++i) tries.push_back(rooms[i].id);
+      if (tries.empty()) {
+        Show(stop, [&] { joins = false, said = Said{"No open party has room right now", {"Create one, and others can join you."}, {}}; });
+        return;
+      }
+    }
+    Answer a;
+    for (const std::string& party : tries) {
+      a = Ask("POST", "/v1/join", std::format("{{\"{}\":{},\"compatibility\":{}}}", party.empty() ? "code" : "party", JsonQuoted(party.empty() ? code : party), setup.version), whose);
+      if (a.kind == Answer::Kind::Fine || a.kind == Answer::Kind::NoServer || (a.word != "full" && a.word != "no_party")) break;
+    }
+    auto relay = a.kind == Answer::Kind::Fine ? ReadRelay(a.said.Find("relay")) : std::nullopt;
+    if (!relay) return NoWayIn(stop, "Couldn't join the party", a);
+    Show(stop, [&] { joins = false, ticket = Ticket{.relay = std::move(*relay)}; });
+  }
+
+  void CreateParty(const Stop& stop, bool listed, int most, const std::string& whose) {
+    const Answer a = Ask("POST", "/v1/parties", std::format("{{\"compatibility\":{},\"most\":{}}}", setup.version, most), whose);
+    auto relay = a.kind == Answer::Kind::Fine ? ReadRelay(a.said.Find("relay")) : std::nullopt;
+    const std::string party = Shown(a.said.Text("party"), 64), token = Shown(a.said.Text("hostToken"), 200), code = launcher::SanitizeCode(Shown(a.said.Text("code"), 16));
+    if (!relay || party.empty() || token.empty() || !std::all_of(party.begin(), party.end(), PlainLetter) || !std::all_of(token.begin(), token.end(), PlainLetter)) return NoWayIn(stop, "Couldn't create a party", a);
+    Show(stop, [&] { joins = false, ticket = Ticket{.relay = std::move(*relay), .host = true, .party = party, .token = token, .code = code, .listed = listed, .most = most}; });
+  }
+
+  void NoWayIn(const Stop& stop, const char* title, const Answer& a) {
+    Show(stop, [&] {
+      joins = false;
+      if (!Ended(a)) said = Said{title, {a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word)}, {}};
+    });
+  }
+
+  void SendAbout(const Stop& stop, const Ticket& party, const About& about) {
+    const Answer a = Ask("POST", ("/v1/parties/" + party.party + "/about").c_str(),
+                         std::format("{{\"listed\":{},\"open\":{},\"game\":{},\"course\":{},\"event\":{},\"most\":{},\"race\":{},\"computers\":{},\"modifiers\":{}}}", about.listed, about.open, JsonQuoted(about.gameId), JsonQuoted(about.courseId),
+                                     JsonQuoted(about.event), about.most, about.raceOn, about.computers, about.modifiers), party.token);
+    Show(stop, [&] {
+      telling = false;
+      const bool later = a.kind == Answer::Kind::NoServer || a.word == "too_many" || a.word == "busy";
+      tellFrom = Now() + (later ? kTellAgain : kTellEvery);
+      if (later) toldParty.clear();
+    });
+  }
+
   void SendRun(const Stop& stop, const std::string& name, std::string ghost, const std::string& whose) {
     const Answer a = Ask("POST", "/v1/runs", std::move(ghost), whose, kMostAnswer, true);
     constexpr std::string_view kForGood[] = {"twice", "not_better", "not_counted", "other_version", "not_a_ghost"};
@@ -556,6 +681,30 @@ std::string AccountLink::TakeSent() {
   return std::exchange(shared_->sent, {});
 }
 
+std::string AccountLink::EventName(launcher::EventType type) { return EventWord(type); }
+
+void AccountLink::ListParties() {
+  if (!SignedIn()) return;
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  if (s.view.account.state != ServerAccount::State::SignedIn || s.listAsked || Now() < s.listFrom) return;
+  s.listAsked = true;
+  s.Add([whose = s.session](Shared& t, const Stop& stop) { t.AskList(stop, whose); });
+}
+
+std::optional<AccountLink::Ticket> AccountLink::TakeTicket() {
+  const std::lock_guard lock(shared_->mutex);
+  return std::exchange(shared_->ticket, std::nullopt);
+}
+
+void AccountLink::Tell(const Ticket& party, const About& about) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  if (s.telling || Now() < s.tellFrom || (s.toldParty == party.party && s.told == about)) return;
+  s.telling = true, s.toldParty = party.party, s.told = about;
+  s.Add([party, about](Shared& t, const Stop& stop) { t.SendAbout(stop, party, about); });
+}
+
 void AccountLink::Look() {
   Shared& s = *shared_;
   const std::lock_guard lock(s.mutex);
@@ -581,8 +730,20 @@ void AccountLink::Do(const launcher::ServerResult& what) {
     });
   };
   switch (what.action) {
+    case ServerAction::CreateParty:
+      if (s.joins || whose.empty()) return;
+      s.joins = true;
+      s.Add([whose, listed = what.listed, most = what.most](Shared& t, const Stop& stop) { t.CreateParty(stop, listed, most, whose); });
+      return;
+    case ServerAction::QuickMatch:
+    case ServerAction::JoinParty:
+    case ServerAction::JoinCode:
+      if (s.joins || (whose.empty() && what.action != ServerAction::JoinCode)) return;  // a guest needs a code
+      s.joins = true;
+      s.Add([whose, code = what.action == ServerAction::JoinCode ? what.code : std::string(), id = what.action == ServerAction::JoinParty ? what.partyId : std::string()](Shared& t, const Stop& stop) { t.JoinParty(stop, code, id, whose); });
+      return;
     case ServerAction::Refresh:
-      s.asked = -1e9;
+      s.asked = s.listFrom = -1e9;
       lock.unlock();
       return Look();
     case ServerAction::SignIn:

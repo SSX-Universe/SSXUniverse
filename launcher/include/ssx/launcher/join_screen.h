@@ -81,6 +81,8 @@ struct PartyView {
   bool picks = false;       // this player has a say in what is next: it is theirs to choose, or voted on
   std::string picker;       // when it is the choice of somebody else than the host: whose
   std::string address;      // for the host to give to the others; while connecting, where to
+  bool server = false;      // through the official server
+  std::string code;         // to join it by, for the host to give to the others
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options
   EventType eventType = EventType::Race;

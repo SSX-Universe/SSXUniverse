@@ -51,6 +51,7 @@ another way.
 
 1. In the game, against a stand-in for Discord on one machine: signing in, the name, profile and account screens. No version for players contacts anything yet. **Built** (`app/src/account_link.h`, `launcher/server_screen.h`, `--server`).
 2. The online leaderboards under real accounts. **Built**, against a server on one machine: they are read while the player looks at them. Best runs of Single Event are sent only once the player, asked after their first best run while signed in, has said yes (Settings > Games > SSX Online > Send best runs). Out of reach or signed out, the leaderboards are this machine's own.
+   Parties there as well, with a list, codes and the relay: **built**, against the same.
 3. The real Discord, once the owner has registered an application there and read its terms, and there is a privacy note.
 4. Live, for invited testers and then for everybody, each with the owner's yes.
 

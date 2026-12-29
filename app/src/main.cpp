@@ -1897,10 +1897,11 @@ int Run(Options opt) {
   if (!opt.server.empty()) {
     while (opt.server.ends_with('/')) opt.server.pop_back();
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = opt.server, .thisMachine = true, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account")});
+    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = opt.server, .thisMachine = true, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .version = app::PartyLink::kVersion});
   }
 #endif
   bool onServer = false;  // the player is looking at Online Play
+  app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
   // This player's best run with each rider on each leaderboard, by the name of its ghost: what the server's leaderboards take.
   // Those that it has had are noted beside the records.
   const std::string sentPath = platform::JoinPath(onlineSaves, "sent.txt");
@@ -2249,12 +2250,18 @@ int Run(Options opt) {
     partyLink.SetListed(app.LobbyUi().Room().listed);
     partyLink.Update(frameStart);
     if (app.InJoin()) app.SetRooms(partyLink.Rooms(frameStart));
+    if (const online::Party* party = partyLink.Get(); account && party && partyLink.OnServer() && serverParty.host && !party->Event().courseId.empty()) {
+      const online::PartyEvent& event = party->Event();
+      const launcher::RoomSettings& room = app.LobbyUi().Room();
+      account->Tell(serverParty, {.listed = room.listed, .open = room.open, .raceOn = party->RaceOn(), .modifiers = app.LobbyUi().Modified(), .gameId = event.playId, .courseId = event.courseId,
+                                  .event = app::AccountLink::EventName(app::TypeOf(event.kind, event.mirrored)), .most = party->Room().most, .computers = std::min<int>(event.opponents, 8)});
+    }
     for (const auto& [title, line] : partyLink.TakeNews()) app.Note(title, line, platform::NowSeconds());
     if (!partyLink.Get()) sharesHere.reset();
     if (const auto said = app.TakeShareAnswer()) sharesHere = *said;
     const int sharing = app.GetSettings().online.shareOutfits;
     const u32 sentBefore = outfitSharing.Revision();
-    outfitSharing.Update(partyLink.Get(), sharing == launcher::OnlineSettings::kShareOn || (sharing == launcher::OnlineSettings::kShareAsk && sharesHere.value_or(false)), frameStart);
+    outfitSharing.Update(partyLink.OnServer() ? nullptr : partyLink.Get(), sharing == launcher::OnlineSettings::kShareOn || (sharing == launcher::OnlineSettings::kShareAsk && sharesHere.value_or(false)), frameStart);
     if (lobbyRoom && outfitSharing.Revision() != sentBefore) lobbyRoom->Renew();
     if (online::Party* party = partyLink.Get(); party || partyRound > 0) {
       const auto close = [&] {
@@ -2286,7 +2293,7 @@ int Run(Options opt) {
     }
     if (const auto end = partyLink.TakeEnd()) app.OnPartyClosed(end->title, end->reason);
     launcher::PartyView partyView = partyLink.View();
-    partyView.askSharing = sharing == launcher::OnlineSettings::kShareAsk && !sharesHere && !onlineView && partyLink.Get() && partyLink.Get()->GetStage() == online::Party::Stage::Lobby && app::OutfitSharing::Wanted(*partyLink.Get());
+    partyView.askSharing = sharing == launcher::OnlineSettings::kShareAsk && !sharesHere && !onlineView && partyLink.Get() && !partyLink.OnServer() && partyLink.Get()->GetStage() == online::Party::Stage::Lobby && app::OutfitSharing::Wanted(*partyLink.Get());
     for (int i = 0; i < opt.lobbyCrowd && partyView.state == launcher::PartyView::State::Open; ++i) {
       const auto& riders = onlineRiders.begin()->second;
       partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = opt.lobbyCrowdAs.empty() ? riders[static_cast<size_t>(i + 1) % riders.size()] : opt.lobbyCrowdAs, .ready = i % 3 != 2, .canPlay = i % 5 != 4});
@@ -2679,6 +2686,13 @@ int Run(Options opt) {
     }
     if (account) {
       if (app.InServer() && !onServer) account->Look();
+      if (app.InServer()) account->ListParties();
+      if (auto ticket = account->TakeTicket()) {
+        serverParty = std::move(*ticket);
+        app.SetServerRoom(serverParty.listed, serverParty.most);
+        const std::string mine = account->View().account.name;  // the server's word, but for a guest
+        partyLink.GoThrough(serverParty.relay, serverParty.host, serverParty.code, mine.empty() ? app.GetSettings().online.username : mine);
+      }
       onServer = app.InServer();
       app.SetServer(account->View());
       if (app.InLeaderboards()) app.LeaderboardsUi().SetOnline(boardsOf(app.LeaderboardsUi().Wanted()));

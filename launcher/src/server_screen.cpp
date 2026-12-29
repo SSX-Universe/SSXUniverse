@@ -129,7 +129,7 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
     accountTab_ = runScroll_ = 0;
     profile_.reset();
     if (naming) name_ = SanitizeUsername(server.account.suggested.empty() ? guestName : server.account.suggested), nameBefore_.clear();
-    focusNext_ = signingIn ? OpenSignInId() : naming ? NameOkId() : banned ? DirectId() : guest ? SignInId() : server.hasParties ? QuickMatchId() : AccountId();
+    focusNext_ = signingIn ? OpenSignInId() : naming ? NameOkId() : banned ? DirectId() : guest ? SignInId() : QuickMatchId();
   }
   const bool plainGuest = online && server.account.state == Account::Guest;
   if (!online || server.account.state != Account::SignedIn) panel_ = panel_ == Panel::Account || (panel_ == Panel::Name && !plainGuest) ? Panel::Parties : panel_;
