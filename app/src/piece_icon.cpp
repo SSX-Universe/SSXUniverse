@@ -168,7 +168,7 @@ online::CameraView Framed(const online::Figure& figure, const online::Standing::
   if (!std::isfinite(half) || half <= 0.0f || half > 100.0f) return camera;
   camera.fieldOfView = 0.45f;  // from some way off, so that what is near isn't larger than it should be
   camera.position = {};
-  for (size_t a = 0; a < 3; ++a) camera.position = camera.position + axes[a] * ((low[a] + high[a]) * 0.5f);
+  for (size_t a = 0; a < 3; ++a) camera.position = camera.position + axes[a] * (a == 2 ? low[a] : (low[a] + high[a]) * 0.5f);  // what is nearest looks largest
   camera.position = camera.position - camera.Forward() * (half / std::tan(camera.fieldOfView * 0.5f));
   return camera;
 }
