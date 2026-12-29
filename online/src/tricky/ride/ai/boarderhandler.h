@@ -125,6 +125,7 @@ public:
     float getInAirSec() const { return InAirSec; } // ONLINE: for the sounds
     void setInAirSec(float seconds) { InAirSec = seconds; } // ONLINE: of one whom another machine moves
     void setBodyV(const t4Vector& velocity) { Body.setV(velocity); } // ONLINE: for what a course does to them
+    void moveBody(const t4Vector& offset) { Body.move(offset); } // ONLINE: for Riders::Correct
     void gainFocus(int previous);
     void loseFocus(int next);
     void resolve();

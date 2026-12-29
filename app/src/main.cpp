@@ -598,6 +598,9 @@ constexpr GameModuleInfo kGameModules[] = {
 // no game stands for the others.
 struct OnlineGame {
   const char* id;
+  // Goes up with every change to its riding or its courses that has earlier runs go another way (online::RideVersions): those are
+  // then marked as of an old version, and shown from where their rider was. --online-check-ghost says whether they do.
+  u32 riding;
   std::unique_ptr<online::Content> (*content)(std::string filesDir);
   std::unique_ptr<online::Style> (*style)(std::string filesDir);  // null for a game that can't be played yet
   // --online-check-ride: with the player's files, rider and what they wear, on a course.
@@ -607,11 +610,24 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
-    {"ssx3", online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
+    {"ssx", 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx3", 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
+
+// How runs of an event are ridden now, and what a leaderboard says of one that isn't.
+online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId) {
+  const auto of = [](std::string_view id) {
+    const auto at = std::find_if(std::begin(kOnlineGames), std::end(kOnlineGames), [&](const OnlineGame& g) { return id == g.id; });
+    return at == std::end(kOnlineGames) ? 1u : at->riding;
+  };
+  return {of(gameId), of(online::ContentGame(courseId))};
+}
+std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId) {
+  const online::RideVersions now = RidingOf(gameId, courseId);
+  return run == now ? "" : run.game > now.game || run.course > now.course ? "Newer version" : "Old version";
+}
 
 // The official server's screen filled with made-up parties, on the games' own maps (--server-preview).
 launcher::ServerView PreviewServer(const std::vector<launcher::GameEventLists>& lists, bool signedIn) {
@@ -921,7 +937,7 @@ int Run(Options opt) {
   const auto sharedRun = [&](const app::SharedGhosts::Entry& e) {
     const auto name = characterNames.find(e.run.characterId);
     return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, name != characterNames.end() ? name->second : e.run.characterId,
-                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player};
+                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId)};
   };
   const auto showRecords = [&] {
     if (records.Changes() == recordsShown) return;
@@ -931,6 +947,7 @@ int Run(Options opt) {
       const auto name = characterNames.find(run.characterId);
       runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
+      runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId);
     }
     for (const app::SharedGhosts::Entry& e : sharedGhosts.All()) runs.push_back(sharedRun(e));
     app.SetLeaderboards(std::move(runs));
@@ -1539,6 +1556,7 @@ int Run(Options opt) {
     } else {
       onlineView->Validate();
     }
+    onlineView->SetRiding(RidingOf(playId, courseId));
     onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     for (size_t i = 0; i < opt.onlineGuestRides.size(); ++i) {

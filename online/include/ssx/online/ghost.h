@@ -15,6 +15,13 @@ namespace ssx::online {
 // by, so that the ghost gets the very same.
 RideInput Quantised(RideInput input);
 
+// Which riding a run is of. Each game has a number that goes up whenever its riding or its courses change so that runs from
+// before go another way: that of the game that was played, and that of the course's.
+struct RideVersions {
+  u32 game = 1, course = 1;
+  bool operator==(const RideVersions&) const = default;
+};
+
 // A finished run, kept as what its player held at each step: riding by that again from the same start is the same run, as riders
 // move in steps of a fixed length and chance comes from a seed. It holds content ids and no game data.
 struct Ghost {
@@ -27,6 +34,7 @@ struct Ghost {
   u32 points = 0;
   i64 when = 0;       // Unix time
   std::string player;  // what they call themselves, in one that is handed to others; empty if it isn't said
+  RideVersions riding;
   std::string madeBy;  // the version of the program it was ridden in; empty in files from before that was kept
   std::vector<std::pair<u32, std::string>> layouts;  // Riders::SetControlLayout, from which step on; the first from 0
 
@@ -60,6 +68,8 @@ struct Ghost {
   const std::string& LayoutAt(size_t step) const;
   // How far a replay is from it after a step, in metres; nothing where there is no mark.
   std::optional<float> Apart(size_t step, const RiderState& after) const;
+  // Where the rider was after a step, how fast and in what condition: worked out between the marks. Nothing once the run is over.
+  std::optional<RiderState> At(size_t step) const;
 };
 
 // Where a replay stops being the run it was: the very step, and how the two differ at the next mark. It is told of every step of
@@ -91,8 +101,6 @@ public:
   static constexpr size_t kMost = 15 * 60 * 60;
   // After each step of the run, in order.
   void Keep(const RiderState& after);
-  // From where the run is known to have been, for one that can't be ridden again: they glide along in this pose.
-  static GhostTrack Along(const Ghost& ghost, const RiderState& pose);
   // After so many steps, which may lie between two; null past the end.
   std::optional<RiderState> At(double step) const;
   size_t Steps() const { return steps_; }

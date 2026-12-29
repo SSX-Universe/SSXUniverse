@@ -24,6 +24,7 @@ struct LeaderboardRun {
   std::string ghost = {};   // the file to race against it by; empty for none
   bool shared = false;      // somebody else's, from a file
   std::string player = {};  // what they call themselves; may be empty
+  std::string version = {};  // set if riding was another when it was ridden: "Old version"
 };
 
 std::string RunTimeText(double seconds);  // 83.456 as "1:23.45"
@@ -32,7 +33,7 @@ std::string PointsText(u32 points);       // 1234567 as "1,234,567"
 // The leaderboards of SSX Online, opened from its menu and from an event's lobby:
 //   left     drop-downs for whose maps and the kind of event, and under them that game's maps, each with the best run in that
 //            kind of event. Only the drop-down changes the kind, never a map
-//   top      drop-downs: the game the runs were played as, and whose runs
+//   top      drop-downs: the game the runs were played as, whose runs, and which rider's; everybody is on one board
 //   right    the map that has the focus: its picture and its runs, everybody's, this player's or those in files from others,
 //            as many as there are; a button (InputFrame::navPickUp) goes to this player's best. One with a
 //            ghost can be raced against, watched, checked, handed on as a file or, if it is somebody else's, removed
@@ -60,6 +61,8 @@ public:
   ui::WidgetId LastRunId() const { return RunId(run_); }  // of the one whose menu was open last
   enum class Whose { All, Mine, Others };
   void Show(Whose whose) { whose_ = whose; }
+  void ShowRider(std::string characterId) { rider_ = std::move(characterId); }  // only their runs; empty for everybody's
+  const std::string& Rider() const { return rider_; }
   bool HasBest() const;  // whether there is a run of this player's to go to
 
   // False once the player leaves.
@@ -69,6 +72,7 @@ public:
   static ui::WidgetId EventChoiceId();
   static ui::WidgetId PlayedChoiceId();
   static ui::WidgetId WhoseChoiceId();
+  static ui::WidgetId RiderChoiceId();
   static ui::WidgetId RunId(int place);
   static ui::WidgetId EntryId(int entry);  // of the one that is open
   static ui::WidgetId MapId(int index);
@@ -85,12 +89,13 @@ public:
   std::vector<const LeaderboardRun*> Runs(const std::string& courseId, EventType type, Whose whose) const;
 
 private:
-  enum class Choice { None, Maps, Event, Played, Whose, Run };
+  enum class Choice { None, Maps, Event, Played, Whose, Rider, Run };
   const std::vector<LobbyMap>& Maps() const;
   std::vector<int> PlayedGames() const;  // those that events can be played as
   void ShowTab(int tab);
   std::vector<int> Listed() const;  // which of Maps() are listed for the kind of event: each course once
   ui::WidgetId FirstChoiceOnRight() const;
+  std::vector<std::pair<std::string, std::string>> Riders() const;  // who can be picked, by content id, with their names: everybody, then who has runs here
   int BestPlace(Whose whose) const;  // of this player's best run among those of the map that is shown; -1 for none
   void GoToBest();
   std::string Board() const;  // which list of runs is shown
@@ -108,6 +113,7 @@ private:
   EventType type_ = EventType::Race;
   int scroll_ = 0;
   Whose whose_ = Whose::All;
+  std::string rider_;  // content id
   std::string board_;     // the one that runScroll_ is of
   int runScroll_ = 0;
   ui::WidgetId lastRunFocus_ = ui::kNoWidget;

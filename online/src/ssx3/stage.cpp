@@ -782,6 +782,44 @@ void Stage::SetOff(size_t rider, Vec3 place, Vec3 direction) {
   app_->Current = -1;
 }
 
+void Stage::Correct(size_t rider, const online::Correction& to) {
+  if (rider >= riders_.size() || riders_[rider].setup.by == online::MovedBy::Elsewhere) return;
+  Enter();
+  game::cPlayer& r = *riders_[rider].rider;
+  if (r.getControlState() == game::CS_Reset || r.getMotionState() == game::MS_Static) return;
+  game::t4Vector by = Four(to.by * 100.0f), velocity = Four(to.velocity * 100.0f);
+  const bool fallen = r.getMotionState() == game::MS_Wipeout;
+  app_->Current = static_cast<int>(rider);
+  if (to.far || (fallen && !to.fallen)) {
+    const Vec3 way = online::Length(to.velocity) > 1.0f ? online::Normalised(to.velocity) : Three(r.getFront());
+    StartOnTheCourse(r, r.Orientation.P + by, Four(way));
+    r.Velocity = velocity;
+  } else {
+    // On the snow it is the ground that says how high they are: lifted off it by a hair they would take off and land every other step.
+    constexpr float kOnGround = 30.0f;  // cm
+    if (const game::t4Vector up = r.GroundNormal; r.getMotionState() == game::MS_Ground && !to.inAir && std::abs(by * up) < kOnGround) {
+      by -= up * (by * up);
+      velocity -= up * ((velocity - r.Velocity) * up);
+    }
+    // And who is in the air but was on the snow comes down to it.
+    constexpr float kComesDown = 100.0f;  // cm
+    if (r.getMotionState() == game::MS_Air && !to.inAir && !to.onRail && std::abs(by.z) < kComesDown) {
+      by.z = 0.0f;
+      velocity.z = std::min<float>(velocity.z, r.Velocity.z);
+    }
+    const float off = ~by, faster = ~(velocity - r.Velocity);
+    r.moveFromCollision(by);
+    r.Velocity = velocity;
+    if (!fallen && to.turn > 0.0f) {
+      r.rotateOrientation(Four(to.axis), to.turn);
+    }
+    // A flight goes on from where it was foreseen.
+    constexpr float kOff = 5.0f, kFaster = 50.0f;
+    if (r.getMotionState() == game::MS_Air && (off > kOff || faster > kFaster)) r.AirPredictor->startLaunchIntoAir(r.getPosition(), r.getVelocity(), std::max(static_cast<float>(r.TerminalVelocity), static_cast<float>(~r.Velocity)));
+  }
+  app_->Current = -1;
+}
+
 void Stage::Meet(online::CourseLife* life) { set_->plain.Meet(life); }
 
 // What the game has for what another game's course does to somebody.

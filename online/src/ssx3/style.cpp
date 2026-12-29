@@ -264,6 +264,7 @@ public:
   void Meet(online::CourseLife* life) override { stage_.Meet(life); }
   void Take(const online::LifeGift& gift) override { stage_.Take(gift); }
   void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_.SetOff(rider, place, direction); }
+  void Correct(size_t rider, const online::Correction& to) override { stage_.Correct(rider, to); }
   void Watch(size_t rider, size_t player) override { stage_.Watch(rider, player); }
   void NextCamera(size_t player) override { stage_.NextCamera(player); }
   Motors Rumble(size_t player) const override { return stage_.Rumble(player); }
