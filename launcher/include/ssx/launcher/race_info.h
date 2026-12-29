@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/launcher/join_screen.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/theme.h"
 
@@ -22,6 +23,9 @@ struct RaceInfo {
     std::string points, result;         // the time at the finish, or how far it is to there
     bool mine = false;                  // at this machine
     bool gone = false;                  // left, or out of time
+    bool online = false;                // in a party: their connection is shown, as in its lobby
+    PartyPlayer::Signal signal = PartyPlayer::Signal::Good;
+    int ping = -1;
   };
   std::vector<Rider> riders;            // the first one first
 };

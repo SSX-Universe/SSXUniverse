@@ -47,7 +47,10 @@ float DrawRaceInfo(render::Canvas& canvas, const ui::Theme& theme, const RaceInf
     const float base = y + (rowH - 6.0f * s) * 0.5f + canvas.Fonts().CapHeight(theme.fontSemiBold, px) * 0.5f;
     const Color color = r.gone ? theme.textDim : theme.textPrimary;
     if (race.ranked) text(theme.fontBold, px, left + inset, base, 0.0f, std::to_string(i + 1), r.mine ? theme.accent : theme.textDim, placeW);
-    text(theme.fontSemiBold, px, nameX, base, 0.0f, r.name, color, nameW);
+    const detail::Connection connection = r.online ? detail::ConnectionOf(canvas, theme, r.signal, r.ping, px) : detail::Connection{};
+    const std::string name = detail::FitText(canvas, theme.fontSemiBold, px, r.name, std::max(nameW - connection.width, 1.0f));
+    text(theme.fontSemiBold, px, nameX, base, 0.0f, name, color, nameW);
+    if (r.online) detail::DrawConnection(canvas, theme, connection, Vec2(nameX + canvas.MeasureText(theme.fontSemiBold, px, name), base), px);
     if (r.character != r.name) text(theme.fontRegular, px, characterX, base, 0.0f, r.character, theme.textDim, characterW);
     text(theme.fontSemiBold, px, pointsX, base, 1.0f, r.points, color, pointsW);
     if (race.ranked) text(theme.fontSemiBold, px, resultX, base, 1.0f, r.result, color, resultW);

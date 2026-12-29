@@ -1,11 +1,25 @@
 #include "screen_common.h"
 
+#include "ssx/ui/widgets.h"
+
 #include <string>
 
 #include <algorithm>
 #include <cmath>
 
 namespace ssx::launcher::detail {
+
+Connection ConnectionOf(render::Canvas& c, const ui::Theme& theme, PartyPlayer::Signal signal, int ping, float px) {
+  using Signal = PartyPlayer::Signal;
+  Connection is{.bars = signal == Signal::Good ? (ping < 0 ? 0 : 3) : signal == Signal::Poor ? 2 : signal == Signal::Bad ? 1 : 0, .ping = {}, .width = px * 0.3f + ui::SignalWidth(px)};
+  if (ping >= 0 && signal != Signal::Lost) is.ping = std::to_string(ping) + " ms", is.width += px * 0.2f + c.MeasureText(theme.fontSemiBold, px * 0.62f, is.ping);
+  return is;
+}
+
+void DrawConnection(render::Canvas& c, const ui::Theme& theme, const Connection& is, Vec2 at, float px) {
+  ui::DrawSignal(c, Vec2(at.x + px * 0.3f, at.y), px, is.bars, theme.Ink(0.3f));
+  c.DrawTextBaseline(theme.fontSemiBold, px * 0.62f, Vec2(at.x + px * 0.5f + ui::SignalWidth(px), at.y), theme.textDim, is.ping);
+}
 
 ScreenFrame MakeFrame(ui::Context& ui, render::Canvas& canvas) {
   const float s = ui.Scale();

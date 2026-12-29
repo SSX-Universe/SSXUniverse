@@ -7,7 +7,6 @@
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/time.h"
-#include "ssx/ui/widgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -377,6 +376,9 @@ launcher::RaceInfo OnlineView::Info() const {
     launcher::RaceInfo::Rider r{.name = p.name, .characterId = p.me ? characterId_ : p.rider > 0 && p.rider <= others_.size() ? others_[p.rider - 1].characterId : std::string{}, .character = {},
                                 .points = std::to_string(p.points), .result = {}, .mine = p.me || (guests_ && p.rider <= guests_), .gone = !p.here || p.out};
     r.result = !p.here ? "Left" : p.out ? "DNF" : p.time ? TimeText(*p.time) : std::format("{:.0f} m to go", p.left);
+    if (const online::PartyMember* m = party_ && !watching_ && p.here && (p.me || (p.rider > 0 && p.rider <= others_.size())) ? party_->Find(p.me ? party_->Me() : others_[p.rider - 1].id) : nullptr; m && !m->computer) {
+      r.online = true, r.signal = static_cast<launcher::PartyPlayer::Signal>(m->signal), r.ping = m->ping < 0.0f ? -1 : static_cast<int>(m->ping * 1000.0f + 0.5f);
+    }
     info.riders.push_back(std::move(r));
   }
   return info;
@@ -1641,8 +1643,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   const online::Vec3 right = view.Right(), forward = view.Forward(), up = online::Cross(right, forward);
   const float away = size.y * 0.5f / std::tan(view.fieldOfView * 0.5f);  // pixels for a metre a metre off
   // `nameSeen` is 0 while they are behind something, if names don't show through.
-  // `signal`: a connection that isn't good is shown beside the name.
-  const auto tag = [&](const std::string& name, const online::RiderState* r, float& nameSeen, float strength, online::Signal signal = online::Signal::Good) {
+  const auto tag = [&](const std::string& name, const online::RiderState* r, float& nameSeen, float strength) {
     constexpr float kOverHead = 0.45f, kTall = 1.8f, kFar = 150.0f;  // m
     // Over whatever of them is highest, crouched or upside down.
     online::Vec3 top = r->board.offset + online::Vec3{0, 0, kTall};
@@ -1671,16 +1672,11 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
     const float x = at.x - canvas.MeasureText(theme.fontBold, px, name) * 0.5f;
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x + px * 0.07f, at.y + px * 0.07f), Color(0, 0, 0, 0.6f * seen), name);
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x, at.y), Color(1, 1, 1, seen), name);
-    if (signal == online::Signal::Good) return;
-    // Three bars, of which two, one or none are left.
-    const int left = signal == online::Signal::Poor ? 2 : signal == online::Signal::Bad ? 1 : 0;
-    ui::DrawSignal(canvas, Vec2(x + canvas.MeasureText(theme.fontBold, px, name) + px * 0.3f, at.y), px, left, Color(1, 1, 1, 0.3f), seen);
   };
   for (Other& other : others_) {
     // As they are drawn. Asking the party anew would change what it guesses next, which a replay couldn't repeat.
     if (const online::RiderState* r = party_ ? Seen(other) : nullptr) {
-      const online::PartyMember* const m = party_->Find(other.id);
-      tag(other.name, r, other.nameSeen, 1.0f, m ? m->signal : online::Signal::Good);
+      tag(other.name, r, other.nameSeen, 1.0f);
     }
   }
   if (const std::optional<online::RiderState> ghost = RivalNow(); ghost && race_) {
