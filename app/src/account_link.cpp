@@ -272,6 +272,7 @@ const char* Explain(const std::string& word) {
       {"no_power", "The server doesn't let you do that."},
       {"staff", "They look after the server, and can't be put out."},
       {"no_rooms", "The server has no place for another room of this version."},
+      {"offline", "The official server is offline. Try again later."},
       {"busy", "The server is busy. Try again in a minute."},
       {"too_many", "Too many tries. Wait a few minutes and try again."},
       {"no_look", "Nobody there had these pictures on."},
@@ -358,8 +359,8 @@ struct AccountLink::Shared {
     int of = 0;
   };
   std::map<std::string, Board> boards;
-  bool boardAsked = false, boardsDown = false, noName = false;  // one at a time
-  bool sending = false;
+  bool boardAsked = false, boardsDown = false, boardsOffline = false, noName = false;  // one at a time
+  bool sending = false, saidOtherVersion = false;
   double sendFrom = -1e9;  // not before
   std::string sent;
   std::string fetching;  // the run whose ghost the player waits for
@@ -405,7 +406,7 @@ struct AccountLink::Shared {
   }
   void ForgetBoards() {  // they say which runs are the player's
     boards.clear();
-    boardAsked = boardsDown = noName = false;
+    boardAsked = boardsDown = boardsOffline = noName = false;
     sendFrom = -1e9;
   }
   void Guest(std::string problem = {}) {
@@ -452,6 +453,7 @@ struct AccountLink::Shared {
     // It isn't cut off when it is called off: whether the server did it has to be known, to undo it.
     if (!setup.talk({.method = method, .url = setup.server + path, .json = std::move(json), .file = file, .session = std::move(whose), .build = setup.build}, {.most = most, .thisMachine = setup.thisMachine}, got, error)) {
       log::Warn("The official server can't be reached: {}", error);
+      if (IsAboutPlaying(method, path)) IsOffline(false);
       return out;
     }
     if (wantsFile && got.status == 200) {  // whoever asked for it has to look what it is
@@ -469,8 +471,19 @@ struct AccountLink::Shared {
     if (const std::string* word = out.said.Text("error")) out.word = Shown(word, 32);
     if (out.kind == Answer::Kind::Refused) log::Warn("The official server said no: {} ({})", out.word, got.status);
     TakesThis(out);
+    if (out.word == "offline" || IsAboutPlaying(method, path)) IsOffline(out.word == "offline");
     out.body = std::move(got.body);
     return out;
+  }
+  // Its owner can switch online play off while the server runs; the leaderboards and the rest of an account may go on then, so
+  // an answer about those doesn't say that it is on again.
+  static bool IsAboutPlaying(std::string_view method, std::string_view path) {
+    if (path == "/v1/me") return method == "GET";
+    return path == "/v1/signin" || path == "/v1/join" || path == "/v1/ping" || path == "/v1/rooms" || path.starts_with("/v1/parties");
+  }
+  void IsOffline(bool offline) {
+    const std::lock_guard lock(mutex);
+    view.offline = offline;
   }
   // A testers' server takes only the newest build. Nobody is signed out by that, and a party goes on.
   void TakesThis(const Answer& a) {
@@ -547,6 +560,15 @@ struct AccountLink::Shared {
     Show(stop, [&] { Took(a); });
   }
 
+  // For who isn't signed in, whether the server is there again.
+  void IsItOn(const Stop& stop) {
+    const Answer a = Ask("GET", "/v1/signin", {}, {});
+    Show(stop, [&] {
+      asked = Now();
+      if (view.state != ServerView::State::Online) view.state = a.kind == Answer::Kind::Fine ? ServerView::State::Ready : ServerView::State::Unreachable;
+    });
+  }
+
   // An answer with the player's own profile. The lock is held.
   void Took(const Answer& a, bool change = false) {
     ServerAccount& me = view.account;
@@ -566,7 +588,7 @@ struct AccountLink::Shared {
     } else {
       if (me.state == ServerAccount::State::SigningIn) me = {};
       view.state = ServerView::State::Unreachable;
-      asked = -1e9;
+      asked = Now();
     }
   }
 
@@ -588,6 +610,7 @@ struct AccountLink::Shared {
       if (Ended(a)) return;
       noName = a.word == "no_name";
       boardsDown = !good && !noName;
+      boardsOffline = a.word == "offline";
       if (!good) return;
       got.asked = Now();
       boards[path] = std::move(got);
@@ -602,7 +625,7 @@ struct AccountLink::Shared {
       listAsked = false;
       listFrom = Now() + (a.kind == Answer::Kind::Fine ? kListEvery : kBoardRetry);
       if (Ended(a)) return;
-      if (a.kind == Answer::Kind::NoServer) return void(view.state = ServerView::State::Unreachable);
+      if (a.kind == Answer::Kind::NoServer || a.word == "offline") return void(view.state = ServerView::State::Unreachable);
       if (a.kind != Answer::Kind::Fine) return;
       view.state = ServerView::State::Online;
       view.hasParties = true;
@@ -771,6 +794,7 @@ struct AccountLink::Shared {
       sending = false;
       if (Ended(a)) return;
       if (a.word == "struck") said = Said{"A run wasn't taken", {Why(a)}, {}};
+      if (a.word == "other_version" && !std::exchange(saidOtherVersion, true)) said = Said{"A run wasn't taken", {"The server has another version of how this game rides.", "Your run stays on this computer."}, {}};
       if (done) sent = name;
       else sendFrom = Now() + kSendRetry;
     });
@@ -877,6 +901,7 @@ launcher::OnlineBoards AccountLink::LookAt(const launcher::BoardAsk& ask) {
   if (const auto r = s.boards.find(runs); r != s.boards.end() && r->second.came) out.loaded = true, out.runs = r->second.runs, out.of = r->second.of;
   const bool any = std::any_of(s.boards.begin(), s.boards.end(), [](const auto& b) { return b.second.came; });
   out.wrongVersion = s.view.wrongVersion;
+  out.offline = s.boardsOffline;
   if (!s.noName) out.state = s.boardsDown ? Boards::State::Unreachable : any ? Boards::State::Ready : Boards::State::Loading;
   return out;
 }
@@ -1084,13 +1109,20 @@ void AccountLink::Report(const Ticket& party, const std::string& what, std::vect
   });
 }
 
-void AccountLink::Look() {
+void AccountLink::Look() { LookNow(true); }
+void AccountLink::KeepLooking() { LookNow(false); }
+
+void AccountLink::LookNow(bool opened) {
   Shared& s = *shared_;
   const std::lock_guard lock(s.mutex);
-  if (s.session.empty() || Now() - s.asked < kAskAgain) return;
+  // For who isn't signed in only whether the server is on, so that they needn't try to sign in to find out (ADR 0012).
+  const bool failed = s.view.offline || s.view.state == ServerView::State::Unreachable;
+  if (!opened && !failed) return;
+  if (s.view.account.state == ServerAccount::State::SigningIn || s.view.state == ServerView::State::Connecting) return;
+  if (!(opened && failed) && Now() - s.asked < kAskAgain) return;
   s.asked = Now();
-  if (s.view.state != ServerView::State::Online) s.view.state = ServerView::State::Connecting;
-  s.Add([](Shared& t, const Stop& stop) { t.WhoAmI(stop); });
+  if (opened && (failed || (!s.session.empty() && s.view.state != ServerView::State::Online))) s.view.state = ServerView::State::Connecting;
+  s.Add([guest = s.session.empty()](Shared& t, const Stop& stop) { guest ? t.IsItOn(stop) : t.WhoAmI(stop); });
 }
 
 void AccountLink::Do(const launcher::ServerResult& what) {

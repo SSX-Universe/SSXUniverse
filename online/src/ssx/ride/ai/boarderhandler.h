@@ -248,6 +248,7 @@ public:
     /* 0x020 */ tBoarderRenderRecord HandStreamer;
     /* 0x200 */ tBoarderRenderRecord BoardStreamer;
     /* 0x3E0 */ cBoardSpray* Spray; // the rider's effects (0xC360 bytes)
+    /* 0x3E4 */ class cPlayerIndicator* Indicator; // over a player, for the other ones here
     /* 0x3E8 */ int HasHandParticles; // set while the two particle systems below run
     /* 0x3EC */ int HandParticles[2]; // the ids of the two particle systems, by side
     /* 0x3FC */ tBoarderRenderVector Ambient; // descriptive name

@@ -148,6 +148,8 @@ struct RiderSpray {
     std::array<float, 4> colour{1, 1, 1, 1};
     SpriteBlend blend = SpriteBlend::Alpha;
     Vec2 uvFrom{0, 0}, uvTo{1, 1};  // the part of the picture: its upper left and lower right on the screen
+    float tall = 1.0f;              // how high it is for its width
+    i32 viewer = -1;                // the rider whose player alone sees it, below 0 for everybody
   };
   struct Edge {
     Vec3 place, moved;
@@ -161,6 +163,7 @@ struct RiderSpray {
     bool repeats = false;      // the picture goes on past its ends, both ways; without it only along u
     bool onGround = false;     // drawn on the course before anybody who stands on it, such as a track
     float nearer = 0.0f;       // m it is moved towards the eye, so that uneven ground doesn't cover it
+    i32 viewer = -1;           // as of a puff
   };
   std::vector<Puff> puffs;
   std::vector<Edge> edges;

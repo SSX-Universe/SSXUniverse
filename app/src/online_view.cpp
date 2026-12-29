@@ -38,7 +38,7 @@ float Stick(float value) {
 constexpr float kStillTheirs = 0.5f;  // m
 
 std::string TimeText(double seconds) {
-  const i64 hundredths = static_cast<i64>(seconds * 100.0);
+  const i64 hundredths = static_cast<i64>(seconds * 100.0 + 1e-6);  // as the leaderboard and the race displays have it
   return std::format("{}:{:02}.{:02}", hundredths / 6000, hundredths / 100 % 60, hundredths % 100);
 }
 
@@ -1220,6 +1220,7 @@ void OnlineView::ShowRiders(size_t player) {
   const auto throws = [&](online::CourseFigure figure, size_t rider) {
     figure.spray = riders_->State(rider).spray;
     figure.sprayBack = back;
+    figure.viewer = spectates_ || seats_[player].watched ? -1 : static_cast<i32>(player);
     figure.glow = riders_->State(rider).glow;
     return figure;
   };

@@ -29,7 +29,8 @@ What moves on a course goes by the count of steps as well now, where it went by 
 - A new random number in the riding comes from the event's seed (`EventRules::seed`). Every event gets another one each time it
   starts, also after Restart; a party's is the host's. Scripted rides have 1, or `--online-seed=<n>`.
 - After changing the riding or a game's courses, runs from before go another way. Then raise that game's number in `kOnlineGames`
-  (`riding`, `app/src/main.cpp`): a run keeps the numbers it was ridden under (`online::RideVersions`, in its ghost and its record),
+  (`app/src/main.cpp`), `riding` for how it is ridden or `courses` for its courses, so that a change to one game's riding leaves
+  other games' runs on its courses as they are (the owner's decision): a run keeps the numbers it was ridden under (`online::RideVersions`, in its ghost and its record),
   that of the played game and that of the course's. The leaderboard marks others as "Old version".
 
 ## Runs of an old version

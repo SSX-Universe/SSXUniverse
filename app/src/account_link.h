@@ -17,8 +17,8 @@ namespace ssx::app {
 
 // The player's account on SSX Online's official server (docs/adr/0012-sign-in-and-profiles.md): signing in through Discord's own
 // page in the browser, their name and their profile. It works on a thread of its own and is asked for what to show every frame.
-// The server is contacted only once the player presses Sign in, or, after having signed in earlier, looks at Online Play or the
-// leaderboards or has runs sent there.
+// The server is contacted only once the player presses Sign in, opens Online Play (who isn't signed in: only whether it is on), or,
+// after having signed in earlier, looks at the leaderboards or has runs sent there.
 class AccountLink {
 public:
   struct Setup {
@@ -45,7 +45,8 @@ public:
   AccountLink(const AccountLink&) = delete;
   AccountLink& operator=(const AccountLink&) = delete;
 
-  void Look();  // the player opened Online Play
+  void Look();        // the player opened Online Play
+  void KeepLooking();  // every frame while they look at it: a server that is off or can't be reached is asked again now and then
   void Do(const launcher::ServerResult& what);
   // The open parties, while the player looks at them: call it every frame then. Nothing is asked for a guest.
   void ListParties();
@@ -123,6 +124,7 @@ public:
 
 private:
   struct Shared;
+  void LookNow(bool opened);
   std::shared_ptr<Shared> shared_;  // the thread has it too: it may outlive this while the server keeps it waiting
 };
 

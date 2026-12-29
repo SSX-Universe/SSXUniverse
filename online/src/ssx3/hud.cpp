@@ -202,7 +202,7 @@ public:
     race.CountdownTicksLeft = race.State == game::AIS_Countdown ? std::clamp(static_cast<int>(std::ceil(-v.clock * 60.0 - 1e-6)), 1, 180) : 0;
     const double time = std::clamp(v.time, 0.0, 360000.0);
     race.EventTimerTick = static_cast<int>(time * 60.0 + 1e-6);
-    race.TimeMs = static_cast<int>(time * 1000.0 + 0.5);
+    race.TimeMs = static_cast<int>(time * 1000.0 + 1e-6);
     race.ByPoints = v.event == online::EventKind::Slopestyle;
     const auto mine = std::find_if(v.standings.begin(), v.standings.end(), [](const auto& p) { return p.me; });
     race.Points = mine != v.standings.end() ? static_cast<int>(std::min<u32>(mine->points, 99999999)) : 0;
@@ -361,7 +361,7 @@ private:
     const auto me = std::find_if(v.standings.begin(), v.standings.end(), [](const online::HudPlaced& p) { return p.me; });
     const size_t mine = me == v.standings.end() ? 0 : static_cast<size_t>(me - v.standings.begin());
     const size_t first = mine >= std::size(r.Rows) ? mine + 1 - std::size(r.Rows) : 0;
-    const auto ms = [](double seconds) { return static_cast<int>(std::clamp(seconds, 0.0, 360000.0) * 1000.0 + 0.5); };
+    const auto ms = [](double seconds) { return static_cast<int>(std::clamp(seconds, 0.0, 360000.0) * 1000.0 + 1e-6); };
     r.NumRows = static_cast<int>(std::min(v.standings.size() - first, std::size(r.Rows)));
     for (size_t i = 0; i < static_cast<size_t>(r.NumRows); ++i) {
       const online::HudPlaced& p = v.standings[first + i];
@@ -525,7 +525,7 @@ private:
       if (!p.here) std::snprintf(result, sizeof(result), "LEFT");
       else if (p.out) std::snprintf(result, sizeof(result), "DNF");
       else if (v.event == online::EventKind::Slopestyle) std::snprintf(result, sizeof(result), "%u", std::min<u32>(p.points, 99999999));
-      else if (p.time) game::port_time_text(static_cast<int>(std::clamp(*p.time, 0.0, 360000.0) * 1000.0 + 0.5), result, sizeof(result));
+      else if (p.time) game::port_time_text(static_cast<int>(std::clamp(*p.time, 0.0, 360000.0) * 1000.0 + 1e-6), result, sizeof(result));
       else std::snprintf(result, sizeof(result), "%d M", static_cast<int>(std::clamp(std::isfinite(p.left) ? p.left : 0.0f, 0.0f, 1e6f) + 0.5f));
       const float wide = std::min(numbers_.textExtent(kSize, kSize, result, nullptr, false), kResult);
       write(numbers_, result, to - wide, y, kSize, kResult, colour);
@@ -559,7 +559,7 @@ private:
     def.getScale(scale);
     at.y = hud_->calcElemPosY(at.y, size.y, scale.y, def.pivotY) + size.y * scale.y + numbers_.getMaxCharHeight() * scale.y * game::cfm_sav::FE_HUD_Finish_kFinishResultsMsgScaleMult + 6.0f;
     char time[32];
-    game::port_time_text(static_cast<int>(std::min(v.best, 360000.0) * 1000.0 + 0.5), time, sizeof(time));
+    game::port_time_text(static_cast<int>(std::min(v.best, 360000.0) * 1000.0 + 1e-6), time, sizeof(time));
     world_->Graphics.SetDrawLayer(def.layer);
     numbers_.setScale(1.0f, 1.0f);
     numbers_.Color = v.bestNow ? game::kBoostBarLowColour : game::tARGB(1.0f, 1.0f, 1.0f, 1.0f);

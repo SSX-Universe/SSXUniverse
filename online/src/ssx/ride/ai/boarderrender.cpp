@@ -25,6 +25,25 @@ static const float kStripLife = 0.9949894f;
 // Descriptive name: the speed the strips stop growing at.
 static const float kStripMaxSpeed = 608.3426f;
 
+// PORT: how thick the snow of the rider being updated is, 1 in a race of six. It is drawn over the picture by adding, so
+// where more riders than that are together each throws less, or it all turns white.
+static float snowShare(const cBoarder* boarder) // ONLINE: kept with the rider's effects, not for all races
+{
+    const cGame* game = gApplication.getGame();
+    const cAI* ai = game->AI;
+    const int kFirstRiders = 6;
+    if (ai->NumberOfRidersAllocated <= kFirstRiders || game->isOfPlayer(boarder->AIIndex)) {
+        return 1.0f;
+    }
+    int near = 0;
+    for (int i = 0; i < ai->NumberOfRidersAllocated; i++) {
+        const float x = ai->Boarders[i]->Position.Vector.X - boarder->Position.Vector.X;
+        const float y = ai->Boarders[i]->Position.Vector.Y - boarder->Position.Vector.Y;
+        near += x * x + y * y < 4000.0f * 4000.0f;
+    }
+    return near > kFirstRiders ? static_cast<float>(kFirstRiders) / near : 1.0f;
+}
+
 // Descriptive name: the velocity of thrown snow, from the rider's along the snow and the snow's normal.
 static inline t4Vector throwVelocity(const t4Vector& flat, const t4Vector& normal)
 {
@@ -407,7 +426,7 @@ void cSnowBursts::addTrail(cBoarder* boarder, const t4Vector& position, const t4
     Strips.addTrail(boarder, position, a, b);
     if (boarder->HitType != kHITTYPE_ANIMATED) {
         if (RecentBursts < 0.7f) {
-            addParticle(boarder->Handler->TotalLight, position, b, a, 0.1f);
+            addParticle(boarder->Handler->TotalLight, position, b, a, 0.1f * snowShare(boarder));
         }
         Strength = minFloat(Strength + 0.5f, 2.0f);
     }
@@ -434,7 +453,7 @@ void cSnowBursts::addLanding(cBoarder* boarder, float speed)
         t4Vector position = boarder->Position;
         position += frand(-40.0f, 40.0f) * boarder->SlipDir;
         position += frand(-40.0f, 40.0f) * boarder->DigDir;
-        addParticle(light, position, boarder->GroundNormal, boarder->Velocity, 0.1f);
+        addParticle(light, position, boarder->GroundNormal, boarder->Velocity, 0.1f * snowShare(boarder));
     }
     Strength = minFloat(Strength + spread, 1.5f);
     RecentBursts = 1.0f;
@@ -479,7 +498,7 @@ void cSnowBursts::update(cBoarder* boarder)
         float amount = Strength * 0.1f; // how much is thrown up
         if (RecentBursts < amount + 0.5f) {
             addParticle(boarder->Handler->TotalLight, boarder->SurfacePos, boarder->GroundNormal,
-                          boarder->Velocity, amount * 0.5f);
+                          boarder->Velocity, amount * 0.5f * snowShare(boarder));
         }
         Strength -= TICK_DT;
     }
@@ -592,7 +611,7 @@ void cSnowPuffs::update(cBoarder* boarder)
         particle.TexCorners[0] = t2Vector(flipX, flipY);
         particle.TexCorners[1] = t2Vector(flipX == 0 ? 1.0f : 0.0f, flipY == 0 ? 1.0f : 0.0f);
         particle.Texture = BXrand() & 3;
-        particle.MaxAlpha = amount * 0.2f;
+        particle.MaxAlpha = amount * 0.2f * snowShare(boarder);
         particle.Colour = boarder->Handler->TotalLight;
         greyOut(particle.Colour, 0.5f);
         particle.Colour.Values[0] = 0.0f;
@@ -704,7 +723,7 @@ void cPowderPuffs::update(cBoarder* boarder)
         particle.TexCorners[0] = t2Vector(flipX, flipY);
         particle.TexCorners[1] = t2Vector(flipX == 0 ? 1.0f : 0.0f, flipY == 0 ? 1.0f : 0.0f);
         particle.Texture = BXrand() & 3;
-        particle.MaxAlpha = 0.1699688f;
+        particle.MaxAlpha = 0.1699688f * snowShare(boarder);
         particle.FadeInTime = 0.0f;
         particle.Life = frand(0.8f, 1.2f) * 0.44652596f * (boarder->Speed / 972.222168f > 1.0f ? 1.0f :
                                                                 boarder->Speed / 972.222168f);
@@ -826,7 +845,7 @@ void cCarveSpray::update(cBoarder* boarder)
                     LastPosition = position;
                 }
                 placeNewest(position, flipped(axis, boarder->IsRidingFakie), Direction, boarder->Velocity, Width,
-                            Alpha);
+                            Alpha * snowShare(boarder));
             } else {
                 IsActive = 0;
                 placeNewest(position, flipped(axis, boarder->IsRidingFakie), Direction, boarder->Velocity, Width, 0.0f);
@@ -841,7 +860,7 @@ void cCarveSpray::update(cBoarder* boarder)
         placeNewest(position, flipped(axis, boarder->IsRidingFakie), Direction, boarder->Velocity, Width, 0.0f);
         LastPosition = position;
         addParticle(boarder->Handler->TotalLight, 0);
-        placeNewest(position, flipped(axis, boarder->IsRidingFakie), Direction, boarder->Velocity, Width, Alpha);
+        placeNewest(position, flipped(axis, boarder->IsRidingFakie), Direction, boarder->Velocity, Width, Alpha * snowShare(boarder));
         IsActive = 1;
     }
 }
@@ -1141,7 +1160,7 @@ void cBoardEmitters::update(cBoarder* boarder)
         colour.Values[3] += lighten;
         clampColour(colour, 0.0f, 1.0f);
         t4Vector start(colour.Values[1] * 128.0f, colour.Values[2] * 128.0f, colour.Values[3] * 128.0f,
-                       opacity * 128.0f);
+                       opacity * snowShare(boarder) * 128.0f);
         t4Vector end(colour.Values[1] * 128.0f, colour.Values[2] * 128.0f, colour.Values[3] * 128.0f, 0.0f);
         Emitters[index].Emitter.init(count, 1, 0.025f, 0.005f, t4Vector(0.0f, 0.0f, -100.0f, 0.0f), 5.0f);
         Emitters[index].Emitter.randomize();
@@ -1701,11 +1720,163 @@ void cBoardSpray::addLanding(cBoarder* boarder, float speed)
     Bursts.addLanding(boarder, speed);
 }
 
+// ONLINE: where a view looks, as cGame::updateViews has it: nothing is drawn here, so there is no matrix to take it from.
+struct tViewAxes {
+    explicit tViewAxes(const tCamShot& shot)
+    {
+        float sy, cy, sp, cp, sr, cr;
+        fSinCos(shot.Yaw, &sy, &cy);
+        fSinCos(shot.Pitch, &sp, &cp);
+        fSinCos(shot.Roll, &sr, &cr);
+        Forward = t4Vector(cp * cy, cp * sy, sp, 0.0f);
+        Right = t4Vector(cr * sy + sr * sp * cy, -cr * cy + sr * sp * sy, -sr * cp, 0.0f);
+        Eye = t4Vector(shot.Position.Vector.X, shot.Position.Vector.Y, shot.Position.Vector.Z, 1.0f);
+    }
+    float depth(const t4Vector& at) const
+    {
+        return (at.Vector.X - Eye.Vector.X) * Forward.Vector.X + (at.Vector.Y - Eye.Vector.Y) * Forward.Vector.Y +
+               (at.Vector.Z - Eye.Vector.Z) * Forward.Vector.Z;
+    }
+    t4Vector Forward, Right, Eye;
+};
+
+class cPlayerIndicator {
+public:
+    cPlayerIndicator();
+    void init();
+    void update(cBoarder* boarder);
+    void render(const tViewAxes& view); // ONLINE: one of the views
+
+    /* 0x000 */ t4Vector BottomPoint; // the four corners
+    /* 0x010 */ t4Vector LowerPoint;
+    /* 0x020 */ t4Vector MiddlePoint;
+    /* 0x030 */ t4Vector TopPoint;
+    /* 0x040 */ t4Vector Unknown040[8]; // set to 0, 0, 0, 1 by the constructor; nothing reads them
+    /* 0x0C0 */ tBxVertex Vertices[8];
+    /* 0x240 */ float Height;
+    /* 0x244 */ float HeadOffset;
+    /* 0x248 */ float FadeHeight;
+    /* 0x24C */ float ScreenOffset;
+    /* 0x250 */ float TextureHeight;
+    /* 0x254 */ tBoarderValue Pulse;
+};
+
+cPlayerIndicator::cPlayerIndicator()
+{
+    init();
+}
+
+// The sizes of the mark above a player.
+void cPlayerIndicator::init()
+{
+    for (int i = 0; i < 8; i++) {
+        Unknown040[i] = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+        Vertices[i].Q = 1.0f;
+    }
+    Height = 20000.0f;
+    HeadOffset = -130.90843f;
+    FadeHeight = 132.54291f;
+    ScreenOffset = 50.5f;
+    TextureHeight = 300.13037f;
+    Pulse.clear();
+}
+
+// Puts the indicator above the rider's head and pulses its two middle rows.
+void cPlayerIndicator::update(cBoarder* boarder)
+{
+    t4Matrix* bones = boarder->DefaultBones;
+    LowerPoint = boneOffset(bones[4]) + t4Vector(0.0f, 0.0f, -HeadOffset, 0.0f);
+    BottomPoint = LowerPoint + t4Vector(0.0f, 0.0f, -FadeHeight, 0.0f);
+    MiddlePoint = LowerPoint + t4Vector(0.0f, 0.0f, Height * 0.5f, 0.0f);
+    TopPoint = LowerPoint + t4Vector(0.0f, 0.0f, Height, 0.0f);
+
+    // The four rows of the texture. Written in place, the top one costs the match (89.9%).
+    float top = 0.0f;
+    float bottom = (Height + FadeHeight) / TextureHeight;
+    float lower = bottom - FadeHeight / TextureHeight;
+    float upper = lower - Height * 0.5f / TextureHeight;
+    Vertices[0].U = 0.0f;
+    Vertices[0].V = bottom;
+    Vertices[1].U = 1.0f;
+    Vertices[1].V = bottom;
+    Vertices[2].U = 0.0f;
+    Vertices[2].V = lower;
+    Vertices[3].U = 1.0f;
+    Vertices[3].V = lower;
+    Vertices[4].U = 0.0f;
+    Vertices[4].V = upper;
+    Vertices[5].U = 1.0f;
+    Vertices[5].V = upper;
+    Vertices[6].U = 0.0f;
+    Vertices[6].V = top;
+    Vertices[7].U = 1.0f;
+    Vertices[7].V = top;
+    if (cRace::Now->Game.Views[0].Rider == boarder->AIIndex) {
+        for (int i = 0; i < 8; i++) {
+            Vertices[i].R = 0x80;
+            Vertices[i].G = 0;
+            Vertices[i].B = 0;
+        }
+    } else {
+        for (int i = 0; i < 8; i++) {
+            Vertices[i].R = 0x80;
+            Vertices[i].G = 0x6E;
+            Vertices[i].B = 0;
+        }
+    }
+
+    if (Pulse.X <= 20.0f) {
+        Pulse.RateSlide(40.0f, 45.192516f);
+    } else if (Pulse.X >= 40.0f) {
+        Pulse.RateSlide(20.0f, 45.192516f);
+    }
+    Pulse.update();
+    for (int i = 2; i < 6; i++) {
+        Vertices[i].A = static_cast<int>(Pulse.X);
+    }
+    Vertices[0].A = 0;
+    Vertices[1].A = 0;
+    Vertices[6].A = 0;
+    Vertices[7].A = 0;
+}
+
+// Draws the indicator: a strip through the four points, wider the farther he is, up to a limit.
+void cPlayerIndicator::render(const tViewAxes& view)
+{
+    gGraphicsMan.BoarderRenderSetTexture(gApplication.getGame()->EffectsLoader->Textures[33], 1);
+    gGraphicsMan.SetBlendMode(GM_BLEND_ALPHA);
+    gGraphicsMan.SetTextureClamp(GM_CLAMP_REPEAT); // ONLINE
+    float seen = view.depth(MiddlePoint); // ONLINE
+    float size;
+    if (seen <= 0.0f) {
+        size = 76.48759f;
+    } else if (seen >= 31128.541f) {
+        size = 139.85631f;
+    } else {
+        size = seen / 31128.541f * 63.36872f + 76.48759f;
+    }
+    t4Vector side = size * view.Right;
+    side.Vector.W = 0.0f;
+    t4Vector up = ScreenOffset * view.Forward; // away from the eye
+    up.Vector.W = 0.0f;
+    Vertices[0].Position = BottomPoint - side + up;
+    Vertices[1].Position = BottomPoint + side + up;
+    Vertices[2].Position = LowerPoint - side + up;
+    Vertices[3].Position = LowerPoint + side + up;
+    Vertices[4].Position = MiddlePoint - side + up;
+    Vertices[5].Position = MiddlePoint + side + up;
+    Vertices[6].Position = TopPoint - side + up;
+    Vertices[7].Position = TopPoint + side + up;
+    gGraphicsMan.boarderrenderRenderStrip(8, Vertices, 0);
+    gGraphicsMan.SetBlendMode(GM_BLEND_ALPHA);
+}
+
 // Makes what is drawn with a rider: the snow from the board, his shadow and the mark over him.
 cBoarderRender::cBoarderRender()
 {
     BoardStreamer.setColour(0.0f, VisualAngerColour);
     Spray = new cBoardSpray;
+    Indicator = new cPlayerIndicator;
     HandGlow.clear();
     HasHandParticles = 0;
 }
@@ -1714,6 +1885,7 @@ cBoarderRender::cBoarderRender()
 cBoarderRender::~cBoarderRender()
 {
     delete Spray;
+    delete Indicator;
     HasHandParticles = 0;
     HandParticles[0] = -1;
     HandParticles[1] = -1;
@@ -1826,6 +1998,9 @@ void cBoarderRender::update()
             }
         }
     }
+    if (gApplication.getGame()->isOfPlayer(AIIndex)) {
+        Indicator->update(this);
+    }
 }
 
 // Takes the light at the rider from the world: an ambient colour and three lights, and their sum in TotalLight.
@@ -1905,6 +2080,15 @@ void cBoarderHandler::renderEffects()
         drawRiderTrail(&board, &newest);
     }
     Spray->render();
+    // ONLINE: what each player here sees by themselves, once for each.
+    cGame* game = gApplication.getGame();
+    for (int i = 0; i < game->NumPlayers && game->isOfPlayer(AIIndex); i++) {
+        if (game->Views[i].Rider != AIIndex) {
+            gGraphicsMan.setViewer(game->Views[i].Rider);
+            Indicator->render(tViewAxes(*game->getView(i)->Camera->getShot()));
+        }
+    }
+    gGraphicsMan.setViewer(-1);
 }
 
 // ONLINE: the rest of the model's bones, for the engine to draw (renderEffects).

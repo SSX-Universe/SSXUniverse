@@ -273,6 +273,31 @@ SSX_TEST(AnOldBuildIsToldWhichIsNeeded) {
   CHECK(s.link->View().account.kept && s.link->View().account.state == ServerAccount::State::NeedsName);
 }
 
+SSX_TEST(OnlinePlayCanBeSwitchedOff) {
+  constexpr const char* kOff = R"({"error":"offline","message":"off"})";
+  const auto off = [](const ServerView& v) { return v.offline && v.state != ServerView::State::Connecting; };
+  const auto on = [](const ServerView& v) { return !v.offline && (v.state == ServerView::State::Online || v.state == ServerView::State::Ready); };
+  Scene s;
+  // Who isn't signed in learns it by opening Online Play, and from trying to sign in.
+  s.server.Say("GET /v1/signin", 503, kOff);
+  s.link->Look();
+  CHECK(s.Until(off));
+  s.link->Do({.action = ServerAction::SignIn});
+  CHECK(s.Until([&](const ServerView& v) { return off(v) && v.account.problem.find("offline") != std::string::npos; }));
+  s.server.Say("GET /v1/signin", 200, std::format("{{\"client\":\"42\",\"authorize\":\"{}\"}}", kAuthorize));
+  s.link->Do({.action = ServerAction::Refresh});
+  CHECK(s.Until(on));
+  // Somebody signed in stays so, and what goes on meanwhile doesn't make it look on again.
+  s.SignIn();
+  CHECK(s.Reaches(ServerAccount::State::NeedsName));
+  s.server.Say("GET /v1/me", 503, kOff);
+  s.link->Do({.action = ServerAction::Refresh});
+  CHECK(s.Until(off) && s.link->View().account.kept);
+  s.link->Do({.action = ServerAction::SetName, .name = "Mac"});
+  CHECK(s.Until([&](const ServerView& v) { return v.account.name == "Mac" && !v.account.busy; }));
+  CHECK(s.link->View().offline);
+}
+
 SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   Scene s;
   const launcher::BoardAsk ask{"ssx3/course/ARA1", "ssx3", launcher::EventType::Race, {}};

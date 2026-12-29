@@ -1557,10 +1557,437 @@ void cBoardSpray::addLanding(cBoarder* boarder, float speed)
 {
     Bursts.addLanding(boarder, speed);
 }
+// ONLINE: where a view looks, as cGame::updateViews has it: nothing is drawn here, so there is no matrix to take it from.
+struct tViewAxes {
+    explicit tViewAxes(const tCamShot& shot)
+    {
+        float sy, cy, sp, cp, sr, cr;
+        fSinCos(shot.Yaw, &sy, &cy);
+        fSinCos(shot.Pitch, &sp, &cp);
+        fSinCos(shot.Roll, &sr, &cr);
+        Forward = t4Vector(cp * cy, cp * sy, sp, 0.0f);
+        Right = t4Vector(cr * sy + sr * sp * cy, -cr * cy + sr * sp * sy, -sr * cp, 0.0f);
+        Eye = t4Vector(shot.Position.Vector.X, shot.Position.Vector.Y, shot.Position.Vector.Z, 1.0f);
+    }
+    float depth(const t4Vector& at) const
+    {
+        return (at.Vector.X - Eye.Vector.X) * Forward.Vector.X + (at.Vector.Y - Eye.Vector.Y) * Forward.Vector.Y +
+               (at.Vector.Z - Eye.Vector.Z) * Forward.Vector.Z;
+    }
+    t4Vector Forward, Right, Eye;
+};
+
+class cPlayerIndicator {
+public:
+    cPlayerIndicator();
+    // Descriptive name: sets the sizes of the indicator and clears its points.
+    void init();
+    // Descriptive name: puts the indicator above the rider's head and pulses its middle rows.
+    void update(cBoarder* boarder);
+    // Descriptive name: draws the indicator above the rider.
+    void render(const tViewAxes& view); // ONLINE: one of the views
+
+    /* 0x000 */ t4Vector BottomPoint; // the middles of the picture's four rows, from the bottom up
+    /* 0x010 */ t4Vector LowerPoint;
+    /* 0x020 */ t4Vector MiddlePoint;
+    /* 0x030 */ t4Vector TopPoint;
+    /* 0x040 */ t4Vector Unknown040[8]; // init sets them to (0, 0, 0, 1); nothing reads them
+    /* 0x0C0 */ tBxVertex Vertices[8];
+    /* 0x240 */ float Height;
+    /* 0x244 */ float HeadOffset;
+    /* 0x248 */ float FadeHeight;
+    /* 0x24C */ float ScreenOffset;
+    /* 0x250 */ float TextureHeight;
+    /* 0x254 */ tBoarderValue Pulse;
+};
+
+// Descriptive name: What the display above another rider shows for one player.
+struct tVisualAngerEntry {
+    tVisualAngerEntry() {}
+
+    /* 0x00 */ float AngerLevel; // from the count below: up to 1 at 60, up to 2 at 81, over 2 above
+    /* 0x10 */ t4Vector Position; // above the rider's head
+    /* 0x20 */ t2Vector Size;
+    /* 0x28 */ t2Vector TexCorner0; // the texture coordinates of the corners
+    /* 0x30 */ t2Vector TexCorner1;
+    /* 0x38 */ tARGB Colour;
+    /* 0x48 */ int IsShown;
+    /* 0x4C */ int LastAnger; // the attack last made on the player
+    /* 0x50 */ int IsAngerPulsing; // whether the pulse for an attack runs
+    /* 0x54 */ float AngerPulse;
+    /* 0x58 */ signed char LastAnnoyance; // the count of the last frame
+    /* 0x5C */ int IsAnnoyancePulsing; // whether the pulse for a higher count runs
+    /* 0x60 */ float AnnoyancePulse;
+    /* 0x64 */ int IsSwelling; // whether the value below goes up
+    /* 0x68 */ float Swell; // goes between 0 and 1
+    /* 0x6C */ bool IsAngry; // whether the rider is angry at this player
+    /* 0x70 */ int Anger;
+};
+
+// Descriptive name: a colour part of the way between two others.
+static inline t4Vector blend(const t4Vector& a, const t4Vector& b, float amount)
+{
+    return a + amount * (b - a);
+}
+
+// The sign over another rider that shows how angry they are (the game allocates it as "VisualAnger").
+class cVisualAnger {
+public:
+    cVisualAnger();
+    // Descriptive name: works out what the display above another rider shows, for each player.
+    void update(cBoarder* boarder);
+    // Descriptive name: draws the display above the rider for one player.
+    void render(int i, const tViewAxes& view); // ONLINE: for which player
+
+    // Descriptive name: the colour of a level of anger.
+    void getAngerColour(int anger, t4Vector& colour) const
+    {
+        switch (anger) {
+        case kAnger_High:
+            colour = FuriousColour;
+            break;
+        case kAnger_Medium:
+            colour = AnnoyedColour;
+            break;
+        case kAnger_Low:
+        default:
+            colour = CalmColour;
+            break;
+        }
+    }
+    /* 0x000 */ t4Vector CalmColour; // four colours, alpha first
+    /* 0x010 */ t4Vector AnnoyedColour;
+    /* 0x020 */ t4Vector AngryColour;
+    /* 0x030 */ t4Vector FuriousColour;
+    /* 0x040 */ int NumPlayers;
+    /* 0x050 */ tVisualAngerEntry Entries[cGame::kMostViews]; // ONLINE: 2 in the game
+};
+
+cPlayerIndicator::cPlayerIndicator()
+{
+    init();
+}
+
+void cPlayerIndicator::init()
+{
+    for (int i = 0; i < 8; i++) {
+        Unknown040[i] = t4Vector(0.0f, 0.0f, 0.0f, 1.0f);
+        Vertices[i].Q = 1.0f;
+    }
+    Height = 20000.0f;
+    HeadOffset = -130.90843f;
+    FadeHeight = 132.54291f;
+    ScreenOffset = 50.5f;
+    TextureHeight = 300.13037f;
+    Pulse.clear();
+}
+
+// Puts the indicator above the rider's head and pulses its two middle rows.
+void cPlayerIndicator::update(cBoarder* boarder)
+{
+    t4Matrix* bones = boarder->Model.Parts[kModelPart_Body] ? boarder->Model.Parts[kModelPart_Body]->Matrices : 0;
+    LowerPoint = bones[kRiderJoint_Head].getOffset() + t4Vector(0.0f, 0.0f, -HeadOffset, 0.0f);
+    BottomPoint = LowerPoint + t4Vector(0.0f, 0.0f, -FadeHeight, 0.0f);
+    MiddlePoint = LowerPoint + t4Vector(0.0f, 0.0f, Height * 0.5f, 0.0f);
+    TopPoint = LowerPoint + t4Vector(0.0f, 0.0f, Height, 0.0f);
+
+    // The four rows of the texture.
+    float top = 0.0f;
+    float bottom = (Height + FadeHeight) / TextureHeight;
+    float lower = bottom - FadeHeight / TextureHeight;
+    float upper = lower - Height * 0.5f / TextureHeight;
+    Vertices[0].U = 0.0f;
+    Vertices[0].V = bottom;
+    Vertices[1].U = 1.0f;
+    Vertices[1].V = bottom;
+    Vertices[2].U = 0.0f;
+    Vertices[2].V = lower;
+    Vertices[3].U = 1.0f;
+    Vertices[3].V = lower;
+    Vertices[4].U = 0.0f;
+    Vertices[4].V = upper;
+    Vertices[5].U = 1.0f;
+    Vertices[5].V = upper;
+    Vertices[6].U = 0.0f;
+    Vertices[6].V = top;
+    Vertices[7].U = 1.0f;
+    Vertices[7].V = top;
+    // Red for the first player, orange for the second.
+    if (cRace::Now->Game.Views[0].Rider == boarder->AIIndex) {
+        for (int i = 0; i < 8; i++) {
+            Vertices[i].R = 128;
+            Vertices[i].G = 0;
+            Vertices[i].B = 0;
+        }
+    } else {
+        for (int i = 0; i < 8; i++) {
+            Vertices[i].R = 128;
+            Vertices[i].G = 110;
+            Vertices[i].B = 0;
+        }
+    }
+
+    // The two middle rows pulse, the two ends stay clear.
+    if (Pulse.X <= 20.0f) {
+        Pulse.RateSlide(40.0f, 45.192516f);
+    } else if (Pulse.X >= 40.0f) {
+        Pulse.RateSlide(20.0f, 45.192516f);
+    }
+    Pulse.update();
+    for (int i = 2; i < 6; i++) {
+        Vertices[i].A = static_cast<int>(Pulse.X);
+    }
+    Vertices[0].A = 0;
+    Vertices[1].A = 0;
+    Vertices[6].A = 0;
+    Vertices[7].A = 0;
+}
+
+// Draws the indicator: a strip through the four points, as wide on the screen at any distance within a range.
+void cPlayerIndicator::render(const tViewAxes& view)
+{
+    cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+    graphics->SetTexture(cAppMan::TheAppMan->EffectsLoader->Textures[FXTEX_BEAM], 0);
+    graphics->SetBlendMode(GM_BLEND_ALPHA);
+    graphics->SetTextureClamp(GM_CLAMP_REPEAT, 0); // ONLINE
+    float seen = view.depth(MiddlePoint); // ONLINE
+    float size;
+    if (seen <= 0.0f) {
+        size = 76.48759f;
+    } else if (seen >= 31128.541f) {
+        size = 139.85631f;
+    } else {
+        size = seen / 31128.541f * 63.36872f + 76.48759f;
+    }
+    t4Vector side = size * view.Right;
+    side.Vector.W = 0.0f;
+    t4Vector up = ScreenOffset * view.Forward; // away from the eye
+    up.Vector.W = 0.0f;
+    Vertices[0].Position = BottomPoint - side + up;
+    Vertices[1].Position = BottomPoint + side + up;
+    Vertices[2].Position = LowerPoint - side + up;
+    Vertices[3].Position = LowerPoint + side + up;
+    Vertices[4].Position = MiddlePoint - side + up;
+    Vertices[5].Position = MiddlePoint + side + up;
+    Vertices[6].Position = TopPoint - side + up;
+    Vertices[7].Position = TopPoint + side + up;
+    graphics->DrawMenuStrip(8, Vertices, 0);
+    graphics->SetBlendMode(GM_BLEND_ALPHA);
+}
+
+cVisualAnger::cVisualAnger()
+{
+    CalmColour = t4Vector(0.33327362f, 1.0f, 1.0f, 1.0f);
+    AnnoyedColour = t4Vector(0.33327362f, 1.99f, 1.99f, 0.0f);
+    AngryColour = t4Vector(0.33327362f, 1.99f, 1.0f, 0.0f);
+    FuriousColour = t4Vector(0.33327362f, 1.99f, 0.0f, 0.0f);
+    NumPlayers = 1;
+    for (int i = 0; i < cGame::kMostViews; i++) {
+        Entries[i].AngerLevel = 0;
+        Entries[i].IsShown = 0;
+        Entries[i].Colour = tARGB(1.0f, 1.0f, 1.0f, 1.0f);
+        Entries[i].TexCorner0.Vector.X = 0.0f;
+        Entries[i].TexCorner0.Vector.Y = 1.0f;
+        Entries[i].TexCorner1.Vector.X = 1.0f;
+        Entries[i].TexCorner1.Vector.Y = 0.0f;
+        Entries[i].LastAnnoyance = 0;
+        Entries[i].IsAnnoyancePulsing = 0;
+        Entries[i].AnnoyancePulse = 0;
+        Entries[i].LastAnger = 3; // none of the three levels
+        Entries[i].IsAngerPulsing = 0;
+        Entries[i].AngerPulse = 0;
+        Entries[i].IsSwelling = 1;
+        Entries[i].Swell = 0;
+    }
+}
+
+// Works out what the display above another rider shows: how much the rider has against each player.
+void cVisualAnger::update(cBoarder* boarder)
+{
+    // ONLINE: for up to four players, and only of riders whose anger this machine knows.
+    for (tVisualAngerEntry& entry : Entries) {
+        entry.IsShown = 0;
+    }
+    // Only computer riders in a race have it.
+    cAI* ai = cAppMan::TheAppMan->Game->AI;
+    if (gGameData.getRoster()->getMode() != kGameModePracticeRace || ai->CurrentAIState != AIS_Race || boarder->Driver == kDriver_Player || boarder->Elsewhere) {
+        return;
+    }
+    int players[cGame::kMostViews];
+    NumPlayers = cAppMan::TheAppMan->Game->NumPlayers;
+    for (int i = 0; i < NumPlayers; i++) {
+        players[i] = cAppMan::TheAppMan->Game->Views[i].Rider;
+    }
+    for (int i = 0; i < NumPlayers; i++) {
+        Entries[i].IsShown = 1;
+        float amount = boarder->Slots[players[i]].Anger;
+        // The two steps, at 60 and 80.98926, are the colours' too: see render.
+        Entries[i].AngerLevel = amount < 60.0f ? amount / 60.0f
+            : amount < 80.98926f                 ? (amount - 60.0f) / 20.989258f + 1.0f
+                                                 : (amount - 80.98926f) / 40.0f + 2.0f;
+
+        // One pulse runs at a time, for about a second; an attack's goes before a higher count's.
+        if (Entries[i].IsAngerPulsing) {
+            if (Entries[i].AngerPulse >= 1.0f) {
+                Entries[i].AngerPulse = 0.0f;
+                Entries[i].IsAngerPulsing = 0;
+            }
+            Entries[i].AngerPulse += 0.016386366f;
+            if (Entries[i].AngerPulse > 1.0f) {
+                Entries[i].AngerPulse = 1.0f;
+            }
+        } else if (Entries[i].IsAnnoyancePulsing) {
+            if (Entries[i].AnnoyancePulse >= 1.0f) {
+                Entries[i].AnnoyancePulse = 0.0f;
+                Entries[i].IsAnnoyancePulsing = 0;
+            }
+            Entries[i].AnnoyancePulse += 0.016652344f;
+            if (Entries[i].AnnoyancePulse > 1.0f) {
+                Entries[i].AnnoyancePulse = 1.0f;
+            }
+        }
+
+        // The sign of an angry rider swells and shrinks all the time.
+        if (Entries[i].IsSwelling) {
+            Entries[i].Swell += 0.066181876f;
+            if (Entries[i].Swell >= 1.0f) {
+                Entries[i].IsSwelling = 0;
+                Entries[i].Swell = 1.0f - (Entries[i].Swell - 1.0f);
+            }
+        } else {
+            Entries[i].Swell -= 0.066181876f;
+            if (Entries[i].Swell <= 0.0f) {
+                Entries[i].IsSwelling = 1;
+                Entries[i].Swell = -Entries[i].Swell;
+            }
+        }
+
+        // Is the rider angry at this player, and has the player annoyed them once more?
+        Entries[i].IsAngry = false;
+        if (boarder->PissedOff && boarder->PissedAIIndex == players[i]) {
+            int anger = boarder->PissedOffType;
+            Entries[i].IsAngry = true;
+            Entries[i].Anger = anger;
+            if (anger != Entries[i].LastAnger) { // it starts the pulse, and ends the other one
+                Entries[i].LastAnger = anger;
+                Entries[i].IsAngerPulsing = 1;
+                Entries[i].AngerPulse = 0.0f;
+                if (Entries[i].IsAnnoyancePulsing) {
+                    Entries[i].IsAnnoyancePulsing = 0;
+                    Entries[i].AnnoyancePulse = 0.0f;
+                }
+            }
+        }
+        if (!Entries[i].IsAngerPulsing && Entries[i].LastAnnoyance < boarder->Slots[players[i]].Annoyance) {
+            Entries[i].AnnoyancePulse = 0.0f;
+            Entries[i].IsAnnoyancePulsing = 1;
+        }
+        Entries[i].LastAnnoyance = boarder->Slots[players[i]].Annoyance;
+        t4Matrix* bones = boarder->Model.Parts[kModelPart_Body] ? boarder->Model.Parts[kModelPart_Body]->Matrices : 0;
+        Entries[i].Position = bones[kRiderJoint_Head].getOffset() + boarder->RiderMatrix.getZAxis() * 95.90865f;
+    }
+}
+
+// Draws the display above the rider for the player whose view this is.
+void cVisualAnger::render(int i, const tViewAxes& view)
+{
+    if (!Entries[i].IsShown || (!Entries[i].IsAngry && !Entries[i].IsAnnoyancePulsing)) {
+        return;
+    }
+    cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
+    float depth = view.depth(Entries[i].Position); // ONLINE
+    if (depth <= 0.0f || depth >= 3700.0784f) {
+        return;
+    }
+
+    t2Vector scale(1.0f, 1.0f);
+    t4Vector colour(1.0f, 1.0f, 1.0f, 1.0f);
+    if (Entries[i].IsAnnoyancePulsing) {
+        // The sign flashes up quickly in the colour of the count and fades slowly, over the sign of an angry rider if there
+        // is one.
+        float amount = Entries[i].AnnoyancePulse;
+        float fade = amount < 0.1f ? amount / 0.1f : 1.0f - (amount - 0.1f) / 0.9f;
+        if (!Entries[i].IsAngry) {
+            float level = Entries[i].AngerLevel;
+            if (level < 1.0f) {
+                colour = CalmColour + level * (AnnoyedColour - CalmColour);
+            } else if (level < 2.0f) {
+                colour = AnnoyedColour + (level - 1.0f) * (AngryColour - AnnoyedColour);
+            } else {
+                colour = AngryColour + (level - 2.0f) * (FuriousColour - AngryColour);
+            }
+            colour.Vector.X = fade * 0.77786f;
+        } else {
+            t4Vector from;
+            getAngerColour(Entries[i].Anger, from);
+            t4Vector to;
+            float level = Entries[i].AngerLevel;
+            if (level < 1.0f) {
+                to = CalmColour + level * (AnnoyedColour - CalmColour);
+            } else if (level < 2.0f) {
+                to = AnnoyedColour + (level - 1.0f) * (AngryColour - AnnoyedColour);
+            } else {
+                to = AngryColour + (level - 2.0f) * (FuriousColour - AngryColour);
+            }
+            colour = blend(from, to, fade);
+            scale.Vector.Y = scale.Vector.X = fade * (1.3f - 1.0f) + 1.0f;
+            colour.Vector.X += fade * (0.77786f - colour.Vector.X);
+        }
+    } else if (Entries[i].IsAngerPulsing) {
+        // After an attack the sign grows tall, then wide, then takes its own shape again, a third of the time for each.
+        getAngerColour(Entries[i].Anger, colour);
+        float progress;
+        float time = Entries[i].AngerPulse;
+        if (time < 1.0f / 3.0f) {
+            progress = time * 3.0f;
+            scale.Vector.X = progress * (0.2f - 0.2f) + 0.2f;
+            scale.Vector.Y = progress * (1.401849f - 0.3f) + 0.3f;
+        } else if (time < 2.0f / 3.0f) {
+            progress = (time - 1.0f / 3.0f) * 3.0f;
+            scale.Vector.X = progress * (1.5982834f - 0.2f) + 0.2f;
+            scale.Vector.Y = progress * (0.4342727f - 1.401849f) + 1.401849f;
+        } else {
+            progress = (time - 2.0f / 3.0f) * 3.0f;
+            scale.Vector.X = progress * (1.0f - 1.5982834f) + 1.5982834f;
+            scale.Vector.Y = progress * (1.0f - 0.4342727f) + 0.4342727f;
+        }
+        Entries[i].Swell = 0.0f;
+    } else {
+        getAngerColour(Entries[i].Anger, colour);
+        scale.Vector.Y = scale.Vector.X = Entries[i].Swell * (1.3408505f - 1.0f) + 1.0f;
+        colour.Vector.X += Entries[i].Swell * (0.77786f - colour.Vector.X);
+    }
+    Entries[i].Colour.A = colour.Vector.X;
+    Entries[i].Colour.R = colour.Vector.Y;
+    Entries[i].Colour.G = colour.Vector.Z;
+    Entries[i].Colour.B = colour.Vector.W;
+
+    graphics->SetBlendMode(GM_BLEND_ALPHA);
+    graphics->SetTexture(cAppMan::TheAppMan->EffectsLoader->Textures[FXTEX_EXLM], 0);
+    // As large in the world at any distance from 500 to 3000; nearer and further away, as large on the screen.
+    if (depth <= 500.0f) {
+        Entries[i].Size.Vector.Y = Entries[i].Size.Vector.X = depth / 500.0f * 33.20431f;
+    } else if (depth >= 3000.0f) {
+        Entries[i].Size.Vector.Y = Entries[i].Size.Vector.X = depth / 3000.0f * 33.20431f;
+    } else {
+        Entries[i].Size.Vector.Y = Entries[i].Size.Vector.X = 33.20431f;
+    }
+    Entries[i].Size[0] *= scale[0];
+    Entries[i].Size[1] *= scale[1];
+    // It fades out with the distance.
+    if (depth > 2777.4009f) {
+        Entries[i].Colour.A *= 1.0f - (depth - 2777.4009f) / (3700.0784f - 2777.4009f);
+    }
+    graphics->DrawSprite(Entries[i].Position, Entries[i].Size, Entries[i].TexCorner0, Entries[i].TexCorner1,
+                         Entries[i].Colour);
+}
+
 cBoarderRender::cBoarderRender()
 {
     BoardStreamer.Colour = tARGB(0.0f, tRGB(0.8f, 0.8f, 0.9f)); // VisualAngerColour
     Spray = new cBoardSpray;
+    Indicator = new cPlayerIndicator;
+    VisualAnger = new cVisualAnger;
     HandGlow.clear();
     HasHandParticles = 0;
 }
@@ -1568,6 +1995,8 @@ cBoarderRender::cBoarderRender()
 cBoarderRender::~cBoarderRender()
 {
     delete Spray;
+    delete Indicator;
+    delete VisualAnger;
     HasHandParticles = 0;
     HandParticles[0] = -1;
     HandParticles[1] = -1;
@@ -1656,6 +2085,12 @@ void cBoarderRender::update()
             cAppMan::TheAppMan->Game->ParticleMan->updateSlot(
                 HandParticles[1], front1 + 3.0679526f * heading1, Velocity * (1.0f / 60.0f));
         }
+    }
+    if (cAppMan::TheAppMan->Game->isOfPlayer(AIIndex)) {
+        Indicator->update(this);
+    }
+    if (getDriver() != kDriver_Player) {
+        VisualAnger->update(this);
     }
 }
 
@@ -1746,6 +2181,19 @@ void cBoarderHandler::renderEffects()
             cAppMan::TheAppMan->Game->ParticleMan->renderSlot(HandParticles[i], TICK_DT * Velocity);
         }
     }
+    // ONLINE: what each player here sees by themselves, once for each.
+    cGame* game = cAppMan::TheAppMan->Game;
+    for (int i = 0; i < game->NumPlayers; i++) {
+        tViewAxes view(*game->getViewCamera(i)->getShot());
+        cAppMan::TheAppMan->GraphicsMan->setViewer(game->Views[i].Rider);
+        if (game->Views[i].Rider != AIIndex && game->isOfPlayer(AIIndex)) {
+            Indicator->render(view);
+        }
+        if (getDriver() != kDriver_Player) {
+            VisualAnger->render(i, view);
+        }
+    }
+    cAppMan::TheAppMan->GraphicsMan->setViewer(-1);
 }
 
 // The points are 15 units past the hands, on the line from the wrist, and at the elbows.

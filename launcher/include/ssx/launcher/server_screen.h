@@ -53,6 +53,7 @@ struct ServerView {
   bool guests = true;        // it lets those in by a code who aren't signed in
   bool wrongVersion = false;  // it turned this build away
   std::string wants;          // the version it takes then; empty: it didn't say
+  bool offline = false;       // it answers, but says that online play is switched off
   bool hasParties = false;   // it can bring players together; without it there are only accounts
   ServerAccount account;
   int playersOnline = 0;
@@ -166,6 +167,7 @@ private:
   ui::Theme theme_;
   Panel panel_ = Panel::Parties;
   ServerAccount::State account_ = ServerAccount::State::Guest;  // in the last frame
+  bool off_ = false, wasOff_ = false;  // the server is offline; or was, until it is on again
   Filter filter_ = Filter::None;  // the open drop-down
   float filterX_ = 0.0f, filterWidth_ = 0.0f;  // where its button is
   int event_ = 0;         // 0 every kind, else EventType + 1

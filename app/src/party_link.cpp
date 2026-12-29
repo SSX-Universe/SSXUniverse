@@ -121,7 +121,7 @@ void PartyLink::Update(double now) {
       end_ = {"You were removed", "The host put you out of the party. You can't come back to it."};
       return;
     }
-    return Fail(why == End::Over ? "The host closed it, or a new one of theirs took its place." : why == End::Stopping ? "The server is being restarted. Try again in a few minutes."
+    return Fail(why == End::Over ? "The host closed it, or a new one of theirs took its place." : why == End::Stopping ? "The server was switched off or is being restarted. Try again later."
                 : "The connection to the server was lost.");
   }
   if (party_->GetStage() == online::Party::Stage::Closed) return Fail(party_->WhyClosed());

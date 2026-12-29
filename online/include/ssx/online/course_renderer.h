@@ -38,6 +38,7 @@ struct CourseFigure {
   // How deep the ground covers their board (Ground::Covers): they are drawn only as much nearer as that asks for. Nothing if
   // that isn't known: as much as CourseLook::ridersNearer.
   std::optional<float> covered;
+  i32 viewer = -1;                          // the rider of whose player this picture is, if they ride: some of the spray is for them alone
   float sprayBack = 0.0f;                   // how much of its last step it is seen before, 0 to 1
 };
 
