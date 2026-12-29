@@ -39,4 +39,11 @@ SSX_TEST(ConsoleTakesTypedCommands) {
   CHECK_EQ(ran.size(), size_t{2});
   press(Key::Escape);
   CHECK(!console.Shown());
+
+  // One whose words are nobody else's business gets them as typed, and they are marked for the log file to leave out.
+  std::string got;
+  console.AddCommand({.name = "tell", .about = "", .run = {}, .alone = [&](const std::string& rest) { got = rest, console.Say("done"); }});
+  console.Run("  Tell  kick \"Mac  Fraser\"");
+  CHECK_EQ(got, std::string("kick \"Mac  Fraser\""));
+  CHECK(console.Lines().size() >= 2 && console.Lines().back().here && console.Lines()[console.Lines().size() - 2].here);
 }

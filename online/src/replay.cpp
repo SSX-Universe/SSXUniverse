@@ -3,6 +3,7 @@
 #include "ssx/core/sha1.h"
 #include "ssx/net/session.h"
 #include "ssx/net/wire.h"
+#include "ssx/online/outfit.h"
 
 #include <algorithm>
 #include <bit>
@@ -15,7 +16,7 @@ constexpr std::string_view kMagic = "SSXRPLAY";
 // Goes up as well when the others would be somewhere else for the same words of them (RemoteRider), which no game's number says.
 // Those from before are still read, but are of no riding there is now, so that they are marked as old and shown from their saved places.
 constexpr u16 kVersion = 3, kOldest = 1;
-constexpr size_t kLongestId = 200, kLongestName = 100, kLongestOutfit = 4000;
+constexpr size_t kLongestId = 200, kLongestName = 100;
 constexpr double kLongestClock = 24 * 60 * 60.0;  // seconds
 using Kind = Tape::Heard::Kind;
 
@@ -145,7 +146,7 @@ bool ReadReplay(std::span<const u8> file, Replay& out, std::string* error) {
     const u8 is = r.U8();
     rider.computer = is & 1, rider.hosted = is & 2;
     rider.name = r.Text(), rider.characterId = r.Text(), rider.outfit = r.Text();
-    if (!r.Ok() || rider.id == net::kNobody || rider.id == tape.me || known(rider.id) || (rider.hosted && !rider.computer) || rider.name.size() > kLongestName || rider.characterId.size() > kLongestId || rider.outfit.size() > kLongestOutfit) return Fail(error, kNonsense);
+    if (!r.Ok() || rider.id == net::kNobody || rider.id == tape.me || known(rider.id) || (rider.hosted && !rider.computer) || rider.name.size() > kLongestName || rider.characterId.size() > kLongestId || !ValidOutfit(rider.outfit)) return Fail(error, kNonsense);
     tape.riders.push_back(std::move(rider));
   }
   const size_t count = r.U32();

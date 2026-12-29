@@ -71,6 +71,9 @@ in. The session is only read, so the game can be played at the same time, also i
 runs, trust and the server's rooms. `help` lists what that account may do. `--admin "<command>"` does one and ends; what can't be undone asks first,
 unless `--yes` is given. The server checks every one.
 
+The game's console (the ` key) takes them too, as `admin <command>`; what can't be undone is done after `admin yes`. They and their answers are
+shown there alone and never get into the log file, as they have players' names in them.
+
 ## Building
 
 `ssx-room` is built with everything else (`<build>/room/ssx-room.exe`). For Linux, `tools/room/build_linux.sh` needs only g++ 13 or

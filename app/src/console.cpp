@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "ssx/platform/time.h"
+
 namespace ssx::app {
 namespace {
 
@@ -35,14 +37,19 @@ void Console::Run(const std::string& line) {
   std::vector<std::string> words;
   for (std::string word; in >> word;) words.push_back(word);
   if (words.empty()) return;
-  log::Info("> {}", line);
   if (before_.empty() || before_.back() != line) before_.push_back(line);
   if (before_.size() > kMostBefore) before_.erase(before_.begin());
   recalled_ = before_.size();
   std::string name = words.front();
   for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-  words.erase(words.begin());
   const auto command = std::find_if(commands_.begin(), commands_.end(), [&](const Command& c) { return c.name == name; });
+  if (command != commands_.end() && command->alone) {
+    Say("> " + line);
+    const std::string rest = line.substr(line.find(words.front()) + words.front().size());
+    return command->alone(rest.substr(std::min(rest.find_first_not_of(" \t"), rest.size())));
+  }
+  log::Info("> {}", line);
+  words.erase(words.begin());
   if (command == commands_.end()) return log::Warn("There is no command {}. help lists them.", name);
   command->run(words);
 }
@@ -52,6 +59,17 @@ void Console::Add(double seconds, log::Level level, std::string_view text) {
   lines_.push_back({seconds, level, std::string(text)});
   ++added_;
   if (lines_.size() > kMostLines) lines_.pop_front();
+}
+
+void Console::Say(std::string_view text, log::Level level) {
+  const std::lock_guard lock(mutex_);
+  Add(Seconds(), level, text);
+  lines_.back().here = true;
+}
+
+double Console::Seconds() {
+  static const double start = platform::NowSeconds();
+  return platform::NowSeconds() - start;
 }
 
 std::deque<Console::Line> Console::Lines() const {

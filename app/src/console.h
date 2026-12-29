@@ -22,6 +22,7 @@ class Console {
     double seconds = 0.0;  // since the start
     log::Level level = log::Level::Info;
     std::string text;
+    bool here = false;  // for the console alone: never in the log file, which players hand to others
   };
 
   // What can be typed: `run` gets the words after the name, on the thread that TakeEvent is called on, and answers by logging.
@@ -29,6 +30,8 @@ class Console {
     std::string name;   // small letters
     std::string about;  // for "help": what it takes and does
     std::function<void(const std::vector<std::string>& words)> run;
+    // In its place: gets what follows the name just as it was typed, and neither that nor what it answers with Say is logged.
+    std::function<void(const std::string& rest)> alone = {};
   };
 
   Console();  // with "help" and "clear"
@@ -38,6 +41,9 @@ class Console {
 
   // From any thread, and from a program that is going down.
   void Add(double seconds, log::Level level, std::string_view text);
+  // To the console alone; from any thread.
+  void Say(std::string_view text, log::Level level = log::Level::Info);
+  static double Seconds();  // since the start, for all lines
   // The latest lines, oldest first.
   std::deque<Line> Lines() const;
 
