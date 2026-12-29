@@ -12,11 +12,11 @@ Working rules for AI coding agents and human contributors on SSX Universe. Read 
 
 ## What the project is
 
-A single-executable, cross-platform launcher for the SSX games, built into the game engine itself (no separate UI, process or web view). It hosts games, starting with the SSX 3 decomp, as modules in one process sharing one window and one render device. Rendering goes through our RHI, whose GPU backend is SDL_GPU (Vulkan, Direct3D 12, Metal); a software backend will sit beside it. See the README for the architecture diagram.
+A single-executable, cross-platform launcher for the SSX games, built into the game engine itself (no separate UI, process or web view). It hosts games, starting with the SSX 3 decomp, as modules in one process sharing one window and one render device. Rendering goes through our RHI, whose GPU backend is SDL_GPU (Vulkan, Direct3D 12, Metal); a software backend will sit beside it. See [docs/architecture.md](docs/architecture.md) for the diagram.
 
 ## Game roster
 
-Committed: SSX (2000), SSX Tricky, SSX 3, SSX On Tour, SSX Blur, SSX (2012). Possible later: SSX Out of Bounds (Gizmondo, N-Gage and Symbian versions), SSX Tricky (GBA), SSX 3 (GBA), SSX Snowboarder (plug-and-play). SSX 3 is the pilot title and the only one with a decomp in progress. See the README for details.
+Committed: SSX (2000), SSX Tricky, SSX 3, SSX On Tour, SSX Blur, SSX (2012). Possible later: SSX Out of Bounds (Gizmondo, N-Gage and Symbian versions), SSX Tricky (GBA), SSX 3 (GBA), SSX Snowboarder (plug-and-play). SSX 3 is the pilot title and the first one hosted. See [docs/architecture.md](docs/architecture.md) for what the list means for the design.
 
 What this means when you write code:
 
@@ -65,7 +65,7 @@ online/src/<title> that title in SSX Online, apart from its port
 tools/             dev utilities
 third_party/
 tests/
-docs/              architecture notes, ADRs
+docs/              architecture notes, ADRs; images/ has the README's pictures (ours, never a game's)
 ```
 
 ## Commands
