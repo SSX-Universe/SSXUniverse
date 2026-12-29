@@ -97,20 +97,17 @@ void VoteReveal::Update(float dt) {
   else if (std::floor(At() + 0.5f) != std::floor(before + 0.5f)) heard_ = {Heard::What::Passes, At() / static_cast<float>(kGoPast)};
 }
 
-// A slot machine: a cabinet with lamps round it and a lever, and two drums behind its windows, on which the pictures go past.
+// Two wheels side by side, on which the pictures go past: the one in front counts, with some of those above and below it.
 void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) const {
   if (!Shown()) return;
   render::Canvas& c = f.canvas;
   constexpr float kTurn = 2.0f * std::numbers::pi_v<float>;
-  constexpr float kTop = 90.0f, kHeight = 760.0f, kPad = 56.0f, kLever = 110.0f;
-  constexpr float kWindowTop = kTop + 166.0f, kWindowHeight = 372.0f, kRadius = kWindowHeight * 0.5f;
+  constexpr float kGap = 64.0f, kWindowTop = 220.0f, kWindowHeight = 372.0f, kRadius = kWindowHeight * 0.5f;
   constexpr float kStep = kTurn / 10.0f;  // from one picture on a drum to the next
-  const float s = f.s, wide = std::min(1180.0f, f.W - 120.0f - kLever), left = (f.W - wide - kLever) * 0.5f;
-  const float windowWidth = (wide - kPad * 3) * 0.5f, line = kWindowTop + kRadius;
+  const float s = f.s, wide = std::min(1180.0f, f.W - 160.0f), left = (f.W - wide) * 0.5f;
+  const float windowWidth = (wide - kGap) * 0.5f, line = kWindowTop + kRadius;
   const bool stopped = !Turning();
   const float lands = std::clamp((time_ - kTurns) / 0.25f, 0.0f, 1.0f);
-  const bool flash = stopped && std::fmod(time_ - kTurns, 0.4f) < 0.2f;
-  const Color lit = Color::Lerp(theme.accent, Color(1, 1, 1, 1), 0.55f);
 
   const auto text = [&](render::FontId font, float px, float middle, float baseline, float most, Color colour, const std::string& words) {
     float size = px * s;
@@ -118,48 +115,15 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
     c.DrawTextBaseline(font, size, Vec2(middle * s - c.MeasureText(font, size, words) * 0.5f, baseline * s), colour, words);
   };
 
-  // The lever is pulled as the drums set off, and comes back up.
-  const float pulled = time_ < 0.25f ? time_ / 0.25f : std::clamp(1.0f - (time_ - 0.35f) / 0.6f, 0.0f, 1.0f);
-  const float angle = -1.15f + 1.9f * pulled * pulled * (3.0f - 2.0f * pulled);
-  const Vec2 pivot(left + wide + 14.0f, line), knob = pivot + Vec2(std::cos(angle) * 74.0f, std::sin(angle) * 190.0f);
-  c.FillRect(f.R(left + wide - 10, line - 54, 38, 108), theme.panel, theme.Round(10 * s));
-  c.StrokeRect(f.R(left + wide - 10, line - 54, 38, 108), theme.Ink(0.35f), 3 * s, theme.Round(10 * s));
-  c.DrawLine(pivot * s, knob * s, 16 * s, theme.Ink(0.65f));
-  c.FillCircle(knob * s, 30 * s, theme.accent);
-  c.FillCircle((knob - Vec2(9, 9)) * s, 8 * s, lit);
-
-  // The cabinet, with lamps on its frame that run round while it turns and flash together at the end.
-  const Rect cabinet = f.R(left, kTop, wide, kHeight);
-  c.FillRect(Rect(cabinet.x - 4 * s, cabinet.y + 8 * s, cabinet.w + 8 * s, cabinet.h + 8 * s), Color(0, 0, 0, 0.35f), 40 * s);
-  c.FillRect(cabinet, theme.panel.WithAlpha(1.0f), 34 * s);
-  c.StrokeRect(cabinet, theme.accent, 6 * s, 34 * s);
-  c.StrokeRect(f.R(left + 32, kTop + 32, wide - 64, kHeight - 64), theme.Ink(0.22f), 2 * s, 16 * s);
-  const int across = static_cast<int>(wide / 62.0f), down = static_cast<int>(kHeight / 62.0f), lamps = 2 * (across + down);
-  for (int i = 0; i < lamps; ++i) {
-    const float inset = 18.0f, w = wide - inset * 2, h = kHeight - inset * 2;
-    const int side = i < across ? 0 : i < across + down ? 1 : i < across * 2 + down ? 2 : 3;
-    const float along = side == 0   ? static_cast<float>(i) / static_cast<float>(across)
-                        : side == 1 ? static_cast<float>(i - across) / static_cast<float>(down)
-                        : side == 2 ? static_cast<float>(i - across - down) / static_cast<float>(across)
-                                    : static_cast<float>(i - across * 2 - down) / static_cast<float>(down);
-    Vec2 at = side == 0 ? Vec2(along * w, 0) : side == 1 ? Vec2(w, along * h) : side == 2 ? Vec2(w - along * w, h) : Vec2(0, h - along * h);
-    if ((i == 0) || along == 0.0f) at = at + Vec2(at.x > w * 0.5f ? -6.0f : 6.0f, at.y > h * 0.5f ? -6.0f : 6.0f);  // into the round corner
-    const bool on = stopped ? flash : (i - static_cast<int>(time_ * 12.0f) % 3 + 3) % 3 == 0;
-    const Vec2 place = (Vec2(left + inset, kTop + inset) + at) * s;
-    if (on) c.FillCircle(place, 11 * s, theme.accent.WithAlpha(0.35f));
-    c.FillCircle(place, 6.5f * s, on ? lit : theme.Ink(0.22f));
-  }
-  text(theme.fontBold, 52, left + wide * 0.5f, kTop + 92, wide - 120, theme.accent, "NEXT EVENT");
-
   for (size_t r = 0; r < reels_.size(); ++r) {
     const Reel& reel = reels_[r];
-    const float x = left + kPad + static_cast<float>(r) * (windowWidth + kPad), middle = x + windowWidth * 0.5f;
+    const float x = left + static_cast<float>(r) * (windowWidth + kGap), middle = x + windowWidth * 0.5f;
     const int count = static_cast<int>(reel.items.size());
     if (count == 0) continue;
     // The picture with number kGoPast is the one that stays.
     const float at = At();
     const auto item = [&](int number) -> const Item& { return reel.items[static_cast<size_t>(((static_cast<int>(reel.won) + number - kGoPast) % count + count) % count)]; };
-    text(theme.fontBold, 28, middle, kWindowTop - 18, windowWidth, theme.textDim, reel.title);
+    text(theme.fontBold, 34, middle, kWindowTop - 28, windowWidth, theme.textDim, reel.title);
 
     const Rect window = f.R(x, kWindowTop, windowWidth, kWindowHeight);
     c.FillRect(window, Color::Lerp(theme.panel, theme.ink, 0.10f).WithAlpha(1.0f));
@@ -188,23 +152,16 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
     const Color dark(0, 0, 0, 0.62f), clear(0, 0, 0, 0);
     c.FillRectGradientV(f.R(x, kWindowTop, windowWidth, kWindowHeight * 0.34f), dark, clear);
     c.FillRectGradientV(f.R(x, kWindowTop + kWindowHeight * 0.66f, windowWidth, kWindowHeight * 0.34f), clear, dark);
-    c.StrokeRect(window, theme.Ink(0.45f), 4 * s, 6 * s);
-    // The line that counts, with a mark at each end.
+    c.StrokeRect(window, theme.Ink(0.18f), 2 * s);
+    // The one that counts.
     const float half = kRadius * std::sin(kStep * 0.5f);
-    const Color mark = stopped ? (flash ? lit : theme.accent) : theme.accent.WithAlpha(0.55f);
-    c.StrokeRect(f.R(x + 4, line - half, windowWidth - 8, half * 2), mark, (stopped ? 5.0f : 2.5f) * s, 6 * s);
-    for (const float way : {1.0f, -1.0f}) {
-      const float edge = way > 0 ? x - 6 : x + windowWidth + 6;
-      const Vec2 corners[3] = {Vec2(edge, line - 18) * s, Vec2(edge + way * 28, line) * s, Vec2(edge, line + 18) * s};
-      const Color colours[3] = {mark.WithAlpha(1), mark.WithAlpha(1), mark.WithAlpha(1)};
-      c.FillTriangle(corners, colours);
-    }
+    c.StrokeRect(f.R(x, line - half, windowWidth, half * 2), stopped ? theme.accent.WithAlpha(0.4f + 0.6f * lands) : theme.Ink(0.35f), (stopped ? 5.0f : 2.0f) * s);
 
     const Item& now = item(static_cast<int>(std::lround(at)));
     const float under = kWindowTop + kWindowHeight;
     text(theme.fontBold, 46, middle, under + 64, windowWidth, theme.textPrimary.WithAlpha(stopped ? 1.0f : 0.6f), now.name);
     if (!now.detail.empty()) text(theme.fontSemiBold, 26, middle, under + 100, windowWidth, theme.textDim, now.detail);
-    if (stopped) text(theme.fontSemiBold, 26, middle, under + 142, windowWidth, theme.accent.WithAlpha(lands), reel.why);
+    if (stopped) text(theme.fontSemiBold, 26, middle, under + 142, windowWidth, theme.textPrimary.WithAlpha(lands), reel.why);
   }
 }
 
