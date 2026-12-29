@@ -98,6 +98,7 @@ int main(int argc, char** argv) {
   bool ready = false;
   std::string told;
   double toldAt = -1e9;
+  room::Keeper::Listing listed = room->HowListed();
   while (room->Update()) {
     std::vector<std::string> said;
     bool stop = false;
@@ -114,6 +115,10 @@ int main(int argc, char** argv) {
     if (!ready && room->Ready()) ready = true, Say("ready");
     const double now = room::Now();
     if (std::string about = "about " + room->About(); ready && about != told && now - toldAt >= 1.0) Say(about), told = std::move(about), toldAt = now;
+    if (const room::Keeper::Listing how = room->HowListed(); ready && how != listed && now - toldAt >= 1.0) {
+      Say(std::format("settings {} {} {}", how.most, how.open ? 1 : 0, how.listed == online::Listed::Unknown ? "-" : how.listed == online::Listed::Yes ? "1" : "0"));
+      listed = how, toldAt = now;
+    }
   }
   return Fail(room->Why());
 }

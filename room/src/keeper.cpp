@@ -16,6 +16,8 @@ constexpr double kAllReady = 5.0;     // seconds until it starts once everybody 
 constexpr double kSomebody = 180.0;   // and once somebody is there, ready or not
 constexpr double kChoose = 15.0;      // at least, to vote and look around after a race
 constexpr double kSettled = 1.0;      // that somebody has to be without "ready" for it to be their word: a game says it again right after a new event
+constexpr double kWishes = 0.1;       // between two changes of the settings, each of which everybody is told of
+constexpr int kMostOnServer = 6;     // players in a party there
 constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
 
 struct Named {
@@ -41,7 +43,7 @@ const char* NameOf(EventKind kind, bool mirrored) {
   return "race";
 }
 
-Keeper::Keeper(Party& party, const Setup& setup, u32 chance) : party_(party), maps_(AllMaps()), chance_(chance) {
+Keeper::Keeper(Party& party, const Setup& setup, u32 chance) : party_(party), maps_(AllMaps()), chance_(chance), most_(std::max(setup.most, kMostOnServer)) {
   party_.SetRoom({.most = static_cast<u8>(std::clamp(setup.most, 2, Party::kMostPlayers - 1)), .open = true, .next = setup.next, .name = setup.name, .server = true});
   party_.SetMine({}, {}, false, true);
   party_.SetEvent({.playId = setup.game, .choices = StandardChoices(setup.game)});
@@ -67,15 +69,52 @@ std::optional<Map> Keeper::AnyMap(std::string_view notThis) {
   return can.empty() ? std::nullopt : std::optional(can[chance_() % can.size()]);
 }
 
+bool Keeper::Fits(std::string_view courseId, EventKind kind) const {
+  const auto map = std::find_if(maps_.begin(), maps_.end(), [&](const Map& m) { return m.id == courseId; });
+  return map != maps_.end() && (map->kind != EventKind::Freeride || kind == EventKind::Freeride);
+}
+
+std::string Keeper::ChoicesOf(const std::string& playId) const {
+  const auto theirs = choices_.find(playId);
+  return theirs != choices_.end() ? theirs->second : StandardChoices(playId);
+}
+
+// What isn't there is left as it is.
+void Keeper::Heed(const online::RoomWish& wish) {
+  if (wish.room) {
+    online::PartyRoom room = party_.Room();
+    room.most = static_cast<u8>(std::clamp<int>(wish.room->most, 2, most_));
+    room.open = wish.room->open, room.toFinish = wish.room->toFinish, room.next = wish.room->next;
+    if (wish.room->listed != online::Listed::Unknown) room.listed = wish.room->listed;
+    if (room.Votes() && !party_.Room().Votes()) picked_ = false;
+    party_.SetRoom(std::move(room));
+  }
+  if (wish.event) {
+    online::PartyEvent event = party_.Event();
+    if (std::find(AllGames().begin(), AllGames().end(), wish.event->playId) != AllGames().end()) {
+      event.playId = wish.event->playId;
+      event.choices = choices_[event.playId] = online::WriteChoices(online::ReadChoices(wish.event->choices));
+    }
+    if (Fits(wish.event->courseId, wish.event->kind)) {
+      event.courseId = wish.event->courseId, event.kind = wish.event->kind;
+      event.mirrored = mirrored_ = wish.event->mirrored && event.kind != EventKind::Freeride;
+    }
+    const online::PartyEvent& now = party_.Event();
+    if (!party_.Room().Votes() && (event.playId != now.playId || event.courseId != now.courseId || event.kind != now.kind || event.mirrored != now.mirrored)) picked_ = true;
+    party_.SetEvent(event);
+  }
+}
+
+Keeper::Listing Keeper::HowListed() const { return {party_.Room().most, party_.Room().open, party_.Room().listed}; }
+
 bool Keeper::Pick(std::string_view courseId, std::string_view event) {
   const std::optional<EventType> type = EventNamed(event);
-  const auto map = std::find_if(maps_.begin(), maps_.end(), [&](const Map& m) { return m.id == courseId; });
-  if (!type || map == maps_.end() || (map->kind == EventKind::Freeride && type->kind != EventKind::Freeride)) return false;
+  if (!type || !Fits(courseId, type->kind)) return false;
   if (Busy()) {  // what is on goes by its own
     later_ = party_.Event();
-    later_->courseId = map->id, later_->kind = type->kind, later_->mirrored = type->mirrored;
+    later_->courseId = courseId, later_->kind = type->kind, later_->mirrored = type->mirrored;
   } else {
-    Set({map->id, type->kind}, type->mirrored), picked_ = true;
+    Set({std::string(courseId), type->kind}, type->mirrored), picked_ = true;
   }
   return true;
 }
@@ -91,6 +130,13 @@ void Keeper::End() {
 net::PlayerId Keeper::Owner() const {
   for (const online::PartyMember& m : party_.Members()) {
     if (owner_ && !m.computer && m.signal != online::Signal::Lost && party_.AddressOf(m.id) == owner_) return m.id;
+  }
+  return net::kNobody;
+}
+
+net::PlayerId Keeper::Keeps() const {
+  for (const online::PartyMember& m : party_.Members()) {
+    if (owner_ && !m.computer && party_.AddressOf(m.id) == owner_) return m.id;
   }
   return net::kNobody;
 }
@@ -117,15 +163,15 @@ void Keeper::Begin(Party::Who who) {
     const auto* play = vote.plays.Won();
     if (play && offered(play->id)) event.playId = play->id;
     else if (!games.empty() && (play || !offered(event.playId))) event.playId = games[chance_() % games.size()];
-    if (event.playId != party_.Event().playId) event.choices = StandardChoices(event.playId);
+    if (event.playId != party_.Event().playId) event.choices = ChoicesOf(event.playId);
     const auto* course = vote.courses.Won();
     if (course && course->id != online::kAnyPick) {
-      event.courseId = course->id, event.kind = course->kind, event.mirrored = false;
+      event.courseId = course->id, event.kind = course->kind, event.mirrored = mirrored_ && event.kind != EventKind::Freeride;
     } else if (const std::optional<Map> any = AnyMap(event.courseId)) {
-      event.courseId = any->id, event.kind = any->kind, event.mirrored = false;
+      event.courseId = any->id, event.kind = any->kind, event.mirrored = mirrored_;
     }
   }
-  picked_ = false;
+  picked_ = false, won_ = {};
   startsAt_.reset(), readyAt_.reset();
   const net::PlayerId owner = Owner();
   AskComputers(event, owner);
@@ -154,6 +200,11 @@ void Keeper::SeeWhoIsReady() {
 
 void Keeper::Update(double now) {
   now_ = now;
+  if (online::PartyRoom room = party_.Room(); room.keeper != Keeps()) {
+    room.keeper = Keeps();
+    if (room.keeper == net::kNobody) room.open = true;  // nobody else could open it again, not even for them to come back
+    party_.SetRoom(std::move(room));
+  }
   SeeWhoIsReady();
   if (Busy()) {
     const std::optional<double> clock = party_.Clock();
@@ -165,6 +216,18 @@ void Keeper::Update(double now) {
   }
   doneSince_.reset();
   if (later_) party_.SetEvent(*std::exchange(later_, std::nullopt)), picked_ = true;
+  // During a race it waits: that goes by its own.
+  if (const online::RoomWish* wish = party_.Wished(); wish && now >= nextWish_) nextWish_ = now + kWishes, Heed(*wish), party_.WishDone();
+  const auto canBe = [&](const online::PartyPick& p) {
+    return std::find(AllGames().begin(), AllGames().end(), p.playId) != AllGames().end() && Fits(p.courseId, p.kind) && party_.EverybodyHas(p.playId) && party_.EverybodyHas(online::ContentGame(p.courseId));
+  };
+  if (const std::optional<online::PartyPick> pick = party_.Next(canBe); pick && *pick != won_) {
+    won_ = *pick, picked_ = true;
+    online::PartyEvent event = party_.Event();
+    event.playId = pick->playId, event.choices = ChoicesOf(pick->playId), event.courseId = pick->courseId, event.kind = pick->kind;
+    event.mirrored = mirrored_ && event.kind != EventKind::Freeride;
+    party_.SetEvent(event);
+  }
   if (online::PartyEvent event = party_.Event(); AskComputers(event, Owner()), event != party_.Event()) party_.SetEvent(event);  // for all to see
   int able = 0, ready = 0;
   for (const online::PartyMember& m : party_.Members()) {

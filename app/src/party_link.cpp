@@ -175,6 +175,13 @@ online::PartyPick PickOf(const launcher::PartyPick& p) {
   return {.playId = p.gameId, .courseId = p.courseId, .kind = p.event == launcher::EventType::Slopestyle ? online::EventKind::Slopestyle : online::EventKind::Race};
 }
 
+LobbyWish WishOf(const launcher::EventLobbyScreen& lobby) {
+  const online::EventRules rules = RulesOf(lobby.Settings().type, {});
+  const launcher::RoomSettings& r = lobby.Room();
+  return {{.playId = lobby.CurrentGame()->id, .courseId = lobby.MapContentId(), .choices = online::WriteChoices(lobby.Choices()), .kind = rules.kind, .mirrored = rules.mirrored},
+          {.most = static_cast<u8>(r.most), .open = r.open, .toFinish = static_cast<u16>(r.toFinish), .next = static_cast<online::NextPick>(r.next), .listed = r.listed ? online::Listed::Yes : online::Listed::No}};
+}
+
 launcher::VoteResult VoteOf(const online::Party& party) {
   const auto count = [](const online::PartyVote::Count& c, bool game) {
     launcher::VoteResult::Count out{.won = c.won};
@@ -221,6 +228,9 @@ launcher::PartyView PartyLink::View() const {
   view.roomHosts = party_->Room().server;
   if (const std::optional<double> in = party_->StartsIn()) view.startsIn = static_cast<int>(std::ceil(*in));
   view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish, .next = static_cast<launcher::NextEvent>(party_->Room().next), .name = party_->Room().name};
+  view.room.listed = party_->Room().listed == online::Listed::Yes;
+  view.sets = party_->Keeps();
+  view.settling = party_->Wishes();
   view.turn = party_->Turn();
   const net::PlayerId picker = party_->Picker();
   view.picks = picker == net::kNobody || picker == party_->Me();

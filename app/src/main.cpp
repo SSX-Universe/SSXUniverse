@@ -2646,6 +2646,7 @@ int Run(Options opt) {
       partyView.powers = me.powers;
       // Whose own room it is can do all but hide in it. This goes by its name, which only shows the buttons: the server knows better.
       if (partyView.roomHosts && !serverParty.title.empty()) partyView.room.name = serverParty.title;
+      if (partyView.sets && partyLink.Get()->Room().listed == online::Listed::Unknown) partyView.room.listed = serverParty.listed;
       if (partyView.roomHosts && (serverParty.mine || (!me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)))) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
       partyView.ridesComputers = partyView.roomHosts && serverParty.rides;
       if (partyView.powers.Any()) {
@@ -2680,6 +2681,9 @@ int Run(Options opt) {
       }
     }
     app.SetParty(partyView);
+    // What the player whose room it is changes in the lobby from here on goes to the room.
+    std::optional<app::LobbyWish> lobbyWas;
+    if (partyView.sets && app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online && app.LobbyUi().CurrentGame()) lobbyWas = app::WishOf(app.LobbyUi());
     endsEvents = partyView.state == launcher::PartyView::State::Open && (partyView.host || (partyView.roomHosts && partyView.powers.rooms));
     quitEndsIt = partyView.host && partyView.players.size() > 1 ? "The party ends for everybody." : "";
 
@@ -3344,6 +3348,16 @@ int Run(Options opt) {
         if (const auto next = party->Next([&](const online::PartyPick& p) { return lobby.Has(app::PickOf(p)); })) lobby.TakePick(app::PickOf(*next));
       }
       party->SetPick(lobby.Turn(), app::PickOf(lobby.Pick()));
+      if (lobbyWas && party->Keeps()) {
+        app::LobbyWish now = app::WishOf(lobby);
+        online::RoomWish wish;
+        if (now.event != lobbyWas->event) wish.event = std::move(now.event);
+        if (now.room != lobbyWas->room) {
+          if (now.room.listed == lobbyWas->room.listed) now.room.listed = online::Listed::Unknown;  // it may not be known here
+          wish.room = std::move(now.room);
+        }
+        if (wish.event || wish.room) party->Wish(std::move(wish));
+      }
       const online::EventRules rules = app::RulesOf(lobby.Settings().type, {});
       const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
       const online::PartyEvent event{lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),

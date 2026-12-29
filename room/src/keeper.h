@@ -2,6 +2,7 @@
 
 #include "ssx/online/party.h"
 
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -43,6 +44,15 @@ public:
   // Whose room it is, as the server says: their machine moves the computer riders, as many and as whom it offers.
   void SetOwner(const platform::NetAddress& address) { owner_ = address; }
 
+  // As the player whose room it is would have it. Nothing before they said something about it.
+  struct Listing {
+    int most = 0;
+    bool open = true;
+    online::Listed listed = online::Listed::Unknown;
+    bool operator==(const Listing&) const = default;
+  };
+  Listing HowListed() const;
+
   // "<course> <event> <0 or 1> <game>", as the server is told.
   std::string About() const;
 
@@ -55,13 +65,21 @@ private:
 
   // Who that is while they are there.
   net::PlayerId Owner() const;
+  net::PlayerId Keeps() const;  // the same, also while their connection is lost
+  void Heed(const online::RoomWish& wish);
+  bool Fits(std::string_view courseId, online::EventKind kind) const;
+  std::string ChoicesOf(const std::string& playId) const;
   void AskComputers(online::PartyEvent& event, net::PlayerId by);
 
   online::Party& party_;
   std::optional<platform::NetAddress> owner_;
   std::vector<Map> maps_;
   std::mt19937 chance_;
-  double now_ = 0.0, freeSince_ = 0.0;
+  int most_ = 6;  // what the room can be set to
+  std::map<std::string, std::string> choices_;  // by game: the owner's
+  bool mirrored_ = false;                       // so is that, for whatever is voted for
+  online::PartyPick won_;                       // what the last winner picked, once it is set
+  double now_ = 0.0, freeSince_ = 0.0, nextWish_ = 0.0;
   std::optional<double> startsAt_, readyAt_, doneSince_;  // readyAt_: sooner, as everybody is ready
   // Whose "ready" was still for the last race: those who were in it, until they were seen without it. Games up to
   // 0.0.304 go on saying it for whoever leaves a race early.

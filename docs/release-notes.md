@@ -2,6 +2,12 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+**Fixed**
+
+- **SSX Online:** whoever creates a room under Online Play can change its event settings, modifiers and room settings again. With Next map on "You pick", they choose the game and map right in the lobby.
+
 ## 0.0.3
 
 **New**

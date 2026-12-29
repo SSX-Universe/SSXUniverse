@@ -385,11 +385,12 @@ int EventLobbyScreen::FirstGame() const {
 }
 
 void EventLobbyScreen::SetParty(const PartyView& party) {
-  const bool changed = party.gameId != party_.gameId || party.courseId != party_.courseId || (Follows() && party.eventType != settings_.type);
+  const bool changed = party.gameId != party_.gameId || party.courseId != party_.courseId || (Guest() && party.eventType != (party.sets ? party_.eventType : settings_.type));
   if (party.turn != party_.turn) pick_ = taken_ = {};
   party_ = party;
-  if (!Follows()) return;
+  if (!Guest()) return;
   if (changed) ready_ = false;  // they were ready for something else
+  if (party.sets && party.settling) return;  // what this player changed is on its way to the room
   room_ = party.room;           // which this player goes on with as the next host
   settings_.type = party.eventType;
   if (!party.ridesComputers) settings_.opponents = party.opponents;
@@ -724,7 +725,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   if (kind_ == LobbyKind::Online && !page) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
   const bool reachable = ui.InteractionEnabled();
-  if (panel != Panel::Room || Follows()) StopTyping(ui), keyboard_ = {};
+  if (panel != Panel::Room || Guest()) StopTyping(ui), keyboard_ = {};
   else if (reachable && editing_ == ui::kNoWidget && !keyboard_.IsOpen() && ui.AcceptedByNav(RoomNameId()) && ui.RawInput().keyPressed == platform::Key::Unknown) {
     keyboard_.Open(room_.name);
     ui.AddCue(ui::Cue::Accept);
@@ -758,7 +759,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const bool stubMaps = map_.tab < CustomTab() && content_.games[static_cast<size_t>(map_.tab)].placeholderMaps;
   const bool stubCharacters = characterTab < CustomTab() && content_.games[static_cast<size_t>(characterTab)].placeholderCharacters;
   const std::string notYet = NotYet();
-  if (Follows() && !notYet.empty()) ready_ = false;  // they changed their character since
+  if (Guest() && !notYet.empty()) ready_ = false;  // they changed their character since
   const char* note = stubMaps && stubCharacters ? "Preview: maps and characters are placeholders until each game can supply its own."
                      : stubMaps                 ? "Preview: maps are placeholders until this game can supply its own."
                      : stubCharacters           ? "Preview: characters are placeholders until this game can supply its own."
@@ -792,7 +793,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   if (kind_ == LobbyKind::Online) DrawParty(f);
   else DrawLobby(f, online);
   const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
-  if (Follows()) {
+  if (Guest()) {
     if (ui::Button(ui, canvas, theme_, StartId(), start, ready_ ? "Not ready" : "Ready", !ready_)) ready_ = !ready_ && CanPlay() && notYet.empty();
   } else if (ui::Button(ui, canvas, theme_, StartId(), start, "Start", true) && CurrentGame()) {
     result.action = LobbyAction::Start;
@@ -901,7 +902,7 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   int row = 5;
   if (kind_ == LobbyKind::Online) {
     const RoomSettings& room = Follows() ? party_.room : room_;
-    const std::string about = std::format("Up to {}{}{}{}", room.most, kDot, room.next == NextEvent::Winner ? "Winner picks" : room.next == NextEvent::Vote ? "Vote" : room.next == NextEvent::VoteRandom ? "Vote random" : party_.roomHosts && Follows() ? "Picked for you" : "Host picks", !room.open ? std::string(kDot) + "Closed" : !Follows() && room.listed ? std::string(kDot) + "Public" : std::string());
+    const std::string about = std::format("Up to {}{}{}{}", room.most, kDot, room.next == NextEvent::Winner ? "Winner picks" : room.next == NextEvent::Vote ? "Vote" : room.next == NextEvent::VoteRandom ? "Vote random" : !party_.roomHosts ? "Host picks" : Follows() ? "Picked for you" : "You pick", !room.open ? std::string(kDot) + "Closed" : !Follows() && room.listed ? std::string(kDot) + "Public" : std::string());
     if (ui::ButtonRow(ui, c, theme_, ItemId(Item::RoomSettings), f.Row(row++), "Room settings", about)) OpenPanel(Panel::Room);
     ui.LinkNav(ItemId(Item::RoomSettings), ui::NavDirection::Right, StartId());
     if (ui.FocusedId() == ItemId(Item::RoomSettings)) startFrom_ = ItemId(Item::RoomSettings);
@@ -950,7 +951,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (Follows()) DrawChosen(f, first, row++, "Event", EventTypeName(settings_.type));
     else if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     if (settings_.type == EventType::Freeride) {
-    } else if (Follows() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
+    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
     else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
@@ -989,7 +990,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     times.push_back(seconds < 60 ? std::format("{} seconds", seconds) : seconds == 60 ? "1 minute" : std::format("{} minutes", seconds / 60));
   }
   int row = 0;
-  constexpr std::array<const char*, 4> kPicks = {"Host picks", "Winner picks", "Vote", "Vote random"};
+  const std::array<const char*, 4> kPicks = {party_.sets ? "You pick" : "Host picks", "Winner picks", "Vote", "Vote random"};
   if (Follows()) {
     DrawChosen(f, RoomNameId(), row++, "Room name", room.name.empty() ? kEmDash : room.name);
     DrawChosen(f, most, row++, "Most players", std::to_string(room.most));
@@ -997,12 +998,16 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     DrawChosen(f, next, row++, "Next map", party_.roomHosts && room.next == NextEvent::Host ? "Picked by who runs the room" : kPicks[std::min<size_t>(static_cast<size_t>(room.next), kPicks.size() - 1)]);
     DrawChosen(f, finish, row++, "Time to finish", times[static_cast<size_t>(time)]);
   } else {
-    const Rect line = f.Row(row++);
-    const float box = std::round(line.w * 0.62f);
-    ui::InfoRow(ui, c, theme_, line, "Room name", "");
-    const bool was = editing_ != ui::kNoWidget;
-    ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, party_.room.name.empty() ? "None" : party_.room.name.c_str(), kRoomNameMaxChars, editing_);
-    if (was && editing_ == ui::kNoWidget) room.name = SanitizeRoomName(room.name);
+    if (party_.sets) {  // its name is what the server lists it by
+      DrawChosen(f, RoomNameId(), row++, "Room name", room.name.empty() ? kEmDash : room.name);
+    } else {
+      const Rect line = f.Row(row++);
+      const float box = std::round(line.w * 0.62f);
+      ui::InfoRow(ui, c, theme_, line, "Room name", "");
+      const bool was = editing_ != ui::kNoWidget;
+      ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, party_.room.name.empty() ? "None" : party_.room.name.c_str(), kRoomNameMaxChars, editing_);
+      if (was && editing_ == ui::kNoWidget) room.name = SanitizeRoomName(room.name);
+    }
     ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, party_.server ? kMostServerPlayers : kMostRoomPlayers, 1, "");
     ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
     ui::ToggleRow(ui, c, theme_, listed, f.Row(row++), "Public", room.listed);
@@ -1015,11 +1020,11 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   if (CanReport() && ui::ButtonRow(ui, c, theme_, ReportId(), f.Row(row++), "Report a picture")) OpenPanel(Panel::Report);
   if (party_.powers.Any() && ui::ButtonRow(ui, c, theme_, StaffId(), f.Row(row++), "Look after this party")) staff_ = true, OpenPanel(Panel::Staff);
   const ui::WidgetId on = ui.FocusedId();
-  EndSettings(f, first, row, on == ReportId() ? "Tell whoever runs the server about an outfit or a board that somebody here painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? "What the others see over the lobby."
-                             : on == next ? (room.next == NextEvent::Winner ? "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
+  EndSettings(f, first, row, on == ReportId() ? "Tell whoever runs the server about an outfit or a board that somebody here painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when you made it." : "What the others see over the lobby.")
+                             : on == next ? (room.next == NextEvent::Winner ? party_.sets ? "Whoever won the last race picks the next game and map. You do for the first one, and after a freeride." : "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. At the start the one with the most votes wins, or one is drawn from all the votes."
                                              : room.next == NextEvent::VoteRandom ? "Everybody votes on the next game and map. At the start one is drawn from all the votes, so more votes only make it likelier."
-                                                                            : "The host picks the next game and map.")
+                                                                            : party_.sets ? "You pick the game and map in the lobby, like a host." : "The host picks the next game and map.")
                              : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
 }
 

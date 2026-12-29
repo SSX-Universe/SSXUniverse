@@ -21,6 +21,10 @@ whether they want to, as its owner's machine sees their address (Settings > Game
 can't be reached from outside, the room goes through the relay like others.
 
 Create Party makes a room too, on the server, which belongs to the player who made it: they pick maps and settings, and it stays when they leave the race.
+While they are there the room takes the event and its settings, modifiers and the room's own settings from their game (`Party::Wish`,
+from the player whom the line `owner <slot>` names and nobody else), checks each, and tells everybody. What they change during a race
+comes after it. With Next map on "You pick" they choose the game and map in the lobby's usual rows, like a host. Rooms without such a player
+(always-open and admins' ones) are set by nobody there. Games and rooms of 0.0.3 don't know this and go on as before, with the same party number.
 
 ## What it does
 
@@ -60,6 +64,7 @@ Lines on its input and output. `--version` prints `party <number>`, `online::kPa
 | --- | --- |
 | `ready` | The relay has answered |
 | `about <course or -> <event or -> <0 or 1> <game>` | On a change, at most once a second; 1: a race is on |
+| `settings <most> <0 or 1> <0, 1 or ->` | Once whose room it is has changed one: riders, whether others are let in, and whether it is on the list (`-`: they haven't said) |
 
 What isn't known is left alone. It ends with 0 after `stop`, else with 1 and a few words on standard error, which never say a name,
 an address or a key. It writes no log: players' names would be in it.

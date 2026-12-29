@@ -103,6 +103,8 @@ struct PartyView {
   std::string address;      // for the host to give to the others; while connecting, where to
   bool server = false;      // through the official server
   bool roomHosts = false;   // which holds the party itself (online::PartyRoom::server): no player is its host
+  bool sets = false;        // but it takes the event and room settings from this player, who made it
+  bool settling = false;    // and hasn't answered yet to what they changed
   std::optional<int> startsIn;  // seconds until it starts the next event by itself
   std::string code;         // to join it by, for the host to give to the others
   std::string gameId, courseId;  // what the host chose

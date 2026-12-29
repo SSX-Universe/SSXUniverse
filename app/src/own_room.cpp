@@ -196,8 +196,9 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
       if (post->reachable && !wasReachable) wasReachable = true, Say(listed ? "It can be reached from the internet, and is on the list." : "It can be reached from the internet.");
       else if (!post->reachable && !warned && room::Now() - opened > 12.0) warned = true, Say(std::format("The server can't reach it yet: UDP port {} has to be forwarded to this PC in the router, and let through its firewall. Until then only those on this network can join, by the code.", setup.port));
       if (room->Ready()) {
-        post->about = std::format("{{\"listed\":{},\"open\":true,\"game\":{},\"course\":{},\"event\":{},\"most\":{},\"race\":{},\"computers\":0,\"modifiers\":false}}", listed, quoted(game),
-                                  quoted(course), quoted(event), setup.most, race == "1");
+        const room::Keeper::Listing how = room->HowListed();
+        post->about = std::format("{{\"listed\":{},\"open\":{},\"game\":{},\"course\":{},\"event\":{},\"most\":{},\"race\":{},\"computers\":0,\"modifiers\":false}}", how.listed == online::Listed::Unknown ? listed : how.listed == online::Listed::Yes, how.open, quoted(game),
+                                  quoted(course), quoted(event), how.most, race == "1");
       }
     }
     for (const std::string& line : orders) room->Order(line);

@@ -376,7 +376,7 @@ private:
   bool Lacks(const PartyPlayer& p) const;  // the game or map that the host chose
   std::string NameOfCharacter(const std::string& contentId) const;
   // Of the next game and map: the player's to set, as in Single Event; only to say, by a vote or as the winner; or neither.
-  bool Direct() const { return kind_ != LobbyKind::Online || (party_.host && !Votes() && party_.picker.empty()); }
+  bool Direct() const { return kind_ != LobbyKind::Online || ((party_.host || party_.sets) && !Votes() && party_.picker.empty()); }
   bool Proposes() const { return Votes() || (Follows() && party_.picks); }
   std::optional<MapChoice> FindMap(const PartyPick& pick) const;
   int VotesFor(const PartyPick& pick) const;
@@ -385,7 +385,8 @@ private:
   MapChoice ShownMap() const;  // what the player picked, else what is set
   int ShownGame() const;
   EventType OwnEvent() const;
-  bool Follows() const { return kind_ == LobbyKind::Online && !party_.host; }  // the host chooses, not this player
+  bool Guest() const { return kind_ == LobbyKind::Online && !party_.host; }  // says that they are ready, and somebody else starts it
+  bool Follows() const { return Guest() && !party_.sets; }  // the host chooses, not this player
   void OpenPanel(Panel panel);
   void ClosePanel();
   const std::vector<LobbyMap>* TabMaps(int tab) const;
