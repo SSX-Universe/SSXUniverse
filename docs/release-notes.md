@@ -4,6 +4,7 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+- **SSX Online:** other riders no longer jump about or sink into the snow over the internet, and playing as SSX (2000), other riders' board trails no longer fade out.
 - **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.
 - **The ` key** opens a console with the log, over the launcher or a game, where commands can be typed. There are only `help` and `clear` so far.
 - **Texture filtering** (Settings > Graphics) keeps snow, ice and signs sharp further away, up to 16x, in every game and SSX Online. It is off at first.
