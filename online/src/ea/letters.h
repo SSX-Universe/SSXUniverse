@@ -32,6 +32,7 @@ public:
 
   Extent Measure(std::u16string_view text, float scale) const;  // textExtent
   float Width(std::u16string_view text, float scale) const { return static_cast<float>(Measure(text, scale).width); }
+  bool Has(std::u16string_view text) const;  // every letter of it
   // One line, without a shadow and with the game's (textShadowed).
   void Line(std::u16string_view text, Vec2 at, float scale, Color colour, std::vector<online::HudQuad>& out, i32 layer = 0) const;
   void Draw(std::u16string_view text, Vec2 at, float scale, Color colour, std::vector<online::HudQuad>& out) const;

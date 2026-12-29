@@ -382,13 +382,13 @@ SSX_TEST(PartiesGoThroughTheServer) {
   // What somebody wears from mods, for the others there.
   got->party = "mine";
   std::optional<std::string> sent;
-  s.server.Say("POST /v1/parties/mine/look?of=ssx3%2Frider%2Fmac%230123456789ab", 200, "{}");
+  s.server.Say("POST /v1/parties/mine/look?slot=2&of=ssx3%2Frider%2Fmac%230123456789ab", 200, "{}");
   s.link->SendLook(*got, "ssx3/rider/mac#0123456789ab", {1, 0, 2});
   CHECK(s.Until([&](const ServerView&) { return (sent = s.link->TakeLookSent()).has_value(); }) && sent->empty());
   CHECK(s.server.asked.back().file && s.server.asked.back().json == std::string("\1\0\2", 3) && s.server.asked.back().session == "secret-session");
-  s.server.Say("DELETE /v1/parties/mine/look", 403, R"({"error":"listed"})");
+  s.server.Say("DELETE /v1/parties/mine/look?slot=2", 403, R"({"error":"not_trusted"})");
   s.link->SendLook(*got, {}, {});
-  CHECK(s.Until([&](const ServerView&) { return (sent = s.link->TakeLookSent()).has_value(); }) && *sent == "listed");
+  CHECK(s.Until([&](const ServerView&) { return (sent = s.link->TakeLookSent()).has_value(); }) && *sent == "not_trusted");
   std::optional<std::vector<u8>> look;
   s.server.Say("GET /v1/parties/mine/looks/2", 200, "abc");
   s.link->GetLook(*got, 2);
@@ -396,4 +396,11 @@ SSX_TEST(PartiesGoThroughTheServer) {
   s.server.Say("GET /v1/parties/mine/looks/2", 404, R"({"error":"no_look"})");
   s.link->GetLook(*got, 2);
   CHECK(s.Until([&](const ServerView&) { return (look = s.link->TakeLook()).has_value(); }) && look->empty());
+  std::optional<AccountLink::Looks> looks;
+  s.server.Say("GET /v1/parties/mine/looks", 200, std::format(R"({{"looks":[{{"slot":2,"of":"x","hash":"{}","size":9}},{{"slot":300,"hash":"{}"}},{{"slot":1,"hash":7}},5]}})", std::string(64, 'a'), std::string(64, 'b')));
+  s.link->ListLooks(*got);
+  CHECK(s.Until([&](const ServerView&) { return (looks = s.link->TakeLooks()).has_value(); }) && looks->size() == 1 && looks->front() == std::pair(u8{2}, std::string(64, 'a')));
+  s.server.Say("POST /v1/parties/mine/report?of=ssx3%2Frider%2Fmac", 200, "{}");
+  s.link->Report(*got, "ssx3/rider/mac", {1, 2, 3}, "Zoe");
+  CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && said->title == "Reported" && s.server.asked.back().json.size() == 3);
 }

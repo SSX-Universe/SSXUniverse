@@ -54,11 +54,11 @@ There is no server yet, and mods have no official source: Download mods in the W
 
 ## Step 3b: painted outfits and boards through the official server
 
-**The game's half is built** (29 December 2026, ADR 0010), and was tried out between two copies with a stand-in for the server's half, which
-isn't built yet. The owner asked for it ("allowing the basic outfit and board textures, ensure protections are in place for it so only real images
-get allowed"). It works once the server has it; until then everybody sees the default outfit.
+**Both halves are built** (29 December 2026, ADR 0010) and were tried together on one machine: shared, refused for lack of trust, taken off during a
+party, reported. The owner asked for it ("allowing the basic outfit and board textures, ensure protections are in place for it so only real images
+get allowed"). It works online once the live server has its half.
 
-- **What is asked:** `POST /v1/parties/{party}/look?of=<whose pictures>` with the bytes, `DELETE` on the same, and `GET /v1/parties/{party}/looks/{slot}`.
+- **What is asked:** `POST /v1/parties/{party}/look?slot=<own>&of=<whose pictures>` with the bytes, `DELETE` without `of`, `GET /v1/parties/{party}/looks` for what there is, `POST /v1/parties/{party}/report?of=`, and `GET /v1/parties/{party}/looks/{slot}`.
   `<whose pictures>` is `<game>/rider/<name>`, then `#` and 12 hex digits where the clothes are chosen, then `+<game>` for a board of another game.
   Whoever joins has to be told the party's name (`party`) by the answer to `/v1/join`.
 - **The hash** is SHA-256 over the count, and each picture's number, width, height and unpacked bytes.
@@ -67,7 +67,7 @@ get allowed"). It works once the server has it; until then everybody sees the de
 - **Only pictures:** the format of step 2, held to strictly: exact lengths, nothing left over, a mask of 0 or 1, no colour under a mask of 0, no
   picture without a painted pixel, at most 256 KB, 16 pictures and 1,048,576 pixels. The server packs it again from the pixels. The game checks
   all of it once more, over a direct connection too. Any bytes can be written as pixels; what protects others is that they are only ever drawn.
-- **What a picture shows** no check can tell. So at first only in parties that aren't listed, then a way to report and block, and only then listed ones.
+- **What a picture shows** no check can tell. So the server shows it only for those it trusts, and anybody there can report it (ADR 0010).
 - **Some of a game's picture can be in it** (ADR 0010), and a changed game could send a whole texture, which the server can't recognise.
 
 ## For the owner to decide

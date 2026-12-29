@@ -2343,18 +2343,22 @@ int Run(Options opt) {
     if (const auto said = app.TakeShareAnswer()) sharesHere = *said;
     const int sharing = app.GetSettings().online.shareOutfits;
     const u32 sentBefore = outfitSharing.Revision();
-    // Through the server only signed in, and never in a party that anybody can find: nobody could report a picture there.
-    const bool sharesThere = account && partyLink.OnServer() && account->SignedIn() && !serverParty.party.empty() && !(serverParty.host ? app.LobbyUi().Room().listed : serverParty.listed);
+    // Through the server only signed in. It decides itself whom it trusts with that in a party that anybody can find.
+    const bool sharesThere = account && partyLink.OnServer() && account->SignedIn() && !serverParty.party.empty();
     app::OutfitSharing::Server lookServer;
     if (sharesThere) {
       lookServer = {.slot = serverParty.relay.slot,
                     .send = [&](const std::string& what, std::vector<u8> packed) { account->SendLook(serverParty, what, std::move(packed)); },
                     .sent = [&] { return account->TakeLookSent(); },
                     .get = [&](u8 slot) { account->GetLook(serverParty, slot); },
-                    .got = [&] { return account->TakeLook(); }};
+                    .got = [&] { return account->TakeLook(); },
+                    .list = [&] { account->ListLooks(serverParty); },
+                    .listed = [&] { return account->TakeLooks(); },
+                    .open = serverParty.host ? app.LobbyUi().Room().listed : serverParty.listed};
     }
     outfitSharing.Update(partyLink.OnServer() && !sharesThere ? nullptr : partyLink.Get(), sharing == launcher::OnlineSettings::kShareOn || (sharing == launcher::OnlineSettings::kShareAsk && sharesHere.value_or(false)), frameStart, sharesThere ? &lookServer : nullptr);
     if (lobbyRoom && outfitSharing.Revision() != sentBefore) lobbyRoom->Renew();
+    if (outfitSharing.TakeNotTrusted()) app.Note("Others see your default outfit", "The server doesn't show what you painted here yet. Finish more races first.", platform::NowSeconds());
     if (online::Party* party = partyLink.Get(); party || partyRound > 0) {
       const auto close = [&] {
         window->SetTextInput(false);
@@ -2391,6 +2395,9 @@ int Run(Options opt) {
     launcher::PartyView partyView = partyLink.View();
     partyView.askSharing = sharing == launcher::OnlineSettings::kShareAsk && !sharesHere && !onlineView && partyLink.Get() && (!partyLink.OnServer() || sharesThere) && partyLink.Get()->GetStage() == online::Party::Stage::Lobby && app::OutfitSharing::Wanted(*partyLink.Get());
     partyView.sharesThere = sharesThere;
+    if (sharesThere) {
+      for (const app::OutfitSharing::Seen& s : outfitSharing.SeenHere()) partyView.painted.push_back({s.number, s.name, s.characterId});
+    }
     for (int i = 0; i < opt.lobbyCrowd && partyView.state == launcher::PartyView::State::Open; ++i) {
       const auto& riders = onlineRiders.begin()->second;
       partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = opt.lobbyCrowdAs.empty() ? riders[static_cast<size_t>(i + 1) % riders.size()] : opt.lobbyCrowdAs, .ready = i % 3 != 2, .canPlay = i % 5 != 4, .ping = 20 + i * 37});
@@ -2950,6 +2957,9 @@ int Run(Options opt) {
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;
       case launcher::AppAction::RemovePlayer:
         if (account && partyLink.OnServer() && serverParty.host) account->Remove(serverParty, result.slot, result.name);
+        break;
+      case launcher::AppAction::ReportPicture:
+        if (app::OutfitSharing::Seen seen = outfitSharing.Report(result.slot); seen.number != 0 && account && partyLink.OnServer()) account->Report(serverParty, seen.what, std::move(seen.packed), seen.name);
         break;
       case launcher::AppAction::StartParty:
         startAsked = result.anyway ? online::Party::Who::Able : online::Party::Who::Everybody;

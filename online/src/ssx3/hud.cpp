@@ -278,6 +278,46 @@ public:
     Lap(v);
     Lines(v);
     TakeQuads(w, out);
+    PickLetters(out, first);
+  }
+
+  // In the letters of its numbers, all of them capitals as the game has riders' names there; a name with others is in those of its lines.
+  bool Name(std::string_view name, Vec2 at, float height, std::vector<HudQuad>& out) const override {
+    if (name.empty() || std::any_of(name.begin(), name.end(), [](char c) { return static_cast<u8>(c) > 0xC3; })) return false;  // neither has more than Latin-1
+    std::string plain = Plain(name), capitals = plain;
+    for (char& c : capitals) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+    const auto has = [](const game::cFont& font, const std::string& text) {
+      return std::all_of(text.begin(), text.end(), [&](char c) { return c == ' ' || font.textExtent(1.0f, 1.0f, std::string(1, c).c_str(), nullptr, false) > 0.0f; });
+    };
+    const bool own = has(numbers_, capitals);
+    if (!own && !has(text_, plain)) return false;
+    game::cFont& font = own ? numbers_ : text_;
+    const char* const text = own ? capitals.c_str() : plain.c_str();
+    game::cHUDWorld& w = *world_;
+    game::HUDWorld = &w;
+    const size_t first = out.size();
+    const float margin = std::exchange(w.Margin, 0.0f), scale = height / std::max(font.getMaxCharHeight(), 1.0f), shadow = height * 0.07f;
+    w.Graphics.Quads.clear();
+    w.Graphics.SetDrawLayer(0);
+    const game::t2Vector usual(2.0f, 2.0f);
+    font.setShadowOffset(game::t2Vector(0.0f, 0.0f));
+    font.setScale(scale, scale);
+    font.Color = game::tARGB(0.6f, 0.0f, 0.0f, 0.0f);
+    font.centertext(at.x + shadow, at.y - height + shadow, text);
+    font.Color = game::tARGB(1.0f, 1.0f, 1.0f, 1.0f);
+    font.centertext(at.x, at.y - height, text);
+    font.setScale(1.0f, 1.0f);
+    font.setShadowOffset(usual);
+    TakeQuads(w, out);
+    w.Graphics.Quads.clear();
+    w.Graphics.State = {};
+    w.Margin = margin;
+    PickLetters(out, first);
+    return true;
+  }
+
+private:
+  void PickLetters(std::vector<HudQuad>& out, size_t first) const {
     constexpr i32 kFonts = 2;  // the first pictures; the same with enlarged letters and with outlined ones come right after them
     for (size_t i = first; i < out.size(); ++i) {
       i32& picture = out[i].picture;
@@ -288,7 +328,6 @@ public:
     }
   }
 
-private:
   // cGFFinishlineState::update, then cOVStateManager: the time and the place 3 seconds after the finish, then the standings.
   void AfterFinish(const HudView& v) {
     game::cHUDWorld& w = *world_;

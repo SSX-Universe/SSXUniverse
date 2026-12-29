@@ -9,6 +9,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace ssx::app {
@@ -38,6 +39,10 @@ public:
     std::function<std::optional<std::string>()> sent;                           // once: empty if it has it, else why not
     std::function<void(u8 slot)> get;
     std::function<std::optional<std::vector<u8>>()> got;                         // once: empty if it hasn't it
+    // Which it has, by slot and hash: it takes some off again, for who isn't trusted once strangers can come in.
+    std::function<void()> list;
+    std::function<std::optional<std::vector<std::pair<u8, std::string>>>()> listed;  // once
+    bool open = false;  // strangers can come in, as far as this player's game knows: when that changes it is asked at once
   };
 
   // Every frame; without a party what came is forgotten. `on`: this player wants to share. Says what each of the others is
@@ -50,6 +55,17 @@ public:
   // What others wear of a game's, for Content::SetModOutfits beside this player's own.
   std::vector<online::ModOutfit> Of(const std::string& gameId) const;
   std::vector<online::ModBoard> Boards(const std::string& gameId) const;
+  // What others painted that was shown here in this party, as the server gave it, the latest first: to report it, also once they left.
+  struct Seen {
+    int number = 0;  // another for each
+    std::string name, characterId;  // whose, as they were called then
+    std::string what, hash;
+    std::vector<u8> packed;
+  };
+  const std::vector<Seen>& SeenHere() const { return seen_; }
+  Seen Report(int number);  // takes it out of those, and shows the default outfit of whoever has it on; nothing for another number
+  // Once: the server doesn't show to these others what this player painted, as it doesn't trust them with that yet.
+  bool TakeNotTrusted() { return std::exchange(notTrusted_, false); }
   // Another number whenever that changes.
   u32 Revision() const { return revision_; }
 
@@ -91,6 +107,13 @@ private:
   double wornSince_ = 0.0, sendAgain_ = -1.0;  // the latter: when it had no room; below 0: not
   bool there_ = false;                         // it has something of this player's
   std::optional<online::OutfitExchange::ToGet> getting_;
+  bool notTrusted_ = false, open_ = false;
+  double listAgain_ = 0.0;
+  std::vector<online::OutfitExchange::ToGet> listing_;  // what of others' was here as it was asked,
+  std::vector<Seen> seen_;
+  int seenEver_ = 0;
+  bool refused_ = false, raced_ = false;  // not trusted with it so far; a race was on
+  std::string listingMine_;                             // and the hash of what it had of this player's
   u32 revision_ = 0;
 
   Job job_;  // the thread's until `done_`

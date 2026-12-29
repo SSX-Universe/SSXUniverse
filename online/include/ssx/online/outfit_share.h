@@ -51,6 +51,8 @@ public:
   };
   std::optional<ToGet> Next() const;
   void Came(const ToGet& what, std::vector<u8> packed);  // nothing: it isn't there, or not yet
+  std::vector<ToGet> Got() const;                        // what came from there
+  void Gone(const ToGet& what);                          // the server took it off again: as if they hadn't any, until they offer another
 
   struct Outfit {
     std::string characterId;

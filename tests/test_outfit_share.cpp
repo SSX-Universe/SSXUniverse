@@ -162,6 +162,14 @@ SSX_TEST(OutfitsOnTheServerAreGotFromThere) {
   CHECK(t.shares[0].Next().has_value() && !t.shares[0].Of(next->who));  // and nothing came through the party meanwhile
   t.shares[0].Came(*next, packed);
   CHECK(!t.shares[0].Next() && t.shares[0].Of(next->who) && t.shares[0].Of(next->who)->packed == packed);
+  CHECK(t.shares[0].Got().size() == 1);
+  t.shares[0].Gone(*next);  // the server took it off; it is shown again once they offer it again
+  CHECK(!t.shares[0].Of(next->who) && !t.shares[0].Next() && t.shares[0].Got().empty());
+  t.shares[1].SetMine({}, {});
+  t.Run(1.0);
+  t.shares[1].SetMineThere("game/rider/x", hash);
+  t.Run(1.0);
+  CHECK(t.shares[0].Next().has_value());
   t.shares[1].SetMineThere("game/rider/y", std::string(64, 'a'));
   t.Run(1.0);
   t.shares[0].Came(*next, packed);  // of the one before

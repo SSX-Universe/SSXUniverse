@@ -112,6 +112,10 @@ public:
   // Adds what is to be drawn, what comes first furthest back.
   virtual void Draw(const HudView& view, std::vector<HudQuad>& out) const = 0;
 
+  // Adds somebody's name in the display's own letters, `height` high and in white, for over their head: `at` is the middle of its
+  // foot. False if it hasn't all the letters.
+  virtual bool Name(std::string_view name, Vec2 at, float height, std::vector<HudQuad>& out) const { return (void)name, (void)at, (void)height, (void)out, false; }
+
   // Whether it shows the results after the finish, and asks there what to do next. If not, the engine does in its own plain way.
   virtual bool ShowsResults() const { return false; }
   virtual bool ResultsUp() const { return false; }

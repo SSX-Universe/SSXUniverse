@@ -95,6 +95,12 @@ struct PartyView {
   EventType eventType = EventType::Race;
   int opponents = 0;  // computer riders, whom the host rides
   std::vector<PartyPlayer> players;
+  // What somebody painted that was seen here, which can be reported to the server; they may have left since.
+  struct Painted {
+    int number = 0;
+    std::string name, characterId;
+  };
+  std::vector<Painted> painted;
 };
 
 enum class JoinAction { None, Back, Host, Join, JoinRoom, Cancel };

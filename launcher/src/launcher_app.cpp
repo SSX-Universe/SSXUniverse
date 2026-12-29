@@ -1459,7 +1459,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         dialog_.title = "Share modded outfits and boards?";
         dialog_.lines = {party_.sharesThere ? "Somebody here has an outfit or a board from a mod. Players who share get each other's" : "Somebody here has an outfit or a board from a mod. Players who share send each other",
                          party_.sharesThere ? "pictures through the server, until they leave. Nobody has checked what is in them, so" : "the pictures, straight from their machines. Nobody has checked what is in them, so",
-                         "only do this with people you trust.",
+                         party_.sharesThere ? "one may show anything. You can report it under Room settings." : "only do this with people you trust.",
                          "Otherwise, those you don't have are shown as the rider's own."};
         dialogReturnFocus_ = ui.FocusedId();
         focusDialog_ = true;
@@ -1690,6 +1690,18 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             focusDialog_ = true;
           }
           break;
+        case LobbyAction::ReportPicture:
+          for (const PartyView::Painted& p : party_.painted) {
+            if (p.number != lobby.slot) continue;
+            dialog_ = {};
+            dialog_.kind = DialogKind::ReportPicture;
+            dialog_.title = std::format("Report what {} painted?", p.name);
+            dialog_.lines = {"It goes to whoever runs the server, who will look at it.", "You see their default outfit from now on."};
+            dialog_.slot = p.number, dialog_.sourceName = p.name;
+            dialogReturnFocus_ = EventLobbyScreen::ReportPictureId(p.number);
+            focusDialog_ = true;
+          }
+          break;
         case LobbyAction::Outfits:
           if (lobby_.CharacterContentId(lobby.seat).empty()) {
             OnNoOutfits(std::format("{} has no outfits to choose from yet.", lobby_.CharacterName(lobby.seat)));
@@ -1773,6 +1785,9 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   if (const int slot = std::exchange(removePlayer_, 0); slot > 0 && result.action == AppAction::None && std::any_of(party_.players.begin(), party_.players.end(), [&](const PartyPlayer& p) { return p.slot == slot && p.name == removeName_; })) {
     result.action = AppAction::RemovePlayer, result.slot = slot, result.name = removeName_;
   }
+  if (const std::optional<int> number = std::exchange(report_, std::nullopt); number && result.action == AppAction::None) {
+    result.action = AppAction::ReportPicture, result.slot = *number, result.name = removeName_;
+  }
   if (leaveParty_) {
     leaveParty_ = false;
     party_ = {};
@@ -1827,6 +1842,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case DialogKind::RemovePlayer:
       buttons = {{"Cancel", true, 0}, {"Remove", false, 18}};
+      break;
+    case DialogKind::ReportPicture:
+      buttons = {{"Cancel", true, 0}, {"Report", false, 20}};
       break;
     case DialogKind::LeaveParty:
       buttons = {{"Stay", true, 0}, {"Leave", false, 6}};
@@ -2008,7 +2026,10 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 18:
-      removePlayer_ = dialog_.slot, removeName_ = dialog_.sourceName;
+    case 20:
+      if (pressed == 20) report_ = dialog_.slot;
+      else removePlayer_ = dialog_.slot;
+      removeName_ = dialog_.sourceName;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;

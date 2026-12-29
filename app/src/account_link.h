@@ -75,6 +75,12 @@ public:
   std::optional<std::string> TakeLookSent();  // once: empty if the server has it, else why not ("no_server", or its own word)
   void GetLook(const Ticket& party, u8 slot);
   std::optional<std::vector<u8>> TakeLook();  // once: as it came; empty if there is none
+  // Which there are, by slot, with their hashes: the server takes some off again. No answer if it can't be asked.
+  using Looks = std::vector<std::pair<u8, std::string>>;
+  void ListLooks(const Ticket& party);
+  std::optional<Looks> TakeLooks();  // once
+  // Has the server's owner look at what `name` painted: `what` and `packed` as they came. The player is told how it went.
+  void Report(const Ticket& party, const std::string& what, std::vector<u8> packed, const std::string& name);
   launcher::ServerView View() const;
   std::optional<Said> TakeSaid();
   // The leaderboard the player looks at: call it every frame then. Without a session nothing is asked. The runs have no names of
