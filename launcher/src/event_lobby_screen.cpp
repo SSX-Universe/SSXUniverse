@@ -1659,24 +1659,6 @@ std::vector<Rect> PlaceNameTags(std::span<const NameTag> tags, const Rect& area,
   return placed;
 }
 
-// Somebody's connection behind their name, whose text is `px` high: its bars, none while nothing is known of it, and how long it
-// is there and back.
-struct Connection {
-  int bars = 0;
-  std::string ping;
-  float width = 0.0f;  // with the gap before it
-};
-static Connection ConnectionOf(render::Canvas& c, const ui::Theme& theme, const PartyPlayer& p, float px) {
-  using Signal = PartyPlayer::Signal;
-  Connection is{.bars = p.signal == Signal::Good ? (p.ping < 0 ? 0 : 3) : p.signal == Signal::Poor ? 2 : p.signal == Signal::Bad ? 1 : 0, .width = px * 0.3f + ui::SignalWidth(px)};
-  if (p.ping >= 0 && p.signal != Signal::Lost) is.ping = std::format("{} ms", p.ping), is.width += px * 0.2f + c.MeasureText(theme.fontSemiBold, px * 0.62f, is.ping);
-  return is;
-}
-static void DrawConnection(render::Canvas& c, const ui::Theme& theme, const Connection& is, Vec2 at, float px) {
-  ui::DrawSignal(c, Vec2(at.x + px * 0.3f, at.y), px, is.bars, theme.Ink(0.3f));
-  c.DrawTextBaseline(theme.fontSemiBold, px * 0.62f, Vec2(at.x + px * 0.5f + ui::SignalWidth(px), at.y), theme.textDim, is.ping);
-}
-
 // Everybody's name over their head, with whether they are ready under it. One that isn't right there has a line to it.
 void EventLobbyScreen::DrawNames(Frame& f) {
   render::Canvas& c = f.canvas;
@@ -1692,7 +1674,7 @@ void EventLobbyScreen::DrawNames(Frame& f) {
     std::string state;
     float namePx = 0.0f, statePx = 0.0f, nameWidth = 0.0f, stateWidth = 0.0f;
     bool ready = false, fresh = false;
-    Connection connection;
+    detail::Connection connection;
   };
   std::vector<Text> texts;
   std::vector<NameTag> tags;
@@ -1717,7 +1699,7 @@ void EventLobbyScreen::DrawNames(Frame& f) {
     const Vec2 moved = (head - tags_[i].head) * (scene_.turns ? 1.0f : calm);
     tags_[i].head = tags_[i].head + moved;
     if (scene_.turns) tags_[i].at = tags_[i].at + moved;
-    t.connection = ConnectionOf(c, theme_, p, t.namePx);
+    t.connection = detail::ConnectionOf(c, theme_, p.signal, p.ping, t.namePx);
     tags.push_back({tags_[i].head * s,
                     {std::max(t.nameWidth + t.connection.width, t.stateWidth) + 2 * kPad * s, (p.me ? 72.0f : 64.0f) * s},
                     {at.body.x * screen.x, at.body.y * screen.y, at.body.w * screen.x, at.body.h * screen.y},
@@ -1770,7 +1752,7 @@ void EventLobbyScreen::DrawNames(Frame& f) {
     const float middle = box.Center().x;
     const Vec2 name{middle - (t.nameWidth + t.connection.width) * 0.5f, f.CapBaseline(theme_.fontBold, t.namePx, box.y + box.h * 0.34f)};
     c.DrawTextBaseline(theme_.fontBold, t.namePx, name, theme_.textPrimary, p.name);
-    DrawConnection(c, theme_, t.connection, Vec2(name.x + t.nameWidth, name.y), t.namePx);
+    detail::DrawConnection(c, theme_, t.connection, Vec2(name.x + t.nameWidth, name.y), t.namePx);
     c.DrawTextBaseline(theme_.fontSemiBold, t.statePx, Vec2(middle - t.stateWidth * 0.5f, f.CapBaseline(theme_.fontSemiBold, t.statePx, box.y + box.h * 0.70f)),
                        t.ready ? theme_.accent : theme_.textDim, t.state);
   }
@@ -1824,18 +1806,18 @@ void EventLobbyScreen::DrawParty(Frame& f) {
     const float from = (left + 28) * s, space = std::max(rect.x + rect.w - 48 * s - stateWidth - from, 1.0f);
     if (oneLine) {  // so many that there is no room for two
       const float namePx = std::min(height * 0.62f, 26.0f) * s;
-      const Connection connection = ConnectionOf(c, theme_, p, namePx);
+      const detail::Connection connection = detail::ConnectionOf(c, theme_, p.signal, p.ping, namePx);
       const std::string name = detail::FitText(c, theme_.fontBold, namePx, p.name, std::max(space - connection.width, 1.0f));
       const float line = f.CapBaseline(theme_.fontBold, namePx, rect.Center().y);
       const float named = c.DrawTextBaseline(theme_.fontBold, namePx, Vec2(from, line), theme_.textPrimary, name), w = named + connection.width;
-      DrawConnection(c, theme_, connection, Vec2(from + named, line), namePx);
+      detail::DrawConnection(c, theme_, connection, Vec2(from + named, line), namePx);
       if (space - w > 60 * s) c.DrawTextBaseline(theme_.fontSemiBold, namePx * 0.8f, Vec2(from + w, f.CapBaseline(theme_.fontSemiBold, namePx * 0.8f, rect.Center().y)), theme_.textDim, detail::FitText(c, theme_.fontSemiBold, namePx * 0.8f, kDot + about, space - w));
     } else {
       const float namePx = height * 0.42f * s, aboutPx = height * 0.28f * s;
       const float line = (y + height * 0.47f) * s;
-      const Connection connection = ConnectionOf(c, theme_, p, namePx);
+      const detail::Connection connection = detail::ConnectionOf(c, theme_, p.signal, p.ping, namePx);
       const float named = c.DrawTextBaseline(theme_.fontBold, namePx, Vec2(from, line), theme_.textPrimary, detail::FitText(c, theme_.fontBold, namePx, p.name, std::max(space - connection.width, 1.0f)));
-      DrawConnection(c, theme_, connection, Vec2(from + named, line), namePx);
+      detail::DrawConnection(c, theme_, connection, Vec2(from + named, line), namePx);
       c.DrawTextBaseline(theme_.fontSemiBold, aboutPx, Vec2(from, (y + height * 0.82f) * s), theme_.textDim, detail::FitText(c, theme_.fontSemiBold, aboutPx, about, space));
     }
   }

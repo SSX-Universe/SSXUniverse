@@ -1,6 +1,7 @@
 #pragma once
 
 // Layout and drawing shared by the launcher's screens (private to the launcher library).
+#include "ssx/launcher/join_screen.h"
 #include "ssx/render/button_images.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
@@ -34,6 +35,16 @@ struct ScreenFrame {
 };
 
 ScreenFrame MakeFrame(ui::Context& ui, render::Canvas& canvas);
+
+// Somebody's connection behind their name, whose text is `px` high: its bars, none while nothing is known of it, and how long it
+// is there and back (ms, below 0: not known).
+struct Connection {
+  int bars = 0;
+  std::string ping;
+  float width = 0.0f;  // with the gap before it
+};
+Connection ConnectionOf(render::Canvas& canvas, const ui::Theme& theme, PartyPlayer::Signal signal, int ping, float px);
+void DrawConnection(render::Canvas& canvas, const ui::Theme& theme, const Connection& is, Vec2 at, float px);
 
 // `page`: the screen holds rows or text right across it, so a style may wash its pictures out.
 void DrawBackground(const ScreenFrame& f, const ui::Theme& theme, bool page = false);
