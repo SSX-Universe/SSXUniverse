@@ -153,6 +153,8 @@ ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
 ui::WidgetId EventLobbyScreen::CloseId() { return ui::HashId("lobby_close"); }
 ui::WidgetId EventLobbyScreen::SettingsDoneId() { return ui::HashId("lobby_settings_done"); }
 ui::WidgetId EventLobbyScreen::RoomNameId() { return ui::HashId("lobby_room_name"); }
+ui::WidgetId EventLobbyScreen::RemoveId() { return ui::HashId("lobby_remove"); }
+ui::WidgetId EventLobbyScreen::RemovePlayerId(int slot) { return ui::HashId("lobby_remove_player", slot); }
 ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
 ui::WidgetId EventLobbyScreen::GhostId() { return ui::HashId("lobby_ghost"); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
@@ -575,9 +577,9 @@ void EventLobbyScreen::OpenPanel(Panel panel) {
 }
 
 void EventLobbyScreen::ClosePanel() {
-  if (panel_ == Panel::Modifiers) {  // back to the page it is part of
-    fromModifiers_ = true;
-    OpenPanel(Panel::EventSettings);
+  if (panel_ == Panel::Modifiers || panel_ == Panel::Remove) {  // back to the page it is part of
+    fromPage_ = true;
+    OpenPanel(panel_ == Panel::Remove ? Panel::Room : Panel::EventSettings);
     return;
   }
   closedPanel_ = panel_;
@@ -674,7 +676,8 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // A panel opened this frame is drawn from the next one, so the press that opened it
   // can't also activate whatever it puts focus on.
   const Panel panel = panel_;
-  if (kind_ == LobbyKind::Online && panel != Panel::EventSettings && panel != Panel::Modifiers && panel != Panel::Room) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
+  const bool page = panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove;
+  if (kind_ == LobbyKind::Online && !page) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
   const bool reachable = ui.InteractionEnabled();
   if (panel != Panel::Room || Follows()) StopTyping(ui), keyboard_ = {};
@@ -736,8 +739,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   if (panel == Panel::EventSettings) DrawEventSettings(f);
   else if (panel == Panel::Modifiers) DrawModifiers(f);
   else if (panel == Panel::Room) DrawRoom(f);
+  else if (panel == Panel::Remove) DrawRemove(f, result);
   else DrawMenu(f, result);
-  if (panel != Panel::EventSettings && panel != Panel::Modifiers && panel != Panel::Room) DrawPreviews(f);  // their pages need the room
+  if (!page) DrawPreviews(f);  // their pages need the room
   if (kind_ == LobbyKind::Online) DrawParty(f);
   else DrawLobby(f, online);
   const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
@@ -851,8 +855,8 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   render::Canvas& c = f.canvas;
   const ui::WidgetId first = ui::HashId("lobby_event_type");
   if (focusPanel_) {
-    ui.SetFocus(fromModifiers_ ? ModifiersId() : first);
-    focusPanel_ = fromModifiers_ = false;
+    ui.SetFocus(fromPage_ ? ModifiersId() : first);
+    focusPanel_ = fromPage_ = false;
   }
   ui.SetDefaultFocus(first);
 
@@ -898,8 +902,8 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   const ui::WidgetId most = ui::HashId("lobby_room_most"), open = ui::HashId("lobby_room_open"), finish = ui::HashId("lobby_room_finish"),
                      next = ui::HashId("lobby_room_next"), listed = ui::HashId("lobby_room_listed"), first = Follows() ? most : RoomNameId();
   if (focusPanel_) {
-    ui.SetFocus(first);
-    focusPanel_ = false;
+    ui.SetFocus(fromPage_ && CanRemove() ? RemoveId() : first);
+    focusPanel_ = fromPage_ = false;
   }
   ui.SetDefaultFocus(first);
   const float px = 24 * f.s;
@@ -928,13 +932,37 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   int who = static_cast<int>(room.next);
   if (ui::OptionRow(ui, c, theme_, next, f.Row(row++), "Next map", who, {"Host picks", "Winner picks", "Vote"})) room.next = static_cast<NextEvent>(who);
   if (ui::OptionRow(ui, c, theme_, finish, f.Row(row++), "Time to finish", time, times)) room.toFinish = kFinishTimes[static_cast<size_t>(time)];
+  if (CanRemove() && ui::ButtonRow(ui, c, theme_, RemoveId(), f.Row(row++), "Remove a player")) OpenPanel(Panel::Remove);
   if (!Follows()) room_ = room;  // who doesn't host sees what the host chose
   const ui::WidgetId on = ui.FocusedId();
-  EndSettings(f, first, row, on == RoomNameId() ? "What the others see over the lobby."
+  EndSettings(f, first, row, on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? "What the others see over the lobby."
                              : on == next ? (room.next == NextEvent::Winner ? "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. What has the most votes when the host starts is played."
                                                                             : "The host picks the next game and map.")
                              : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
+}
+
+bool EventLobbyScreen::CanRemove() const {
+  return kind_ == LobbyKind::Online && party_.host && std::any_of(party_.players.begin(), party_.players.end(), [](const PartyPlayer& p) { return p.slot > 0; });
+}
+
+// Everybody the host can put out, a page of the room settings. The app asks whether they are sure.
+void EventLobbyScreen::DrawRemove(Frame& f, LobbyResult& result) {
+  if (!CanRemove()) return ClosePanel();  // the last of them left
+  const float px = 24 * f.s;
+  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "REMOVE A PLAYER");
+  ui::WidgetId first = ui::kNoWidget;
+  int row = 0;
+  for (const PartyPlayer& p : party_.players) {
+    if (p.slot <= 0) continue;
+    const ui::WidgetId id = RemovePlayerId(p.slot);
+    if (first == ui::kNoWidget) first = id;
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, id, f.Row(row++), p.name.c_str(), NameOfCharacter(p.characterId))) result.action = LobbyAction::RemovePlayer, result.slot = p.slot;
+    f.ui.LinkNav(id, ui::NavDirection::Right, StartId());
+  }
+  if (std::exchange(focusPanel_, false)) f.ui.SetFocus(first);
+  f.ui.SetDefaultFocus(first);
+  EndSettings(f, first, row, "They leave the party and can't come back to it.");
 }
 
 std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {
@@ -1049,7 +1077,7 @@ void EventLobbyScreen::EndSettings(Frame& f, ui::WidgetId first, int row, const 
   ui.LinkNav(SettingsDoneId(), ui::NavDirection::Down, StartId());
   ui.LinkNav(StartId(), ui::NavDirection::Up, SettingsDoneId());
   ui.LinkNav(StartId(), ui::NavDirection::Left, SettingsDoneId());
-  for (const ui::WidgetId id : {ModifiersId(), SettingsDoneId()}) ui.LinkNav(id, ui::NavDirection::Right, StartId());
+  for (const ui::WidgetId id : {ModifiersId(), RemoveId(), SettingsDoneId()}) ui.LinkNav(id, ui::NavDirection::Right, StartId());
 }
 
 // The map dropdown: a tab per installed game plus Custom along the top, that tab's maps

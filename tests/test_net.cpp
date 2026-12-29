@@ -129,6 +129,20 @@ SSX_TEST(Net_JoinMessageAndLeave) {
   CHECK(gone.size() == 1 && gone[0].player == left);
   CHECK_EQ(host.Players().size(), 2u);
 
+  // Somebody else carries the packets and knows that one is gone: the others hear of it at once.
+  Session c = MakeGuest(n, 103, "C");
+  Run(n, 1.0, {&host, &b, &c});
+  Events(b);
+  const auto at = host.AddressOf(c.LocalId());
+  CHECK(at && at->port == 103 && !host.AddressOf(host.LocalId()) && !b.AddressOf(c.LocalId()));
+  b.Drop(*at);  // only the host's to say
+  host.Drop({1, 999});
+  CHECK_EQ(host.Players().size(), 3u);
+  host.Drop(*at);
+  Run(n, 0.2, {&host, &b});
+  CHECK_EQ(EventsOf(b, SessionEvent::Kind::PlayerLeft).size(), 1u);
+  CHECK_EQ(host.Players().size(), 2u);
+
   host.Leave();
   Run(n, 0.2, {&b});
   CHECK(b.GetState() == Session::State::Closed);
@@ -463,8 +477,20 @@ SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {
   CHECK(session->Receive(from, packet) && packet == std::vector<u8>{8} && from == RelayHost());  // late, but new; the one again and the bad one are left out
   CHECK(session->Receive(from, packet) && packet == std::vector<u8>{6});
   CHECK(!session->Receive(from, packet));  // far too late
+  comes = {says(4, 3001, 2, {})};
+  CHECK(!session->Receive(from, packet) && line->TakeGone().empty());  // that is for the host to hear
   for (double t = 0.5; t < 9.0; t += 0.5) line->Update(t);
   CHECK(line->Ended() == RelayLine::End::None);
-  comes = {says(5, 3001, 0, {2})};
+  comes = {says(5, 3002, 0, {2})};
   CHECK(!session->Receive(from, packet) && line->Ended() == RelayLine::End::Removed);
+
+  ticket.slot = 0;  // they host
+  auto hosts = std::make_unique<Wire>();
+  hosts->sent = &sent, hosts->comes = &comes;
+  RelayLine host(std::move(hosts), platform::NetAddress{0x7F000001, 9}, ticket);
+  host.Update(0.0);
+  comes = {says(4, 1, 2, {}), says(4, 2, 2, {}), says(4, 3, 0, {})};  // said more than once, as it can get lost
+  u8 slot = 0;
+  CHECK(!host.Receive(slot, packet) && host.TakeGone() == std::vector<u8>{2} && host.TakeGone().empty());
+  CHECK(RelaySlot(RelayAddress(255)) == 255 && !RelaySlot({1, 3}) && !RelaySlot({0, 0}));
 }

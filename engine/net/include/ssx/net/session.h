@@ -80,6 +80,9 @@ public:
   // them, for state that they can do with less of.
   using Filter = std::function<bool(PlayerId to, std::span<const u8> data)>;
   void SetFilter(Filter filter) { filter_ = std::move(filter); }
+  // The host's: somebody is gone, as whatever carries the packets knows. Nobody waits for them any more.
+  void Drop(const platform::NetAddress& address);
+  std::optional<platform::NetAddress> AddressOf(PlayerId id) const;  // the host's, of another's
   // Tells the others and closes.
   void Leave();
 

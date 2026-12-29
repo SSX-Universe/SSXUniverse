@@ -29,18 +29,16 @@ SealNonce NonceOf(u64 counter) {
   return nonce;
 }
 
-platform::NetAddress OfSlot(u8 slot) { return {0, static_cast<u16>(slot + 1)}; }  // no machine has 0.0.0.0
-
 class RelayTransport final : public Transport {
 public:
   explicit RelayTransport(std::shared_ptr<RelayLine> line) : line_(std::move(line)) {}
   void Send(const platform::NetAddress& to, std::span<const u8> packet) override {
-    if (to.ip == 0 && to.port >= 1 && to.port <= 256) line_->Send(static_cast<u8>(to.port - 1), packet);
+    if (const std::optional<u8> slot = RelaySlot(to)) line_->Send(*slot, packet);
   }
   bool Receive(platform::NetAddress& from, std::vector<u8>& packet) override {
     u8 slot = 0;
     if (!line_->Receive(slot, packet)) return false;
-    from = OfSlot(slot);
+    from = RelayAddress(slot);
     return true;
   }
 
@@ -116,12 +114,18 @@ bool RelayLine::Receive(u8& slot, std::vector<u8>& packet) {
       const u8 why = packet.empty() ? 0 : packet[0];
       end_ = why == 2 ? End::Removed : why == 3 ? End::Silent : why == 4 ? End::TooMuch : why == 5 ? End::Stopping : End::Over;
     }
-    // Alive has done its part. Who is Gone has told the session, or is given up by it like anybody who falls silent.
+    if (type == Type::Gone && ticket_.slot == 0 && in[17] != 0 && std::find(gone_.begin(), gone_.end(), in[17]) == gone_.end()) gone_.push_back(in[17]);
+    // Alive has done its part.
   }
   return false;
 }
 
 std::unique_ptr<Transport> MakeRelayTransport(std::shared_ptr<RelayLine> line) { return std::make_unique<RelayTransport>(std::move(line)); }
-platform::NetAddress RelayHost() { return OfSlot(0); }
+platform::NetAddress RelayHost() { return RelayAddress(0); }
+platform::NetAddress RelayAddress(u8 slot) { return {0, static_cast<u16>(slot + 1)}; }  // no machine has 0.0.0.0
+std::optional<u8> RelaySlot(const platform::NetAddress& address) {
+  if (address.ip != 0 || address.port < 1 || address.port > 256) return std::nullopt;
+  return static_cast<u8>(address.port - 1);
+}
 
 }  // namespace ssx::net

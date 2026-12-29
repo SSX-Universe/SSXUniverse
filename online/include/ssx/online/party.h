@@ -98,6 +98,9 @@ public:
   net::PlayerId HostId() const { return session_.HostId(); }
   // Whether this machine goes on without the host (net::SessionConfig::goesOn). At any time.
   void SetGoesOn(bool on);
+  // The host's, for whatever carries the packets: who is gone (net::Session::Drop), and where somebody is.
+  void Drop(const platform::NetAddress& address) { session_.Drop(address); }
+  std::optional<platform::NetAddress> AddressOf(net::PlayerId id) const { return session_.AddressOf(id); }
   net::PlayerId Me() const { return session_.LocalId(); }
   const std::vector<PartyMember>& Members() const { return members_; }  // this one included, by their ids
   const PartyMember* Find(net::PlayerId id) const;

@@ -2834,6 +2834,9 @@ int Run(Options opt) {
       case launcher::AppAction::HostParty: partyLink.Host(current.online.username); break;
       case launcher::AppAction::JoinParty: partyLink.Join(result.address.empty() ? current.online.joinAddress : result.address, current.online.username); break;
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;
+      case launcher::AppAction::RemovePlayer:
+        if (account && partyLink.OnServer() && serverParty.host) account->Remove(serverParty, result.slot, result.name);
+        break;
       case launcher::AppAction::StartParty:
         if (partyLink.Get()) partyLink.Get()->Start(result.anyway ? online::Party::Who::Able : online::Party::Who::Everybody);
         break;

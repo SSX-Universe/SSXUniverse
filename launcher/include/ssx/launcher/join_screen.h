@@ -38,6 +38,7 @@ struct PartyPlayer {
   bool riding = false;      // in a race that is on
   PartyPick pick;           // for the next event
   enum class Signal { Good, Poor, Bad, Lost } signal = Signal::Good;  // of their connection
+  int slot = 0;             // what the server knows them by, for the host to remove them; 0: they can't be
 };
 
 // A party that others can find: on this network, or on the official server's list.
