@@ -160,6 +160,20 @@ public:
       }
     }
   }
+  bool Name(std::string_view name, Vec2 at, float height, std::vector<HudQuad>& out) const override {
+    unsigned short wide[hud::kTextSize];
+    Write(name, wide, hud::kLongestText);
+    const std::u16string text(std::begin(wide), std::find(std::begin(wide), std::end(wide), 0));
+    const Letters* const font = title_.Good() && title_.Has(text) ? &title_ : menu_.Good() && menu_.Has(text) ? &menu_ : nullptr;  // as its numbers are
+    if (text.empty() || !font) return false;
+    const float scale = height / std::max(font->Height(), 1.0f), shadow = height * 0.07f;
+    const Vec2 corner(at.x - font->Width(text, scale) * 0.5f, at.y - height);
+    const size_t first = out.size();
+    font->Line(text, corner + Vec2(shadow, shadow), scale, Color(0, 0, 0, 0.6f), out);
+    font->Line(text, corner, scale, Color(1, 1, 1, 1), out);
+    for (size_t i = first; i < out.size(); ++i) out[i].picture = font->Picture(fonts_);
+    return true;
+  }
 
 private:
   static const RideShow* ShowOf(const std::shared_ptr<const online::RideDetails>& details) {

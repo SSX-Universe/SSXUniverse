@@ -1642,6 +1642,8 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   const online::CameraView& view = View();
   const online::Vec3 right = view.Right(), forward = view.Forward(), up = online::Cross(right, forward);
   const float away = size.y * 0.5f / std::tan(view.fieldOfView * 0.5f);  // pixels for a metre a metre off
+  const online::Hud* const hud = seats_[0].hud.get();  // in the letters of the game that is played
+  const HudFit fit(size);
   // `nameSeen` is 0 while they are behind something, if names don't show through.
   const auto tag = [&](const std::string& name, const online::RiderState* r, float& nameSeen, float strength) {
     constexpr float kOverHead = 0.45f, kTall = 1.8f, kFar = 150.0f;  // m
@@ -1669,6 +1671,11 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
     }
     const Vec2 at(size.x * 0.5f + online::Dot(to, right) * (rules_.mirrored ? -away : away) / depth, size.y * 0.5f - online::Dot(to, up) * away / depth);
     const float px = std::clamp(30.0f * 12.0f / depth, 17.0f, 34.0f) * size.y / 1080.0f, seen = std::clamp((kFar - depth) / 40.0f, 0.0f, 1.0f) * nameSeen * strength;
+    hudQuads_.clear();
+    if (hud && hud->Name(name, Vec2((at.x - fit.left) / fit.scale, (at.y - fit.top) / fit.scale), px / fit.scale, hudQuads_)) {
+      for (online::HudQuad& q : hudQuads_) q.colour.a *= seen;
+      return DrawHudQuads(canvas, fit, hudQuads_, HudImages(*hud), buttons_);
+    }
     const float x = at.x - canvas.MeasureText(theme.fontBold, px, name) * 0.5f;
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x + px * 0.07f, at.y + px * 0.07f), Color(0, 0, 0, 0.6f * seen), name);
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(x, at.y), Color(1, 1, 1, seen), name);
@@ -2077,11 +2084,16 @@ void OnlineView::DrawMap(render::Canvas& canvas, size_t player, const Rect& part
 }
 
 // The race as the game itself shows it.
+// The same for every player's display.
+std::span<const render::CanvasImage> OnlineView::HudImages(const online::Hud& hud) {
+  if (hudImages_.empty()) {
+    for (const Image& picture : hud.Pictures()) hudImages_.push_back(render::MakeCanvasImage(device_, picture));
+  }
+  return hudImages_;
+}
+
 void OnlineView::DrawHud(render::Canvas& canvas, size_t player, const Rect& part, std::vector<std::string> lines) {
   Seat& seat = seats_[player];
-  if (hudImages_.empty()) {  // the same for all of them
-    for (const Image& picture : seat.hud->Pictures()) hudImages_.push_back(render::MakeCanvasImage(device_, picture));
-  }
   const HudFit fit(part);
   seat.hudWidth = fit.width;
   online::HudView view = Told(player, player ? others_[player - 1].shown : shown_);
@@ -2089,7 +2101,7 @@ void OnlineView::DrawHud(render::Canvas& canvas, size_t player, const Rect& part
   hudQuads_.clear();
   seat.hud->Draw(view, hudQuads_);
   if (Players() > 1) canvas.PushClip(part);  // what reaches past the screen would be on another player's
-  DrawHudQuads(canvas, fit, hudQuads_, hudImages_, buttons_);
+  DrawHudQuads(canvas, fit, hudQuads_, HudImages(*seat.hud), buttons_);
   if (Players() > 1) canvas.PopClip();
 }
 

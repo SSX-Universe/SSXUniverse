@@ -30,6 +30,10 @@ Letters::Letters(const std::string& path, float scaleX, float scaleY, std::vecto
   pictures.push_back(std::move(plain));
 }
 
+bool Letters::Has(std::u16string_view text) const {
+  return std::all_of(text.begin(), text.end(), [&](char16_t c) { return c == u' ' || glyphs_.contains(c); });
+}
+
 Letters::Extent Letters::Measure(std::u16string_view text, float scale) const {
   float at = 0.0f, right = 0.0f, bottom = 0.0f;
   for (const char16_t c : text) {

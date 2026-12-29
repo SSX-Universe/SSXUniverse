@@ -249,6 +249,7 @@ private:
   bool infoAsked_ = false;
   bool Scripted(std::string_view what) const { return Scripted(script_, what); }
   bool Scripted(const std::vector<Held>& script, std::string_view what) const;
+  std::span<const render::CanvasImage> HudImages(const online::Hud& hud);
   void DrawHud(render::Canvas& canvas, size_t player, const Rect& part, std::vector<std::string> lines);
   void DrawMap(render::Canvas& canvas, size_t player, const Rect& part);
   online::HudView Told(size_t player, const online::RiderState& rider) const;  // what a player's display is told of the race
