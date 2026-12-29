@@ -1,6 +1,6 @@
 # Signing in to SSX Online
 
-Status: decided in [ADR 0012](../adr/0012-sign-in-and-profiles.md) (29 December), which says how it goes and why. The owner chose Discord, and that guests can join by code. The game's side is built and tried against a stand-in for Discord on one machine; no version for players has a server to sign in to.
+Status: decided in [ADR 0012](../adr/0012-sign-in-and-profiles.md) (29 December), which says how it goes and why. The owner chose Discord, and that guests can join by code. The game's side is built and tried against a stand-in for Discord on one machine; versions for players have the server's address since 0.0.3, which says that online play is offline.
 
 ## What it is for
 

@@ -2,35 +2,47 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
-## Next
+## 0.0.3
 
-- **SSX Online:** other riders no longer jump about or sink into the snow over the internet, and playing as SSX (2000), other riders' board trails no longer fade out.
-- **SSX Online: race info.** Pausing shows the map, the event, the game and how everybody is doing. Hold Tab, or press the right stick in, to see it while you ride.
-- **SSX Online: room settings.** In a party's lobby, Room settings has a name for the room (yours, as in "Zoe's room", until you give it another), how many can play (up to 16), whether new players are let in, who picks the next game and map (the host, the winner or a vote, whose outcome two reels show while the race loads), and how long the others have once somebody has finished. Hosting 16 takes about 5 Mbit/s of upload. Runs against more than 6 others don't go on the leaderboard.
-- **SSX Online: your ghost in a party.** Your best run of Single Event on the same map rides beside you in a party too. Only you see it. Settings > Games > SSX Online > Ghost turns it off.
-- **SSX Online: runs with others count.** Your best runs in Online Play and Direct Connect keep a ghost to race and watch, as in Single Event, and can go to the online leaderboards. Races with more than six others don't.
-- **SSX Online: still there?** Nobody at the controls for 10 minutes, and you leave a party on the server, after a warning that any press takes back.
-- **SSX Online: watching a race that is on.** Join a party in the middle of a race and press Watch in the lobby: the race display, everybody's place and how far down each of them is, and left and right for another rider.
-- **SSX Online: End Event and Quit.** The host's in-game menu has both: End Event takes everybody back to the lobby, Quit leaves the party. Nobody stays ready after an event.
-- **SSX Online: stats.** The outfit screens of SSX Tricky and SSX (2000) show the stats your rider has with the event's Rider abilities. In SSX Tricky, "The most they can be" is now each rider's own most, as in the game: they had more than that, so earlier runs as SSX Tricky are marked as of an old version.
-- **SSX Online: the camera.** Playing as SSX Tricky or SSX (2000), it leaned the wrong way on slopes, as if the world tilted.
-- **SSX Online: finish times** are the same in the race and on the leaderboard. They could be 0.01 seconds apart.
-- **SSX Online: SSX Tricky's and SSX (2000)'s effects.** In split screen a beam of light shows where the other players are, and computer riders in SSX Tricky have the exclamation mark over them when you annoy them, as in the games.
-- **SSX Online: is the server on?** Online Play says so when the official server is offline, before you sign in.
-- **SSX Online: replays.** Your last ten races with others can be watched again, with the camera on any of the riders, under Replays in SSX Online's menu. Keep the ones you like for good. Races with more than 6 others aren't recorded.
-- **SSX Online: public rooms.** Turn on Public in Room settings, and others on your network find the room under Direct Connect without typing an address.
-- **SSX Online: username.** It is now set on the Direct Connect screen.
-- **SSX Online: starting a party.** The host can start before everybody is ready, and is asked first.
-- **SSX Online: start gates.** Boards no longer show through the sides, gates open in time for riders of another game, and nobody stands in anybody else on SSX Tricky's Pipedream.
-- **SSX 3 clothes.** The Workshop's Outfit Studio now paints them too, one piece at a time: a top, a hat, a pair of boots. Each can have its own icon, picked from a file or captured from the piece. One mod can hold as many as you like, and in SSX Online they mix with everything else.
-- **Playing together needs the same version:** this one can't join parties of 0.0.2, or the other way round.
+**New**
+
+- **SSX 3 clothes.** The Workshop's Outfit Studio now paints them too, one piece at a time: a top, a hat, a pair of boots. Each can have its own icon, picked from a file or captured from the piece. One mod can hold as many as you like. They show in SSX Online, not yet in SSX 3 itself.
 - **Discord activity.** While Discord runs, your profile there shows the game, the map and the event you play. Settings > Launcher > Discord activity turns it off.
-- **Join through Discord.** Friends can ask to join a party you created in Online Play, and you let them in or not. Settings > Launcher > Join through Discord has the choice.
+- **Texture filtering** (Settings > Graphics) keeps snow, ice and signs sharp further away, up to 16x, in every game and SSX Online. It is off at first.
 - **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.
 - **The ` key** opens a console with the log, over the launcher or a game, where commands can be typed. `help` lists them.
-- **Texture filtering** (Settings > Graphics) keeps snow, ice and signs sharp further away, up to 16x, in every game and SSX Online. It is off at first.
+- **SSX Online**
+  - **Race info.** Pausing shows the map, the event, the game and how everybody is doing. Hold Tab, or press the right stick in, to see it while you ride.
+  - **Room settings.** In a party's lobby: how many can play (up to 16), whether new players are let in, who picks the next game and map (the host, the winner or a vote, whose outcome two reels show while the race loads), and how long the others have once somebody has finished. Hosting 16 takes about 5 Mbit/s of upload.
+  - **Public rooms.** Turn on Public in Room settings, and others on your network find the room under Direct Connect without typing an address.
+  - **Watch a race that is on.** Join a party in the middle of a race and press Watch in the lobby. Left and right go to another rider.
+  - **Replays.** Your last ten races with others can be watched again, with the camera on any of the riders. Keep the ones you like for good. Races with more than 6 others aren't recorded.
+  - **Your ghost in a party.** Your best run of Single Event on the same map rides beside you. Only you see it. Settings > Games > SSX Online > Ghost turns it off.
+  - **Runs in a party count.** Your best ones go on your leaderboard and keep a ghost, except in races with more than 6 others.
+  - **For hosts:** End Event takes everybody back to the lobby, and a party can start before everybody is ready.
+  - **Your username** is now set on the Direct Connect screen.
+
+**Better**
+
+- **SSX (2000)'s effects** are closer to the PS2's: trails of sparks, falling snow, the light around lamps and the sun's glare.
+- **SSX Tricky's effects** are as strong as on the PS2: fireworks, sparks and clouds. Trick boost stars no longer run out in races with many riders.
+- **SSX Online:** other riders no longer jump about or sink into the snow over the internet, and split screen shows a beam of light where the other players are as SSX Tricky or SSX (2000).
 - **No console window** opens with the launcher any more, unless it is started with options.
-- **The download is portable now:** it comes with a `portable.ini`, so games, saves and settings go in `Data` beside the program. An update inside the launcher leaves this as you have it. If you unpack a download over a copy that has no `portable.ini`, leave that file out, or the launcher won't look where your games and saves are.
+
+**Fixed, in SSX Online**
+
+- The camera leaned the wrong way on slopes as SSX Tricky or SSX (2000), as if the world tilted.
+- As SSX Tricky, riders with full abilities had more than their own most. Your earlier runs as SSX Tricky are marked as of an old version.
+- The outfit screens of SSX Tricky and SSX (2000) show the stats your rider has in the event.
+- Finish times were up to 0.01 seconds apart between the race and the leaderboard.
+- Other riders' board trails faded out as SSX (2000), and annoyed riders had no exclamation mark as SSX Tricky.
+- Boards showed through start gates, gates opened late for riders of another game, and riders stood in each other on SSX Tricky's Pipedream.
+
+**Good to know**
+
+- **Online Play isn't open yet.** It is in the menu, and says that the official server is offline. Direct Connect works as before.
+- **Everybody in a party needs 0.0.3.** It can't join parties of 0.0.2, or the other way round.
+- **The download is portable now:** it comes with a `portable.ini`, so games, saves and settings go in `Data` beside the program. An update inside the launcher leaves this as you have it. If you unpack the download over a copy that has no `portable.ini`, leave that file out, or the launcher won't look where your games and saves are.
 
 ## 0.0.2
 

@@ -49,7 +49,7 @@ another way.
 
 ## Order
 
-1. In the game, against a stand-in for Discord on one machine: signing in, the name, profile and account screens. No version for players contacts anything yet. **Built** (`app/src/account_link.h`, `launcher/server_screen.h`, `--server`).
+1. In the game, against a stand-in for Discord on one machine: signing in, the name, profile and account screens. Versions for players have the address since 0.0.3, where online play is switched off. **Built** (`app/src/account_link.h`, `launcher/server_screen.h`, `--server`).
 2. The online leaderboards under real accounts. **Built**, against a server on one machine: they are read while the player looks at them. Best runs of Single Event are sent only once the player, asked once they are signed in (or after their first best run since), has said yes (Settings > Games > SSX Online > Send best runs). Out of reach or signed out, the leaderboards are this machine's own.
    Parties there as well, with a list, codes and the relay: **built**, against the same.
 3. The real Discord, once the owner has registered an application there and read its terms, and there is a privacy note. Signing in with it from the game **works** (tried by the owner on 29 December 2026, against a server on one machine).

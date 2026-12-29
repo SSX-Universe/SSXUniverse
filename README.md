@@ -46,7 +46,7 @@ Take a rider from one game down a course from another: riders bring their own ga
 - **Direct Connect** to host a party or join one by address. It has mostly been tried on one PC, so tell us how it goes over the internet.
 - **Leaderboards of your best runs**, with ghosts to race against and share.
 
-There is no official server yet. What is left to do is in [the to-do list](docs/online-todo.md).
+**Online Play** isn't open yet: it is in the menu, and says that the official server is offline. What is left to do is in [the to-do list](docs/online-todo.md).
 
 ![A party of five in the lobby, with riders from all three games](docs/images/party-lobby.png)
 
