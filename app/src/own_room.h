@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+#include <memory>
 #include <span>
 #include <string>
 
@@ -21,6 +23,20 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args);
 // answers (--admin "<line>"); it asks for lines when there is none. `yes`: also to what the server asks back. What there is to say, and
 // who may, only the server knows: "help" lists it. For main to return.
 int RunAdmin(const OwnRoom& own, const std::string& line, bool yes);
+
+// The same for the game's own console: one line at a time, away from the thread that draws. What the server asks back is done
+// once "yes" follows within half a minute.
+class AdminConsole {
+ public:
+  using Say = std::function<void(const std::string& line, bool wrong)>;  // from any thread
+  AdminConsole(OwnRoom own, Say say);
+  ~AdminConsole();  // what is still asked for goes on, and says nothing
+  void Run(const std::string& line);
+
+ private:
+  struct Shared;
+  std::shared_ptr<Shared> shared_;
+};
 
 // What such a room of `name`'s is called.
 std::string OwnRoomName(const std::string& name);

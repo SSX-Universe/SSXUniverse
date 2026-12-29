@@ -686,7 +686,7 @@ void LauncherApp::OpenSendRuns(ui::WidgetId returnTo) {
   dialog_.kind = DialogKind::SendRuns;
   dialog_.title = "Send your best runs to the leaderboards?";
   dialog_.lines = {"The server gets your best runs with rider, outfit and result, and", "what you pressed, to check them. Others see them with your name.",
-                   "This includes the best runs you have already.", "You can change it in Settings > Games > SSX Online."};
+                   "In a party, how the others rode and their outfits go along, without names.", "This includes the best runs you have already.", "You can change it in Settings > Games > SSX Online."};
   dialogReturnFocus_ = returnTo;
   focusDialog_ = true;
 }

@@ -8,6 +8,7 @@
 #include "ssx/net/room_list.h"
 #include "ssx/platform/http.h"
 #include "ssx/platform/process.h"
+#include "ssx/platform/time.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -209,53 +210,112 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
   return 0;
 }
 
-int RunAdmin(const OwnRoom& own, const std::string& only, bool yes) {
+namespace {
+
+constexpr const char* kNobody = "Nobody is signed in here. Start SSX Universe, sign in under SSX Online, and try again.";
+
+// What came of one line for the server's admins.
+struct AdminSaid {
+  std::vector<std::string> lines;
+  std::string confirm, token;  // it asks whether it is meant; with the token it is done
+  bool done = false;
+};
+AdminSaid AskAdmin(const OwnRoom& own, const std::string& session, const std::string& line, const std::string& token) {
+  AdminSaid out;
   // Names in what the server says are players', so nothing in it may move the cursor or the like.
-  const auto print = [](const std::string& text) {
+  const auto say = [&](const std::string& text) {
     std::string clean;
     for (const char c : text) clean += static_cast<unsigned char>(c) < 0x20 || c == 0x7F ? ' ' : c;
-    Say(clean);
+    out.lines.push_back(std::move(clean));
   };
-  const auto wrong = [&](const std::string& why) {
-    print(why);
-    return 1;
-  };
+  const Answer a = Ask(own, "POST", "/v1/admin", std::format("{{\"line\":{}{}}}", JsonQuoted(line), token.empty() ? std::string() : ",\"confirmed\":" + JsonQuoted(token)), session);
+  if (a.status == 0) return say("The server can't be reached. Try again later."), out;
+  if (a.status != 200) return say(a.Text("message").empty() ? ExplainServer(a.Text("error")) : a.Text("message")), out;
+  const JsonValue* const lines = a.said.Find("lines");
+  for (const JsonValue& l : lines ? lines->items : std::vector<JsonValue>{}) {
+    if (l.type == JsonValue::Type::String) say(l.text);
+  }
+  if (token.empty()) out.token = a.Text("token");
+  if (!out.token.empty()) say(a.Text("confirm")), out.confirm = std::move(out.lines.back()), out.lines.pop_back();
+  const JsonValue* const failed = a.said.Find("failed");
+  out.done = out.token.empty() && !(failed && failed->type == JsonValue::Type::Bool && failed->boolean);
+  return out;
+}
+
+}  // namespace
+
+int RunAdmin(const OwnRoom& own, const std::string& only, bool yes) {
   if (only.empty()) platform::OpenConsoleToAsk();
-  if (own.server.empty()) return wrong("This version of SSX Universe has no server.");
+  if (own.server.empty()) return Say("This version of SSX Universe has no server."), 1;
   const std::string session = KeptSession(own.session, own.server);
   // One line there and what comes back. False if nothing was done.
   const auto send = [&](const std::string& line) {
-    std::string token;
-    for (int turn = 0; turn < 2; ++turn) {
-      const Answer a = Ask(own, "POST", "/v1/admin", std::format("{{\"line\":{}{}}}", JsonQuoted(line), token.empty() ? std::string() : ",\"confirmed\":" + JsonQuoted(token)), session);
-      if (a.status == 0) return print("The server can't be reached. Try again later."), false;
-      if (a.status != 200) return print(a.Text("message").empty() ? ExplainServer(a.Text("error")) : a.Text("message")), false;
-      const JsonValue* const lines = a.said.Find("lines");
-      for (const JsonValue& l : lines ? lines->items : std::vector<JsonValue>{}) {
-        if (l.type == JsonValue::Type::String) print(l.text);
-      }
-      token = a.Text("token");
-      if (token.empty() || turn == 1) {
-        const JsonValue* const failed = a.said.Find("failed");
-        return !(failed && failed->type == JsonValue::Type::Bool && failed->boolean) && token.empty();
-      }
-      print(a.Text("confirm"));
-      if (yes) continue;
-      if (!only.empty()) return print("Nothing was done. Add --yes to do it."), false;
+    AdminSaid said = AskAdmin(own, session, line, {});
+    for (const std::string& l : said.lines) Say(l);
+    if (said.token.empty()) return said.done;
+    Say(said.confirm);
+    if (!yes) {
+      if (!only.empty()) return Say("Nothing was done. Add --yes to do it."), false;
       std::fputs("y/N: ", stdout), std::fflush(stdout);
       std::string answer;
-      if (!platform::ReadConsoleLine(answer) || (answer != "y" && answer != "Y" && answer != "yes")) return print("Nothing was done."), false;
+      if (!platform::ReadConsoleLine(answer) || (answer != "y" && answer != "Y" && answer != "yes")) return Say("Nothing was done."), false;
     }
-    return false;
+    said = AskAdmin(own, session, line, said.token);
+    for (const std::string& l : said.lines) Say(l);
+    return said.done;
   };
-  constexpr const char* kNobody = "Nobody is signed in here. Start SSX Universe, sign in under SSX Online, and try again.";
-  if (!only.empty()) return session.empty() ? wrong(kNobody) : send(only) ? 0 : 1;
+  if (!only.empty()) return session.empty() ? (Say(kNobody), 1) : send(only) ? 0 : 1;
   Say(session.empty() ? kNobody : "Commands for the server's admins. \"help\" lists them, \"quit\" ends.");
   for (std::string line;;) {
     std::fputs("> ", stdout), std::fflush(stdout);
     if (!platform::ReadConsoleLine(line) || line == "quit" || line == "exit") return 0;
     if (!line.empty() && !session.empty()) send(line);
   }
+}
+
+struct AdminConsole::Shared {
+  OwnRoom own;
+  Say say;
+  std::mutex mutex;  // of what follows, and held while something is said
+  bool over = false, busy = false;
+  std::string asked, token;  // the line that waits for a yes
+  double until = 0.0;
+};
+
+AdminConsole::AdminConsole(OwnRoom own, Say say) : shared_(std::make_shared<Shared>()) { shared_->own = std::move(own), shared_->say = std::move(say); }
+AdminConsole::~AdminConsole() {
+  const std::lock_guard lock(shared_->mutex);
+  shared_->over = true;
+}
+
+void AdminConsole::Run(const std::string& typed) {
+  constexpr double kToSayYes = 30.0;  // seconds
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  if (s.own.server.empty()) return s.say("This version of SSX Universe has no server.", true);
+  if (s.busy) return s.say("Wait for the server's answer to the last one.", true);
+  std::string line = typed, token;
+  const std::string asked = std::exchange(s.asked, {}), given = std::exchange(s.token, {});
+  if (line == "yes") {
+    if (asked.empty() || platform::NowSeconds() > s.until) return s.say("There is nothing to say yes to. Nothing was done.", true);
+    line = asked, token = given;
+  }
+  if (line.empty()) line = "help";
+  s.busy = true;
+  std::thread([shared = shared_, line = std::move(line), token = std::move(token)] {
+    const std::string session = KeptSession(shared->own.session, shared->own.server);
+    AdminSaid said;
+    if (session.empty()) said.lines.push_back(ExplainServer("sign_in"));
+    else said = AskAdmin(shared->own, session, line, token);
+    const std::lock_guard held(shared->mutex);
+    shared->busy = false;
+    if (shared->over) return;
+    for (const std::string& l : said.lines) shared->say(l, !said.done && said.token.empty());
+    if (said.token.empty()) return;
+    shared->say(said.confirm, false);
+    shared->say("\"admin yes\" does it, within 30 seconds.", false);
+    shared->asked = line, shared->token = said.token, shared->until = platform::NowSeconds() + kToSayYes;
+  }).detach();
 }
 
 }  // namespace ssx::app

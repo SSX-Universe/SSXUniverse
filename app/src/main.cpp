@@ -864,8 +864,7 @@ void WriteLogLine(const app::Console::Line& line) {
 }
 
 void KeepLogLine(log::Level level, std::string_view message) {
-  static const double start = platform::NowSeconds();
-  const double now = platform::NowSeconds() - start;
+  const double now = app::Console::Seconds();
   g_console.Add(now, level, message);
   if (g_logPath.empty()) return;
   WriteLogLine({now, level, std::string(message)});
@@ -899,7 +898,9 @@ void StartLogFile(const Options& opt) {
     log::SetCopy(nullptr);
     if (!g_logFile.Open(path)) return log::SetCopy(KeepLogLine);
   }
-  for (const app::Console::Line& line : g_console.Lines()) WriteLogLine(line);
+  for (const app::Console::Line& line : g_console.Lines()) {
+    if (!line.here) WriteLogLine(line);
+  }
   g_logPath = path;
   log::SetCopy(KeepLogLine);
   log::Info("This log is kept in {}", path);
@@ -2036,6 +2037,10 @@ int Run(Options opt) {
   // SSX Online's official server: the one this build was made for (SSX_SERVER), if any (docs/adr/0012-sign-in-and-profiles.md).
   const ServerPlace officialServer = OfficialServer(opt);
   const std::string& serverAddress = officialServer.address;
+  // For those whom the server lets: what it answers has players' names in it, so it isn't logged.
+  app::AdminConsole adminConsole({.server = serverAddress, .thisMachine = officialServer.here, .session = platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "account.dat"), .build = kBuildKey},
+                                 [](const std::string& line, bool wrong) { g_console.Say(line, wrong ? log::Level::Warn : log::Level::Info); });
+  if (!serverAddress.empty()) g_console.AddCommand({.name = "admin", .about = "commands for the server's admins; admin help lists them", .run = {}, .alone = [&adminConsole](const std::string& line) { adminConsole.Run(line); }});
   std::unique_ptr<app::AccountLink> account;
   if (!serverAddress.empty()) {
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
