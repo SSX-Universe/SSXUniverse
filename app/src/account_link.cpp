@@ -548,7 +548,7 @@ struct AccountLink::Shared {
 
   void SendRun(const Stop& stop, const std::string& name, std::string ghost, const std::string& whose) {
     const Answer a = Ask("POST", "/v1/runs", std::move(ghost), whose, kMostAnswer, true);
-    constexpr std::string_view kForGood[] = {"twice", "not_better", "not_counted", "other_version", "not_a_ghost"};
+    constexpr std::string_view kForGood[] = {"twice", "not_better", "not_counted", "other_version", "not_a_ghost", "bad_request", "not_allowed"};
     const bool done = a.kind == Answer::Kind::Fine || std::find(std::begin(kForGood), std::end(kForGood), a.word) != std::end(kForGood);
     if (a.kind == Answer::Kind::Fine) log::Info("The run {} is on the server, and is shown once it is checked", name);
     Show(stop, [&] {
