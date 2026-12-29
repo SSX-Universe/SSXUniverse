@@ -92,8 +92,9 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   CHECK(ParseSettings("online.join_address = 1.2 .3<4>\n").online.joinAddress == "1.2.34");
   s.online.ghost = false;
   s.online.sideBySide = true;
-  s.online.goOnWithoutHost = true;
+  s.online.goOnWithoutHost = s.online.joinDirect = true;
   CHECK(!ParseSettings(SerializeSettings(s)).online.ghost && ParseSettings("").online.ghost);
+  CHECK(ParseSettings(SerializeSettings(s)).online.joinDirect && !ParseSettings("").online.joinDirect);
   CHECK(ParseSettings(SerializeSettings(s)).online.goOnWithoutHost && !ParseSettings("").online.goOnWithoutHost);
   CHECK(ParseSettings(SerializeSettings(s)).online.sideBySide && !ParseSettings("").online.sideBySide);
   s.online.roomPlayers = 13, s.online.roomFinish = 180, s.online.roomNext = NextEvent::VoteRandom, s.online.roomName = "Friday night", s.online.roomPublic = true, s.online.sendRuns = OnlineSettings::kShareOn;

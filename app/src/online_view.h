@@ -84,7 +84,8 @@ public:
   void SetRecords(online::Records* records);
   // The folder that keeps the ghosts of the runs in those records, each as online::GhostFileName has it. With `raceBest` a run
   // that beats the ghost here is the ghost of the next race.
-  void KeepGhosts(std::string folder, bool raceBest) { ghostFolder_ = std::move(folder), raceBest_ = raceBest; }
+  // `races`: with what was heard of the others beside it, for a run in a party (online::RaceFileName).
+  void KeepGhosts(std::string folder, bool raceBest, bool races) { ghostFolder_ = std::move(folder), raceBest_ = raceBest, keepsRaces_ = races; }
   // Takes each party's race that this player was in to its end, if there weren't too many riders. It must outlive the view.
   void KeepReplays(std::function<void(online::Replay)> keep) { keepReplay_ = std::move(keep); }
   const std::string& Error() const { return error_; }  // Failed
@@ -347,6 +348,11 @@ private:
   bool replayOver_ = false;  // what is kept has all been shown
   bool ownCamera_ = false;   // whoever watches the replay chose whom to look at: no longer as its player did
   bool Live() const { return party_ && !replay_; }
+  // What the run that is ridden again right now had of a party; null for one that had none.
+  const online::Ghost::InParty* PartyOfRun() const {
+    const online::Ghost* const run = party_ ? nullptr : rehearsing_ ? &rival_->run : check_.get();
+    return run && run->party ? &*run->party : nullptr;
+  }
   void RewindTape();
   void PlayHeard();
   void EndReplay();
@@ -377,6 +383,7 @@ private:
   int drawn_ = 0;          // pictures, while readying
   std::vector<online::RiderSetup> setups_;  // of the race
   double startedAt_ = 0.0;  // the party's clock at the first step
+  u32 place_ = 0;           // this player's at the start of a party's race
   online::CourseRenderer renderer_;
   online::FreeCamera camera_;
   double time_ = 0.0;  // the course's, from when it first showed
@@ -459,8 +466,9 @@ private:
   // This run as it goes on, to be the next race's ghost if it is the best (`ridden`, once that is known).
   std::unique_ptr<Rival> coming_;
   std::string ghostFolder_;
-  bool raceBest_ = false;
+  bool raceBest_ = false, keepsRaces_ = false;
   bool rehearsing_ = false;
+  void KeepRace(const std::string& path) const;
   void KeepGhost(const online::BestRun& run, const std::vector<online::BestRun>& before);  // of the records, which have it now
   struct Gap {
     std::string text;

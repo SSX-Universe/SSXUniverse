@@ -98,8 +98,8 @@ to keep that:
   For that nothing but the steps may ask where somebody is, as asking moves what the next guess goes by. And the clock at the start has to be kept.
 - What the others' race display shows is only sent once somebody has finished, so watching somebody else in a replay has none before that.
 - Such a file has the others' names and outfits in it. What is painted on an outfit (ADR 0010) stays out.
-- A run that others got in the way of can be proven only together with what arrived, which the player could have made up. Whether a
-  party's runs count on the online leaderboards is open. Suggested: not at first. An official server that passes the traffic on could
+- A run that others got in the way of can be proven only together with what arrived, which the player could have made up. A
+  party's runs count on the online leaderboards all the same (the owner, 30 December). An official server that passes the traffic on could
   note a fingerprint of it to check such a run against, which costs it little; the files are about 30 times as big as a solo run's.
 
 Steps:
@@ -116,7 +116,24 @@ Steps:
    went in the race. The last ten are kept by themselves (`app::Replays::kLast`), and any of them for good (the folder `Kept`).
    `--online-watch=<file>.replay` shows one in a test run and logs whether it was the same to the last bit; `watch-next@...` in
    `--online-ride` moves the camera on.
-4. A party's run on the leaderboard gets a ghost as well, to be raced in Single Event (up to 6 others, as now).
+4. **Done** (asked for by the owner, 30 December): a run in a party that gets onto the leaderboard keeps its ghost, whether over the server
+   or by a direct connection, and it can go to the official server's leaderboards. See below.
+
+## Ghosts of runs in a party
+
+- The ghost says that it was in one (`Ghost::InParty`, file version 6; runs alone are still written as version 5): when in the countdown
+  this machine began, and the place at the start. `opponents` has everybody else, players and computer riders.
+- **Raced or watched**, it rides alone. Until somebody got in its way it is the same to the last bit; from there on it is led by where it was, like one of
+  an old version. Its result is the run's own.
+- **To prove it** takes what was heard of the others as well. So beside the ghost of a run that may be sent there is a `.race`: a replay up to the finish,
+  without anybody's name (`online::RaceFileName`). It is what the server gets, with the ghost inside, and goes away once it is sent.
+  `--online-validate=<file>.race` rides it again unseen, among the others as they were heard. Tried with two players and computer riders, over
+  a pretended internet (60 ms, 1% lost): both players' runs come out the same, also that of the one whose machine moved the computer riders, and one
+  with two seconds taken off its time is found out.
+- About 0.4 MB a minute for each other rider, so some 6 MB for three minutes against five. Above 12 MB (`kLongestRace`) there is none, and the
+  ghost goes alone, which can't be proven. None is written with Send best runs off, or without a server.
+- What was heard of the others could be made up. The proof is that this input gives this run among them, not that they were there.
+- Validate run in the leaderboards' menu has only the ghost, and says that such a run can't be checked by itself.
 
 ## Others' ghosts from the server's leaderboards: done
 
@@ -130,12 +147,11 @@ the row's. Only runs that the server has checked are on a board, and nobody gets
 - A replay has the places, scores and names of the others, but what their race display shows (their meter, their tricks) only from when
   somebody had finished, as it isn't sent before.
 
-- Ghosts are recorded in Single Event only (the owner's decision, 27 December), as every other player's input would have to be kept too.
-  A party shows this player's own best from there.
+- Without the others, a ghost of a run in a party does only roughly the same tricks from where somebody got in its way.
 - A run against more than 6 others is no ghost and not on the leaderboard, in a party as well (`kMostOpponentsKept`, the owner's
   decision, 29 December); a file with more is refused.
-- Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
-- File version 5 has the riding's numbers; runs from before are taken to be of the first. Version 4 can have a board of somebody else's in the outfit's text (online-boards.md). Older files are read as before.
+- Only races and slopestyles are recorded; no split screen, no freerides, none that ran out of time.
+- File version 6 is of a run in a party. Version 5 has the riding's numbers; runs from before are taken to be of the first. Version 4 can have a board of somebody else's in the outfit's text (online-boards.md). Older files are read as before.
 - Ghosts from before 28 December (file version 2 and older) have only the places: they are validated as before, without the reason.
 - What a file says of itself can be made up like everything in it. Only riding it again proves a run.
 - Runs from before ghosts were kept are on the leaderboard without one.

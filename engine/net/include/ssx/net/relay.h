@@ -1,10 +1,10 @@
 #pragma once
 
+#include "ssx/net/fresh_counters.h"
 #include "ssx/net/round_trip.h"
 #include "ssx/net/transport.h"
 
 #include <array>
-#include <bitset>
 #include <memory>
 #include <optional>
 #include <string>
@@ -50,13 +50,12 @@ public:
 private:
   enum class Type : u8 { Data = 1, Alive, Leave, Gone, Closed };
   void Put(Type type, u8 slot, std::span<const u8> contents);
-  bool Fresh(u64 counter);  // and notes it
 
   std::unique_ptr<Transport> under_;
   platform::NetAddress relay_;
   RelayTicket ticket_;
-  u64 sent_ = 0, newest_ = 0;
-  std::bitset<1024> had_;  // of the counters up to the newest, by their remainder
+  u64 sent_ = 0;
+  FreshCounters had_;
   double now_ = -1.0, aliveAt_ = -1.0, heard_ = 0.0;
   bool onlyMeasures_;
   RoundTripMeter roundTrip_;

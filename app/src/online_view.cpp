@@ -59,7 +59,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
   stage_.SetMirrored(rules_.mirrored);
   if (party_) {
     for (const online::PartyMember& m : party_->Members()) {
-      if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.shown, .hosted = m.computer && party_->IsHost()});
+      if (m.races && m.id != party_->Me()) others_.push_back({.id = m.id, .name = m.name, .characterId = m.characterId, .outfit = m.shown, .hosted = m.computer && party_->MovesComputers()});
     }
   }
   if (!party_) {
@@ -78,7 +78,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
                       ghost->rules.mirrored == rules_.mirrored && ghost->stepsPerSecond == static_cast<u32>(std::lround(1.0 / style_->StepSeconds()));
     if (fits) {
       rival_ = std::make_unique<Rival>();
-      for (const std::string& character : ghost->opponents) rival_->others.emplace_back().characterId = character;
+      if (!ghost->party && !replay_) for (const std::string& character : ghost->opponents) rival_->others.emplace_back().characterId = character;
       rival_->run = std::move(*ghost);
     } else {
       log::Warn("SSX Online: the ghost is of another event than this one");
@@ -612,8 +612,10 @@ void OnlineView::ReadyRace() {
   const auto place = [&](net::PlayerId id) {
     return static_cast<size_t>(std::count_if(others_.begin(), others_.end(), [&](const Other& o) { return o.id < id; })) + (party_->Me() < id ? 1 : 0);
   };
-  const size_t count = others_.size() + 1;
-  const auto [from, way] = StartOf(party_ ? place(party_->Me()) : 0, count);
+  const online::Ghost::InParty* const was = PartyOfRun();
+  const size_t count = was ? (rehearsing_ ? rival_->run : *check_).opponents.size() + 1 : others_.size() + 1;
+  const auto [from, way] = StartOf(party_ ? place(party_->Me()) : was ? was->place : 0, count);
+  if (party_) place_ = static_cast<u32>(place(party_->Me()));
   setups_ = {{moves_, from, way, online::MovedBy::Player}};
   for (const Other& other : others_) {
     const auto [at, along] = StartOf(party_ ? place(other.id) : setups_.size(), count);
@@ -681,18 +683,20 @@ void OnlineView::StartRace() {
   if (coming_ && coming_->ridden) rival_ = std::move(coming_);
   coming_.reset();
   run_.reset();
-  if (!party_ && !guests_ && !Freeride() && !from_ && counted_ && !rehearsing_ && !watching_ && others_.size() <= online::kMostOpponentsKept) {
+  if ((!party_ || Live()) && !guests_ && !Freeride() && !from_ && counted_ && !rehearsing_ && !watching_ && others_.size() <= online::kMostOpponentsKept) {
     run_ = std::make_unique<online::Ghost>();
     run_->gameId = style_->GameId(), run_->courseId = courseId_, run_->characterId = characterId_, run_->outfit = outfit_;
     for (const Other& other : others_) run_->opponents.push_back(other.characterId);
     run_->rules = rules_;
     run_->madeBy = kBuildVersion, run_->riding = riding_;
     run_->stepsPerSecond = static_cast<u32>(std::lround(1.0 / style_->StepSeconds()));
-    if (raceBest_ && look_.ghost && records_) coming_ = std::make_unique<Rival>();
+    if (!party_ && raceBest_ && look_.ghost && records_) coming_ = std::make_unique<Rival>();
   }
   line_ = std::make_unique<online::RouteFollower>(route_.lines);
   line_->Start(setups_[0].start, setups_[0].direction);
-  startedAt_ = replay_ ? replay_->tape.startedAt : party_ ? party_->Clock().value_or(0.0) : 0.0;
+  const online::Ghost::InParty* const was = PartyOfRun();
+  startedAt_ = replay_ ? replay_->tape.startedAt : party_ ? party_->Clock().value_or(0.0) : was ? was->startedAt : 0.0;
+  if (run_ && party_) run_->party = online::Ghost::InParty{startedAt_, place_};
   clockSeen_ = clockShown_ = startedAt_;
   pace_ = {};
   if (!rehearsing_) {
@@ -704,7 +708,7 @@ void OnlineView::StartRace() {
     }
   }
   race_.reset();
-  const double countdown = party_ ? -startedAt_ : counted_ ? style_->StartSeconds() : 0.0;
+  const double countdown = party_ || was ? -startedAt_ : counted_ ? style_->StartSeconds() : 0.0;
   const auto race = [&](const online::RiderSetup& who) {
     auto made = std::make_unique<online::Race>(route_, style_->StepSeconds());
     made->Start(who.start, who.direction, countdown);
@@ -966,7 +970,7 @@ void OnlineView::Ride(float dt) {
     before_ = Me();
     thingsBefore_ = Things();
     // In a party by the steps alone, to the last bit, so that a replay has the same.
-    ground_.MoveTo(party_ ? kBeforeStart + RaceClock() + step : time_ + dt - (stepsDue_ - 1.0) * step, step);
+    ground_.MoveTo(party_ || PartyOfRun() ? kBeforeStart + RaceClock() + step : time_ + dt - (stepsDue_ - 1.0) * step, step);
     if (taping_) TapeHeard();
     if (replay_) PlayHeard();
     if (replay_ && Scripted("watch-next")) WatchNext(0, 1);
@@ -1260,6 +1264,7 @@ void OnlineView::LogWhyOtherwise(const online::Ghost& run, const Compared& it) c
     }
     lines.push_back(text + ".");
   }
+  if (run.party && !replay_) lines.push_back("It was ridden in a party, whose others aren't in the file.");
   if (!run.madeBy.empty() && run.madeBy != kBuildVersion) lines.push_back(std::format("It was ridden in version {}, and this is {}.", run.madeBy, std::string(kBuildVersion)));
   for (const std::string& line : lines) log::Detail("SSX Online: {}", line);
   for (const auto& d : it.check.Differences()) {
@@ -1353,7 +1358,7 @@ OnlineView::Gap OnlineView::ToRival() const {
     const i64 gap = static_cast<i64>(Me().points) - (finished ? rival_->run.points : rival_->points[there]);
     return {std::format("{:+}", gap), gap >= 0};
   }
-  const double started = counted_ ? style_->StartSeconds() : 0.0;
+  const double started = rival_->run.party ? -rival_->run.party->startedAt : counted_ ? style_->StartSeconds() : 0.0;
   const double then = std::max(static_cast<double>(there + 1) * style_->StepSeconds() - started, 0.0);
   const double gap = finished ? race_->Time() - rival_->run.time : race_->Clock() - then;
   if (finished) return {std::format("{:+.2f}", std::abs(gap) < 0.005 ? 0.0 : gap), gap <= 0.0};
@@ -1362,8 +1367,9 @@ OnlineView::Gap OnlineView::ToRival() const {
 
 std::optional<online::RiderState> OnlineView::RivalNow() const {
   if (!rival_ || !rival_->ridden || readying_ || !look_.ghost || seats_[0].watched) return std::nullopt;
-  // A party's race may begin a little into the countdown that the run had whole.
-  const double late = party_ ? (startedAt_ + style_->StartSeconds()) / style_->StepSeconds() : 0.0;
+  // A party's race may begin a little into the countdown, and that of the run may have.
+  const double now = party_ ? startedAt_ : -style_->StartSeconds(), then = rival_->run.party ? rival_->run.party->startedAt : -style_->StartSeconds();
+  const double late = (now - then) / style_->StepSeconds();
   return rival_->track.At(static_cast<double>(steps_) - 2.0 + BetweenSteps() + late);
 }
 
@@ -1426,7 +1432,7 @@ OnlineView::State OnlineView::Update(float dt) {
           rival_->figures = at->second;
           rival_->moves = character.moves;
           for (Other& other : rival_->others) other.moves = otherCharacters_[{other.characterId, other.outfit}].moves;
-          SwapRival();
+          if (!replay_) SwapRival();  // else its race is this one, only to be validated
           rehearsing_ = true;
         } else {
           rival_.reset();
@@ -1708,7 +1714,8 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   }
   if (const std::optional<online::RiderState> ghost = RivalNow(); ghost && race_) {
     const std::string result = rules_.kind == online::EventKind::Slopestyle ? std::to_string(rival_->run.points) : TimeText(rival_->run.time);
-    tag((rival_->old ? "Old ghost  " : rival_->run.player.empty() ? "Ghost  " : rival_->run.player + "'s ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
+    const bool aged = rival_->old && (!rival_->run.party || rival_->run.riding != riding_);  // one from a party is led for want of the others
+    tag((aged ? "Old ghost  " : rival_->run.player.empty() ? "Ghost  " : rival_->run.player + "'s ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
   }
 }
 
@@ -1731,6 +1738,17 @@ void OnlineView::FinishRun(double time, u32 points) {
   }
 }
 
+// What it takes to ride a party's run again just as it was, for the leaderboards.
+void OnlineView::KeepRace(const std::string& path) const {
+  if (!keepsRaces_ || !taping_ || !run_ || tapeSize_ > online::kLongestRace) return;
+  online::Replay race{.run = *run_, .tape = taping_->tape, .results = {}};
+  for (online::Tape::Rider& r : race.tape.riders) r.name.clear();
+  const std::vector<u8> file = online::WriteReplay(race);
+  if (file.size() > online::kLongestRace) return;
+  if (!platform::WriteFile(path, {reinterpret_cast<const char*>(file.data()), file.size()})) return log::Warn("SSX Online: the race can't be written to {}", path);
+  log::Info("SSX Online: its race is kept beside it until it is sent, {} bytes", file.size());
+}
+
 // Its ghost beside those of the other runs that are kept, without that of the one it has pushed out.
 void OnlineView::KeepGhost(const online::BestRun& run, const std::vector<online::BestRun>& before) {
   if (!run_ || ghostFolder_.empty()) return;
@@ -1740,10 +1758,12 @@ void OnlineView::KeepGhost(const online::BestRun& run, const std::vector<online:
   platform::CreateDirectories(ghostFolder_);
   if (!platform::WriteFile(path, {reinterpret_cast<const char*>(file.data()), file.size()})) return log::Warn("SSX Online: the ghost can't be written to {}", path);
   log::Info("SSX Online: the run is kept as {}, {} bytes", name, file.size());
+  if (run_->party) KeepRace(online::RaceFileName(path));
   for (const online::BestRun& r : before) {
     const std::string old = online::GhostFileName(r);
     if (old == name || std::any_of(now.begin(), now.end(), [&](const online::BestRun& n) { return online::GhostFileName(n) == old; })) continue;
     if (const std::string gone = platform::JoinPath(ghostFolder_, old); platform::PathExists(gone)) platform::RemovePath(gone);
+    if (const std::string gone = online::RaceFileName(platform::JoinPath(ghostFolder_, old)); platform::PathExists(gone)) platform::RemovePath(gone);
   }
   // The next race is against it if it is better than the one of this race.
   if (!coming_) return;

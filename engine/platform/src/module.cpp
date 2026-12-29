@@ -267,6 +267,59 @@ void WatchForStop() {
 
 bool StopAsked() { return g_stopAsked; }
 
+void OpenConsoleToAsk() {
+#if defined(_WIN32)
+  const HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  const DWORD type = in && in != INVALID_HANDLE_VALUE ? GetFileType(in) : FILE_TYPE_UNKNOWN;
+  if (type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE) return;
+  FreeConsole();
+  if (!AllocConsole()) return;
+  SetConsoleOutputCP(CP_UTF8);
+  FILE* file = nullptr;
+  freopen_s(&file, "CONOUT$", "w", stdout);
+  freopen_s(&file, "CONOUT$", "w", stderr);
+  SetStdHandle(STD_INPUT_HANDLE, CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr));
+#endif
+}
+
+bool ReadConsoleLine(std::string& line) {
+  line.clear();
+#if defined(_WIN32)
+  const HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  if (DWORD mode = 0; GetConsoleMode(in, &mode)) {  // typed there: its bytes would not be UTF-8
+    std::wstring wide;
+    wchar_t c = 0;
+    DWORD got = 0;
+    while (ReadConsoleW(in, &c, 1, &got, nullptr) && got == 1) {
+      if (c == L'\n') {
+        if (!wide.empty() && wide.back() == L'\r') wide.pop_back();
+        line = Narrow(wide.c_str());
+        return true;
+      }
+      wide += c;
+    }
+    return false;
+  }
+  char c = 0;
+  DWORD got = 0;
+  bool any = false;
+  while (ReadFile(in, &c, 1, &got, nullptr) && got == 1) {
+    any = true;
+    if (c == '\n') break;
+    line += c;
+  }
+#else
+  bool any = false;
+  for (int c; (c = std::getchar()) != EOF;) {
+    any = true;
+    if (c == '\n') break;
+    line += static_cast<char>(c);
+  }
+#endif
+  if (!line.empty() && line.back() == '\r') line.pop_back();
+  return any;
+}
+
 bool StartProcess(const std::string& executable, const std::vector<std::string>& args) {
 #if defined(_WIN32)
   const std::wstring exe = Widen(executable);

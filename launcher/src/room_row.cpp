@@ -63,6 +63,7 @@ bool RoomRow(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, cons
   say(theme.fontSemiBold, 24, textX, y + rowH * 0.70f, room, dim, what + (whose.empty() ? std::string() : kDot + whose) + (wide || (open && !p.raceOn) ? std::string() : kDot + state));
   if (wide) say(theme.fontSemiBold, 24, stateX, middle, 160, dim, state, true);
   say(theme.fontBold, 32, playersX, middle, 90, strong, std::format("{}/{}", p.players, p.most), true);
+  if (wide && p.direct) say(theme.fontSemiBold, 24, right, middle, 110, dim, "Direct", true);
   if (wide && p.ping >= 0) say(theme.fontSemiBold, 24, right, middle, 110, dim, std::format("{} ms", p.ping), true);
   return ia.clicked && open;
 }

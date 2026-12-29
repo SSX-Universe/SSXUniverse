@@ -261,7 +261,7 @@ public:
   void SetLeaderboards(std::vector<LeaderboardRun> runs);
   // What became of a ghost that the leaderboards asked to export, and of a file that was dropped on the window. Empty: it failed.
   void OnGhostExported(const std::string& path);
-  void OnRunValidated(bool holds, std::vector<std::string> lines);  // what came of ValidateRun
+  void OnRunValidated(bool holds, std::vector<std::string> lines, bool unknown = false);  // `unknown`: it doesn't hold, but may be honest  // what came of ValidateRun
   // The ghost of a run that is only on the server is in this file now, and among those of SetLeaderboards (FetchGhost); or why not.
   void OnGhostFetched(const std::string& file, const std::string& problem);
   void OnRunUnavailable(const std::string& reason);  // WatchRun, ValidateRun
@@ -323,7 +323,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, CloseParty, Update, Wait, SignOutEverywhere, DeleteAccount, Question };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, Question };
   std::string copied_;
   std::optional<std::pair<std::string, bool>> answer_;  // Question
   struct Dialog {
@@ -419,6 +419,7 @@ private:
   bool askSendRuns_ = false;
   bool askSignIn_ = false, askedSignIn_ = false;
   std::optional<ServerResult> askServer_;  // the player said yes to it
+  bool answeredDirect_ = false;  // whether to join a direct room; what is known of the server is a frame old
   float previewSignIn_ = 0.0f;  // seconds the server's preview has been signing in
   EventLobbyScreen lobby_;
   OutfitScreen outfit_;

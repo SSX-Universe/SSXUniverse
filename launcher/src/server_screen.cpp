@@ -69,7 +69,6 @@ ui::WidgetId ServerScreen::LetterId(int letter) { return ui::HashId("server_lett
 ui::WidgetId ServerScreen::JoinCodeId() { return ui::HashId("server_code_join"); }
 ui::WidgetId ServerScreen::ListedId() { return ui::HashId("server_listed"); }
 ui::WidgetId ServerScreen::MostId() { return ui::HashId("server_most"); }
-ui::WidgetId ServerScreen::HeldId() { return ui::HashId("server_held"); }
 ui::WidgetId ServerScreen::MakeId() { return ui::HashId("server_make"); }
 ui::WidgetId ServerScreen::SignInId() { return ui::HashId("server_sign_in"); }
 ui::WidgetId ServerScreen::OpenSignInId() { return ui::HashId("server_sign_in_open"); }
@@ -505,7 +504,7 @@ void ServerScreen::DrawCreate(const Frame& f, const ServerAccount& account, cons
   c.FillRect(f.R(f.x, kPageTop, f.width, f.bottom - kPageTop), theme_.Ink(0.05f), theme_.Round(14 * s));
   const float x = f.x + kPad, room = f.width - 2 * kPad;
   f.Say(theme_.fontBold, 42, x, kPageTop + 42, room, theme_.textPrimary, "Create a party");
-  f.Say(theme_.fontSemiBold, 26, x, kPageTop + 86, room, theme_.textDim, "You choose the game, the map and the event in its lobby.");
+  f.Say(theme_.fontSemiBold, 26, x, kPageTop + 86, room, theme_.textDim, "It goes on without you. You can pick the next map, and start and end events.");
   float y = kPageTop + 124;
   ui::OptionRow(ui, c, theme_, ListedId(), f.R(x, y, room, kButton), "Who can join", listed_, {"Anybody", "With the code"});
   y += kButton + kGap;
@@ -515,19 +514,12 @@ void ServerScreen::DrawCreate(const Frame& f, const ServerAccount& account, cons
   ui::OptionRow(ui, c, theme_, MostId(), f.R(x, y, room, kButton), "Most players", most, counts);
   most_ = most + kFewestPlayers;
   y += kButton + kGap;
-  // One that the server holds is always on the list.
   std::vector<std::string> games;
   for (const LobbyGame& g : content.games) games.push_back(g.name);
-  const bool may = account.powers.rooms && !games.empty();
-  if (!may) held_ = 0;
+  const bool may = !games.empty();
   const ui::WidgetId game = ui::HashId("server_room_game"), next = ui::HashId("server_room_next");
   std::vector<ui::WidgetId> rows{ListedId(), MostId()};
   if (may) {
-    ui::OptionRow(ui, c, theme_, HeldId(), f.R(x, y, room, kButton), "Held by", held_, {"You", "The server"});
-    rows.push_back(HeldId()), y += kButton + kGap;
-  }
-  if (held_ == 1) {
-    listed_ = 0;
     roomGame_ = std::clamp(roomGame_, 0, static_cast<int>(games.size()) - 1);
     ui::OptionRow(ui, c, theme_, game, f.R(x, y, room, kButton), "Begins with", roomGame_, games);
     rows.push_back(game), y += kButton + kGap;
@@ -537,7 +529,7 @@ void ServerScreen::DrawCreate(const Frame& f, const ServerAccount& account, cons
   rows.push_back(MakeId());
   y += kGap;
   if (ui::Button(ui, c, theme_, MakeId(), f.R(x, y, std::min(340.0f, room), kButton), "Create", true)) {
-    result.room = held_ == 1;
+    result.room = may;
     if (result.room) result.gameId = content.games[static_cast<size_t>(roomGame_)].id, result.next = roomNext_ == 0 ? NextEvent::Vote : roomNext_ == 1 ? NextEvent::VoteRandom : NextEvent::Host;
     result.action = ServerAction::CreateParty;
     result.listed = listed_ == 0;

@@ -391,7 +391,7 @@ void EventLobbyScreen::SetParty(const PartyView& party) {
   if (changed) ready_ = false;  // they were ready for something else
   room_ = party.room;           // which this player goes on with as the next host
   settings_.type = party.eventType;
-  settings_.opponents = party.opponents;
+  if (!party.ridesComputers) settings_.opponents = party.opponents;
   hasEvent_ = false;
   for (int i = 0; i < CustomTab(); ++i) {
     if (content_.games[static_cast<size_t>(i)].id != party.gameId) continue;
@@ -764,7 +764,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
                      : !notYet.empty()          ? notYet.c_str()
                                                 : nullptr;
   if (note) detail::DrawNote(f, theme_, kMargin, 200, note);
-  else if (kind_ == LobbyKind::Online && party_.host && !party_.code.empty()) detail::DrawNote(f, theme_, kMargin, HasScene() ? 184 : 200, "Friends join with the code " + party_.code + ", under Online Play.");
+  else if (kind_ == LobbyKind::Online && (party_.host || party_.roomHosts) && !party_.code.empty()) detail::DrawNote(f, theme_, kMargin, HasScene() ? 184 : 200, "Friends join with the code " + party_.code + ", under Online Play.");
   else if (kind_ == LobbyKind::Online && party_.host && !party_.address.empty()) {
     const std::string here = "Others on your network join at " + party_.address + ".", away = "Over the internet they need your public address and that port open.";
     if (HasScene()) {  // no further than the rows
@@ -936,7 +936,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (Follows()) DrawChosen(f, first, row++, "Event", EventTypeName(settings_.type));
     else if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     if (settings_.type == EventType::Freeride) {
-    } else if (Follows()) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
+    } else if (Follows() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
     else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
@@ -1944,7 +1944,7 @@ void EventLobbyScreen::DrawParty(Frame& f) {
   const auto picker = std::find_if(party_.players.begin(), party_.players.end(), [&](const PartyPlayer& p) { return p.name == party_.picker; });
   const std::string what = party_.raceOn          ? "A race is on. You are in the next one."
                      : party_.roomHosts && !CanPlay() ? (Votes() ? "There is no game that everybody has." : "You need this game and map installed.")
-                     : party_.roomHosts && party_.startsIn ? std::format("{}The next event starts in {}.", ready_ ? "" : "Press Ready to be in it. ", *party_.startsIn)
+                     : party_.roomHosts && party_.startsIn ? std::format("The next event starts in {}:{:02}{}", *party_.startsIn / 60, *party_.startsIn % 60, ready_ ? "." : ", or once all are ready.")
                      : party_.roomHosts && ready_ ? "It starts in a moment."
                      : party_.roomHosts           ? (Votes() && pick_.gameId.empty() && pick_.courseId.empty() ? "Vote for the next game and map, and press Ready." : "Press Ready when you are.")
                      : wins && pick_.Empty()      ? "You won: pick the next game and map."

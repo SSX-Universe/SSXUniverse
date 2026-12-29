@@ -1099,6 +1099,7 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, true, false, false, false);  // the ghost
   h.Press(false, true, false, false, false);  // sending runs
   h.Press(false, true, false, false, false);  // modded outfits
+  h.Press(false, true, false, false, false);  // direct rooms
   h.Press(false, true, false, false, false);  // without the host
   h.Press(false, false, false, true, false);
   CHECK(h.app->GetSettings().online.goOnWithoutHost);

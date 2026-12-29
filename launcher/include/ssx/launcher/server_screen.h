@@ -57,9 +57,10 @@ struct ServerView {
   ServerAccount account;
   int playersOnline = 0;
   std::vector<ListedRoom> parties;  // in the order to show them
+  bool asksDirect = false;          // to join a room on somebody's own machine: JoinDirect or DropDirect is the answer
 };
 
-enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetGuestName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };
+enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, JoinDirect, DropDirect, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetGuestName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };
 
 struct ServerResult {
   ServerAction action = ServerAction::None;
@@ -67,7 +68,7 @@ struct ServerResult {
   std::string partyId;     // JoinParty
   bool listed = true;      // CreateParty: anybody may join, else only with its code
   int most = 0;            // CreateParty: players
-  bool room = false;       // CreateParty: the server holds it and no player does, with `gameId` and `next`
+  bool room = false;       // CreateParty: the server holds it for this player if it can, called `name`, with `gameId` and `next`
   std::string gameId;
   NextEvent next = NextEvent::Vote;
   std::string name;          // SetName, SetGuestName
@@ -112,7 +113,6 @@ public:
   static ui::WidgetId JoinCodeId();
   static ui::WidgetId ListedId();
   static ui::WidgetId MostId();
-  static ui::WidgetId HeldId();  // by whom, for those who may have the server do it
   static ui::WidgetId MakeId();
   static ui::WidgetId SignInId();
   static ui::WidgetId OpenSignInId();
@@ -176,8 +176,7 @@ private:
   ui::WidgetId editing_ = ui::kNoWidget;
   int listed_ = 0;        // index of "Anybody", "With the code"
   int most_ = kUsualRoomPlayers;
-  int held_ = 0;          // index of "You", "The server", with the next two
-  int roomGame_ = 0, roomNext_ = 0;
+  int roomGame_ = 0, roomNext_ = 1;
   int accountTab_ = 0;
   int runScroll_ = 0;
   std::string name_, nameBefore_;  // what is in the box, and what they were called when it was opened

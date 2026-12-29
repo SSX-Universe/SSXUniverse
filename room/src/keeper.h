@@ -40,6 +40,8 @@ public:
   bool Pick(std::string_view courseId, std::string_view event);
   void Start();  // now, with everybody who is able
   void End();    // the race, for everybody
+  // Whose room it is, as the server says: their machine moves the computer riders, as many and as whom it offers.
+  void SetOwner(const platform::NetAddress& address) { owner_ = address; }
 
   // "<course> <event> <0 or 1> <game>", as the server is told.
   std::string About() const;
@@ -50,11 +52,16 @@ private:
   std::optional<Map> AnyMap(std::string_view notThis);
   bool Busy() const;
 
+  // Who that is while they are there.
+  net::PlayerId Owner() const;
+  void AskComputers(online::PartyEvent& event, net::PlayerId by);
+
   online::Party& party_;
+  std::optional<platform::NetAddress> owner_;
   std::vector<Map> maps_;
   std::mt19937 chance_;
   double now_ = 0.0, freeSince_ = 0.0;
-  std::optional<double> startsAt_, doneSince_;
+  std::optional<double> startsAt_, readyAt_, doneSince_;  // readyAt_: sooner, as everybody is ready
   std::optional<online::PartyEvent> later_;  // picked while a race is on
   bool picked_ = false;                      // what is set is an admin's choice: no vote on it
 };

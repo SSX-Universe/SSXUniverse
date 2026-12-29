@@ -946,6 +946,8 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
     page.Choice(OnlineRowId(OnlineRow::ShareOutfits), "Share modded outfits", {"Off", "Ask", "On"}, online.shareOutfits, first.shareOutfits,
                 "Players of a party who both share see each other's modded outfits and boards: in Direct Connect, and in Online Play when signed in. Nobody checks the pictures first, but you can report one in Online Play under Room settings.",
                 [&online](int i) { online.shareOutfits = i; });
+    page.Choice(OnlineRowId(OnlineRow::Direct), "Rooms on players' PCs", {"Ask", "Join"}, online.joinDirect ? 1 : 0, first.joinDirect ? 1 : 0,
+                "Rooms marked Direct in Online Play run on a player's own PC. Whoever runs one sees your internet address, and you theirs. Ask does so before you join one.", [&online](int i) { online.joinDirect = i == 1; });
     page.Toggle(OnlineRowId(OnlineRow::GoOn), "Go on if the host leaves", online.goOnWithoutHost, first.goOnWithoutHost,
                 "In Direct Connect, another player's PC becomes the host. Only players who have this on go on, and their PCs are told each other's internet address for it.",
                 [&online](bool on) { online.goOnWithoutHost = on; });
@@ -975,6 +977,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
       online.ghost = first.ghost;
       online.shareOutfits = first.shareOutfits;
       online.sendRuns = first.sendRuns;
+      online.joinDirect = first.joinDirect;
       online.goOnWithoutHost = first.goOnWithoutHost;
     });
     DrawLines(f, page);

@@ -11,7 +11,9 @@ namespace ssx::online {
 namespace {
 
 constexpr std::string_view kMagic = "SSXGHOST";
-constexpr u16 kVersion = 5;  // 1 had no player, 2 no conditions, sums or program, 3 no boards of others in outfits, 4 no riding
+constexpr u16 kVersion = 6;  // 1 had no player, 2 no conditions, sums or program, 3 no boards of others in outfits, 4 no riding, 5 none in a party
+constexpr u16 kAloneVersion = 5;  // what a run that wasn't in one is still written as, which earlier programs can read
+constexpr double kMostStartedAt = 60.0;  // seconds either way of a party's go
 constexpr float kStick = 32767.0f;
 constexpr size_t kMostLayouts = 1000, kLongestText = 4000;
 constexpr u32 kButtons = (1u << static_cast<u32>(PadButton::Count)) - 1;
@@ -177,7 +179,7 @@ std::vector<u8> WriteGhost(const Ghost& ghost) {
   std::vector<u8> out;
   net::Writer w(out);
   w.Bytes({reinterpret_cast<const u8*>(kMagic.data()), kMagic.size()});
-  w.U16(kVersion);
+  w.U16(ghost.party ? kVersion : kAloneVersion);
   for (const std::string* text : {&ghost.gameId, &ghost.courseId, &ghost.characterId, &ghost.outfit}) w.Text(*text);
   w.U8(static_cast<u8>(ghost.rules.kind));
   w.U8(ghost.rules.mirrored);
@@ -192,6 +194,7 @@ std::vector<u8> WriteGhost(const Ghost& ghost) {
   w.Text(ghost.player);
   w.Text(ghost.madeBy);
   w.U32(ghost.riding.game), w.U32(ghost.riding.course);
+  if (ghost.party) w.U64(std::bit_cast<u64>(ghost.party->startedAt)), w.U8(static_cast<u8>(ghost.party->place));
   w.U16(static_cast<u16>(ghost.layouts.size()));
   for (const auto& [from, layout] : ghost.layouts) w.U32(from), w.Text(layout);
 
@@ -260,6 +263,12 @@ bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
   if (version >= 2) g.player = r.Text();
   if (version >= 3) g.madeBy = r.Text();
   if (version >= 5) g.riding.game = r.U32(), g.riding.course = r.U32();
+  if (version >= 6) {
+    Ghost::InParty in{std::bit_cast<double>(r.U64())};
+    in.place = r.U8();
+    if (!std::isfinite(in.startedAt) || std::abs(in.startedAt) > kMostStartedAt || in.place > g.opponents.size()) return Fail(error, "it makes no sense");
+    g.party = in;
+  }
   if (g.player.size() > kLongestText || g.madeBy.size() > kLongestText) return Fail(error, "it makes no sense");
   const size_t layouts = r.U16();
   if (g.stepsPerSecond == 0 || !std::isfinite(g.time) || g.time < 0.0 || g.time > static_cast<double>(kLongestGhost) || layouts > kMostLayouts) return Fail(error, "it makes no sense");

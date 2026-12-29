@@ -15,21 +15,30 @@ Options, for both: `--game` (`ssx`, `tricky` or `ssx3`: what it begins with), `-
 (`vote`, `random`, which picks among the votes, or `pick`: only who controls it). An own room is on the list, and prints its code;
 `--private` keeps it off the list. It ends with Ctrl+C.
 
+An own room is reached straight on its owner's machine where that can be done (`net::RoomDoor`, which stands in for the relay at a UDP port;
+`--port` picks it), so its packets don't go through the server, which only lists it. Whoever joins such a room is asked once
+whether they want to, as its owner's machine sees their address (Settings > Games > SSX Online > Rooms on players' PCs). If the port
+can't be reached from outside, the room goes through the relay like others.
+
+Create Party makes a room too, on the server, which belongs to the player who made it: they pick maps and settings, and it stays when they leave the race.
+
 ## What it does
 
 | | |
 | --- | --- |
+| Somebody is there | It starts within 3 minutes, with everybody who can |
 | Everybody is ready | It starts after 5 seconds |
-| Somebody is ready | It starts after 45 seconds, with those who are |
 | After a race | At least 15 seconds in the lobby |
 | Everybody is through | The race ends 15 seconds later, for all |
 | It takes too long | It ends at the time limit of the riders' game, else after 15 minutes, a freeride after 10 |
-| Nobody is ready | It waits |
+| Only who controls it picks (`pick`) | It waits until they have |
+| Its maps, if nothing else is said | A random one of the votes (`random`) |
 | No votes | A map by chance that everybody has, not the last one, and never a freeride |
 
 - What is picked for it holds for the next event only, in a room that votes. Picked during a race, it comes after it.
-- Everything is as in a party that a player hosts, but a room is in no list of riders, has no computer riders (they need the
-  courses, which are game files), and records nothing.
+- Everything is as in a party that a player hosts, but a room is in no list of riders and records nothing.
+- It has no courses, which are game files, so it can't move computer riders. In a room made with Create Party its creator's machine does
+  (`Party::MovesComputers`), and they leave with them. Other rooms have none (the owner's decision).
 - A game says itself whether it has a map. A room knows only the lists of courses and the usual choices of each game's events
   (`room/src/maps.cpp`), which the test `RoomsRunThemselves` holds against the games' own.
 
@@ -41,6 +50,7 @@ Lines on its input and output. `--version` prints `party <number>`, `online::kPa
 | --- | --- |
 | `ticket <address:port> <connection> <sendKey> <receiveKey>` | First: the host's way into the relay, in hex |
 | `pick <course id> <event>` | `race`, `slopestyle`, `mirror-race`, `mirror-slopestyle` or `freeride` |
+| `owner <slot>` | Who made the room is in it, in that slot of the relay, and moves its computer riders |
 | `start`, `end` | Begin now with everybody who can; end the race |
 | `stop`, or the end of the input | Say goodbye and end |
 
@@ -54,6 +64,12 @@ an address or a key. It writes no log: players' names would be in it.
 
 An own room does the same over the server's web service (`app/src/own_room.cpp`), with the session of the account that is signed
 in. The session is only read, so the game can be played at the same time, also in that room.
+
+## Commands for admins
+
+`"SSX Universe.exe" --admin` takes commands for the server, one a line, with the powers of the account that is signed in there: players,
+runs, trust and the server's rooms. `help` lists what that account may do. `--admin "<command>"` does one and ends; what can't be undone asks first,
+unless `--yes` is given. The server checks every one.
 
 ## Building
 

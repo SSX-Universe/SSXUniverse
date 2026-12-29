@@ -13,7 +13,7 @@ using online::EventKind;
 using online::Party;
 
 constexpr double kAllReady = 5.0;     // seconds until it starts once everybody is ready
-constexpr double kSomeReady = 45.0;   // and once somebody is, so that nobody can keep the others waiting
+constexpr double kSomebody = 180.0;   // and once somebody is there, ready or not
 constexpr double kChoose = 15.0;      // at least, to vote and look around after a race
 constexpr double kResults = 15.0;     // once everybody is through
 constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
@@ -88,6 +88,19 @@ void Keeper::End() {
   if (Busy()) party_.LeaveRace(), freeSince_ = now_;
 }
 
+net::PlayerId Keeper::Owner() const {
+  for (const online::PartyMember& m : party_.Members()) {
+    if (owner_ && !m.computer && m.signal != online::Signal::Lost && party_.AddressOf(m.id) == owner_) return m.id;
+  }
+  return net::kNobody;
+}
+
+void Keeper::AskComputers(online::PartyEvent& event, net::PlayerId by) {
+  std::vector<std::string> riders = by == net::kNobody || event.kind == EventKind::Freeride ? std::vector<std::string>{} : party_.Offered(by, event.playId);
+  event.opponents = static_cast<u8>(riders.size());
+  party_.SetComputers(std::move(riders));
+}
+
 void Keeper::Begin(Party::Who who) {
   const auto& members = party_.Members();
   if (std::none_of(members.begin(), members.end(), [&](const online::PartyMember& m) { return m.canPlay && m.signal != online::Signal::Lost && (m.ready || who == Party::Who::Able); })) return;
@@ -113,8 +126,10 @@ void Keeper::Begin(Party::Who who) {
     }
   }
   picked_ = false;
-  startsAt_.reset();
-  party_.Start(who, event, std::move(vote));
+  startsAt_.reset(), readyAt_.reset();
+  const net::PlayerId owner = Owner();
+  AskComputers(event, owner);
+  party_.Start(who, event, std::move(vote), owner);
 }
 
 void Keeper::Update(double now) {
@@ -129,21 +144,29 @@ void Keeper::Update(double now) {
   }
   doneSince_.reset();
   if (later_) party_.SetEvent(*std::exchange(later_, std::nullopt)), picked_ = true;
+  if (online::PartyEvent event = party_.Event(); AskComputers(event, Owner()), event != party_.Event()) party_.SetEvent(event);  // for all to see
   int able = 0, ready = 0;
   for (const online::PartyMember& m : party_.Members()) {
     if (m.signal == online::Signal::Lost) continue;
     ++able;
     if (m.canPlay && m.ready) ++ready;
   }
-  if (ready == 0) {
-    startsAt_.reset();
+  // Where somebody picks, nothing starts by itself before they did.
+  const bool waits = party_.Room().Votes() || picked_;
+  if (able == 0 || !waits) startsAt_.reset();
+  else if (!startsAt_) startsAt_ = now + kSomebody;  // who comes later doesn't make it longer
+  if (able == 0 || ready != able) readyAt_.reset();
+  else if (!readyAt_) readyAt_ = std::max(now + kAllReady, freeSince_ + kChoose);
+  if (!startsAt_ && !readyAt_) {
     party_.SetStartsIn(std::nullopt);
     return;
   }
-  if (!startsAt_) startsAt_ = std::max(now + kSomeReady, freeSince_ + kChoose);
-  if (ready == able) startsAt_ = std::min(*startsAt_, std::max(now + kAllReady, freeSince_ + kChoose));
-  if (now >= *startsAt_) return Begin(Party::Who::Ready);
-  party_.SetStartsIn(*startsAt_ - now);
+  const double at = std::min(startsAt_.value_or(1e300), readyAt_.value_or(1e300));
+  if (now >= at) {
+    startsAt_.reset(), readyAt_.reset();  // anew, if nobody can play it
+    return Begin(Party::Who::Able);
+  }
+  party_.SetStartsIn(at - now);
 }
 
 std::string Keeper::About() const {

@@ -61,6 +61,9 @@ struct ListedRoom {
   bool otherVersion = false; // of SSX Universe: they can't play together
   int ping = -1;             // ms; -1 if it isn't known
   std::string tag;           // of its host, as PartyPlayer::tag
+  std::string owner;         // of a room that no player hosts: whose it is, if it is a player's
+  bool mine = false;         // that is this player
+  bool direct = false;       // on its owner's machine, which sees the address of who joins
 };
 
 // What the server lets a player do in parties there: it checks each time, so this is only which buttons to show.
@@ -104,7 +107,8 @@ struct PartyView {
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options
   EventType eventType = EventType::Race;
-  int opponents = 0;  // computer riders, whom the host rides
+  int opponents = 0;  // computer riders
+  bool ridesComputers = false;  // no player hosts, and it is this player who says how many there are
   std::vector<PartyPlayer> players;
   // What somebody painted that was seen here, which can be reported to the server; they may have left since.
   struct Painted {

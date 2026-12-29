@@ -129,6 +129,8 @@ struct Options {
   std::string settingsFile;    // empty = user data folder
   bool noSave = false;
   std::string libraryPath;     // empty = <local data>/Library
+  bool admin = false, adminYes = false;  // --admin: no window, but commands for the official server, `adminLine` or typed ones
+  std::string adminLine;
   bool room = false;           // --room: no window, but a room of SSX Online that the account signed in here owns
   std::vector<std::string> roomArgs;
   std::string exportText;      // --export-text: a folder for the installed games' texts as tables, for who makes mods
@@ -210,7 +212,7 @@ void PrintUsage() {
       "  --no-validation         disable the Vulkan validation layer\n"
       "  --settings-file=PATH    read and write settings here instead of the user data folder\n"
       "  --no-save               never write the settings file\n"
-      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--private]\n"
+      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--port N] [--private]\n"
       "                          hold a room for others on the official server, without a window, until Ctrl+C\n"
       "  --export-text=PATH      write the installed games' texts to a folder as CSV files, for mods, and stop\n"
       "  --export-textures=PATH  the same for their textures, as PNG files\n"
@@ -293,10 +295,13 @@ bool StartsWith(const std::string& s, const char* prefix, std::string& value) {
 bool ParseOptions(std::vector<std::string> args, Options& opt) {
   opt.args = std::move(args);
   bool roomValue = false;  // the next one belongs to the one before
+  bool adminLine = false;  // and may, if it is no option
   for (const std::string& arg : opt.args) {
     std::string v;
     if (std::exchange(roomValue, false)) {
       opt.roomArgs.push_back(arg);
+    } else if (std::exchange(adminLine, false) && !arg.starts_with("--")) {
+      opt.adminLine = arg;
     } else if (arg == "--help" || arg == "-h") {
       PrintUsage();
       return false;
@@ -450,11 +455,15 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.discordPipe = v;
     } else if (StartsWith(arg, "--server=", v)) {
       opt.server = v;
+    } else if (arg == "--admin") {
+      opt.admin = true, adminLine = true;
+    } else if (opt.admin && arg == "--yes") {
+      opt.adminYes = true;
     } else if (arg == "--room") {
       opt.room = true;
     } else if (opt.room && arg == "--private") {
       opt.roomArgs.push_back(arg);
-    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next")) {
+    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next" || arg == "--port")) {
       opt.roomArgs.push_back(arg), roomValue = true;
     } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
       opt.workshop = true;
@@ -1733,13 +1742,13 @@ int Run(Options opt) {
     std::shuffle(choice.begin(), choice.end(), chance);
     for (int i = 0; i < opponents && !choice.empty(); ++i) computers.push_back(choice[static_cast<size_t>(i) % choice.size()]);
     if (!party && !run) rules.seed = opt.onlineSeed;
-    if (run) computers = watch ? run->opponents : std::vector<std::string>{};
-    if (ghost) computers = ghost->opponents, rules.seed = ghost->rules.seed;
+    if (run) computers = watch && !run->party ? run->opponents : std::vector<std::string>{};
+    if (ghost) computers = ghost->party ? std::vector<std::string>{} : ghost->opponents, rules.seed = ghost->rules.seed;
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests), replay);
     if (!run) {
       onlineView->KeepReplays([&](online::Replay kept) { replays.Add(kept); });
       onlineView->SetRecords(&records);
-      onlineView->KeepGhosts(ghostFolder, raceBest);
+      onlineView->KeepGhosts(ghostFolder, raceBest, !OfficialServer(opt).address.empty() && app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOff);
     } else if (watch) {
       onlineView->Watch(*run);
     } else {
@@ -1776,7 +1785,8 @@ int Run(Options opt) {
     else app.OnRunUnavailable("Its game isn't installed, or is being installed right now.");
     return false;
   };
-  const auto watchReplay = [&](const std::string& file) -> bool {
+  // Or, for a run in a party, ridden again among what was heard of the others (online::RaceFileName).
+  const auto watchReplay = [&](const std::string& file, bool watch = true) -> bool {
     std::vector<u8> data;
     std::string error = "it isn't there";
     auto replay = std::make_shared<online::Replay>();
@@ -1786,7 +1796,7 @@ int Run(Options opt) {
       return false;
     }
     const online::Ghost run = replay->run;
-    if (startOnline(run.courseId, run.characterId, run.gameId, 0, run.rules, nullptr, {}, false, &run, true, {}, replay)) return true;
+    if (startOnline(run.courseId, run.characterId, run.gameId, 0, run.rules, nullptr, {}, false, &run, watch, {}, replay)) return true;
     app.OnRunUnavailable("Its game isn't installed, or is being installed right now.");
     return false;
   };
@@ -1804,6 +1814,8 @@ int Run(Options opt) {
   };
   if (opt.onlineWatch.ends_with(".replay")) {
     if (!watchReplay(opt.onlineWatch)) return 1;
+  } else if (opt.onlineValidate.ends_with(".race")) {
+    if (!watchReplay(opt.onlineValidate, false)) return 1;
   } else if (!opt.onlineWatch.empty() || !opt.onlineValidate.empty()) {
     if (!rideRun(opt.onlineWatch.empty() ? opt.onlineValidate : opt.onlineWatch, !opt.onlineWatch.empty())) return 1;
   }
@@ -2040,6 +2052,7 @@ int Run(Options opt) {
     std::istringstream lines(std::string(text.begin(), text.end()));
     for (std::string line; std::getline(lines, line);) sentRuns.insert(line);
   }
+  const std::string kRaceEnd = online::RaceFileName({});
   const auto sentLine = [&](const std::string& name) { return serverAddress + " " + name; };
   const auto bestRuns = [&] {
     std::set<std::string> boards, names;
@@ -2058,6 +2071,10 @@ int Run(Options opt) {
       std::set<std::string> now = bestRuns();
       const bool better = !std::includes(bests.begin(), bests.end(), now.begin(), now.end());
       bests = std::move(now);
+      for (const platform::DirectoryEntry& f : platform::ListDirectory(ghostFolder)) {  // of runs that are no longer to be sent
+        const std::string run = f.name.ends_with(kRaceEnd) ? f.name.substr(0, f.name.size() - kRaceEnd.size()) : std::string();
+        if (!run.empty() && (!bests.contains(run) || sentRuns.contains(sentLine(run)))) platform::RemovePath(platform::JoinPath(ghostFolder, f.name));
+      }
       if (better && account->SignedIn() && app.GetSettings().online.sendRuns == launcher::OnlineSettings::kShareAsk) app.AskSendRuns();
     }
     if (const std::string done = account->TakeSent(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
@@ -2065,6 +2082,7 @@ int Run(Options opt) {
       for (const std::string& line : sentRuns) text += line + "\n";
       platform::CreateDirectories(onlineSaves);
       platform::WriteFile(sentPath, text);
+      if (const std::string race = online::RaceFileName(platform::JoinPath(ghostFolder, done)); platform::PathExists(race)) platform::RemovePath(race);
     }
     if (app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOn || !account->CanSend()) return;
     for (const std::string& name : bests) {
@@ -2076,6 +2094,7 @@ int Run(Options opt) {
         continue;
       }
       if (!run.player.empty()) run.player.clear(), file = online::WriteGhost(run);  // the server knows whose it is
+      if (std::vector<u8> race; platform::ReadFile(online::RaceFileName(platform::JoinPath(ghostFolder, name)), race) && !race.empty()) file = std::move(race);  // has the ghost in it
       return account->Send(name, std::move(file));
     }
   };
@@ -2116,11 +2135,11 @@ int Run(Options opt) {
     discord.emplace(app::DiscordStatus::Setup{.client = kDiscordClient});
   }
   double discordNext = 0.0;
-  // Into a party through Discord: whoever hosts one on the official server hands Discord its code, which only those get
+  // Into a party through Discord: whoever hosts one on the official server, or made it there, hands Discord its code, which only those get
   // whom Discord lets join. As several servers have parties, it says which one's it is.
   const auto discordSecret = [&](const std::string& code) { return std::format("ssx1 {} {}", Sha256::ToHex(Sha256::Of(serverAddress.data(), serverAddress.size())).substr(0, 8), code); };
   const auto discordOpen = [&] {
-    if (!partyLink.Get() || !partyLink.OnServer() || !serverParty.host || serverParty.code.empty() || serverParty.token.empty()) return false;
+    if (!partyLink.Get() || !partyLink.OnServer() || !(serverParty.host ? !serverParty.token.empty() : serverParty.mine) || serverParty.code.empty()) return false;
     return app.GetSettings().discordJoin != launcher::Settings::kDiscordJoinOff && app.LobbyUi().Room().open;
   };
   const auto answerAsker = [&](bool letIn) {
@@ -2136,7 +2155,7 @@ int Run(Options opt) {
       const std::string code = launcher::SanitizeCode(std::string_view(*secret).substr(std::min(secret->size(), discordSecret({}).size())));
       if (!account || code.size() != launcher::kCodeLength || *secret != discordSecret(code)) {
         app.Note("Can't join that party", account ? "It isn't on this version's server" : "This version has no server to join it on", now);
-      } else if (partyLink.OnServer() && serverParty.host && serverParty.code == code) {
+      } else if (partyLink.OnServer() && !serverParty.code.empty() && serverParty.code == code) {
         app.Note("Can't join that party", "It is your own", now);
       } else {
         setMenu(false);
@@ -2587,7 +2606,9 @@ int Run(Options opt) {
       }
       partyView.powers = me.powers;
       // Whose own room it is can do all but hide in it. This goes by its name, which only shows the buttons: the server knows better.
-      if (partyView.roomHosts && !me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
+      if (partyView.roomHosts && !serverParty.title.empty()) partyView.room.name = serverParty.title;
+      if (partyView.roomHosts && (serverParty.mine || (!me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)))) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
+      partyView.ridesComputers = partyView.roomHosts && serverParty.rides;
       if (partyView.powers.Any()) {
         for (const app::AccountLink::Seat& s : seats) {
           if (s.slot != serverParty.relay.slot && s.slot > 0) partyView.seats.push_back({s.slot, s.name});
@@ -2658,8 +2679,9 @@ int Run(Options opt) {
         const auto result = [&](double time, u32 scored) { return points ? launcher::PointsText(scored) + " points in " + launcher::RunTimeText(time) : launcher::RunTimeText(time); };
         std::vector<std::string> lines;
         if (verdict->Holds()) lines = {std::format("Ridden again it finishes with the same result: {}.", result(run.time, run.points))};
+        else if (run.party) lines = {"It was ridden in a party. Without the others it goes another way, so it can't be checked by itself."};
         else lines = {"Ridden again it isn't the same run."};  // no more than that, which would only help who made it up; the detailed log has it
-        app.OnRunValidated(verdict->Holds(), std::move(lines));
+        app.OnRunValidated(verdict->Holds(), std::move(lines), run.party.has_value());
         shake({});
         onlineView.reset();
         frame = 0;
@@ -3192,7 +3214,11 @@ int Run(Options opt) {
         openLink(result.link);
         break;
       case launcher::AppAction::Server:
-        if (account) account->Do(result.server);
+        if (account) {
+          launcher::ServerResult asked = result.server;
+          if (asked.action == launcher::ServerAction::CreateParty) asked.name = app.LobbyUi().Room().name;
+          account->Do(asked);
+        }
         break;
       case launcher::AppAction::None: break;
     }
@@ -3240,6 +3266,21 @@ int Run(Options opt) {
         std::shuffle(characters.begin(), characters.end(), chance);
         party->SetComputers(std::move(characters));
       }
+      // In a room on the server that this player made they are its, for whichever game the room comes to, and others in each event.
+      if (partyView.ridesComputers) {
+        static std::map<std::string, std::vector<std::string>> shuffled;
+        if (static std::optional<u32> shuffledIn; shuffledIn != party->Turn()) {
+          shuffledIn = party->Turn();
+          shuffled = onlineRiders;
+          std::mt19937 chance{std::random_device{}()};
+          for (auto& [play, riders] : shuffled) std::shuffle(riders.begin(), riders.end(), chance);
+        }
+        online::Party::Offers offers;
+        for (const auto& [play, riders] : shuffled) {
+          offers[play] = {riders.begin(), riders.begin() + static_cast<std::ptrdiff_t>(std::min(riders.size(), static_cast<size_t>(std::max(lobby.Settings().opponents, 0))))};
+        }
+        party->OfferComputers(std::move(offers));
+      }
       std::vector<std::string> plays;
       for (const launcher::LobbyGame& g : lobby.Content().games) plays.push_back(g.id);
       party->SetPlays(std::move(plays));
@@ -3281,10 +3322,11 @@ int main(int argc, char** argv) {
   const std::string program = platform::GetExecutablePath();
   g_updated = install::StartAfterUpdate(app::Updater::FolderOf(program), kVersionNumber);
   if (g_updated.what == install::UpdateStart::GoBack) return platform::StartProcess(program, ArgsToStartAgain(opt)) ? 0 : 1;
-  if (opt.room) {
+  if (opt.room || opt.admin) {
     const ServerPlace server = OfficialServer(opt);
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-    return app::RunOwnRoom({.server = server.address, .thisMachine = server.here, .session = platform::JoinPath(folder, "account.dat"), .build = kBuildKey}, opt.roomArgs);
+    const app::OwnRoom own{.server = server.address, .thisMachine = server.here, .session = platform::JoinPath(folder, "account.dat"), .build = kBuildKey};
+    return opt.admin ? app::RunAdmin(own, opt.adminLine, opt.adminYes) : app::RunOwnRoom(own, opt.roomArgs);
   }
   log::Debug("Startup: windows and input");
   if (!platform::Init(opt.log, !opt.background)) return CantStart(opt, "The system gives it no window or input.");

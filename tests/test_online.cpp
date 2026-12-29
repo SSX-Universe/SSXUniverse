@@ -1132,6 +1132,13 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   CHECK(read.riding == run.riding);
   CHECK(read.player == run.player && read.time == run.time && read.points == run.points && read.when == run.when && read.inputs.size() == static_cast<size_t>(kSteps));
   CHECK(read.LayoutAt(199).empty() && read.LayoutAt(200) == "pro");
+  CHECK(!read.party);
+  online::Ghost inParty = run;
+  inParty.party = online::Ghost::InParty{-3.25, 1};
+  CHECK(online::ReadGhost(online::WriteGhost(inParty), read, &why) && read.party == inParty.party);
+  inParty.party->place = 2;  // of two riders
+  CHECK(!online::ReadGhost(online::WriteGhost(inParty), read, &why));
+  CHECK(online::ReadGhost(file, read, &why));
   online::Ghost crowded = run;
   crowded.opponents.assign(online::kMostOpponentsKept, "ssx3/rider/kaori");
   online::Ghost other;

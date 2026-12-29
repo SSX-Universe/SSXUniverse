@@ -617,8 +617,8 @@ void LauncherApp::OnGhostExported(const std::string& path) {
   else OpenMessage("Ghost saved", {"Send this file to whoever wants to race it:", path}, dialogReturnFocus_);
 }
 
-void LauncherApp::OnRunValidated(bool holds, std::vector<std::string> lines) {
-  OpenMessage(holds ? "This run is valid" : "This run isn't valid", std::move(lines), leaderboards_.LastRunId());
+void LauncherApp::OnRunValidated(bool holds, std::vector<std::string> lines, bool unknown) {
+  OpenMessage(holds ? "This run is valid" : unknown ? "This run can't be checked" : "This run isn't valid", std::move(lines), leaderboards_.LastRunId());
 }
 
 void LauncherApp::OnGhostFetched(const std::string& file, const std::string& problem) {
@@ -955,6 +955,8 @@ void LauncherApp::OnServerChoice(ui::Context& ui, const ServerResult& choice) {
     case ServerAction::QuickMatch:
     case ServerAction::CreateParty:
     case ServerAction::JoinCode:
+    case ServerAction::JoinDirect:
+    case ServerAction::DropDirect:
     case ServerAction::JoinParty: break;
   }
   // The app gets these once there is a server to ask.
@@ -1386,6 +1388,17 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     }
   }
 
+  if (!server_.asksDirect) answeredDirect_ = false;
+  if (server_.asksDirect && !answeredDirect_ && settings_.online.joinDirect) {
+    askServer_ = ServerResult{.action = ServerAction::JoinDirect}, answeredDirect_ = true;
+  } else if (server_.asksDirect && !answeredDirect_ && dialog_.kind == DialogKind::None && InServer()) {
+    dialog_ = {};
+    dialog_.kind = DialogKind::JoinDirect;
+    dialog_.title = "Join this room directly?";
+    dialog_.lines = {"It runs on a player's own computer, not on the server.", "Whoever runs it will see your internet address, and you theirs.", "If you join, you won't be asked again. You can change that in Settings > Games > SSX Online."};
+    dialogReturnFocus_ = ui.FocusedId();
+    focusDialog_ = true;
+  }
   if (updateOffer_ && dialog_.kind == DialogKind::None && screen_ == Screen::Main && !(installer_ && installer_->Busy())) OpenUpdate();
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
   if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio && screen_ != Screen::Clothes) {
@@ -1876,6 +1889,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::RemovePlayer:
       buttons = {{"Cancel", true, 0}, {"Remove", false, 18}};
       break;
+    case DialogKind::JoinDirect:
+      buttons = {{"Don't join", true, 24}, {"Join", false, 25}};
+      break;
     case DialogKind::CloseParty:
       buttons = {{"Cancel", true, 0}, {"Close it", false, 21}};
       break;
@@ -1982,7 +1998,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     const detail::ButtonHint hints[] = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, buttons.size() > 1 ? "Cancel" : "Close"}};
     detail::DrawHints(f, theme_, *hintButtons_, panelX + 8.0f, panelY + panelH + 36.0f, panelW, Color(1, 1, 1, 0.9f), hints);
   }
-  if (ui.Input().navCancel && pressed < 0) pressed = 0;  // Back always closes without doing anything
+  if (ui.Input().navCancel && pressed < 0) pressed = dialog_.kind == DialogKind::JoinDirect ? 24 : 0;  // Back always closes without doing anything
 
   switch (pressed) {
     case 0:
@@ -2070,6 +2086,15 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case 13:
     case 14:
       askServer_ = ServerResult{.action = pressed == 13 ? ServerAction::SignOutEverywhere : ServerAction::DeleteAccount};
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_);
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 24:
+    case 25:
+      askServer_ = ServerResult{.action = pressed == 25 ? ServerAction::JoinDirect : ServerAction::DropDirect};
+      answeredDirect_ = true;
+      if (pressed == 25) settings_.online.joinDirect = true, SaveIfChanged();
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;

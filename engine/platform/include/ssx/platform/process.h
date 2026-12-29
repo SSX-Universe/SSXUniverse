@@ -40,5 +40,10 @@ void UseConsole(bool open);
 // has about 3 seconds to do so.
 void WatchForStop();
 bool StopAsked();
+// For a program that asks for one line after another: a console window of its own on Windows, as the one it was started from goes on
+// with its own prompt. Nothing if its input comes from a file or another program.
+void OpenConsoleToAsk();
+// The next line of the input, UTF-8 and without its end; it waits for it. Nothing once there are no more.
+bool ReadConsoleLine(std::string& line);
 
 }  // namespace ssx::platform

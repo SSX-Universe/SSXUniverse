@@ -38,6 +38,14 @@ struct Ghost {
   i64 when = 0;       // Unix time
   std::string player;  // what they call themselves, in one that is handed to others; empty if it isn't said
   RideVersions riding;
+  // Of a run in a party. The others aren't in the file, so ridden again without them it goes another way from where one of them
+  // got in the way. `opponents` says who they were, players and computer riders.
+  struct InParty {
+    double startedAt = 0.0;  // the race's clock at the first step, which may come late in the countdown
+    u32 place = 0;           // at the start, from 0
+    bool operator==(const InParty&) const = default;
+  };
+  std::optional<InParty> party;
   std::string madeBy;  // the version of the program it was ridden in; empty in files from before that was kept
   std::vector<std::pair<u32, std::string>> layouts;  // Riders::SetControlLayout, from which step on; the first from 0
 
