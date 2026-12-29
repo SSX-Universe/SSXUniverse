@@ -17,6 +17,7 @@
 #include "ssx/launcher/settings.h"
 #include "ssx/launcher/settings_screen.h"
 #include "ssx/launcher/style.h"
+#include "ssx/launcher/vote_reveal.h"
 
 #include <functional>
 #include <memory>
@@ -288,6 +289,10 @@ public:
   void DrawRace(render::Canvas& canvas, Vec2 size, RaceInfo race, double now);
   // A whole screen that only says what is being waited for, in the look of the screen that started it.
   void DrawLoading(ui::Context& ui, render::Canvas& canvas, const std::string& text);
+  // What came of the vote that a party's race is from, shown on that screen; an empty one takes it away. The race should
+  // wait until it has been seen.
+  void ShowVote(const VoteResult& vote);
+  bool VoteRunning() const { return vote_.Running(); }
   bool InGameMenuSettings() const { return gameMenuSettings_; }
 
   // Writes the settings file if anything changed since the last save. Returns true if written.
@@ -444,6 +449,7 @@ private:
   std::string gameMenuNote_;
   GameMenuExtras gameMenuExtras_;
   std::optional<RaceInfo> raceInfo_;
+  VoteReveal vote_;
   bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu
   bool gameMenuFocus_ = false;     // focus Resume on the next frame
   bool gameMenuRestart_ = false;  // it has a row to start over

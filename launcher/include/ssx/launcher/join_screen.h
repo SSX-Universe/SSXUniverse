@@ -19,9 +19,12 @@ constexpr bool OnLeaderboards(EventType type) { return type != EventType::Freeri
 // Of the two that a map can be for, race or slopestyle, the one that this is held like.
 constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType::Slopestyle : EventType::Race; }
 
+// In place of a game or a map in a vote: any of them, whichever chance picks.
+inline constexpr const char* kAnyPick = "*";
+
 // What a player of a party would play next, where they have a say in it.
 struct PartyPick {
-  std::string gameId, courseId;  // empty: nothing yet
+  std::string gameId, courseId;  // empty: nothing yet, or no vote on it
   EventType event = EventType::Race;  // race or slopestyle, for a map that is listed for each
   bool Empty() const { return courseId.empty(); }
   bool operator==(const PartyPick&) const = default;
@@ -37,6 +40,7 @@ struct PartyPlayer {
   bool canPlay = false;     // has what the event needs
   bool riding = false;      // in a race that is on
   PartyPick pick;           // for the next event
+  std::vector<std::string> games;  // that they have, by id; empty: not known
   enum class Signal { Good, Poor, Bad, Lost } signal = Signal::Good;  // of their connection
   int slot = 0;             // what the server knows them by, for the host to remove them; 0: they can't be
 };

@@ -296,6 +296,33 @@ DropDownPick DropDownList(const ScreenFrame& f, const ui::Theme& theme, const Re
   return pick;
 }
 
+void DrawPicture(render::Canvas& c, const ui::Theme& theme, float s, Rect box, const std::string& name, const std::string& image,
+                 float initialPx) {
+  if (const render::CanvasImage* picture = image.empty() ? nullptr : c.LoadImageFile(image)) {
+    c.FillRect(box, theme.Ink(0.05f), theme.Round(12 * s));
+    const float scale = std::min(box.w / static_cast<float>(picture->width), box.h / static_cast<float>(picture->height));
+    const float w = static_cast<float>(picture->width) * scale;
+    const float h = static_cast<float>(picture->height) * scale;
+    c.DrawImage(*picture, Rect(box.Center().x - w * 0.5f, box.Center().y - h * 0.5f, w, h));
+    c.StrokeRect(box, theme.Ink(0.10f), 1.5f * s, theme.Round(12 * s));
+    return;
+  }
+  c.FillRect(box, theme.Ink(0.05f), theme.Round(12 * s));
+  c.PushClip(box);
+  for (int i = -2; i < static_cast<int>(box.w / (70 * s)) + 4; ++i) {
+    const Vec2 centre(box.x + static_cast<float>(i) * 70 * s, box.Center().y);
+    c.FillRotatedRect(centre, Vec2(18 * s, box.h * 1.6f), 0.45f, theme.Ink(0.025f), 0);
+  }
+  c.PopClip();
+  c.StrokeRect(box, theme.Ink(0.10f), 1.5f * s, theme.Round(12 * s));
+  if (name.empty()) return;
+  const std::string initial = name.substr(0, 1);
+  const float iw = c.MeasureText(theme.fontBold, initialPx, initial);
+  const float capMid = box.y + box.h * 0.42f;
+  c.DrawTextBaseline(theme.fontBold, initialPx, Vec2(box.Center().x - iw * 0.5f, capMid + c.Fonts().CapHeight(theme.fontBold, initialPx) * 0.5f),
+                     theme.accent.WithAlpha(0.22f), initial);
+}
+
 // Shortens text from the middle ("C:\Users\...\Library") until it fits `maxWidth` pixels.
 std::string FitText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth) {
   if (c.MeasureText(font, px, text) <= maxWidth) return text;

@@ -160,6 +160,7 @@ std::vector<launcher::ListedRoom> PartyLink::Rooms(double now) {
   return out;
 }
 
+static_assert(std::string_view(online::kAnyPick) == launcher::kAnyPick);
 static_assert(static_cast<int>(online::NextPick::Winner) == static_cast<int>(launcher::NextEvent::Winner) && static_cast<int>(online::NextPick::Vote) == static_cast<int>(launcher::NextEvent::Vote));
 
 launcher::PartyPick PickOf(const online::PartyPick& p) {
@@ -168,6 +169,16 @@ launcher::PartyPick PickOf(const online::PartyPick& p) {
 
 online::PartyPick PickOf(const launcher::PartyPick& p) {
   return {.playId = p.gameId, .courseId = p.courseId, .kind = p.event == launcher::EventType::Slopestyle ? online::EventKind::Slopestyle : online::EventKind::Race};
+}
+
+launcher::VoteResult VoteOf(const online::Party& party) {
+  const auto count = [](const online::PartyVote::Count& c, bool game) {
+    launcher::VoteResult::Count out{.won = c.won};
+    for (const auto& o : c.choices) out.choices.push_back({PickOf(online::PartyPick{game ? o.id : std::string(), game ? std::string() : o.id, o.kind}), o.votes});
+    return out;
+  };
+  const online::PartyEvent& event = party.Event();
+  return {.games = count(party.Vote().plays, true), .maps = count(party.Vote().courses, false), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .seed = party.Seed()};
 }
 
 std::vector<std::pair<std::string, std::string>> PartyLink::TakeNews() {
@@ -220,7 +231,7 @@ launcher::PartyView PartyLink::View() const {
     const bool riding = view.raceOn && m.races && m.here;
     // Only the server can keep somebody out, and only its host may ask it to.
     const std::optional<platform::NetAddress> at = relay_ && m.id != party_->Me() ? party_->AddressOf(m.id) : std::nullopt;
-    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .pick = PickOf(m.pick), .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal), .slot = at ? net::RelaySlot(*at).value_or(0) : 0});
+    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .pick = PickOf(m.pick), .games = m.plays, .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal), .slot = at ? net::RelaySlot(*at).value_or(0) : 0});
   }
   return view;
 }

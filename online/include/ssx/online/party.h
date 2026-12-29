@@ -3,11 +3,13 @@
 #include "ssx/net/session.h"
 #include "ssx/online/rider_wire.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -37,12 +39,35 @@ struct PartyRoom {
   bool operator==(const PartyRoom&) const = default;
 };
 
+// In place of either in a vote: any that everybody has, whichever chance picks.
+inline constexpr const char* kAnyPick = "*";
+
 // What one of the players would play next.
 struct PartyPick {
-  std::string playId, courseId;  // as PartyEvent has them; both empty: nothing yet
+  std::string playId, courseId;  // as PartyEvent has them; empty: nothing yet, or no vote on it
   EventKind kind = EventKind::Race;  // for a course that is there for more than one
   bool Empty() const { return courseId.empty(); }
   bool operator==(const PartyPick&) const = default;
+};
+
+// What came of a vote on the next game and course, which are counted apart. What has the most votes won; without one such, every
+// vote is a lot, and one is drawn.
+struct PartyVote {
+  struct Choice {
+    std::string id;  // PartyEvent::playId or courseId, or kAnyPick
+    EventKind kind = EventKind::Race;  // of a course
+    u8 votes = 0;
+    bool operator==(const Choice&) const = default;
+  };
+  struct Count {
+    std::vector<Choice> choices;  // those with votes
+    u8 won = 0;                   // which of them
+    const Choice* Won() const { return won < choices.size() ? &choices[won] : nullptr; }
+    bool operator==(const Count&) const = default;
+  };
+  Count plays, courses;
+  bool Empty() const { return plays.choices.empty() && courses.choices.empty(); }
+  bool operator==(const PartyVote&) const = default;
 };
 
 // How good somebody's connection to the host is.
@@ -57,6 +82,7 @@ struct PartyMember {
   bool canPlay = false;  // has everything the event needs
   PartyPick pick;         // for the next event, where they have a say in it (PartyRoom::next)
   bool computer = false;  // a computer rider, whom the host moves: no name of its own, never in the lobby
+  std::vector<std::string> plays;  // the games they have, as PartyEvent::playId; empty: not known yet
   // In the race that is on, or was last.
   bool races = false;
   bool here = false;     // still in it
@@ -112,6 +138,7 @@ public:
   void SetRoom(PartyRoom room);  // the host's
   // This machine's player. Sent when any of it changes.
   void SetMine(const std::string& characterId, const std::string& outfit, bool ready, bool canPlay);
+  void SetPlays(std::vector<std::string> plays);  // the games this machine has, for votes
   void Show(net::PlayerId id, const std::string& outfit);
   // Something small between two applications, which the party doesn't look into. It arrives, once, in the order sent.
   static constexpr size_t kLongestNote = net::kMaxMessage - 1;
@@ -134,16 +161,17 @@ public:
   void SetPick(u32 turn, const PartyPick& pick);
   // Who chooses the next event now: the host, or the winner while they are there. Nobody when it is voted on.
   net::PlayerId Picker() const;
-  // The host's: what the others would have it play, if they have a say in it and said so: the winner's, or what has the most
-  // votes, with what is set already going first among equals. `has`: whether it can be played here.
+  // The host's: what the winner would have it play, if they have a say in it and said so. `has`: whether it can be played here.
   template <class Has>
   std::optional<PartyPick> Next(Has&& has) const {
-    std::vector<const PartyMember*> say;
-    for (const PartyMember& m : members_) {
-      if (!m.computer && !m.pick.Empty() && has(m.pick)) say.push_back(&m);
-    }
-    return Leading(say);
+    const PartyMember* m = room_.next == NextPick::Winner && Picker() != Me() ? Find(Picker()) : nullptr;
+    return m && !m->pick.Empty() && has(m->pick) ? std::optional(m->pick) : std::nullopt;
   }
+  // Whether all who are here have this game, or a course's.
+  bool EverybodyHas(std::string_view playId) const;
+  // The host's: the votes as they are now, of those for what everybody has. `has`: whether this machine has a course; only
+  // that of the pick counts. `chance`: a number that decides where the votes don't.
+  PartyVote CountVotes(const std::function<bool(const PartyPick&)>& has, u32 chance) const;
   // Who a race is started with: everybody, who all have to be ready and able; those who are; or all who are able.
   enum class Who { Everybody, Ready, Able };
   bool CanStart(Who who = Who::Everybody) const;
@@ -152,6 +180,9 @@ public:
   // How long the event may last (Style::TimeLimit), which every machine works out for itself.
   void SetTimeLimit(std::optional<double> seconds) { limit_ = seconds; }
   void Start(Who who = Who::Everybody);  // the host's: a race, also right after another
+  // The same of what a vote came to. Whoever was ready for it is ready for that.
+  void Start(Who who, const PartyEvent& event, PartyVote vote);
+  const PartyVote& Vote() const { return vote_; }  // that this round came from; empty without one
   static constexpr net::PlayerId kFirstComputer = net::kLastPlayerId + 1;  // their ids, one after the other
   static constexpr size_t kMostComputers = 8;  // as far as kMostRiders has room for them
 
@@ -204,7 +235,6 @@ private:
   void NoteConnection(PartyMember& m, float ping, float loss, bool lost);
   void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, const std::vector<std::string>& computers);
   bool IsComputer(net::PlayerId id) const;
-  std::optional<PartyPick> Leading(const std::vector<const PartyMember*>& say) const;
   bool Goes(net::PlayerId to, std::span<const u8> data);
   void SetTurn(u32 turn);
   void Go(double at);
@@ -223,6 +253,8 @@ private:
   std::optional<double> limit_;
   bool ready_ = false, canPlay_ = false;
   PartyPick myPick_;
+  std::vector<std::string> myPlays_;
+  PartyVote vote_;
   u32 turn_ = 0;
   u32 judged_ = 0;                       // the last round that is over
   net::PlayerId winner_ = net::kNobody;  // of that one, as the host has it
