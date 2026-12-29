@@ -39,7 +39,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, RemovePlayer, ReportPicture, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -69,6 +69,9 @@ struct GameMenuExtras {
   std::vector<std::pair<std::string, std::string>> rows;  // the game's own (key, label), after Settings; pressing one resumes
   std::string gameId;       // whose options Settings shows first; empty: the page it was last on
   std::string onRow;        // the key of one of `rows` to start on instead
+  std::pair<std::string, std::string> last;  // one more such row, above Quit: it ends something
+  std::string quit = "Quit";  // what that row says
+  std::string quitAsks;       // what quitting brings about, if it is to be pressed twice
   bool onSettings = false;  // starts on Settings rather than on Resume: the player asked for the game's options
 };
 
@@ -156,6 +159,8 @@ public:
   // so a game's picture needs no overlay for them.
   bool DrawNotices(render::Canvas& canvas, Vec2 size, double now);
   bool HasNotices(double now) const;
+  // Over everything: that whoever has gone away leaves the party in `seconds`, unless they press something.
+  void DrawStillThere(render::Canvas& canvas, Vec2 size, int seconds, double now);
   // F11: windowed to borderless full screen and back, saved as Display > Window mode is.
   void ToggleFullScreen() {
     settings_.display.mode = settings_.display.mode == platform::WindowMode::Windowed ? platform::WindowMode::Borderless
@@ -178,6 +183,7 @@ public:
   // Not while a dialog is open, a key is being chosen or text typed. Returns whether it did.
   bool ToggleSettings(ui::Context& ui);
   void OpenOnline();
+  void LeaveParty();  // from its race: back to where it was found, Online Play or Direct Connect
   void EnterOnline();  // from the main screen: asks whoever isn't signed in, once while the program runs
   // Single Event's lobby, with the installed games.
   void OpenSingleEvent();
@@ -482,6 +488,7 @@ private:
   std::string gameMenuName_;
   std::string gameMenuNote_;
   GameMenuExtras gameMenuExtras_;
+  bool quitAsked_ = false;  // Quit was pressed once (GameMenuExtras::quitAsks)
   std::optional<RaceInfo> raceInfo_;
   VoteReveal vote_;
   bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu

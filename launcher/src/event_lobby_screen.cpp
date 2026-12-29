@@ -25,7 +25,7 @@ constexpr float kPreviewGap = 20.0f;
 constexpr float kLobbyWidth = 640.0f;
 constexpr float kSeatHeight = 104.0f;
 constexpr float kSeatGap = 14.0f;
-constexpr float kStartWidth = 260.0f;
+constexpr float kStartWidth = 260.0f, kWatchGap = 24.0f;
 constexpr float kStartHeight = 76.0f;
 constexpr float kBottomMargin = 64.0f;
 
@@ -121,6 +121,7 @@ EventLobbyScreen::EventLobbyScreen(ui::Theme theme, LobbyKind kind) : theme_(the
 
 ui::WidgetId EventLobbyScreen::ItemId(Item item) { return ui::HashId("lobby_item", static_cast<int>(item)); }
 ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
+ui::WidgetId EventLobbyScreen::WatchId() { return ui::HashId("lobby_watch"); }
 ui::WidgetId EventLobbyScreen::CloseId() { return ui::HashId("lobby_close"); }
 ui::WidgetId EventLobbyScreen::SettingsDoneId() { return ui::HashId("lobby_settings_done"); }
 ui::WidgetId EventLobbyScreen::RoomNameId() { return ui::HashId("lobby_room_name"); }
@@ -744,7 +745,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   }
 
   // --- Title ---
-  const std::string& room = Follows() ? party_.room.name : room_.name;
+  const std::string& room = Follows() || room_.name.empty() ? party_.room.name : room_.name;
   const std::string title = kind_ == LobbyKind::SingleEvent ? "SINGLE EVENT" : !room.empty() ? room : party_.server ? "ONLINE PLAY" : "DIRECT CONNECT";
   float titlePx = 80 * s;
   if (const float w = canvas.MeasureText(theme_.fontBold, titlePx, title), most = (f.W * 0.62f - kMargin) * s; w > most) titlePx *= most / w;
@@ -795,6 +796,19 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
     if (ui::Button(ui, canvas, theme_, StartId(), start, ready_ ? "Not ready" : "Ready", !ready_)) ready_ = !ready_ && CanPlay() && notYet.empty();
   } else if (ui::Button(ui, canvas, theme_, StartId(), start, "Start", true) && CurrentGame()) {
     result.action = LobbyAction::Start;
+  }
+  // Who has only just come in, or was about to get ready, is on it at once; nobody is taken away from another row.
+  if (const bool can = Watchable(); std::exchange(couldWatch_, can) != can && can && panel == Panel::None && ui.InteractionEnabled()) {
+    const ui::WidgetId on = ui.FocusedId();
+    if (on == ui::kNoWidget || on == StartId() || on == ItemId(Item::Game) || on == ItemId(Item::Character)) ui.SetFocus(WatchId());
+  }
+  if (Watchable()) {
+    const Rect watch = f.R(f.W - kMargin - kStartWidth - kWatchGap - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
+    if (ui::Button(ui, canvas, theme_, WatchId(), watch, "Watch", true)) result.action = LobbyAction::Watch;
+    ui.LinkNav(StartId(), ui::NavDirection::Left, WatchId());
+    ui.LinkNav(WatchId(), ui::NavDirection::Right, StartId());
+    ui.LinkNav(WatchId(), ui::NavDirection::Left, page ? SettingsDoneId() : startFrom_);
+    ui.LinkNav(WatchId(), ui::NavDirection::Up, page ? SettingsDoneId() : ItemId(Item::Leaderboard));
   }
   const Rect close = f.R(f.W - detail::kIconMargin - detail::kIconSize, detail::kIconMargin, detail::kIconSize, detail::kIconSize);
   if (HasScene()) canvas.FillRect(close, theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
@@ -987,7 +1001,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     const float box = std::round(line.w * 0.62f);
     ui::InfoRow(ui, c, theme_, line, "Room name", "");
     const bool was = editing_ != ui::kNoWidget;
-    ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, "None", kRoomNameMaxChars, editing_);
+    ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, party_.room.name.empty() ? "None" : party_.room.name.c_str(), kRoomNameMaxChars, editing_);
     if (was && editing_ == ui::kNoWidget) room.name = SanitizeRoomName(room.name);
     ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, party_.server ? kMostServerPlayers : kMostRoomPlayers, 1, "");
     ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
@@ -1942,7 +1956,7 @@ void EventLobbyScreen::DrawParty(Frame& f) {
   const bool wins = Proposes() && !Votes();
   const std::string game = CurrentGame() ? CurrentGame()->id : std::string();
   const auto picker = std::find_if(party_.players.begin(), party_.players.end(), [&](const PartyPlayer& p) { return p.name == party_.picker; });
-  const std::string what = party_.raceOn          ? "A race is on. You are in the next one."
+  const std::string what = party_.raceOn          ? (Watchable() ? "A race is on. Watch it, or get ready for the next." : "A race is on. You are in the next one.")
                      : party_.roomHosts && !CanPlay() ? (Votes() ? "There is no game that everybody has." : "You need this game and map installed.")
                      : party_.roomHosts && party_.startsIn ? std::format("The next event starts in {}:{:02}{}", *party_.startsIn / 60, *party_.startsIn % 60, ready_ ? "." : ", or once all are ready.")
                      : party_.roomHosts && ready_ ? "It starts in a moment."
@@ -1958,9 +1972,10 @@ void EventLobbyScreen::DrawParty(Frame& f) {
                      : all                        ? "Everybody is ready."
                                                   : "Not everybody is ready yet.";
   const float px = 28 * s, w = c.MeasureText(theme_.fontSemiBold, px, what);
-  if (HasScene()) c.FillRect(Rect((f.W - kMargin - kStartWidth - 28 - 24) * s - w, (f.H - kBottomMargin - kStartHeight) * s, w + 48 * s, kStartHeight * s), theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
+  const float beside = Watchable() ? kStartWidth + kWatchGap : 0.0f;
+  if (HasScene()) c.FillRect(Rect((f.W - kMargin - kStartWidth - beside - 28 - 24) * s - w, (f.H - kBottomMargin - kStartHeight) * s, w + 48 * s, kStartHeight * s), theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
   c.DrawTextBaseline(theme_.fontSemiBold, px,
-                     Vec2((f.W - kMargin - kStartWidth - 28) * s - w, f.CapBaseline(theme_.fontSemiBold, px, (f.H - kBottomMargin - kStartHeight * 0.5f) * s)),
+                     Vec2((f.W - kMargin - kStartWidth - beside - 28) * s - w, f.CapBaseline(theme_.fontSemiBold, px, (f.H - kBottomMargin - kStartHeight * 0.5f) * s)),
                      theme_.textDim, what);
 }
 

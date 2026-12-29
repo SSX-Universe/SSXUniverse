@@ -5,6 +5,7 @@
 #include "discord_status.h"
 #include "event_types.h"
 #include "input_mapper.h"
+#include "idle_watch.h"
 #include "launcher_sound.h"
 #include "online_view.h"
 #include "frame_times.h"
@@ -145,6 +146,7 @@ struct Options {
   std::string lobbyCrowdAs;    // all of them as this rider (testing)
   int onlineHost = 0;          // host a party and start it once this many are in it and ready (testing)
   std::string onlineJoin;      // join the party at this address, ready at once (testing)
+  double idle = app::IdleWatch::kLeaves;  // seconds until somebody has gone away (testing)
   std::optional<net::Trouble> onlineNet;  // what an internet connection does, put on what this one sends (testing)
   std::string onlineSound;     // write what is heard of the ride to this WAV file (testing)
   std::string onlineGhostTo;   // write the finished run there as a ghost (testing)
@@ -346,6 +348,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.onlineCourse = v;
     } else if (StartsWith(arg, "--online-host=", v)) {
       opt.onlineHost = std::max(1, std::atoi(v.c_str()));
+#ifndef SSX_RELEASE_BUILD
+    } else if (StartsWith(arg, "--online-idle=", v)) {
+      opt.idle = std::max(2.0, std::atof(v.c_str()));
+#endif
     } else if (StartsWith(arg, "--online-net=", v)) {
       float delay = 0.0f, jitter = 0.0f, loss = 0.0f;
       if (std::sscanf(v.c_str(), "%f,%f,%f", &delay, &jitter, &loss) >= 1) {
@@ -1420,6 +1426,7 @@ int Run(Options opt) {
   if (opt.onlineNet) partyLink.SetTrouble(*opt.onlineNet);
   std::optional<online::Party::Who> startAsked;  // of this player's party, until what is played is settled
   int loadingFrames = 0;
+  u32 watchRound = 0;                        // the one this player looks on at
   u32 partyRound = 0;                        // the last of its races that was taken up here
   bool lobbyTurned = false;                      // as --lobby-camera says
   app::FrameTimes onlineTimes;
@@ -1918,6 +1925,9 @@ int Run(Options opt) {
   bool joinSaid = false;    // that it waits for them to finish
   std::deque<app::DiscordStatus::Asker> askers;  // who want to join this player's party
   constexpr const char* kJoinRow = "discord-join";
+  constexpr const char* kEndRow = "end-event";
+  bool endsEvents = false;     // this player can end the party's event for everybody
+  std::string quitEndsIt;      // what else their leaving ends
   constexpr const char* kLetInRow = "discord-let-in";
   constexpr const char* kTurnAwayRow = "discord-turn-away";
   const auto discordRows = [&](launcher::GameMenuExtras& extras) {
@@ -1937,6 +1947,11 @@ int Run(Options opt) {
       launcher::GameMenuExtras extras;
       for (const online::CourseMap::Page& page : onlineView->MapPages(menuPlayer)) extras.rows.emplace_back(page.key, onlineView->HasGuests() ? std::format("{} (player {})", page.label, menuPlayer + 1) : page.label);
       discordRows(extras);
+      if (shared && !onlineView->Watching()) {
+        if (endsEvents) extras.last = {kEndRow, "End Event"}, extras.quitAsks = quitEndsIt;
+        else extras.quit = "Leave Event";  // for the party's lobby
+        if (onlineView->Spectates()) extras.quit = "Stop Watching", extras.quitAsks.clear();
+      }
       if (open) app.OpenGameMenu("SSX Online", {}, !shared, shared ? "The race goes on" : "Paused", std::move(extras));
       return;
     }
@@ -2046,6 +2061,20 @@ int Run(Options opt) {
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
     account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = serverAddress, .thisMachine = officialServer.here, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .guests = !kDevBuild /* the testers' server has none */, .build = kBuildKey, .version = app::PartyLink::kVersion});
   }
+  app::IdleWatch idle(opt.idle);
+  const auto takeIdle = [&](std::vector<platform::Event>& all) {
+    std::erase_if(all, [&](const platform::Event& e) { return idle.OnEvent(e, platform::NowSeconds()); });
+  };
+  int idleSaid = 0;  // how often the warning was heard
+  const auto showIdle = [&](Vec2 size) {
+    if (idle.Warned()) app.DrawStillThere(canvas, size, static_cast<int>(std::ceil(idle.Left())), platform::NowSeconds());
+  };
+  // As it comes up, and again as the time runs out.
+  const auto idleCue = [&](ui::Cue cue) {
+    constexpr double kAgain[] = {30.0, 10.0};
+    const int due = !idle.Warned() ? 0 : 1 + static_cast<int>(std::count_if(std::begin(kAgain), std::end(kAgain), [&](double left) { return idle.Left() <= left; }));
+    return due > std::exchange(idleSaid, due) ? ui::Cue::Accept : cue;
+  };
   bool onServer = false;  // the player is looking at Online Play
   int toldPing = -1;  // ms, of this player's party there
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
@@ -2569,14 +2598,14 @@ int Run(Options opt) {
         app.OnEventEnded();
         frame = 0;
       };
-      if (onlineView && (!party || !party->Racing())) {
+      if (onlineView && (!party || (!party->Racing() && !(onlineView->Spectates() && party->RaceOn() && party->Round() == watchRound)))) {
         close();
-        if (party && party->Room().server) app.LobbyUi().SetReady(false);  // which starts again by itself once somebody is
         log::Info("SSX Online: back in the lobby");
       }
       if (party && party->Racing() && party->Round() != partyRound) {
         partyRound = party->Round();
         partyScripted = false;
+        app.LobbyUi().SetReady(false);  // that was for this race: the next one is another matter, however they leave it
         setMenu(false);
         app.ShowVote(app::VoteOf(*party));
         loadingFrames = 0;
@@ -2624,7 +2653,34 @@ int Run(Options opt) {
         }
       }
     }
+    // Who has gone away leaves a party on the server, which pays for what goes there. Not a host whose going would end it for others.
+    {
+      const double now = platform::NowSeconds();
+      const online::Party* const party = partyLink.Get();
+      const bool others = party && std::any_of(party->Members().begin(), party->Members().end(), [&](const online::PartyMember& m) { return !m.computer && m.id != party->Me(); });
+      const bool waits = onlineView && (!onlineView->Shows() || app.VoteRunning());
+      if (game) idle.Touch(now);
+      idle.Update(now, !waits, party && partyLink.OnServer() && !serverParty.direct && !(serverParty.host && others));
+      if (idle.Leaves()) {
+        log::Info("SSX Online: nobody has touched the controls for {:.0f} s, so this player leaves the party", opt.idle);
+        app.SaveIfChanged();
+        if (onlineView) {
+          window->SetTextInput(false);
+          menuOpen = false;
+          onlineView.reset();
+          app.OnEventEnded();
+          shake({});
+          frame = 0;
+        }
+        partyLink.Leave();
+        idle.Update(now, true, false);
+        app.OnPartyClosed("You left the party", std::format("Nobody touched the controls for {:.0f} minutes.", std::max(1.0, opt.idle / 60.0)));
+        partyView = partyLink.View();
+      }
+    }
     app.SetParty(partyView);
+    endsEvents = partyView.state == launcher::PartyView::State::Open && (partyView.host || (partyView.roomHosts && partyView.powers.rooms));
+    quitEndsIt = partyView.host && partyView.players.size() > 1 ? "The party ends for everybody." : "";
 
     if (onlineView) {
       const std::vector<u32> notTheirs = menuOpen ? onlineView->PadsWithoutMenu(menuPlayer) : std::vector<u32>{};
@@ -2637,6 +2693,7 @@ int Run(Options opt) {
       consoleScripted(frame);
       window->SetTextInput(g_console.Shown());
       window->PollEvents(events);
+      takeIdle(events);
       noteControllers(events);
       for (const platform::Event& e : events) touch.OnEvent(e);
       touch.SetEnabled(app.GetSettings().controls.touchControls);
@@ -2664,7 +2721,7 @@ int Run(Options opt) {
         platform::Event e;
         e.type = frame == k.from ? platform::EventType::KeyDown : platform::EventType::KeyUp;
         e.key = k.key;
-        onlineView->OnEvent(e);
+        if (!idle.OnEvent(e, platform::NowSeconds())) onlineView->OnEvent(e);
       }
       const launcher::OnlineSettings& look = app.GetSettings().online;
       app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, look.ghost, look.sideBySide, {}};
@@ -2748,9 +2805,10 @@ int Run(Options opt) {
       g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
       if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
+      showIdle(Vec2(view.w, view.h));
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
       if (opt.label || fps.shown || (!showing && app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
-      updateSound(cue);
+      updateSound(idleCue(cue));
       canvas.Upload(*cl);
       if (showing || onlineView->Readying()) {
         onlineTimes.Spent(app::FrameTimes::Rest);
@@ -2781,7 +2839,10 @@ int Run(Options opt) {
       auto rowsPressed = menuAction == launcher::GameMenuAction::Resume ? app.TakeCheatChanges() : std::vector<std::pair<std::string, int>>{};
       const bool joins = std::erase_if(rowsPressed, [&](const auto& row) { return row.first == kJoinRow; }) > 0;
       if (joins) joinAsked = true;
-      if (menuAction == launcher::GameMenuAction::Resume && !joins) {
+      const bool ends = std::erase_if(rowsPressed, [&](const auto& row) { return row.first == kEndRow; }) > 0;
+      const bool endsHere = ends && partyLink.Get() && partyLink.Get()->IsHost();  // else the room does, and says so
+      if (ends && !endsHere && account && partyLink.OnServer()) account->Order(serverParty, "end", {}, {});
+      if (menuAction == launcher::GameMenuAction::Resume && !joins && !endsHere) {
         setMenu(false);
         for (const auto& [row, pressed] : rowsPressed) {
           if (row == kLetInRow || row == kTurnAwayRow) answerAsker(row == kLetInRow);
@@ -2790,10 +2851,11 @@ int Run(Options opt) {
       } else if (menuAction == launcher::GameMenuAction::Restart) {
         setMenu(false);
         onlineView->Restart();
-      } else if (menuAction == launcher::GameMenuAction::Quit || lobbyChosen || quitChosen || joins) {
+      } else if (menuAction == launcher::GameMenuAction::Quit || lobbyChosen || quitChosen || joins || endsHere) {
         app.SaveIfChanged();
         window->SetTextInput(false);
         menuOpen = false;
+        const bool leaves = menuAction == launcher::GameMenuAction::Quit && endsEvents && partyLink.Get() && !onlineView->Spectates();
         const bool watched = onlineView->Watching();  // from the leaderboards, which are still there
         onlineView.reset();
         shake({});
@@ -2802,7 +2864,10 @@ int Run(Options opt) {
           continue;
         }
         if (partyLink.Get()) partyLink.Get()->LeaveRace();
-        if (quitChosen || joins) {
+        if (partyLink.Get() && (quitChosen || leaves) && !joins) {
+          partyLink.Leave();
+          app.LeaveParty();
+        } else if (quitChosen || joins) {
           partyLink.Leave();
           app.OpenOnline();
         } else {
@@ -2830,6 +2895,7 @@ int Run(Options opt) {
     input.BeginFrame();
     events.clear();
     window->PollEvents(events);
+    takeIdle(events);
     noteControllers(events);
     for (const platform::Event& e : events) touch.OnEvent(e);  // it hears of controllers and of the first touch here
     if (frame == 30 && app::SharedGhosts::IsGhost(opt.installPath)) addGhost(opt.installPath);  // as if dropped, once all is there
@@ -2916,6 +2982,7 @@ int Run(Options opt) {
       else if (opt.keys[static_cast<size_t>(frame - 3)] == "console") g_console.Toggle();
       else if (opt.keys[static_cast<size_t>(frame - 3)].starts_with("console-")) g_console.Run(opt.keys[static_cast<size_t>(frame - 3)].substr(8));
       else if (opt.keys[static_cast<size_t>(frame - 3)] == "pad-added") app.NoteController("Test Controller", true, platform::NowSeconds());
+      else if (opt.keys[static_cast<size_t>(frame - 3)] != "x" && idle.OnEvent({.type = platform::EventType::KeyDown}, platform::NowSeconds())) {}  // as pressed keys are
       else if (!InjectKey(input, opt.keys[static_cast<size_t>(frame - 3)])) {
         log::Warn("Unknown scripted key '{}'", opt.keys[static_cast<size_t>(frame - 3)]);
       }
@@ -2958,12 +3025,13 @@ int Run(Options opt) {
       boardPictures->Update(boardsOf, contentOf);
     }
     const launcher::AppResult result = app.Update(uiContext, canvas);
-    updateSound(uiContext.FrameCue());
+    updateSound(idleCue(uiContext.FrameCue()));
     uiContext.EndFrame();
     fps.CountFrame(frameStart);
     if (!posing) g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     if (!posing) fps.Draw(canvas, theme.fontSemiBold, scale);
     if (!pictureAsked && !posing) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
+    if (!posing) showIdle(Vec2(view.w, view.h));
     if (opt.label && !posing) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
     if (!posing && (opt.label || app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     window->SetTextInput(uiContext.TextInputActive() || g_console.Shown());
@@ -3024,9 +3092,10 @@ int Run(Options opt) {
     }
     if (account) {
       if (app.InServer() && !onServer) account->Look();
-      if (app.InServer()) account->ListParties();
+      if (app.InServer() && !idle.Away()) account->ListParties();
       if (auto ticket = account->TakeTicket()) {
         serverParty = std::move(*ticket), toldPing = -1;
+        idle.Touch(platform::NowSeconds());  // Discord may have brought them
         app.SetServerRoom(serverParty.listed, serverParty.most);
         const std::string mine = account->View().account.name;  // the server's word, but for a guest
         partyLink.GoThrough(serverParty.relay, serverParty.host, serverParty.code, mine.empty() ? app.GetSettings().online.username : mine);
@@ -3201,6 +3270,20 @@ int Run(Options opt) {
       case launcher::AppAction::ReportPicture:
         if (app::OutfitSharing::Seen seen = outfitSharing.Report(result.slot); seen.number != 0 && account && partyLink.OnServer()) account->Report(serverParty, seen.what, std::move(seen.packed), seen.name);
         break;
+      case launcher::AppAction::WatchParty:
+        if (online::Party* const party = partyLink.Get(); party && party->CanLookOn() && !onlineView) {
+          const online::PartyMember* const me = party->Find(party->Me());
+          const online::PartyEvent& event = party->Event();
+          watchRound = party->Round();
+          loadingFrames = 0;
+          app.ShowVote({});
+          if (!me || !startOnline(event.courseId, me->characterId, event.playId, 0, {event.kind, online::ReadChoices(event.choices), event.mirrored, party->Seed()}, party, {})) {
+            app.OnEventFailed("Its game isn't installed, or is being installed right now.");
+          } else {
+            frame = 0;
+          }
+        }
+        break;
       case launcher::AppAction::StartParty:
         startAsked = result.anyway ? online::Party::Who::Able : online::Party::Who::Everybody;
         break;
@@ -3224,9 +3307,7 @@ int Run(Options opt) {
         break;
       case launcher::AppAction::Server:
         if (account) {
-          launcher::ServerResult asked = result.server;
-          if (asked.action == launcher::ServerAction::CreateParty) asked.name = app.LobbyUi().Room().name;
-          account->Do(asked);
+          account->Do(result.server);
         }
         break;
       case launcher::AppAction::None: break;
@@ -3264,7 +3345,8 @@ int Run(Options opt) {
       const online::PartyEvent event{lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
                                      rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored};
       if (!startAsked) party->SetEvent(event);
-      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish), .next = static_cast<online::NextPick>(lobby.Room().next), .name = lobby.Room().name});
+      const online::PartyMember* const host = party->Find(party->Me());  // a room without a name is called after them
+      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish), .next = static_cast<online::NextPick>(lobby.Room().next), .name = lobby.Room().name.empty() && host ? app::OwnRoomName(host->name) : lobby.Room().name});
       // The host's computer riders: characters of the game that is played, in an order of chance for each course.
       const std::string chosen = lobby.CurrentGame()->id + " " + lobby.MapContentId();
       if (static std::string shuffledFor; party->IsHost() && shuffledFor != chosen) {
