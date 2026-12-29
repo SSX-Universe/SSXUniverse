@@ -50,7 +50,7 @@ Take a rider from one game down a course from another: riders bring their own ga
 
 There is no official server yet. What is left to do is in [the to-do list](docs/online-todo.md).
 
-![Setting up a race: game, course, rider and event](docs/images/single-event.png)
+![A party of five in the lobby, with riders from all three games](docs/images/party-lobby.png)
 
 ## Mods
 
