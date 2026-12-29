@@ -46,6 +46,12 @@ constexpr double kBeforeGo = 0.5;      // for word of it to reach everybody befo
 
 using Delivery = net::Session::Delivery;
 
+PartyRoom Allowed(PartyRoom room) {
+  room.most = std::clamp<u8>(room.most, 2, Party::kMostPlayers);
+  room.toFinish = std::clamp<u16>(room.toFinish, 10, 600);
+  return room;
+}
+
 u64 Micro(double seconds) { return static_cast<u64>(static_cast<i64>(seconds * 1e6)); }
 double Seconds(u64 micro) { return static_cast<double>(static_cast<i64>(micro)) / 1e6; }
 
@@ -160,12 +166,14 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       event.kind = static_cast<EventKind>(r.U8());
       event.opponents = r.U8();
       event.mirrored = r.U8() != 0;
+      const PartyRoom room{.most = r.U8(), .open = r.U8() != 0, .toFinish = r.U16()};
       if (!fromHost || !r.Ok() || event.kind >= EventKind::Count || event.opponents > kMostComputers || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
       if (event != event_) {
         for (PartyMember& m : members_) m.ready = m.ready && m.id == from;
         ready_ = false;
       }
       event_ = std::move(event);
+      if (room == Allowed(room)) room_ = room;
       break;
     }
     case kMine: {
@@ -328,7 +336,10 @@ void Party::HostChanged() {
     news_.push_back({News::Kind::NewHost, HostId(), host ? host->name : std::string()});
   }
   SendMine(net::kEveryone);
-  if (IsHost()) SendEvent(net::kEveryone);
+  if (IsHost()) {
+    session_.SetRoom(room_.most, room_.open);
+    SendEvent(net::kEveryone);
+  }
   for (auto& [id, teller] : tellers_) teller.Again();
   const PartyMember* me = Find(Me());
   if (!me || !me->races) return;
@@ -395,6 +406,9 @@ void Party::SendEvent(net::PlayerId to) {
   w.U8(static_cast<u8>(event_.kind));
   w.U8(event_.opponents);
   w.U8(event_.mirrored ? 1 : 0);
+  w.U8(room_.most);
+  w.U8(room_.open ? 1 : 0);
+  w.U16(room_.toFinish);
   session_.Send(to, out, Delivery::Reliable);
 }
 
@@ -412,6 +426,14 @@ void Party::SetEvent(const PartyEvent& event) {
   if (!IsHost() || event == event_) return;
   event_ = event;
   for (PartyMember& m : members_) m.ready = m.ready && m.id == Me();
+  SendEvent(net::kEveryone);
+}
+
+void Party::SetRoom(PartyRoom room) {
+  room = Allowed(room);
+  if (!IsHost() || room == room_) return;
+  room_ = room;
+  session_.SetRoom(room_.most, room_.open);
   SendEvent(net::kEveryone);
 }
 
@@ -650,7 +672,7 @@ std::optional<double> Party::EndsAt() const {
   for (const PartyMember& m : gone_) {
     if (m.time && (!first || *m.time < *first)) first = m.time;
   }
-  return first ? std::optional(*first + kToFinish) : std::nullopt;
+  return first ? std::optional(*first + room_.toFinish) : std::nullopt;
 }
 
 bool Party::Out(const PartyMember& m) const {

@@ -14,6 +14,7 @@ add_library(ssx_launcher STATIC
   src/paint_icons.cpp
   src/paint_screen.cpp
   src/paint_sheet.cpp
+  src/race_info.cpp
   src/screen_common.cpp
   src/server_screen.cpp
   src/settings.cpp

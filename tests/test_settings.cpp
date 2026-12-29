@@ -94,6 +94,8 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   CHECK(!ParseSettings(SerializeSettings(s)).online.ghost && ParseSettings("").online.ghost);
   CHECK(ParseSettings(SerializeSettings(s)).online.goOnWithoutHost && !ParseSettings("").online.goOnWithoutHost);
   CHECK(ParseSettings(SerializeSettings(s)).online.sideBySide && !ParseSettings("").online.sideBySide);
+  s.online.roomPlayers = 3, s.online.roomFinish = 180;
+  CHECK(ParseSettings(SerializeSettings(s)).online == s.online && ParseSettings("online.room_players = 99\n").online.roomPlayers == kMostRoomPlayers);
   s.online.last = {"ssx", "tricky/course/gari", "slopestyle", 2};
   CHECK(ParseSettings(SerializeSettings(s)).online.last == s.online.last);
   CHECK(ParseSettings("online.last_game = ssx\nonline.last_course = not an id\n").online.last.game.empty());

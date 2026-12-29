@@ -13,7 +13,7 @@ namespace ssx::app {
 namespace {
 
 // Raise it when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp): only the same play together.
-constexpr const char* kCompatibility = "ssx-universe party 34";
+constexpr const char* kCompatibility = "ssx-universe party 35";
 
 // Where others on the same network find this machine.
 std::string AddressHere(u16 port) { return platform::ToString(platform::LocalNetworkAddress(port).value_or(platform::NetAddress{0x7F000001, port})); }
@@ -111,7 +111,8 @@ launcher::PartyView PartyLink::View() const {
   }
   view.state = launcher::PartyView::State::Open;
   view.host = party_->IsHost();
-  view.most = online::Party::kMostPlayers;
+  view.most = party_->Room().most;
+  view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish};
   view.address = address_;
   view.gameId = party_->Event().playId;
   view.courseId = party_->Event().courseId;

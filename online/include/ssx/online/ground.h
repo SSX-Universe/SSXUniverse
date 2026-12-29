@@ -9,6 +9,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -159,6 +160,9 @@ public:
   bool Nearest(Vec3 start, Vec3 end, float wanted, GroundHit& hit) const;
   // The ground straight above or below a place, the nearest up to `reach` metres away; the place itself if there is none.
   Vec3 Onto(Vec3 place, float reach) const;
+  // How deep the ground covers the worst part of a board that lies there, in metres, less than 0 where all of it is over the
+  // ground; nothing where there is no ground close by.
+  std::optional<float> Covers(const Placement& board) const;
   // How much of the sun gets to someone there, 0 to 1, going by the ground under them.
   float Sun(Vec3 place) const;
   // The ground under a place: what it is and what colour it has in its light. False where there is none.

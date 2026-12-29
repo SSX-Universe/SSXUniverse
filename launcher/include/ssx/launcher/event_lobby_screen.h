@@ -273,6 +273,10 @@ public:
   // What was chosen of the current game's options; nothing for those that are as the game has them.
   std::map<std::string, std::string> Choices() const;
   bool InEventSettings() const { return panel_ == Panel::EventSettings; }
+  // How a party hosted here is kept: from the settings when the lobby opens, and changed on its page.
+  void SetRoom(const RoomSettings& room) { room_ = room; }
+  const RoomSettings& Room() const { return room_; }
+  bool InRoomSettings() const { return panel_ == Panel::Room; }
   bool InModifiers() const { return panel_ == Panel::Modifiers; }
   bool PickerOpen() const { return MapPickerOpen() || CharacterPickerOpen(); }
   bool MapPickerOpen() const { return panel_ == Panel::MapPicker; }
@@ -286,6 +290,7 @@ public:
   static ui::WidgetId CloseId();
   static ui::WidgetId SettingsDoneId();  // of the modifiers, too
   static ui::WidgetId ModifiersId();
+  static ui::WidgetId RoomId();
   static ui::WidgetId GhostId();
   static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
@@ -297,12 +302,13 @@ public:
   int PickerScroll() const { return pickerScroll_; }
 
 private:
-  enum class Panel { None, EventSettings, Modifiers, MapPicker, CharacterPicker };
+  enum class Panel { None, EventSettings, Modifiers, Room, MapPicker, CharacterPicker };
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
   void DrawModifiers(Frame& f);
+  void DrawRoom(Frame& f);
   void DrawGhost(Frame& f, int row, std::string& about);
   std::vector<const LobbyGhost*> Ghosts() const;  // of what is chosen now
   void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
@@ -369,6 +375,8 @@ private:
   ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
   bool fromModifiers_ = false;       // back in the event settings from their page
+  bool fromRoom_ = false;            // likewise
+  RoomSettings room_;
   bool focusPanel_ = false;          // just opened: put focus inside it
   int pickerTab_ = 0;
   int pickerScroll_ = 0;  // first visible map, or first visible row of characters

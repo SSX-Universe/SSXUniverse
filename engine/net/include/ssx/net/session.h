@@ -28,6 +28,7 @@ struct SessionConfig {
   // Who can play together: two machines join only when theirs are the same (the program's and the content's version).
   std::string compatibility;
   int maxPlayers = 16;  // the host's: itself included, up to kMaxPlayers
+  bool open = true;     // the host's: whether anybody new is let in
   // Whether this machine goes on with the others who want that, too, when the host is gone, and may become the host itself.
   // Only among those is anybody but the host told where a machine can be reached: its address on the network.
   bool goesOn = false;
@@ -81,6 +82,8 @@ public:
   bool IsHost() const { return host_; }
   PlayerId HostId() const { return hostId_; }  // kHostId, until another takes over
   void SetGoesOn(bool on);                     // SessionConfig::goesOn, at any time
+  // SessionConfig::maxPlayers and open, at any time. Whoever is in already stays, however many they are.
+  void SetRoom(int maxPlayers, bool open);
   PlayerId LocalId() const { return localId_; }
   const std::vector<SessionPlayer>& Players() const { return players_; }  // this one included
   // There and back in seconds: to the host, or the host's to a player. Nothing until it is known.

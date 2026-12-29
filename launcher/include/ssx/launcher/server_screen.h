@@ -68,7 +68,7 @@ std::string SanitizeCode(std::string_view text);  // in capitals, without what n
 // Guests can only join by code; for everything else they are asked to sign in.
 class ServerScreen {
 public:
-  static constexpr int kFewestPlayers = 2, kMostPlayers = 6;
+  static constexpr int kFewestPlayers = kFewestRoomPlayers, kMostPlayers = kMostRoomPlayers;
 
   explicit ServerScreen(ui::Theme theme) : theme_(theme) {}
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }

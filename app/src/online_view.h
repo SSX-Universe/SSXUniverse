@@ -5,6 +5,7 @@
 #include "wire_check.h"
 
 #include "ssx/core/math.h"
+#include "ssx/launcher/race_info.h"
 #include "ssx/online/records.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_map.h"
@@ -161,6 +162,9 @@ public:
   void CheckGhost(online::Ghost ghost) { check_ = std::make_unique<online::Ghost>(std::move(ghost)); }
   // For test runs: also logs how this rider would look to somebody over such a connection.
   void CheckWire(const net::Trouble& trouble) { wire_ = std::make_unique<WireCheck>(trouble); }
+  // What is raced and how everybody is doing, and whether a player asks for it now by holding Tab or the right stick in.
+  launcher::RaceInfo Info() const;
+  bool InfoAsked() const;
   // The words over the picture, into the canvas.
   void DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec2 size);
   // Before the frame's render passes.
@@ -231,6 +235,8 @@ private:
   void RaceAgain();
   void Sound(const online::RiderState& now, online::RidePhase phase);
   void RecordSound(double seconds);  // for --online-record-sound
+  void AskInfo(const platform::Event& e, const PadTracker& by);
+  bool infoAsked_ = false;
   bool Scripted(std::string_view what) const { return Scripted(script_, what); }
   bool Scripted(const std::vector<Held>& script, std::string_view what) const;
   void DrawHud(render::Canvas& canvas, size_t player, const Rect& part, std::vector<std::string> lines);

@@ -915,7 +915,14 @@ void AddRoute(game::cPathSys& paths, Course& course) {
     if (!path) continue;
     const Vec3 heading = ToVec3(path->getPathHeading(0.0f)), level{heading.x, heading.y, 0.0f};
     if (!Finite(level) || !(online::Length(level) > 0.01f)) continue;
-    course.starts.push_back({ToVec3(path->getStart()) * kMetres, online::Normalised(level)});
+    // Pipedream, which the game rides alone, has six at two places of its gate for three.
+    const Vec3 place = ToVec3(path->getStart()) * kMetres;
+    if (std::any_of(course.starts.begin(), course.starts.end(), [&](const online::Course::Start& s) { return online::Length(s.place - place) < 0.5f; })) continue;
+    course.starts.push_back({place, online::Normalised(level)});
+  }
+  if (course.starts.size() == 2) {
+    const online::Course::Start first = course.starts[0];
+    course.starts.push_back({first.place + (first.place - course.starts[1].place), first.direction});
   }
   if (online::ValidRoute(route)) course.route = std::move(route);
   else log::Warn("SSX Tricky: {} has a broken way down", course.id);

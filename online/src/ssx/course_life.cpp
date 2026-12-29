@@ -37,8 +37,8 @@ t4Vector Way4(Vec3 v, float times = 1.0f) { return {v.x * times, v.y * times, v.
 class Life final : public CourseLife, private game::cCourseGround {
 public:
   // `things`, `crowds`, `effects` and `whenNear` have to outlive it.
-  Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const LifeCrowds& crowds, const std::vector<i32>& effects, const std::vector<int>& whenNear, Ground& ground, EventKind kind, size_t riders)
-      : files_(std::move(files)), crowds_(crowds), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle), free_(kind == EventKind::Freeride),
+  Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const LifeCrowds& crowds, const std::vector<i32>& effects, const std::vector<int>& whenNear, Ground& ground, EventKind kind, size_t riders, bool otherRules)
+      : files_(std::move(files)), crowds_(crowds), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle), free_(kind == EventKind::Freeride), otherRules_(otherRules),
         play_(&files_->data, files_->ScriptBytes(), files_->things, Awake(*files_, points_), static_cast<int>(files_->rails.size()), this), solids_(files_->things.size()) {
     play_.Riders.resize(riders);
     for (size_t i = 0; i < riders; ++i) play_.Riders[i].AIIndex = static_cast<int>(i);
@@ -86,7 +86,11 @@ public:
     // cCountdownHandler's: from -300 up by 2 a frame.
     constexpr float kCountdown = 2.5f;
     if (phase == RidePhase::Waiting && waits <= kCountdown && !counting_) counting_ = true, Begin(kCourseScript_Countdown);
-    if (phase != RidePhase::Waiting && !begun_) begun_ = true, Begin(kCourseScript_Go);
+    if (phase != RidePhase::Waiting && !begun_) {
+      begun_ = true;
+      Begin(kCourseScript_Go);
+      if (otherRules_) HurryGate();
+    }
     play_.IsEarly = phase == RidePhase::Waiting && waits > kCountdown;
     Wake();
     for (size_t i = 0; i < play_.Riders.size(); ++i) Touch(play_.Riders[i]);
@@ -237,6 +241,18 @@ private:
     play_.Commands = 0;
     game::cScriptNode::run(game::kBucket_Objects, script, nullptr, nullptr, nullptr, nullptr);
     StartMode();
+  }
+
+  // The gate stands half open after the countdown, and the script for the start opens the rest once its own game's riders get
+  // there. Another game's are through it by then: it opens for them as they set off, and six times as fast.
+  void HurryGate() {
+    for (game::cBxObjNode* node = play_.Buckets.first(game::kBucket_Objects); node; node = play_.Buckets.next(node, game::kBucket_Objects)) {
+      if (static_cast<game::cBxTypeObjNode*>(node)->ObjNodeType != game::ATYPE_ANIMDELTA) continue;
+      auto* const gate = static_cast<game::cAnimDeltaNode*>(node);
+      if (gate->AnimComplete || gate->AnimSpeed <= 0.0f || gate->CurrTime <= gate->FromTime || gate->CurrTime >= gate->ToTime) continue;
+      gate->Delta = gate->ToTime - gate->CurrTime;
+      gate->AnimSpeed *= 6.0f;
+    }
   }
 
   void Collide(tInstanceRecord* inst, cBoarder& rider, Vec3 place, Vec3 normal, float speed) {
@@ -526,7 +542,7 @@ private:
   const std::vector<i32>& effects_;
   std::map<int, const LifeThing*> quads_;  // the instances that can bend
   Ground& ground_;
-  bool points_, free_;
+  bool points_, free_, otherRules_;
   cCoursePlay play_;
   std::vector<std::vector<u32>> solids_;  // each instance's, in the ground
   std::vector<Changing> changing_;
@@ -556,7 +572,7 @@ public:
       : files_(std::move(files)), things_(std::move(things)), crowds_(std::move(crowds)), effects_(std::move(effects)), whenNear_(std::move(whenNear)) {}
   const char* GameId() const override { return "ssx"; }
   std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const override {
-    return std::make_unique<Life>(files_, things_, crowds_, effects_, whenNear_, ground, race.kind, race.riders);
+    return std::make_unique<Life>(files_, things_, crowds_, effects_, whenNear_, ground, race.kind, race.riders, race.otherRules);
   }
   std::optional<double> TimeLimit(std::string_view courseId, EventKind kind) const override { return EventSeconds(courseId, kind); }
   std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }

@@ -651,7 +651,13 @@ void CourseRenderer::MakeFigures(const CameraView& view, float aspect, float dt)
     Marks::Shadow shadow{.low = placed.low, .high = placed.high, .figure = placed.number};
     const float reach = Length(middle - (placed.low + placed.high) * 0.5f) + Length(placed.high - placed.low) * 0.5f;
     const float away = Dot(middle - eye, view.Forward());
-    const float nearer = away - look_.ridersNearer > kNear ? kNear / (away - look_.ridersNearer) - kNear / away : 0.0f;
+    // Only as much as the ground needs, or they would be seen through whatever is thinner, such as the sides of a gate.
+    float hides = look_.ridersNearer;
+    if (figure.covered) {
+      constexpr float kOver = 0.02f, kFlattest = 0.05f;  // m, and the sine of the angle between the ground and the view
+      hides = std::min(hides, (std::max(*figure.covered, 0.0f) + kOver) / std::max(-Normalised(middle - eye).z, kFlattest));
+    }
+    const float nearer = away - hides > kNear ? kNear / (away - hides) - kNear / away : 0.0f;
     for (size_t p = 0; p < looks.parts.size(); ++p) {
       const FigurePart& part = looks.parts[p];
       // What they stand on first: they themselves are over it.

@@ -12,6 +12,7 @@
 #include "ssx/launcher/outfit_screen.h"
 #include "ssx/launcher/outfit_studio.h"
 #include "ssx/launcher/paint_screen.h"
+#include "ssx/launcher/race_info.h"
 #include "ssx/launcher/server_screen.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/launcher/settings_screen.h"
@@ -270,6 +271,10 @@ public:
                     GameMenuExtras extras = {});
   std::vector<std::pair<std::string, int>> TakeCheatChanges() { return std::move(cheatChanges_); }
   GameMenuAction UpdateGameMenu(ui::Context& ui, render::Canvas& canvas);
+  // An SSX Online race under that menu, as it is now: shown beside it until the next OpenGameMenu.
+  void SetRaceInfo(RaceInfo race) { raceInfo_ = Named(std::move(race)); }
+  // The same over the race itself, in the middle of the picture.
+  void DrawRace(render::Canvas& canvas, Vec2 size, RaceInfo race, double now);
   // A whole screen that only says what is being waited for, in the look of the screen that started it.
   void DrawLoading(ui::Context& ui, render::Canvas& canvas, const std::string& text);
   bool InGameMenuSettings() const { return gameMenuSettings_; }
@@ -281,6 +286,7 @@ public:
 private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
+  RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
 
   enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, LeavePaint, ShareOutfits, Update, Wait };
   struct Dialog {
@@ -417,6 +423,7 @@ private:
   std::string gameMenuName_;
   std::string gameMenuNote_;
   GameMenuExtras gameMenuExtras_;
+  std::optional<RaceInfo> raceInfo_;
   bool gameMenuSettings_ = false;  // the settings screen, opened from the in-game menu
   bool gameMenuFocus_ = false;     // focus Resume on the next frame
   bool gameMenuRestart_ = false;  // it has a row to start over

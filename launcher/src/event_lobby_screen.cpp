@@ -150,6 +150,7 @@ ui::WidgetId EventLobbyScreen::ItemId(Item item) { return ui::HashId("lobby_item
 ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
 ui::WidgetId EventLobbyScreen::CloseId() { return ui::HashId("lobby_close"); }
 ui::WidgetId EventLobbyScreen::SettingsDoneId() { return ui::HashId("lobby_settings_done"); }
+ui::WidgetId EventLobbyScreen::RoomId() { return ui::HashId("lobby_room"); }
 ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
 ui::WidgetId EventLobbyScreen::GhostId() { return ui::HashId("lobby_ghost"); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
@@ -293,6 +294,7 @@ void EventLobbyScreen::SetParty(const PartyView& party) {
   party_ = party;
   if (!Follows()) return;
   if (changed) ready_ = false;  // they were ready for something else
+  room_ = party.room;           // which this player goes on with as the next host
   settings_.type = party.eventType;
   settings_.opponents = party.opponents;
   hasEvent_ = false;
@@ -514,9 +516,9 @@ void EventLobbyScreen::OpenPanel(Panel panel) {
 }
 
 void EventLobbyScreen::ClosePanel() {
-  if (panel_ == Panel::Modifiers) {  // back to the page it is part of
+  if (panel_ == Panel::Modifiers || panel_ == Panel::Room) {  // back to the page it is part of
+    (panel_ == Panel::Room ? fromRoom_ : fromModifiers_) = true;
     OpenPanel(Panel::EventSettings);
-    fromModifiers_ = true;
     return;
   }
   closedPanel_ = panel_;
@@ -660,8 +662,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   if (picker) ui.SetInteractionEnabled(false);
   if (panel == Panel::EventSettings) DrawEventSettings(f);
   else if (panel == Panel::Modifiers) DrawModifiers(f);
+  else if (panel == Panel::Room) DrawRoom(f);
   else DrawMenu(f, result);
-  if (panel != Panel::EventSettings && panel != Panel::Modifiers) DrawPreviews(f);  // their pages need the room
+  if (panel != Panel::EventSettings && panel != Panel::Modifiers && panel != Panel::Room) DrawPreviews(f);  // their pages need the room
   if (kind_ == LobbyKind::Online) DrawParty(f);
   else DrawLobby(f, online);
   const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
@@ -748,8 +751,8 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   render::Canvas& c = f.canvas;
   const ui::WidgetId first = ui::HashId("lobby_event_type");
   if (focusPanel_) {
-    ui.SetFocus(fromModifiers_ ? ModifiersId() : first);
-    focusPanel_ = fromModifiers_ = false;
+    ui.SetFocus(fromModifiers_ ? ModifiersId() : fromRoom_ ? RoomId() : first);
+    focusPanel_ = fromModifiers_ = fromRoom_ = false;
   }
   ui.SetDefaultFocus(first);
 
@@ -785,7 +788,40 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (ui::ButtonRow(ui, c, theme_, ModifiersId(), f.Row(row++), "Modifiers", on.empty() ? "None" : on)) OpenPanel(Panel::Modifiers);
     if (ui.FocusedId() == ModifiersId()) about = "Change the game for everybody: endless boost, giants, floaty jumps and more.";
   }
+  if (kind_ == LobbyKind::Online) {
+    const RoomSettings& room = Follows() ? party_.room : room_;
+    if (ui::ButtonRow(ui, c, theme_, RoomId(), f.Row(row++), "Room settings", std::format("Up to {}{}", room.most, room.open ? "" : std::string(kDot) + "Closed"))) OpenPanel(Panel::Room);
+    if (ui.FocusedId() == RoomId()) about = "How many players fit in, whether more can join, and how long a race waits for the last ones.";
+  }
   EndSettings(f, first, row, about);
+}
+
+// How the host keeps the party. The others see what the host has.
+void EventLobbyScreen::DrawRoom(Frame& f) {
+  ui::Context& ui = f.ui;
+  render::Canvas& c = f.canvas;
+  const ui::WidgetId most = ui::HashId("lobby_room_most"), open = ui::HashId("lobby_room_open"), finish = ui::HashId("lobby_room_finish");
+  if (focusPanel_) {
+    ui.SetFocus(most);
+    focusPanel_ = false;
+  }
+  ui.SetDefaultFocus(most);
+  const float px = 24 * f.s;
+  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "ROOM SETTINGS");
+  RoomSettings room = Follows() ? party_.room : room_;
+  std::vector<std::string> times;
+  int time = 0;
+  for (const int seconds : kFinishTimes) {
+    if (seconds <= room.toFinish) time = static_cast<int>(times.size());
+    times.push_back(seconds < 60 ? std::format("{} seconds", seconds) : seconds == 60 ? "1 minute" : std::format("{} minutes", seconds / 60));
+  }
+  int row = 0;
+  ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, kMostRoomPlayers, 1, "");
+  ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
+  if (ui::OptionRow(ui, c, theme_, finish, f.Row(row++), "Time to finish", time, times)) room.toFinish = kFinishTimes[static_cast<size_t>(time)];
+  if (!Follows()) room_ = room;  // who doesn't host sees what the host chose
+  const ui::WidgetId on = ui.FocusedId();
+  EndSettings(f, most, row, on == most ? "Whoever is in already stays." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
 }
 
 std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {
@@ -886,7 +922,7 @@ void EventLobbyScreen::EndSettings(Frame& f, ui::WidgetId first, int row, const 
   ui.LinkNav(SettingsDoneId(), ui::NavDirection::Down, StartId());
   ui.LinkNav(StartId(), ui::NavDirection::Up, SettingsDoneId());
   ui.LinkNav(StartId(), ui::NavDirection::Left, SettingsDoneId());
-  for (const ui::WidgetId id : {ModifiersId(), SettingsDoneId()}) ui.LinkNav(id, ui::NavDirection::Right, StartId());
+  for (const ui::WidgetId id : {ModifiersId(), RoomId(), SettingsDoneId()}) ui.LinkNav(id, ui::NavDirection::Right, StartId());
 }
 
 // The map dropdown: a tab per installed game plus Custom along the top, that tab's maps

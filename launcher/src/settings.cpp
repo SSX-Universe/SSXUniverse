@@ -180,6 +180,8 @@ void Sanitize(Settings& s) {
   if (OnlineSettings::LastEvent& last = s.online.last; !IsGameOptionKey(last.game) || !IsCharacterId(last.course) || !IsGameOptionKey(last.event)) last = {};
   s.online.last.opponents = std::clamp(s.online.last.opponents, 0, 5);
   s.online.renderDistance = Nearest(kRenderDistances, s.online.renderDistance);
+  s.online.roomPlayers = std::clamp(s.online.roomPlayers, kFewestRoomPlayers, kMostRoomPlayers);
+  s.online.roomFinish = Nearest(kFinishTimes, s.online.roomFinish);
   s.online.shareOutfits = std::clamp<int>(s.online.shareOutfits, OnlineSettings::kShareOff, OnlineSettings::kShareOn);
   std::erase_if(s.online.outfits, [](const auto& o) { return !IsOutfit(o.first, o.second); });
 
@@ -263,6 +265,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.side_by_side = {}\n", s.online.sideBySide);
   out += std::format("online.share_outfits = {}\n", s.online.shareOutfits);
   out += std::format("online.go_on_without_host = {}\n", s.online.goOnWithoutHost);
+  out += std::format("online.room_players = {}\nonline.room_finish = {}\n", s.online.roomPlayers, s.online.roomFinish);
   out += std::format("online.ghost = {}\n", s.online.ghost);
   out += std::format("online.vibration = {}\n", s.online.vibration);
   for (const auto& [who, outfit] : s.online.outfits) out += std::format("outfit.{} = {}\n", who, outfit);
@@ -367,6 +370,8 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.metric_speed") ok = ParseBool(value, s.online.metricSpeed);
     else if (key == "online.side_by_side") ok = ParseBool(value, s.online.sideBySide);
     else if (key == "online.share_outfits") ok = ParseInt(value, s.online.shareOutfits);
+    else if (key == "online.room_players") ok = ParseInt(value, s.online.roomPlayers);
+    else if (key == "online.room_finish") ok = ParseInt(value, s.online.roomFinish);
     else if (key == "online.go_on_without_host") ok = ParseBool(value, s.online.goOnWithoutHost);
     else if (key == "online.ghost") ok = ParseBool(value, s.online.ghost);
     else if (key.starts_with("outfit.")) {

@@ -72,6 +72,9 @@ struct ButtonHint {
 };
 void DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImages& buttons, float x, float y, float width, Color color, std::span<const ButtonHint> hints);
 
+// The text, cut short with dots at its end if it is wider than that.
+std::string FitText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth);
+
 // Small dim line of text, used for notes under a settings page. Shrunk if the screen ends first.
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text);
 

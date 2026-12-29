@@ -30,6 +30,14 @@ constexpr bool OnLeaderboards(EventType type) { return type != EventType::Freeri
 // Of the two that a map can be for, race or slopestyle, the one that this is held like.
 constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType::Slopestyle : EventType::Race; }
 
+// How the host keeps the party, whatever is played (Room settings).
+struct RoomSettings {
+  int most = kMostRoomPlayers;  // players
+  bool open = true;             // others can still come in; a new party always is
+  int toFinish = 60;            // seconds for the others once somebody has finished
+  bool operator==(const RoomSettings&) const = default;
+};
+
 // The online party this player is in, as the app tells the launcher every frame: the launcher knows nothing of networks.
 
 struct PartyView {
@@ -39,6 +47,7 @@ struct PartyView {
   bool askSharing = false;  // whether to share outfits from mods hasn't been said yet, and somebody wears one
   bool raceOn = false;      // without this player, who can join the next one
   int most = 0;             // players there is room for
+  RoomSettings room;        // the host's
   std::string address;      // for the host to give to the others; while connecting, where to
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options
