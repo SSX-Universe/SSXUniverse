@@ -177,9 +177,9 @@ std::vector<launcher::ListedRoom> ReadParties(const JsonValue& said) {
     const auto event = EventOf(p.Text("event"));
     launcher::ListedRoom room{.id = Shown(p.Text("party"), 64), .host = Shown(p.Text("host"), 32), .gameId = Shown(p.Text("game"), 32), .courseId = Shown(p.Text("course"), 64), .type = event.value_or(launcher::EventType::Race),
                               .players = static_cast<int>(std::min(Number(p, "players"), 99.0)), .most = static_cast<int>(std::min(Number(p, "most"), 99.0)), .raceOn = Yes(p, "race")};
-    if (Yes(p, "room")) {  // which the server itself holds
+    if (Yes(p, "room")) {  // which nobody hosts: the server's, or somebody's own
       const std::string region = Shown(p.Text("region"), 16);
-      room.name = region.empty() ? "Server room" : "Server room, " + region;
+      room.name = !room.host.empty() ? room.host + "'s room" : region.empty() ? "Server room" : "Server room, " + region;
       room.host.clear();
     }
     if (!room.id.empty() && std::all_of(room.id.begin(), room.id.end(), PlainLetter) && out.size() < 100) out.push_back(std::move(room));
@@ -239,6 +239,19 @@ const char* Explain(const std::string& word) {
 }
 
 }  // namespace
+
+std::optional<net::RelayTicket> ReadRelayTicket(const JsonValue* from) { return ReadRelay(from); }
+const char* ExplainServer(const std::string& word) { return Explain(word); }
+
+std::string KeptSession(const std::string& file, const std::string& server) {
+  std::vector<u8> kept;
+  if (file.empty() || !platform::PathExists(file) || !platform::ReadFile(file, kept)) return {};
+  const auto plain = platform::Unprotect(kept);
+  if (!plain) return {};
+  const std::string text(plain->begin(), plain->end());
+  const size_t line = text.find('\n');
+  return line != std::string::npos && text.substr(0, line) == server ? text.substr(line + 1) : std::string();
+}
 
 std::string SignInLink(std::string_view authorize, std::string_view client, std::string_view state, std::string_view verifier, int port, bool thisMachine) {
   const bool plain = std::all_of(authorize.begin(), authorize.end(), [](char c) { return PlainLetter(c) || c == '/' || c == ':'; });
@@ -464,8 +477,7 @@ struct AccountLink::Shared {
       view.account.problem = "This copy was signed in on another computer. Sign in again here.";
       return;
     }
-    const std::string text(plain->begin(), plain->end());
-    if (const size_t line = text.find('\n'); line != std::string::npos && text.substr(0, line) == setup.server) session = text.substr(line + 1);
+    session = KeptSession(setup.keepIn, setup.server);
   }
 
   void WhoAmI(const Stop& stop) {

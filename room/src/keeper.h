@@ -28,11 +28,12 @@ struct EventType {
 std::optional<EventType> EventNamed(std::string_view name);
 const char* NameOf(online::EventKind kind, bool mirrored);
 
+struct Setup;  // running.h
+
 // Does what a host decides, for a party that no player hosts: which event is next, when it starts and when it is over.
 class Keeper {
 public:
-  // `party`: this machine's own, as its host. `most`: players, without the room itself.
-  Keeper(online::Party& party, const std::string& game, int most, online::NextPick next, u32 chance);
+  Keeper(online::Party& party, const Setup& setup, u32 chance);  // `party`: this machine's own, as its host
 
   void Update(double now);  // after the party's
   // What an admin says. False if there is no such thing; what they pick is next, once the race that is on is over.
@@ -40,7 +41,7 @@ public:
   void Start();  // now, with everybody who is able
   void End();    // the race, for everybody
 
-  // "<course> <event> <0 or 1>", as the server is told.
+  // "<course> <event> <0 or 1> <game>", as the server is told.
   std::string About() const;
 
 private:

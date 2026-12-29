@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/core/json.h"
 #include "ssx/launcher/leaderboard_screen.h"
 #include "ssx/launcher/server_screen.h"
 #include "ssx/net/relay.h"
@@ -110,6 +111,13 @@ private:
 // The page to sign in on, for a server that says where that is. Empty unless it is Discord's own, or, with `thisMachine`,
 // one on this machine.
 std::string SignInLink(std::string_view authorize, std::string_view client, std::string_view state, std::string_view verifier, int port, bool thisMachine);
+
+// The session kept in `file` for `server`, to go on with; empty if there is none.
+std::string KeptSession(const std::string& file, const std::string& server);
+// The server's "relay": a way into a party.
+std::optional<net::RelayTicket> ReadRelayTicket(const JsonValue* from);
+// Why the server refused something, for the player, from its own word for it.
+const char* ExplainServer(const std::string& word);
 
 // What the browser brought back, from what stands behind the '?'. Nothing if it isn't an answer to `state`.
 struct SignInAnswer {

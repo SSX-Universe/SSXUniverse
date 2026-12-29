@@ -876,7 +876,7 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   int row = 5;
   if (kind_ == LobbyKind::Online) {
     const RoomSettings& room = Follows() ? party_.room : room_;
-    const std::string about = std::format("Up to {}{}{}{}", room.most, kDot, room.next == NextEvent::Winner ? "Winner picks" : room.next == NextEvent::Vote ? "Vote" : room.next == NextEvent::VoteRandom ? "Vote random" : party_.roomHosts && Follows() ? "An admin picks" : "Host picks", !room.open ? std::string(kDot) + "Closed" : !Follows() && room.listed ? std::string(kDot) + "Public" : std::string());
+    const std::string about = std::format("Up to {}{}{}{}", room.most, kDot, room.next == NextEvent::Winner ? "Winner picks" : room.next == NextEvent::Vote ? "Vote" : room.next == NextEvent::VoteRandom ? "Vote random" : party_.roomHosts && Follows() ? "The room's admin picks" : "Host picks", !room.open ? std::string(kDot) + "Closed" : !Follows() && room.listed ? std::string(kDot) + "Public" : std::string());
     if (ui::ButtonRow(ui, c, theme_, ItemId(Item::RoomSettings), f.Row(row++), "Room settings", about)) OpenPanel(Panel::Room);
     ui.LinkNav(ItemId(Item::RoomSettings), ui::NavDirection::Right, StartId());
     if (ui.FocusedId() == ItemId(Item::RoomSettings)) startFrom_ = ItemId(Item::RoomSettings);
@@ -907,7 +907,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
 
   const float px = 24 * f.s;
   c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)),
-                     theme_.textDim, Follows() ? "EVENT SETTINGS" + std::string(kDot) + (party_.roomHosts ? "The server's room sets them." : "Only the host can change them.") : "EVENT SETTINGS");
+                     theme_.textDim, Follows() ? "EVENT SETTINGS" + std::string(kDot) + (party_.roomHosts ? "The room sets them." : "Only the host can change them.") : "EVENT SETTINGS");
 
   static const std::vector<std::string> kTypes = [] {
     std::vector<std::string> v;
@@ -955,7 +955,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   }
   ui.SetDefaultFocus(first);
   const float px = 24 * f.s;
-  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, Follows() ? "ROOM SETTINGS" + std::string(kDot) + (party_.roomHosts ? "It is a room of the server's." : "Only the host can change them.") : "ROOM SETTINGS");
+  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, Follows() ? "ROOM SETTINGS" + std::string(kDot) + (party_.roomHosts ? "The room sets them, not a player." : "Only the host can change them.") : "ROOM SETTINGS");
   RoomSettings room = Follows() ? party_.room : room_;
   std::vector<std::string> times;
   int time = 0;

@@ -15,6 +15,7 @@
 #include "memory_cards.h"
 #include "mod_files.h"
 #include "pad_tracker.h"
+#include "own_room.h"
 #include "party_link.h"
 #include "ssx/net/transport.h"
 #include "screenshot.h"
@@ -123,6 +124,8 @@ struct Options {
   std::string settingsFile;    // empty = user data folder
   bool noSave = false;
   std::string libraryPath;     // empty = <local data>/Library
+  bool room = false;           // --room: no window, but a room of SSX Online that the account signed in here owns
+  std::vector<std::string> roomArgs;
   std::string exportText;      // --export-text: a folder for the installed games' texts as tables, for who makes mods
   std::string exportTextures;  // --export-textures: the same for their textures, as PNGs
   std::string installPath;     // offer to install this image at start (like dropping it on the window)
@@ -201,6 +204,8 @@ void PrintUsage() {
       "  --no-validation         disable the Vulkan validation layer\n"
       "  --settings-file=PATH    read and write settings here instead of the user data folder\n"
       "  --no-save               never write the settings file\n"
+      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--private]\n"
+      "                          hold a room for others on the official server, without a window, until Ctrl+C\n"
       "  --export-text=PATH      write the installed games' texts to a folder as CSV files, for mods, and stop\n"
       "  --export-textures=PATH  the same for their textures, as PNG files\n"
       "  --library=PATH          game library folder (default: local app data)\n"
@@ -280,9 +285,12 @@ bool StartsWith(const std::string& s, const char* prefix, std::string& value) {
 
 bool ParseOptions(std::vector<std::string> args, Options& opt) {
   opt.args = std::move(args);
+  bool roomValue = false;  // the next one belongs to the one before
   for (const std::string& arg : opt.args) {
     std::string v;
-    if (arg == "--help" || arg == "-h") {
+    if (std::exchange(roomValue, false)) {
+      opt.roomArgs.push_back(arg);
+    } else if (arg == "--help" || arg == "-h") {
       PrintUsage();
       return false;
     } else if (arg == "--log") {
@@ -433,6 +441,12 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.serverSignedIn = arg.ends_with("signed-in");
     } else if (StartsWith(arg, "--server=", v)) {
       opt.server = v;
+    } else if (arg == "--room") {
+      opt.room = true;
+    } else if (opt.room && arg == "--private") {
+      opt.roomArgs.push_back(arg);
+    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next")) {
+      opt.roomArgs.push_back(arg), roomValue = true;
     } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
       opt.workshop = true;
       opt.workshopPreview = arg != "--workshop";
@@ -892,6 +906,24 @@ void StopLogFile(const Options& opt) {
 }
 
 // Says why there is no launcher. Returns the program's exit code.
+struct ServerPlace {
+  std::string address;  // without a '/' at its end; empty: none
+  bool here = false;    // on this machine, for testing
+};
+ServerPlace OfficialServer(const Options& opt) {
+  ServerPlace out;
+#ifdef SSX_SERVER
+  out.address = SSX_SERVER;
+#endif
+#ifdef SSX_RELEASE_BUILD
+  if (!opt.server.empty()) log::Warn("This build takes no --server");
+#else
+  if (!opt.server.empty()) out = {opt.server, true};
+#endif
+  while (out.address.ends_with('/')) out.address.pop_back();
+  return out;
+}
+
 int CantStart(const Options& opt, const std::string& why) {
   log::Error("SSX Universe can't start: {}", why);
   if (!opt.background) {
@@ -1965,21 +1997,12 @@ int Run(Options opt) {
     updater->Check();
   }
   // SSX Online's official server: the one this build was made for (SSX_SERVER), if any (docs/adr/0012-sign-in-and-profiles.md).
-  std::string serverAddress;
-#ifdef SSX_SERVER
-  serverAddress = SSX_SERVER;
-#endif
-  bool serverHere = false;  // one on this machine
+  const ServerPlace officialServer = OfficialServer(opt);
+  const std::string& serverAddress = officialServer.address;
   std::unique_ptr<app::AccountLink> account;
-#ifdef SSX_RELEASE_BUILD
-  if (!opt.server.empty()) log::Warn("This build takes no --server");
-#else
-  if (!opt.server.empty()) serverAddress = opt.server, serverHere = true;
-#endif
   if (!serverAddress.empty()) {
-    while (serverAddress.ends_with('/')) serverAddress.pop_back();
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = serverAddress, .thisMachine = serverHere, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .guests = !kDevBuild /* the testers' server has none */, .build = kBuildKey, .version = app::PartyLink::kVersion});
+    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = serverAddress, .thisMachine = officialServer.here, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .guests = !kDevBuild /* the testers' server has none */, .build = kBuildKey, .version = app::PartyLink::kVersion});
   }
   bool onServer = false;  // the player is looking at Online Play
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
@@ -3073,6 +3096,11 @@ int main(int argc, char** argv) {
   const std::string program = platform::GetExecutablePath();
   g_updated = install::StartAfterUpdate(app::Updater::FolderOf(program), kVersionNumber);
   if (g_updated.what == install::UpdateStart::GoBack) return platform::StartProcess(program, ArgsToStartAgain(opt)) ? 0 : 1;
+  if (opt.room) {
+    const ServerPlace server = OfficialServer(opt);
+    const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
+    return app::RunOwnRoom({.server = server.address, .thisMachine = server.here, .session = platform::JoinPath(folder, "account.dat"), .build = kBuildKey}, opt.roomArgs);
+  }
   log::Debug("Startup: windows and input");
   if (!platform::Init(opt.log, !opt.background)) return CantStart(opt, "The system gives it no window or input.");
   const int code = Run(opt);

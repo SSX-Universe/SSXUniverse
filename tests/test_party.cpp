@@ -2,7 +2,7 @@
 #include "ssx/online/replay.h"
 
 #include "fake_network.h"
-#include "keeper.h"
+#include "running.h"
 #include "ssx/core/sha1.h"
 #include "ssx/online/content_id.h"
 #include "ssx/online/ssx/content.h"
@@ -709,7 +709,7 @@ SSX_TEST(RoomsRunThemselves) {
 
   Together t(4);
   Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2], &c = *t.all[3];
-  room::Keeper keeper(host, "tricky", 3, NextPick::Vote, 5);
+  room::Keeper keeper(host, {.game = "tricky", .most = 3}, 5);
   const auto keep = [&](size_t i, Party&) { if (i == 0) keeper.Update(t.net.now + t.ahead[0]); };
   t.Run(2.0, keep);
   // Only the players are there for anybody, and the room has none of the places.
@@ -728,7 +728,7 @@ SSX_TEST(RoomsRunThemselves) {
   t.Run(8.0, keep);
   CHECK(host.GetStage() == Party::Stage::Loading && a.Racing() && b.Racing() && c.Racing() && a.Round() == host.Round());
   CHECK(a.Event().playId == "ssx3" && a.Event().courseId == "ssx3/course/ARA1" && a.Event() == host.Event() && ReadChoices(a.Event().choices).at("abilities") == "11");
-  CHECK(keeper.About() == "ssx3/course/ARA1 race 1" && a.Vote().courses.Won() && a.Vote().courses.Won()->id == "ssx3/course/ARA1");
+  CHECK(keeper.About() == "ssx3/course/ARA1 race 1 ssx3" && a.Vote().courses.Won() && a.Vote().courses.Won()->id == "ssx3/course/ARA1");
   for (Party* p : {&a, &b, &c}) p->SetTimeLimit(120.0), p->Loaded(1.0);
   c.SetTimeLimit(2.0);  // nobody can end it for the others
   t.Run(3.0, keep);
@@ -747,7 +747,7 @@ SSX_TEST(RoomsRunThemselves) {
   CHECK(host.AllDone() && host.RaceOn() && a.RaceOn() && a.Standings().size() == 3 && a.Standings()[0]->id == a.Me());
   t.Run(13.0, keep);
   CHECK(!host.RaceOn() && !a.RaceOn() && !a.Racing() && a.GetStage() == Party::Stage::Lobby && b.GetStage() == Party::Stage::Lobby);
-  CHECK(a.Event().courseId == "ssx/course/snow" && a.Event().mirrored && keeper.About() == "ssx/course/snow mirror-race 0");
+  CHECK(a.Event().courseId == "ssx/course/snow" && a.Event().mirrored && keeper.About() == "ssx/course/snow mirror-race 0 ssx3");
   // That is played whatever they vote for, once they are ready again, and at once if the admin says so. A race that all leave is over.
   for (Party* p : {&a, &b}) p->SetMine("game/rider/x", {}, false, true);
   c.SetMine("game/rider/x", {}, false, false);

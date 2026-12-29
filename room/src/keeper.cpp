@@ -1,4 +1,4 @@
-#include "keeper.h"
+#include "running.h"
 
 #include "ssx/online/content_id.h"
 
@@ -41,13 +41,13 @@ const char* NameOf(EventKind kind, bool mirrored) {
   return "race";
 }
 
-Keeper::Keeper(Party& party, const std::string& game, int most, online::NextPick next, u32 chance) : party_(party), maps_(AllMaps()), chance_(chance) {
-  party_.SetRoom({.most = static_cast<u8>(std::clamp(most, 2, Party::kMostPlayers - 1)), .open = true, .next = next, .name = "Server room", .server = true});
+Keeper::Keeper(Party& party, const Setup& setup, u32 chance) : party_(party), maps_(AllMaps()), chance_(chance) {
+  party_.SetRoom({.most = static_cast<u8>(std::clamp(setup.most, 2, Party::kMostPlayers - 1)), .open = true, .next = setup.next, .name = setup.name, .server = true});
   party_.SetMine({}, {}, false, true);
-  party_.SetEvent({.playId = game, .choices = StandardChoices(game)});
+  party_.SetEvent({.playId = setup.game, .choices = StandardChoices(setup.game)});
   // Something of that game, so that who comes in finds an event.
   std::vector<Map> own;
-  std::copy_if(maps_.begin(), maps_.end(), std::back_inserter(own), [&](const Map& m) { return m.kind != EventKind::Freeride && online::ContentGame(m.id) == game; });
+  std::copy_if(maps_.begin(), maps_.end(), std::back_inserter(own), [&](const Map& m) { return m.kind != EventKind::Freeride && online::ContentGame(m.id) == setup.game; });
   if (!own.empty()) Set(own[chance_() % own.size()], false);
 }
 
@@ -148,7 +148,7 @@ void Keeper::Update(double now) {
 
 std::string Keeper::About() const {
   const online::PartyEvent& e = later_ && !party_.RaceOn() ? *later_ : party_.Event();
-  return std::format("{} {} {}", e.courseId.empty() ? "-" : e.courseId, e.courseId.empty() ? "-" : NameOf(e.kind, e.mirrored), party_.RaceOn() ? 1 : 0);
+  return std::format("{} {} {} {}", e.courseId.empty() ? "-" : e.courseId, e.courseId.empty() ? "-" : NameOf(e.kind, e.mirrored), party_.RaceOn() ? 1 : 0, e.playId);
 }
 
 }  // namespace ssx::room

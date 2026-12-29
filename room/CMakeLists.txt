@@ -1,6 +1,6 @@
 # The rooms of SSX Online's official server: a party's host as a program of its own (docs/plans/dedicated-rooms.md). For Linux it
 # is built by tools/room/build_linux.sh, as the rest of the project isn't yet.
-add_library(ssx_room STATIC src/keeper.cpp src/maps.cpp)
+add_library(ssx_room STATIC src/keeper.cpp src/maps.cpp src/running.cpp)
 target_include_directories(ssx_room PUBLIC src "${CMAKE_SOURCE_DIR}/games/ssx/include" "${CMAKE_SOURCE_DIR}/games/tricky/include" "${CMAKE_SOURCE_DIR}/games/ssx3/include")
 target_link_libraries(ssx_room PUBLIC ssx_party)
 ssx_target_defaults(ssx_room)
