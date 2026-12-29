@@ -113,6 +113,7 @@ void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> chea
   gameMenuName_ = std::move(gameName);
   gameMenuNote_ = std::move(note);
   gameMenuExtras_ = std::move(extras);
+  quitAsked_ = false;
   cheats_ = std::move(cheats);
   cheatChanges_.clear();
   raceInfo_.reset();
@@ -324,6 +325,21 @@ bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
   return true;
 }
 
+void LauncherApp::DrawStillThere(render::Canvas& canvas, Vec2 size, int seconds, double now) {
+  RefreshStyle(canvas, now, false);
+  const float s = size.y / 1080.0f, w = std::min(760.0f * s, size.x - 80.0f * s), h = 250.0f * s;
+  canvas.FillRect(Rect(0.0f, 0.0f, size.x, size.y), Color(0.0f, 0.0f, 0.0f, 0.55f));
+  const Rect plate((size.x - w) * 0.5f, (size.y - h) * 0.5f, w, h);
+  canvas.FillRect(plate, theme_.panel.WithAlpha(0.97f), theme_.Round(16.0f * s));
+  const auto line = [&](render::FontId font, float px, float y, Color colour, const std::string& text) {
+    const std::string fits = detail::FitText(canvas, font, px, text, w - 60.0f * s);
+    canvas.DrawTextBaseline(font, px, Vec2(plate.x + (w - canvas.MeasureText(font, px, fits)) * 0.5f, plate.y + y), colour, fits);
+  };
+  line(theme_.fontBold, 52.0f * s, 82.0f * s, theme_.textPrimary, "Still there?");
+  line(theme_.fontSemiBold, 30.0f * s, 142.0f * s, theme_.textPrimary, std::format("You leave the party in {} second{}.", seconds, seconds == 1 ? "" : "s"));
+  line(theme_.fontSemiBold, 26.0f * s, 196.0f * s, theme_.textDim, "Press anything to stay.");
+}
+
 void LauncherApp::DrawLoading(ui::Context& ui, render::Canvas& canvas, const std::string& text) {
   if (installer_) installer_->Update(main_.MutableEntries());  // an event started at once comes before any Update
   RefreshStyle(canvas, ui.Time(), false);
@@ -459,10 +475,10 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
                           theme_.barText, name);
   const float notePx = 26 * s;
   canvas.DrawTextBaseline(theme_.fontRegular, notePx, Vec2((left + 52) * s, f.CapBaseline(theme_.fontRegular, notePx, (top + 112) * s)),
-                          theme_.barTextDim, gameMenuNote_);
+                          theme_.barTextDim, quitAsked_ ? gameMenuExtras_.quitAsks : gameMenuNote_);
 
   // Resume, Restart (where there is something to start over), Settings, the game's own, Cheats (when it has any), Quit.
-  enum Row { kResume, kSettings, kCheats, kQuit, kRestart, kExtra };
+  enum Row { kResume, kSettings, kCheats, kQuit, kRestart, kLast, kExtra };
   std::vector<std::pair<int, const char*>> rows = {{kResume, "Resume"}};
   if (gameMenuRestart_) rows.push_back({kRestart, "Restart"});
   rows.push_back({kSettings, "Settings"});
@@ -470,7 +486,8 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
     rows.push_back({kExtra + static_cast<int>(i), gameMenuExtras_.rows[i].second.c_str()});
   }
   if (!cheats_.empty()) rows.push_back({kCheats, "Cheats"});
-  rows.push_back({kQuit, "Quit"});
+  if (!gameMenuExtras_.last.first.empty()) rows.push_back({kLast, gameMenuExtras_.last.second.c_str()});
+  rows.push_back({kQuit, quitAsked_ ? "Press again to quit" : gameMenuExtras_.quit.c_str()});
   gameMenuBottom_ = top + titleH + static_cast<float>(rows.size()) * (detail::kRowHeight + detail::kRowGap);
   int pressed = -1;
   int startsOn = gameMenuExtras_.onSettings ? kSettings : kResume;
@@ -575,6 +592,12 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
     }
   }
 
+  if (quitAsked_ && ui.FocusedId() != ui::HashId("game_menu", static_cast<int>(kQuit))) quitAsked_ = false;
+  if (pressed == kQuit && !gameMenuExtras_.quitAsks.empty() && !std::exchange(quitAsked_, true)) return GameMenuAction::None;
+  if (pressed == kLast) {
+    cheatChanges_.emplace_back(gameMenuExtras_.last.first, 1);
+    return GameMenuAction::Resume;
+  }
   if (pressed >= kExtra) {
     cheatChanges_.emplace_back(gameMenuExtras_.rows[static_cast<size_t>(pressed - kExtra)].first, 1);
     return GameMenuAction::Resume;
@@ -675,6 +698,14 @@ void LauncherApp::OpenOnline() {
   FillLobby();
   screen_ = Screen::Online;
   focusOnEnter_ = true;
+}
+
+void LauncherApp::LeaveParty() {
+  CloseOutfits();
+  if (boardsOverLobby_) CloseLeaderboards();
+  party_ = {};
+  if (lobbyOnServer_) OpenOnlinePlay();
+  else screen_ = Screen::Join, focusOnEnter_ = true;
 }
 
 bool LauncherApp::AsksSignIn() const {
@@ -901,6 +932,7 @@ void LauncherApp::OpenDirectConnect() {
 
 void LauncherApp::OpenOnlinePlay() {
   serverScreen_.Open();
+  serverScreen_.SetRoomName(settings_.online.roomName);
   screen_ = Screen::Server;
   focusOnEnter_ = true;
 }
@@ -1458,7 +1490,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       focusOnEnter_ = true;
     }
     if (screen_ != Screen::Lobby) lobby_.StopTyping(ui);
-    if (focusStart_ && screen_ == Screen::Lobby && !modal) ui.SetFocus(EventLobbyScreen::StartId());
+    if (focusStart_ && screen_ == Screen::Lobby && !modal) ui.SetFocus(lobby_.Watchable() ? EventLobbyScreen::WatchId() : EventLobbyScreen::StartId());
     focusStart_ = false;
     if (screen_ == Screen::Main) {
       r = main_.Update(ui, canvas);
@@ -1723,6 +1755,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           result.action = AppAction::OrderParty;
           result.order = lobby.order, result.courseId = lobby.courseId, result.eventType = lobby.eventType;
           break;
+        case LobbyAction::Watch: result.action = AppAction::WatchParty; break;
         case LobbyAction::CloseParty:
           dialog_ = {};
           dialog_.kind = DialogKind::CloseParty;
@@ -1799,6 +1832,13 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
                     server.action == SignOut || server.action == Refresh || server.action == QuickMatch || server.action == CreateParty || server.action == JoinCode || server.action == JoinParty)) {
         result.action = AppAction::Server;
         result.server = server;
+        if (server.action == CreateParty) {
+          settings_.online.roomName = server.name;
+          RoomSettings room = lobby_.Room();
+          room.name = server.name;
+          lobby_.SetRoom(room);  // for when this player hosts it
+          SaveIfChanged();
+        }
       } else {
         OnServerChoice(ui, server);
       }

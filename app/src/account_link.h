@@ -59,6 +59,7 @@ public:
     int most = 0;
     bool mine = false;               // a room that no player hosts, and this player's own
     bool rides = false;              // there this player's machine moves the computer riders: not in one on somebody's own machine
+    bool direct = false;             // on somebody's own machine: nothing goes through the server's relay
     std::string title;               // what such a room is called, where it doesn't know itself
   };
   std::optional<Ticket> TakeTicket();

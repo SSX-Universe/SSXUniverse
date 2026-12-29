@@ -1,6 +1,7 @@
 #include "party_link.h"
 
 #include "event_types.h"
+#include "own_room.h"
 
 #include "ssx/core/log.h"
 #include "ssx/platform/time.h"
@@ -157,6 +158,7 @@ std::vector<launcher::ListedRoom> PartyLink::Rooms(double now) {
     if (f.room.event >= static_cast<u8>(launcher::EventType::Count)) continue;
     out.push_back({.id = platform::ToString(f.address), .name = f.room.name, .host = f.room.host, .gameId = f.room.playId, .courseId = f.room.courseId, .type = static_cast<launcher::EventType>(f.room.event),
                    .players = f.room.players, .most = f.room.most, .raceOn = f.room.racing, .otherVersion = f.room.compatibility != kCompatibility, .ping = f.ping});
+    if (launcher::ListedRoom& r = out.back(); r.name == OwnRoomName(r.host)) r.host.clear();  // it says so already
   }
   return out;
 }
@@ -229,6 +231,7 @@ launcher::PartyView PartyLink::View() const {
   view.choices = online::ReadChoices(party_->Event().choices);
   view.eventType = TypeOf(party_->Event().kind, party_->Event().mirrored);
   view.raceOn = party_->RaceOn();
+  view.canWatch = party_->CanLookOn() && !party_->AllDone();
   view.opponents = party_->Event().opponents;
   for (const online::PartyMember& m : party_->Members()) {
     if (m.computer) continue;  // there for a race

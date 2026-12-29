@@ -147,7 +147,7 @@ struct LobbySeat {
 };
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
-enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, HidePicture, Order, CloseParty };
+enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, HidePicture, Order, CloseParty, Watch };
 // Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end".
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
@@ -315,6 +315,8 @@ public:
   enum class Item { Game, Map, Character, Outfits, EventSettings, RoomSettings, Leaderboard, Count };
   static ui::WidgetId ItemId(Item item);
   static ui::WidgetId StartId();
+  bool Watchable() const { return kind_ == LobbyKind::Online && party_.canWatch && CurrentGame(); }
+  static ui::WidgetId WatchId();  // beside it, while a race is on that this player isn't in
   static ui::WidgetId CloseId();
   static ui::WidgetId SettingsDoneId();  // of the modifiers, too
   static ui::WidgetId ModifiersId();
@@ -425,6 +427,7 @@ private:
   std::array<LobbySeat, kMaxLocalPlayers> seats_{};
   ui::InputSource hostSource_ = ui::kNoInputSource;
   Panel panel_ = Panel::None;
+  bool couldWatch_ = false;
   ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
   bool fromReport_ = false;

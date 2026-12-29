@@ -6,9 +6,12 @@ What each version brings to players, newest first. The text of a version is also
 
 - **SSX Online:** other riders no longer jump about or sink into the snow over the internet, and playing as SSX (2000), other riders' board trails no longer fade out.
 - **SSX Online: race info.** Pausing shows the map, the event, the game and how everybody is doing. Hold Tab, or press the right stick in, to see it while you ride.
-- **SSX Online: room settings.** In a party's lobby, Room settings has a name for the room, how many can play (up to 16), whether new players are let in, who picks the next game and map (the host, the winner or a vote, whose outcome two reels show while the race loads), and how long the others have once somebody has finished. Hosting 16 takes about 5 Mbit/s of upload. Runs against more than 6 others don't go on the leaderboard.
+- **SSX Online: room settings.** In a party's lobby, Room settings has a name for the room (yours, as in "Zoe's room", until you give it another), how many can play (up to 16), whether new players are let in, who picks the next game and map (the host, the winner or a vote, whose outcome two reels show while the race loads), and how long the others have once somebody has finished. Hosting 16 takes about 5 Mbit/s of upload. Runs against more than 6 others don't go on the leaderboard.
 - **SSX Online: your ghost in a party.** Your best run of Single Event on the same map rides beside you in a party too. Only you see it. Settings > Games > SSX Online > Ghost turns it off.
 - **SSX Online: runs with others count.** Your best runs in Online Play and Direct Connect keep a ghost to race and watch, as in Single Event, and can go to the online leaderboards. Races with more than six others don't.
+- **SSX Online: still there?** Nobody at the controls for 10 minutes, and you leave a party on the server, after a warning that any press takes back.
+- **SSX Online: watching a race that is on.** Join a party in the middle of a race and press Watch in the lobby: the race display, everybody's place and how far down each of them is, and left and right for another rider.
+- **SSX Online: End Event and Quit.** The host's in-game menu has both: End Event takes everybody back to the lobby, Quit leaves the party. Nobody stays ready after an event.
 - **SSX Online: replays.** Your last ten races with others can be watched again, with the camera on any of the riders, under Replays in SSX Online's menu. Keep the ones you like for good. Races with more than 6 others aren't recorded.
 - **SSX Online: public rooms.** Turn on Public in Room settings, and others on your network find the room under Direct Connect without typing an address.
 - **SSX Online: username.** It is now set on the Direct Connect screen.

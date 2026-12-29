@@ -380,6 +380,13 @@ private:
       line(std::to_string(first + i + 1), left, y, 20.0f, false, colour);
       line(p.name, left + 24.0f, y, kWidth - 24.0f - 66.0f, false, colour);
       line(result, left + kWidth, y, 62.0f, true, colour);
+      if (p.here && !p.out) {  // how far down they are
+        const float at = left + 24.0f, all = kWidth - 24.0f, under = y + kRow - 3.5f;
+        a.Shapes.setColour(0.5f, 0.0f, 0.0f, 0.0f);
+        a.Shapes.drawRect(at, under, all, 1.8f);
+        a.Shapes.setColour(colour);
+        if (const float done = v.Done(p); done > 0.0f) a.Shapes.drawRect(at, under, all * done, 1.8f);
+      }
     }
     if (!v.camera.empty()) line(v.camera, 620.0f + a.Margin, 60.0f, 200.0f, true, hud::COLOUR_WHITE);
   }

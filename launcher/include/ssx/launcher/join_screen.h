@@ -94,6 +94,7 @@ struct PartyView {
   bool askSharing = false;  // whether to share outfits from mods hasn't been said yet, and somebody wears one
   bool sharesThere = false;  // they would go through the official server
   bool raceOn = false;      // without this player, who can join the next one
+  bool canWatch = false;    // and look on at this one meanwhile
   int most = 0;             // players there is room for
   RoomSettings room;        // the host's
   u32 turn = 0;             // another one for each event: what was picked before is over

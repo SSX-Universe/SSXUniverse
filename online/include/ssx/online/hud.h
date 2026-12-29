@@ -6,6 +6,8 @@
 #include "ssx/online/song.h"
 #include "ssx/online/style.h"
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <span>
@@ -68,6 +70,7 @@ struct HudView {
   // After the finish, somebody else still riding: the results wait. What is said below of the rider is then about that one,
   // while `phase` is still this player's.
   bool watching = false;
+  bool looksOn = false;   // this player isn't in the race at all: there is no finish or result of theirs to show before that
   bool through = false;   // whether the one who is watched is at the finish by now
   std::string camera;     // and which of the game's cameras follows them (Riders::CameraName); UTF-8
   double endsIn = -1.0;  // seconds until the race is over for who is still in it, once somebody has finished; below zero before
@@ -96,6 +99,8 @@ struct HudView {
   std::string gap;
   bool ahead = false;
   std::vector<std::string> lines;        // what else to say, at the bottom; UTF-8
+  // How much of the way somebody has behind them, 0 to 1.
+  float Done(const HudPlaced& p) const { return p.time ? 1.0f : length > 0.0f && std::isfinite(p.left) ? std::clamp(1.0f - p.left / length, 0.0f, 1.0f) : 0.0f; }
 };
 
 class Hud {

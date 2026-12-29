@@ -15,7 +15,6 @@ using online::Party;
 constexpr double kAllReady = 5.0;     // seconds until it starts once everybody is ready
 constexpr double kSomebody = 180.0;   // and once somebody is there, ready or not
 constexpr double kChoose = 15.0;      // at least, to vote and look around after a race
-constexpr double kResults = 15.0;     // once everybody is through
 constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
 
 struct Named {
@@ -139,7 +138,7 @@ void Keeper::Update(double now) {
     if (!party_.AllDone()) doneSince_.reset();
     else if (!doneSince_) doneSince_ = now;
     const double longest = party_.Event().kind == EventKind::Freeride ? kLongestFreeride : kLongestRace;
-    if (!party_.RaceOn() || (doneSince_ && now - *doneSince_ >= kResults) || (clock && *clock >= longest)) End();
+    if (!party_.RaceOn() || (doneSince_ && now - *doneSince_ >= Party::kRoomShows) || (clock && *clock >= longest)) End();
     return;
   }
   doneSince_.reset();
