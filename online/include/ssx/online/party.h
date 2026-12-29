@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/net/session.h"
+#include "ssx/online/replay.h"
 #include "ssx/online/rider_wire.h"
 
 #include <functional>
@@ -119,17 +120,26 @@ public:
   static std::unique_ptr<Party> Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility);
   static std::unique_ptr<Party> Join(std::unique_ptr<net::Transport> transport, const platform::NetAddress& host, std::string name, std::string compatibility);
 
+  // Nobody is there: it is in the race of a replay from the start and says of everybody what Play brings back. Update isn't called.
+  static std::unique_ptr<Party> Replay(const Tape& tape, PartyEvent event, u32 seed, std::string myName);
+  void Play(const Tape::Heard& heard);
+  void SetClock(double clock) { playsAt_ = clock; }  // that of the race, which nothing else moves
+  // What comes of the others in a race, for a replay (Tape::heard). It is noted for as long as this player is in the race, unless
+  // nobody wants it in this round.
+  void DropHeard() { keeps_ = false, heard_.clear(); }
+  std::vector<Tape::Heard> TakeHeard() { return std::exchange(heard_, {}); }
+
   void Update(double now);  // seconds, on any clock of this machine that begins at 0 or later
   Stage GetStage() const { return stage_; }
   const std::string& WhyClosed() const { return why_; }
-  bool IsHost() const { return session_.IsHost(); }
+  bool IsHost() const { return plays_ ? playsHost_ : session_.IsHost(); }
   net::PlayerId HostId() const { return session_.HostId(); }
   // Whether this machine goes on without the host (net::SessionConfig::goesOn). At any time.
   void SetGoesOn(bool on);
   // The host's, for whatever carries the packets: who is gone (net::Session::Drop), and where somebody is.
   void Drop(const platform::NetAddress& address) { session_.Drop(address); }
   std::optional<platform::NetAddress> AddressOf(net::PlayerId id) const { return session_.AddressOf(id); }
-  net::PlayerId Me() const { return session_.LocalId(); }
+  net::PlayerId Me() const { return plays_ ? playsMe_ : session_.LocalId(); }
   const std::vector<PartyMember>& Members() const { return members_; }  // this one included, by their ids
   const PartyMember* Find(net::PlayerId id) const;
 
@@ -290,6 +300,14 @@ private:
   bool wasHost_ = false;       // as of the last word of who is
   bool withoutHost_ = false;   // the race goes on though the host isn't in it: it only became the host since
   double nextTell_ = 0.0, nextLog_ = 0.0;
+  void Hear(Tape::Heard heard) {
+    if (keeps_ && Racing()) heard_.push_back(std::move(heard));
+  }
+  bool keeps_ = false;
+  std::vector<Tape::Heard> heard_;
+  bool plays_ = false, playsHost_ = false;  // a replay's
+  net::PlayerId playsMe_ = net::kNobody;
+  double playsAt_ = 0.0;
 };
 
 }  // namespace ssx::online

@@ -22,6 +22,7 @@ set(ssx_app_sources
   src/pad_tracker.cpp
   src/party_link.cpp
   src/screenshot.cpp
+  src/replays.cpp
   src/shared_ghosts.cpp
   src/touch_controls.cpp
   src/updater.cpp

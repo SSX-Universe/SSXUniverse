@@ -11,6 +11,7 @@ add_library(ssx_online STATIC
   src/figure_picture.cpp
   src/free_camera.cpp
   src/ghost.cpp
+  src/replay.cpp
   src/ground.cpp
   src/marks.cpp
   src/more_boards.cpp

@@ -77,6 +77,57 @@ std::unique_ptr<Party> Party::Join(std::unique_ptr<net::Transport> transport, co
   return std::unique_ptr<Party>(new Party(net::Session::Join(std::move(transport), host, {std::move(name), std::move(compatibility), kMostPlayers})));
 }
 
+std::unique_ptr<Party> Party::Replay(const Tape& tape, PartyEvent event, u32 seed, std::string myName) {
+  struct Nowhere : net::Transport {
+    void Send(const platform::NetAddress&, std::span<const u8>) override {}
+    bool Receive(platform::NetAddress&, std::vector<u8>&) override { return false; }
+  };
+  std::unique_ptr<Party> party = Host(std::make_unique<Nowhere>(), "Replay", {});
+  party->plays_ = true, party->playsHost_ = tape.host, party->playsMe_ = tape.me;
+  party->event_ = std::move(event);
+  party->room_.toFinish = tape.toFinish;
+  party->seed_ = seed;
+  party->round_ = 1;
+  party->stage_ = Stage::Racing;
+  party->members_.push_back({.id = tape.me, .name = std::move(myName), .races = true, .here = true, .loaded = true});
+  for (const Tape::Rider& r : tape.riders) {
+    party->members_.push_back({.id = r.id, .name = r.name, .characterId = r.characterId, .outfit = r.outfit, .shown = r.outfit, .computer = r.computer, .races = true, .here = true, .loaded = true});
+  }
+  return party;
+}
+
+void Party::Play(const Tape::Heard& heard) {
+  using Kind = Tape::Heard::Kind;
+  PartyMember* about = Get(heard.who);
+  if (!about) return;
+  switch (heard.kind) {
+    case Kind::Word:
+      if (!riders_[heard.who].Add(heard.clock, heard.now, heard.data)) return;
+      if (!about->time) {
+        if (std::isfinite(heard.left)) about->left = std::max(heard.left, 0.0f);
+        about->points = heard.points;
+      }
+      break;
+    case Kind::Links: (void)riders_[heard.who].AddLinks(heard.data); break;
+    case Kind::Done:
+      if (about->time) return;
+      about->time = heard.clock, about->points = heard.points, about->left = 0.0f;
+      break;
+    case Kind::Blow:
+      if (blows_.size() < kMostBlows) blows_.push_back({heard.who, heard.to, heard.data});
+      break;
+    case Kind::Out:
+    case Kind::Left:
+      about->here = false;
+      riders_.erase(heard.who);
+      if (heard.kind == Kind::Out) break;
+      gone_.push_back(*about);
+      std::erase_if(members_, [&](const PartyMember& m) { return m.id == heard.who; });
+      break;
+    default: break;  // whom the player watched is the ride's business
+  }
+}
+
 PartyMember* Party::Get(net::PlayerId id) {
   const auto it = std::find_if(members_.begin(), members_.end(), [&](const PartyMember& m) { return m.id == id; });
   return it == members_.end() ? nullptr : &*it;
@@ -96,7 +147,7 @@ void Party::Update(double now) {
   std::erase_if(members_, [&](const PartyMember& m) {
     if (m.computer) return false;  // as long as the round
     const bool left = std::none_of(session_.Players().begin(), session_.Players().end(), [&](const net::SessionPlayer& p) { return p.id == m.id; });
-    if (left && m.races) gone_.push_back(m), gone_.back().here = false;
+    if (left && m.races) gone_.push_back(m), gone_.back().here = false, Hear({.kind = Tape::Heard::Kind::Left, .who = m.id});
     return left;
   });
   for (const net::SessionPlayer& p : session_.Players()) {
@@ -298,6 +349,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       if (whose != from && (!fromHost || !IsComputer(whose))) return;
       PartyMember* about = Get(whose);
       if (!r.Ok() || round != round_ || !about || !about->races || !about->here || from == Me() || !now || !riders_[whose].Add(clock, *now, data.subspan(kRiderHeader))) return;
+      Hear({.kind = Tape::Heard::Kind::Word, .who = whose, .clock = clock, .now = *now, .left = left, .points = points, .data = {data.begin() + kRiderHeader, data.end()}});
       if (const auto place = riders_[whose].LastPlace(); place && IsHost()) places_[whose] = *place;
       if (std::isfinite(left) && !about->time) about->left = std::max(left, 0.0f);
       if (!about->time) about->points = points;
@@ -319,7 +371,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       const net::PlayerId whose = r.U8();
       const PartyMember* about = Find(whose);
       if (!r.Ok() || round != round_ || (whose != from && (!fromHost || !IsComputer(whose))) || !about || !about->races || from == Me()) return;
-      (void)riders_[whose].AddLinks(data.subspan(1 + 4 + 1));
+      if (riders_[whose].AddLinks(data.subspan(1 + 4 + 1))) Hear({.kind = Tape::Heard::Kind::Links, .who = whose, .data = {data.begin() + 6, data.end()}});
       break;
     }
     case kDone: {
@@ -333,6 +385,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       about->time = time;
       about->points = points;
       about->left = 0.0f;
+      Hear({.kind = Tape::Heard::Kind::Done, .who = whose, .clock = time, .points = points});
       break;
     }
     case kBlow: {
@@ -343,13 +396,16 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       if (by != from && (!fromHost || !IsComputer(by))) return;
       if (to != Me() && (!IsHost() || !IsComputer(to))) return;
       const std::span<const u8> blow = data.subspan(1 + 4 + 2);
-      if (blow.size() <= kLongestBlow && blows_.size() < kMostBlows) blows_.push_back({by, to, {blow.begin(), blow.end()}});
+      if (blow.size() > kLongestBlow || blows_.size() >= kMostBlows) return;
+      blows_.push_back({by, to, {blow.begin(), blow.end()}});
+      Hear({.kind = Tape::Heard::Kind::Blow, .who = by, .to = to, .data = {blow.begin(), blow.end()}});
       break;
     }
     case kOut: {
       if (const u32 round = r.U32(); !r.Ok() || round != round_) return;
       who->here = false;
       riders_.erase(from);
+      if (who->races) Hear({.kind = Tape::Heard::Kind::Out, .who = from});
       if (fromHost) stage_ = Stage::Lobby;
       break;
     }
@@ -383,7 +439,7 @@ void Party::HostChanged() {
     nextAsk_ = now_;
     loadBy_ = now_ + kLongestLoad;
     for (PartyMember& m : members_) {  // the host before moved them
-      if (m.computer && !m.time) m.here = false, riders_.erase(m.id);
+      if (m.computer && !m.time) m.here = false, riders_.erase(m.id), Hear({.kind = Tape::Heard::Kind::Out, .who = m.id});
     }
     const PartyMember* host = Find(HostId());
     withoutHost_ = !host || !host->races || !host->here;
@@ -690,6 +746,8 @@ void Party::BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& wh
   riders_.clear();
   gone_.clear();
   blows_.clear();
+  heard_.clear();
+  keeps_ = true;
   places_.clear();
   watches_.clear();
   hears_.clear();
@@ -741,6 +799,7 @@ void Party::Go(double at) {
 }
 
 std::optional<double> Party::Clock() const {
+  if (plays_) return playsAt_;
   if (!startsAt_) return std::nullopt;
   return HostNow() - *startsAt_;
 }

@@ -3,6 +3,7 @@ add_library(ssx_launcher STATIC
   src/game_catalog.cpp
   src/install_controller.cpp
   src/join_screen.cpp
+  src/replay_screen.cpp
   src/launcher_app.cpp
   src/leaderboard_screen.cpp
   src/launcher_screen.cpp

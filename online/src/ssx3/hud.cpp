@@ -547,7 +547,7 @@ private:
   }
 
   void Lines(const HudView& v) const {
-    if (v.watching && results_ && !showing_) return;  // the finish is still shown there
+    if (v.watching && results_ && !showing_ && v.phase == online::RidePhase::Finished) return;  // the finish is still shown there
     const float room = v.width - 260.0f;  // between the speed and the meter
     float scale = 0.7f;                   // of the game's help lines, less if one wouldn't fit
     std::vector<std::string> lines;

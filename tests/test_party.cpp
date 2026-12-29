@@ -1,8 +1,11 @@
 #include "ssx/online/party.h"
 
 #include "fake_network.h"
+#include "ssx/core/sha1.h"
 #include "test_framework.h"
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -566,4 +569,94 @@ SSX_TEST(PartiesHaveComputerRiders) {
   CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->points == 5000);
   a.SetTimeLimit(*a.Clock()), host.SetTimeLimit(*host.Clock());
   CHECK(host.Out(*host.Find(a.Me())) && host.Standings()[0]->id == host.Me() && a.Standings()[0]->id == host.Me());
+}
+
+// What a machine heard of the others, given to a replay at the same steps, has them at the same places to the last bit, also
+// when it was over a bad connection. It survives its file, and one that anybody may have made is refused.
+SSX_TEST(ReplaysHaveTheOthersAsTheyWere) {
+  Together t(3);
+  t.Run(3.0);
+  Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2];
+  host.SetEvent({"game", "game/course/one"});
+  host.SetMine("game/rider/x", "", false, true), a.SetMine("game/rider/y", "", true, true), b.SetMine("game/rider/z", "+1", true, true);
+  t.Run(1.0);
+  host.Start();
+  t.Run(1.0);
+  for (auto& p : t.all) p->Loaded(1.0);
+  t.Run(1.0);
+  CHECK(a.Clock());
+  constexpr double kStep = 1.0 / 60.0;
+  Replay replay;
+  Tape& tape = replay.tape;
+  tape.me = a.Me(), tape.startedAt = *a.Clock();
+  for (const Party* p : {&host, &b}) tape.riders.push_back({.id = p->Me(), .name = "Other", .characterId = "game/rider/x"});
+  replay.run.gameId = "game", replay.run.courseId = "game/course/one", replay.run.characterId = "game/rider/y";
+  replay.results = {{.name = "Zo\xC3\xAB", .characterId = "game/rider/y", .me = true, .time = 61.5, .points = 7}, {.name = "Other", .out = true}};
+
+  // How everybody is after a step, all of it in one number.
+  const auto sum = [&](Party& p, double at) {
+    u16 all = 0;
+    for (const net::PlayerId id : {host.Me(), b.Me()}) {
+      const RiderState* r = p.RiderOf(id, nullptr, at);
+      const PartyMember* m = p.Find(id);
+      if (r) all = Ghost::SumOf(*r, all);
+      all = static_cast<u16>(all * 31 + (m ? m->points + (m->here ? 5 : 0) + (m->time ? 9 : 0) + static_cast<u32>(m->left) : 3));
+      for (const Placement& bone : r ? r->bones : std::vector<Placement>{}) all = static_cast<u16>(all * 31 + std::bit_cast<u32>(bone.offset.x) % 65521);
+    }
+    for (const Party::TakenBlow& blow : p.TakeBlows()) all = static_cast<u16>(all + blow.what[0] * 100 + blow.from);
+    return all;
+  };
+  std::vector<u16> were;
+  t.Run(9.0, [&](size_t i, Party& p) {
+    const double clock = *p.Clock();
+    if (p.Racing()) {
+      RiderState rider = SomeRider(static_cast<float>(clock * 12.0), static_cast<float>(std::sin(clock)));
+      rider.onRail = std::fmod(clock, 2.0) < 1.0;
+      rider.points = static_cast<u32>(were.size());
+      p.SendRider(rider, clock, 900.0f - static_cast<float>(clock));
+    }
+    if (i == 2 && were.size() == 200) p.SendBlow(a.Me(), std::vector<u8>{4, 5});
+    if (i == 0 && were.size() == 300) p.Finish(8.25, 1234);
+    if (i == 2 && were.size() == 400) p.LeaveRace();
+    if (i != 1) return;
+    for (; tape.startedAt + static_cast<double>(were.size()) * kStep < clock;) {  // now and then two at once
+      for (Tape::Heard& h : a.TakeHeard()) h.step = static_cast<u32>(were.size()), tape.heard.push_back(std::move(h));
+      were.push_back(sum(a, tape.startedAt + static_cast<double>(were.size() + 1) * kStep));
+      replay.run.Note({}, SomeRider(1.0f, 0.0f));
+    }
+  });
+  CHECK(were.size() > 500 && tape.heard.size() > 200 && !a.Find(b.Me())->here && a.Find(host.Me())->time);
+
+  const std::vector<u8> file = WriteReplay(replay);
+  Replay read;
+  std::string why;
+  CHECK(ReadReplay(file, read, &why));
+  CHECK(read.tape.heard.size() == tape.heard.size() && read.results.size() == 2 && read.results[0].name == "Zo\xC3\xAB" && read.results[0].time == 61.5 && read.results[1].out && !read.results[1].time);
+  ReplayInfo info;
+  CHECK(ReadReplayInfo(std::span(file).first(std::min(file.size(), kReplayInfo)), info) && info.courseId == "game/course/one" && info.results[0].me);
+  const auto again = Party::Replay(read.tape, {"game", "game/course/one"}, 5, "Me");
+  CHECK(again->Racing() && again->Me() == a.Me() && again->Seed() == 5u);
+  size_t next = 0, otherwise = 0;
+  for (size_t step = 0; step < were.size(); ++step) {
+    const double at = read.tape.startedAt + static_cast<double>(step + 1) * kStep;
+    again->SetClock(at);
+    for (; next < read.tape.heard.size() && read.tape.heard[next].step <= step; ++next) again->Play(read.tape.heard[next]);
+    if (sum(*again, at) != were[step]) ++otherwise;
+  }
+  CHECK(otherwise == 0 && again->Standings().size() == 3 && again->Standings()[0]->id == host.Me());
+
+  std::mt19937 chance(3);
+  for (size_t size = 0; size < file.size(); size += 1 + size / 20) CHECK(!ReadReplay(std::span(file).first(size), read, &why) && (size > 100 || !ReadReplayInfo(std::span(file).first(size), info)));
+  for (int i = 0; i < 40; ++i) {  // with a sum that fits: whatever is taken makes sense
+    std::vector<u8> bad = file;
+    bad[8 + chance() % (bad.size() - 28)] = static_cast<u8>(chance());
+    Sha1 made;
+    made.Update(bad.data(), bad.size() - 20);
+    const auto digest = made.Finish();
+    std::copy(digest.begin(), digest.end(), bad.end() - 20);
+    if (!ReadReplay(bad, read, &why)) continue;
+    const auto party = Party::Replay(read.tape, {}, 1, {});
+    for (const Tape::Heard& h : read.tape.heard) party->Play(h);
+    CHECK(read.tape.riders.size() <= kMostOpponentsKept);
+  }
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/launcher/leaderboard_screen.h"
 #include "ssx/online/ghost.h"
 
 #include <optional>
@@ -25,6 +26,11 @@ public:
   const std::vector<Entry>& All() const { return entries_; }  // the best of each event first
   // Copies a file into the folder. Nothing (with `error`) if it isn't a ghost.
   std::optional<Entry> Add(const std::string& path, std::string* error);
+  // Keeps what the server sent as the ghost of a run on its leaderboard, if it is that one's: its path, or nothing with `error`.
+  // The file is a stranger's: its texts are never shown, only the name and day of the row. The oldest go when there are many.
+  std::string AddFrom(const launcher::LeaderboardRun& row, const std::vector<u8>& file, std::string* error);
+  const std::string& Folder() const { return folder_; }
+  bool Has(const std::string& path) const;
   bool Remove(const std::string& path);  // only what is in the folder
   // Writes a ghost with the player's name into Exported, in a file called `name`. Its path; empty if it can't be written.
   std::string Export(const std::string& ghost, const std::string& name, const std::string& player) const;

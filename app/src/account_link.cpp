@@ -31,6 +31,7 @@ using launcher::ServerView;
 using Stop = std::shared_ptr<std::atomic<bool>>;
 
 constexpr u64 kMostAnswer = 256 * 1024;       // bytes
+constexpr u64 kMostGhost = 2 * 1024 * 1024;   // a file larger than that isn't taken by the server either
 constexpr u64 kMostData = 16 * 1024 * 1024;   // of everything the server has about somebody
 constexpr double kBoardLasts = 60.0;          // and until a leaderboard is asked for again
 constexpr double kBoardRetry = 20.0;          // when it couldn't be had
@@ -202,6 +203,8 @@ launcher::LeaderboardRun RunOf(const JsonValue& from, const launcher::BoardAsk& 
   run.player = Shown(from.Text("name"), 32);
   if (Yes(from, "old")) run.version = "Old version";
   run.place = static_cast<int>(std::min(Number(from, "place"), 1e9));
+  // It becomes part of an address and of a file's name.
+  if (const std::string* id = from.Text("run"); id && id->size() <= 64 && std::all_of(id->begin(), id->end(), [](char c) { return PlainLetter(c) && c != '.' && c != '~'; })) run.onServer = *id;
   return run;
 }
 
@@ -219,6 +222,7 @@ const char* Explain(const std::string& word) {
       {"no_name", "Choose a name for your account first."},
       {"busy", "The server is busy. Try again in a minute."},
       {"too_many", "Too many tries. Wait a few minutes and try again."},
+      {"no_run", "It isn't on the leaderboard any more."},
   };
   for (const auto& [known, text] : kAll) {
     if (word == known) return text;
@@ -292,6 +296,8 @@ struct AccountLink::Shared {
   bool sending = false;
   double sendFrom = -1e9;  // not before
   std::string sent;
+  std::string fetching;  // the run whose ghost the player waits for
+  std::optional<Fetched> fetched;
   bool listAsked = false;
   double listFrom = -1e9;
   bool joins = false;  // a way into a party is being asked for
@@ -357,13 +363,18 @@ struct AccountLink::Shared {
     return true;
   }
 
-  Answer Ask(const char* method, const char* path, std::string json, std::string whose, u64 most = kMostAnswer, bool file = false) const {
+  Answer Ask(const char* method, const char* path, std::string json, std::string whose, u64 most = kMostAnswer, bool file = false, bool wantsFile = false) const {
     Answer out;
     platform::HttpAnswer got;
     std::string error;
     // It isn't cut off when it is called off: whether the server did it has to be known, to undo it.
     if (!setup.talk({.method = method, .url = setup.server + path, .json = std::move(json), .file = file, .session = std::move(whose)}, {.most = most, .thisMachine = setup.thisMachine}, got, error)) {
       log::Warn("The official server can't be reached: {}", error);
+      return out;
+    }
+    if (wantsFile && got.status == 200) {  // whoever asked for it has to look what it is
+      out.kind = Answer::Kind::Fine;
+      out.body = std::move(got.body);
       return out;
     }
     // Something in between can answer too, such as the page of a hotel's network.
@@ -680,6 +691,33 @@ void AccountLink::Send(std::string name, std::vector<u8> ghost) {
   if (s.session.empty()) return;
   s.sending = true;
   s.Add([name = std::move(name), ghost = std::string(ghost.begin(), ghost.end()), whose = s.session](Shared& t, const Stop& stop) { t.SendRun(stop, name, ghost, whose); });
+}
+
+void AccountLink::Fetch(const std::string& run) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  s.fetched.reset();
+  s.fetching = run;
+  if (s.session.empty() || run.empty()) {
+    s.fetched = Fetched{run, {}, "Sign in to get it."};
+    return;
+  }
+  s.Add([run, whose = s.session](Shared& t, const Stop& stop) {
+    Shared::Answer a = t.Ask("GET", std::format("/v1/runs/{}/ghost", run).c_str(), {}, whose, kMostGhost, false, true);
+    t.Show(stop, [&] {
+      if (t.fetching != run) return;
+      t.fetching.clear();
+      t.fetched = Fetched{run, {}, {}};
+      if (a.kind == Shared::Answer::Kind::Fine) t.fetched->ghost.assign(a.body.begin(), a.body.end());
+      else t.fetched->problem = a.kind == Shared::Answer::Kind::NoServer ? kNoServer : Explain(a.word);
+      t.Ended(a);
+    });
+  });
+}
+
+std::optional<AccountLink::Fetched> AccountLink::TakeFetched() {
+  const std::lock_guard lock(shared_->mutex);
+  return std::exchange(shared_->fetched, std::nullopt);
 }
 
 std::string AccountLink::TakeSent() {

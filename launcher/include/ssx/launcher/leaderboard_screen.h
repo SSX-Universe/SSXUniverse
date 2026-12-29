@@ -25,6 +25,7 @@ struct LeaderboardRun {
   bool shared = false;      // somebody else's, from a file
   std::string player = {};  // what they call themselves; may be empty
   std::string version = {};  // set if riding was another when it was ridden: "Old version"
+  std::string onServer = {};  // what the server knows it by, to get its ghost from there; empty for a run of this machine
   int place = 0;             // on the server's leaderboard; 0 for a run of this machine
 };
 
@@ -81,6 +82,7 @@ public:
     LeaderboardRun run;
   };
   Asked TakeAsked() { return std::exchange(asked_, {}); }
+  void SetFetching(std::string run) { fetching_ = std::move(run); }  // the one whose ghost is on its way (LeaderboardRun::onServer)
   void SetCanRace(bool can) { canRace_ = can; }  // or watch; not in a party
   ui::WidgetId LastRunId() const { return RunId(run_); }  // of the one whose menu was open last
   enum class Whose { All, Mine, Others };
@@ -145,6 +147,7 @@ private:
   int runScroll_ = 0;
   ui::WidgetId lastRunFocus_ = ui::kNoWidget;
   bool canRace_ = true;
+  std::string fetching_;
   Asked asked_;
   int run_ = 0;       // the one whose menu is open
   bool sure_ = false;  // its Remove was pressed once

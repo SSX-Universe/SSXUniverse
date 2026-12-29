@@ -94,25 +94,41 @@ to keep that:
 - Races against more than 6 others aren't recorded at this stage, neither as ghosts nor as replays (the owner's decision, 29 December:
   `kMostOpponentsKept` holds for both). With 16 riders it would be 7 to 9 MB for a guest and 13 to 17 MB for the host.
   The others move by the poses that came, so it plays in later versions too.
-- With B this player's own ride should come out to the last bit, as `RemoteRider` only goes by what it is told and when. Not tried.
-  For that nothing but the steps may ask where somebody is: `OnlineView` also asks once for the picture, which moves what the
-  next guess goes by. And the clock at the start has to be kept.
+- With B this player's own ride should come out to the last bit, as `RemoteRider` only goes by what it is told and when. It does (step 2).
+  For that nothing but the steps may ask where somebody is, as asking moves what the next guess goes by. And the clock at the start has to be kept.
 - What the others' race display shows is only sent once somebody has finished, so watching somebody else in a replay has none before that.
 - Such a file has the others' names and outfits in it. What is painted on an outfit (ADR 0010) stays out.
 - A run that others got in the way of can be proven only together with what arrived, which the player could have made up. Whether a
   party's runs count on the online leaderboards is open. Suggested: not at first. An official server that passes the traffic on could
   note a fingerprint of it to check such a run against, which costs it little; the files are about 30 times as big as a solo run's.
 
-Steps, if the owner wants it:
+Steps:
 
 1. **Done:** this player's own best as a ghost beside a race in a party. It is ridden again while the race loads, as if there were no
    party (`OnlineView::SwapRival`), only they see it, and nothing is sent. It is the best run of Single Event that has a ghost, on the
    same course, as the same game and kind of event; with modifiers there is none. Settings > Games > SSX Online > Ghost turns it off.
-2. Recording (B) of races against up to 6 others, and a check that rides it again, with two programs over a bad connection (`--online-net`).
-3. Watch a replay, with the camera on anybody. The last ten races are kept by themselves, and any of them can be kept for good.
+2. **Done:** recording (B). `online::Tape` (`replay.h`) has what `Party` heard, each with the step before which it was heard;
+   `OnlineView` keeps it with this player's own `Ghost`, which goes on for 5 seconds after everybody is through. `Party::Replay` is
+   a party without a network that says the same again at the same steps. The files are in `online/replays` of the saves folder, never
+   among the ghosts, so they aren't sent to the leaderboards. Races only and slopestyles, with up to 6 others, that this player
+   stayed in to the end.
+3. **Done:** Replays, in SSX Online's menu. Left and right move the camera to somebody else at any time. Until then it goes where it
+   went in the race. The last ten are kept by themselves (`app::Replays::kLast`), and any of them for good (the folder `Kept`).
+   `--online-watch=<file>.replay` shows one in a test run and logs whether it was the same to the last bit; `watch-next@...` in
+   `--online-ride` moves the camera on.
 4. A party's run on the leaderboard gets a ghost as well, to be raced in Single Event (up to 6 others, as now).
 
+## Others' ghosts from the server's leaderboards: done
+
+The owner agreed on 29 December that players can get each other's runs. Picking a run on the online leaderboard gets its ghost
+(`AccountLink::Fetch`), and it is raced or watched like one from a file. It has to be the run of that row, or it is refused. Those got
+last are kept (50, `online/server` in the saves folder). Its texts are a stranger's and are never shown: the name and the day are
+the row's. Only runs that the server has checked are on a board, and nobody gets the ghosts of those who hide their runs.
+
 ## Limits so far
+
+- A replay has the places, scores and names of the others, but what their race display shows (their meter, their tricks) only from when
+  somebody had finished, as it isn't sent before.
 
 - Ghosts are recorded in Single Event only (the owner's decision, 27 December), as every other player's input would have to be kept too.
   A party shows this player's own best from there.
