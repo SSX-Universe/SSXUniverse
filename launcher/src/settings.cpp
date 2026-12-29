@@ -162,6 +162,7 @@ void Sanitize(Settings& s) {
     s.graphics.frameLimit = s.graphics.frameLimit <= 0 ? 0 : Nearest(kFrameLimits, s.graphics.frameLimit);
   }
   s.graphics.uiScale = Nearest(kUiScales, s.graphics.uiScale);
+  s.graphics.anisotropy = Nearest(kAnisotropies, s.graphics.anisotropy);
   s.graphics.renderScale = Nearest(kRenderScales, s.graphics.renderScale);
 
   s.display.width = std::clamp(s.display.width, 640, 16384);
@@ -221,6 +222,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("graphics.frame_limit = {}\n", s.graphics.frameLimit);
   out += std::format("graphics.ui_scale = {}\n", s.graphics.uiScale);
   out += std::format("graphics.show_fps = {}\n", s.graphics.showFps);
+  out += std::format("graphics.texture_filtering = {}\n", s.graphics.anisotropy);
   out += std::format("graphics.game_resolution = {}\n\n", s.graphics.renderScale);
 
   out += std::format("display.mode = {}\n", WindowModeId(s.display.mode));
@@ -315,6 +317,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "graphics.frame_limit") ok = ParseInt(value, s.graphics.frameLimit);
     else if (key == "graphics.ui_scale") ok = ParseInt(value, s.graphics.uiScale);
     else if (key == "graphics.show_fps") ok = ParseBool(value, s.graphics.showFps);
+    else if (key == "graphics.texture_filtering") ok = ParseInt(value, s.graphics.anisotropy);
     else if (key == "graphics.game_resolution") ok = ParseInt(value, s.graphics.renderScale);
     else if (key == "graphics.render_scale") {
       // From before there was Match display. 3 was what everybody had at first, so it isn't taken for a choice.

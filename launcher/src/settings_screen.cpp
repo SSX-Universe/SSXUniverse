@@ -379,6 +379,12 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
               "How finely games are drawn. Match display is as fine as your screen shows; the others are so many times the game's own. Higher needs a faster graphics card. SSX Online isn't changed by it.",
               [&g](int i) { g.renderScale = kRenderScales[static_cast<size_t>(i)]; });
 
+  std::vector<std::string> filters;
+  for (const int n : kAnisotropies) filters.push_back(n == 1 ? std::string("Original") : std::format("{}x", n));
+  page.Choice(ui::HashId("gfx_filter"), "Texture filtering", std::move(filters), IndexOf(kAnisotropies, g.anisotropy), IndexOf(kAnisotropies, first.anisotropy),
+              "Keeps snow, ice and signs sharp further away, where you look along them. Original blurs them as the consoles did. Changes games and SSX Online at once.",
+              [&g](int i) { g.anisotropy = kAnisotropies[static_cast<size_t>(i)]; });
+
   // Graphics API (SDL_GPU driver). Takes effect at the next start.
   std::vector<std::string> ids = {""}, names;
   for (const std::string& d : env_.gpuDrivers) ids.push_back(d);
@@ -390,6 +396,7 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
   page.Info("Renderer in use", env_.renderer);
   page.Reset("Reset graphics settings", "Puts everything on this page back to how it was at first.", [&g, first] {
     g.renderScale = first.renderScale;
+    g.anisotropy = first.anisotropy;
     g.gpuDriver = first.gpuDriver;
   });
   DrawLines(f, page);

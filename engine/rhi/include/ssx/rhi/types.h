@@ -122,6 +122,7 @@ struct SamplerDesc {
   MipmapMode mipmapMode = MipmapMode::None;
   AddressMode addressModeU = AddressMode::ClampToEdge;
   AddressMode addressModeV = AddressMode::ClampToEdge;
+  bool sharpAtAnAngle = false;  // for surfaces of a world: follows Device::SetAnisotropy. Both filters have to be linear
   const char* debugName = "";
 };
 

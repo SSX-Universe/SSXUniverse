@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <utility>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -109,6 +110,7 @@ struct TextureRes {
 };
 struct SamplerRes {
   SDL_GPUSampler* sampler = nullptr;
+  SamplerDesc desc;  // without its name
 };
 struct ShaderRes {
   SDL_GPUShader* shader = nullptr;
@@ -176,6 +178,8 @@ public:
   bool SupportsFormat(Format format) const override;
   SamplerHandle CreateSampler(const SamplerDesc& desc) override;
   void DestroySampler(SamplerHandle h) override;
+  void SetAnisotropy(u32 samples) override;
+  SDL_GPUSampler* MakeSampler(const SamplerDesc& desc);
   ShaderHandle CreateShader(const ShaderDesc& desc) override;
   void DestroyShader(ShaderHandle h) override;
   PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
@@ -217,6 +221,8 @@ public:
   HandlePool<BufferRes, BufferHandle> buffers_;
   HandlePool<TextureRes, TextureHandle> textures_;
   HandlePool<SamplerRes, SamplerHandle> samplers_;
+  bool canAnisotropy_ = false;
+  u32 anisotropy_ = 1;
   HandlePool<ShaderRes, ShaderHandle> shaders_;
   HandlePool<PipelineRes, PipelineHandle> pipelines_;
   u32 width_ = 0;
@@ -282,14 +288,20 @@ bool SdlGpuDevice::Init(const DeviceDesc& desc) {
   // The formats our shader build produces (cmake/Shaders.cmake).
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);
-  // Nothing here needs these, and older cards lack them.
+  // Nothing here needs the first two, and older cards lack them. Anisotropy is only for looks: tried with it first.
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
-  SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, false);
+  SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, true);
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_D3D12_ALLOW_FEWER_RESOURCE_SLOTS_BOOLEAN, true);
   log::Debug("Startup: opening the graphics card with {}", desc.gpuDriver.empty() ? "whichever of its APIs suits" : desc.gpuDriver);
   if (!desc.gpuDriver.empty()) SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, desc.gpuDriver.c_str());
   device_ = SDL_CreateGPUDeviceWithProperties(props);
+  canAnisotropy_ = device_ != nullptr;
+  if (!device_) {
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, false);
+    device_ = SDL_CreateGPUDeviceWithProperties(props);
+    if (device_) log::Info("The graphics card has no anisotropic filtering");
+  }
   SDL_DestroyProperties(props);
   if (!device_) {
     log::Error("Could not create a GPU device{}: {}", desc.gpuDriver.empty() ? "" : " (" + desc.gpuDriver + ")", SDL_GetError());
@@ -499,7 +511,7 @@ void SdlGpuDevice::FlushUploads() {
   uploadOffset_ = 0;
 }
 
-SamplerHandle SdlGpuDevice::CreateSampler(const SamplerDesc& desc) {
+SDL_GPUSampler* SdlGpuDevice::MakeSampler(const SamplerDesc& desc) {
   SDL_GPUSamplerCreateInfo ci{};
   ci.min_filter = ToSdl(desc.minFilter);
   ci.mag_filter = ToSdl(desc.magFilter);
@@ -509,7 +521,25 @@ SamplerHandle SdlGpuDevice::CreateSampler(const SamplerDesc& desc) {
   ci.address_mode_u = ToSdl(desc.addressModeU);
   ci.address_mode_v = ToSdl(desc.addressModeV);
   ci.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-  SamplerRes r{SDL_CreateGPUSampler(device_, &ci)};
+  if (desc.sharpAtAnAngle && canAnisotropy_ && anisotropy_ > 1 && desc.minFilter == Filter::Linear && desc.magFilter == Filter::Linear) {
+    ci.enable_anisotropy = true;
+    ci.max_anisotropy = static_cast<float>(anisotropy_);
+  }
+  return SDL_CreateGPUSampler(device_, &ci);
+}
+
+void SdlGpuDevice::SetAnisotropy(u32 samples) {
+  samples = std::clamp(samples, 1u, 16u);
+  if (std::exchange(anisotropy_, samples) == samples || !canAnisotropy_) return;
+  samplers_.ForEachLive([&](SamplerRes& r) {
+    if (!r.desc.sharpAtAnAngle) return;
+    if (SDL_GPUSampler* made = MakeSampler(r.desc)) SDL_ReleaseGPUSampler(device_, std::exchange(r.sampler, made));  // once the frames that use it are done
+  });
+}
+
+SamplerHandle SdlGpuDevice::CreateSampler(const SamplerDesc& desc) {
+  SamplerRes r{MakeSampler(desc), desc};
+  r.desc.debugName = "";
   SSX_ASSERT_MSG(r.sampler != nullptr, "SDL_CreateGPUSampler: {}", SDL_GetError());
   return samplers_.Create(r);
 }

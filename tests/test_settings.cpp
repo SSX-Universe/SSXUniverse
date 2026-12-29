@@ -18,6 +18,7 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.graphics.uiScale = 110;
   s.graphics.showFps = true;
   s.debugLog = true;
+  s.graphics.anisotropy = 8;
   s.display.mode = platform::WindowMode::Borderless;
   s.display.width = 2560;
   s.display.height = 1440;

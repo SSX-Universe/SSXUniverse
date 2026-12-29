@@ -93,6 +93,7 @@ public:
 
   SamplerHandle CreateSampler(const SamplerDesc&) override { return samplers_.Create(Dummy{}); }
   void DestroySampler(SamplerHandle h) override { samplers_.Destroy(h); }
+  void SetAnisotropy(u32 samples) override { SSX_ASSERT_MSG(samples >= 1 && samples <= 16, "SetAnisotropy: {}", samples); }
   ShaderHandle CreateShader(const ShaderDesc&) override { return shaders_.Create(Dummy{}); }
   void DestroyShader(ShaderHandle h) override { shaders_.Destroy(h); }
   PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override {

@@ -37,6 +37,10 @@ public:
 
   virtual SamplerHandle CreateSampler(const SamplerDesc& desc) = 0;
   virtual void DestroySampler(SamplerHandle sampler) = 0;
+  // How many samples samplers with `sharpAtAnAngle` take at most along a surface seen at an angle, 1 to 16; 1 is none of it.
+  // Any time; handles stay as they are. Does nothing on a card that can't. SDL_GPU: enable_anisotropy, max_anisotropy. A CPU
+  // rasteriser averages that many samples along the longer side of a pixel's footprint, or leaves it out.
+  virtual void SetAnisotropy(u32 samples) = 0;
 
   virtual ShaderHandle CreateShader(const ShaderDesc& desc) = 0;
   virtual void DestroyShader(ShaderHandle shader) = 0;
