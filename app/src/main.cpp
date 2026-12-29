@@ -71,6 +71,7 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -1907,10 +1908,74 @@ int Run(Options opt) {
   if (!opt.server.empty()) {
     while (opt.server.ends_with('/')) opt.server.pop_back();
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = opt.server, .thisMachine = true, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account")});
+    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = opt.server, .thisMachine = true, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .version = app::PartyLink::kVersion});
   }
 #endif
   bool onServer = false;  // the player is looking at Online Play
+  app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
+  // This player's best run with each rider on each leaderboard, by the name of its ghost: what the server's leaderboards take.
+  // Those that it has had are noted beside the records.
+  const std::string sentPath = platform::JoinPath(onlineSaves, "sent.txt");
+  std::set<std::string> sentRuns;
+  if (std::vector<u8> text; platform::ReadFile(sentPath, text)) {
+    std::istringstream lines(std::string(text.begin(), text.end()));
+    for (std::string line; std::getline(lines, line);) sentRuns.insert(line);
+  }
+  const auto sentLine = [&](const std::string& name) { return opt.server + " " + name; };
+  const auto bestRuns = [&] {
+    std::set<std::string> boards, names;
+    for (const online::BestRun& r : records.All()) {  // each board's best first
+      if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(r.kind), r.mirrored, r.gameId, r.characterId)).second) continue;
+      if (!OtherVersion(r.riding, r.gameId, r.courseId).empty()) continue;
+      if (std::string name = online::GhostFileName(r); platform::PathExists(platform::JoinPath(ghostFolder, name))) names.insert(std::move(name));
+    }
+    return names;
+  };
+  std::set<std::string> bests = bestRuns();
+  u32 bestsOf = records.Changes();
+  const auto sendRuns = [&] {
+    if (records.Changes() != bestsOf) {
+      bestsOf = records.Changes();
+      std::set<std::string> now = bestRuns();
+      const bool better = !std::includes(bests.begin(), bests.end(), now.begin(), now.end());
+      bests = std::move(now);
+      if (better && account->SignedIn() && app.GetSettings().online.sendRuns == launcher::OnlineSettings::kShareAsk) app.AskSendRuns();
+    }
+    if (const std::string done = account->TakeSent(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
+      std::string text;
+      for (const std::string& line : sentRuns) text += line + "\n";
+      platform::CreateDirectories(onlineSaves);
+      platform::WriteFile(sentPath, text);
+    }
+    if (app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOn || !account->CanSend()) return;
+    for (const std::string& name : bests) {
+      if (sentRuns.contains(sentLine(name))) continue;
+      std::vector<u8> file;
+      online::Ghost run;
+      if (!platform::ReadFile(platform::JoinPath(ghostFolder, name), file) || !online::ReadGhost(file, run, nullptr)) {
+        sentRuns.insert(sentLine(name));  // of no use to the server either
+        continue;
+      }
+      if (!run.player.empty()) run.player.clear(), file = online::WriteGhost(run);  // the server knows whose it is
+      return account->Send(name, std::move(file));
+    }
+  };
+  // The server's leaderboards, with the names of the riders, and the ghosts of this player's own runs.
+  const auto boardsOf = [&](const launcher::BoardAsk& ask) {
+    launcher::OnlineBoards boards = account->LookAt(ask);
+    const auto finish = [&](launcher::LeaderboardRun& run) {
+      const auto name = characterNames.find(run.characterId);
+      run.character = name != characterNames.end() ? name->second : run.characterId;
+      if (run.shared) return;
+      for (const online::BestRun& r : records.All()) {
+        if (r.courseId != run.courseId || r.gameId != run.gameId || app::TypeOf(r.kind, r.mirrored) != run.type || r.characterId != run.characterId || r.points != run.points || std::abs(r.time - run.time) > 0.001) continue;
+        if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(r)); platform::PathExists(file)) run.ghost = std::move(file);
+      }
+    };
+    for (launcher::LeaderboardRun& run : boards.bests) finish(run);
+    for (launcher::LeaderboardRun& run : boards.runs) finish(run);
+    return boards;
+  };
   const auto openLink = [&](const std::string& link) {
     if (opt.background) log::Info("Would open {}", link);  // test runs only say so
     else platform::OpenLink(link);
@@ -2193,13 +2258,21 @@ int Run(Options opt) {
 
     // The online party goes on whatever is shown, and says when its races begin and end.
     partyLink.SetGoesOn(app.GetSettings().online.goOnWithoutHost);
+    partyLink.SetListed(app.LobbyUi().Room().listed);
     partyLink.Update(frameStart);
+    if (app.InJoin()) app.SetRooms(partyLink.Rooms(frameStart));
+    if (const online::Party* party = partyLink.Get(); account && party && partyLink.OnServer() && serverParty.host && !party->Event().courseId.empty()) {
+      const online::PartyEvent& event = party->Event();
+      const launcher::RoomSettings& room = app.LobbyUi().Room();
+      account->Tell(serverParty, {.listed = room.listed, .open = room.open, .raceOn = party->RaceOn(), .modifiers = app.LobbyUi().Modified(), .gameId = event.playId, .courseId = event.courseId,
+                                  .event = app::AccountLink::EventName(app::TypeOf(event.kind, event.mirrored)), .most = party->Room().most, .computers = std::min<int>(event.opponents, 8)});
+    }
     for (const auto& [title, line] : partyLink.TakeNews()) app.Note(title, line, platform::NowSeconds());
     if (!partyLink.Get()) sharesHere.reset();
     if (const auto said = app.TakeShareAnswer()) sharesHere = *said;
     const int sharing = app.GetSettings().online.shareOutfits;
     const u32 sentBefore = outfitSharing.Revision();
-    outfitSharing.Update(partyLink.Get(), sharing == launcher::OnlineSettings::kShareOn || (sharing == launcher::OnlineSettings::kShareAsk && sharesHere.value_or(false)), frameStart);
+    outfitSharing.Update(partyLink.OnServer() ? nullptr : partyLink.Get(), sharing == launcher::OnlineSettings::kShareOn || (sharing == launcher::OnlineSettings::kShareAsk && sharesHere.value_or(false)), frameStart);
     if (lobbyRoom && outfitSharing.Revision() != sentBefore) lobbyRoom->Renew();
     if (online::Party* party = partyLink.Get(); party || partyRound > 0) {
       const auto close = [&] {
@@ -2231,7 +2304,7 @@ int Run(Options opt) {
     }
     if (const auto end = partyLink.TakeEnd()) app.OnPartyClosed(end->title, end->reason);
     launcher::PartyView partyView = partyLink.View();
-    partyView.askSharing = sharing == launcher::OnlineSettings::kShareAsk && !sharesHere && !onlineView && partyLink.Get() && partyLink.Get()->GetStage() == online::Party::Stage::Lobby && app::OutfitSharing::Wanted(*partyLink.Get());
+    partyView.askSharing = sharing == launcher::OnlineSettings::kShareAsk && !sharesHere && !onlineView && partyLink.Get() && !partyLink.OnServer() && partyLink.Get()->GetStage() == online::Party::Stage::Lobby && app::OutfitSharing::Wanted(*partyLink.Get());
     for (int i = 0; i < opt.lobbyCrowd && partyView.state == launcher::PartyView::State::Open; ++i) {
       const auto& riders = onlineRiders.begin()->second;
       partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = opt.lobbyCrowdAs.empty() ? riders[static_cast<size_t>(i + 1) % riders.size()] : opt.lobbyCrowdAs, .ready = i % 3 != 2, .canPlay = i % 5 != 4});
@@ -2626,8 +2699,17 @@ int Run(Options opt) {
     }
     if (account) {
       if (app.InServer() && !onServer) account->Look();
+      if (app.InServer()) account->ListParties();
+      if (auto ticket = account->TakeTicket()) {
+        serverParty = std::move(*ticket);
+        app.SetServerRoom(serverParty.listed, serverParty.most);
+        const std::string mine = account->View().account.name;  // the server's word, but for a guest
+        partyLink.GoThrough(serverParty.relay, serverParty.host, serverParty.code, mine.empty() ? app.GetSettings().online.username : mine);
+      }
       onServer = app.InServer();
       app.SetServer(account->View());
+      if (app.InLeaderboards()) app.LeaderboardsUi().SetOnline(boardsOf(app.LeaderboardsUi().Wanted()));
+      sendRuns();
       if (const std::string link = account->TakeLink(); !link.empty()) openLink(link);
       if (!app.DialogOpen()) {
         if (auto said = account->TakeSaid()) {
@@ -2750,7 +2832,7 @@ int Run(Options opt) {
         if (studio) studio->Finalize();
         break;
       case launcher::AppAction::HostParty: partyLink.Host(current.online.username); break;
-      case launcher::AppAction::JoinParty: partyLink.Join(current.online.joinAddress, current.online.username); break;
+      case launcher::AppAction::JoinParty: partyLink.Join(result.address.empty() ? current.online.joinAddress : result.address, current.online.username); break;
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;
       case launcher::AppAction::StartParty:
         if (partyLink.Get()) partyLink.Get()->Start(result.anyway ? online::Party::Who::Able : online::Party::Who::Everybody);

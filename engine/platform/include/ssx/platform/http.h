@@ -24,6 +24,7 @@ struct HttpAsk {
   std::string method = "GET";
   std::string url;
   std::string json;     // the body; empty for none
+  bool file = false;    // it isn't JSON but a file's bytes
   std::string session;  // sent as "Authorization: Bearer"; empty for nobody's
 };
 struct HttpAnswer {

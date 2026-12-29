@@ -290,6 +290,7 @@ public:
   const RoomSettings& Room() const { return room_; }
   bool InRoomSettings() const { return panel_ == Panel::Room; }
   bool InModifiers() const { return panel_ == Panel::Modifiers; }
+  bool Modified() const { return !ModifierSummary().empty(); }  // the game is turned into another one
   bool PickerOpen() const { return MapPickerOpen() || CharacterPickerOpen(); }
   bool MapPickerOpen() const { return panel_ == Panel::MapPicker; }
   bool CharacterPickerOpen() const { return panel_ == Panel::CharacterPicker; }

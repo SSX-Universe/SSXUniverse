@@ -1,5 +1,6 @@
 #include "ssx/launcher/server_screen.h"
 
+#include "room_row.h"
 #include "screen_common.h"
 #include "ssx/launcher/leaderboard_screen.h"
 #include "ssx/ui/widgets.h"
@@ -28,21 +29,8 @@ constexpr int kLetterRows = static_cast<int>(kCodeLetters.size()) / kLetterColum
 
 const char* const kDot = "  \xC2\xB7  ";
 
-const LobbyMap* FindMap(const LobbyContent& content, const std::string& courseId, EventType type) {
-  for (const LobbyGame& g : content.games) {
-    for (size_t i = 0; i < g.maps.size(); ++i) {
-      if (!courseId.empty() && g.maps[i].contentId == courseId) return &g.maps[static_cast<size_t>(MapFor(g.maps, static_cast<int>(i), type))];
-    }
-  }
-  return nullptr;
-}
-
-const LobbyGame* FindGame(const LobbyContent& content, const std::string& id) {
-  for (const LobbyGame& g : content.games) {
-    if (g.id == id && !g.listedOnly) return &g;
-  }
-  return nullptr;
-}
+using detail::FindGame;
+using detail::FindMap;
 
 }  // namespace
 
@@ -108,6 +96,11 @@ void ServerScreen::Open() {
   focusNext_ = ui::kNoWidget;
 }
 
+void ServerScreen::AskGuestName() {
+  name_.clear();
+  ShowPanel(Panel::Name);
+}
+
 void ServerScreen::ShowPanel(Panel panel) {
   if (panel == Panel::Parties) focusNext_ = panel_ == Panel::Code ? CodeId() : CreateId();  // where they came from
   if (panel == Panel::Parties && panel_ == Panel::Account) focusNext_ = AccountId();
@@ -136,9 +129,10 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
     accountTab_ = runScroll_ = 0;
     profile_.reset();
     if (naming) name_ = SanitizeUsername(server.account.suggested.empty() ? guestName : server.account.suggested), nameBefore_.clear();
-    focusNext_ = signingIn ? OpenSignInId() : naming ? NameOkId() : banned ? DirectId() : guest ? SignInId() : server.hasParties ? QuickMatchId() : AccountId();
+    focusNext_ = signingIn ? OpenSignInId() : naming ? NameOkId() : banned ? DirectId() : guest ? SignInId() : QuickMatchId();
   }
-  if (!online || server.account.state != Account::SignedIn) panel_ = panel_ == Panel::Account || panel_ == Panel::Name ? Panel::Parties : panel_;
+  const bool plainGuest = online && server.account.state == Account::Guest;
+  if (!online || server.account.state != Account::SignedIn) panel_ = panel_ == Panel::Account || (panel_ == Panel::Name && !plainGuest) ? Panel::Parties : panel_;
   else if (panel_ == Panel::Name && server.account.name != nameBefore_) ShowPanel(Panel::Account);  // the server took it
   if (focusNext_ != ui::kNoWidget) ui.SetFocus(focusNext_);
   focusNext_ = ui::kNoWidget;
@@ -258,7 +252,7 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
   if (ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, backY, kBackWidth, kButton), "Back", false) ||
       (ui.Input().navCancel && !typing && !filtering)) {
     if (signingIn) result.action = ServerAction::CancelSignIn;
-    else if (panel_ == Panel::Name) ShowPanel(Panel::Account);
+    else if (panel_ == Panel::Name && !plainGuest) ShowPanel(Panel::Account);
     else if (panel_ != Panel::Parties) ShowPanel(Panel::Parties);  // out of the panel first
     else result.action = ServerAction::Back;
   }
@@ -409,8 +403,8 @@ void ServerScreen::DrawParties(const Frame& f, const ServerView& server, const L
     return;
   }
 
-  std::vector<const ServerParty*> parties;
-  for (const ServerParty& p : server.parties) {
+  std::vector<const ListedRoom*> parties;
+  for (const ListedRoom& p : server.parties) {
     if ((event_ == 0 || static_cast<int>(p.type) == event_ - 1) && (gameId_.empty() || p.gameId == gameId_)) parties.push_back(&p);
   }
   const int count = static_cast<int>(parties.size());
@@ -439,36 +433,10 @@ void ServerScreen::DrawParties(const Frame& f, const ServerView& server, const L
   c.PushClip(f.R(f.x - 4, top - 4, f.width + 8, height + 8));
   // One more either side of the view, for the focus to step onto.
   for (int i = std::max(0, scroll_ - 1); i <= std::min(count - 1, scroll_ + visible); ++i) {
-    const ServerParty& p = *parties[static_cast<size_t>(i)];
-    const LobbyMap* map = FindMap(content, p.courseId, p.type);
-    const LobbyGame* game = FindGame(content, p.gameId);
-    const bool full = p.players >= p.most, open = map && game && !full;
-    const float y = top + static_cast<float>(i - scroll_) * (rowH + kPartyGap), middle = y + rowH * 0.5f;
-    const Rect rect = f.R(f.x, y, width, rowH);
+    const ListedRoom& p = *parties[static_cast<size_t>(i)];
+    const float y = top + static_cast<float>(i - scroll_) * (rowH + kPartyGap);
     const ui::WidgetId id = PartyId(i);
-    const bool inView = i >= scroll_ && i < scroll_ + visible;
-    const ui::Interaction ia = ui.Interact(id, rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
-    if (ia.clicked && open) result.action = ServerAction::JoinParty, result.partyId = p.id;
-    const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
-    c.FillRect(rect, theme_.RowFill(theme_.Ink(0.05f + 0.07f * hot), hot), theme_.Round(10 * s));
-    if (ia.focused && ui.UsingNav()) c.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(10 * s));
-    const Color strong = theme_.OnRow(open ? theme_.textPrimary : theme_.textDim, hot), dim = theme_.OnRow(theme_.textDim, hot);
-
-    // The map's picture, whole, whatever shape its game's pictures have.
-    const float boxH = rowH - 16, boxW = boxH * 1.5f;
-    if (const render::CanvasImage* picture = !map || map->image.empty() ? nullptr : c.LoadImageFile(map->image); picture && picture->height > 0 && picture->width > 0) {
-      const float shape = static_cast<float>(picture->width) / static_cast<float>(picture->height);
-      const float w = std::min(boxW, boxH * shape), h = w / shape;
-      c.DrawImage(*picture, f.R(f.x + 12 + (boxW - w) * 0.5f, middle - h * 0.5f, w, h));
-    }
-    const float right = f.x + width - 22, pingX = right, playersX = right - 120, stateX = playersX - 100;
-    const float textX = f.x + boxW + 34, room = stateX - 170 - textX;
-    f.Say(theme_.fontBold, 32, textX, y + rowH * 0.33f, room, strong, map ? map->name : "A map you don't have");
-    f.Say(theme_.fontSemiBold, 24, textX, y + rowH * 0.70f, room, dim, (game ? game->name : std::string("A game you don't have")) + kDot + EventTypeName(p.type) + kDot + p.host);
-    f.Say(theme_.fontSemiBold, 24, stateX, middle, 160, dim, full ? "Full" : p.raceOn ? "In an event" : "In the lobby", Side::Right);
-    f.Say(theme_.fontBold, 32, playersX, middle, 90, strong, std::format("{}/{}", p.players, p.most), Side::Right);
-    if (p.ping >= 0) f.Say(theme_.fontSemiBold, 24, pingX, middle, 110, dim, std::format("{} ms", p.ping), Side::Right);
-
+    if (detail::RoomRow(f, theme_, id, f.R(f.x, y, width, rowH), i >= scroll_ && i < scroll_ + visible, p, content)) result.action = ServerAction::JoinParty, result.partyId = p.id;
     ui.LinkNav(id, ui::NavDirection::Up, i == 0 ? EventFilterId() : PartyId(i - 1));
     ui.LinkNav(id, ui::NavDirection::Down, i + 1 < count ? PartyId(i + 1) : BackId());
     ui.LinkNav(id, ui::NavDirection::Left, QuickMatchId());
@@ -653,24 +621,26 @@ void ServerScreen::DrawName(const Frame& f, const ServerAccount& account, Server
   render::Canvas& c = f.canvas;
   const float s = f.s;
   using Side = Frame::Side;
-  const bool first = account.state == ServerAccount::State::NeedsName;
+  const bool first = account.state == ServerAccount::State::NeedsName, guest = account.state == ServerAccount::State::Guest;
   c.FillRect(f.R(f.x, kPageTop, f.width, f.bottom - kPageTop), theme_.Ink(0.05f), theme_.Round(14 * s));
   const float centre = f.x + f.width * 0.5f, y = (kPageTop + f.bottom) * 0.5f, room = f.width - 2 * kPad;
-  f.Say(theme_.fontBold, 48, centre, y - 200, room, theme_.textPrimary, first ? "Choose your name" : "Change your name", Side::Centre);
-  f.Say(theme_.fontSemiBold, 28, centre, y - 142, room, theme_.textDim, "Everybody sees it, and it is yours alone. It can be changed once in 30 days.", Side::Centre);
+  f.Say(theme_.fontBold, 48, centre, y - 200, room, theme_.textPrimary, guest ? "Set a username" : first ? "Choose your name" : "Change your name", Side::Centre);
+  f.Say(theme_.fontSemiBold, 28, centre, y - 142, room, theme_.textDim, guest ? "Other players see it when you play together. Direct Connect has a box to change it." : "Everybody sees it, and it is yours alone. It can be changed once in 30 days.", Side::Centre);
   const float w = std::min(640.0f, room), x = centre - w * 0.5f, otherW = (w - kGap) * 0.4f;
   ui::TextField(ui, c, theme_, NameId(), f.R(x, y - 96, w, kButton), name_, "Your name", kUsernameMaxChars, editing_);
-  const bool problem = !account.problem.empty();
-  f.Say(theme_.fontSemiBold, 26, centre, y + 10, room, problem ? theme_.textPrimary : theme_.textDim, account.busy ? "Asking the server" : problem ? account.problem : "3 to 16 letters or digits, also with spaces and - _ . in it", Side::Centre);
-  if (ui::Button(ui, c, theme_, NameOkId(), f.R(x, y + 48, w - kGap - otherW, kButton), first ? "Take This Name" : "Change", true) && !account.busy) {
+  const bool problem = !account.problem.empty() && !guest;
+  f.Say(theme_.fontSemiBold, 26, centre, y + 10, room, problem ? theme_.textPrimary : theme_.textDim, account.busy ? "Asking the server" : problem ? account.problem : guest ? "Up to 16 letters or digits, also with spaces and - _ . in it" : "3 to 16 letters or digits, also with spaces and - _ . in it", Side::Centre);
+  if (ui::Button(ui, c, theme_, NameOkId(), f.R(x, y + 48, w - kGap - otherW, kButton), guest ? "Use This Name" : first ? "Take This Name" : "Change", true) && !account.busy) {
     const std::string name = SanitizeUsername(name_);
     if (name.empty()) focusNext_ = NameId();
+    else if (guest) result.action = ServerAction::SetGuestName, result.name = name, ShowPanel(Panel::Parties), focusNext_ = CodeId();
     else if (name == account.name) ShowPanel(Panel::Account);  // nothing to change
     else result.action = ServerAction::SetName, result.name = name;
   }
   const ui::WidgetId other = ui::HashId("server_name_other");
   if (ui::Button(ui, c, theme_, other, f.R(x + w - otherW, y + 48, otherW, kButton), first ? "Sign Out" : "Cancel", false)) {
     if (first) result.action = ServerAction::SignOut;
+    else if (guest) ShowPanel(Panel::Parties), focusNext_ = CodeId();
     else ShowPanel(Panel::Account);
   }
   ui.LinkNav(NameId(), ui::NavDirection::Left, QuickMatchId());

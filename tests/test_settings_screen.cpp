@@ -237,8 +237,54 @@ SSX_TEST(OnlinePlayLeadsToDirectConnectWhileThereIsNoServer) {
   h.app->MutableSettings().online.username.clear();
   h.app->OpenOnlinePlay();
   h.Frame();
-  h.Press(false, false, false, false, true);  // Direct Connect needs a name
-  CHECK(h.app->InOnline() && h.app->DialogOpen());
+  h.Press(false, false, false, false, true);  // the box for a name is there
+  CHECK(h.app->InJoin());
+}
+
+SSX_TEST(BestRunsAreSentOnlyAfterAYes) {
+  for (const bool yes : {false, true}) {
+    AppHarness h;
+    h.app->OpenOnline();
+    h.Frame();
+    h.app->OpenSingleEvent();
+    h.app->AskSendRuns();
+    h.Frame();
+    h.Frame();
+    CHECK(h.app->DialogOpen());
+    if (yes) h.Press(false, false, true, false, false);
+    h.Press(false, false, false, false, true);
+    CHECK(!h.app->DialogOpen());
+    CHECK_EQ(h.app->GetSettings().online.sendRuns, yes ? OnlineSettings::kShareOn : OnlineSettings::kShareOff);
+    h.Frame();
+    CHECK(!h.app->DialogOpen());  // once
+  }
+}
+
+SSX_TEST(OnlinePlayAsksWhoIsNotSignedIn) {
+  AppHarness h;
+  ServerView server{.state = ServerView::State::Ready};
+  const auto open = [&] {
+    h.app->SetServer(server);
+    h.app->OpenOnline();
+    h.Frame();
+    h.ctx.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));
+    h.Press(false, false, false, false, true);
+    h.Frame();
+  };
+  open();
+  CHECK(h.app->DialogOpen() && !h.app->InServer());
+  h.Press(false, false, false, false, false, true);  // Back: not after all
+  CHECK(!h.app->DialogOpen() && h.app->InOnline() && !h.app->InServer());
+  open();
+  h.Press(false, false, true, false, false);  // to Continue offline
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Frame();
+  CHECK(h.app->InServer());
+  CHECK_EQ(h.ctx.FocusedId(), ServerScreen::NameId());  // there is no username yet
+  server.account.kept = true;  // signed in, though the server hasn't been asked
+  open();
+  CHECK(!h.app->DialogOpen() && h.app->InServer());
 }
 
 SSX_TEST(GuestsOnlyJoinByCodeUntilTheySignIn) {
@@ -426,10 +472,13 @@ SSX_TEST(DirectConnectNeedsAUsername) {
   CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // first on the menu
   h.Press(false, true, false, false, false);  // -> Direct Connect
   h.Press(false, false, false, false, true);
-  CHECK(h.app->DialogOpen());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), JoinScreen::UsernameId());  // first of all
+  h.ctx.SetFocus(JoinScreen::HostId());
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::None && h.app->DialogOpen());
   h.Frame();
   h.Press(false, false, false, false, true);  // OK
-  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());  // sent straight to the box
+  CHECK_EQ(h.ctx.FocusedId(), JoinScreen::UsernameId());  // sent straight to the box
 }
 
 SSX_TEST(DirectConnectHostsAndJoinsWithAController) {
@@ -538,28 +587,29 @@ SSX_TEST(UsernameBoxTypesWithoutMovingFocusAndIsSanitised) {
   AppHarness h;
   h.app->OpenOnline();
   h.Frame();
+  h.app->OpenDirectConnect();
   h.Frame();
-  for (int i = 0; i < static_cast<int>(kOnlineMenu.size()); ++i) h.Press(false, true, false, false, false);  // down past the last mode -> username
-  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), JoinScreen::UsernameId());
   ui::InputFrame enter;
   enter.navAccept = true;
   enter.keyPressed = platform::Key::Enter;
   h.Frame(enter);  // start editing
-  CHECK(h.app->OnlineUi().EditingUsername());
+  CHECK(h.app->JoinUi().EditingUsername());
   h.Frame();
   CHECK(h.ctx.TextInputActive());
 
   h.Type("Mac  Fraser!x", 1);                 // typed, then one Backspace
   h.Press(true, false, false, false, false);  // arrow keys must not move focus while typing
-  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
+  CHECK_EQ(h.ctx.FocusedId(), JoinScreen::UsernameId());
   h.Key(platform::Key::Enter);                // done
-  CHECK(!h.app->OnlineUi().EditingUsername());
+  CHECK(!h.app->JoinUi().EditingUsername());
   h.Frame();
   CHECK(!h.ctx.TextInputActive());
   CHECK(h.app->GetSettings().online.username == "Mac Fraser");
 
-  h.Press(false, false, false, false, false, true);  // Back to the main screen
-  CHECK(!h.app->InOnline());
+  h.Press(false, false, false, false, false, true);  // Back
+  CHECK(!h.app->InJoin());
 }
 
 SSX_TEST(LeftAndRightChangeAnOptionWithoutLeavingTheRow) {
@@ -999,6 +1049,7 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, false, true, false, false);  // High -> Original
   CHECK(!h.app->GetSettings().online.fullRiderDetail);
   h.Press(false, true, false, false, false);  // the ghost
+  h.Press(false, true, false, false, false);  // sending runs
   h.Press(false, true, false, false, false);  // modded outfits
   h.Press(false, true, false, false, false);  // without the host
   h.Press(false, false, false, true, false);
@@ -1426,12 +1477,12 @@ SSX_TEST(ShoulderButtonsGoThroughPagesAndTabs) {
 
 SSX_TEST(UsernameCanBeTypedWithAController) {
   AppHarness h;
-  h.app->OpenOnline();
+  h.app->OpenDirectConnect();
   h.Frame();
-  h.ctx.SetFocus(OnlineScreen::UsernameId());
+  h.ctx.SetFocus(JoinScreen::UsernameId());
   h.Frame();
   h.Press(false, false, false, false, true);  // no key came with it: a controller
-  CHECK(h.app->OnlineUi().KeyboardOpen());
+  CHECK(h.app->JoinUi().KeyboardOpen());
   h.Frame();
   CHECK_EQ(h.ctx.FocusedId(), TextKeyboard::KeyId('Q'));
   CHECK(h.app->GetSettings().online.username.empty());  // the press that opened it typed nothing
@@ -1453,19 +1504,19 @@ SSX_TEST(UsernameCanBeTypedWithAController) {
   press(TextKeyboard::KeyId('Z'));
   press(TextKeyboard::SpaceId());
   h.Press(false, false, false, false, false, true);  // Back: done, and still on the same screen
-  CHECK(!h.app->OnlineUi().KeyboardOpen());
-  CHECK(h.app->InOnline());
+  CHECK(!h.app->JoinUi().KeyboardOpen());
+  CHECK(h.app->InJoin());
   CHECK(h.app->GetSettings().online.username == "Z");
   h.Frame();
-  CHECK_EQ(h.ctx.FocusedId(), OnlineScreen::UsernameId());
+  CHECK_EQ(h.ctx.FocusedId(), JoinScreen::UsernameId());
   // Start is Done, whichever key it is on, and types nothing.
   h.Press(false, false, false, false, true);
-  CHECK(h.app->OnlineUi().KeyboardOpen());
+  CHECK(h.app->JoinUi().KeyboardOpen());
   h.Frame();
   ui::InputFrame start;
   start.startPressed.push_back(7);
   h.Frame(start);
-  CHECK(!h.app->OnlineUi().KeyboardOpen() && h.app->GetSettings().online.username == "Z");
+  CHECK(!h.app->JoinUi().KeyboardOpen() && h.app->GetSettings().online.username == "Z");
 }
 
 // A game's own layouts stay as they are: changing one makes it the player's own, which is kept while another is chosen.

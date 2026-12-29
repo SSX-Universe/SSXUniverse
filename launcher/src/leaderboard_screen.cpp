@@ -128,6 +128,16 @@ std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& co
 std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& courseId, EventType type, Whose whose) const {
   std::vector<const LeaderboardRun*> found;
   const std::string played = PlayedAs();
+  if (whose == Whose::All && ShowsServer()) {
+    BoardAsk ask{courseId, played, type, rider_};
+    const bool all = online_.loaded && online_.ask == ask;
+    ask.courseId = online_.ask.courseId;  // the best runs are of every map
+    if (!all && ask != online_.ask) return found;
+    for (const LeaderboardRun& r : all ? online_.runs : online_.bests) {
+      if (!courseId.empty() && r.courseId == courseId) found.push_back(&r);
+    }
+    return found;  // in the server's order
+  }
   for (const LeaderboardRun& r : runs_) {
     if (!courseId.empty() && r.courseId == courseId && r.type == type && r.gameId == played && (whose == Whose::All || r.shared == (whose == Whose::Others))) found.push_back(&r);
   }
@@ -153,7 +163,16 @@ std::string LeaderboardScreen::Board() const { return std::format("{} {} {} {} {
 std::vector<std::pair<std::string, std::string>> LeaderboardScreen::Riders() const {
   std::vector<std::pair<std::string, std::string>> riders;
   const std::string course = CourseId(), played = PlayedAs();
-  for (const LeaderboardRun& r : runs_) {
+  if (ShowsServer()) {
+    if (ridersOf_ == BoardAsk{course, played, type_, {}}) riders = onlineRiders_;
+    if (!rider_.empty() && std::none_of(riders.begin(), riders.end(), [&](const auto& known) { return known.first == rider_; })) riders.emplace_back(rider_, rider_);
+    for (const LobbyGame& g : content_.games) {
+      for (const LobbyCharacter& c : g.characters) {
+        if (c.contentId == rider_ && !riders.empty() && riders.back().first == rider_) riders.back().second = c.name;
+      }
+    }
+  }
+  for (const LeaderboardRun& r : ShowsServer() ? std::vector<LeaderboardRun>{} : runs_) {
     const bool here = r.courseId == course && r.type == type_ && r.gameId == played;
     if ((here || r.characterId == rider_) && std::none_of(riders.begin(), riders.end(), [&](const auto& known) { return known.first == r.characterId; })) riders.emplace_back(r.characterId, r.character);
   }
@@ -169,14 +188,26 @@ int LeaderboardScreen::BestPlace(Whose whose) const {
 }
 
 bool LeaderboardScreen::HasBest() const {
+  if (open_ == Choice::None && ShowsServer() && BestPlace(Whose::All) >= 0) return true;
   return open_ == Choice::None && std::any_of(runs_.begin(), runs_.end(), [course = CourseId(), played = PlayedAs(), this](const LeaderboardRun& r) {
            return !r.shared && !course.empty() && r.courseId == course && r.type == type_ && r.gameId == played;
          });
 }
 
+void LeaderboardScreen::SetOnline(OnlineBoards online) {
+  online_ = std::move(online);
+  if (!online_.loaded || !online_.ask.riderId.empty()) return;
+  ridersOf_ = online_.ask;
+  onlineRiders_.clear();
+  for (const LeaderboardRun& r : online_.runs) {
+    if (std::none_of(onlineRiders_.begin(), onlineRiders_.end(), [&](const auto& known) { return known.first == r.characterId; })) onlineRiders_.emplace_back(r.characterId, r.character);
+  }
+}
+
 void LeaderboardScreen::GoToBest() {
-  if (BestPlace(Whose::All) < 0) rider_.clear();  // it is another rider's
   if (whose_ == Whose::Others) whose_ = Whose::All;
+  if (BestPlace(whose_) < 0) rider_.clear();  // it is another rider's
+  if (BestPlace(whose_) < 0) whose_ = Whose::Mine;  // the server doesn't have it
   const int place = BestPlace(whose_);
   board_ = Board();
   runScroll_ = place - kPlaces / 2;  // about the middle, as far as there are runs around it
@@ -269,7 +300,11 @@ bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, f.W - 2 * kMargin - kBackWidth - 40, theme_.textDim,
         whose_ == Whose::Others ? "Drop a .ghost file on this window to add it, or put it in the Ghosts folder."
         : whose_ == Whose::Mine ? "Your ten best runs on each map. Select one to race it, watch it or save it as a file."
-                                : "Your ten best runs on each map, and those others gave you. Select one to race it or watch it.");
+        : online_.state == OnlineBoards::State::Ready       ? "Everybody's best runs, from the server. A new one is on here once it has been checked."
+        : online_.state == OnlineBoards::State::Loading     ? "Asking the server for everybody's runs. These are the ones on this computer."
+        : online_.state == OnlineBoards::State::Unreachable ? "The server can't be reached. These are the runs on this computer."
+        : online_.state == OnlineBoards::State::SignIn      ? "Sign in under Online Play to see everybody's runs. These are the ones on this computer."
+                                                            : "Your ten best runs on each map, and those others gave you. Select one to race it or watch it.");
   bool leave = ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, y, kBackWidth, kBackHeight), "Back", false);
   leave = !choosing && (leave || ui.Input().navCancel);
   if (!Maps().empty()) {
@@ -478,11 +513,12 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
   const float room = x + width - kPad - textX;
   // This player's best if it is among them, with its place, else the best there is.
   const int count = static_cast<int>(runs.size()), mine = whose_ == Whose::Others ? -1 : BestPlace(whose_);
-  std::string told = whose_ == Whose::Others ? "No ghosts from others here" : "Not finished yet";
+  const bool server = ShowsServer(), waits = server && !(online_.loaded && online_.ask == Wanted());
+  std::string told = whose_ == Whose::Others ? "No ghosts from others here" : waits ? "Asking the server" : server ? "Nobody has a run here yet" : "Not finished yet";
   if (count > 0) {
     const LeaderboardRun& best = *runs[static_cast<size_t>(std::max(mine, 0))];
-    told = std::format("{}: {} by {}", mine >= 0 ? "Your best" : "The best", ByPoints(best.type) ? MainText(best) + " points" : MainText(best), best.player.empty() ? best.character : best.player);
-    if (mine >= 0 && whose_ == Whose::All) told += std::format("{}{} of {}", kDot, mine + 1, count);
+    told = std::format("{}: {} by {}", mine >= 0 ? "Your best" : "The best", ByPoints(best.type) ? MainText(best) + " points" : MainText(best), mine >= 0 || best.player.empty() ? best.character : best.player);
+    if (mine >= 0 && whose_ == Whose::All) told += std::format("{}{} of {}", kDot, best.place > 0 ? best.place : mine + 1, server ? std::max(online_.of, count) : count);
   }
   f.Say(theme_.fontBold, 52, textX, kPageTop + kPad + head * 0.26f, room, theme_.textPrimary, map.name);
   // Not the map's own line, which may name the kind of event its game has it for.
@@ -544,7 +580,7 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
         focusNext_ = EntryId(0);
       }
     }
-    f.Say(theme_.fontBold, px, rankX, middle, 60, !there ? theme_.textDim.MulAlpha(0.5f) : i == 0 ? theme_.accent : theme_.textPrimary, std::to_string(i + 1), Side::Centre);
+    f.Say(theme_.fontBold, px, rankX, middle, 60, !there ? theme_.textDim.MulAlpha(0.5f) : i == 0 ? theme_.accent : theme_.textPrimary, std::to_string(there && runs[static_cast<size_t>(i)]->place > 0 ? runs[static_cast<size_t>(i)]->place : i + 1), Side::Centre);
     if (!there) continue;
     const LeaderboardRun& r = *runs[static_cast<size_t>(i)];
     for (const LobbyGame& g : content_.games) {

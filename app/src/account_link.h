@@ -1,6 +1,8 @@
 #pragma once
 
+#include "ssx/launcher/leaderboard_screen.h"
 #include "ssx/launcher/server_screen.h"
+#include "ssx/net/relay.h"
 #include "ssx/platform/http.h"
 
 #include <functional>
@@ -14,7 +16,8 @@ namespace ssx::app {
 
 // The player's account on SSX Online's official server (docs/adr/0012-sign-in-and-profiles.md): signing in through Discord's own
 // page in the browser, their name and their profile. It works on a thread of its own and is asked for what to show every frame.
-// The server is contacted only once the player presses Sign in, or looks at Online Play after having signed in earlier.
+// The server is contacted only once the player presses Sign in, or, after having signed in earlier, looks at Online Play or the
+// leaderboards or has runs sent there.
 class AccountLink {
 public:
   struct Setup {
@@ -22,6 +25,7 @@ public:
     bool thisMachine = false;   // it may be on this machine, without https, and so may the page to sign in on (testing)
     std::string keepIn;         // the file that the session is kept in, protected; empty: only until the program ends
     std::string dataFolder;     // where the file with the player's data goes
+    int version = 0;            // of what parties send: only the same play together
     double patience = 300.0;    // seconds to sign in within
     std::function<bool(const platform::HttpAsk&, const platform::HttpRules&, platform::HttpAnswer&, std::string&)> talk = platform::HttpTalk;
   };
@@ -39,8 +43,37 @@ public:
 
   void Look();  // the player opened Online Play
   void Do(const launcher::ServerResult& what);
+  // The open parties, while the player looks at them: call it every frame then. Nothing is asked for a guest.
+  void ListParties();
+  // A way into a party on the server, once, after Do has asked for one.
+  struct Ticket {
+    net::RelayTicket relay;
+    bool host = false;
+    std::string party, token, code;  // for who hosts
+    bool listed = false;
+    int most = 0;
+  };
+  std::optional<Ticket> TakeTicket();
+  // What the list says of the party this player hosts.
+  struct About {
+    bool listed = false, open = false, raceOn = false, modifiers = false;
+    std::string gameId, courseId;
+    std::string event;  // as EventName has it
+    int most = 0, computers = 0;
+    bool operator==(const About&) const = default;
+  };
+  static std::string EventName(launcher::EventType type);
+  void Tell(const Ticket& party, const About& about);  // every frame: it is sent when it changes
   launcher::ServerView View() const;
   std::optional<Said> TakeSaid();
+  // The leaderboard the player looks at: call it every frame then. Without a session nothing is asked. The runs have no names of
+  // their riders, only the ids.
+  launcher::OnlineBoards LookAt(const launcher::BoardAsk& ask);
+  bool SignedIn() const;  // with a name and not banned, as far as this machine knows
+  // Sends a ghost for the leaderboards. Only when CanSend: one at a time, and a while after the server had no time for one.
+  bool CanSend() const;
+  void Send(std::string name, std::vector<u8> ghost);
+  std::string TakeSent();  // the name of one that the server took or turned down for good; empty: none
   std::string TakeLink();  // a page to open in the browser now; empty: none
 
 private:

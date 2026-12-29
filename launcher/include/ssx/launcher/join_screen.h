@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/settings.h"
+#include "ssx/launcher/text_keyboard.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
@@ -39,10 +40,27 @@ struct PartyPlayer {
   enum class Signal { Good, Poor, Bad, Lost } signal = Signal::Good;  // of their connection
 };
 
+// A party that others can find: on this network, or on the official server's list.
+struct ListedRoom {
+  std::string id;            // to join it by: its address on this network, or the server's name for it
+  std::string name;          // its own; often empty
+  std::string host;          // the player's name
+  std::string gameId;        // the game it is played as
+  std::string courseId;      // content id; one that isn't installed here is shown as such
+  EventType type = EventType::Race;
+  int players = 0, most = 0;
+  bool raceOn = false;       // who joins now waits for the next one
+  bool otherVersion = false; // of SSX Universe: they can't play together
+  int ping = -1;             // ms; -1 if it isn't known
+};
+
+struct LobbyContent;  // event_lobby_screen.h
+
 // How the host keeps the party, whatever is played (Room settings).
 struct RoomSettings {
   int most = kUsualRoomPlayers;  // players
   bool open = true;             // others can still come in; a new party always is
+  bool listed = false;          // others find it in the list of rooms; only its host knows
   int toFinish = 60;            // seconds for the others once somebody has finished
   NextEvent next = NextEvent::Host;
   std::string name;             // empty for none; see SanitizeRoomName
@@ -63,6 +81,8 @@ struct PartyView {
   bool picks = false;       // this player has a say in what is next: it is theirs to choose, or voted on
   std::string picker;       // when it is the choice of somebody else than the host: whose
   std::string address;      // for the host to give to the others; while connecting, where to
+  bool server = false;      // through the official server
+  std::string code;         // to join it by, for the host to give to the others
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options
   EventType eventType = EventType::Race;
@@ -70,28 +90,39 @@ struct PartyView {
   std::vector<PartyPlayer> players;
 };
 
-enum class JoinAction { None, Back, Host, Join, Cancel };
+enum class JoinAction { None, Back, Host, Join, JoinRoom, Cancel };
 
-// Direct Connect before there is a party: host one, or join one by its host's address, which can be put in with a controller
-// on the keypad beside it.
+// Direct Connect before there is a party: host one, join a public one on this network from a list, or any by its host's
+// address, which can be put in with a controller on the keypad beside it. The name that the others see is at the bottom left:
+// Online Play has the account's instead.
 class JoinScreen {
 public:
   explicit JoinScreen(ui::Theme theme) : theme_(theme) {}
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
-  // Edits `online` (the address) in place. While connecting, all there is to do is to stop it.
-  JoinAction Update(ui::Context& ui, render::Canvas& canvas, OnlineSettings& online, const PartyView& party);
+  // Edits `online` (the address and the username) in place. While connecting, all there is to do is to stop it.
+  JoinAction Update(ui::Context& ui, render::Canvas& canvas, OnlineSettings& online, const PartyView& party, const std::vector<ListedRoom>& rooms, const LobbyContent& content);
+  const std::string& Room() const { return room_; }  // JoinRoom: its id
 
   static ui::WidgetId HostId();
+  static ui::WidgetId RoomId(int index);
   static ui::WidgetId AddressId();
   static ui::WidgetId JoinId();
   static ui::WidgetId KeyId(int key);  // 0 to 11, row by row
+  static ui::WidgetId UsernameId();
   static ui::WidgetId BackId();
+  bool EditingUsername() const { return editing_ == UsernameId(); }
+  bool KeyboardOpen() const { return keyboard_.IsOpen(); }  // the letters a controller types the username with
 
 private:
   ui::Theme theme_;
   ui::WidgetId editing_ = ui::kNoWidget;
   bool wasConnecting_ = false;
+  TextKeyboard keyboard_;
+  bool keyboardNew_ = false;  // opened in this frame
+  std::string room_;
+  int scroll_ = 0;
+  ui::WidgetId lastFocus_ = ui::kNoWidget;
 };
 
 }  // namespace ssx::launcher

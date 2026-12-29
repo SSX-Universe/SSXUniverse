@@ -11,7 +11,7 @@ The official server has to know who somebody is, to keep bans, records and names
 | | Guest | Signed in |
 | --- | --- | --- |
 | Single Event, Direct Connect | yes, without any server | yes |
-| Join a party by its code | yes, under the username of SSX Online's menu | yes |
+| Join a party by its code | yes, under the username they set when continuing offline, or on Direct Connect | yes |
 | Quick Match, the open parties, creating a party | no | yes |
 | Online leaderboards | no | yes |
 

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "ssx/launcher/settings.h"
-#include "ssx/launcher/text_keyboard.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
@@ -27,28 +25,19 @@ struct OnlineResult {
 // SSX Online's front menu (ROADMAP Phase 9):
 //   top left      title
 //   middle        Online Play (the official server), Direct Connect (by address), Single Event, Leaderboards
-//   bottom left   username box (a stand-in until a login system exists)
 //   bottom right  Back
 class OnlineScreen {
 public:
   explicit OnlineScreen(ui::Theme theme) : theme_(theme) {}
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
-  // Edits `online` (the username) in place.
-  OnlineResult Update(ui::Context& ui, render::Canvas& canvas, OnlineSettings& online);
+  OnlineResult Update(ui::Context& ui, render::Canvas& canvas);
 
   static ui::WidgetId ModeId(OnlineMode mode);
-  static ui::WidgetId UsernameId();
   static ui::WidgetId BackId();
-  bool EditingUsername() const { return editing_ != ui::kNoWidget; }
-  // The letters a controller types the username with are over the screen.
-  bool KeyboardOpen() const { return keyboard_.IsOpen(); }
 
 private:
   ui::Theme theme_;
-  ui::WidgetId editing_ = ui::kNoWidget;
-  TextKeyboard keyboard_;
-  bool keyboardNew_ = false;  // opened in this frame
   OnlineMode lastFocused_ = OnlineMode::OnlinePlay;
 };
 

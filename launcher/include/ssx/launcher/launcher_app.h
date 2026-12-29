@@ -93,6 +93,7 @@ struct AppResult {
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   bool anyway = false;    // StartParty: though not everybody is ready
   std::string link = {};  // OpenLink: a page for the system's browser
+  std::string address = {};  // JoinParty: of a room that was picked from the list; empty for the one in the settings
   ServerResult server = {};  // Server: what the player wants of the official one
 };
 
@@ -220,6 +221,10 @@ public:
   void OnEventEnded();
   // The online party there is, every frame. Direct Connect's screens follow it.
   void SetParty(PartyView party) { party_ = std::move(party); }
+  // How a party that is created on the official server begins.
+  void SetServerRoom(bool listed, int most) { serverRoom_ = {listed, most}; }
+  // Asks, once the lobby shows, whether the best runs go to the server's leaderboards (OnlineSettings::sendRuns).
+  void AskSendRuns() { askSendRuns_ = true; }
   // What the player said to PartyView::askSharing, once.
   std::optional<bool> TakeShareAnswer() { return std::exchange(shareAnswer_, std::nullopt); }
   // It couldn't be hosted or joined, or is over, with the reason.
@@ -231,6 +236,7 @@ public:
   void OpenOnlinePlay();     // the official server's screen
   bool InServer() const { return screen_ == Screen::Server; }
   // How the official server is doing, and what it lists.
+  void SetRooms(std::vector<ListedRoom> rooms) { rooms_ = std::move(rooms); }  // public ones on this network
   void SetServer(ServerView server) { server_ = std::move(server); }
   ServerScreen& ServerUi() { return serverScreen_; }
   // Maps and characters the game modules supply for events; others get stand-ins.
@@ -256,7 +262,7 @@ public:
   // screen (the app's U key); returns whether it did.
   bool ToggleUnstartedGames();
   SettingsScreen& SettingsUi() { return settingsScreen_; }
-  OnlineScreen& OnlineUi() { return online_; }
+  JoinScreen& JoinUi() { return join_; }
   EventLobbyScreen& LobbyUi() { return lobby_; }
   // Controllers that belong to one player right now (lobby guests); the app's input mapper
   // routes their presses to InputFrame::claimedNav.
@@ -292,7 +298,7 @@ private:
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
   RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, Update, Wait, SignOutEverywhere, DeleteAccount };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, Update, Wait, SignOutEverywhere, DeleteAccount };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -375,6 +381,8 @@ private:
   JoinScreen join_;
   ServerScreen serverScreen_;
   ServerView server_;
+  std::vector<ListedRoom> rooms_;
+  bool askSendRuns_ = false;
   std::optional<ServerResult> askServer_;  // the player said yes to it
   float previewSignIn_ = 0.0f;  // seconds the server's preview has been signing in
   EventLobbyScreen lobby_;
@@ -403,6 +411,8 @@ private:
   OutfitSource* outfits_ = nullptr;
   int outfitSeat_ = 0;  // whose they are, in the lobby
   PartyView party_;
+  std::pair<bool, int> serverRoom_{false, kUsualRoomPlayers};
+  bool lobbyOnServer_ = false;  // the lobby's party goes through the official server
   std::optional<bool> shareAnswer_;
   std::optional<UpdateOffer> updateOffer_;  // not asked yet
   std::optional<bool> updateAnswer_;

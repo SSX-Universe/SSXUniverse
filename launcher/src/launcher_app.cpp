@@ -386,7 +386,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
     detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, theme_.textPrimary, hints);
     return;
   }
-  const bool letters = (screen_ == Screen::Online && online_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen()) || (screen_ == Screen::Server && serverScreen_.KeyboardOpen());
+  const bool letters = (screen_ == Screen::Join && join_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen()) || (screen_ == Screen::Server && serverScreen_.KeyboardOpen());
   if (screen_ == Screen::Outfit && outfits_ && outfits_->OwnScreen() != OutfitSource::Own::None) return;  // the game's own, with its own
   const bool carrying = screen_ == Screen::Workshop && workshop_.Carrying();
   if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : screen_ == Screen::Workshop ? workshop_.AcceptName(ui) : screen_ == Screen::Studio ? studioScreen_.AcceptName(ui) : "Select"});
@@ -641,7 +641,7 @@ static std::string NameList(const std::vector<std::string>& names) {
 void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetLastEvent(settings_.online.last);
-  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .toFinish = settings_.online.roomFinish, .next = settings_.online.roomNext, .name = settings_.online.roomName});
+  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .listed = settings_.online.roomPublic, .toFinish = settings_.online.roomFinish, .next = settings_.online.roomNext, .name = settings_.online.roomName});
   lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
 }
 
@@ -816,16 +816,20 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
     OpenSingleEvent();
     return;
   }
-  if (mode == OnlineMode::DirectConnect && settings_.online.username.empty()) {
-    OpenMessage("Set a username first", {"Other players see this name when you play together.", "Enter one in the box at the bottom left."},
-                OnlineScreen::UsernameId());
-    return;
-  }
   if (mode == OnlineMode::DirectConnect) {
     OpenDirectConnect();
     return;
   }
   if (mode == OnlineMode::OnlinePlay) {
+    if (server_.state != ServerView::State::NotOpen && server_.account.state == ServerAccount::State::Guest && !server_.account.kept) {
+      dialog_ = {};
+      dialog_.kind = DialogKind::SignInOrNot;
+      dialog_.title = "Sign in to SSX Online?";
+      dialog_.lines = {"An account lets you find parties and be on the leaderboards.", "You sign in with Discord, in your browser.", "Offline you can still join a friend by code or Direct Connect."};
+      dialogReturnFocus_ = OnlineScreen::ModeId(mode);
+      focusDialog_ = true;
+      return;
+    }
     OpenOnlinePlay();
     return;
   }
@@ -854,17 +858,16 @@ void LauncherApp::OnServerChoice(ui::Context& ui, const ServerResult& choice) {
     case ServerAction::None:
     case ServerAction::Refresh: return;  // what is listed comes in every frame
     case ServerAction::OpenSignIn: return;  // the app's, see UpdateScreens
+    case ServerAction::SetGuestName:
+      settings_.online.username = choice.name;
+      SaveIfChanged();
+      return;
     case ServerAction::Back:
       screen_ = Screen::Online;
       ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));
       return;
     case ServerAction::DirectConnect:
-      if (settings_.online.username.empty()) {
-        screen_ = Screen::Online;  // where the box for it is
-        OnOnlineModeChosen(OnlineMode::DirectConnect);
-      } else {
-        OpenDirectConnect();
-      }
+      OpenDirectConnect();
       return;
     case ServerAction::SignOutEverywhere:
     case ServerAction::DeleteAccount: {
@@ -1055,8 +1058,8 @@ void LauncherApp::OpenLeaderboards() {
 void LauncherApp::NoteEvent() {
   settings_.online.last = lobby_.ThisEvent();
   if (const RoomSettings& room = lobby_.Room(); lobby_.Kind() == LobbyKind::Online) {
-    settings_.online.roomPlayers = room.most, settings_.online.roomFinish = room.toFinish;
-    settings_.online.roomNext = room.next, settings_.online.roomName = room.name;
+    if (!lobbyOnServer_) settings_.online.roomPlayers = room.most, settings_.online.roomPublic = room.listed;  // those are chosen anew there
+    settings_.online.roomFinish = room.toFinish, settings_.online.roomNext = room.next, settings_.online.roomName = room.name;
   }
   if (const std::string id = lobby_.CharacterContentId(0); !id.empty()) settings_.online.character = id, lobby_.SetLastCharacter(id);
   SaveIfChanged();
@@ -1198,9 +1201,10 @@ void LauncherApp::OnPartyClosed(const std::string& title, const std::string& rea
   party_ = {};
   CloseOutfits();
   if (boardsOverLobby_) CloseLeaderboards();
+  if (screen_ == Screen::Lobby && lobbyOnServer_) OpenOnlinePlay();
   if (screen_ == Screen::Lobby) screen_ = Screen::Join;
   if (screen_ == Screen::Settings) {  // open over the party's lobby, which they no longer lead back to
-    if (settingsFrom_ == Screen::Lobby) settingsFrom_ = Screen::Join;
+    if (settingsFrom_ == Screen::Lobby) settingsFrom_ = lobbyOnServer_ ? Screen::Server : Screen::Join;
     if (settingsFrom_ == Screen::Join) settingsFocus_ = JoinScreen::JoinId();
     OpenMessage(title, {reason}, settingsScreen_.TabId(settingsScreen_.Page()));
     return;
@@ -1363,9 +1367,15 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     LobbyResult lobby;
     JoinAction join = JoinAction::None;
     ServerResult server;
-    if (screen_ == Screen::Join && party_.state == PartyView::State::Open) {
+    if ((screen_ == Screen::Join || screen_ == Screen::Server) && party_.state == PartyView::State::Open) {
       lobby_.Reset(LobbyKind::Online);
       FillLobby();
+      lobbyOnServer_ = party_.server;
+      if (party_.server && party_.host) {
+        RoomSettings room = lobby_.Room();
+        room.listed = serverRoom_.first, room.most = serverRoom_.second;
+        lobby_.SetRoom(room);
+      }
       screen_ = Screen::Lobby;
       focusOnEnter_ = true;
     }
@@ -1397,6 +1407,16 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
                          "the pictures, straight from their machines. Nobody has checked what is in them, so",
                          "only do this with people you trust.",
                          "Otherwise, those you don't have are shown as the rider's own."};
+        dialogReturnFocus_ = ui.FocusedId();
+        focusDialog_ = true;
+      }
+      if (askSendRuns_ && !modal && lobby_.Kind() == LobbyKind::SingleEvent) {
+        askSendRuns_ = false;
+        dialog_ = {};
+        dialog_.kind = DialogKind::SendRuns;
+        dialog_.title = "Send your best runs to the leaderboards?";
+        dialog_.lines = {"The server gets your best runs with rider, outfit and result, and", "what you pressed, to check them. Others see them with your name.",
+                         "This includes the best runs you have already.", "You can change it in Settings > Games > SSX Online."};
         dialogReturnFocus_ = ui.FocusedId();
         focusDialog_ = true;
       }
@@ -1469,10 +1489,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       }
     } else if (screen_ == Screen::Join) {
       if (focusOnEnter_) {
-        ui.SetFocus(JoinScreen::HostId());
+        ui.SetFocus(settings_.online.username.empty() ? JoinScreen::UsernameId() : JoinScreen::HostId());
         focusOnEnter_ = false;
       }
-      join = join_.Update(ui, canvas, settings_.online, party_);
+      join = join_.Update(ui, canvas, settings_.online, party_, rooms_, BuildLobbyContent(main_.Entries(), eventLists_));
     } else if (screen_ == Screen::Server) {
       if (focusOnEnter_) {
         const bool signedIn = server_.account.state == ServerAccount::State::SignedIn;
@@ -1490,7 +1510,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // the top option
         focusOnEnter_ = false;
       }
-      online = online_.Update(ui, canvas, settings_.online);
+      online = online_.Update(ui, canvas);
     }
     ui.SetInteractionEnabled(true);
 
@@ -1588,6 +1608,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case LobbyAction::None: break;
       }
     } else if (screen_ == Screen::Join) {
+      if (settings_.online.username.empty() && (join == JoinAction::Host || join == JoinAction::Join || join == JoinAction::JoinRoom)) {
+        OpenMessage("Set a username first", {"Other players see this name when you play together.", "Enter one in the box at the bottom left."}, JoinScreen::UsernameId());
+        join = JoinAction::None;
+      }
       switch (join) {
         case JoinAction::Back:
           if (joinFromServer_) {
@@ -1603,6 +1627,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           result.action = AppAction::JoinParty;
           SaveIfChanged();
           break;
+        case JoinAction::JoinRoom:
+          result.action = AppAction::JoinParty;
+          result.address = join_.Room();
+          break;
         case JoinAction::Cancel: leaveParty_ = true; break;
         case JoinAction::None: break;
       }
@@ -1615,8 +1643,12 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       // What the app asks the server; the rest is about the screens, or asked about first.
       using enum ServerAction;
       const bool there = !server_.preview && server_.state != ServerView::State::NotOpen;
+      if (there && server.action == JoinCode && server_.account.state != ServerAccount::State::SignedIn && settings_.online.username.empty()) {
+        serverScreen_.AskGuestName();  // what the others see
+        server.action = None;
+      }
       if (there && (server.action == SignIn || server.action == CancelSignIn || server.action == SetName || server.action == SetProfile || server.action == GetData ||
-                    server.action == SignOut || server.action == Refresh)) {
+                    server.action == SignOut || server.action == Refresh || server.action == QuickMatch || server.action == CreateParty || server.action == JoinCode || server.action == JoinParty)) {
         result.action = AppAction::Server;
         result.server = server;
       } else {
@@ -1645,6 +1677,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   if (leaveParty_) {
     leaveParty_ = false;
     party_ = {};
+    if (screen_ == Screen::Lobby && lobbyOnServer_) OpenOnlinePlay();
     if (screen_ == Screen::Lobby) screen_ = Screen::Join, focusOnEnter_ = true;
     result.action = AppAction::LeaveParty;
   }
@@ -1701,6 +1734,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case DialogKind::ShareOutfits:
       buttons = {{"Don't share", true, 0}, {"Share", false, 10}};
+      break;
+    case DialogKind::SignInOrNot:
+      buttons = {{"Sign in", true, 16}, {"Continue offline", false, 17}};
+      break;
+    case DialogKind::SendRuns:
+      buttons = {{"Don't send", true, 0}, {"Send", false, 15}};
       break;
     case DialogKind::Update:
       buttons = {{"Update", true, 11}, {"Later", false, 0}};
@@ -1786,6 +1825,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case 0:
       waitCancelled_ = dialog_.kind == DialogKind::Wait;
       if (dialog_.kind == DialogKind::ShareOutfits) shareAnswer_ = false;
+      if (dialog_.kind == DialogKind::SendRuns) settings_.online.sendRuns = OnlineSettings::kShareOff, SaveIfChanged();
       if (dialog_.kind == DialogKind::Update) updateAnswer_ = false;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
@@ -1838,6 +1878,21 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       startParty_ = true;
       CloseDialog();
       ui.SetFocus(EventLobbyScreen::StartId());
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 16:
+    case 17:
+      CloseDialog();
+      dialogReturnFocus_ = ui::kNoWidget;
+      OpenOnlinePlay();
+      if (pressed == 16) askServer_ = ServerResult{.action = ServerAction::SignIn};
+      else if (settings_.online.username.empty()) serverScreen_.AskGuestName(), focusOnEnter_ = false;
+      break;
+    case 15:
+      settings_.online.sendRuns = OnlineSettings::kShareOn;
+      SaveIfChanged();
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 13:

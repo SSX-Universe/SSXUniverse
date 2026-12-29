@@ -1,0 +1,59 @@
+#pragma once
+
+#include "ssx/net/transport.h"
+
+#include <array>
+#include <bitset>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace ssx::net {
+
+// What the official server gives a player for its relay, for one party. It has to be used within 30 seconds.
+struct RelayTicket {
+  std::string address;  // "name:port"
+  u64 connection = 0;
+  u8 slot = 0;          // 0: they host
+  std::array<u8, 32> sendKey{}, receiveKey{};
+};
+
+inline constexpr size_t kRelayExtra = 34;  // bytes that the relay's packets have more than a session's
+
+// A player's connection to the relay of the official server, which passes a session's packets on: nobody in a party learns
+// anybody else's address, and nobody has to open a port. Each packet is sealed between this machine and the relay.
+class RelayLine {
+public:
+  enum class End { None, Over, Removed, Silent, TooMuch, Stopping, Lost };
+
+  RelayLine(std::unique_ptr<Transport> under, const platform::NetAddress& relay, const RelayTicket& ticket);
+  ~RelayLine();  // tells the relay
+  RelayLine(const RelayLine&) = delete;
+  RelayLine& operator=(const RelayLine&) = delete;
+
+  void Update(double now);  // every frame
+  End Ended() const { return end_; }
+
+  // `slot`: whom it is for or from. Only the host can reach others than the host.
+  void Send(u8 slot, std::span<const u8> packet);
+  bool Receive(u8& slot, std::vector<u8>& packet);
+
+private:
+  enum class Type : u8 { Data = 1, Alive, Leave, Gone, Closed };
+  void Put(Type type, u8 slot, std::span<const u8> contents);
+  bool Fresh(u64 counter);  // and notes it
+
+  std::unique_ptr<Transport> under_;
+  platform::NetAddress relay_;
+  RelayTicket ticket_;
+  u64 sent_ = 0, newest_ = 0;
+  std::bitset<1024> had_;  // of the counters up to the newest, by their remainder
+  double now_ = -1.0, aliveAt_ = -1.0, heard_ = 0.0;
+  End end_ = End::None;
+};
+
+// The session's side of it. The players have made-up addresses, by their slots; the host's is RelayHost().
+std::unique_ptr<Transport> MakeRelayTransport(std::shared_ptr<RelayLine> line);
+platform::NetAddress RelayHost();
+
+}  // namespace ssx::net

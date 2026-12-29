@@ -25,6 +25,26 @@ struct LeaderboardRun {
   bool shared = false;      // somebody else's, from a file
   std::string player = {};  // what they call themselves; may be empty
   std::string version = {};  // set if riding was another when it was ridden: "Old version"
+  int place = 0;             // on the server's leaderboard; 0 for a run of this machine
+};
+
+// Which leaderboard the player looks at.
+struct BoardAsk {
+  std::string courseId, gameId;  // of the map; the game it was played as
+  EventType type = EventType::Race;
+  std::string riderId;           // only their runs; empty for everybody's
+  bool operator==(const BoardAsk&) const = default;
+};
+
+// The official server's leaderboards as far as the app has them. Whatever isn't Ready, the runs of this machine are shown.
+struct OnlineBoards {
+  enum class State { None, SignIn, Loading, Ready, Unreachable };  // None: there is no server
+  State state = State::None;
+  BoardAsk ask;                      // what the rest is about
+  std::vector<LeaderboardRun> bests;  // of every map
+  bool loaded = false;               // `runs` and `of` have come
+  std::vector<LeaderboardRun> runs;  // best first; `shared` for everybody's but this player's
+  int of = 0;                        // how many there are on the server
 };
 
 std::string RunTimeText(double seconds);  // 83.456 as "1:23.45"
@@ -38,7 +58,7 @@ std::string PointsText(u32 points);       // 1234567 as "1,234,567"
 //            as many as there are; a button (InputFrame::navPickUp) goes to this player's best. One with a
 //            ghost can be raced against, watched, checked, handed on as a file or, if it is somebody else's, removed
 //   bottom   Back
-// They hold this machine's runs until SSX Online has its services.
+// Everybody's runs are the official server's while it can be reached, and otherwise the runs of this machine with those in files.
 class LeaderboardScreen {
 public:
   explicit LeaderboardScreen(ui::Theme theme) : theme_(theme) {}
@@ -46,6 +66,10 @@ public:
   // The installed games, with their maps, and who has portraits.
   void SetContent(LobbyContent content);
   void SetRuns(std::vector<LeaderboardRun> runs) { runs_ = std::move(runs); }
+
+  void SetOnline(OnlineBoards online);
+  BoardAsk Wanted() const { return {CourseId(), PlayedAs(), type_, rider_}; }  // for SetOnline
+  bool ShowsServer() const { return whose_ == Whose::All && online_.state == OnlineBoards::State::Ready; }
 
   void Open();  // on the latest run, or else the first map
   void OpenAt(const std::string& courseId, EventType type, const std::string& playedAs);
@@ -107,6 +131,9 @@ private:
   ui::Theme theme_;
   LobbyContent content_;
   std::vector<LeaderboardRun> runs_;
+  OnlineBoards online_;
+  BoardAsk ridersOf_;  // the server's board that onlineRiders_ have runs on
+  std::vector<std::pair<std::string, std::string>> onlineRiders_;
   int tab_ = 0;     // whose maps
   int map_ = 0;     // which of them
   int played_ = 0;  // index into content_.games

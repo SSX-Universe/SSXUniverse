@@ -13,18 +13,6 @@
 
 namespace ssx::launcher {
 
-// A party the official server lists: anybody can join it.
-struct ServerParty {
-  std::string id;            // the server's name for it
-  std::string host;          // the player's name
-  std::string gameId;        // the game it is played as
-  std::string courseId;      // content id; one that isn't installed here is shown as such
-  EventType type = EventType::Race;
-  int players = 0, most = 0;
-  bool raceOn = false;       // who joins now waits for the next one
-  int ping = -1;             // ms; -1 if it isn't known
-};
-
 // The player's best run on one of the online leaderboards.
 struct ServerRun {
   std::string courseId, gameId, riderId;  // content ids; what isn't installed here is shown as such
@@ -41,6 +29,7 @@ struct ServerAccount {
   enum class State { Guest, SigningIn, NeedsName, SignedIn, Banned };
   State state = State::Guest;
   bool busy = false;         // the server is being asked for something
+  bool kept = false;         // they are signed in as far as this machine knows, whether or not the server was asked yet
   std::string problem;       // why the last thing didn't work, in a line
   std::string link;          // signing in: the page to do it on; empty until it is known
   std::string suggested;     // NeedsName: a name to begin with
@@ -62,10 +51,10 @@ struct ServerView {
   bool hasParties = false;   // it can bring players together; without it there are only accounts
   ServerAccount account;
   int playersOnline = 0;
-  std::vector<ServerParty> parties;  // in the order to show them
+  std::vector<ListedRoom> parties;  // in the order to show them
 };
 
-enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };
+enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetGuestName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };
 
 struct ServerResult {
   ServerAction action = ServerAction::None;
@@ -73,7 +62,7 @@ struct ServerResult {
   std::string partyId;     // JoinParty
   bool listed = true;      // CreateParty: anybody may join, else only with its code
   int most = 0;            // CreateParty: players
-  std::string name;          // SetName
+  std::string name;          // SetName, SetGuestName
   std::string rider, board;  // SetProfile
   bool shown = true;         // SetProfile
 };
@@ -91,12 +80,13 @@ std::string SanitizeCode(std::string_view text);  // in capitals, without what n
 // Guests can only join by code; for everything else they are asked to sign in.
 class ServerScreen {
 public:
-  static constexpr int kFewestPlayers = kFewestRoomPlayers, kMostPlayers = kMostRoomPlayers;
+  static constexpr int kFewestPlayers = kFewestRoomPlayers, kMostPlayers = kMostServerPlayers;
 
   explicit ServerScreen(ui::Theme theme) : theme_(theme) {}
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
   void Open();  // on the parties, with Quick Match in focus
+  void AskGuestName();  // once open: what somebody who doesn't sign in is called
   // `content`: the installed games, for the names and pictures of maps. `guestName`: what guests are called.
   ServerResult Update(ui::Context& ui, render::Canvas& canvas, const ServerView& server, const LobbyContent& content,
                       const std::string& guestName = {});

@@ -931,6 +931,8 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
     page.Heading("Events");
     page.Toggle(OnlineRowId(OnlineRow::Ghost), "Ghost in Single Event", online.ghost, first.ghost,
                 "Race against your best run, or another one picked in the lobby. An event that began without one has it once you beat your best.", [&online](bool on) { online.ghost = on; });
+    page.Choice(OnlineRowId(OnlineRow::SendRuns), "Send best runs", {"Off", "Ask", "On"}, online.sendRuns, first.sendRuns,
+                "Your best runs in Single Event go to the server's leaderboards while you are signed in. Ask does so after your next best run.", [&online](int i) { online.sendRuns = i; });
     page.Choice(OnlineRowId(OnlineRow::ShareOutfits), "Share modded outfits", {"Off", "Ask", "On"}, online.shareOutfits, first.shareOutfits,
                 "In Direct Connect, players who both share send each other the pictures of their modded outfits and boards. Nobody checks them, so do it only with people you trust.",
                 [&online](int i) { online.shareOutfits = i; });
@@ -962,6 +964,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
       online.sideBySide = first.sideBySide;
       online.ghost = first.ghost;
       online.shareOutfits = first.shareOutfits;
+      online.sendRuns = first.sendRuns;
       online.goOnWithoutHost = first.goOnWithoutHost;
     });
     DrawLines(f, page);

@@ -1,5 +1,6 @@
 #include "ssx/net/transport.h"
 
+#include "ssx/net/relay.h"
 #include "ssx/net/session.h"
 
 namespace ssx::net {
@@ -10,7 +11,7 @@ public:
   explicit UdpTransport(std::unique_ptr<platform::UdpSocket> socket) : socket_(std::move(socket)) {}
   void Send(const platform::NetAddress& to, std::span<const u8> packet) override { socket_->Send(to, packet); }
   bool Receive(platform::NetAddress& from, std::vector<u8>& packet) override {
-    packet.resize(kMaxPacket);
+    packet.resize(kMaxPacket + kRelayExtra);
     const std::optional<size_t> size = socket_->Receive(from, packet);
     packet.resize(size.value_or(0));
     return size.has_value();

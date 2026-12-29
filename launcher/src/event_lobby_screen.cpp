@@ -718,6 +718,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
                      : !notYet.empty()          ? notYet.c_str()
                                                 : nullptr;
   if (note) detail::DrawNote(f, theme_, kMargin, 200, note);
+  else if (kind_ == LobbyKind::Online && party_.host && !party_.code.empty()) detail::DrawNote(f, theme_, kMargin, HasScene() ? 184 : 200, "Friends join with the code " + party_.code + ", under Online Play.");
   else if (kind_ == LobbyKind::Online && party_.host && !party_.address.empty()) {
     const std::string here = "Others on your network join at " + party_.address + ".", away = "Over the internet they need your public address and that port open.";
     if (HasScene()) {  // no further than the rows
@@ -826,7 +827,7 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   int row = 5;
   if (kind_ == LobbyKind::Online) {
     const RoomSettings& room = Follows() ? party_.room : room_;
-    const std::string about = std::format("Up to {}{}{}{}", room.most, kDot, room.next == NextEvent::Winner ? "Winner picks" : room.next == NextEvent::Vote ? "Vote" : "Host picks", room.open ? "" : std::string(kDot) + "Closed");
+    const std::string about = std::format("Up to {}{}{}{}", room.most, kDot, room.next == NextEvent::Winner ? "Winner picks" : room.next == NextEvent::Vote ? "Vote" : "Host picks", !room.open ? std::string(kDot) + "Closed" : !Follows() && room.listed ? std::string(kDot) + "Public" : std::string());
     if (ui::ButtonRow(ui, c, theme_, ItemId(Item::RoomSettings), f.Row(row++), "Room settings", about)) OpenPanel(Panel::Room);
     ui.LinkNav(ItemId(Item::RoomSettings), ui::NavDirection::Right, StartId());
     if (ui.FocusedId() == ItemId(Item::RoomSettings)) startFrom_ = ItemId(Item::RoomSettings);
@@ -895,7 +896,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   const ui::WidgetId most = ui::HashId("lobby_room_most"), open = ui::HashId("lobby_room_open"), finish = ui::HashId("lobby_room_finish"),
-                     next = ui::HashId("lobby_room_next"), first = Follows() ? most : RoomNameId();
+                     next = ui::HashId("lobby_room_next"), listed = ui::HashId("lobby_room_listed"), first = Follows() ? most : RoomNameId();
   if (focusPanel_) {
     ui.SetFocus(first);
     focusPanel_ = false;
@@ -921,8 +922,9 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, "None", kRoomNameMaxChars, editing_);
     if (was && editing_ == ui::kNoWidget) room.name = SanitizeRoomName(room.name);
   }
-  ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, kMostRoomPlayers, 1, "");
+  ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, party_.server ? kMostServerPlayers : kMostRoomPlayers, 1, "");
   ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
+  if (!Follows()) ui::ToggleRow(ui, c, theme_, listed, f.Row(row++), "Public", room.listed);
   int who = static_cast<int>(room.next);
   if (ui::OptionRow(ui, c, theme_, next, f.Row(row++), "Next map", who, {"Host picks", "Winner picks", "Vote"})) room.next = static_cast<NextEvent>(who);
   if (ui::OptionRow(ui, c, theme_, finish, f.Row(row++), "Time to finish", time, times)) room.toFinish = kFinishTimes[static_cast<size_t>(time)];
@@ -932,7 +934,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
                              : on == next ? (room.next == NextEvent::Winner ? "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. What has the most votes when the host starts is played."
                                                                             : "The host picks the next game and map.")
-                             : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
+                             : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
 }
 
 std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {

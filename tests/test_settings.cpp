@@ -96,7 +96,7 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   CHECK(!ParseSettings(SerializeSettings(s)).online.ghost && ParseSettings("").online.ghost);
   CHECK(ParseSettings(SerializeSettings(s)).online.goOnWithoutHost && !ParseSettings("").online.goOnWithoutHost);
   CHECK(ParseSettings(SerializeSettings(s)).online.sideBySide && !ParseSettings("").online.sideBySide);
-  s.online.roomPlayers = 13, s.online.roomFinish = 180, s.online.roomNext = NextEvent::Vote, s.online.roomName = "Friday night";
+  s.online.roomPlayers = 13, s.online.roomFinish = 180, s.online.roomNext = NextEvent::Vote, s.online.roomName = "Friday night", s.online.roomPublic = true, s.online.sendRuns = OnlineSettings::kShareOn;
   CHECK(ParseSettings(SerializeSettings(s)).online == s.online && ParseSettings("online.room_players = 99\n").online.roomPlayers == kMostRoomPlayers && ParseSettings("online.room_next = 9\nonline.room_name = a <b>  c\n").online.roomName == "a b c");
   s.online.last = {"ssx", "tricky/course/gari", "slopestyle", 2};
   CHECK(ParseSettings(SerializeSettings(s)).online.last == s.online.last);

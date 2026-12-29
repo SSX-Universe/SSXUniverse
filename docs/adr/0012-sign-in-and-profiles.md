@@ -13,7 +13,7 @@ another way.
 ## Decision
 
 - **Signing in is only for the official server.** Single Event, split screen, Direct Connect and this machine's own leaderboards
-  never need it, and work without any server. Nothing is contacted for an account before the player presses Sign in or has signed in earlier.
+  never need it, and work without any server. Nothing is contacted for an account before the player presses Sign in or has signed in earlier. Online Play asks whoever isn't signed in whether to sign in or continue offline.
 - **The game waits for Discord's answer on the player's own PC.** It opens Discord's page in the browser, asking for the id and name only
   (`identify`), and waits on `127.0.0.1` for one answer, for at most 5 minutes. Other machines can't reach that. The
   answer counts only with the random `state` this sign-in was started with. Its code is worth nothing without the PKCE verifier, which only
@@ -50,7 +50,8 @@ another way.
 ## Order
 
 1. In the game, against a stand-in for Discord on one machine: signing in, the name, profile and account screens. No version for players contacts anything yet. **Built** (`app/src/account_link.h`, `launcher/server_screen.h`, `--server`).
-2. The online leaderboards under real accounts.
+2. The online leaderboards under real accounts. **Built**, against a server on one machine: they are read while the player looks at them. Best runs of Single Event are sent only once the player, asked after their first best run while signed in, has said yes (Settings > Games > SSX Online > Send best runs). Out of reach or signed out, the leaderboards are this machine's own.
+   Parties there as well, with a list, codes and the relay: **built**, against the same.
 3. The real Discord, once the owner has registered an application there and read its terms, and there is a privacy note.
 4. Live, for invited testers and then for everybody, each with the owner's yes.
 

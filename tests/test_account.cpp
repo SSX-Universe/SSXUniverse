@@ -234,3 +234,89 @@ SSX_TEST(AnEndedSessionIsForgotten) {
   CHECK(s.Reaches(ServerAccount::State::Guest));
   CHECK_EQ(s.server.Count("DELETE /v1/me"), 1);
 }
+
+SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
+  Scene s;
+  const launcher::BoardAsk ask{"ssx3/course/ARA1", "ssx3", launcher::EventType::Race, {}};
+  using State = launcher::OnlineBoards::State;
+  CHECK(s.link->LookAt(ask).state == State::SignIn && s.server.asked.empty());  // nothing is sent before signing in
+  CHECK(!s.link->CanSend());
+
+  const std::string about = "game=ssx3&event=race", runs = "GET /v1/boards/runs?course=ssx3%2Fcourse%2FARA1&" + about, bests = "GET /v1/boards?" + about;
+  s.server.Say(runs, 200, R"({"of":240,"runs":[{"place":1,"name":"Ann\n","rider":"ssx3/rider/zoe","time":61.5,"received":"2026-12-29"},{"place":212,"name":"Mac","rider":"ssx3/rider/mac","time":99,"me":true,"old":true},7]})");
+  s.server.Say(bests, 200, R"({"boards":[{"course":"ssx3/course/BSA1","of":3,"best":{"place":1,"name":"Ann","rider":"ssx3/rider/zoe","time":70}},{"course":"x"}]})");
+  s.server.Say("POST /v1/runs", 200, R"({"id":"1"})");
+  s.server.Say("GET /v1/me", 200, R"({"account":"a1","name":"Mac","since":"2026-12"})");
+  const auto [back, state] = s.Press();
+  s.Browse(back + "?code=fine&state=" + state);
+  CHECK(s.Reaches(ServerAccount::State::SignedIn));
+  launcher::OnlineBoards got;
+  CHECK(s.Until([&](const ServerView&) { return (got = s.link->LookAt(ask)).loaded && !got.bests.empty(); }));
+  CHECK(got.state == State::Ready && got.of == 240 && got.runs.size() >= 2 && got.bests.size() == 1 && got.bests[0].courseId == "ssx3/course/BSA1");
+  CHECK(got.runs[0].shared && got.runs[0].when > 1700000000 && got.runs[0].player.find('\n') == std::string::npos);
+  CHECK(!got.runs[1].shared && got.runs[1].place == 212 && !got.runs[1].version.empty());
+
+  // A run goes once; one the server has no time for is kept for later.
+  CHECK(s.link->CanSend());
+  s.link->Send("a.ghost", {1, 2, 3});
+  std::string sent;
+  CHECK(s.Until([&](const ServerView&) { return !(sent = s.link->TakeSent()).empty(); }) && sent == "a.ghost");
+  s.server.Say("POST /v1/runs", 503, R"({"error":"busy"})");
+  s.link->Send("b.ghost", {1});
+  CHECK(s.Until([&](const ServerView&) { return s.server.Count("POST /v1/runs") == 2; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  CHECK(s.link->TakeSent().empty() && !s.link->CanSend());
+
+  // Out of reach: the launcher shows this machine's runs then.
+  {
+    const std::lock_guard lock(s.server.mutex);
+    s.server.down = true;
+  }
+  launcher::BoardAsk other = ask;
+  other.courseId = "ssx3/course/BSA1";
+  CHECK(s.Until([&](const ServerView&) { return s.link->LookAt(other).state == State::Unreachable; }));
+}
+
+SSX_TEST(PartiesGoThroughTheServer) {
+  Scene s;
+  const std::string key(64, 'a');
+  const std::string relay = std::format(R"("relay":{{"address":"127.0.0.1:5","connection":"00000000000000ff","slot":2,"sendKey":"{}","receiveKey":"{}"}})", key, key);
+  const auto ticket = [&] {
+    std::optional<AccountLink::Ticket> got;
+    s.Until([&](const ServerView&) { return (got = s.link->TakeTicket()) || s.link->TakeSaid(); });
+    return got;
+  };
+  s.link->Do({.action = ServerAction::JoinParty, .partyId = "p1"});  // a guest has to have a code
+  s.link->ListParties();
+  s.server.Say("POST /v1/join", 200, "{" + relay + "}");
+  s.link->Do({.action = ServerAction::JoinCode, .code = "ABC234"});
+  auto got = ticket();
+  CHECK(got && !got->host && got->relay.connection == 0xFF && got->relay.slot == 2 && got->relay.sendKey[31] == 0xAA && got->relay.address == "127.0.0.1:5");
+  CHECK(s.server.asked.size() == 1 && s.server.asked[0].session.empty() && s.server.asked[0].json.find("ABC234") != std::string::npos);
+  s.server.Say("POST /v1/join", 200, R"({"relay":{"address":"127.0.0.1:5","connection":"xyz"}})");
+  s.link->Do({.action = ServerAction::JoinCode, .code = "ABC234"});
+  CHECK(!ticket());
+
+  s.server.Say("GET /v1/me", 200, R"({"account":"a1","name":"Mac"})");
+  s.server.Say("GET /v1/status", 200, R"({"players":7})");
+  s.server.Say("GET /v1/parties?compatibility=0", 200, R"({"parties":[{"party":"full","host":"A","game":"ssx3","course":"c","event":"race","players":6,"most":6},{"party":"p/../x"},{"party":"p2","host":"B","event":"freeride","players":1,"most":4,"race":true},{"party":"p3","host":"C","event":"race","players":1,"most":4}]})");
+  s.server.Say("POST /v1/parties", 200, R"({"party":"mine","code":"XYZ789","hostToken":"tok",)" + relay + "}");
+  s.server.Say("POST /v1/parties/mine/about", 200, "{}");
+  const auto [back, state] = s.Press();
+  s.Browse(back + "?code=fine&state=" + state);
+  CHECK(s.Reaches(ServerAccount::State::SignedIn));
+  CHECK(s.Until([&](const ServerView& v) { return s.link->ListParties(), v.hasParties; }));
+  const ServerView view = s.link->View();
+  CHECK(view.parties.size() == 3 && view.playersOnline == 7 && view.parties[1].raceOn && view.parties[1].type == launcher::EventType::Freeride);
+  s.server.Say("POST /v1/join", 200, "{" + relay + "}");
+  s.link->Do({.action = ServerAction::QuickMatch});  // one with room, where no race is on
+  CHECK(ticket() && s.server.asked.back().json.find("p3") != std::string::npos && s.server.asked.back().session == "secret-session");
+
+  s.link->Do({.action = ServerAction::CreateParty, .listed = true, .most = 4});
+  got = ticket();
+  CHECK(got && got->host && got->code == "XYZ789" && got->listed && got->most == 4);
+  const AccountLink::About about{.listed = true, .open = true, .gameId = "ssx3", .courseId = "c", .event = "race", .most = 4};
+  for (int i = 0; i < 20; ++i) s.link->Tell(*got, about), std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  CHECK_EQ(s.server.Count("POST /v1/parties/mine/about"), 1);  // it stays as it is
+  CHECK(s.server.asked.back().session == "tok");
+}
