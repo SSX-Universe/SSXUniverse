@@ -36,7 +36,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, FinalizeOutfit, OpenDiscord, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -185,8 +185,10 @@ public:
   void EndWait();
   // Asks once the main screen is there with nothing over it. The answer is there once; closing it is a no.
   void OfferUpdate(UpdateOffer offer) { updateOffer_ = std::move(offer); }
+  void SetUpdateButton(UpdateButton button) { main_.SetUpdateButton(button); }
+  // Whether the player wants it, once they said: on the notice, or later with the button.
   std::optional<bool> TakeUpdateAnswer() { return std::exchange(updateAnswer_, std::nullopt); }
-  bool WaitCancelled() const { return waitCancelled_; }
+  bool TakeWaitCancelled() { return std::exchange(waitCancelled_, false); }  // ask before ShowWait, which would open it again
   void OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus = ui::kNoWidget);
   void SetModLibrary(std::unique_ptr<ModLibrary> mods) { modLibrary_ = std::move(mods); }
   // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.

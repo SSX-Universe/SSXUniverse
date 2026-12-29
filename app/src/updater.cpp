@@ -31,7 +31,7 @@ void Updater::Run(void (Updater::*work)()) {
 }
 
 void Updater::Check() {
-  if (state_ != State::Idle || UpdatePlatform().empty()) return;
+  if (state_ == State::Checking || state_ == State::Downloading || state_ == State::Ready || UpdatePlatform().empty()) return;
   state_ = State::Checking;
   Run(&Updater::DoCheck);
 }
@@ -48,7 +48,7 @@ void Updater::Stop() {
   stop_ = true;
   if (thread_.joinable()) thread_.join();
   if (state_ == State::Ready) install::DropUpdate(FolderOf(setup_.program));
-  if (state_ == State::Ready || state_ == State::Downloading || state_ == State::Failed) state_ = State::Idle;
+  if (state_ == State::Ready || state_ == State::Downloading || state_ == State::Failed) state_ = info_.version.empty() ? State::Idle : State::Found;
 }
 
 std::string Updater::Doing() const {

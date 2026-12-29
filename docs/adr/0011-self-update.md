@@ -17,6 +17,7 @@ server, must not be able to send a program to every player.
   client do it (`engine/platform/src/http.cpp`, BCrypt and WinHTTP), so there is no new dependency.
 - **Only upwards, only when asked.** A version is three numbers; only a higher one of the same channel is offered, on the main screen with
   nothing running, and nothing is downloaded before the player presses Update. The look-up sends nothing about the player.
+- **A button** left of Discord looks for one when pressed; while there is one that was put off, it reads "Update now" and gets it. It is only there when updates come from somewhere.
 - **Files listed in the JSON are all that is touched** (`install::UpdatePath`): never `portable.ini`, `Data` or a path that leads out of the folder.
 - **All files or none** (`engine/install/src/update.cpp`). They are unpacked into `.ssx-update/new` in the program's folder and checked; the new
   program is started once with `--is-version=` to see that it runs on this computer; then each old file is renamed into `.ssx-update/old` and

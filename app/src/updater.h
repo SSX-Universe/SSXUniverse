@@ -29,10 +29,10 @@ public:
 
   void Check();
   void Download();
-  void Stop();  // and what was downloaded goes
+  void Stop();  // and what was downloaded goes; an update that was found can be downloaded again
 
   State Now() const { return state_; }
-  const install::UpdateInfo& Info() const { return info_; }  // once Found
+  const install::UpdateInfo& Info() const { return info_; }  // once Found; no version before
   std::string Doing() const;   // while Downloading, for the player
   std::string Error() const;   // once Failed
   // Puts the update in place. The program is then to be started again. False with why not, and nothing has changed.

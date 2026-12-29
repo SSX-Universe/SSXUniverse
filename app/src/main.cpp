@@ -1800,7 +1800,7 @@ int Run(Options opt) {
     updater = std::make_unique<app::Updater>(std::move(*source));
     updater->Check();
   }
-  bool updateOffered = false;
+  bool updateOffered = false, updateAsked = false;  // the notice was shown; the player pressed the button that looks for one
   int picturesShown = 0;
   if (g_updated.what == install::UpdateStart::New) app.Note("SSX Universe is up to date", std::format("Version {}", g_updated.to), platform::NowSeconds());
   if (g_updated.what == install::UpdateStart::Undone) app.OpenMessage("The update didn't work", {std::format("Version {} couldn't be put in place.", g_updated.to), std::format("This is still version {}. Nothing of yours has changed.", g_updated.from)});
@@ -2505,19 +2505,31 @@ int Run(Options opt) {
       }
       if (app.TakeUpdateAnswer().value_or(false)) updater->Download();
       if (updater->Now() == State::Downloading) {
-        app.ShowWait(std::format("Getting version {}", updater->Info().version), updater->Doing());
-        if (app.WaitCancelled()) updater.reset();
-      } else if (updater->Now() == State::Failed && updateOffered) {  // not when only the look for one failed
+        if (app.TakeWaitCancelled()) updater->Stop();
+        else app.ShowWait(std::format("Getting version {}", updater->Info().version), updater->Doing());
+      } else if (updater->Now() == State::Failed && updater->Info().version.empty()) {  // only the look for one: told to who asked
+        if (updateAsked) app.OpenMessage("Couldn't look for updates", {updater->Error() + "."}, ui::HashId("update"));
+        updateAsked = false;
+        updater->Stop();
+      } else if (updater->Now() == State::UpToDate && updateAsked) {
+        app.Note("SSX Universe is up to date", std::string("Version ") + kVersionNumber, platform::NowSeconds());
+        updateAsked = false;
+      } else if (updater->Now() == State::Failed) {
         app.EndWait();
         app.OpenMessage("The update didn't work", {updater->Error() + ".", "Nothing has changed."});
-        updater.reset();
+        updater->Stop();
       } else if (updater->Now() == State::Ready) {
         app.EndWait();
         app.SaveIfChanged();
-        if (std::string error; updater->Swap(error)) g_startAgain = true, running = false;
-        else app.OpenMessage("The update didn't work", {error, "Nothing has changed."});
-        updater.reset();
+        if (std::string error; updater->Swap(error)) {
+          g_startAgain = true, running = false;
+        } else {
+          app.OpenMessage("The update didn't work", {error, "Nothing has changed."});
+          updater->Stop();
+        }
       }
+      const State now = updater->Now();
+      app.SetUpdateButton(now == State::Checking ? launcher::UpdateButton::Checking : now == State::Found || now == State::Downloading || now == State::Ready ? launcher::UpdateButton::Get : launcher::UpdateButton::Check);
     }
     if (modsAhead && modsAhead->Wait(0.0)) {
       app.EndWait();
@@ -2526,8 +2538,8 @@ int Run(Options opt) {
       if (!error.empty()) app.OpenMessage("The mods can't be used", {error, "Switch it off in the Workshop to play without it."});
       else if (!startGame(gameId, modsEntry, list)) log::Warn("{} could not be started", gameId);
     } else if (modsAhead) {
-      app.ShowWait("Getting the mods ready", modsAhead->Doing());
-      if (app.WaitCancelled()) modsAhead.reset();
+      if (app.TakeWaitCancelled()) modsAhead.reset();
+      else app.ShowWait("Getting the mods ready", modsAhead->Doing());
     }
 
     // Apply settings the player changed this frame.
@@ -2601,6 +2613,9 @@ int Run(Options opt) {
       case launcher::AppAction::BrowseForMods:
         if (opt.background) log::Info("Would ask for mods");  // test runs only say so
         else if (!window->ShowOpenFileDialog({{"Mods (.zip, or the .json in a mod's folder)", "zip;json"}, {"All files", "*"}}, true)) app.OnFilePickerUnavailable();
+        break;
+      case launcher::AppAction::CheckForUpdate:
+        if (updater) updateAsked = true, updater->Check();
         break;
       case launcher::AppAction::OpenDiscord:
         // Test runs only say so.

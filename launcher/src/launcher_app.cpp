@@ -692,6 +692,7 @@ void LauncherApp::OpenUpdate() {
 }
 
 void LauncherApp::EndWait() {
+  waitCancelled_ = false;
   if (dialog_.kind == DialogKind::Wait) CloseDialog();
 }
 
@@ -1427,6 +1428,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case LauncherAction::OpenSettings: OpenSettings(settingsScreen_.Page()); break;
         case LauncherAction::OpenDiscord: result.action = AppAction::OpenDiscord; break;
         case LauncherAction::OpenMemoryCards: OpenMemoryCards(); break;
+        case LauncherAction::CheckForUpdate: result.action = AppAction::CheckForUpdate; break;
+        case LauncherAction::GetUpdate:
+          if (installer_ && installer_->Busy()) OpenMessage("A game is being made ready", {"The update can go in once that is done."}, ui::HashId("update"));
+          else updateAnswer_ = true;
+          break;
         case LauncherAction::Quit: result.action = AppAction::Quit; break;
         case LauncherAction::Play:
           if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) OpenOnline();
