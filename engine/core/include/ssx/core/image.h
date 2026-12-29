@@ -23,6 +23,11 @@ Image Crop(const Image& src, u32 x, u32 y, u32 width, u32 height);
 // The picture at another size, smoothed between its pixels. For larger ones, or smaller by less than half.
 Image Scaled(const Image& from, u32 width, u32 height);
 
+// Lays a painted picture over another, which gets as large as the larger of the two. `whole`: all of its colours, and its alpha
+// if it has any that isn't solid, which `solid` stands for in `under`. Otherwise it shows as much as it is opaque, and the alpha
+// stays as it was. True if the alpha is another now.
+bool LayOver(Image& under, const Image& over, bool whole, u8 solid = 255);
+
 // Bounding box of pixels with alpha above `threshold`, searched inside `region`
 // (in pixels, clamped). Returns an empty rect if nothing is visible there.
 Rect VisibleBounds(const Image& image, const Rect& region, u8 threshold = 16);

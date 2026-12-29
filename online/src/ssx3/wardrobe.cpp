@@ -33,7 +33,7 @@ namespace {
 
 // After all the table's numbers: the list of grabs, then each grab's list, then the ubers in those, a hundred apart.
 constexpr i32 kUbers = 1 << 16, kGrabs = kUbers + 1, kInGrabs = kUbers + 1000, kApart = 100;
-constexpr i32 kModOutfits = 150000;  // no mod's; theirs come after it, up to online::kMoreBoards
+constexpr i32 kModPieces = 150000;  // the mods', up to online::kMoreBoards
 struct UberEntry {
   int grab = -1, variant = -1;
 };
@@ -45,8 +45,8 @@ UberEntry UberOf(i32 id) {
 
 class Equipment final : public online::Wardrobe {
 public:
-  Equipment(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& names, const online::OtherBoard& board, online::MoreBoards more, std::vector<online::ModOutfit> mods, std::string mod, bool onlyClothes)
-      : clothes_(std::move(clothes)), rider_(rider), ubers_(ubers), pictures_(std::move(pictures)), more_(std::move(more)), other_(more_.Checked(board)), mods_(std::move(mods)), mod_(std::move(mod)), onlyClothes_(onlyClothes) {
+  Equipment(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& names, const online::OtherBoard& board, online::MoreBoards more, std::vector<online::ModOutfit> mods, const std::vector<std::string>& looks, bool onlyClothes, i32 painted)
+      : clothes_(std::move(clothes)), rider_(rider), ubers_(ubers), pictures_(std::move(pictures)), more_(std::move(more)), other_(more_.Checked(board)), mods_(std::move(mods)), onlyClothes_(onlyClothes), painted_(painted) {
     const Words words(filesDir);
     for (const Piece& p : clothes_.Pieces()) {
       if (!p.IsList() || lists_.contains(p.id)) continue;
@@ -54,17 +54,23 @@ public:
       lists_[p.id] = name.empty() ? p.name.substr(p.name.rfind('_') + 1) : name;
     }
     for (size_t i = 0; i < names.size(); ++i) icons_.emplace(names[i], static_cast<i32>(i));
+    std::erase_if(mods_, [&](const online::ModOutfit& m) {
+      const Piece* const p = clothes_.Find(m.piece);
+      return !p || !p->CanBePainted();
+    });
+    for (const std::string& id : looks) {
+      const auto of = std::find_if(mods_.begin(), mods_.end(), [&](const online::ModOutfit& m) { return m.id == id; });
+      if (of != mods_.end()) looks_ = With(clothes_, static_cast<size_t>(of - mods_.begin()));
+    }
   }
 
   // cFEStateCharEquip::buildItemList
   std::vector<Entry> List(i32 id) const override {
     if (online::MoreBoards::Has(id)) return more_.List(id, 0, other_);
-    if (id == kMods) return ListMods();
     if (id >= kUbers) return ListUbers(id);
     std::vector<const Piece*> found;
     for (const Piece& p : clothes_.Pieces()) {
-      if (onlyClothes_ && (p.id == kBoards || p.IsBoard())) continue;
-      if (p.list == id && !p.name.empty() && (p.IsList() ? HasAny(p.id, 0) : p.CanBeChosen())) found.push_back(&p);
+      if (p.list == id && !p.name.empty() && (p.IsList() ? HasAny(p.id, 0) : Listed(p))) found.push_back(&p);
     }
     std::stable_sort(found.begin(), found.end(), [](const Piece* a, const Piece* b) { return a->order < b->order; });
     std::vector<Entry> entries;
@@ -77,17 +83,23 @@ public:
         continue;
       }
       e.name = p->name;
-      e.under = p->worn && p->IsBoard() && !other_.None();
+      const auto painted = std::find_if(looks_.begin(), looks_.end(), [&](size_t i) { return mods_[i].piece == p->id; });
+      e.under = p->worn && ((p->IsBoard() && !other_.None()) || painted != looks_.end());
       e.worn = p->worn && !e.under;
       Clothes then = clothes_;  // cFEStateCharEquip::drawEquipRow tries it on as well
       e.allowed = then.Wear(p->id, !p->worn) || e.under;
       if (const auto icon = icons_.find(p->icon); icon != icons_.end()) e.picture = icon->second;
+      if (onlyClothes_) e.worn = p->id == painted_, e.under = false, e.allowed |= p->worn;
+      // What mods have painted over it comes after it.
+      const Entry own = e;
+      for (size_t i = 0; i < mods_.size(); ++i) {
+        if (mods_[i].piece == p->id) entries.push_back({.id = kModPieces + static_cast<i32>(i), .name = mods_[i].name, .picture = own.picture, .worn = painted != looks_.end() && *painted == i, .allowed = p->worn || own.allowed});
+      }
     }
     if (id == kBoards && more_.Any()) {
       if (std::optional<Entry> ridden = more_.Ridden(other_)) entries.push_back(std::move(*ridden));
       entries.push_back(more_.Way());
     }
-    if (id == kTop && !mods_.empty()) entries.push_back({.id = kMods, .name = "Mod Outfits", .opens = true});
     if (id == kTop && !onlyClothes_) entries.push_back({.id = kUbers, .name = "Ubers", .opens = true});
     return entries;
   }
@@ -96,55 +108,67 @@ public:
     if (online::MoreBoards::Has(id)) {
       int own = 0;
       online::OtherBoard then = other_;
-      if (!more_.Press(id, own, then) || (clothes_.Text() + UbersText(ubers_) + online::OtherBoardText(then, {}) + ModText(mod_)).size() > kLongestOutfit) return false;
+      if (!more_.Press(id, own, then) || (clothes_.Text() + UbersText(ubers_) + online::OtherBoardText(then, {}) + LooksText(looks_)).size() > kLongestOutfit) return false;
       other_ = std::move(then);
       return true;
     }
-    if (id >= kModOutfits) return WearMod(id - kModOutfits);
+    if (id >= kModPieces) return PressLook(static_cast<size_t>(id - kModPieces));
     if (id >= kUbers) return ChooseUber(id);
     const Piece* p = clothes_.Find(id);
-    if (!p || !p->CanBeChosen() || (onlyClothes_ && p->IsBoard())) return false;
+    if (!p || !Listed(*p)) return false;
+    if (onlyClothes_) {
+      if (!p->worn && !clothes_.Wear(id, true)) return false;
+      painted_ = id;
+      return true;
+    }
     if (p->IsBoard() && !other_.None()) {  // their own again
       other_ = {};
       if (p->worn) return true;
     }
+    std::vector<size_t> left = looks_;
+    if (std::erase_if(left, [&](size_t i) { return mods_[i].piece == id; }) > 0) return looks_ = std::move(left), true;  // as the game has it again
     Clothes then = clothes_;
-    if (!then.Wear(id, !p->worn) || (then.Text() + UbersText(ubers_) + online::OtherBoardText(other_, {}) + ModText(mod_)).size() > kLongestOutfit) return false;
-    clothes_ = std::move(then);
-    return true;
+    return then.Wear(id, !p->worn) && Take(std::move(then), looks_);
   }
 
   const std::vector<Image>& Pictures() const override { return pictures_; }
-  std::string Outfit() const override { return clothes_.Text() + UbersText(ubers_) + online::OtherBoardText(other_, {}) + ModText(mod_); }
+  std::string Outfit() const override { return onlyClothes_ ? clothes_.Text() + (painted_ >= 0 ? online::kPaintedMark + std::to_string(painted_) : std::string()) : clothes_.Text() + UbersText(ubers_) + online::OtherBoardText(other_, {}) + LooksText(looks_); }
 
 private:
-  static std::string ModText(const std::string& mod) { return mod.empty() ? mod : online::kModOutfitMark + mod; }
-  std::vector<Entry> ListMods() const {
-    std::vector<Entry> entries;
-    if (mods_.empty()) return entries;
-    entries.push_back({.id = kModOutfits, .name = "No Mod Outfit", .worn = mod_.empty()});
-    for (size_t i = 0; i < mods_.size(); ++i) entries.push_back({.id = kModOutfits + 1 + static_cast<i32>(i), .name = mods_[i].name, .worn = mods_[i].id == mod_});
-    return entries;
+  std::string LooksText(const std::vector<size_t>& looks) const {
+    std::string text;
+    for (const size_t i : looks) text += online::kModOutfitMark + mods_[i].id;
+    return text;
   }
-  // From 1 on; 0 for none. It goes on with the clothes it was painted for, which everybody sees, whether they have the mod or
-  // not. Its pictures stay on those of them that do when others are chosen.
-  bool WearMod(i32 number) {
-    if (number < 0 || static_cast<size_t>(number) > mods_.size()) return false;
-    const online::ModOutfit* const mod = number > 0 ? &mods_[static_cast<size_t>(number) - 1] : nullptr;
-    if ((mod ? mod->id : std::string()) == mod_) return false;
-    Clothes then = clothes_;
-    if (mod || before_) {
-      if (!then.Read(mod ? mod->clothes : *before_)) return false;
-      for (const Piece& p : clothes_.Pieces()) {  // the board stays
-        if (p.IsBoard() && p.worn && p.CanBeChosen() && !then.Find(p.id)->worn) (void)then.Wear(p.id, true);
-      }
-    }
-    if ((then.Text() + UbersText(ubers_) + online::OtherBoardText(other_, {}) + ModText(mod ? mod->id : std::string())).size() > kLongestOutfit) return false;
-    if (!mod) before_.reset();
-    else if (mod_.empty()) before_ = clothes_.Text();
-    mod_ = mod ? mod->id : std::string();
-    clothes_ = std::move(then);
+  bool Listed(const Piece& p) const { return onlyClothes_ ? p.CanBePainted() : p.CanBeChosen(); }
+  // The painted pieces that are on with those clothes and one more of them: one for each that is worn.
+  std::vector<size_t> With(const Clothes& clothes, std::optional<size_t> added) const {
+    std::vector<size_t> looks = looks_;
+    if (added) std::erase_if(looks, [&](size_t i) { return mods_[i].piece == mods_[*added].piece; }), looks.push_back(*added);
+    std::erase_if(looks, [&](size_t i) { return !clothes.Find(mods_[i].piece)->worn; });
+    return looks;
+  }
+  bool Take(Clothes then, const std::vector<size_t>& looks) {
+    std::vector<size_t> on = looks;
+    std::erase_if(on, [&](size_t i) { return !then.Find(mods_[i].piece)->worn; });
+    if ((then.Text() + UbersText(ubers_) + online::OtherBoardText(other_, {}) + LooksText(on)).size() > kLongestOutfit) return false;
+    clothes_ = std::move(then), looks_ = std::move(on);
     return true;
+  }
+  // Puts a painted piece on, over the game's, which everybody sees who hasn't the mod; or takes both off.
+  bool PressLook(size_t number) {
+    if (number >= mods_.size()) return false;
+    Clothes then = clothes_;
+    const i32 piece = mods_[number].piece;
+    if (std::find(looks_.begin(), looks_.end(), number) != looks_.end()) return then.Wear(piece, false) && (!then.Find(piece)->worn ? Take(std::move(then), looks_) : (looks_ = Without(number), true));
+    if (!clothes_.Find(piece)->worn && !then.Wear(piece, true)) return false;
+    const std::vector<size_t> looks = With(then, number);
+    return Take(std::move(then), looks);
+  }
+  std::vector<size_t> Without(size_t number) const {
+    std::vector<size_t> left = looks_;
+    std::erase(left, number);
+    return left;
   }
   std::vector<Entry> ListUbers(i32 id) const {
     std::vector<Entry> entries;
@@ -164,7 +188,7 @@ private:
     UberChoices then = ubers_;
     then.second[static_cast<size_t>(grab)] = -1;
     if (ChosenUber(rider_, then, grab) != variant) then.second[static_cast<size_t>(grab)] = static_cast<i8>(variant);
-    if ((clothes_.Text() + UbersText(then) + online::OtherBoardText(other_, {}) + ModText(mod_)).size() > kLongestOutfit) return false;
+    if ((clothes_.Text() + UbersText(then) + online::OtherBoardText(other_, {}) + LooksText(looks_)).size() > kLongestOutfit) return false;
     ubers_ = then;
     return true;
   }
@@ -172,7 +196,7 @@ private:
   bool HasAny(i32 list, int depth) const {
     constexpr int kDeepest = 8;
     return depth < kDeepest && std::any_of(clothes_.Pieces().begin(), clothes_.Pieces().end(), [&](const Piece& p) {
-      return p.list == list && (p.IsList() ? HasAny(p.id, depth + 1) : p.CanBeChosen());
+      return p.list == list && (p.IsList() ? HasAny(p.id, depth + 1) : Listed(p));
     });
   }
 
@@ -185,9 +209,9 @@ private:
   online::MoreBoards more_;
   online::OtherBoard other_;  // over the one of theirs that is worn
   std::vector<online::ModOutfit> mods_;  // theirs
-  std::string mod_;                      // the id of the one they wear
-  std::optional<std::string> before_;    // the clothes before that
-  bool onlyClothes_ = false;
+  std::vector<size_t> looks_;            // of those, what is on
+  bool onlyClothes_ = false;             // to paint one of them:
+  i32 painted_ = -1;
 };
 
 online::Vec3 Three(const game::t4Vector& v) { return {v.x, v.y, v.z}; }
@@ -541,12 +565,12 @@ private:
 }  // namespace
 
 std::unique_ptr<online::Wardrobe> MakeWardrobe(Clothes clothes, int rider, const UberChoices& ubers, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames,
-                                               online::OtherBoard board, online::MoreBoards more, std::vector<online::ModOutfit> mods, std::string mod) {
-  return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames, board, std::move(more), std::move(mods), std::move(mod), false);
+                                               online::OtherBoard board, online::MoreBoards more, std::vector<online::ModOutfit> mods, const std::vector<std::string>& looks) {
+  return std::make_unique<Equipment>(std::move(clothes), rider, ubers, filesDir, std::move(pictures), pictureNames, board, std::move(more), std::move(mods), looks, false, -1);
 }
 
-std::unique_ptr<online::Wardrobe> MakeClothesList(Clothes clothes, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames) {
-  return std::make_unique<Equipment>(std::move(clothes), 0, UberChoices{}, filesDir, std::move(pictures), pictureNames, online::OtherBoard{}, online::MoreBoards({}, {}, {}, {}, {}, {}), std::vector<online::ModOutfit>{}, std::string(), true);
+std::unique_ptr<online::Wardrobe> MakeClothesList(Clothes clothes, i32 painted, const std::string& filesDir, std::vector<Image> pictures, const std::vector<std::string>& pictureNames) {
+  return std::make_unique<Equipment>(std::move(clothes), 0, UberChoices{}, filesDir, std::move(pictures), pictureNames, online::OtherBoard{}, online::MoreBoards({}, {}, {}, {}, {}, {}), std::vector<online::ModOutfit>{}, std::vector<std::string>{}, true, painted);
 }
 
 std::unique_ptr<online::Standing> MakeStanding(const RiderMoves& rider, std::vector<u8> clips, std::vector<GondolaScene> scenes, float size, std::span<const u8> program, const online::LightAround& light, std::vector<Image> pictures, std::shared_ptr<const online::Figure> finer, std::vector<i32> boardLists) {

@@ -35,6 +35,7 @@ public:
   // Them in it, drawn for `area` (pixels) of a `screen` of that size, with the colours multiplied by their opacity. Null
   // while there is nothing to show yet. `row` is the one of `openList` that is looked at, or kTop.
   virtual const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList, int row) = 0;
+  virtual bool Chosen() const { return false; }  // where one is to be chosen and nothing more, whether it has been
   virtual bool Changing() const = 0;  // what was chosen last isn't on them yet
 
   // A screen that the character's own game has for this, drawn under and in place of the launcher's: the app draws the

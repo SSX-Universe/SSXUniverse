@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstring>
 #include <format>
 #include <functional>
@@ -178,6 +179,16 @@ const games::ssx3::EventCharacter* Find(std::string_view key) {
   return who == all.end() ? nullptr : &*who;
 }
 
+// Cuts which piece is to be painted off the clothes, where it comes last (Content::OpenClothes); -1 for none.
+i32 TakePainted(std::string_view& wear) {
+  const size_t mark = wear.find(online::kPaintedMark);
+  if (mark == std::string_view::npos) return -1;
+  i32 id = -1;
+  std::from_chars(wear.data() + mark + 1, wear.data() + wear.size(), id);
+  wear = wear.substr(0, mark);
+  return id;
+}
+
 bool ReadClothes(const std::string& filesDir, int who, std::string_view outfit, std::optional<Clothes>& out) {
   std::vector<u8> table;
   if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/CHAR/BOLTPS2.DAT"), table)) return false;
@@ -211,6 +222,82 @@ std::string TextureKey(const std::string& path) {
   key.resize(std::min(key.rfind('.'), key.size()));
   for (char& c : key) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
   return key;
+}
+
+// Which places of a texture that two kinds of clothing share are those of `piece`, in its rows: 255 there and 0 elsewhere. The files
+// don't say, but the game has one for every pair of them: what is the piece's changes with it, and the rest with the other.
+// Empty if there is nothing to tell it by.
+std::vector<u8> PlacesOf(Archives& archives, const Clothes& clothes, i32 piece, u32 width, u32 height) {
+  constexpr size_t kEnough = 6;  // of each kind
+  std::vector<std::vector<Image>> sheets;  // by the other, then by the piece
+  for (const std::vector<std::string>& row : clothes.Sheets(piece, kEnough)) {
+    std::vector<Image>& to = sheets.emplace_back();
+    for (const std::string& path : row) {
+      std::vector<u8> bytes;
+      std::vector<games::common::ShapeImage> shapes;
+      if (archives.Read(path, bytes) && games::common::ReadShapeFile(bytes, shapes) && !shapes.empty() && shapes[0].image.width == width && shapes[0].image.height == height) to.push_back(std::move(shapes[0].image));
+    }
+    if (to.size() != row.size()) sheets.pop_back();
+  }
+  if (sheets.empty() || sheets[0].empty()) return {};
+  const size_t across = sheets[0].size(), down = sheets.size(), pixels = size_t{width} * height;
+  if (across < 2 && down < 2) return {};
+  // How far the colour is from its mean, on the whole, as one changes and the other is evened out; above 0 for the piece's.
+  std::vector<float> lead(pixels);
+  for (size_t i = 0; i < pixels; ++i) {
+    for (size_t c = 0; c < 3; ++c) {
+      const auto at = [&](size_t y, size_t x) { return static_cast<float>(sheets[y][x].rgba[i * 4 + c]); };
+      float all = 0.0f;
+      for (size_t y = 0; y < down; ++y) for (size_t x = 0; x < across; ++x) all += at(y, x) / static_cast<float>(across * down);
+      for (size_t x = 0; x < across; ++x) {
+        float mean = 0.0f;
+        for (size_t y = 0; y < down; ++y) mean += at(y, x) / static_cast<float>(down);
+        lead[i] += std::abs(mean - all) / static_cast<float>(across);
+      }
+      for (size_t y = 0; y < down; ++y) {
+        float mean = 0.0f;
+        for (size_t x = 0; x < across; ++x) mean += at(y, x) / static_cast<float>(across);
+        lead[i] -= std::abs(mean - all) / static_cast<float>(down);
+      }
+    }
+  }
+  // A place by itself says little: with those around it.
+  const auto around = [&](int radius) {
+    const int w = static_cast<int>(width), h = static_cast<int>(height);
+    std::vector<float> sums(static_cast<size_t>(w + 1) * static_cast<size_t>(h + 1)), out(pixels);
+    const auto sum = [&](int x, int y) -> float& { return sums[static_cast<size_t>(y) * static_cast<size_t>(w + 1) + static_cast<size_t>(x)]; };
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) sum(x + 1, y + 1) = lead[static_cast<size_t>(y * w + x)] + sum(x, y + 1) + sum(x + 1, y) - sum(x, y);
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        const int l = std::max(x - radius, 0), t = std::max(y - radius, 0), r = std::min(x + radius + 1, w), b = std::min(y + radius + 1, h);
+        out[static_cast<size_t>(y * w + x)] = (sum(r, b) - sum(l, b) - sum(r, t) + sum(l, t)) / static_cast<float>((r - l) * (b - t));
+      }
+    }
+    return out;
+  };
+  constexpr float kClear = 0.75f;  // of 255: the colours are rounded, and some places look the same with everything
+  const std::vector<float> near = around(1), wider = around(3), widest = around(10);
+  std::vector<u8> own(pixels);
+  for (size_t i = 0; i < pixels; ++i) own[i] = (std::abs(near[i]) > kClear ? near[i] : std::abs(wider[i]) > kClear ? wider[i] : widest[i]) > 0.0f ? 255 : 0;
+  // Specks in the other's are its own.
+  const size_t speck = pixels / 100;
+  std::vector<bool> seen(pixels);
+  for (size_t i = 0; i < pixels; ++i) {
+    if (seen[i]) continue;
+    std::vector<size_t> patch{i};
+    seen[i] = true;
+    for (size_t n = 0; n < patch.size(); ++n) {
+      const size_t at = patch[n], x = at % width, y = at / width;
+      const auto look = [&](bool there, size_t next) {
+        if (there && !seen[next] && own[next] == own[at]) seen[next] = true, patch.push_back(next);
+      };
+      look(x > 0, at - 1), look(x + 1 < width, at + 1), look(y > 0, at - width), look(y + 1 < height, at + width);
+    }
+    for (const size_t at : patch) {
+      if (patch.size() < speck) own[at] = static_cast<u8>(255 - own[at]);
+    }
+  }
+  return own;
 }
 
 }  // namespace
@@ -320,41 +407,68 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
   out.name = who->name;
 
-  const online::ModOutfit* const mod = online::FindModOutfit(mods, who->artKey, online::CutModOutfit(wear, online::kModOutfitMark));
+  std::vector<const online::ModOutfit*> looks;
+  for (const std::string& id : online::ModPieces(online::CutModOutfit(wear, online::kModOutfitMark))) {
+    if (const online::ModOutfit* const look = online::FindModOutfit(mods, who->artKey, id)) looks.push_back(look);
+  }
+  const i32 only = TakePainted(wear);
   out.otherBoard = online::CutOtherBoard(wear, {}).guest;
   const UberChoices ubers = TakeUbers(wear);
   std::optional<Clothes> clothes;
   if (!ReadClothes(filesDir, who->id, wear, clothes)) return fail("the riders' outfits can't be read");
   const OutfitFiles outfit = clothes->Files();
+  Archives archives(filesDir);
   RiderModel model;
   auto painted = std::make_shared<std::map<std::pair<std::string, size_t>, Image>>();
   std::map<std::string, int> named;
   const auto paint = [&](const std::string& path, std::vector<games::common::ShapeImage>& shapes) {
     const auto file = std::find(outfit.textures.begin(), outfit.textures.end(), path);
-    const char* const part = file == outfit.textures.end() ? nullptr : PartName(outfit.kinds[static_cast<size_t>(file - outfit.textures.begin())]);
+    if (file == outfit.textures.end()) return;
+    const size_t number = static_cast<size_t>(file - outfit.textures.begin());
+    const char* const part = PartName(outfit.kinds[number]);
     if (!part) return;
+    const auto worn = [&](i32 piece) { return std::find(outfit.wearers[number].begin(), outfit.wearers[number].end(), piece) != outfit.wearers[number].end(); };
     for (size_t i = 0; i < shapes.size(); ++i) {
       games::common::ShapeImage& s = shapes[i];
       if (s.image.Empty()) continue;
       if (std::exchange(s.storedAlpha, false)) online::WidenAlpha(s.image);
       const std::string key = shapes.size() > 1 ? std::format("{} {}", TextureKey(path), i + 1) : TextureKey(path);
-      Image with;
-      if (painting) {
-        const int number = ++named[part];
+      const bool seeThrough = s.shortName == "alph" || s.shortName.starts_with("ea");
+      bool changed = false, shines = false;  // the latter by an alpha of the picture's own
+      for (const online::ModOutfit* look : looks) {
+        if (look->images) {
+          Image with = online::PictureOf(*look, key);  // all of it, as somebody else has it
+          if (!with.Empty()) shines |= LayOver(s.image, with, true), changed = true;
+        } else if (const Piece* const piece = worn(look->piece) && i == 0 ? clothes->Find(look->piece) : nullptr) {
+          const Image with = online::PictureOf(*look, online::kPiecePicture);
+          if (!with.Empty()) shines |= online::LayPiece(s.image, with, piece->SharesTexture()), changed = true;
+        }
+      }
+      if (painting && only < 0) {
+        const int count = ++named[part];
         std::string to = path;
         std::replace(to.begin(), to.end(), '|', '/');
-        const bool seeThrough = s.shortName == "alph" || s.shortName.starts_with("ea");
-        const online::OutfitTexture& t = painting->textures.emplace_back(online::OutfitTexture{std::format("{}/{:04}.png", to, i), number > 1 ? std::format("{} {}", part, number) : part, seeThrough ? s.image : WithoutShine(s.image), false, key});
-        if (const auto found = painting->paint.find(t.path); found != painting->paint.end()) with = found->second;
-      } else if (mod) {
-        with = online::PictureOf(*mod, key);
+        const online::OutfitTexture& t = painting->textures.emplace_back(online::OutfitTexture{std::format("{}/{:04}.png", to, i), count > 1 ? std::format("{} {}", part, count) : part, seeThrough || shines ? s.image : WithoutShine(s.image), false, key});
+        if (const auto found = painting->paint.find(t.path); found != painting->paint.end() && !found->second.Empty()) PaintOver(s.image, found->second), changed = true;
+      } else if (const Piece* const piece = painting && i == 0 && worn(only) ? clothes->Find(only) : nullptr) {
+        online::OutfitTexture& t = painting->textures.emplace_back(online::OutfitTexture{std::format("{}.png", only), piece->name, seeThrough ? s.image : WithoutShine(s.image), false, online::kPiecePicture});
+        if (piece->SharesTexture()) {
+          const std::vector<u8> places = PlacesOf(archives, *clothes, only, s.image.width, s.image.height);
+          for (size_t p = 0; p < places.size(); ++p) t.picture.rgba[p * 4 + 3] = places[p];
+          t.part = !places.empty();
+        }
+        if (const auto found = painting->paint.find(t.path); found != painting->paint.end() && !found->second.Empty()) {
+          Image with = found->second;
+          if (t.part) online::CutPart(with, t.picture);
+          online::LayPiece(s.image, with, piece->SharesTexture());
+          changed = true;
+        }
       }
-      if (with.Empty()) continue;
-      PaintOver(s.image, std::move(with));
+      if (!changed) continue;
       painted->emplace(std::pair(path, i), s.image);
     }
   };
-  if (!ReadModel(filesDir, who->name, outfit, false, model, error, painting || mod ? std::function(paint) : nullptr)) return false;
+  if (!ReadModel(filesDir, who->name, outfit, false, model, error, painting || !looks.empty() ? std::function(paint) : nullptr)) return false;
 
   out.figure = std::move(model.figure);
   out.simpler = std::move(model.simpler);
@@ -442,7 +556,7 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   const games::ssx3::EventCharacter* who = Find(key);
   std::optional<Clothes> clothes;
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
-  std::string worn = online::CutModOutfit(outfit, online::kModOutfitMark);
+  const std::vector<std::string> worn = online::ModPieces(online::CutModOutfit(outfit, online::kModOutfitMark));
   const online::OtherBoard board = online::CutOtherBoard(outfit, {});
   const UberChoices ubers = TakeUbers(outfit);
   if (!ReadClothes(filesDir, who->id, outfit, clothes)) return fail("The riders' outfits can't be read.");
@@ -450,19 +564,19 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   ClothesPictures icons = ReadClothesPictures(filesDir, key);
   std::vector<online::ModOutfit> theirs;
   std::copy_if(mods.begin(), mods.end(), std::back_inserter(theirs), [&](const online::ModOutfit& o) { return o.character == who->artKey; });
-  if (!online::FindModOutfit(theirs, who->artKey, worn)) worn.clear();
-  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, {}, std::move(boardGames)), std::move(theirs), std::move(worn));
+  return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, {}, std::move(boardGames)), std::move(theirs), worn);
 }
 
 std::unique_ptr<online::Wardrobe> OpenClothes(const std::string& filesDir, std::string_view key, std::string_view wear, std::string* error) {
   const games::ssx3::EventCharacter* who = Find(key);
   std::optional<Clothes> clothes;
+  const i32 painted = TakePainted(wear);
   if (!who || !ReadClothes(filesDir, who->id, wear, clothes) || !clothes->HasChoice()) {
     if (error) *error = "There are no other clothes to wear.";
     return nullptr;
   }
   ClothesPictures icons = ReadClothesPictures(filesDir, key);
-  return MakeClothesList(std::move(*clothes), filesDir, std::move(icons.pictures), icons.names);
+  return MakeClothesList(std::move(*clothes), painted, filesDir, std::move(icons.pictures), icons.names);
 }
 
 // Every rider has the same models of the boards, which lie as for a regular rider, but for the surfboard: the goofy ones have

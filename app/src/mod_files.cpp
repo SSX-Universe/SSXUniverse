@@ -3,7 +3,6 @@
 #include "screenshot.h"
 #include "ssx/core/log.h"
 #include "ssx/core/packed_image.h"
-#include "ssx/games/common/art.h"
 #include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_refpack.h"
@@ -72,18 +71,10 @@ games::common::OutfitRules OutfitRulesOf(const std::string& gameId) {
       if (c.id < games::ssx3::kOwnRiders) rules.characters.push_back({c.artKey, c.name});
     }
     rules.pieces = true;
+    rules.textures = {{"Piece", "piece"}};
     for (const online::BoardType& type : online::ssx3::MakeOnlineContent({})->BoardTypes()) rules.boardTypes.push_back(type.name);  // for SSX Online: the game itself has no way to choose them
   }
   return rules;
-}
-
-// A picture for a texture whose alpha says how much it shines (ModOutfits::finish).
-bool KeepShine(const std::string& png, std::span<const u8> rgba, u32 width, u32 height, const std::string& to) {
-  constexpr u32 kLongest = 4096;
-  std::vector<u8> file;
-  Image image;
-  return platform::ReadFile(png, file) && platform::DecodePng(file, kLongest, image) && games::common::TakeAlpha(image.rgba, image.width, image.height, rgba, width, height) &&
-         WritePng(to, {image.width, image.height, std::move(image.rgba)});
 }
 
 // A folder of that name in another, whatever case it is in.
@@ -341,7 +332,7 @@ void ModsAhead::Work() {
     if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/3")), place.folder});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + (pack_ ? "\n8 packed\n" : "\n8\n");  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n9 packed\n" : "\n9\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);
@@ -357,7 +348,7 @@ void ModsAhead::Work() {
   if (on.empty()) return;
 
   std::vector<std::string> folders;
-  games::common::ModOutfits outfits{OutfitRulesOf(gameId_), {}, {}, KeepShine};
+  games::common::ModOutfits outfits{OutfitRulesOf(gameId_), {}, {}};
   for (const Zip& z : on) {
     if (z.loose) {
       folders.push_back(FolderIn(z.path, "files"));
@@ -459,9 +450,8 @@ void OnlineOutfits::Look(const std::vector<launcher::ModChoice>& choices) {
         std::vector<std::string> notes;
         const games::common::OutfitRules rules = OutfitRulesOf(on->second.game);
         for (const games::common::FoundOutfit& o : games::common::FindOutfits(rules, on->second.folder, notes)) {
-          online::ModOutfit outfit{.id = idOf(o.id, '%'), .character = o.character, .name = o.name, .pictures = {}, .clothes = o.wears};
+          online::ModOutfit outfit{.id = idOf(o.id, '%'), .character = o.character, .name = o.name, .pictures = {}, .piece = o.piece};
           for (const auto& [texture, png] : o.pictures) outfit.pictures.emplace(texture->name, png);
-          for (const auto& [texture, png] : o.painted) outfit.pictures.emplace(texture, png);
           if (outfit.id.size() > kLongestId) notes.push_back(o.name + ": the name of its folder is too long for SSX Online");
           else outfits_[on->second.game].push_back(std::move(outfit)), ++count;
         }

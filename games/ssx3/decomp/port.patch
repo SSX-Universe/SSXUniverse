@@ -5872,18 +5872,10 @@ index 5ffe3f2..736fc42 100644
  cBENetworkInterface* cBENetworkInterface::instance = 0;
  cBECharacterInterface* cBECharacterInterface::instance = 0;
 diff --git a/src/be/bedbbolt.cpp b/src/be/bedbbolt.cpp
-index 9c6bbef..a50fc35 100644
+index 9c6bbef..a88dc2b 100644
 --- a/src/be/bedbbolt.cpp
 +++ b/src/be/bedbbolt.cpp
-@@ -9,6 +9,7 @@
- #include "bx/bx.h"
- #include "bx/memman.h"
- #include "filesys.h"
-+#include "ps2/mod_outfits.h" // PORT
- 
- // This unit's .sdata. The bolt-on file's name is the first string of its .rodata.
- cBEInterface* cBEBoltInterface::instance = 0;
-@@ -45,20 +46,20 @@ void cBEBoltDB::readTables()
+@@ -45,20 +45,20 @@ void cBEBoltDB::readTables()
      }
      for (int i = 0; i < mTotalNumCharBolts; i++) {
          if (mpCharBolts[i].mName) {
@@ -5909,32 +5901,7 @@ index 9c6bbef..a50fc35 100644
              }
          }
      }
-@@ -207,6 +208,7 @@ void cBEBoltDB::load()
-         return;
-     }
-     bool firstLoad = mpCharBolts == 0;
-+    port_dress_for_race(false); // PORT
-     purge();
-     readTables();
-     countCharBolts();
-@@ -290,7 +292,7 @@ void cBEBoltDB::compactTables()
-         if (id >= 0 && id < 10) {
-             tCharBolt* bolt = getFirstCharBolt(id);
-             int n = getNumCharBolts(id);
--            cBEProfileLib& career = cBELibrary::getCareer(player, id);
-+            cBEProfileLib& career = *port_dressed_career(player, id); // PORT: keeps what an outfit of a mod wears
-             int j;
-             for (j = 0; j < n; j++, bolt++) {
-                 if (bolt->Flags & 0x80) {
-@@ -446,6 +448,7 @@ void cBEBoltDB::equipFlaggedBolts()
-             slot->Flags |= 0x10;
-         }
-     }
-+    port_dress_for_race(true); // PORT: before the tables shrink
-     compactTables();
-     countCharBolts();
-     countTableBRecords();
-@@ -732,7 +735,7 @@ tBEBoltRecordB* cBEBoltDB::findGroupRecords(int charID, int group, int set, int*
+@@ -732,7 +732,7 @@ tBEBoltRecordB* cBEBoltDB::findGroupRecords(int charID, int group, int set, int*
      }
      tBEBoltRecordB* found = 0;
      for (int i = mFirstEquipLink[charID]; i < mFirstEquipLink[charID] + mNumEquipLinks[charID]; i++) {
@@ -6314,50 +6281,6 @@ index 05b4500..4175e21 100644
  class cBERewardDB {
  public:
      cBERewardDB();
-diff --git a/src/be/beintbolt.cpp b/src/be/beintbolt.cpp
-index 5a508d0..542270d 100644
---- a/src/be/beintbolt.cpp
-+++ b/src/be/beintbolt.cpp
-@@ -7,6 +7,9 @@
- #include "be/beintecon.h"
- #include "realmem.h"
- #include "string.h"
-+#ifdef SSX3_PORT
-+#include "ps2/mod_outfits.h"
-+#endif
- 
- // A saved copy of a profile's slots; they start out empty (no source name).
- struct tBEProfileSlotBackup : public tBEProfileSlot {
-@@ -50,12 +53,13 @@ void cBEBoltInterface::setSlots(int profile, int character, const tBEProfileSlot
- 
- void cBEBoltInterface::initSlots(int profile, int character)
- {
--    getCareer(profile, character)->initSlots(character);
-+    cBELibrary::getCareer(profile, character).initSlots(character); // PORT: the record itself, not what getCareer shows
- }
- 
- cBEProfileLib* cBEBoltInterface::getCareer(int profile, int character)
- {
--    return &cBELibrary::getCareer(profile, character);
-+    // PORT: with an outfit of a mod on, a record that wears its clothes instead of the player's
-+    return port_dressed_career(profile, character);
- }
- 
- cBEProfileLib* cBEBoltInterface::getCareer(int rider)
-@@ -364,11 +368,13 @@ bool cBEBoltInterface::getBoltModelName(int profile, int character, tCharBolt* b
-                     mark++;
-                 }
-                 if (*mark != '$') {
-+                    port_outfit_texture_file(profile, character, path); // PORT
-                     return true;
-                 }
-             }
-         }
-     }
-+    port_outfit_texture_file(profile, character, path); // PORT
-     return true;
- }
- 
 diff --git a/src/be/beintmission.cpp b/src/be/beintmission.cpp
 index f0647a3..97df2c1 100644
 --- a/src/be/beintmission.cpp
@@ -9821,18 +9744,10 @@ index 6e0694d..0004c05 100644
  
  #endif
 diff --git a/src/fe/festatecharequip.cpp b/src/fe/festatecharequip.cpp
-index 1366c18..1a4e7fe 100644
+index 1366c18..df01259 100644
 --- a/src/fe/festatecharequip.cpp
 +++ b/src/fe/festatecharequip.cpp
-@@ -23,6 +23,7 @@
- #include "fe/fecustom.h"
- #include "fe/fe.h"
- #include "be/belibrary.h"
-+#include "ps2/mod_outfits.h" // PORT
- #include "render/graphicsman.h"
- #include "ui/uiicon.h"
- #include "shape.h"
-@@ -42,7 +43,8 @@ const char* kEquipCheckIconNames[6] = { "check1", "check2", "check3", "check4",
+@@ -42,7 +42,8 @@ const char* kEquipCheckIconNames[6] = { "check1", "check2", "check3", "check4",
  // The widest scroll position of a row (small data; real name unknown).
  int gMaxRowWidth = 3392;
  
@@ -9842,21 +9757,7 @@ index 1366c18..1a4e7fe 100644
  char D_004A18E0[] = "check1";
  char D_004A18E8[] = "check2";
  char D_004A18F0[] = "check3";
-@@ -490,6 +492,13 @@ void cFEStateCharEquip::onWidgetEvent(cUIThing* widget, unsigned int event)
-             openBuyPopup(item);
-             return;
-         }
-+        // PORT: an outfit of a mod goes over the player's own clothes, which stay as they are
-+        if (port_is_outfit_row(item->mId)) {
-+            port_wear_outfit_row(mUserNum, mCharID, item->mId);
-+            refreshMenu(0, 1);
-+            updateCharacterModel();
-+            return;
-+        }
-         cBEBoltInterface* bolts = static_cast<cBEBoltInterface*>(cBE::getBE()->getInterface(kInt_Unknown9));
-         if (gMaxRowWidth < mRowWidth[widget->getMiscData()] + mCurrentPolyCount)
-             return;
-@@ -708,7 +717,7 @@ void cFEStateCharEquip::startLargePreviewLoad(bool delay)
+@@ -708,7 +709,7 @@ void cFEStateCharEquip::startLargePreviewLoad(bool delay)
                      mLargePreviewDelay = 1;
                  const char* file = static_cast<cBEBoltInterface*>(cBE::getBE()->getInterface(kInt_Unknown9))
                                         ->getIconFile(mCharID);
@@ -9865,98 +9766,6 @@ index 1366c18..1a4e7fe 100644
                  int length = extension - file - 1;
                  strncpy(mLargePreviewFileName, file, length);
                  mLargePreviewFileName[length] = 0;
-@@ -786,6 +795,8 @@ void cFEStateCharEquip::updateHelpText()
-                         mpHelpText->setUnicodeStringByID(GetHashValue32("kT_FEHELPItemAvailBuy"));
-                     else
-                         mpHelpText->setUnicodeStringByID(GetHashValue32("kT_129HELPSaveCashItem"));
-+                } else if (port_is_outfit_row(item->mId)) { // PORT
-+                    mpHelpText->setUnicodeStringByID(GetHashValue32("kT_FEYourCurrentOutfit"));
-                 } else {
-                     cBEProfileLib* career =
-                         static_cast<cBEBoltInterface*>(cBE::getBE()->getInterface(kInt_Unknown9))
-@@ -965,6 +976,10 @@ int cFEStateCharEquip::buildItemList(int folder)
-     int count = db->listGroupBolts(mCharID, folder, list, -1, 0);
-     mNumItems = 0;
-     MEM_fill(mItems, 0, sizeof(mItems));
-+    if (folder == kModOutfitList) { // PORT
-+        mNumItems = port_list_outfits(mCharID, mItems, sizeof(mItems) / sizeof(mItems[0]));
-+        return mNumItems;
-+    }
-     bool inStore = mEquipMode == kEQUIP_STORE;
-     if (inStore) {
-         for (int i = 0; i < count; i++) {
-@@ -1000,6 +1015,7 @@ int cFEStateCharEquip::buildItemList(int folder)
-         }
-     }
-     qsort(mItems, mNumItems, sizeof(mItems[0]), compareItems);
-+    if (folder == gRootBoltFolder && !inStore) mNumItems = port_add_outfit_list(mCharID, mItems, mNumItems); // PORT
-     return mNumItems;
- }
- 
-@@ -1103,10 +1119,13 @@ void cFEStateCharEquip::drawEquipRow(int row)
-     const cTextureElement* element = 0;
-     if (item->mFlags & 0x20) {
-         element = mpPlusElem;
-+    } else if (port_is_outfit_row(item->mId)) { // PORT
-+        mRowWidth[row] = 0;
-+        element = port_wears_outfit_row(mUserNum, mCharID, item->mId) ? mpCheckMarkElem : mpEmptyBoxElem;
-     } else {
-         cBEBoltInterface* bolts =
-             static_cast<cBEBoltInterface*>(cBE::getBE()->getInterface(kInt_Unknown9));
--        cBEProfileLib* career = bolts->getCareer(mUserNum, mCharID);
-+        cBEProfileLib* career = &cBELibrary::getCareer(mUserNum, mCharID); // PORT: the player's own clothes
-         int slot = career->mpBoltsMap[item->mId];
-         tBEProfileSlot* entry = slot >= 0 ? &career->mSlots[slot] : 0;
-         tEmptySlot saved[525];
-@@ -1121,9 +1140,17 @@ void cFEStateCharEquip::drawEquipRow(int row)
-                 element = mpEmptyBoxElem;
-         }
-         bolts->setSlots(mUserNum, mCharID, saved);
-+        // PORT: under an outfit of a mod none of them shows but the board
-+        if (element == mpCheckMarkElem && port_wears_outfit(mUserNum, mCharID)
-+            && cBEBoltInterface::getBoltDB()->getBolt(mCharID, item->mId)->TextureType != 4) {
-+            element = mpEmptyBoxElem;
-+            mRowWidth[row] = 0;
-+        }
-     }
-     if (text) {
--        if (item->mFlags & 0x20)
-+        if (port_is_outfit_row(item->mId)) // PORT
-+            text->setAsciiString(port_outfit_row_name(item->mId));
-+        else if (item->mFlags & 0x20)
-             text->setUnicodeStringByID(GetHashValue32(item->mName));
-         else
-             text->setAsciiString(item->mName);
-@@ -1185,6 +1212,8 @@ void cFEStateCharEquip::updateHeading(int folder)
-     if (mpHeading) {
-         if (folder == gRootBoltFolder) {
-             mpHeading->setUnicodeStringByID(GetHashValue32("kT_FECategories"));
-+        } else if (port_is_outfit_row(folder)) { // PORT
-+            mpHeading->setAsciiString(port_outfit_row_name(folder));
-         } else {
-             tCharBolt* bolt = cBEBoltInterface::getBoltDB()->getBolt(mCharID, folder);
-             mpHeading->setUnicodeStringByID(GetHashValue32(bolt->mName));
-@@ -1236,10 +1265,19 @@ bool cFEStateCharEquip::equipSelectedItem()
-         return 0;
-     cBEBoltInterface* bolts =
-         static_cast<cBEBoltInterface*>(cBE::getBE()->getInterface(kInt_Unknown9));
--    cBEProfileLib* career = bolts->getCareer(mUserNum, mCharID);
-+    cBEProfileLib* career = &cBELibrary::getCareer(mUserNum, mCharID); // PORT: the player's own clothes
-     int slot = career->mpBoltsMap[item->mId];
-     tBEProfileSlot* entry = slot >= 0 ? &career->mSlots[slot] : 0;
-     int flags = entry->Flags & 4;
-+    // PORT: picking a piece of clothing takes the outfit of a mod off; one that was on under it stays on
-+    if (port_wears_outfit(mUserNum, mCharID)
-+        && cBEBoltInterface::getBoltDB()->getBolt(mCharID, item->mId)->TextureType != 4) {
-+        if (flags == 0 && !bolts->setEquipped(mUserNum, mCharID, item->mId, true))
-+            return 0;
-+        bolts->markEquippedSlots(mUserNum, mCharID);
-+        port_take_outfit_off(mUserNum, mCharID);
-+        return 1;
-+    }
-     if (bolts->setEquipped(mUserNum, mCharID, item->mId, flags == 0)) {
-         bolts->markEquippedSlots(mUserNum, mCharID);
-         return 1;
 diff --git a/src/fe/festatecharequip.h b/src/fe/festatecharequip.h
 index 7b9b7b6..f248a2b 100644
 --- a/src/fe/festatecharequip.h
@@ -10551,7 +10360,7 @@ index 3829791..f89da2e 100644
  char D_004A1A28[] = "LOCID";
  char D_004A1A30[] = "SSX3ID";
 diff --git a/src/fe/festateoptions.cpp b/src/fe/festateoptions.cpp
-index 4841a02..8905b7b 100644
+index 4841a02..e34ea96 100644
 --- a/src/fe/festateoptions.cpp
 +++ b/src/fe/festateoptions.cpp
 @@ -6,6 +6,9 @@
@@ -10577,24 +10386,6 @@ index 4841a02..8905b7b 100644
              }
              reward->setPlayList(0, i, playList);
          }
-@@ -286,7 +289,7 @@ int CheatToggle(const char* code)
-                 cBEBoltDB* db = cBEBoltInterface::getBoltDB();
-                 tCharBolt* item = db->getCharBolts(character);
-                 int count = db->getNumCharBolts(character);
--                cBEProfileLib* career = bolt->getCareer(profile, character);
-+                cBEProfileLib* career = &cBELibrary::getCareer(profile, character); // PORT: the record itself
-                 for (int i = 0; i < count; i++, item++) {
-                     if (boltType(item) == 1 || boltType(item) == 2 || boltType(item) == 3) {
-                         if (db->hasParentBolt(item, gEquipCameraFolder)) {
-@@ -303,7 +306,7 @@ int CheatToggle(const char* code)
-             for (int character = 0; character < 10; character++) {
-                 tCharBolt* item = cBEBoltInterface::getBoltDB()->getCharBolts(character);
-                 int count = cBEBoltInterface::getBoltDB()->getNumCharBolts(character);
--                cBEProfileLib* career = bolt->getCareer(profile, character);
-+                cBEProfileLib* career = &cBELibrary::getCareer(profile, character); // PORT: the record itself
-                 for (int i = 0; i < count; i++, item++) {
-                     if (item->StoreID == 1) {
-                         career->setBoltOwned(item->BoltID, true);
 @@ -527,7 +530,7 @@ void cFEStateOptionsGame::onCreateScreen()
              language->addEntryByStringID(GetHashValue32("kT_LANGGerman"), reinterpret_cast<void*>(2));
              language->addEntryByStringID(GetHashValue32("kT_LANGSpanish"), reinterpret_cast<void*>(3));

@@ -1566,6 +1566,16 @@ int Run(Options opt) {
 
   std::unique_ptr<app::OutfitStudio> studio;  // while that screen is open
   std::unique_ptr<app::BoardPictures> boardPictures;  // once the Board Studio is
+  // What is painted, for who has pieces of clothing to choose from.
+  const auto openClothes = [&] {
+    app::OutfitParts parts{.content = contentOf(studio->GameId()), .wardrobe = {}, .characterId = studio->CharacterId(), .name = studio->Name(), .character = {}, .standing = {}, .room = {}, .withoutBoard = true};
+    std::string error = "The game isn't installed, or is being installed right now.";
+    if (parts.content) parts.wardrobe = parts.content->OpenClothes(parts.characterId, studio->Clothes(), &error);
+    if (!parts.wardrobe) return app.OpenMessage("Choose a piece", {error});
+    outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(parts));
+    outfitRoom->SetOwnScreen(false);
+    app.OpenClothes(*outfitRoom);
+  };
   const std::string madeOutfits = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Made Outfits");
   const auto openStudio = [&](const std::string& characterId, const std::string& name) {
     const std::string gameId(online::ContentGame(characterId));
@@ -1581,18 +1591,12 @@ int Run(Options opt) {
     platform::RemovePath(madeOutfits);  // what was made last is with the mods
     const std::string folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, setup.board ? "Boards" : "Outfits"), gameId);
     setup.folder = platform::JoinPath(folder, characterId.substr(characterId.rfind('/') + 1));
+    for (const launcher::WorkshopMod& m : app.FoundMods()) {
+      if (setup.clothes && m.gameId == gameId && m.fault.empty() && m.onlyLooks && !m.folder && m.kind == launcher::ModKind::Outfit) setup.mods.push_back({m.id, m.name, platform::JoinPath(platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), gameId), m.file)});
+    }
     studio = std::make_unique<app::OutfitStudio>(*device, std::move(setup));
     app.OpenStudio(*studio);
-  };
-  // What is painted on, for who has clothes to choose from.
-  const auto openClothes = [&] {
-    app::OutfitParts parts{.content = contentOf(studio->GameId()), .wardrobe = {}, .characterId = studio->CharacterId(), .name = studio->Name(), .character = {}, .standing = {}, .room = {}, .withoutBoard = true};
-    std::string error = "The game isn't installed, or is being installed right now.";
-    if (parts.content) parts.wardrobe = parts.content->OpenClothes(parts.characterId, studio->Clothes(), &error);
-    if (!parts.wardrobe) return app.OpenMessage("Choose clothes", {error});
-    outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(parts));
-    outfitRoom->SetOwnScreen(false);
-    app.OpenClothes(*outfitRoom);
+    if (studio->HasClothes() && !studio->HasPiece()) openClothes();
   };
 
   std::string startProblem;  // why the last event couldn't, if it isn't that a game is missing
@@ -2674,7 +2678,7 @@ int Run(Options opt) {
       studio->Take(image, view);
     }
     if (studio) {
-      if (const auto made = studio->TakeMade()) app.OnOutfitMade(made->path, studio->GameId(), made->id);
+      if (const auto made = studio->TakeMade()) app.OnOutfitMade(made->path, studio->GameId(), made->id, made->replaces);
       if (!app.InStudio()) studio.reset();
     }
     if (capture && !posing) {

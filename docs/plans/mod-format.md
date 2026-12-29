@@ -183,15 +183,17 @@ Outfits/Star/Suit.png       and what else is changed
 
 ### In SSX 3
 
-Its riders choose each piece, so `outfit.json` also has `wears`, the clothes as SSX Online writes them (`+75-49`: what differs from a new game's),
-and the pictures are called after the game's texture files (`mac_suit_b01_a02.png`). Never the board, or what they hold in menus.
+Its riders choose each of hundreds of pieces, so an outfit is one of those, painted (the owner, 2026-12-29: whole outfits were tried and taken out).
+`outfit.json` has `piece`, the game's number for the one it goes over (`BoltID`), and there is one picture, `Piece.png`.
 
-- In the game: Equip Gear, then Mod Outfits. `games/ssx3/port/game/mod_outfits.cpp` gives the game a copy of the career record that wears the
-  clothes, with the player's own board (`port_dressed_career`, from `cBEBoltInterface::getCareer`). What the player bought and chose isn't
-  touched, so neither is the save. Picking a piece of clothing takes the outfit off.
-- What changes a career has to ask `cBELibrary::getCareer`, or the change is lost in the copy.
-- The alpha of these textures says how they shine. A picture without any gets the game's (`TakeAlpha`), here and in SSX Online.
-- `BuildModOverlay` puts each picture's file in the archive that has the game's (`MACTXP.BIG`), and the list says in which.
+- **For SSX Online alone.** How SSX 3 itself is to have them is still to be decided (the owner, 2026-12-29), so `BuildModOverlay` leaves them out.
+- **What shares a texture.** Tops and bottoms are on one sheet, and gloves and boots on another, one file for each pair. Where one ends isn't
+  in the files, so `PlacesOf` (`online/src/ssx3/riders.cpp`) works it out from up to 6x6 of those: what is the piece's changes with it, the rest
+  with the other. Checked by eye for all ten riders. The Studio cuts the picture to that, and it is laid over the sheet as far as it is opaque.
+- A picture for a piece with a file of its own takes the whole place, and may have its own alpha, which says how it shines. Without any
+  it gets the game's.
+- The piece itself is put on by the game's rules, so who hasn't the mod sees that. One painted piece can be over each at a time.
+- An outfit's text ends with `^<mod>/<folder>` for each that is worn.
 
 ## Boards
 
@@ -240,9 +242,9 @@ Boards/Checkers/Board.png
 ## The Outfit Studio
 
 The Workshop's second page. Create outfit on one of SSX (2000)'s or SSX Tricky's riders opens it (`launcher/outfit_studio.h`,
-`app/src/outfit_studio.h`); SSX 3's riders have Choose clothes above the
-pictures, the outfit screen without the board; the choice is kept in `clothes.txt`, and paint by the texture's name, so it is still there
-when a piece is put on again.
+`app/src/outfit_studio.h`); for SSX 3's riders it
+asks for a piece first (Choose a piece, the outfit screen without boards). The choice is kept in `clothes.txt`, and what was painted in a folder for
+each piece. It can be put in a new mod or one that is there (`launcher::AddToMod`), so a mod can hold any number.
 
 - On the left the pictures of what they wear unless something else is chosen (outfit 1), then the outfit's name and Finalize outfit; on
   the right the rider in them. The board isn't part of it and isn't shown: boards are made on their own (the owner's decision; The Board Studio).

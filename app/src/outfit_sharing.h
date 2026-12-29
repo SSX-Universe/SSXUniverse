@@ -45,7 +45,7 @@ public:
 private:
   // Reads the pictures of a character and of the boards of their game, and then packs an outfit's or puts one that was sent over them.
   struct Job {
-    std::string characterId, clothes, boardGame;  // clothes: Content::LoadPainted; the last where their board is a mod's of another game than theirs
+    std::string characterId, clothes, looks, boardGame;  // clothes: Content::LoadPainted; the pieces from mods over them, to be packed; the last where their board is a mod's of another game than theirs
     std::unique_ptr<online::Content> content, boardContent;  // null if the character's own pictures are known
     std::shared_ptr<const std::vector<online::OutfitTexture>> textures;
     std::map<std::string, std::string> files;     // to be packed
