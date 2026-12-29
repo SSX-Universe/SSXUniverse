@@ -823,7 +823,11 @@ void Party::Start(Who who, const PartyEvent& event, PartyVote vote, net::PlayerI
   std::erase_if(computers, [](const std::string& c) { return c.size() > kLongestId; });
   vote_ = std::move(vote);
   begins_.reset();
-  if (event != event_) event_ = event, SendEvent(net::kEveryone);  // before the round, which is of it
+  if (event != event_) {  // before the round, which is of it
+    event_ = event;
+    for (PartyMember& m : members_) m.ready = m.ready && m.id == Me();  // as every machine does by itself, without a word, when it hears of it
+    SendEvent(net::kEveryone);
+  }
   BeginRound(round_ + 1, std::random_device{}(), ids, by, computers);
   SendRound(net::kEveryone);
   SetTurn(turn_ + 1);
