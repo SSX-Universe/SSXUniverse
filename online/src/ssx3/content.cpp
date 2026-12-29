@@ -1648,7 +1648,7 @@ public:
 
   bool HasDressingRoom() const override { return true; }
   std::unique_ptr<online::DressingRoom> LoadDressingRoom(std::string_view id, std::string* error) const override {
-    return LoadEquipScreen(filesDir_, RiderKey(id), error);
+    return LoadEquipScreen(filesDir_, RiderKey(id), modOutfits_, error);
   }
 
   std::unique_ptr<online::Standing> Stand(const online::Character& character, std::string* error) const override {

@@ -450,7 +450,7 @@ void OnlineOutfits::Look(const std::vector<launcher::ModChoice>& choices) {
         std::vector<std::string> notes;
         const games::common::OutfitRules rules = OutfitRulesOf(on->second.game);
         for (const games::common::FoundOutfit& o : games::common::FindOutfits(rules, on->second.folder, notes)) {
-          online::ModOutfit outfit{.id = idOf(o.id, '%'), .character = o.character, .name = o.name, .pictures = {}, .piece = o.piece};
+          online::ModOutfit outfit{.id = idOf(o.id, '%'), .character = o.character, .name = o.name, .pictures = {}, .piece = o.piece, .icon = o.icon};
           for (const auto& [texture, png] : o.pictures) outfit.pictures.emplace(texture->name, png);
           if (outfit.id.size() > kLongestId) notes.push_back(o.name + ": the name of its folder is too long for SSX Online");
           else outfits_[on->second.game].push_back(std::move(outfit)), ++count;

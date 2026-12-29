@@ -533,6 +533,7 @@ SSX_TEST(ModsLieOverTheInstall) {
   // Where each piece is chosen, an outfit is one of those, painted, and nothing of the game's changes.
   put("pieces/Star/outfit.json", "{\"name\": \"Star\", \"character\": \"mac\", \"piece\": 75}");
   put("pieces/Star/piece.PNG", png);
+  put("pieces/Star/Icon.png", png);
   put("pieces/None/outfit.json", "{\"name\": \"None\", \"character\": \"mac\", \"piece\": \"75\"}");
   put("pieces/None/Piece.png", png);
   const games::common::ModOutfits pieces{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Piece", "piece"}}, {}, true, {}}, {{"b-mod", platform::JoinPath(folder, "pieces")}}};
@@ -542,7 +543,7 @@ SSX_TEST(ModsLieOverTheInstall) {
   CHECK(mods.outfits.empty() && mods.files.empty());  // only SSX Online has a place for them
   std::vector<std::string> notes;
   const std::vector<games::common::FoundOutfit> found = games::common::FindOutfits(pieces.rules, pieces.folders[0], notes);
-  CHECK(found.size() == 1 && found[0].piece == 75 && found[0].pictures.size() == 1 && found[0].pictures[0].second.ends_with("piece.PNG") && notes.size() == 1);
+  CHECK(found.size() == 1 && found[0].piece == 75 && found[0].pictures.size() == 1 && found[0].pictures[0].second.ends_with("piece.PNG") && found[0].icon.ends_with("Icon.png") && notes.size() == 1);
 
   // A damaged archive or texture file is left alone.
   put("install/DATA/CHAR.BIG", "BIGF" + std::string(12, '\xFF'));

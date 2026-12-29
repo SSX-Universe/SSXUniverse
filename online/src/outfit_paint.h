@@ -64,6 +64,15 @@ inline std::vector<std::string> ModPieces(std::string_view ids) {
   return out;
 }
 
+// A picture of a mod's; empty if it can't be read.
+inline Image ReadPicture(const std::string& path) {
+  std::vector<u8> bytes;
+  Image picture;
+  if (platform::ReadFile(path, bytes) && platform::DecodePng(bytes, 4096, picture) && !picture.Empty()) return picture;
+  log::Warn("Mods: {} can't be read", path);
+  return {};
+}
+
 // The picture a mod's outfit has for a texture, by OutfitTexture::Key; empty if it has none.
 inline Image PictureOf(const ModOutfit& outfit, const std::string& key) {
   if (outfit.images) {
@@ -71,14 +80,7 @@ inline Image PictureOf(const ModOutfit& outfit, const std::string& key) {
     return image != outfit.images->end() ? image->second : Image{};
   }
   const auto of = outfit.pictures.find(key);
-  if (of == outfit.pictures.end()) return {};
-  std::vector<u8> bytes;
-  Image picture;
-  if (!platform::ReadFile(of->second, bytes) || !platform::DecodePng(bytes, 4096, picture) || picture.Empty()) {
-    log::Warn("Mods: {} can't be read", of->second);
-    return {};
-  }
-  return picture;
+  return of != outfit.pictures.end() ? ReadPicture(of->second) : Image{};
 }
 
 // Lays a painted piece of clothing over a texture. `shared`: others have it too, so it counts only where it is opaque. True if the
@@ -102,14 +104,7 @@ inline void WearModOutfit(const ModOutfit* outfit, const std::string& name, std:
 
 // What a mod's board looks like; empty if it can't be read.
 inline Image PictureOf(const ModBoard& board) {
-  if (board.image) return *board.image;
-  std::vector<u8> bytes;
-  Image picture;
-  if (!platform::ReadFile(board.picture, bytes) || !platform::DecodePng(bytes, 4096, picture) || picture.Empty()) {
-    log::Warn("Mods: {} can't be read", board.picture);
-    return {};
-  }
-  return picture;
+  return board.image ? *board.image : ReadPicture(board.picture);
 }
 
 // The same for the picture just read from the file of a board.

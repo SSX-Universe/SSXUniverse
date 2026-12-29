@@ -93,7 +93,9 @@ public:
       // What mods have painted over it comes after it.
       const Entry own = e;
       for (size_t i = 0; i < mods_.size(); ++i) {
-        if (mods_[i].piece == p->id) entries.push_back({.id = kModPieces + static_cast<i32>(i), .name = mods_[i].name, .picture = own.picture, .worn = painted != looks_.end() && *painted == i, .allowed = p->worn || own.allowed});
+        if (mods_[i].piece != p->id) continue;
+        const auto icon = icons_.find(kModIcon + mods_[i].id);
+        entries.push_back({.id = kModPieces + static_cast<i32>(i), .name = mods_[i].name, .picture = icon != icons_.end() ? icon->second : own.picture, .worn = painted != looks_.end() && *painted == i, .allowed = p->worn || own.allowed});
       }
     }
     if (id == kBoards && more_.Any()) {

@@ -37,7 +37,7 @@ class EquipScreen final : public online::DressingRoom {
 public:
   ~EquipScreen() override { Close(); }
 
-  bool Load(const std::string& filesDir, std::string_view key, std::string* error) {
+  bool Load(const std::string& filesDir, std::string_view key, std::span<const online::ModOutfit> mods, std::string* error) {
     const auto fail = [&](std::string why) {
       if (error) *error = std::move(why);
       return false;
@@ -66,7 +66,7 @@ public:
     Close();
     KeepUsed(w.UI.mTextureBank, sheets, pictures_);
     firstIcon_ = static_cast<i32>(pictures_.size());
-    ClothesPictures icons = ReadClothesPictures(filesDir, key);
+    ClothesPictures icons = ReadClothesPictures(filesDir, key, mods);  // as Wardrobe::Pictures has them
     std::move(icons.pictures.begin(), icons.pictures.end(), std::back_inserter(pictures_));
     Open();
     // It takes its keys once it has come up.
@@ -208,9 +208,9 @@ private:
 
 }  // namespace
 
-std::unique_ptr<online::DressingRoom> LoadEquipScreen(const std::string& filesDir, std::string_view key, std::string* error) {
+std::unique_ptr<online::DressingRoom> LoadEquipScreen(const std::string& filesDir, std::string_view key, std::span<const online::ModOutfit> mods, std::string* error) {
   auto screen = std::make_unique<EquipScreen>();
-  if (!screen->Load(filesDir, key, error)) return nullptr;
+  if (!screen->Load(filesDir, key, mods, error)) return nullptr;
   return screen;
 }
 

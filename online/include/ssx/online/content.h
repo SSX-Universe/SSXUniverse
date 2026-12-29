@@ -97,6 +97,7 @@ struct ModOutfit {
   std::string name;       // for the player
   std::map<std::string, std::string> pictures;  // PNG files by OutfitTexture::Key, with the colours as in the game's own
   int piece = -1;  // which one it is painted over, by the game's own number, with one picture, kPiecePicture
+  std::string icon = {};  // of such a piece: a PNG file for the lists of clothes, with colours up to 255; empty for that of the game's own
   std::shared_ptr<const std::map<std::string, Image>> images = {};  // or these, of somebody else's (OutfitExchange)
 };
 

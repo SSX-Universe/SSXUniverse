@@ -47,7 +47,8 @@ struct OutfitRules {
   std::vector<Texture> textures;
   std::vector<std::string> boardTypes;  // for the player, in the order of the game's numbers; none if mods can't have boards
   // Whether its characters choose each piece of clothing: then an "outfit" is one of those, painted. It says which ("piece", the
-  // game's number for it), and has one picture, which goes over that one's texture as somebody puts it on.
+  // game's number for it), and has one picture, which goes over that one's texture as somebody puts it on. It may have an icon too
+  // ("Icon.png"), for the lists they are chosen from.
   bool pieces = false;
   std::string board;                    // in the archive: a board's texture file, which one that a mod brings is made from
 };
@@ -65,6 +66,7 @@ struct FoundOutfit {
   std::string character, id, name;  // the character's key; "<mod>/<folder>"; what to list it as
   std::vector<std::pair<const OutfitRules::Texture*, std::string>> pictures;  // of the rules, and the PNG
   int piece = -1;  // which one it is painted over, where they choose each
+  std::string icon = {};  // the PNG for it in the lists of those, or empty
 };
 struct FoundBoard {
   int type = 0;  // of the rules

@@ -1207,7 +1207,7 @@ void LauncherApp::LeavePaint(bool save) {
 }
 
 void LauncherApp::OnPictureRefused(int row, std::vector<std::string> why) {
-  OpenMessage("This picture can't be used", std::move(why), studio_ && studio_->Sheet() ? PaintScreen::OpenId() : OutfitStudioScreen::RowId(row));
+  OpenMessage("This picture can't be used", std::move(why), studio_ && studio_->Sheet() ? PaintScreen::OpenId() : row == OutfitStudioScreen::kIconRow ? OutfitStudioScreen::PickIconId() : OutfitStudioScreen::RowId(row));
 }
 
 void LauncherApp::OnNoStudio(const std::string& reason) { OpenMessage(workshop_.Page() == WorkshopPage::Boards ? "Board Studio" : "Outfit Studio", {reason}, workshop_.FocusItem()); }
@@ -1276,14 +1276,14 @@ void LauncherApp::OnFileChosen(const std::string& path) {
 }
 
 void LauncherApp::OnFilePickerUnavailable() {
-  if (screen_ == Screen::Studio) return OpenMessage("Can't open a file picker here", {"Drop a PNG onto this window instead."}, studio_ && studio_->Sheet() ? PaintScreen::OpenId() : OutfitStudioScreen::RowId(studioAsked_));
+  if (screen_ == Screen::Studio) return OpenMessage("Can't open a file picker here", {"Drop a PNG onto this window instead."}, studio_ && studio_->Sheet() ? PaintScreen::OpenId() : studioAsked_ == OutfitStudioScreen::kIconRow ? OutfitStudioScreen::PickIconId() : OutfitStudioScreen::RowId(studioAsked_));
   if (screen_ == Screen::Workshop) return OpenMessage("Can't open a file picker here", {"Drop the mod's zip or folder onto this window instead,", "or put its zip in the Mods folder."}, WorkshopScreen::ImportId());
   OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso or .bin) onto this window instead,", "or put the disc in your disc drive."});
 }
 
 void LauncherApp::OnFileDropped(const std::string& path) {
   if (screen_ == Screen::Studio) {
-    if (!DialogOpen()) picture_ = {studioScreen_.Row(), path};
+    if (!DialogOpen()) picture_ = {studioScreen_.PictureRow(), path};
     return;
   }
   if (modLibrary_ && (Lower(path).ends_with(".zip") || (platform::IsDirectory(path) && (platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
@@ -1492,6 +1492,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       else if (asked.what == Ask::Choose) result.action = AppAction::PaintTexture, result.row = asked.row;
       else if (asked.what == Ask::Export) result.action = AppAction::ExportTexture, result.row = asked.row;
       else if (asked.what == Ask::Reset) result.action = AppAction::ResetTexture, result.row = asked.row;
+      else if (asked.what == Ask::PickIcon) result.action = AppAction::BrowseForPicture, studioAsked_ = OutfitStudioScreen::kIconRow;
       else if (asked.what == Ask::Clothes) result.action = AppAction::ChooseClothes;
       else if (asked.what == Ask::Finalize) FinalizeAsked(result);
     } else if (screen_ == Screen::Leaderboards) {

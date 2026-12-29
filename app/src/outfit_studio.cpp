@@ -1,5 +1,6 @@
 #include "outfit_studio.h"
 
+#include "piece_icon.h"
 #include "screenshot.h"
 #include "ssx/core/json.h"
 #include "ssx/core/log.h"
@@ -25,6 +26,7 @@ constexpr u32 kTrial = 1024;
 constexpr const char* kNameFile = "name.txt";
 constexpr const char* kClothesFile = "clothes.txt";
 constexpr const char* kLayersFile = "layers.txt";  // a line for each, from the lowest: its number, whether it is shown, its opacity
+constexpr const char* kIconFile = "Icon.png";
 constexpr const char* kRangeFile = "colours.txt";  // says that the pictures beside it go up to 255
 
 std::string Trimmed(std::string s) {
@@ -164,6 +166,7 @@ void OutfitStudio::EnterFolder() {
     }
   }
   savedName_ = outfitName_;
+  iconDue_ = true, wantsIcon_ = false;
   WidenOlder();
 }
 
@@ -174,7 +177,9 @@ void OutfitStudio::LeaveFolder() {
 OutfitStudio::~OutfitStudio() {
   if (loader_.joinable()) loader_.join();
   if (maker_.joinable()) maker_.join();
+  if (iconMaker_.joinable()) TakeIcon();
   for (render::CanvasImage& image : pictures_) render::DestroyCanvasImage(device_, image);
+  render::DestroyCanvasImage(device_, icon_);
   render::DestroyCanvasImage(device_, sheetPicture_);
   LeaveFolder();
 }
@@ -182,6 +187,7 @@ OutfitStudio::~OutfitStudio() {
 void OutfitStudio::Wear(const std::string& clothes) {
   if (clothes == clothes_) return;
   Settle();
+  TakeIcon();  // of the piece until now
   LeaveFolder();
   clothes_ = clothes;
   EnterFolder();
@@ -317,13 +323,63 @@ void OutfitStudio::LookAtFiles() {
     }
   }
   if (changed) Load();
+  if (setup_.clothes && platform::StampOf(IconPath()) != iconStamp_) iconDue_ = true;
+}
+
+std::string OutfitStudio::IconPath() const { return platform::JoinPath(folder_, kIconFile); }
+
+void OutfitStudio::ReadIcon() {
+  iconDue_ = false;
+  render::DestroyCanvasImage(device_, icon_);
+  icon_ = {};
+  iconStamp_ = HasPiece() ? platform::StampOf(IconPath()) : std::nullopt;
+  if (Image image; iconStamp_ && ReadPicture(IconPath(), image)) icon_ = render::MakeCanvasImage(device_, AsIcon(std::move(image)));
+}
+
+bool OutfitStudio::KeepIcon(const Image& icon) {
+  iconDue_ = true;
+  return HasPiece() && MakeFolder() && WritePng(IconPath(), {icon.width, icon.height, icon.rgba});
+}
+
+void OutfitStudio::RemoveIcon() {
+  if (!PutAside(IconPath())) log::Warn("{} can't be renamed", IconPath());
+  iconDue_ = true;
+}
+
+void OutfitStudio::StartIcon() {
+  wantsIcon_ = false;
+  if (textures_.empty()) return;
+  iconDrawn_ = false;
+  // What of the figure the piece is shows where it changes when the piece is painted another colour all over.
+  iconMaker_ = std::thread([this, clothes = clothes_, path = files_[0].path, changed = rows_[0].changed, texture = textures_[0], figure = character_.figure, state = standing_->Now()] {
+    Image mark;
+    if (!changed || !ReadPicture(path, mark)) mark = texture.picture;
+    for (size_t i = 0; i < mark.rgba.size(); ++i) mark.rgba[i] = i % 4 == 3 || mark.rgba[i] < 128 ? 255 : 0;
+    Narrow(mark, setup_.content->PaintWhite());
+    online::Character marked;
+    std::vector<online::OutfitTexture> same;
+    std::string error;
+    if (Read(clothes, {{texture.path, std::move(mark)}}, marked, same, &error) && online::StandUp(*setup_.content, marked, &error)) drawnIcon_ = DrawIcon(PaintedPart(figure, marked.figure), state);
+    else log::Warn("An icon can't be made: {}", error);
+    iconDrawn_ = true;
+  });
+}
+
+void OutfitStudio::TakeIcon() {
+  if (!iconMaker_.joinable()) return;
+  iconMaker_.join();
+  const Image icon = std::exchange(drawnIcon_, {});
+  if (icon.Empty() || !KeepIcon(icon)) error_ = icon.Empty() ? "There is nothing of it to make an icon from." : "The icon couldn't be saved.";
 }
 
 void OutfitStudio::Update(float dt) {
   if (loader_.joinable() && loaded_) loader_.join(), TakeLoaded();
   if (closing_) PutSheetAway();
+  if (iconMaker_.joinable() && iconDrawn_) TakeIcon();
+  if (iconDue_) ReadIcon();
+  if (wantsIcon_ && !loader_.joinable() && !iconMaker_.joinable() && !Making() && standing_ && !failed_) StartIcon();
   sinceLook_ += dt;
-  if (!loader_.joinable() && !Making() && !posing_ && sinceLook_ >= (sheet_ && sheet_->Revision() != shownRevision_ ? kShowEvery : kLookEvery)) sinceLook_ = 0.0f, LookAtFiles();
+  if (!loader_.joinable() && !iconMaker_.joinable() && !Making() && !posing_ && sinceLook_ >= (sheet_ && sheet_->Revision() != shownRevision_ ? kShowEvery : kLookEvery)) sinceLook_ = 0.0f, LookAtFiles();
   if (standing_ && !failed_ && wantsRacing_ != showsRacing_ && !racing_.vertices.empty()) ShowFigure(wantsRacing_);
   controls_.Update(dt);
   if (standing_) standing_->Step(controls_.look, dt);
@@ -466,6 +522,11 @@ bool OutfitStudio::Use(int row, const std::string& path, std::string& why) {
     if (ReadPicture(path, image) && sheet_->Replace(std::move(image))) return true;
     return why = std::format("It has to be a PNG of up to {} x {} pixels.", kLongest, kLongest), false;
   }
+  if (row == launcher::OutfitStudioScreen::kIconRow) {
+    Image icon;
+    if (!ReadPicture(path, icon) || icon.Empty()) return why = std::format("It has to be a PNG of up to {} x {} pixels.", kLongest, kLongest), false;
+    return KeepIcon(AsIcon(std::move(icon))) || (why = "It couldn't be copied to " + folder_, false);
+  }
   if (row < 0 || static_cast<size_t>(row) >= files_.size() || loader_.joinable()) return why = "Try again in a moment.", false;
   File& f = files_[static_cast<size_t>(row)];
   Image image;
@@ -522,6 +583,7 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   for (size_t i = 0; i < rows_.size(); ++i) {
     if (rows_[i].changed) from.emplace_back(folder + textures_[i].Key() + ".png", files_[i].path);
   }
+  const std::string icon = Icon() ? IconPath() : std::string();
   Rect wide = view;
   if (view.w * 9.0f > view.h * 16.0f) wide.w = view.h * 16.0f / 9.0f, wide.x += (view.w - wide.w) * 0.5f;
   else wide.h = view.w * 9.0f / 16.0f, wide.y += (view.h - wide.h) * 0.5f;
@@ -529,7 +591,7 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   Setup::Mod into;
   if (into_ > 0 && static_cast<size_t>(into_) <= setup_.mods.size()) into = setup_.mods[static_cast<size_t>(into_) - 1];
   const Image part = setup_.clothes && !textures_.empty() && textures_[0].part ? textures_[0].picture : Image{};
-  maker_ = std::thread([this, white = setup_.content->PaintWhite(), mod = std::move(mod), from = std::move(from), into = std::move(into), part, folder, frame, wide]() mutable {
+  maker_ = std::thread([this, white = setup_.content->PaintWhite(), mod = std::move(mod), from = std::move(from), into = std::move(into), part, folder, icon, frame, wide]() mutable {
     result_ = {{}, into.id.empty() ? mod.id : into.id, !into.id.empty()};
     if (frame.width > 0 && frame.height > 0) {
       const Rect square(wide.x + (wide.w - wide.h) * 0.5f, wide.y, wide.h, wide.h);
@@ -544,6 +606,10 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
       Narrow(image, white);
       if (!part.Empty()) KeepPart(image, part);
       mod.files.emplace_back(name, PngOf({image.width, image.height, std::move(image.rgba)}));
+    }
+    if (Image listed; !icon.empty() && ReadPicture(icon, listed)) {
+      listed = AsIcon(std::move(listed));
+      mod.files.emplace_back(folder + kIconFile, PngOf({listed.width, listed.height, std::move(listed.rgba)}));
     }
     const std::string path = platform::JoinPath(setup_.madeIn, result_.id + ".zip");
     if (all && platform::CreateDirectories(setup_.madeIn) && (into.id.empty() ? launcher::WriteMod(path, mod) : launcher::AddToMod(into.path, path, folder, mod.files))) result_.path = path;
@@ -571,6 +637,7 @@ const render::CanvasImage* OutfitStudio::Picture(Vec2 screen, const Rect& area, 
 std::string OutfitStudio::Doing() const {
   if (Making() || posing_) return std::format("Saving your {}\xE2\x80\xA6", Thing());
   if (!error_.empty()) return error_;
+  if (wantsIcon_ || iconMaker_.joinable()) return "Making its icon\xE2\x80\xA6";
   return loader_.joinable() ? "Changing\xE2\x80\xA6" : "";
 }
 

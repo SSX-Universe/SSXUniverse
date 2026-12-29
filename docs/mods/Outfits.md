@@ -68,6 +68,7 @@ Outfits/
 `piece` is the game's number for the piece it was made from. The [Outfit Studio](The-Studios.md) writes it for you, so make the piece there and change its picture as you like.
 
 - Tops and bottoms share one texture in the game, and so do gloves and boots. In `Piece.png` everything that belongs to the other one is transparent, and only what is solid is painted. So a painted top goes with any bottoms.
+- `Icon.png` is optional: the small picture of the piece in SSX Online's list of clothes. A square of 256 x 256 with a transparent background fits best. Without it the original piece's icon is shown.
 - For any other piece, a picture without transparency shines like the game's own. With it, the transparency says how much each place shines.
 - Boards are made in the [Board Studio](Boards.md).
 

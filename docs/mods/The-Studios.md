@@ -21,13 +21,15 @@ SSX 3's riders put their outfits together from pieces, so here you paint one pie
 
 Tops and bottoms share one texture, and so do gloves and boots. What belongs to the other piece is shown darker, and paint there has no effect.
 
+A piece can have its own **icon** for the list of clothes in SSX Online. **Pick** opens a PNG of yours, and **Capture** makes one from the painted piece alone, seen the way the rider is turned. **Remove** goes back to the original piece's icon.
+
 ## Paint
 
 Press a texture to paint on it. The rider or board beside it shows every stroke.
 
 ![The painter, with the board beside it](images/painter.png)
 
-- **Tools:** brush, eraser, fill, and transform, which moves, sizes, turns and flips a layer. Point at a button to see what it does.
+- **Tools:** brush, eraser, blend, which softens colours into each other where you brush, fill, and transform, which moves, sizes, turns and flips a layer. Point at a button to see what it does.
 - **Colours:** the wheel, the sliders, or picked from the picture.
 - **Layers:** paint over the original without touching it. The eraser brings the original back.
 - **Board shape** shows a board's texture the way it lies on the board, so that circles stay round.

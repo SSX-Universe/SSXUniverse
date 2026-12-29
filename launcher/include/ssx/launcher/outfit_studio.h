@@ -38,6 +38,10 @@ public:
   // Then what is made can go into a mod that is there already: the names of those there are, after one for a new mod, and which.
   virtual const std::vector<std::string>& Mods() const = 0;
   virtual int& Into() = 0;
+  // Such a piece can have a picture for the lists of clothes: the player's, or null for that of the piece it is painted over.
+  virtual const render::CanvasImage* Icon() const = 0;
+  virtual void CaptureIcon() = 0;  // makes it from the piece as they stand
+  virtual void RemoveIcon() = 0;
   virtual bool Changed() const = 0;     // whether it is any other than what they wear anyway
   // Them in it, as OutfitSource::Picture has them. `row`: the texture that is looked at, or -1.
   // `shownAt`: where on the screen that goes, if it isn't at `area`.
@@ -75,13 +79,15 @@ public:
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
   void Open();
 
-  enum class Ask { None, Choose, Export, Reset, Clothes, Finalize, Leave };
+  enum class Ask { None, Choose, Export, Reset, Clothes, PickIcon, Finalize, Leave };
   struct Asked {
     Ask what = Ask::None;
     int row = 0;
   };
   Asked Update(ui::Context& ui, render::Canvas& canvas, StudioSource& studio);
   int Row() const { return row_; }  // the texture that was looked at last
+  static constexpr int kIconRow = -1;  // stands for a piece's icon where a picture is picked for one of them
+  int PictureRow() const { return onIcon_ ? kIconRow : row_; }  // what a picture that is dropped here is for
   bool KeyboardOpen() const { return keyboard_.IsOpen(); }
   const char* AcceptName(const ui::Context& ui) const;
 
@@ -89,6 +95,9 @@ public:
   static ui::WidgetId ExportId(int row);
   static ui::WidgetId ResetId(int row);
   static ui::WidgetId ClothesId();
+  static ui::WidgetId PickIconId();
+  static ui::WidgetId CaptureIconId();
+  static ui::WidgetId RemoveIconId();
   static ui::WidgetId NameId();
   static ui::WidgetId IntoId();
   static ui::WidgetId FinalizeId();
@@ -100,6 +109,7 @@ private:
   ui::Theme theme_;
   int row_ = 0;
   int scroll_ = 0;  // rows
+  bool onIcon_ = false;
   ui::WidgetId lastFocus_ = ui::kNoWidget;
   bool focusFirst_ = true;
   ui::WidgetId editing_ = ui::kNoWidget;

@@ -779,6 +779,7 @@ std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits:
         continue;
       }
       outfit.piece = static_cast<int>(piece->number);
+      if (const auto icon = have.find("icon.png"); icon != have.end()) outfit.icon = platform::JoinPath(d.folder, icon->second);
     }
     for (const OutfitRules::Texture& t : rules.textures) {
       auto png = have.find(Lower(t.name) + ".png");

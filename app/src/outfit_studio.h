@@ -72,7 +72,7 @@ public:
   // Makes the mod, for which its picture is taken first: the frame that is Posing is to be captured, and handed over with
   // where in it the launcher's picture is.
   bool Changed() const override;
-  void Finalize() { posing_ = !Making(); }
+  void Finalize() { TakeIcon(), posing_ = !Making(); }
   void Take(const rhi::ImageData& frame, const Rect& view);
   bool Making() const { return maker_.joinable(); }
   struct Made {
@@ -90,6 +90,9 @@ public:
   bool HasPiece() const override { return !Piece().empty(); }
   const std::vector<std::string>& Mods() const override { return mods_; }
   int& Into() override { return into_; }
+  const render::CanvasImage* Icon() const override { return icon_.levels.empty() || iconDue_ ? nullptr : &icon_; }
+  void CaptureIcon() override { wantsIcon_ = true; }
+  void RemoveIcon() override;
   const std::string& CharacterId() const { return setup_.characterId; }
 
   bool IsBoard() const override { return setup_.board; }
@@ -135,6 +138,11 @@ private:
   void WidenOlder();
   bool ShowFigure(bool racing);
   void Settle();  // waits for what is loading
+  std::string IconPath() const;
+  void ReadIcon();
+  bool KeepIcon(const Image& icon);
+  void StartIcon();  // draws one of the piece as they stand, on a thread
+  void TakeIcon();   // waits for that, and keeps it
   void PutSheetAway();
   std::string LayersFolder() const;  // of what is being painted on
   bool KeepLayers() const;
@@ -171,8 +179,13 @@ private:
   std::string error_;
   float sinceLook_ = 0.0f;
 
-  std::thread loader_, maker_;
-  std::atomic<bool> loaded_{false}, made_{false};
+  render::CanvasImage icon_;                      // of the piece in the lists of clothes, if the player gave it one
+  std::optional<platform::FileStamp> iconStamp_;  // of its file, when it was read
+  bool iconDue_ = true, wantsIcon_ = false;
+  Image drawnIcon_;
+
+  std::thread loader_, maker_, iconMaker_;
+  std::atomic<bool> loaded_{false}, made_{false}, iconDrawn_{false};
   Loaded next_;
   Made result_;
 };

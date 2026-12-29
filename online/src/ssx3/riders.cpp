@@ -10,6 +10,7 @@
 #include "sounds.h"
 #include "wardrobe.h"
 #include "ssx/core/log.h"
+#include "ssx/core/packed_image.h"
 #include "ssx/games/common/art.h"
 #include "ssx/games/common/ea_archive.h"
 #include "ssx/games/common/ea_big.h"
@@ -525,7 +526,7 @@ bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& o
   return MendSkeleton(out.skeleton, error);
 }
 
-ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_view key) {
+ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_view key, std::span<const online::ModOutfit> mods) {
   ClothesPictures out;
   const games::ssx3::EventCharacter* who = Find(key);
   if (!who) return out;
@@ -545,6 +546,13 @@ ClothesPictures ReadClothesPictures(const std::string& filesDir, std::string_vie
   } else {
     log::Warn("SSX 3: the pictures of {}'s clothes can't be read", who->name);
   }
+  for (const online::ModOutfit& m : mods) {
+    if (m.icon.empty() || m.character != who->artKey) continue;
+    constexpr u32 kEnough = 512;  // of a side, for the lists they are shown in
+    Image icon = online::ReadPicture(m.icon);
+    while (std::max(icon.width, icon.height) > kEnough && std::min(icon.width, icon.height) > 1) HalveImage(icon);
+    if (!icon.Empty()) out.pictures.push_back(std::move(icon)), out.names.push_back(kModIcon + m.id);
+  }
   return out;
 }
 
@@ -561,7 +569,7 @@ std::unique_ptr<online::Wardrobe> OpenWardrobe(const std::string& filesDir, std:
   const UberChoices ubers = TakeUbers(outfit);
   if (!ReadClothes(filesDir, who->id, outfit, clothes)) return fail("The riders' outfits can't be read.");
   if (!clothes->HasChoice()) return fail(std::format("{} has no other clothes to wear.", who->name));
-  ClothesPictures icons = ReadClothesPictures(filesDir, key);
+  ClothesPictures icons = ReadClothesPictures(filesDir, key, mods);
   std::vector<online::ModOutfit> theirs;
   std::copy_if(mods.begin(), mods.end(), std::back_inserter(theirs), [&](const online::ModOutfit& o) { return o.character == who->artKey; });
   return MakeWardrobe(std::move(*clothes), who->id, ubers, filesDir, std::move(icons.pictures), icons.names, board, online::MoreBoards({}, {}, {}, {}, {}, std::move(boardGames)), std::move(theirs), worn);

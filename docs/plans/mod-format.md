@@ -192,6 +192,8 @@ Its riders choose each of hundreds of pieces, so an outfit is one of those, pain
   with the other. Checked by eye for all ten riders. The Studio cuts the picture to that, and it is laid over the sheet as far as it is opaque.
 - A picture for a piece with a file of its own takes the whole place, and may have its own alpha, which says how it shines. Without any
   it gets the game's.
+- `Icon.png`, if there is one, is the piece's picture in the lists of clothes (colours up to 255, transparent behind it), in place of the
+  original's. The studio's Capture draws it from the painted places of the figure (`app/src/piece_icon.cpp`). It is never sent to anybody.
 - The piece itself is put on by the game's rules, so who hasn't the mod sees that. One painted piece can be over each at a time.
 - An outfit's text ends with `^<mod>/<folder>` for each that is worn.
 
@@ -249,7 +251,7 @@ each piece. It can be put in a new mod or one that is there (`launcher::AddToMod
 - On the left the pictures of what they wear unless something else is chosen (outfit 1), then the outfit's name and Finalize outfit; on
   the right the rider in them. The board isn't part of it and isn't shown: boards are made on their own (the owner's decision; The Board Studio).
 - Pressing a picture opens it to be painted on (`launcher/paint_screen.h`; what can be done to it and undone is `launcher/paint_sheet.h`):
-  brush, eraser (which brings back the game's own), fill, transform, zoom, undo, and twice the size for finer strokes. The buttons
+  brush, eraser (which brings back the game's own), blend (runs colours into each other), fill, transform, zoom, undo, and twice the size for finer strokes. The buttons
   have pictures on them (`launcher/src/paint_icons.h`), and say what they do when pointed at. The colour is a button that opens the wheel, its
   three numbers, some colours to begin with and picking one from the picture. The rider
   beside it has it on as it is painted. Open image puts a PNG in its place, Export image writes a new file in the rider's `Exported` folder

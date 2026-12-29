@@ -17,6 +17,7 @@ set(ssx_app_sources
   src/outfit_room.cpp
   src/outfit_sharing.cpp
   src/outfit_studio.cpp
+  src/piece_icon.cpp
   src/board_pictures.cpp
   src/pad_tracker.cpp
   src/party_link.cpp
