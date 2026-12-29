@@ -1510,8 +1510,8 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
               dialog_ = {};
               dialog_.kind = DialogKind::StartAnyway;
               dialog_.title = "Start without waiting?";
-              if (!unready.empty()) dialog_.lines.push_back(std::format("Not ready yet: {}. They ride as they are.", NameList(unready)));
-              if (!without.empty()) dialog_.lines.push_back(std::format("Without this game or map: {}. They sit this one out.", NameList(without)));
+              if (!unready.empty()) dialog_.lines.push_back(std::format("Not ready, ride as they are: {}", NameList(unready)));
+              if (!without.empty()) dialog_.lines.push_back(std::format("Can't play it, sit it out: {}", NameList(without)));
               dialogReturnFocus_ = EventLobbyScreen::StartId();
               focusDialog_ = true;
               break;
