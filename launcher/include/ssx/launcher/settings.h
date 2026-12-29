@@ -115,7 +115,10 @@ struct ControlSettings {
 // Stand-in identity for SSX Online until a login system replaces it.
 inline constexpr size_t kUsernameMaxChars = 16;
 inline constexpr std::array<int, 4> kRenderDistances{1, 2, 4, 8};
-inline constexpr int kFewestRoomPlayers = 2, kMostRoomPlayers = 6;
+inline constexpr int kFewestRoomPlayers = 2, kMostRoomPlayers = 16, kUsualRoomPlayers = 6;
+inline constexpr size_t kRoomNameMaxChars = 24;
+// Who chooses what a party plays next: its host, whoever won the last race, or all of them by vote.
+enum class NextEvent { Host, Winner, Vote, Count };
 inline constexpr std::array<int, 5> kFinishTimes{30, 60, 120, 180, 300};
 
 struct OnlineSettings {
@@ -143,8 +146,10 @@ struct OnlineSettings {
   bool goOnWithoutHost = false;    // a party goes on when its host leaves, among those who have this on and so get to know each other's address
   // The parties this player hosts: how many fit in, and how many seconds the others have once somebody has finished, one of
   // kFinishTimes.
-  int roomPlayers = kMostRoomPlayers;
+  int roomPlayers = kUsualRoomPlayers;
   int roomFinish = 60;
+  NextEvent roomNext = NextEvent::Host;
+  std::string roomName;            // empty: none; see SanitizeRoomName
   bool operator==(const OnlineSettings&) const = default;
 };
 
@@ -156,6 +161,7 @@ bool IsCharacterId(std::string_view characterId);
 // Keeps letters, digits, spaces and _ - . (any script), trims and collapses spaces, and
 // cuts to kUsernameMaxChars characters.
 std::string SanitizeUsername(std::string_view name);
+std::string SanitizeRoomName(std::string_view name);  // likewise
 
 // What can be in a machine's address: ASCII letters, digits, dots, hyphens and a colon before the port.
 inline constexpr size_t kAddressMaxChars = 64;

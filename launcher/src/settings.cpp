@@ -85,11 +85,11 @@ std::string SanitizeAddress(std::string_view address) {
   return out;
 }
 
-std::string SanitizeUsername(std::string_view name) {
+static std::string SanitizeName(std::string_view name, size_t maxChars) {
   std::string out;
   size_t chars = 0;
   bool pendingSpace = false;
-  for (size_t i = 0; i < name.size() && chars < kUsernameMaxChars;) {
+  for (size_t i = 0; i < name.size() && chars < maxChars;) {
     const unsigned char lead = static_cast<unsigned char>(name[i]);
     size_t len = 1;
     if (lead >= 0xF0) len = 4;
@@ -104,7 +104,7 @@ std::string SanitizeUsername(std::string_view name) {
       const bool ascii = lead < 0x80;
       const bool allowed = !ascii || std::isalnum(lead) || lead == '_' || lead == '-' || lead == '.';
       if (allowed && (ascii || len > 1)) {
-        if (pendingSpace && chars + 1 < kUsernameMaxChars) {
+        if (pendingSpace && chars + 1 < maxChars) {
           out.push_back(' ');
           ++chars;
         }
@@ -117,6 +117,9 @@ std::string SanitizeUsername(std::string_view name) {
   }
   return out;
 }
+
+std::string SanitizeUsername(std::string_view name) { return SanitizeName(name, kUsernameMaxChars); }
+std::string SanitizeRoomName(std::string_view name) { return SanitizeName(name, kRoomNameMaxChars); }
 
 const char* MenuActionId(MenuAction a) { return kActionNames[static_cast<size_t>(a)].id; }
 const char* MenuActionLabel(MenuAction a) { return kActionNames[static_cast<size_t>(a)].label; }
@@ -183,6 +186,8 @@ void Sanitize(Settings& s) {
   s.online.renderDistance = Nearest(kRenderDistances, s.online.renderDistance);
   s.online.roomPlayers = std::clamp(s.online.roomPlayers, kFewestRoomPlayers, kMostRoomPlayers);
   s.online.roomFinish = Nearest(kFinishTimes, s.online.roomFinish);
+  s.online.roomNext = static_cast<NextEvent>(std::clamp(static_cast<int>(s.online.roomNext), 0, static_cast<int>(NextEvent::Count) - 1));
+  s.online.roomName = SanitizeRoomName(s.online.roomName);
   s.online.shareOutfits = std::clamp<int>(s.online.shareOutfits, OnlineSettings::kShareOff, OnlineSettings::kShareOn);
   std::erase_if(s.online.outfits, [](const auto& o) { return !IsOutfit(o.first, o.second); });
 
@@ -269,6 +274,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.share_outfits = {}\n", s.online.shareOutfits);
   out += std::format("online.go_on_without_host = {}\n", s.online.goOnWithoutHost);
   out += std::format("online.room_players = {}\nonline.room_finish = {}\n", s.online.roomPlayers, s.online.roomFinish);
+  out += std::format("online.room_next = {}\nonline.room_name = {}\n", static_cast<int>(s.online.roomNext), s.online.roomName);
   out += std::format("online.ghost = {}\n", s.online.ghost);
   out += std::format("online.vibration = {}\n", s.online.vibration);
   for (const auto& [who, outfit] : s.online.outfits) out += std::format("outfit.{} = {}\n", who, outfit);
@@ -376,6 +382,8 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.side_by_side") ok = ParseBool(value, s.online.sideBySide);
     else if (key == "online.share_outfits") ok = ParseInt(value, s.online.shareOutfits);
     else if (key == "online.room_players") ok = ParseInt(value, s.online.roomPlayers);
+    else if (int next = 0; key == "online.room_next") ok = ParseInt(value, next), s.online.roomNext = static_cast<NextEvent>(next);
+    else if (key == "online.room_name") s.online.roomName = value;
     else if (key == "online.room_finish") ok = ParseInt(value, s.online.roomFinish);
     else if (key == "online.go_on_without_host") ok = ParseBool(value, s.online.goOnWithoutHost);
     else if (key == "online.ghost") ok = ParseBool(value, s.online.ghost);

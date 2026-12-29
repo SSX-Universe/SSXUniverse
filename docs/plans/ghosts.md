@@ -79,6 +79,8 @@ frame, and logs whether it was the same run.
 
 - Ghosts are for Single Event only (the owner's decision, 27 December): parties neither record nor show them, as every other
   player's input would have to be kept too.
+- A run against more than 6 others is no ghost and not on the leaderboard, in a party as well (`kMostOpponentsKept`, the owner's
+  decision, 29 December); a file with more is refused.
 - Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
 - File version 5 has the riding's numbers; runs from before are taken to be of the first. Version 4 can have a board of somebody else's in the outfit's text (online-boards.md). Older files are read as before.
 - Ghosts from before 28 December (file version 2 and older) have only the places: they are validated as before, without the reason.

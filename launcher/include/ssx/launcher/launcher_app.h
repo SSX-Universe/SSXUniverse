@@ -91,6 +91,7 @@ struct AppResult {
   std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none. WatchRun, ValidateRun, ExportGhost, RemoveGhost: which
   std::string name = {};     // ExportGhost: what to call the file
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
+  bool anyway = false;    // StartParty: though not everybody is ready
   std::string link = {};  // OpenLink: a page for the system's browser
 };
 
@@ -288,7 +289,7 @@ private:
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
   RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, ReplaceMod, LeavePaint, ShareOutfits, Update, Wait };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, Update, Wait };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -401,6 +402,7 @@ private:
   std::optional<bool> shareAnswer_;
   std::optional<UpdateOffer> updateOffer_;  // not asked yet
   std::optional<bool> updateAnswer_;
+  bool startParty_ = false;  // with those who aren't ready, or without those who can't play: reported likewise
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
   Settings settings_;

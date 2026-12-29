@@ -1132,6 +1132,12 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   CHECK(read.riding == run.riding);
   CHECK(read.player == run.player && read.time == run.time && read.points == run.points && read.when == run.when && read.inputs.size() == static_cast<size_t>(kSteps));
   CHECK(read.LayoutAt(199).empty() && read.LayoutAt(200) == "pro");
+  online::Ghost crowded = run;
+  crowded.opponents.assign(online::kMostOpponentsKept, "ssx3/rider/kaori");
+  online::Ghost other;
+  CHECK(online::ReadGhost(online::WriteGhost(crowded), other, &why));
+  crowded.opponents.emplace_back("ssx3/rider/kaori");
+  CHECK(!online::ReadGhost(online::WriteGhost(crowded), other, &why));
 
   const auto again = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
   float apart = 0.0f;

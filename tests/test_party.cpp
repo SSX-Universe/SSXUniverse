@@ -4,6 +4,7 @@
 #include "test_framework.h"
 
 #include <cmath>
+#include <cstdio>
 #include <random>
 
 using namespace ssx;
@@ -46,6 +47,7 @@ struct Together {
   std::vector<double> ahead{100.0, 1234.5, 23.0};
 
   explicit Together(size_t count) {
+    ahead.resize(std::max(ahead.size(), count), 55.0);
     net.delay = 0.04, net.jitter = 0.03, net.lossPercent = 10, net.doublePercent = 5;
     all.push_back(Party::Host(std::make_unique<FakeTransport>(net, u16{100}), "Host", "v1"));
     for (size_t i = 1; i < count; ++i) {
@@ -317,6 +319,96 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   t.ahead.erase(t.ahead.begin());
   t.Run(net::Session::kSilenceTimeout + 2.0);
   CHECK(t.all[0]->GetStage() == Party::Stage::Closed && !t.all[0]->WhyClosed().empty());
+}
+
+// The host starts without who isn't ready or can't play; then the winner chooses what is next, or all of them vote.
+SSX_TEST(PartiesChooseWhatIsNext) {
+  Together t(4);
+  t.Run(3.0);
+  Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2], &c = *t.all[3];
+  const auto any = [](const PartyPick&) { return true; };
+  host.SetRoom({.most = 16, .next = NextPick::Winner, .name = "Friday"});
+  host.SetEvent({"game", "game/course/one"});
+  host.SetMine("game/rider/x", "", false, true);
+  a.SetMine("game/rider/y", "", true, true);
+  b.SetMine("game/rider/y", "", false, true);
+  c.SetMine("game/rider/y", "", false, false);
+  t.Run(1.0);
+  CHECK(a.Room() == host.Room() && a.Room().name == "Friday");
+  CHECK(host.Picker() == host.Me() && a.Picker() == host.Me());  // nobody has won yet
+  CHECK(!host.CanStart() && host.CanStart(Party::Who::Able));
+  host.Start();
+  CHECK(host.GetStage() == Party::Stage::Lobby);
+  host.Start(Party::Who::Able);
+  t.Run(1.0);
+  CHECK(a.Racing() && b.Racing() && !c.Racing() && c.RaceOn());
+  for (Party* p : {&host, &a, &b}) p->Loaded(1.0);
+  t.Run(3.0);
+  b.Finish(50.0, 0);
+  t.Run(0.5);
+  a.Finish(51.0, 0);
+  host.Finish(52.0, 0);
+  t.Run(0.5);
+  host.LeaveRace();
+  t.Run(1.0);
+  for (const Party* p : {&host, &a, &b, &c}) CHECK(p->Picker() == b.Me() && p->Turn() == 1);
+  const PartyPick two{"game", "game/course/two"}, three{"game", "game/course/three", EventKind::Slopestyle};
+  a.SetPick(a.Turn(), three);  // not theirs to say
+  b.SetPick(b.Turn(), two);
+  b.SetPick(0, three);  // of the turn before
+  t.Run(1.0);
+  CHECK(host.Next(any) == two && !host.Next([](const PartyPick&) { return false; }));
+  // By vote: the most, and what is set already among equals.
+  host.SetRoom({.next = NextPick::Vote});
+  host.SetEvent({"game", "game/course/three"});
+  t.Run(1.0);
+  CHECK(c.Picker() == net::kNobody && host.Next(any) == three);
+  c.SetPick(c.Turn(), two);
+  t.Run(1.0);
+  CHECK(host.Next(any) == two && a.Find(c.Me())->pick == two);
+  // Who is ready goes again; the votes are over with it.
+  host.SetMine("game/rider/x", "", false, true);
+  host.Start(Party::Who::Ready);
+  t.Run(1.0);
+  CHECK(host.Racing() && !b.Racing() && host.Turn() == 2 && c.Turn() == 2 && !host.Next(any) && a.Find(c.Me())->pick.Empty());
+}
+
+// With many of them, everybody hears every time of those close by and now and then of the others, and what the host sends stays
+// within what a home's line takes.
+SSX_TEST(PartiesOfManyStayWithinTheLine) {
+  Together t(16);
+  t.net.lossPercent = t.net.doublePercent = 0;
+  t.Run(3.0);
+  Party& host = *t.all[0];
+  host.SetComputers({"game/rider/c1", "game/rider/c2"});
+  host.SetRoom({.most = 16});
+  host.SetEvent({"game", "game/course/one", "", EventKind::Race, 2});
+  for (auto& p : t.all) p->SetMine("game/rider/x", "", true, true);
+  t.Run(1.0);
+  CHECK(host.Members().size() == 16 && host.CanStart());
+  host.Start();
+  t.Run(1.0);
+  CHECK(host.Members().size() == 16);  // no room for the computer riders
+  for (auto& p : t.all) p->Loaded(1.0);
+  t.Run(3.0);
+  const auto ride = [](size_t i, Party& p) {
+    RiderState rider = SomeRider(static_cast<float>(i) * 40.0f + static_cast<float>(*p.Clock()) * 20.0f, 0.0f);
+    rider.velocity = {20, 0, 0};
+    p.SendRider(rider, *p.Clock(), 1000.0f);
+  };
+  t.Run(3.0, ride);
+  const size_t before = t.net.sentFrom[100];
+  t.Run(5.0, ride);
+  const double mbit = static_cast<double>(t.net.sentFrom[100] - before) * 8.0 / 5.0 / 1e6;
+  std::printf("    the host of 16 sends %.1f Mbit/s\n", mbit);
+  CHECK(mbit < 8.0);
+  for (size_t who : {size_t{1}, size_t{15}}) {  // the last of them as well, near and far
+    for (size_t of = 0; of < 16; ++of) {
+      if (of == who) continue;
+      const RiderState* seen = t.all[who]->RiderOf(t.all[of]->Me());
+      CHECK(seen && std::abs(seen->board.offset.x - (static_cast<float>(of) * 40.0f + static_cast<float>(*t.all[who]->Clock()) * 20.0f)) < 2.0f);
+    }
+  }
 }
 
 // Somebody loses the connection in a race and comes back to it; then the host goes, and the race goes on without it.

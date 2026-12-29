@@ -3,6 +3,7 @@
 #include "ssx/net/transport.h"
 
 #include <deque>
+#include <map>
 #include <random>
 #include <vector>
 
@@ -20,9 +21,11 @@ struct FakeNetwork {
   int lossPercent = 0, doublePercent = 0;
   std::mt19937 random{7};
   std::deque<Packet> flying;
+  std::map<u16, size_t> sentFrom;  // bytes, by port
 
   bool Chance(int percent) { return static_cast<int>(random() % 100) < percent; }
   void Send(const platform::NetAddress& from, const platform::NetAddress& to, std::span<const u8> data) {
+    sentFrom[from.port] += data.size();
     const int copies = Chance(lossPercent) ? 0 : Chance(doublePercent) ? 2 : 1;
     for (int i = 0; i < copies; ++i) {
       const double late = jitter * static_cast<double>(random() % 1000) / 1000.0;

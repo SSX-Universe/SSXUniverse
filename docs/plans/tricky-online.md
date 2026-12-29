@@ -62,7 +62,7 @@ These are every game's, to be added in neutral terms and tested without Tricky:
 
 Three things to watch in the copies:
 
-- **Six riders.** Tricky's tables hold six (`kMaxRiders`). A party can be six players and up to eight computer riders. The
+- **Six riders.** Tricky's tables hold six (`kMaxRiders`). A party can be 16 riders, up to eight of them computer riders. The
   tables have to be sized from one number that can grow (AGENTS.md 8b).
 - **Two copies of EA's speech library in one program.** SSX 3's copy is C, whose names have no namespace, so Tricky's must be
   put in one or the two would clash when linked.

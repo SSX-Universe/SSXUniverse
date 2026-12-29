@@ -674,7 +674,7 @@ void OnlineView::StartRace() {
   if (coming_ && coming_->ridden) rival_ = std::move(coming_);
   coming_.reset();
   run_.reset();
-  if (!party_ && !guests_ && !Freeride() && !from_ && counted_ && !rehearsing_ && !watching_) {
+  if (!party_ && !guests_ && !Freeride() && !from_ && counted_ && !rehearsing_ && !watching_ && others_.size() <= online::kMostOpponentsKept) {
     run_ = std::make_unique<online::Ghost>();
     run_->gameId = style_->GameId(), run_->courseId = courseId_, run_->characterId = characterId_, run_->outfit = outfit_;
     for (const Other& other : others_) run_->opponents.push_back(other.characterId);
@@ -733,7 +733,15 @@ std::pair<online::Vec3, online::Vec3> OnlineView::StartOf(size_t place, size_t c
     for (size_t row = place / starts_.size(); row > 0; --row) stands = ground_.Onto(stands + back, kSteepest);
     return {stands, at.direction};
   }
-  constexpr float kBetween = 1.6f;  // m
+  constexpr float kBetween = 1.6f, kBehind = 2.5f;  // m
+  constexpr size_t kBeside = 6;  // then there are more rows, behind each other
+  if (count > kBeside) {
+    const size_t row = place / kBeside, last = (count - 1) / kBeside;
+    const online::Vec3 forward = online::Normalised({startDirection_.x, startDirection_.y, 0.0f}), right = online::Normalised(online::Cross(startDirection_, {0, 0, 1}));
+    online::Vec3 stands = start_ + right * ((static_cast<float>(place % kBeside) - static_cast<float>((row < last ? kBeside : count - last * kBeside) - 1) * 0.5f) * kBetween);
+    for (size_t i = 0; i < row; ++i) stands = ground_.Onto(stands - forward * kBehind, 5.0f);
+    return {stands, startDirection_};
+  }
   const online::Vec3 aside = online::Normalised(online::Cross(startDirection_, {0, 0, 1}));
   return {start_ + aside * ((static_cast<float>(place) - static_cast<float>(count - 1) * 0.5f) * kBetween), startDirection_};
 }
@@ -949,11 +957,13 @@ void OnlineView::Ride(float dt) {
       if (rehearsing_ && !rival_->finish && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->finish = {race_->Time(), now.points};
       if (Freeride()) RideOn(0);
       else if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished && !race_->Out() && !rehearsing_) {
-        bestNow_ = best_ > 0.0 && race_->Time() < best_;
-        if (bestNow_ || best_ == 0.0) best_ = race_->Time();
+        if (others_.size() <= online::kMostOpponentsKept) {  // else it doesn't count as a best
+          bestNow_ = best_ > 0.0 && race_->Time() < best_;
+          if (bestNow_ || best_ == 0.0) best_ = race_->Time();
+        }
         log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
         FinishRun(race_->Time(), now.points);
-        if (records_ && !characterId_.empty()) {
+        if (records_ && !characterId_.empty() && others_.size() <= online::kMostOpponentsKept) {
           const online::BestRun run{courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), run_ ? run_->when : static_cast<i64>(std::time(nullptr)), rules_.mirrored, riding_};
           const std::vector<online::BestRun> before = records_->Best(courseId_, rules_.kind, style_->GameId(), rules_.mirrored);
           if (const auto place = records_->Add(run)) {
@@ -1473,13 +1483,19 @@ bool OnlineView::NextRound() {
 
 void OnlineView::RaceAgain() {
   if (!party_) ReadyRace();
-  else if (party_->CanStart() && party_->AllDone()) party_->Start();
+  else if (WaitsFor().empty()) party_->Start(online::Party::Who::Ready);  // who came in meanwhile and isn't ready is in the next one
+}
+
+// The winner or a vote decides what comes next, rather than the host with another go at the same.
+bool OnlineView::NextInLobby() const {
+  return party_ && party_->Room().next != online::NextPick::Host && std::count_if(party_->Members().begin(), party_->Members().end(), [](const online::PartyMember& m) { return !m.computer; }) > 1;
 }
 
 std::string OnlineView::WaitsFor() const {
   if (party_ ? !party_->AllDone() : guests_ && !AllThrough()) return "The others are still riding";
+  if (NextInLobby()) return party_->IsHost() ? "The next map is chosen in the lobby" : "On to the lobby once the host goes there";
   if (party_ && !party_->IsHost()) return "Waiting for the host";
-  if (party_ && !party_->CanStart()) return "Somebody isn't ready";
+  if (party_ && !party_->CanStart(online::Party::Who::Ready)) return "It can't be started now";
   return {};
 }
 
@@ -1721,6 +1737,7 @@ void OnlineView::SpectateFrom(size_t player) {
   Seat& seat = seats_[player];
   if (!race_ || !riders_ || Phase(player) != online::RidePhase::Finished || resultsUp_ || (settled_ && player == 0)) {
     if (seat.watched) riders_->Watch(player, player);
+    if (seat.watched && party_) party_->Watch(net::kNobody);
     seat.watched.reset();
     return;
   }
@@ -1745,6 +1762,7 @@ void OnlineView::WatchNext(size_t player, int way) {
   seat.watched = next;
   seat.watchedSince = race_ ? race_->Clock() : 0.0;
   riders_->Watch(next.value_or(player), player);
+  if (party_) party_->Watch(next && *next ? others_[*next - 1].id : net::kNobody);
   if (next) log::Info("SSX Online: {}watching {}", player ? std::format("player {} is ", player + 1) : "", *next ? others_[*next - 1].name : "Player 1");
 }
 
@@ -1899,7 +1917,7 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
     tellAll();
     view.party = party_ != nullptr;
     view.status = WaitsFor();
-    view.offersAgain = player == 0 && (!party_ || party_->IsHost());
+    view.offersAgain = player == 0 && (!party_ || party_->IsHost()) && !NextInLobby();
     view.canAgain = view.status.empty();
   }
   if (player == 0 && sounds_ && musicHeard_) view.song = sounds_->Playing();

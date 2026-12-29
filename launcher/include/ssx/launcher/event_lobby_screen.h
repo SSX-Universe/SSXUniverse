@@ -2,6 +2,7 @@
 
 #include "ssx/launcher/game_catalog.h"
 #include "ssx/launcher/join_screen.h"
+#include "ssx/launcher/text_keyboard.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
@@ -183,7 +184,7 @@ void GlideNameTags(std::span<Rect> shown, std::span<const Rect> places, float pa
 
 // Lobby in the spirit of a console shooter's pre-game lobby:
 //   top right     X: leave the lobby
-//   left          Game, Map, Character, Outfits, Event settings, Leaderboard
+//   left          Game, Map, Character, Outfits, Event settings, Room settings (in a party), Leaderboard
 //   below that    the selected character and map
 //   right         who is in the lobby; another controller joins with Start (splitscreen). In an online party they stand
 //                 there together (LobbyScene), each with their name over their head
@@ -210,8 +211,19 @@ public:
   LobbyKind Kind() const { return kind_; }
   // The party this lobby is for, each frame before Update. A guest's game and map follow its host's.
   void SetParty(const PartyView& party);
+  // Too many for the games' rooms, which were made for a race of theirs: they are only listed, and no picture is needed.
+  static constexpr size_t kMostInScene = 6;
+  bool ListsPlayers() const { return party_.players.size() > kMostInScene; }
   // The party's picture behind this frame's screen, or one that isn't shown: then the players are listed.
   void SetScene(LobbyScene scene) { scene_ = std::move(scene); }
+  // What this player would play next, where the winner chooses it or all of them vote, for the party's turn it is of. The rows
+  // for the game and the map then set that, and the host takes over what comes of it: TakePick, once for each.
+  PartyPick Pick() const { return Proposes() ? pick_ : PartyPick{}; }
+  u32 Turn() const { return party_.turn; }
+  bool Has(const PartyPick& pick) const;  // it can be played here
+  void TakePick(const PartyPick& pick);
+  // No longer drawn: a name being typed is as it is.
+  void StopTyping(ui::Context& ui);
   // This player said that they are ready, for what the host has chosen now.
   bool Ready() const { return ready_; }
   void SetReady(bool ready) { ready_ = ready; }
@@ -284,13 +296,13 @@ public:
   // The tab showing in whichever picker is open.
   int PickerTab() const { return pickerTab_; }
 
-  enum class Item { Game, Map, Character, Outfits, EventSettings, Leaderboard, Count };
+  enum class Item { Game, Map, Character, Outfits, EventSettings, RoomSettings, Leaderboard, Count };
   static ui::WidgetId ItemId(Item item);
   static ui::WidgetId StartId();
   static ui::WidgetId CloseId();
   static ui::WidgetId SettingsDoneId();  // of the modifiers, too
   static ui::WidgetId ModifiersId();
-  static ui::WidgetId RoomId();
+  static ui::WidgetId RoomNameId();
   static ui::WidgetId GhostId();
   static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
@@ -326,10 +338,19 @@ private:
   void DrawLobby(Frame& f, const OnlineSettings& online);
   void DrawParty(Frame& f);
   void DrawNames(Frame& f);
-  bool HasScene() const { return kind_ == LobbyKind::Online && scene_.shown; }
+  bool HasScene() const { return kind_ == LobbyKind::Online && scene_.shown && !ListsPlayers(); }
   std::string EventNotYet() const;  // as NotYet, but for this player's character
   bool Lacks(const PartyPlayer& p) const;  // the game or map that the host chose
   std::string NameOfCharacter(const std::string& contentId) const;
+  // Of the next game and map: the player's to set, as in Single Event; only to say, by a vote or as the winner; or neither.
+  bool Votes() const { return kind_ == LobbyKind::Online && party_.room.next == NextEvent::Vote; }
+  bool Direct() const { return kind_ != LobbyKind::Online || (party_.host && !Votes() && party_.picker.empty()); }
+  bool Proposes() const { return Votes() || (Follows() && party_.picks); }
+  std::optional<MapChoice> FindMap(const PartyPick& pick) const;
+  int VotesFor(const PartyPick& pick) const;
+  MapChoice ShownMap() const;  // what the player picked, else what is set
+  int ShownGame() const;
+  EventType OwnEvent() const;
   bool Follows() const { return kind_ == LobbyKind::Online && !party_.host; }  // the host chooses, not this player
   void OpenPanel(Panel panel);
   void ClosePanel();
@@ -375,8 +396,11 @@ private:
   ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
   bool fromModifiers_ = false;       // back in the event settings from their page
-  bool fromRoom_ = false;            // likewise
   RoomSettings room_;
+  PartyPick pick_, taken_;
+  TextKeyboard keyboard_;
+  bool keyboardNew_ = false;
+  ui::WidgetId editing_ = ui::kNoWidget;
   bool focusPanel_ = false;          // just opened: put focus inside it
   int pickerTab_ = 0;
   int pickerScroll_ = 0;  // first visible map, or first visible row of characters
