@@ -64,13 +64,27 @@ public:
     bool listed = false, open = false, raceOn = false, modifiers = false;
     std::string gameId, courseId;
     std::string event;  // as EventName has it
+    std::string name;   // of the room, by its host; the server decides whether others see it
     int most = 0, computers = 0;
+    int ping = -1;  // ms from its host to the relay; -1 if it isn't known
     bool operator==(const About&) const = default;
   };
   static std::string EventName(launcher::EventType type);
   void Tell(const Ticket& party, const About& about);  // every frame: it is sent when it changes
   // Puts somebody out of the party this player hosts, for good. The relay says when they are gone.
   void Remove(const Ticket& party, int slot, const std::string& name);
+  // Who is in it by the server's word, with what they are there: call it every frame while in one. Empty until it is known.
+  struct Seat {
+    int slot = 0;
+    std::string name, tag;
+    bool operator==(const Seat&) const = default;
+  };
+  std::vector<Seat> Seats(const Ticket& party);
+  // For those with powers (ServerAccount::powers) and for whose room it is; the server checks that. "remove" or "hide" somebody, or
+  // "close" the party.
+  void Staff(const Ticket& party, const std::string& what, int slot, const std::string& name);
+  // To a room that no player hosts: "pick" with a map, "start" or "end".
+  void Order(const Ticket& party, const std::string& what, const std::string& courseId, launcher::EventType event);
   // What players of a party there wear from mods (OutfitSharing::Server), for those who are signed in. The latest question counts.
   void SendLook(const Ticket& party, const std::string& what, std::vector<u8> packed);  // nothing packed: takes it away
   std::optional<std::string> TakeLookSent();  // once: empty if the server has it, else why not ("no_server", or its own word)

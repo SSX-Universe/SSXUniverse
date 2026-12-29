@@ -39,6 +39,8 @@ struct ServerAccount {
   bool shown = true;         // their runs are on the leaderboards for others
   std::string since;         // the month they joined
   std::vector<ServerRun> runs;
+  std::string tag;                  // what the server's owner made them, such as "Admin"; empty for most
+  StaffPowers powers;
   std::string banReason, banUntil;  // until: a day; empty for good
 };
 
@@ -65,6 +67,9 @@ struct ServerResult {
   std::string partyId;     // JoinParty
   bool listed = true;      // CreateParty: anybody may join, else only with its code
   int most = 0;            // CreateParty: players
+  bool room = false;       // CreateParty: the server holds it and no player does, with `gameId` and `next`
+  std::string gameId;
+  NextEvent next = NextEvent::Vote;
   std::string name;          // SetName, SetGuestName
   std::string rider, board;  // SetProfile
   bool shown = true;         // SetProfile
@@ -107,6 +112,7 @@ public:
   static ui::WidgetId JoinCodeId();
   static ui::WidgetId ListedId();
   static ui::WidgetId MostId();
+  static ui::WidgetId HeldId();  // by whom, for those who may have the server do it
   static ui::WidgetId MakeId();
   static ui::WidgetId SignInId();
   static ui::WidgetId OpenSignInId();
@@ -142,7 +148,7 @@ private:
   bool DrawFilters(const Frame& f, const LobbyContent& content, ui::WidgetId below);  // whether Refresh was pressed
   void DrawFilterList(const Frame& f, const LobbyContent& content);  // the open one, over everything else
   void DrawCode(const Frame& f, ServerResult& result);
-  void DrawCreate(const Frame& f, ServerResult& result);
+  void DrawCreate(const Frame& f, const ServerAccount& account, const LobbyContent& content, ServerResult& result);
   void DrawSignIn(const Frame& f, const ServerAccount& account, bool guests, ServerResult& result);
   void DrawSigningIn(const Frame& f, const ServerAccount& account, ServerResult& result);
   void DrawBanned(const Frame& f, const ServerAccount& account, ServerResult& result);
@@ -170,6 +176,8 @@ private:
   ui::WidgetId editing_ = ui::kNoWidget;
   int listed_ = 0;        // index of "Anybody", "With the code"
   int most_ = kUsualRoomPlayers;
+  int held_ = 0;          // index of "You", "The server", with the next two
+  int roomGame_ = 0, roomNext_ = 0;
   int accountTab_ = 0;
   int runScroll_ = 0;
   std::string name_, nameBefore_;  // what is in the box, and what they were called when it was opened

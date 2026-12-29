@@ -36,7 +36,8 @@ public:
 
   void Update(double now);  // every frame
   End Ended() const { return end_; }
-  // To the relay and back, in seconds, once it has answered.
+  bool Answered() const { return roundTrip_.Answered(); }
+  // To the relay and back, in seconds, once the connection has settled.
   std::optional<double> RoundTrip() const { return roundTrip_.Best(); }
 
   // `slot`: whom it is for or from. Only the host can reach others than the host.
@@ -59,6 +60,24 @@ private:
   RoundTripMeter roundTrip_;
   End end_ = End::None;
   std::vector<u8> gone_;  // slots
+};
+
+// How far it is to relays that this machine has no ticket for, for a list of parties: each sends a probe back as it came.
+class RelayProbe {
+public:
+  RelayProbe(std::unique_ptr<Transport> under, std::vector<platform::NetAddress> relays, u64 nonce);
+  bool Update(double now);  // often, for a second at most; false once there is nothing more to wait for
+  std::optional<double> RoundTrip(size_t relay) const { return best_[relay]; }  // the quickest, in seconds
+
+private:
+  static constexpr int kTries = 3;
+  std::unique_ptr<Transport> under_;
+  std::vector<platform::NetAddress> relays_;
+  u64 nonce_;
+  double began_ = -1.0;
+  std::vector<double> sent_;  // by try
+  std::vector<std::optional<double>> best_;
+  std::vector<int> came_;  // of each relay, a bit for each try
 };
 
 // The session's side of it. The players have made-up addresses, by their slots; the host's is RelayHost().

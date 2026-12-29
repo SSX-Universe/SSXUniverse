@@ -110,6 +110,8 @@ void TellAbout(const std::shared_ptr<Post>& post) {
 
 }  // namespace
 
+std::string OwnRoomName(const std::string& name) { return name + "'s room"; }
+
 int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
   platform::WatchForStop();
   room::Setup setup;
@@ -127,7 +129,7 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
   if (me.status != 200) return Fail(ExplainServer(me.Text("error")));
   const std::string name = me.Text("name");
   if (name.empty()) return Fail(ExplainServer("no_name"));
-  setup.name = (name.size() > 24 ? std::string("Your host") : name) + "'s room";
+  setup.name = OwnRoomName(name);
 
   const Answer made = Ask(own, "POST", "/v1/parties", std::format("{{\"compatibility\":{},\"most\":{},\"room\":true}}", online::kPartyVersion, setup.most), session);
   if (made.status != 200) return Fail(made.status == 0 ? "the server can't be reached. Try again later." : ExplainServer(made.Text("error")));

@@ -11,6 +11,8 @@ namespace {
 
 constexpr size_t kHeader = 18;  // version and type, connection (8), counter (8), slot; what is sealed follows
 constexpr u8 kVersion = 1;
+constexpr u8 kProbe = 0x16;        // not sealed, and sent back as it is
+constexpr size_t kProbeSize = 32;  // of which 8 bytes behind the first are the sender's
 constexpr double kAliveEvery = 1.0;
 constexpr double kLostAfter = 10.0;
 static_assert(kRelayExtra == kHeader + kSealSize);
@@ -124,6 +126,37 @@ bool RelayLine::Receive(u8& slot, std::vector<u8>& packet) {
     }
   }
   return false;
+}
+
+RelayProbe::RelayProbe(std::unique_ptr<Transport> under, std::vector<platform::NetAddress> relays, u64 nonce)
+    : under_(std::move(under)), relays_(std::move(relays)), nonce_(nonce & ~u64{0xFF}), best_(relays_.size()), came_(relays_.size()) {}
+
+bool RelayProbe::Update(double now) {
+  constexpr double kApart = 0.1, kPatience = 0.8;
+  if (began_ < 0.0) began_ = now;
+  platform::NetAddress from;
+  std::vector<u8> packet;
+  while (under_->Receive(from, packet)) {
+    if (packet.size() != kProbeSize || packet[0] != kProbe) continue;
+    const u64 which = GetU64(packet.data() + 1) ^ nonce_;
+    const auto relay = std::find(relays_.begin(), relays_.end(), from);
+    if (relay == relays_.end() || which >= sent_.size()) continue;
+    const size_t i = static_cast<size_t>(relay - relays_.begin());
+    const int bit = 1 << which;
+    if (came_[i] & bit) continue;
+    came_[i] |= bit;
+    const double took = now - sent_[static_cast<size_t>(which)];
+    best_[i] = std::min(best_[i].value_or(took), took);
+  }
+  if (sent_.size() < kTries && now - began_ >= kApart * static_cast<double>(sent_.size())) {
+    std::vector<u8> probe{kProbe};
+    PutU64(probe, nonce_ ^ sent_.size());
+    probe.resize(kProbeSize);
+    for (const platform::NetAddress& relay : relays_) under_->Send(relay, probe);
+    sent_.push_back(now);
+  }
+  const bool all = std::all_of(came_.begin(), came_.end(), [](int came) { return came == (1 << kTries) - 1; });
+  return !all && now - began_ < kPatience;
 }
 
 std::unique_ptr<Transport> MakeRelayTransport(std::shared_ptr<RelayLine> line) { return std::make_unique<RelayTransport>(std::move(line)); }

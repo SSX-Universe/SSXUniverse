@@ -349,7 +349,7 @@ SSX_TEST(PartiesGoThroughTheServer) {
 
   s.server.Say("GET /v1/me", 200, R"({"account":"a1","name":"Mac"})");
   s.server.Say("GET /v1/status", 200, R"({"players":7})");
-  s.server.Say("GET /v1/parties?compatibility=0", 200, R"({"parties":[{"party":"full","host":"A","game":"ssx3","course":"c","event":"race","players":6,"most":6},{"party":"p/../x"},{"party":"p2","host":"B","event":"freeride","players":1,"most":4,"race":true},{"party":"p3","host":"C","event":"race","players":1,"most":4}]})");
+  s.server.Say("GET /v1/parties?compatibility=0", 200, R"({"parties":[{"party":"full","host":"A","game":"ssx3","course":"c","event":"race","players":6,"most":6},{"party":"p/../x"},{"party":"p2","host":"B","event":"freeride","players":1,"most":4,"race":true},{"party":"p3","host":"C","name":"Snow only","ping":30,"event":"race","players":1,"most":4}]})");
   s.server.Say("POST /v1/parties", 200, R"({"party":"mine","code":"XYZ789","hostToken":"tok",)" + relay + "}");
   s.server.Say("POST /v1/parties/mine/about", 200, "{}");
   const auto [back, state] = s.Press();
@@ -357,7 +357,7 @@ SSX_TEST(PartiesGoThroughTheServer) {
   CHECK(s.Reaches(ServerAccount::State::SignedIn));
   CHECK(s.Until([&](const ServerView& v) { return s.link->ListParties(), v.hasParties; }));
   const ServerView view = s.link->View();
-  CHECK(view.parties.size() == 3 && view.playersOnline == 7 && view.parties[1].raceOn && view.parties[1].type == launcher::EventType::Freeride);
+  CHECK(view.parties.size() == 3 && view.playersOnline == 7 && view.parties[2].name == "Snow only" && view.parties[2].ping == -1 && view.parties[1].raceOn && view.parties[1].type == launcher::EventType::Freeride);
   s.server.Say("POST /v1/join", 200, "{" + relay + "}");
   s.link->Do({.action = ServerAction::QuickMatch});  // one with room, where no race is on
   CHECK(ticket() && s.server.asked.back().json.find("p3") != std::string::npos && s.server.asked.back().session == "secret-session");
@@ -378,6 +378,18 @@ SSX_TEST(PartiesGoThroughTheServer) {
   s.link->Remove(*got, 3, "Zoe");
   std::optional<AccountLink::Said> said;
   CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && said->title.find("Zoe") != std::string::npos);
+
+  // Tags and powers are the server's word alone.
+  s.server.Say("GET /v1/parties/mine/players", 200, R"({"players":[{"slot":2,"account":"a","name":"Mac","tags":["tester","admin"]},{"slot":3,"account":"b","name":"Zoe","tags":["king"]},{"slot":900}]})");
+  std::vector<AccountLink::Seat> seats;
+  CHECK(s.Until([&](const ServerView&) { return !(seats = s.link->Seats(*got)).empty(); }));
+  CHECK(seats == std::vector<AccountLink::Seat>({{2, "Mac", "Admin"}, {3, "Zoe", ""}}));
+  s.server.Say("POST /v1/parties/mine/staff", 403, R"({"error":"no_power"})");
+  s.link->Staff(*got, "hide", 3, "Zoe");
+  CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && s.server.asked.back().json == R"({"do":"hide","slot":3})" && s.server.asked.back().session == "secret-session");
+  s.server.Say("POST /v1/parties/mine/room", 200, "{}");
+  s.link->Order(*got, "pick", "ssx3/course/ARA1", launcher::EventType::MirrorRace);
+  CHECK(s.Until([&](const ServerView&) { return s.server.Count("POST /v1/parties/mine/room") == 1; }) && s.server.asked.back().json == R"({"do":"pick","course":"ssx3/course/ARA1","event":"mirror-race"})");
 
   // What somebody wears from mods, for the others there.
   got->party = "mine";

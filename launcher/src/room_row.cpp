@@ -54,10 +54,13 @@ bool RoomRow(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId id, cons
   const std::string state = p.otherVersion ? "Another version" : full ? "Full" : p.raceOn ? "In an event" : "In the lobby";
   const float right = x + width - 22, playersX = wide ? right - 120 : right, stateX = playersX - 100;
   const float textX = x + boxW + 34, room = (wide ? stateX - 170 : playersX - 80) - textX;
-  const std::string whose = p.name.empty() ? p.host : p.name + (p.host.empty() ? std::string() : " (" + p.host + ")");
-  const std::string what = (game ? game->name : std::string("A game you don't have")) + kDot + EventTypeName(p.type);
-  say(theme.fontBold, 32, textX, y + rowH * 0.33f, room, strong, map ? map->name : "A map you don't have");
-  say(theme.fontSemiBold, 24, textX, y + rowH * 0.70f, room, dim, what + kDot + whose + (wide || (open && !p.raceOn) ? std::string() : kDot + state));
+  // What it is called, or whose it is, over what is ridden there.
+  const std::string title = !p.name.empty() ? p.name : p.host + "'s party";
+  std::string whose = p.name.empty() ? std::string() : p.host;
+  if (!p.tag.empty()) whose += (whose.empty() ? "" : kDot) + p.tag;
+  const std::string what = (map ? map->name : std::string("A map you don't have")) + kDot + (game ? game->name : std::string("A game you don't have")) + kDot + EventTypeName(p.type);
+  say(theme.fontBold, 32, textX, y + rowH * 0.33f, room, strong, title);
+  say(theme.fontSemiBold, 24, textX, y + rowH * 0.70f, room, dim, what + (whose.empty() ? std::string() : kDot + whose) + (wide || (open && !p.raceOn) ? std::string() : kDot + state));
   if (wide) say(theme.fontSemiBold, 24, stateX, middle, 160, dim, state, true);
   say(theme.fontBold, 32, playersX, middle, 90, strong, std::format("{}/{}", p.players, p.most), true);
   if (wide && p.ping >= 0) say(theme.fontSemiBold, 24, right, middle, 110, dim, std::format("{} ms", p.ping), true);

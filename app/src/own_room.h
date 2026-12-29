@@ -17,4 +17,7 @@ struct OwnRoom {
 // there. Returns once the room is over: what the program ends with.
 int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args);
 
+// What such a room of `name`'s is called.
+std::string OwnRoomName(const std::string& name);
+
 }  // namespace ssx::app

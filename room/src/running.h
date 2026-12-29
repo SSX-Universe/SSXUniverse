@@ -31,7 +31,7 @@ public:
   // All the time: it waits for a packet, 10 ms at most, and passes on what came. False once it is over (Why).
   bool Update();
   const std::string& Why() const { return why_; }
-  bool Ready() const { return line_->RoundTrip().has_value(); }  // the relay has answered
+  bool Ready() const { return line_->Answered(); }  // the relay has answered
   // "pick <course> <event>", "start" or "end". False if it is none of them, or names what there isn't.
   bool Order(std::string_view line);
   std::string About() const { return keeper_.About(); }
