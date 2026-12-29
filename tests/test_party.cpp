@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <set>
 
 using namespace ssx;
 using namespace ssx::online;
@@ -358,18 +359,50 @@ SSX_TEST(PartiesChooseWhatIsNext) {
   b.SetPick(0, three);  // of the turn before
   t.Run(1.0);
   CHECK(host.Next(any) == two && !host.Next([](const PartyPick&) { return false; }));
-  // By vote: the most, and what is set already among equals.
+  // By vote, the game apart from the course: the most, or one lot of all the votes.
   host.SetRoom({.next = NextPick::Vote});
   host.SetEvent({"game", "game/course/three"});
   t.Run(1.0);
-  CHECK(c.Picker() == net::kNobody && host.Next(any) == three);
-  c.SetPick(c.Turn(), two);
+  CHECK(c.Picker() == net::kNobody && !host.Next(any));
+  CHECK(host.CountVotes(any, 1).plays.Won()->id == "game");
+  std::set<std::string> drawn;
+  for (int left = 1; left <= 20; ++left) {  // "two" by b against "three" by a: either
+    const PartyVote came = host.CountVotes(any, static_cast<u32>(left));
+    const PartyVote::Choice* won = came.courses.Won();
+    CHECK(won && won->votes == 1);
+    drawn.insert(won->id);
+  }
+  CHECK(drawn == (std::set<std::string>{two.courseId, three.courseId}));
+  a.SetPick(a.Turn(), {"other", three.courseId, three.kind});
+  c.SetPick(c.Turn(), {"", kAnyPick});
+  host.SetPick(host.Turn(), {"game", kAnyPick});
+  for (Party* p : {&host, &a, &b}) p->SetPlays({"game", "other"});
   t.Run(1.0);
-  CHECK(host.Next(any) == two && a.Find(c.Me())->pick == two);
+  PartyVote vote = host.CountVotes(any, 7);
+  CHECK(vote.courses.Won()->id == kAnyPick && vote.courses.Won()->votes == 2 && vote.courses.choices.size() == 3);
+  CHECK(vote.plays.Won()->id == "game" && vote.plays.Won()->votes == 2);  // c has none
+  // One of those that others named, when that wins.
+  c.SetPick(c.Turn(), {"", kVotedPick});
+  host.SetPick(host.Turn(), {"game", kVotedPick});
+  t.Run(1.0);
+  drawn.clear();
+  for (u32 chance = 1; chance <= 20; ++chance) {
+    const PartyVote came = host.CountVotes(any, chance);
+    drawn.insert(came.courses.Won()->id);
+  }
+  CHECK(drawn == (std::set<std::string>{two.courseId, three.courseId}));
+  c.SetPick(c.Turn(), {"", kAnyPick});
+  host.SetPick(host.Turn(), {"game", kAnyPick});
+  c.SetPlays({"game"});
+  t.Run(1.0);
+  vote = host.CountVotes(any, 7);
+  CHECK(vote.plays.choices.size() == 1 && host.EverybodyHas("game") && !host.EverybodyHas("other"));
   // Who is ready goes again; the votes are over with it.
   host.SetMine("game/rider/x", "", false, true);
-  host.Start(Party::Who::Ready);
+  t.Run(0.5);
+  host.Start(Party::Who::Ready, {"game", two.courseId}, vote);
   t.Run(1.0);
+  CHECK(b.Event().courseId == two.courseId && b.Vote() == vote && a.Vote() == vote);
   CHECK(host.Racing() && !b.Racing() && host.Turn() == 2 && c.Turn() == 2 && !host.Next(any) && a.Find(c.Me())->pick.Empty());
 }
 

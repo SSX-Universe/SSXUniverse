@@ -166,6 +166,7 @@ struct Options {
   std::vector<int> gameMenuFrames;  // scripted in-game menu toggles (testing)
   std::vector<std::pair<int, std::string>> consoleFrames;  // console@frame of --game-keys: ` is pressed; console-help@frame: that is run
   std::vector<int> pictureFrames;  // when F12 is pressed: picture@frame of --game-keys
+  std::vector<int> loadingPictures;  // the same of a party's race while it loads: picture-loading@frame
   std::vector<std::pair<int, std::string>> gameMenuKeys;  // scripted menu navigation: (frame, --keys name) (testing)
   bool background = false;     // the window is never shown and never takes the focus (testing)
   bool mute = false;           // a running game plays no sound (testing)
@@ -451,6 +452,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
         const size_t at = item.find('@');
         if (at == 5 && item.compare(0, 5, "leave") == 0) {
           opt.gameLeaveFrame = std::atoi(item.c_str() + 6);
+          continue;
+        }
+        if (item.starts_with("picture-loading@")) {
+          opt.loadingPictures.push_back(std::atoi(item.c_str() + 16));
           continue;
         }
         if (at == 7 && item.compare(0, 7, "picture") == 0) {
@@ -1344,6 +1349,8 @@ int Run(Options opt) {
   std::unique_ptr<app::OnlineView> onlineView;
   app::PartyLink partyLink(opt.background);  // the online party, which onlineView may be a race of
   if (opt.onlineNet) partyLink.SetTrouble(*opt.onlineNet);
+  std::optional<online::Party::Who> startAsked;  // of this player's party, until what is played is settled
+  int loadingFrames = 0;
   u32 partyRound = 0;                        // the last of its races that was taken up here
   bool lobbyTurned = false;                      // as --lobby-camera says
   app::FrameTimes onlineTimes;
@@ -1379,7 +1386,7 @@ int Run(Options opt) {
     const launcher::AudioSettings& a = app.GetSettings().audio;
     const float master = masterVolume();
     const float music = master * static_cast<float>(a.music) / 100.0f, effects = master * static_cast<float>(a.effects) / 100.0f;
-    sound.Update({app.StyleDir(), app.Styles(), !game && !onlineView && !a.muteLauncherMusic, music, effects}, cue);
+    sound.Update({app.StyleDir(), app.Styles(), !game && !onlineView && !a.muteLauncherMusic, music, effects, app.TakeVoteHeard()}, cue);
     if (lobbyRoom) lobbyRoom->SetVolume(a.muteLobby ? 0.0f : effects);
     if (onlineView) onlineView->SetVolumes(music, effects, master * static_cast<float>(a.voice) / 100.0f);
   };
@@ -2295,6 +2302,8 @@ int Run(Options opt) {
         partyRound = party->Round();
         partyScripted = false;
         setMenu(false);
+        app.ShowVote(app::VoteOf(*party));
+        loadingFrames = 0;
         if (!onlineView || !onlineView->NextRound()) {
           close();
           const online::PartyMember* me = party->Find(party->Me());
@@ -2304,7 +2313,7 @@ int Run(Options opt) {
           }
         }
       }
-      if (!party) partyRound = 0;
+      if (!party) partyRound = 0, app.ShowVote({});
     }
     if (const auto end = partyLink.TakeEnd()) app.OnPartyClosed(end->title, end->reason);
     launcher::PartyView partyView = partyLink.View();
@@ -2367,6 +2376,7 @@ int Run(Options opt) {
       }
       onlineView->SetLook(seen);
       onlineTimes.Spent(app::FrameTimes::Rest);
+      onlineView->Hold(app.VoteRunning(), app.VoteTurning());
       const app::OnlineView::State state = onlineView->Update(dt);
       onlineTimes.Spent(app::FrameTimes::Race);
       showRecords();
@@ -2403,6 +2413,7 @@ int Run(Options opt) {
       device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
       const bool showing = state == app::OnlineView::State::Showing;
       const bool capture = !opt.screenshotPath.empty() && (showing ? frame == opt.screenshotFrame : opt.screenshotFrame < 2);  // 1: while it loads
+      if (!showing && std::find(opt.loadingPictures.begin(), opt.loadingPictures.end(), loadingFrames++) != opt.loadingPictures.end()) pictureAsked = true;
       pictureAsked = pictureAsked || (showing && pictureScripted(frame));
       if (capture || pictureAsked) device->CaptureNextFrame();
       onlineTimes.Spent(app::FrameTimes::Rest);
@@ -2842,7 +2853,7 @@ int Run(Options opt) {
         if (account && partyLink.OnServer() && serverParty.host) account->Remove(serverParty, result.slot, result.name);
         break;
       case launcher::AppAction::StartParty:
-        if (partyLink.Get()) partyLink.Get()->Start(result.anyway ? online::Party::Who::Able : online::Party::Who::Everybody);
+        startAsked = result.anyway ? online::Party::Who::Able : online::Party::Who::Everybody;
         break;
       case launcher::AppAction::BrowseForImage:
         if (!window->ShowOpenFileDialog({{"Disc images (.iso, .bin, .cue)", "iso;bin;cue"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
@@ -2879,15 +2890,27 @@ int Run(Options opt) {
         if (picks && party->IsHost()) lobby.PickGame(GameToPlay(opt)), lobby.SetEventType(opt.onlineEvent), lobby.PickMap(opt.onlineCourse);
         lobby.SetReady(lobby.CanPlay());
       }
-      // The winner's or the voters' word on what is next.
-      if (party->IsHost()) {
+      // What the winner says is next, and at the start what the votes came to.
+      online::PartyVote vote;
+      if (startAsked && party->IsHost() && lobby.Votes()) {
+        const u32 chance = std::random_device{}();
+        vote = party->CountVotes([&](const online::PartyPick& p) { return lobby.HasMap(app::PickOf(p)); }, chance);
+        launcher::PartyPick won;
+        if (const auto* play = vote.plays.Won()) won.gameId = play->id;
+        if (const auto* course = vote.courses.Won()) {
+          const launcher::PartyPick at = app::PickOf(online::PartyPick{{}, course->id, course->kind});
+          won.courseId = at.courseId, won.event = at.event;
+        }
+        lobby.TakeVotes(won, std::random_device{}());
+      } else if (party->IsHost()) {
         if (const auto next = party->Next([&](const online::PartyPick& p) { return lobby.Has(app::PickOf(p)); })) lobby.TakePick(app::PickOf(*next));
       }
       party->SetPick(lobby.Turn(), app::PickOf(lobby.Pick()));
       const online::EventRules rules = app::RulesOf(lobby.Settings().type, {});
       const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
-      party->SetEvent({lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
-                       rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored});
+      const online::PartyEvent event{lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
+                                     rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored};
+      if (!startAsked) party->SetEvent(event);
       party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish), .next = static_cast<online::NextPick>(lobby.Room().next), .name = lobby.Room().name});
       // The host's computer riders: characters of the game that is played, in an order of chance for each course.
       const std::string chosen = lobby.CurrentGame()->id + " " + lobby.MapContentId();
@@ -2899,9 +2922,15 @@ int Run(Options opt) {
         std::shuffle(characters.begin(), characters.end(), chance);
         party->SetComputers(std::move(characters));
       }
+      std::vector<std::string> plays;
+      for (const launcher::LobbyGame& g : lobby.Content().games) plays.push_back(g.id);
+      party->SetPlays(std::move(plays));
       party->SetMine(lobby.CharacterContentId(0), outfitOf(lobby.CharacterContentId(0)), lobby.Ready(), lobby.CanPlay());
+      if (startAsked) party->Start(*startAsked, event, std::move(vote));
       if (partyScripted && party->IsHost() && static_cast<int>(party->Members().size()) >= opt.onlineHost) party->Start();
     }
+
+    startAsked.reset();
 
     ++frame;
     // VSync already holds Match display; a limit as well would beat against it.

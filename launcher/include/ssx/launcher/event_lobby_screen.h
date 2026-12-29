@@ -218,11 +218,22 @@ public:
   // The party's picture behind this frame's screen, or one that isn't shown: then the players are listed.
   void SetScene(LobbyScene scene) { scene_ = std::move(scene); }
   // What this player would play next, where the winner chooses it or all of them vote, for the party's turn it is of. The rows
-  // for the game and the map then set that, and the host takes over what comes of it: TakePick, once for each.
+  // for the game and the map then set that, and the host takes over what comes of it: TakePick, once for each, or at the
+  // start TakeVotes.
   PartyPick Pick() const { return Proposes() ? pick_ : PartyPick{}; }
   u32 Turn() const { return party_.turn; }
   bool Has(const PartyPick& pick) const;  // it can be played here
   void TakePick(const PartyPick& pick);
+  // What won the votes, each empty if nobody voted on it and kAnyPick for any. What is set stays without votes, if everybody
+  // has it. `chance` picks where that is left to it.
+  void TakeVotes(const PartyPick& won, u32 chance);
+  // By vote: each player's word counts, for a game or a map that all of them have.
+  bool Votes() const { return kind_ == LobbyKind::Online && party_.room.next == NextEvent::Vote; }
+  bool HasMap(const PartyPick& pick) const { return FindMap(pick).has_value(); }
+  const LobbyMap* MapOf(const PartyPick& pick) const;  // null if it isn't here
+  // The games and the maps that a vote can be for: what everybody has.
+  std::vector<std::string> VoteGames() const;
+  std::vector<PartyPick> VoteMaps() const;
   // No longer drawn: a name being typed is as it is.
   void StopTyping(ui::Context& ui);
   // This player said that they are ready, for what the host has chosen now.
@@ -349,11 +360,12 @@ private:
   bool Lacks(const PartyPlayer& p) const;  // the game or map that the host chose
   std::string NameOfCharacter(const std::string& contentId) const;
   // Of the next game and map: the player's to set, as in Single Event; only to say, by a vote or as the winner; or neither.
-  bool Votes() const { return kind_ == LobbyKind::Online && party_.room.next == NextEvent::Vote; }
   bool Direct() const { return kind_ != LobbyKind::Online || (party_.host && !Votes() && party_.picker.empty()); }
   bool Proposes() const { return Votes() || (Follows() && party_.picks); }
   std::optional<MapChoice> FindMap(const PartyPick& pick) const;
   int VotesFor(const PartyPick& pick) const;
+  bool EverybodyHas(int tab) const;
+  std::string VotedFor(const PartyPick& pick) const;
   MapChoice ShownMap() const;  // what the player picked, else what is set
   int ShownGame() const;
   EventType OwnEvent() const;

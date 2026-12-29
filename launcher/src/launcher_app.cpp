@@ -326,10 +326,20 @@ void LauncherApp::DrawLoading(ui::Context& ui, render::Canvas& canvas, const std
   if (installer_) installer_->Update(main_.MutableEntries());  // an event started at once comes before any Update
   RefreshStyle(canvas, ui.Time(), false);
   const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
-  detail::DrawBackground(f, theme_);
-  const float px = 56.0f * f.s;
+  detail::DrawBackground(f, theme_, vote_.Shown());
+  vote_.Update(ui.DeltaTime());
+  vote_.Draw(f, theme_);
+  const float px = (vote_.Shown() ? 40.0f : 56.0f) * f.s;
   const std::string shown = detail::FitText(canvas, theme_.fontBold, px, text, (f.W - 160.0f) * f.s);
   canvas.DrawTextBaseline(theme_.fontBold, px, Vec2(80.0f * f.s, (f.H - 90.0f) * f.s), theme_.textPrimary, shown);
+}
+
+void LauncherApp::ShowVote(const VoteResult& vote) {
+  std::vector<PartyPick> games;
+  for (const std::string& id : lobby_.VoteGames()) games.push_back({.gameId = id});
+  std::vector<std::pair<std::string, std::string>> logos;
+  for (const GameEntry& e : main_.Entries()) logos.emplace_back(e.id, e.logoPath);
+  vote_.Show(vote, lobby_.Content(), games, lobby_.VoteMaps(), logos);
 }
 
 GameMenuAction LauncherApp::UpdateGameMenu(ui::Context& ui, render::Canvas& canvas) {

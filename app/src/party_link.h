@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/join_screen.h"
+#include "ssx/launcher/vote_reveal.h"
 #include "ssx/net/relay.h"
 #include "ssx/net/room_list.h"
 #include "ssx/net/transport.h"
@@ -18,13 +19,14 @@ namespace ssx::app {
 // What somebody would play next, as the party and the launcher have it.
 launcher::PartyPick PickOf(const online::PartyPick& p);
 online::PartyPick PickOf(const launcher::PartyPick& p);
+launcher::VoteResult VoteOf(const online::Party& party);  // that its round came from
 
 // The online party this player is in, from a press of Host or Join until it is over: opens the network, looks the address
 // up without holding the launcher up, and tells the launcher's screens what they show.
 class PartyLink {
 public:
   // Of what a party sends: only the same play together.
-  static constexpr int kVersion = 38;
+  static constexpr int kVersion = 39;
 
   // loopbackOnly: only programs on this machine can take part (test runs, which then need no firewall's leave).
   explicit PartyLink(bool loopbackOnly) : loopbackOnly_(loopbackOnly) {}

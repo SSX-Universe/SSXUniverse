@@ -1202,6 +1202,41 @@ SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::StartId());
 }
 
+// In a party that votes, for what everybody has, and what the race's loading screen shows of it.
+SSX_TEST(PartiesVoteForWhatEverybodyHas) {
+  AppHarness h;
+  h.app->SetEventLists({{"ssx3", {{"One", "", "", "ssx3/course/one"}, {"Two", "", "", "ssx3/course/two"}}, {{"Mac", "", "ssx3/rider/mac"}}}});
+  EventLobbyScreen& lobby = h.app->LobbyUi();
+  PartyView party;
+  party.state = PartyView::State::Open;
+  party.host = party.picks = true;
+  party.room.next = NextEvent::Vote;
+  party.players = {{.name = "Mac", .me = true, .host = true, .canPlay = true, .games = {"ssx3"}}, {.name = "Zoe", .canPlay = true, .games = {"ssx3"}}};
+  lobby.Reset(LobbyKind::Online);
+  lobby.SetParty(party);
+  CHECK(lobby.Votes() && lobby.CanPlay() && lobby.Pick().gameId.empty() && lobby.Pick().courseId.empty());  // no vote at first
+  CHECK_EQ(lobby.VoteMaps().size(), size_t{2});
+  lobby.TakeVotes({"ssx3", "ssx3/course/two"}, 5);
+  CHECK_EQ(lobby.MapContentId(), "ssx3/course/two");
+  lobby.TakeVotes({}, 5);
+  CHECK_EQ(lobby.MapContentId(), "ssx3/course/two");  // nobody voted: it stays
+  std::vector<std::string> drawn;
+  for (u32 chance = 0; chance < 2; ++chance) lobby.TakeVotes({kAnyPick, kAnyPick}, chance << 12), drawn.push_back(lobby.MapContentId());
+  CHECK(drawn[0] != drawn[1]);
+
+  VoteReveal reveal;
+  VoteResult vote{.maps = {{{{"", "ssx3/course/one"}, 1}, {{"", kAnyPick}, 1}}, 1}, .played = {"ssx3", "ssx3/course/two", EventType::Slopestyle}, .held = true};
+  reveal.Show(vote, lobby.Content(), {{.gameId = "ssx3"}}, lobby.VoteMaps(), {});
+  CHECK(reveal.Running() && reveal.Reels().size() == 2);  // though nobody voted for a game
+  CHECK(reveal.Reels()[1].items.size() == 2 && reveal.Reels()[1].items[reveal.Reels()[1].won].name == "Two");
+  reveal.Show({}, lobby.Content(), {}, {}, {});
+  CHECK(!reveal.Shown());
+
+  party.players[1].games = {"other"};
+  lobby.SetParty(party);
+  CHECK(!lobby.CanPlay() && lobby.VoteGames().empty());
+}
+
 // What was set for playing alone isn't on in a party, and the other way round.
 SSX_TEST(ModifiersStayInTheirOwnKindOfLobby) {
   AppHarness h;

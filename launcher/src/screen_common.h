@@ -72,6 +72,10 @@ struct ButtonHint {
 };
 void DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImages& buttons, float x, float y, float width, Color color, std::span<const ButtonHint> hints);
 
+// A picture frame: the game's picture (a portrait or course preview), whole and as large as fits, or,
+// without one, a stand-in of faint stripes and the name's initial, large.
+void DrawPicture(render::Canvas& c, const ui::Theme& theme, float s, Rect box, const std::string& name, const std::string& image, float initialPx);
+
 // The text, cut short with dots at its end if it is wider than that.
 std::string FitText(render::Canvas& c, render::FontId font, float px, const std::string& text, float maxWidth);
 

@@ -22,6 +22,7 @@ add_library(ssx_launcher STATIC
   src/settings_screen.cpp
   src/style.cpp
   src/text_keyboard.cpp
+  src/vote_reveal.cpp
   src/workshop_screen.cpp
 )
 target_include_directories(ssx_launcher PUBLIC include PRIVATE src)

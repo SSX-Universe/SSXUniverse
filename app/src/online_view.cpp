@@ -1247,7 +1247,7 @@ OnlineView::State OnlineView::Update(float dt) {
   controls_.Update(dt);
   for (size_t i = 0; i < guests_; ++i) others_[i].guest->controls.Update(dt);
   dt_ = !StepByStep() && !party_ ? static_cast<float>(pace_.Step(dt)) : dt;
-  if (state_ == State::Loading && loaded_) {
+  if (state_ == State::Loading && loaded_ && !(heldStill_ && party_)) {
     if (loader_.joinable()) loader_.join();
     if (ok_ && renderer_.SetCourse(course_)) {
       state_ = State::Showing;
@@ -1318,7 +1318,7 @@ OnlineView::State OnlineView::Update(float dt) {
     // heard and, in a party, go on without being seen. So first some are made, until one takes no longer than it should.
     constexpr int kFewest = 2, kMost = 20;
     constexpr float kQuick = 0.04f;  // seconds
-    if (drawn_ < kFewest || (dt > kQuick && drawn_ < kMost)) return State::Loading;
+    if (drawn_ < kFewest || (dt > kQuick && drawn_ < kMost) || (held_ && party_)) return State::Loading;
     readying_ = false;
     waiting_ = party_ != nullptr;
     if (party_) party_->Loaded(style_->StartSeconds());
