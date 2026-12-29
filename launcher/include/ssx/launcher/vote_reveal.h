@@ -19,17 +19,18 @@ struct ScreenFrame;
 // What came of a party's vote on the next game and map, as the app tells it.
 struct VoteResult {
   struct Choice {
-    PartyPick pick;  // the game's id or the map's, or kAnyPick or kVotedPick
+    PartyPick pick;  // the game's id or the map's, or kAnyPick
     int votes = 0;
   };
   struct Count {
     std::vector<Choice> choices;  // those with votes; none: nobody voted on it
-    int won = 0;  // where kVotedPick won, what was drawn for it
+    int won = 0;
   };
   Count games, maps;
   PartyPick played;  // what it is going to be
   u32 seed = 1;      // the order that things go past in
   bool held = false;  // there was one, whether anybody voted or not
+  bool drawn = false;  // one of all the votes, not what most wanted
 };
 
 // Shows it while the race loads: two reels that turn at the same time, one for the game and one for the map, and stop on what is

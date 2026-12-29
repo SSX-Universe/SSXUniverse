@@ -228,7 +228,7 @@ public:
   // has it. `chance` picks where that is left to it.
   void TakeVotes(const PartyPick& won, u32 chance);
   // By vote: each player's word counts, for a game or a map that all of them have.
-  bool Votes() const { return kind_ == LobbyKind::Online && party_.room.next == NextEvent::Vote; }
+  bool Votes() const { return kind_ == LobbyKind::Online && (party_.room.next == NextEvent::Vote || party_.room.next == NextEvent::VoteRandom); }
   bool HasMap(const PartyPick& pick) const { return FindMap(pick).has_value(); }
   const LobbyMap* MapOf(const PartyPick& pick) const;  // null if it isn't here
   // The games and the maps that a vote can be for: what everybody has.

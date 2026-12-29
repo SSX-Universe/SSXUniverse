@@ -119,7 +119,7 @@ inline constexpr int kFewestRoomPlayers = 2, kMostRoomPlayers = 16, kUsualRoomPl
 inline constexpr int kMostServerPlayers = 6;  // on the official server
 inline constexpr size_t kRoomNameMaxChars = 24;
 // Who chooses what a party plays next: its host, whoever won the last race, or all of them by vote.
-enum class NextEvent { Host, Winner, Vote, Count };
+enum class NextEvent { Host, Winner, Vote, VoteRandom, Count };
 inline constexpr std::array<int, 5> kFinishTimes{30, 60, 120, 180, 300};
 
 struct OnlineSettings {

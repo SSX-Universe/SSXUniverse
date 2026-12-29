@@ -381,18 +381,14 @@ SSX_TEST(PartiesChooseWhatIsNext) {
   PartyVote vote = host.CountVotes(any, 7);
   CHECK(vote.courses.Won()->id == kAnyPick && vote.courses.Won()->votes == 2 && vote.courses.choices.size() == 3);
   CHECK(vote.plays.Won()->id == "game" && vote.plays.Won()->votes == 2);  // c has none
-  // One of those that others named, when that wins.
-  c.SetPick(c.Turn(), {"", kVotedPick});
-  host.SetPick(host.Turn(), {"game", kVotedPick});
-  t.Run(1.0);
+  // Drawn, what fewer voted for can win as well.
+  host.SetRoom({.next = NextPick::VoteRandom});
+  t.Run(0.5);
+  CHECK(c.Room().Votes() && c.Picker() == net::kNobody);
   drawn.clear();
-  for (u32 chance = 1; chance <= 20; ++chance) {
-    const PartyVote came = host.CountVotes(any, chance);
-    drawn.insert(came.courses.Won()->id);
-  }
-  CHECK(drawn == (std::set<std::string>{two.courseId, three.courseId}));
-  c.SetPick(c.Turn(), {"", kAnyPick});
-  host.SetPick(host.Turn(), {"game", kAnyPick});
+  for (u32 chance = 1; chance <= 40; ++chance) drawn.insert(host.CountVotes(any, chance).courses.Won()->id);
+  CHECK(drawn.size() == 3);
+  host.SetRoom({.next = NextPick::Vote});
   c.SetPlays({"game"});
   t.Run(1.0);
   vote = host.CountVotes(any, 7);

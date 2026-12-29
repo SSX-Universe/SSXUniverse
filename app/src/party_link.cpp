@@ -160,8 +160,9 @@ std::vector<launcher::ListedRoom> PartyLink::Rooms(double now) {
   return out;
 }
 
-static_assert(std::string_view(online::kAnyPick) == launcher::kAnyPick && std::string_view(online::kVotedPick) == launcher::kVotedPick);
-static_assert(static_cast<int>(online::NextPick::Winner) == static_cast<int>(launcher::NextEvent::Winner) && static_cast<int>(online::NextPick::Vote) == static_cast<int>(launcher::NextEvent::Vote));
+static_assert(std::string_view(online::kAnyPick) == launcher::kAnyPick);
+static_assert(static_cast<int>(online::NextPick::Winner) == static_cast<int>(launcher::NextEvent::Winner) && static_cast<int>(online::NextPick::Vote) == static_cast<int>(launcher::NextEvent::Vote) &&
+              static_cast<int>(online::NextPick::VoteRandom) == static_cast<int>(launcher::NextEvent::VoteRandom));
 
 launcher::PartyPick PickOf(const online::PartyPick& p) {
   return {.gameId = p.playId, .courseId = p.courseId, .event = p.kind == online::EventKind::Slopestyle ? launcher::EventType::Slopestyle : launcher::EventType::Race};
@@ -178,7 +179,7 @@ launcher::VoteResult VoteOf(const online::Party& party) {
     return out;
   };
   const online::PartyEvent& event = party.Event();
-  return {.games = count(party.Vote().plays, true), .maps = count(party.Vote().courses, false), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .seed = party.Seed(), .held = party.Room().next == online::NextPick::Vote};
+  return {.games = count(party.Vote().plays, true), .maps = count(party.Vote().courses, false), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .seed = party.Seed(), .held = party.Room().Votes(), .drawn = party.Room().next == online::NextPick::VoteRandom};
 }
 
 std::vector<std::pair<std::string, std::string>> PartyLink::TakeNews() {
