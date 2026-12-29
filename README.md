@@ -3,9 +3,7 @@
 </p>
 
 <p align="center">
-  <!-- The website's button: put its address in once it has one, and take these two comment marks away.
-  <a href="WEBSITE"><img src="docs/images/button-website.svg" alt="Website" height="44"></a>
-  -->
+  <a href="https://ssxuniverse.com"><img src="docs/images/button-website.svg" alt="Website" height="44"></a>
   <a href="https://discord.gg/vxpH7uenwR"><img src="docs/images/button-discord.svg" alt="Discord" height="44"></a>
   <a href="docs/mods/README.md"><img src="docs/images/button-modding.svg" alt="Modding guide" height="44"></a>
 </p>

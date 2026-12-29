@@ -164,7 +164,8 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 ### Updates of SSX Universe itself (ADR 0011)
 
 - `engine/install/update.h` reads, checks and swaps them, `app/src/updater.cpp` gets them, and `LauncherApp::OfferUpdate` asks the player. Only a signed, higher version is let in, only the files it lists are touched, and all of them or none.
-- So far only for trying out, never for the owner's own copy: `--update-from=http://127.0.0.1:<port>/ --update-key=<file>`, with builds that `-DSSX_VERSION=<x.y.z>` gives other versions. A build for players has `-DSSX_RELEASE_BUILD=ON`, which takes neither option.
+- To try it out, never with the owner's own copy: `--update-from=http://127.0.0.1:<port>/ --update-key=<file>`, with builds that `-DSSX_VERSION=<x.y.z>` gives other versions. A build for players has `-DSSX_RELEASE_BUILD=ON`, which takes neither option.
+- What each version brings is in `docs/release-notes.md`. Nothing is released or put on the website without the owner's yes to that very zip.
 - No private key ever goes into a repository, and no session holds the owner's.
 
 ### Game host API

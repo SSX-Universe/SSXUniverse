@@ -1,0 +1,29 @@
+# Release notes
+
+What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
+
+## 0.0.2
+
+**New**
+
+- **SSX Universe updates itself.** The main screen says when there is a new version, and nothing is downloaded before you press Update.
+- **Up to 128 riders** in a single race of SSX (2000) and SSX Tricky (Settings > Games).
+- **SSX Tricky's saved replays play.**
+- **SSX Online**
+  - Checkpoints give their extra seconds in every game, on every course.
+  - Whoever runs out of time in a showoff or slopestyle hasn't finished, and SSX 3's race courses give more time for slopestyle.
+  - Players start with full abilities in every game.
+  - Other players stay on the rails that they ride.
+  - Leaderboards go by game, mode and map, with a button to your own best. Runs from an old version are marked.
+
+**Fixed, in SSX Online**
+
+- Races as SSX (2000) and SSX Tricky no longer freeze because of their sound.
+- Punches work between players in SSX (2000) and SSX Tricky.
+- A rider you watch no longer seems to have finished before they have.
+- SSX 3's boost trails stay on the board in a jump, and its finish shows the points in slopestyle.
+
+**Good to know**
+
+- **From 0.0.1 this one is by hand:** unpack the zip over your old folder. Your `Data` folder stays as it is, with your games, saves and settings. From here on the launcher does it for you.
+- **Everybody in a party needs 0.0.2.** It doesn't play online with 0.0.1.
