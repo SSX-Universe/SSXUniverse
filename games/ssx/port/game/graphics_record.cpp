@@ -479,16 +479,21 @@ uint32_t draw_keys(const tPS2DrawState& state, const SsxGfxDraw& made, const tPS
     return sort_key(solid, g.view);
 }
 
-// A corner in clip space: the GS's window is centred on (2048, 2048), the frame's middle.
-uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
+// Where a corner is in clip space: the GS's window is centred on (2048, 2048), the frame's middle.
+void to_clip(const ScreenVertex& v, float* x, float* y)
 {
-    SsxGfxVertex o = {};
     float tw, th;
     target_size(&tw, &th);
     const float px = v.x / 16.0f - (2048.0f - tw / 2.0f) + ui_shift_pixels();
     const float py = v.y / 16.0f - (2048.0f - th / 2.0f);
-    o.x = px * 2.0f / tw - 1.0f;
-    o.y = 1.0f - py * 2.0f / th;
+    *x = px * 2.0f / tw - 1.0f;
+    *y = 1.0f - py * 2.0f / th;
+}
+
+uint32_t vertex(const ScreenVertex& v, const unsigned char rgba[4])
+{
+    SsxGfxVertex o = {};
+    to_clip(v, &o.x, &o.y);
     const float z = v.z / 16777216.0f;
     o.z = z < 0.0f ? 0.0f : (z > 1.0f ? 1.0f : z);
     o.w = 1.0f;
@@ -649,7 +654,8 @@ void sprite(const tPS2DrawState& state, const ScreenVertex& a, const ScreenVerte
     d.index_count += 6;
 }
 
-void add_light(int textureId, const SeenBox& box, const ScreenVertex* corners, const unsigned char (*rgba)[4], int count)
+void add_light(int textureId, const SeenBox& box, const ScreenVertex* corners, const unsigned char (*rgba)[4], int count,
+               const ScreenVertex* shrinkTo)
 {
     SsxGfxDraw d = {};
     d.texture0 = d.texture1 = -1;
@@ -669,6 +675,12 @@ void add_light(int textureId, const SeenBox& box, const ScreenVertex* corners, c
     d.visible_rect[2] = (float)box.width;
     d.visible_rect[3] = (float)box.height;
     d.visible_depth = (box.z + 0.5f) / 16777216.0f; // half a step off, as the depths compared are rounded
+    d.visible_none = (float)box.none;
+    d.visible_full = (float)box.full;
+    if (shrinkTo) {
+        d.visible_shrinks = 1;
+        to_clip(*shrinkTo, &d.visible_centre[0], &d.visible_centre[1]);
+    }
     SsxGfxDraw& to = current_draw_keyed(0, for_target(d)); // the lowest key: after everything else
     for (int i = 0; i < count; i++) g.indices.push_back(vertex(corners[i], rgba[i]));
     to.index_count += (uint32_t)count;
@@ -1102,8 +1114,31 @@ static float last_picture_share(float share)
     return powf(share, frames);
 }
 
+// The GS blends with alpha up to 1.99, a graphics card up to 1. What is added to the picture (the trails from the hands,
+// some sparks) gets what is above 1 in its colour instead, which adds up to the same.
+static void strengthen_glows()
+{
+    constexpr float kFull = 128.0f / 255.0f;
+    for (const SsxGfxDraw& d : g.draws) {
+        if (!d.blend || d.skin_count || d.blend_op != SSX_GFX_BLEND_ADD || d.blend_src != SSX_GFX_BLEND_SRC_ALPHA ||
+            d.blend_dst != SSX_GFX_BLEND_ONE) {
+            continue;
+        }
+        for (uint32_t i = 0; i < d.index_count; i++) {
+            SsxGfxVertex& v = g.vertices[g.indices[d.first_index + i]];
+            if (v.a <= kFull) continue;
+            const float more = v.a / kFull;
+            v.r *= more;
+            v.g *= more;
+            v.b *= more;
+            v.a = kFull;
+        }
+    }
+}
+
 void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3], float lastPicture)
 {
+    strengthen_glows();
     split_see_through();
     // The textures drawn into come first, each in the order first used, then the frame; within each, the draw state
     // manager's order (sort_key): largest key first, as they came among equals.

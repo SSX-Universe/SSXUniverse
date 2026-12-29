@@ -1,13 +1,14 @@
 // Particles and falling snow natively: cPS2GraphicsMan::RenderParticleEmitter and RenderSnowBoxFlakes. From SSX
-// Tricky's port, whose records are the same.
+// Tricky's port, whose records are the same. The decomp has the programs as well now (render/vu/particle.vu, snow.vu).
 //
 // On the PS2 these uploaded an emitter (tParticleEmitter, 20 quadwords) or a snow box (tSnowBoxData, 9) to VU1, and a
-// microprogram made every particle from it. The programs aren't in the decomp; this does what they do in the player's
-// executable (programs 6 and 7, disassembled; games/ssx3/port/game/graphics_particles.cpp has SSX 3's, much the same):
+// microprogram made every particle from it (programs 6 and 7; games/ssx3/port/game/graphics_particles.cpp has SSX 3's,
+// much the same):
 //
 // - Random values: floats in [1, 2) stepped by VU0's R register (EA::Math::fVURandom); each of the nine seeds is
 //   stepped once per particle.
-// - Time: particle k is EndTime - k * TimeStep old; its life is Life0 + LifeR * r.
+// - Time: particle k is EndTime - k * TimeStep old; its life is Life0 + LifeR * r. Blur copy b is where it was
+//   b * BlurStep earlier, and is drawn while that is within its life: a particle's trail outlives it.
 // - Motion: start + Force * t + (Force - velocity) * d(t), d(t) = t * (0.113 t - 0.73) with t capped at 2.7 inside d.
 // - Size: Size0 + SizeR * r, the distance from the middle to the edge. Colour (128 = 1.0):
 //   C0 + Cr0 * r + Cr1 * r + Ct * t; blur copy b has its alpha times 1 - b * BlurAlpha.
@@ -16,7 +17,9 @@
 //   camera from covering the picture.
 //
 // The snow box: Count flakes at Origin + AxisX * x + AxisY * z + AxisZ * w, with the Seed's four values stepped for
-// each and as they are, in [1, 2) (cSnowFallMan puts Origin a box back for it); the size Unknown04 + Unknown08 * y;
+// each and as they are, in [1, 2) (cSnowFallMan puts Origin a box back for it); the size RangeBase + RangeScale * y. From
+// the second flake on x goes on from the y before it, not from its own (the program doesn't go back to it), so the flakes
+// are the larger the further along AxisX they are.
 // Color's colour; the texture from Uv0's corner to Uv1's.
 #include "graphics_particles.h"
 
@@ -142,16 +145,15 @@ void draw_emitter(const tParticleEmitter& e, const ParticleView& view, const tPS
         const float t = e.EndTime - (float)k * e.TimeStep;
         if (t < 0.0f) break;
         const float life = e.Life0 + e.LifeR * s.life;
-        if (t >= life) continue;
         const t4Vector start = e.Position + e.Xr0 * s.x0 + e.Xr1 * s.x1 + e.Xi * (float)k;
         const t4Vector velocity = e.V0 + e.Vr0 * s.v0 + e.Vr1 * s.v1 + e.Vr2 * s.v2;
         const t4Vector colour = e.C0 + e.Cr0 * s.c0 + e.Cr1 * s.c1 + e.Ct * t;
         const float size = e.Size0 + e.SizeR * s.size;
-        float fade = 1.0f;
         const int blur = e.NumBlur > 0 ? e.NumBlur : 1;
         for (int b = 0; b < blur; b++) {
             const float tb = t - e.BlurStep * (float)b;
             if (tb < 0.0f) break;
+            if (tb >= life) continue;
             const float td = tb < 2.7f ? tb : 2.7f;
             const float drag = td * (td * 0.113f - 0.73f);
             const t4Vector pos = start + e.Force * tb + (e.Force - velocity) * drag;
@@ -161,8 +163,7 @@ void draw_emitter(const tParticleEmitter& e, const ParticleView& view, const tPS
             p.rgba[0] = clamp_colour(colour.x());
             p.rgba[1] = clamp_colour(colour.y());
             p.rgba[2] = clamp_colour(colour.z());
-            p.rgba[3] = clamp_colour(colour.w() * fade);
-            fade -= e.BlurAlpha;
+            p.rgba[3] = clamp_colour(colour.w() * (1.0f - (float)b * e.BlurAlpha));
             if (p.rgba[3] > 0.0f) particles.push_back(p);
         }
     }
@@ -176,6 +177,7 @@ void draw_snow_box(const tSnowBoxData& d, const ParticleView& view, const tPS2Dr
     std::vector<Particle> particles;
     particles.reserve(d.Count > 0 ? d.Count : 0);
     for (int i = 0; i < d.Count; i++) {
+        if (i > 0) r[0] = r[1]; // as the program left it
         for (int a = 0; a < 4; a++) r[a] = EA::Math::fVURandom(r[a]);
         const t4Vector pos = d.Origin + d.AxisX * r[0] + d.AxisY * r[2] + d.AxisZ * r[3];
         Particle p;

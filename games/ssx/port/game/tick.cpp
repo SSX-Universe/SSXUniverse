@@ -307,6 +307,12 @@ float port_render_distance()
                                                             : 1.0f;
 }
 
+bool port_test_snow()
+{
+    static const bool on = port::option_on("test_snow");
+    return on;
+}
+
 int port_rider_lod(int lod)
 {
     return port::option_is("rider_detail", "original") ? lod : 0;
