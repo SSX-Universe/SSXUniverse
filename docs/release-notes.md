@@ -14,6 +14,9 @@ What each version brings to players, newest first. The text of a version is also
   - Whoever runs out of time in a showoff or slopestyle hasn't finished, and SSX 3's race courses give more time for slopestyle.
   - Players start with full abilities in every game.
   - Other players stay on the rails that they ride.
+  - Parties need less of your connection, and other riders are shown closer to where they are.
+  - A bad connection shows by the player's name. Whoever loses theirs keeps their place for 45 seconds.
+  - The race can go on when the host leaves, for players who turn on "Go on if the host leaves". They are told each other's network addresses, so it is off at first.
   - Leaderboards go by game, mode and map, with a button to your own best. Runs from an old version are marked.
 
 **Fixed, in SSX Online**
