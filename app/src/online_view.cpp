@@ -73,7 +73,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
   }
   for (std::string& character : opponents) others_.emplace_back().characterId = std::move(character);
   if (ghost) {
-    const bool fits = style_ && !party_ && !guests_ && !Freeride() && ghost->courseId == courseId_ && ghost->gameId == style_->GameId() && ghost->rules.kind == rules_.kind &&
+    const bool fits = style_ && !guests_ && !Freeride() && ghost->courseId == courseId_ && ghost->gameId == style_->GameId() && ghost->rules.kind == rules_.kind &&
                       ghost->rules.mirrored == rules_.mirrored && ghost->stepsPerSecond == static_cast<u32>(std::lround(1.0 / style_->StepSeconds()));
     if (fits) {
       rival_ = std::make_unique<Rival>();
@@ -1167,6 +1167,7 @@ void OnlineView::SwapRival() {
   std::swap(others_, rival_->others);
   std::swap(rules_, rival_->run.rules);
   std::swap(moves_, rival_->moves);
+  std::swap(party_, rival_->party);
 }
 
 // In short pieces, so that the window goes on being drawn.
@@ -1221,7 +1222,10 @@ OnlineView::Gap OnlineView::ToRival() const {
 }
 
 std::optional<online::RiderState> OnlineView::RivalNow() const {
-  return rival_ && rival_->ridden && !readying_ && look_.ghost ? rival_->track.At(static_cast<double>(steps_) - 2.0 + BetweenSteps()) : std::nullopt;
+  if (!rival_ || !rival_->ridden || readying_ || !look_.ghost || seats_[0].watched) return std::nullopt;
+  // A party's race may begin a little into the countdown that the run had whole.
+  const double late = party_ ? (startedAt_ + style_->StartSeconds()) / style_->StepSeconds() : 0.0;
+  return rival_->track.At(static_cast<double>(steps_) - 2.0 + BetweenSteps() + late);
 }
 
 // Fainter where it is in the way of this player: 0 to 1.
@@ -1562,7 +1566,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
       tag(other.name, r, other.nameSeen, 1.0f, m ? m->signal : online::Signal::Good);
     }
   }
-  if (const std::optional<online::RiderState> ghost = RivalNow(); ghost && !seats_[0].watched && race_) {
+  if (const std::optional<online::RiderState> ghost = RivalNow(); ghost && race_) {
     const std::string result = rules_.kind == online::EventKind::Slopestyle ? std::to_string(rival_->run.points) : TimeText(rival_->run.time);
     tag((rival_->old ? "Old ghost  " : rival_->run.player.empty() ? "Ghost  " : rival_->run.player + "'s ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
   }

@@ -1638,6 +1638,7 @@ int Run(Options opt) {
       log::Warn("SSX Online: the ghost rode with modifiers, which isn't the same game");
       against.reset();
     }
+    if (against && party && online::Modified(style->Options(), rules.choices)) against.reset();  // nor is this one the run's game
     if (!opt.onlineCheck.empty()) {
       online::Course course;
       std::string error;
@@ -1698,6 +1699,14 @@ int Run(Options opt) {
     window->SetTextInput(false);
     return true;
   };
+  // The best run of this player that has its ghost; empty without one.
+  const auto bestGhost = [&](const std::string& courseId, online::EventKind kind, const std::string& playId, bool mirrored) -> std::string {
+    if (kind == online::EventKind::Freeride) return {};
+    for (const online::BestRun& run : records.Best(courseId, kind, playId, mirrored)) {
+      if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) return file;
+    }
+    return {};
+  };
   // Watch replay and Validate run, on the leaderboards.
   const auto rideRun = [&](const std::string& file, bool watch) -> bool {
     const std::optional<online::Ghost> run = readGhost(file);
@@ -1717,11 +1726,7 @@ int Run(Options opt) {
     else partyLink.Join(opt.onlineJoin, name);
   } else if (!opt.onlineCourse.empty()) {
     const online::EventRules rules = app::RulesOf(opt.onlineEvent, opt.onlineChoices);
-    std::string best;
-    for (const online::BestRun& run : raceBest ? records.Best(opt.onlineCourse, rules.kind, GameToPlay(opt), rules.mirrored) : std::vector<online::BestRun>{}) {
-      const std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run));
-      if (best.empty() && platform::PathExists(file)) best = file;
-    }
+    const std::string best = raceBest ? bestGhost(opt.onlineCourse, rules.kind, GameToPlay(opt), rules.mirrored) : std::string();
     std::vector<app::OnlineView::GuestSetup> guests;
     for (const std::string& rider : opt.onlineGuestRiders) {
       if (!rider.empty()) guests.push_back({0, rider, outfitOf(rider)});
@@ -2307,7 +2312,9 @@ int Run(Options opt) {
         if (!onlineView || !onlineView->NextRound()) {
           close();
           const online::PartyMember* me = party->Find(party->Me());
-          if (!startOnline(party->Event().courseId, me->characterId, party->Event().playId, 0, {party->Event().kind, online::ReadChoices(party->Event().choices), party->Event().mirrored, party->Seed()}, party)) {
+          const online::PartyEvent& event = party->Event();
+          const std::string best = app.GetSettings().online.ghost || raceBest ? bestGhost(event.courseId, event.kind, event.playId, event.mirrored) : std::string();
+          if (!startOnline(event.courseId, me->characterId, event.playId, 0, {event.kind, online::ReadChoices(event.choices), event.mirrored, party->Seed()}, party, best)) {
             party->LeaveRace();
             app.OnEventFailed("Its game isn't installed, or is being installed right now.");
           }

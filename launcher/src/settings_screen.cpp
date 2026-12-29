@@ -929,8 +929,8 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
                 "High keeps riders at their best model however far away they are. Original swaps in simpler ones, as their game did, which three or four players on one screen always have.",
                 [&online](int i) { online.fullRiderDetail = i == 1; });
     page.Heading("Events");
-    page.Toggle(OnlineRowId(OnlineRow::Ghost), "Ghost in Single Event", online.ghost, first.ghost,
-                "Race against your best run, or another one picked in the lobby. An event that began without one has it once you beat your best.", [&online](bool on) { online.ghost = on; });
+    page.Toggle(OnlineRowId(OnlineRow::Ghost), "Ghost", online.ghost, first.ghost,
+                "Race against your best run of Single Event, there and in a party, where only you see it. In Single Event's lobby you can pick another one.", [&online](bool on) { online.ghost = on; });
     page.Choice(OnlineRowId(OnlineRow::SendRuns), "Send best runs", {"Off", "Ask", "On"}, online.sendRuns, first.sendRuns,
                 "Your best runs in Single Event go to the server's leaderboards while you are signed in. Ask does so when you open Online Play signed in, or after your next best run.", [&online](int i) { online.sendRuns = i; });
     page.Choice(OnlineRowId(OnlineRow::ShareOutfits), "Share modded outfits", {"Off", "Ask", "On"}, online.shareOutfits, first.shareOutfits,
