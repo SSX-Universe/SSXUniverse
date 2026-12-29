@@ -5,7 +5,9 @@
 #include <array>
 #include <bitset>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ssx::net {
@@ -37,6 +39,8 @@ public:
   // `slot`: whom it is for or from. Only the host can reach others than the host.
   void Send(u8 slot, std::span<const u8> packet);
   bool Receive(u8& slot, std::vector<u8>& packet);
+  // The host's: who has left the relay, or was removed there, since the last time.
+  std::vector<u8> TakeGone() { return std::exchange(gone_, {}); }
 
 private:
   enum class Type : u8 { Data = 1, Alive, Leave, Gone, Closed };
@@ -50,10 +54,13 @@ private:
   std::bitset<1024> had_;  // of the counters up to the newest, by their remainder
   double now_ = -1.0, aliveAt_ = -1.0, heard_ = 0.0;
   End end_ = End::None;
+  std::vector<u8> gone_;  // slots
 };
 
 // The session's side of it. The players have made-up addresses, by their slots; the host's is RelayHost().
 std::unique_ptr<Transport> MakeRelayTransport(std::shared_ptr<RelayLine> line);
 platform::NetAddress RelayHost();
+platform::NetAddress RelayAddress(u8 slot);
+std::optional<u8> RelaySlot(const platform::NetAddress& address);
 
 }  // namespace ssx::net

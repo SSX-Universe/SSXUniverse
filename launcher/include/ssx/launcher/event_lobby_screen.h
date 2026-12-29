@@ -147,10 +147,11 @@ struct LobbySeat {
 };
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
-enum class LobbyAction { None, Back, Start, Outfits, Leaderboard };
+enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer };
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
   int seat = 0;  // Outfits: whose
+  int slot = 0;  // RemovePlayer: whom, by PartyPlayer::slot
 };
 
 // A party shown together in the picture behind their lobby, which the app draws. The launcher only knows where each of them
@@ -304,6 +305,8 @@ public:
   static ui::WidgetId SettingsDoneId();  // of the modifiers, too
   static ui::WidgetId ModifiersId();
   static ui::WidgetId RoomNameId();
+  static ui::WidgetId RemoveId();  // the page to remove somebody on, for the host of a party on the server
+  static ui::WidgetId RemovePlayerId(int slot);
   static ui::WidgetId GhostId();
   static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
@@ -315,13 +318,15 @@ public:
   int PickerScroll() const { return pickerScroll_; }
 
 private:
-  enum class Panel { None, EventSettings, Modifiers, Room, MapPicker, CharacterPicker };
+  enum class Panel { None, EventSettings, Modifiers, Room, Remove, MapPicker, CharacterPicker };
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
   void DrawModifiers(Frame& f);
   void DrawRoom(Frame& f);
+  void DrawRemove(Frame& f, LobbyResult& result);
+  bool CanRemove() const;  // there is somebody whom this player could
   void DrawGhost(Frame& f, int row, std::string& about);
   std::vector<const LobbyGhost*> Ghosts() const;  // of what is chosen now
   void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
@@ -396,7 +401,7 @@ private:
   Panel panel_ = Panel::None;
   ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
-  bool fromModifiers_ = false;       // back in the event settings from their page
+  bool fromPage_ = false;            // back in the event or room settings from a page of theirs
   RoomSettings room_;
   PartyPick pick_, taken_;
   TextKeyboard keyboard_;

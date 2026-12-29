@@ -319,4 +319,13 @@ SSX_TEST(PartiesGoThroughTheServer) {
   for (int i = 0; i < 20; ++i) s.link->Tell(*got, about), std::this_thread::sleep_for(std::chrono::milliseconds(5));
   CHECK_EQ(s.server.Count("POST /v1/parties/mine/about"), 1);  // it stays as it is
   CHECK(s.server.asked.back().session == "tok");
+
+  s.server.Say("POST /v1/parties/mine/remove", 200, "{}");
+  s.link->Remove(*got, 3, "Zoe");
+  CHECK(s.Until([&](const ServerView&) { return s.server.Count("POST /v1/parties/mine/remove") == 1; }));
+  CHECK(s.server.asked.back().session == "tok" && s.server.asked.back().json == R"({"slot":3})");
+  s.server.Say("POST /v1/parties/mine/remove", 403, R"({"error":"not_host"})");
+  s.link->Remove(*got, 3, "Zoe");
+  std::optional<AccountLink::Said> said;
+  CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && said->title.find("Zoe") != std::string::npos);
 }

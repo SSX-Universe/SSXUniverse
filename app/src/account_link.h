@@ -64,6 +64,8 @@ public:
   };
   static std::string EventName(launcher::EventType type);
   void Tell(const Ticket& party, const About& about);  // every frame: it is sent when it changes
+  // Puts somebody out of the party this player hosts, for good. The relay says when they are gone.
+  void Remove(const Ticket& party, int slot, const std::string& name);
   launcher::ServerView View() const;
   std::optional<Said> TakeSaid();
   // The leaderboard the player looks at: call it every frame then. Without a session nothing is asked. The runs have no names of

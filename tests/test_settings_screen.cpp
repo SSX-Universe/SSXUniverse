@@ -1242,6 +1242,46 @@ SSX_TEST(ModifiersStayInTheirOwnKindOfLobby) {
   CHECK_EQ(lobby.Choices().at("boost"), "none");
 }
 
+SSX_TEST(HostsRemovePlayersOnlyOnTheServerAndAfterAYes) {
+  AppHarness h;
+  h.app->SetEventLists({{"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}}});
+  h.app->OpenDirectConnect();
+  PartyView party;
+  party.state = PartyView::State::Open;
+  party.host = true, party.most = 6;
+  party.gameId = "ssx3", party.courseId = "ssx3/course/one";
+  party.players = {{.name = "Mac", .me = true, .host = true, .canPlay = true}, {.name = "Zoe", .canPlay = true}};
+  const auto show = [&] { h.app->SetParty(party), h.Frame(), h.Frame(); };
+  const auto press = [&](ui::WidgetId id) {
+    h.ctx.SetFocus(id);
+    h.Frame();
+    const AppResult r = h.Press(false, false, false, false, true);
+    return r.action != AppAction::None ? r : h.Frame();
+  };
+  show();
+  press(EventLobbyScreen::ItemId(EventLobbyScreen::Item::RoomSettings));
+  press(EventLobbyScreen::RemoveId());
+  CHECK(h.app->LobbyUi().InRoomSettings());  // nobody the server could keep out
+  party.server = true, party.players[1].slot = 2;
+  show();
+  press(EventLobbyScreen::RemoveId());
+  CHECK(!h.app->LobbyUi().InRoomSettings() && h.ctx.FocusedId() == EventLobbyScreen::RemovePlayerId(2));
+  press(EventLobbyScreen::RemovePlayerId(2));
+  CHECK(h.app->DialogOpen());
+  CHECK(h.Press(false, false, false, false, true).action == AppAction::None && !h.app->DialogOpen());  // on Cancel at first
+  press(EventLobbyScreen::RemovePlayerId(2));
+  const AppResult r = press(ui::HashId("dialog_button", 1));
+  CHECK(r.action == AppAction::RemovePlayer && r.slot == 2 && r.name == "Zoe");
+
+  press(EventLobbyScreen::RemovePlayerId(2));
+  party.players[1].name = "Eddie";  // Zoe left while the question was up, and somebody else has the place
+  show();
+  CHECK(press(ui::HashId("dialog_button", 1)).action == AppAction::None);
+  party.players.pop_back();
+  show();
+  CHECK(h.app->LobbyUi().InRoomSettings());  // nobody is left to remove
+}
+
 SSX_TEST(WhoJoinsSeesTheModifiersButCannotChangeThem) {
   AppHarness h;
   GameEventLists game{"ssx3", {{"One", "", "", "ssx3/course/one"}}, {{"Mac", "", "ssx3/rider/mac"}}};

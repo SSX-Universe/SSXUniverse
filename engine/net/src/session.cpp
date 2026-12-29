@@ -624,6 +624,21 @@ void Session::DropPeer(size_t index) {
   SendHeirs();
 }
 
+void Session::Drop(const platform::NetAddress& address) {
+  if (!host_ || state_ != State::Open) return;
+  for (size_t i = 0; i < peers_.size(); ++i) {
+    if (peers_[i].address == address) return DropPeer(i);
+  }
+}
+
+std::optional<platform::NetAddress> Session::AddressOf(PlayerId id) const {
+  if (!host_) return std::nullopt;
+  for (const Peer& p : peers_) {
+    if (p.id == id) return p.address;
+  }
+  return std::nullopt;
+}
+
 void Session::SetRoom(int maxPlayers, bool open) {
   config_.maxPlayers = std::clamp(maxPlayers, 1, kMaxPlayers);
   config_.open = open;

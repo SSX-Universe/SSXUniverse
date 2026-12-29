@@ -37,7 +37,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, Server };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, RemovePlayer, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, Server };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -92,6 +92,7 @@ struct AppResult {
   std::string name = {};     // ExportGhost: what to call the file
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   bool anyway = false;    // StartParty: though not everybody is ready
+  int slot = 0;           // RemovePlayer: whom, by PartyPlayer::slot, and `name`
   std::string link = {};  // OpenLink: a page for the system's browser
   std::string address = {};  // JoinParty: of a room that was picked from the list; empty for the one in the settings
   ServerResult server = {};  // Server: what the player wants of the official one
@@ -298,7 +299,7 @@ private:
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
   RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, Update, Wait, SignOutEverywhere, DeleteAccount };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, Update, Wait, SignOutEverywhere, DeleteAccount };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -309,6 +310,7 @@ private:
     std::string sourcePath;
     bool sourceIsDevice = false;
     std::string sourceName;
+    int slot = 0;  // RemovePlayer: whom, whose name is sourceName
   };
 
   void OnInstallPressed(int entryIndex);
@@ -417,6 +419,8 @@ private:
   std::optional<UpdateOffer> updateOffer_;  // not asked yet
   std::optional<bool> updateAnswer_;
   bool startParty_ = false;  // with those who aren't ready, or without those who can't play: reported likewise
+  int removePlayer_ = 0;    // reported likewise: whom, by their slot
+  std::string removeName_;
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
   Settings settings_;

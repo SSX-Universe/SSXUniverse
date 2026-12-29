@@ -546,6 +546,12 @@ struct AccountLink::Shared {
     });
   }
 
+  void RemovePlayer(const Stop& stop, const Ticket& party, int slot, const std::string& name) {
+    const Answer a = Ask("POST", ("/v1/parties/" + party.party + "/remove").c_str(), std::format("{{\"slot\":{}}}", slot), party.token);
+    if (a.kind == Answer::Kind::Fine || a.word == "bad_request") return;  // the latter: they have just left by themselves
+    Show(stop, [&] { said = Said{std::format("{} couldn't be removed", name), {a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word)}, {}}; });
+  }
+
   void SendRun(const Stop& stop, const std::string& name, std::string ghost, const std::string& whose) {
     const Answer a = Ask("POST", "/v1/runs", std::move(ghost), whose, kMostAnswer, true);
     constexpr std::string_view kForGood[] = {"twice", "not_better", "not_counted", "other_version", "not_a_ghost", "bad_request", "not_allowed"};
@@ -703,6 +709,12 @@ void AccountLink::Tell(const Ticket& party, const About& about) {
   if (s.telling || Now() < s.tellFrom || (s.toldParty == party.party && s.told == about)) return;
   s.telling = true, s.toldParty = party.party, s.told = about;
   s.Add([party, about](Shared& t, const Stop& stop) { t.SendAbout(stop, party, about); });
+}
+
+void AccountLink::Remove(const Ticket& party, int slot, const std::string& name) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  s.Add([party, slot, name](Shared& t, const Stop& stop) { t.RemovePlayer(stop, party, slot, name); });
 }
 
 void AccountLink::Look() {

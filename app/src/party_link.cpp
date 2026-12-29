@@ -107,10 +107,19 @@ void PartyLink::Update(double now) {
   party_->SetGoesOn(goesOn_ && !relay_);  // through the server nobody knows the others' addresses
   if (relay_) relay_->Update(now);
   party_->Update(now);
+  if (relay_) {
+    for (const u8 slot : relay_->TakeGone()) party_->Drop(net::RelayAddress(slot));
+  }
   if (relay_ && relay_->Ended() != net::RelayLine::End::None) {
     using End = net::RelayLine::End;
     const End why = relay_->Ended();
-    return Fail(why == End::Over ? "The host closed it, or a new one of theirs took its place." : why == End::Removed ? "The host removed you from it." : why == End::Stopping ? "The server is being restarted. Try again in a few minutes."
+    if (why == End::Removed) {  // it goes on without them
+      log::Info("SSX Online: the host removed this player from the party");
+      Leave();
+      end_ = {"You were removed", "The host put you out of the party. You can't come back to it."};
+      return;
+    }
+    return Fail(why == End::Over ? "The host closed it, or a new one of theirs took its place." : why == End::Stopping ? "The server is being restarted. Try again in a few minutes."
                 : "The connection to the server was lost.");
   }
   if (party_->GetStage() == online::Party::Stage::Closed) return Fail(party_->WhyClosed());
@@ -209,7 +218,9 @@ launcher::PartyView PartyLink::View() const {
   for (const online::PartyMember& m : party_->Members()) {
     if (m.computer) continue;  // there for a race
     const bool riding = view.raceOn && m.races && m.here;
-    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .pick = PickOf(m.pick), .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal)});
+    // Only the server can keep somebody out, and only its host may ask it to.
+    const std::optional<platform::NetAddress> at = relay_ && m.id != party_->Me() ? party_->AddressOf(m.id) : std::nullopt;
+    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .pick = PickOf(m.pick), .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal), .slot = at ? net::RelaySlot(*at).value_or(0) : 0});
   }
   return view;
 }

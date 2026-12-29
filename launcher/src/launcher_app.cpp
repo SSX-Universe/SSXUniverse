@@ -1595,6 +1595,18 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             OpenMessage("This can't be played yet", {notYet}, EventLobbyScreen::StartId());
           }
           break;
+        case LobbyAction::RemovePlayer:
+          for (const PartyPlayer& p : party_.players) {
+            if (p.slot != lobby.slot) continue;
+            dialog_ = {};
+            dialog_.kind = DialogKind::RemovePlayer;
+            dialog_.title = std::format("Remove {}?", p.name);
+            dialog_.lines = {"They leave the party and can't come back to it."};
+            dialog_.slot = p.slot, dialog_.sourceName = p.name;
+            dialogReturnFocus_ = EventLobbyScreen::RemovePlayerId(p.slot);
+            focusDialog_ = true;
+          }
+          break;
         case LobbyAction::Outfits:
           if (lobby_.CharacterContentId(lobby.seat).empty()) {
             OnNoOutfits(std::format("{} has no outfits to choose from yet.", lobby_.CharacterName(lobby.seat)));
@@ -1674,6 +1686,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     else result.action = AppAction::Server, result.server = *askServer_;
     askServer_.reset();
   }
+  // Somebody else can have their place by now.
+  if (const int slot = std::exchange(removePlayer_, 0); slot > 0 && result.action == AppAction::None && std::any_of(party_.players.begin(), party_.players.end(), [&](const PartyPlayer& p) { return p.slot == slot && p.name == removeName_; })) {
+    result.action = AppAction::RemovePlayer, result.slot = slot, result.name = removeName_;
+  }
   if (leaveParty_) {
     leaveParty_ = false;
     party_ = {};
@@ -1725,6 +1741,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case DialogKind::StartAnyway:
       buttons = {{"Wait", true, 0}, {"Start anyway", false, 12}};
+      break;
+    case DialogKind::RemovePlayer:
+      buttons = {{"Cancel", true, 0}, {"Remove", false, 18}};
       break;
     case DialogKind::LeaveParty:
       buttons = {{"Stay", true, 0}, {"Leave", false, 6}};
@@ -1898,6 +1917,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case 13:
     case 14:
       askServer_ = ServerResult{.action = pressed == 13 ? ServerAction::SignOutEverywhere : ServerAction::DeleteAccount};
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_);
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    case 18:
+      removePlayer_ = dialog_.slot, removeName_ = dialog_.sourceName;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;
