@@ -57,6 +57,19 @@ void Between(const ThingsNow& from, const ThingsNow& to, float part, ThingsNow& 
   }
 }
 
+Correction CorrectionTo(const RiderState& is, const RiderState& was) {
+  constexpr float kFar = 10.0f;            // m
+  constexpr float kOtherEndFirst = 2.6f;   // radians: the board is the same way, and its other end counts as the front
+  Correction to{.by = was.board.offset - is.board.offset, .velocity = was.velocity, .inAir = was.inAir, .fallen = was.fallen, .onRail = was.onRail};
+  to.far = Length(to.by) > kFar;
+  const Placement &a = is.board, &b = was.board;
+  const Vec3 across = (Cross(Normalised(a.x), Normalised(b.x)) + Cross(Normalised(a.y), Normalised(b.y)) + Cross(Normalised(a.z), Normalised(b.z))) * 0.5f;
+  const float along = (Dot(Normalised(a.x), Normalised(b.x)) + Dot(Normalised(a.y), Normalised(b.y)) + Dot(Normalised(a.z), Normalised(b.z)) - 1.0f) * 0.5f;
+  const float sine = Length(across), turn = std::atan2(sine, along);
+  if (sine > 1e-4f && turn < kOtherEndFirst) to.axis = across * (1.0f / sine), to.turn = turn;
+  return to;
+}
+
 bool FillsTheView(const RiderState& rider, Vec3 eye) {
   constexpr float kClose = 1.0f;  // m from any of their bones: somebody's head is a sixth of the picture's height there
   return std::any_of(rider.bones.begin(), rider.bones.end(), [&](const Placement& bone) { return Length(bone.offset - eye) < kClose; });

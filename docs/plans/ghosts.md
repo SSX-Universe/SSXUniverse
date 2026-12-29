@@ -28,7 +28,18 @@ What moves on a course goes by the count of steps as well now, where it went by 
   game's course is now told of the camera as it was after the last step, and not of the one the picture was drawn from.
 - A new random number in the riding comes from the event's seed (`EventRules::seed`). Every event gets another one each time it
   starts, also after Restart; a party's is the host's. Scripted rides have 1, or `--online-seed=<n>`.
-- After changing the riding, old ghosts go another way. That is found by itself and needs no version to be raised.
+- After changing the riding or a game's courses, runs from before go another way. Then raise that game's number in `kOnlineGames`
+  (`riding`, `app/src/main.cpp`): a run keeps the numbers it was ridden under (`online::RideVersions`, in its ghost and its record),
+  that of the played game and that of the course's. The leaderboard marks others as "Old version".
+
+## Runs of an old version
+
+Asked for by the owner (29 December): they stay on the board, marked, and can still be watched, by where their rider was. The rider is
+still ridden by the run's input, so that they turn, jump and do their tricks, but before each step they are put where the run was, as
+fast as it was (`Ghost::At`, a curve through the marks; `Riders::Correct`, each game's part of it). The same is done for one that
+is raced against, and for a run of this version whose replay gets more than half a metre away, for when nobody raised the number.
+The replay says that it goes by the saved positions, and its result is the run's own. Such a run can be raced and watched but not
+validated: whether it was honest can't be told any more. The computer riders in it ride anew, so they aren't where they were.
 
 `--online-record-ghost=<file>` writes a finished run of a test ride, `--online-check-ghost=<file>` rides by it, 20 steps a
 frame, and logs whether it was the same run.
@@ -40,7 +51,7 @@ frame, and logs whether it was the same run.
    race has but sound and display, and how it moved is kept (`online::GhostTrack`). Then the course is set back, and the ghost is
    drawn see-through and icy blue beside the player, with its time or points over its head, fainter the closer it is. It bumps into nobody,
    breaks nothing and takes nothing. (A second course that lives along with the race was decided against.) One whose replay goes
-   more than half a metre another way glides where it was, as "Old ghost". `--online-ghost=<file>` races against one.
+   more than half a metre another way is led where it was, as "Old ghost". `--online-ghost=<file>` races against one.
 3. **Done:** every run that gets onto the leaderboard (the ten best of each course, kind of event and game) keeps its ghost beside the
    records, in `online/ghosts` of the saves (`online::GhostFileName`), and one that drops off loses it. Single Event's Event
    settings have a Ghost row: off, my best, or one of those ten; Settings > Games > SSX Online turns it on and off during an event.
@@ -58,20 +69,23 @@ frame, and logs whether it was the same run.
    no more than that, as the reason would help who makes runs up (the owner's decision, 28 December). With `--log-details` the log says from which step on, how far off place, speed and direction are at the next mark, what the rider was doing in each, whether the
    computer riders were first, and whether another version made it (`online::GhostCheck`), with both side by side from
    just before that step on. `--online-check-ghost` logs the same. `--install=<file>.ghost` drops one in a test run.
-5. Later: online leaderboards that check a run by riding it again.
+5. Later: online leaderboards that check a run by riding it again. Decided by the owner (29 December):
+   - whether runs are sent is a setting of SSX Online, which is asked for after the first event in which a player sets a best of their own;
+   - runs against computer riders count;
+   - there is one board for all characters, with a filter for one (the Rider drop-down; done for this machine's runs);
+   - runs of an old version stay, marked, and are watched by their saved positions (done).
 
 ## Limits so far
 
 - Ghosts are for Single Event only (the owner's decision, 27 December): parties neither record nor show them, as every other
   player's input would have to be kept too.
 - Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
-- File version 4 can have a board of somebody else's in the outfit's text (online-boards.md). Older files are read as before.
+- File version 5 has the riding's numbers; runs from before are taken to be of the first. Version 4 can have a board of somebody else's in the outfit's text (online-boards.md). Older files are read as before.
 - Ghosts from before 28 December (file version 2 and older) have only the places: they are validated as before, without the reason.
 - What a file says of itself can be made up like everything in it. Only riding it again proves a run.
 - Runs from before ghosts were kept are on the leaderboard without one.
-- An old ghost's points on the way aren't known, so against one of those a slopestyle shows no gap.
-- A ghost is ridden again only until it is half a metre off; from there on it glides where it was. What is kept of its poses
-  is thinned out beyond 15 minutes, so a file that claims an hour can't fill the memory, though it may take long to load.
+- Where a ghost has only the places, an old one's points on the way aren't known, so against it a slopestyle shows no gap.
+- What is kept of a ghost's poses is thinned out beyond 15 minutes, so a file that claims an hour can't fill the memory, though it may take long to load.
 - The board shows the ten best of others for each event; more files than that are there but not listed.
 - The system's file dialog isn't used for ghosts (it is for disc images only), so on a phone they have to be put in the folder.
 - A phone may work out the riding slightly differently from a PC. Not tried; the check would show it.
