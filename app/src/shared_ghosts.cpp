@@ -1,5 +1,7 @@
 #include "shared_ghosts.h"
 
+#include "event_types.h"
+
 #include "ssx/core/log.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/platform/file.h"
@@ -7,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <format>
 
 namespace ssx::app {
@@ -93,6 +96,38 @@ std::optional<SharedGhosts::Entry> SharedGhosts::Add(const std::string& path, st
   }
   Refresh();
   return EntryOf(to, std::move(run));
+}
+
+std::string SharedGhosts::AddFrom(const launcher::LeaderboardRun& row, const std::vector<u8>& file, std::string* error) {
+  constexpr size_t kMost = 50;
+  online::Ghost run;
+  std::string why;
+  const bool reads = online::ReadGhost(file, run, &why);
+  if (!reads || run.courseId != row.courseId || run.gameId != row.gameId || TypeOf(run.rules.kind, run.rules.mirrored) != row.type || run.characterId != row.characterId || run.points != row.points || std::abs(run.time - row.time) > 0.001) {
+    log::Warn("SSX Online: what the server sent as run {} is {}", row.onServer, reads ? "another run" : why);
+    if (error) *error = "What the server sent isn't this run.";
+    return {};
+  }
+  run.player = row.player, run.when = row.when, run.madeBy.clear();
+  const std::vector<u8> kept = online::WriteGhost(run);
+  const std::string path = platform::JoinPath(folder_, row.onServer + kEnding);
+  platform::CreateDirectories(folder_);
+  if (!platform::WriteFile(path, {reinterpret_cast<const char*>(kept.data()), kept.size()})) {
+    if (error) *error = "Its file can't be written.";
+    return {};
+  }
+  std::vector<std::pair<i64, std::string>> all;
+  for (const platform::DirectoryEntry& e : platform::ListDirectory(folder_)) {
+    if (!e.isDirectory && IsGhostFile(e.name) && e.name != row.onServer + kEnding) all.emplace_back(e.modifiedUnix, e.name);
+  }
+  std::sort(all.begin(), all.end());
+  for (size_t i = 0; i + kMost <= all.size(); ++i) platform::RemovePath(platform::JoinPath(folder_, all[i].second));
+  Refresh();
+  return path;
+}
+
+bool SharedGhosts::Has(const std::string& path) const {
+  return std::any_of(entries_.begin(), entries_.end(), [&](const Entry& e) { return e.path == path; });
 }
 
 bool SharedGhosts::Remove(const std::string& path) {

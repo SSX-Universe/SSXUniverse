@@ -5,6 +5,7 @@
 #include "ssx/launcher/install_controller.h"
 #include "ssx/launcher/launcher_screen.h"
 #include "ssx/launcher/leaderboard_screen.h"
+#include "ssx/launcher/replay_screen.h"
 #include "ssx/launcher/workshop_screen.h"
 #include "ssx/launcher/online_screen.h"
 #include "ssx/launcher/memory_card_screen.h"
@@ -38,7 +39,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, RemovePlayer, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, Server };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, RemovePlayer, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server };
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -90,6 +91,7 @@ struct AppResult {
   EventType eventType = EventType::Race;  // StartEvent
   std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
   std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none. WatchRun, ValidateRun, ExportGhost, RemoveGhost: which
+  LeaderboardRun run = {};   // FetchGhost
   std::string name = {};     // ExportGhost: what to call the file
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   bool anyway = false;    // StartParty: though not everybody is ready
@@ -252,10 +254,14 @@ public:
   // What became of a ghost that the leaderboards asked to export, and of a file that was dropped on the window. Empty: it failed.
   void OnGhostExported(const std::string& path);
   void OnRunValidated(bool holds, std::vector<std::string> lines);  // what came of ValidateRun
+  // The ghost of a run that is only on the server is in this file now, and among those of SetLeaderboards (FetchGhost); or why not.
+  void OnGhostFetched(const std::string& file, const std::string& problem);
   void OnRunUnavailable(const std::string& reason);  // WatchRun, ValidateRun
   void OnGhostAdded(const LeaderboardRun* run, const std::string& error);  // null: it isn't one
   // The leaderboards, from SSX Online's menu, or over the lobby, there on its map and event.
   void OpenLeaderboards();
+  bool InReplays() const { return screen_ == Screen::Replays; }
+  ReplayScreen& ReplaysUi() { return replays_; }  // WatchReplay and the like have the file in AppResult::ghost
   bool InLeaderboards() const { return screen_ == Screen::Leaderboards; }
   LeaderboardScreen& LeaderboardsUi() { return leaderboards_; }
   // Each game's own options for the Settings > Games page, from the game modules.
@@ -363,7 +369,7 @@ private:
     double shown = 0.0;
   };
   std::vector<Notice> notices_;
-  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Workshop, Studio, Clothes };
+  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Replays, Workshop, Studio, Clothes };
   ui::Theme baseTheme_;                              // the launcher's own look
   struct KeptStyle {
     LoadedStyle style;
@@ -404,6 +410,8 @@ private:
   OutfitScreen outfit_;
   MemoryCardScreen memoryCards_;
   LeaderboardScreen leaderboards_;
+  LeaderboardScreen::Asked fetching_, fetched_;  // what to do with a run once its ghost has come, and has
+  ReplayScreen replays_;
   WorkshopScreen workshop_;
   OutfitStudioScreen studioScreen_;
   PaintScreen paintScreen_;  // over it while the studio has a sheet

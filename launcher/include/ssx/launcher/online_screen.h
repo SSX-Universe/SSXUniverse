@@ -9,9 +9,9 @@
 namespace ssx::launcher {
 
 // Tournament and Speedrun aren't on the menu until there is something behind them (kOnlineMenu).
-enum class OnlineMode { OnlinePlay, DirectConnect, SingleEvent, Tournament, Speedrun, Leaderboards, Count };
+enum class OnlineMode { OnlinePlay, DirectConnect, SingleEvent, Tournament, Speedrun, Leaderboards, Replays, Count };
 // What the menu lists, top to bottom.
-inline constexpr std::array kOnlineMenu{OnlineMode::OnlinePlay, OnlineMode::DirectConnect, OnlineMode::SingleEvent, OnlineMode::Leaderboards};
+inline constexpr std::array kOnlineMenu{OnlineMode::OnlinePlay, OnlineMode::DirectConnect, OnlineMode::SingleEvent, OnlineMode::Leaderboards, OnlineMode::Replays};
 const char* OnlineModeName(OnlineMode mode);         // "Single Event", ...
 const char* OnlineModeDescription(OnlineMode mode);  // one line for the player
 
@@ -24,7 +24,7 @@ struct OnlineResult {
 
 // SSX Online's front menu (ROADMAP Phase 9):
 //   top left      title
-//   middle        Online Play (the official server), Direct Connect (by address), Single Event, Leaderboards
+//   middle        Online Play (the official server), Direct Connect (by address), Single Event, Leaderboards, Replays
 //   bottom right  Back
 class OnlineScreen {
 public:

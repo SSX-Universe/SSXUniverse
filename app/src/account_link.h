@@ -76,6 +76,15 @@ public:
   bool CanSend() const;
   void Send(std::string name, std::vector<u8> ghost);
   std::string TakeSent();  // the name of one that the server took or turned down for good; empty: none
+  // Gets the ghost of a run on a leaderboard (LeaderboardRun::onServer), to race it. One at a time: a new one replaces the last.
+  // It is a stranger's file, as it came.
+  void Fetch(const std::string& run);
+  struct Fetched {
+    std::string run;
+    std::vector<u8> ghost;
+    std::string problem;  // why there is none, for the player
+  };
+  std::optional<Fetched> TakeFetched();
   std::string TakeLink();  // a page to open in the browser now; empty: none
 
 private:

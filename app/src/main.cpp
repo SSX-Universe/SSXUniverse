@@ -18,6 +18,7 @@
 #include "party_link.h"
 #include "ssx/net/transport.h"
 #include "screenshot.h"
+#include "replays.h"
 #include "shared_ghosts.h"
 #include "touch_controls.h"
 #include "updater.h"
@@ -1037,7 +1038,11 @@ int Run(Options opt) {
   const std::string onlineSaves = platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online");
   const std::string ghostFolder = platform::JoinPath(onlineSaves, "ghosts");
   records.Load(platform::JoinPath(onlineSaves, "records.txt"));
+  app::Replays replays(platform::JoinPath(onlineSaves, "replays"));
   app::SharedGhosts sharedGhosts(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Ghosts"));
+  app::SharedGhosts serverGhosts(platform::JoinPath(onlineSaves, "server"));  // those that were raced lately, from the server's leaderboards
+  serverGhosts.Refresh();
+  launcher::LeaderboardRun fetching;  // the run whose ghost comes from there next
   u32 recordsShown = ~u32{0};
   const auto sharedRun = [&](const app::SharedGhosts::Entry& e) {
     const auto name = characterNames.find(e.run.characterId);
@@ -1055,6 +1060,7 @@ int Run(Options opt) {
       runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId);
     }
     for (const app::SharedGhosts::Entry& e : sharedGhosts.All()) runs.push_back(sharedRun(e));
+    for (const app::SharedGhosts::Entry& e : serverGhosts.All()) runs.push_back(sharedRun(e));
     app.SetLeaderboards(std::move(runs));
   };
   // What each game module offers for events (until the host API carries this).
@@ -1602,7 +1608,7 @@ int Run(Options opt) {
   std::string startProblem;  // why the last event couldn't, if it isn't that a game is missing
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
-  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr, const std::string& ghostFile = {}, bool raceBest = false, const online::Ghost* run = nullptr, bool watch = false, std::vector<app::OnlineView::GuestSetup> guests = {}) -> bool {
+  const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr, const std::string& ghostFile = {}, bool raceBest = false, const online::Ghost* run = nullptr, bool watch = false, std::vector<app::OnlineView::GuestSetup> guests = {}, std::shared_ptr<const online::Replay> replay = nullptr) -> bool {
     startProblem.clear();
     // With a `run` there is no race: that is shown again (`watch`), or ridden unseen to find out whether it is what it says.
     std::optional<online::Ghost> against = !run ? rival : watch ? std::nullopt : std::optional(*run);
@@ -1654,6 +1660,7 @@ int Run(Options opt) {
     // The players' characters may be from other games again: whose isn't here is one that can't be shown.
     std::vector<std::string> characters{characterId};
     for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);
+    for (const online::Tape::Rider& r : replay ? replay->tape.riders : std::vector<online::Tape::Rider>{}) characters.push_back(r.characterId);
     if (against) characters.push_back(against->characterId), characters.insert(characters.end(), against->opponents.begin(), against->opponents.end());
     for (const app::OnlineView::GuestSetup& g : guests) characters.push_back(g.characterId);
     if (run) characters.insert(characters.end(), run->opponents.begin(), run->opponents.end());
@@ -1675,8 +1682,9 @@ int Run(Options opt) {
     if (!party && !run) rules.seed = opt.onlineSeed;
     if (run) computers = watch ? run->opponents : std::vector<std::string>{};
     if (ghost) computers = ghost->opponents, rules.seed = ghost->rules.seed;
-    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests));
+    onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests), replay);
     if (!run) {
+      onlineView->KeepReplays([&](online::Replay kept) { replays.Add(kept); });
       onlineView->SetRecords(&records);
       onlineView->KeepGhosts(ghostFolder, raceBest);
     } else if (watch) {
@@ -1715,7 +1723,35 @@ int Run(Options opt) {
     else app.OnRunUnavailable("Its game isn't installed, or is being installed right now.");
     return false;
   };
-  if (!opt.onlineWatch.empty() || !opt.onlineValidate.empty()) {
+  const auto watchReplay = [&](const std::string& file) -> bool {
+    std::vector<u8> data;
+    std::string error = "it isn't there";
+    auto replay = std::make_shared<online::Replay>();
+    if (!platform::ReadFile(file, data) || !online::ReadReplay(data, *replay, &error)) {
+      log::Error("{} can't be watched: {}", file, error);
+      app.OnRunUnavailable("Its file is damaged, or isn't there any more.");
+      return false;
+    }
+    const online::Ghost run = replay->run;
+    if (startOnline(run.courseId, run.characterId, run.gameId, 0, run.rules, nullptr, {}, false, &run, true, {}, replay)) return true;
+    app.OnRunUnavailable("Its game isn't installed, or is being installed right now.");
+    return false;
+  };
+  const auto listReplays = [&] {
+    replays.Refresh();
+    std::vector<launcher::ReplayEntry> list;
+    for (const app::Replays::Entry& e : replays.All()) {
+      launcher::ReplayEntry& entry = list.emplace_back();
+      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = !OtherVersion(e.info.riding, e.info.gameId, e.info.courseId).empty(), .riders = {}};
+      for (const online::ReplayResult& r : e.info.results) {
+        entry.riders.push_back({launcher::SanitizeRoomName(r.name) /* a computer rider's can be longer than a player's */, r.characterId, r.left ? "Left" : r.out ? "DNF" : e.info.kind == online::EventKind::Slopestyle ? launcher::PointsText(r.points) + " points" : r.time ? launcher::RunTimeText(*r.time) : "Still riding", r.me});
+      }
+    }
+    app.ReplaysUi().SetReplays(std::move(list));
+  };
+  if (opt.onlineWatch.ends_with(".replay")) {
+    if (!watchReplay(opt.onlineWatch)) return 1;
+  } else if (!opt.onlineWatch.empty() || !opt.onlineValidate.empty()) {
     if (!rideRun(opt.onlineWatch.empty() ? opt.onlineValidate : opt.onlineWatch, !opt.onlineWatch.empty())) return 1;
   }
   bool partyScripted = opt.onlineHost > 0 || !opt.onlineJoin.empty();  // until its race starts
@@ -1747,6 +1783,7 @@ int Run(Options opt) {
     const launcher::LeaderboardRun run = added ? sharedRun(*added) : launcher::LeaderboardRun{};
     app.OnGhostAdded(added ? &run : nullptr, error);
   };
+  bool replaysWanted = false;  // likewise
   bool ghostsWanted = false;  // a screen that lists them is open
 
   ui::Context uiContext, waitingUi;  // the second for screens nobody can press anything on
@@ -1982,6 +2019,7 @@ int Run(Options opt) {
     const auto finish = [&](launcher::LeaderboardRun& run) {
       const auto name = characterNames.find(run.characterId);
       run.character = name != characterNames.end() ? name->second : run.characterId;
+      if (std::string file = platform::JoinPath(serverGhosts.Folder(), run.onServer + ".ghost"); !run.onServer.empty() && serverGhosts.Has(file)) run.ghost = std::move(file);
       if (run.shared) return;
       for (const online::BestRun& r : records.All()) {
         if (r.courseId != run.courseId || r.gameId != run.gameId || app::TypeOf(r.kind, r.mirrored) != run.type || r.characterId != run.characterId || r.points != run.points || std::abs(r.time - run.time) > 0.001) continue;
@@ -2531,6 +2569,7 @@ int Run(Options opt) {
     noteControllers(events);
     for (const platform::Event& e : events) touch.OnEvent(e);  // it hears of controllers and of the first touch here
     if (frame == 30 && app::SharedGhosts::IsGhost(opt.installPath)) addGhost(opt.installPath);  // as if dropped, once all is there
+    if (std::exchange(replaysWanted, app.InReplays()) != app.InReplays() && app.InReplays()) listReplays();
     if (const bool wanted = app.InLeaderboards() || app.LobbyOpen(); std::exchange(ghostsWanted, wanted) != wanted && wanted && sharedGhosts.Refresh()) {
       recordsShown = ~u32{0};
       showRecords();
@@ -2730,6 +2769,12 @@ int Run(Options opt) {
       }
       onServer = app.InServer();
       app.SetServer(account->View());
+      if (std::optional<app::AccountLink::Fetched> got = account->TakeFetched()) {
+        std::string file, problem = got->problem;
+        if (problem.empty() && got->run == fetching.onServer) file = serverGhosts.AddFrom(fetching, got->ghost, &problem);
+        recordsShown = ~u32{0}, showRecords();
+        app.OnGhostFetched(file, problem);
+      }
       if (app.InLeaderboards()) app.LeaderboardsUi().SetOnline(boardsOf(app.LeaderboardsUi().Wanted()));
       sendRuns();
       if (const std::string link = account->TakeLink(); !link.empty()) openLink(link);
@@ -2819,9 +2864,24 @@ int Run(Options opt) {
       case launcher::AppAction::ValidateRun:
         if (rideRun(result.ghost, result.action == launcher::AppAction::WatchRun)) frame = 0;
         break;
+      case launcher::AppAction::WatchReplay:
+        if (watchReplay(result.ghost)) frame = 0;
+        break;
+      case launcher::AppAction::KeepReplay:
+      case launcher::AppAction::RemoveReplay:
+        if (result.action == launcher::AppAction::RemoveReplay) replays.Remove(result.ghost);
+        else for (const app::Replays::Entry& e : std::vector(replays.All())) {
+          if (e.path == result.ghost) replays.Keep(e.path, !e.kept);
+        }
+        listReplays();
+        break;
+      case launcher::AppAction::FetchGhost:
+        fetching = result.run;
+        account->Fetch(fetching.onServer);
+        break;
       case launcher::AppAction::ExportGhost: app.OnGhostExported(sharedGhosts.Export(result.ghost, result.name, app.GetSettings().online.username)); break;
       case launcher::AppAction::RemoveGhost:
-        if (sharedGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
+        if (sharedGhosts.Remove(result.ghost) || serverGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
       case launcher::AppAction::OpenStudio: openStudio(result.characterId, result.name); break;

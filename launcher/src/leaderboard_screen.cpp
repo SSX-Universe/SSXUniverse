@@ -394,14 +394,15 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
       return;
     }
     std::vector<Ask> asks;
+    const LeaderboardRun& run = *runs[static_cast<size_t>(run_)];
     if (canRace_) {
       asks.insert(asks.end(), {Ask::Race, Ask::Watch});
       names.insert(names.end(), {"Race this ghost", "Watch replay"});
       // One of another version doesn't ride the same any more, whether it was honest or not.
-      if (runs[static_cast<size_t>(run_)]->version.empty()) asks.push_back(Ask::Validate), names.push_back("Validate run");
+      if (run.version.empty() && run.onServer.empty()) asks.push_back(Ask::Validate), names.push_back("Validate run");
     }
-    if (!runs[static_cast<size_t>(run_)]->shared) asks.push_back(Ask::Export), names.push_back("Save as a file");
-    else asks.push_back(Ask::Remove), names.push_back(sure_ ? "Select again to remove it" : "Remove");
+    if (!run.shared && !run.ghost.empty()) asks.push_back(Ask::Export), names.push_back("Save as a file");
+    else if (run.shared && run.onServer.empty()) asks.push_back(Ask::Remove), names.push_back(sure_ ? "Select again to remove it" : "Remove");
     const detail::DropDownPick pick = detail::DropDownList(f, theme_, openAt_, names, -1, &EntryId);
     if (pick.entry >= 0 && asks[static_cast<size_t>(pick.entry)] == Ask::Remove && !sure_) {
       sure_ = true;
@@ -572,7 +573,7 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
       ui.LinkNav(RunId(i), ui::NavDirection::Left, MapId(map_));
       ui.LinkNav(RunId(i), ui::NavDirection::Up, i > 0 ? RunId(i - 1) : FirstChoiceOnRight());
       ui.LinkNav(RunId(i), ui::NavDirection::Down, i + 1 < count ? RunId(i + 1) : BackId());
-      if (ia.clicked && !runs[static_cast<size_t>(i)]->ghost.empty()) {
+      if (ia.clicked && (!runs[static_cast<size_t>(i)]->ghost.empty() || (canRace_ && !runs[static_cast<size_t>(i)]->onServer.empty()))) {
         // Its menu goes under it, or as low as there is room for.
         constexpr float kMenu = 440.0f, kRoom = 290.0f;
         open_ = Choice::Run, run_ = i, sure_ = false;
@@ -596,7 +597,7 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
     const bool own = whose_ == Whose::All && !r.shared;
     if (own) c.FillRect(Rect(row.x, row.y + 6 * s, 5 * s, row.h - 12 * s), theme_.OnRow(theme_.accent, hot), 2.5f * s);
     // If riding was another then, and whether it has a ghost, which only older runs haven't.
-    const std::string note = !r.version.empty() ? r.version : !r.shared && r.ghost.empty() && hot > 0.5f ? "no ghost" : "";
+    const std::string note = !fetching_.empty() && r.onServer == fetching_ ? "getting it" : !r.version.empty() ? r.version : !r.shared && r.ghost.empty() && r.onServer.empty() && hot > 0.5f ? "no ghost" : "";
     const float noteWidth = note.empty() ? 0.0f : std::min(150.0f, c.MeasureText(theme_.fontRegular, px * 0.8f * s, note) / s) + 16;
     f.Say(theme_.fontRegular, px * 0.8f, mainX - 160, middle, 150, theme_.OnRow(theme_.textDim, hot), note, Side::Right);
     f.Say(theme_.fontSemiBold, px, nameX, middle, mainX - 150 - nameX - (!r.shared && r.ghost.empty() ? std::max(110.0f, noteWidth) : noteWidth), theme_.OnRow(own ? theme_.accent : theme_.textPrimary, hot),

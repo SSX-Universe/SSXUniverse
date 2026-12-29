@@ -26,6 +26,7 @@ const char* OnlineModeName(OnlineMode mode) {
     case OnlineMode::Tournament: return "Tournament";
     case OnlineMode::Speedrun: return "Speedrun";
     case OnlineMode::Leaderboards: return "Leaderboards";
+    case OnlineMode::Replays: return "Replays";
     case OnlineMode::OnlinePlay: return "Online Play";
     case OnlineMode::DirectConnect: return "Direct Connect";
     case OnlineMode::Count: break;
@@ -39,6 +40,7 @@ const char* OnlineModeDescription(OnlineMode mode) {
     case OnlineMode::Tournament: return "A series of events scored on points.";
     case OnlineMode::Speedrun: return "Timed runs with splits and recorded attempts.";
     case OnlineMode::Leaderboards: return "The best runs on every map, yours and everybody's.";
+    case OnlineMode::Replays: return "Watch your last races with others again.";
     case OnlineMode::OnlinePlay: return "Find parties and players on the official server.";
     case OnlineMode::DirectConnect: return "Host a party yourself, or join one by its host's address.";
     case OnlineMode::Count: break;

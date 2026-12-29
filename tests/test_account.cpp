@@ -243,7 +243,7 @@ SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   CHECK(!s.link->CanSend());
 
   const std::string about = "game=ssx3&event=race", runs = "GET /v1/boards/runs?course=ssx3%2Fcourse%2FARA1&" + about, bests = "GET /v1/boards?" + about;
-  s.server.Say(runs, 200, R"({"of":240,"runs":[{"place":1,"name":"Ann\n","rider":"ssx3/rider/zoe","time":61.5,"received":"2026-12-29"},{"place":212,"name":"Mac","rider":"ssx3/rider/mac","time":99,"me":true,"old":true},7]})");
+  s.server.Say(runs, 200, R"({"of":240,"runs":[{"run":"r-1","place":1,"name":"Ann\n","rider":"ssx3/rider/zoe","time":61.5,"received":"2026-12-29"},{"run":"../me","place":212,"name":"Mac","rider":"ssx3/rider/mac","time":99,"me":true,"old":true},7]})");
   s.server.Say(bests, 200, R"({"boards":[{"course":"ssx3/course/BSA1","of":3,"best":{"place":1,"name":"Ann","rider":"ssx3/rider/zoe","time":70}},{"course":"x"}]})");
   s.server.Say("POST /v1/runs", 200, R"({"id":"1"})");
   s.server.Say("GET /v1/me", 200, R"({"account":"a1","name":"Mac","since":"2026-12"})");
@@ -255,6 +255,18 @@ SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   CHECK(got.state == State::Ready && got.of == 240 && got.runs.size() >= 2 && got.bests.size() == 1 && got.bests[0].courseId == "ssx3/course/BSA1");
   CHECK(got.runs[0].shared && got.runs[0].when > 1700000000 && got.runs[0].player.find('\n') == std::string::npos);
   CHECK(!got.runs[1].shared && got.runs[1].place == 212 && !got.runs[1].version.empty());
+
+  // Somebody's ghost comes as a file, whatever is in it; or there is a reason. Nothing but an id gets into an address.
+  CHECK(got.runs[0].onServer == "r-1" && got.runs[1].onServer.empty());
+  s.server.Say("GET /v1/runs/r-1/ghost", 200, std::string("\0{\xFF", 3));
+  s.link->Fetch("r-1");
+  std::optional<AccountLink::Fetched> ghost;
+  CHECK(s.Until([&](const ServerView&) { return (ghost = s.link->TakeFetched()).has_value(); }));
+  CHECK(ghost->run == "r-1" && ghost->ghost == std::vector<u8>({0, '{', 0xFF}) && ghost->problem.empty());
+  s.server.Say("GET /v1/runs/r-1/ghost", 404, R"({"error":"no_run"})");
+  s.link->Fetch("r-1");
+  CHECK(s.Until([&](const ServerView&) { return (ghost = s.link->TakeFetched()).has_value(); }));
+  CHECK(ghost->ghost.empty() && !ghost->problem.empty());
 
   // A run goes once; one the server has no time for is kept for later.
   CHECK(s.link->CanSend());

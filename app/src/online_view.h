@@ -6,6 +6,7 @@
 
 #include "ssx/core/math.h"
 #include "ssx/launcher/race_info.h"
+#include "ssx/launcher/settings.h"
 #include "ssx/online/records.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_map.h"
@@ -15,6 +16,7 @@
 #include "ssx/online/hud.h"
 #include "ssx/online/pace.h"
 #include "ssx/online/party.h"
+#include "ssx/online/replay.h"
 #include "ssx/online/sounds.h"
 #include "ssx/online/style.h"
 #include "ssx/platform/audio.h"
@@ -27,6 +29,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -61,7 +64,7 @@ public:
   };
   OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::Content>> contents, std::unique_ptr<online::Style> style, std::string courseId,
              std::string characterId, std::string outfit, std::vector<std::string> opponents = {}, online::Party* party = nullptr, online::EventRules rules = {},
-             std::optional<online::Ghost> ghost = std::nullopt, std::vector<GuestSetup> guests = {});
+             std::optional<online::Ghost> ghost = std::nullopt, std::vector<GuestSetup> guests = {}, std::shared_ptr<const online::Replay> replay = nullptr);
   ~OnlineView();  // waits for a course that is still loading
 
   void OnEvent(const platform::Event& event);
@@ -82,6 +85,8 @@ public:
   // The folder that keeps the ghosts of the runs in those records, each as online::GhostFileName has it. With `raceBest` a run
   // that beats the ghost here is the ghost of the next race.
   void KeepGhosts(std::string folder, bool raceBest) { ghostFolder_ = std::move(folder), raceBest_ = raceBest; }
+  // Takes each party's race that this player was in to its end, if there weren't too many riders. It must outlive the view.
+  void KeepReplays(std::function<void(online::Replay)> keep) { keepReplay_ = std::move(keep); }
   const std::string& Error() const { return error_; }  // Failed
   bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
@@ -234,7 +239,7 @@ private:
   void StepMaps(float dt);
   void StepMap(size_t player, float dt);
   // Nothing moves: this machine's player has the menu or the map up, and is on their own.
-  bool Halted() const { return !party_ && (paused_ || (!guests_ && MapUp())); }
+  bool Halted() const { return !Live() && (paused_ || (!guests_ && MapUp())); }
   void Quieten();  // the sounds, while nothing moves
   void WatchNext(size_t player, int way);
   void RaceAgain();
@@ -332,6 +337,29 @@ private:
   size_t guests_ = 0;  // how many of others_
   PadOwners padOwners_;
   online::Party* party_;
+  // A party's race that is shown again: the view then has a party of its own, which only says what was heard then.
+  std::shared_ptr<const online::Replay> replay_;
+  std::unique_ptr<online::Party> playedParty_;
+  size_t played_ = 0;        // of what was heard
+  bool replayOver_ = false;  // what is kept has all been shown
+  bool ownCamera_ = false;   // whoever watches the replay chose whom to look at: no longer as its player did
+  bool Live() const { return party_ && !replay_; }
+  void RewindTape();
+  void PlayHeard();
+  void EndReplay();
+  void LookAt(size_t player, std::optional<size_t> whom);
+  void NextCamera();
+  // The race that is on, to be one.
+  std::function<void(online::Replay)> keepReplay_;
+  std::unique_ptr<online::Replay> taping_;
+  size_t tapeSize_ = 0;      // bytes, about
+  double tapeDone_ = -1.0;   // when everybody was through, by the race's clock
+  void StartTape();
+  void TapeHeard();
+  void Tape(online::Tape::Heard heard);
+  void TapeStep(const online::RideInput& input, u16 others);
+  void TapeResults();
+  void EndTape();
   online::EventRules rules_;
   std::optional<double> limit_;  // how long the event may last (Style::TimeLimit), with what checkpoints and the course gave
   online::Checkpoints checkpoints_;  // none without a limit

@@ -59,6 +59,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       memoryCards_(theme),
       serverScreen_(theme),
       leaderboards_(theme),
+      replays_(theme),
       workshop_(theme),
       studioScreen_(theme),
       paintScreen_(theme),
@@ -235,6 +236,7 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
   outfit_.SetTheme(theme_);
   memoryCards_.SetTheme(theme_);
   leaderboards_.SetTheme(theme_);
+  replays_.SetTheme(theme_);
   workshop_.SetTheme(theme_);
   studioScreen_.SetTheme(theme_);
   paintScreen_.SetTheme(theme_);
@@ -615,7 +617,17 @@ void LauncherApp::OnRunValidated(bool holds, std::vector<std::string> lines) {
   OpenMessage(holds ? "This run is valid" : "This run isn't valid", std::move(lines), leaderboards_.LastRunId());
 }
 
+void LauncherApp::OnGhostFetched(const std::string& file, const std::string& problem) {
+  leaderboards_.SetFetching({});
+  LeaderboardScreen::Asked asked = std::exchange(fetching_, {});
+  if (screen_ != Screen::Leaderboards || asked.what == LeaderboardScreen::Ask::None) return;  // the player went on
+  if (file.empty()) return OnRunUnavailable(problem);
+  asked.run.ghost = file;
+  fetched_ = std::move(asked);
+}
+
 void LauncherApp::OnRunUnavailable(const std::string& reason) {
+  if (screen_ == Screen::Replays) return OpenMessage("This replay can't be watched", {reason}, ReplayScreen::WatchId());
   OpenMessage("This run can't be ridden", {reason}, leaderboards_.LastRunId());
 }
 
@@ -860,6 +872,11 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
     OpenLeaderboards();
     return;
   }
+  if (mode == OnlineMode::Replays) {
+    replays_.Open();
+    screen_ = Screen::Replays;
+    return;
+  }
   OpenMessage(std::format("{} is coming", OnlineModeName(mode)),
               {OnlineModeDescription(mode), "It needs the hosted game code, which isn't ready yet."}, OnlineScreen::ModeId(mode));
 }
@@ -1094,6 +1111,14 @@ void LauncherApp::NoteEvent() {
 void LauncherApp::OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& result) {
   using Ask = LeaderboardScreen::Ask;
   const LeaderboardRun& run = asked.run;
+  if (run.ghost.empty()) {
+    if (run.onServer.empty()) return;
+    fetching_ = asked;
+    leaderboards_.SetFetching(run.onServer);
+    result.action = AppAction::FetchGhost;
+    result.run = run;
+    return;
+  }
   if (asked.what == Ask::Race) {  // the lobby, with all of it set for that but the rider, whom the player chooses
     const bool open = boardsOverLobby_;
     CloseLeaderboards();
@@ -1503,12 +1528,26 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       if (!std::equal(content.games.begin(), content.games.end(), leaderboards_.Content().games.begin(), leaderboards_.Content().games.end(), same)) leaderboards_.SetContent(content);
       leaderboards_.SetCanRace(!boardsOverLobby_ || lobby_.Kind() == LobbyKind::SingleEvent);
       const bool stays = leaderboards_.Update(ui, canvas);
-      const LeaderboardScreen::Asked asked = leaderboards_.TakeAsked();
+      LeaderboardScreen::Asked asked = leaderboards_.TakeAsked();
+      if (asked.what == LeaderboardScreen::Ask::None) asked = std::exchange(fetched_, {});
       if (asked.what != LeaderboardScreen::Ask::None) OnRunAsked(asked, result);
       if (!stays) {
         const bool lobbyUnder = boardsOverLobby_;
         CloseLeaderboards();
         ui.SetFocus(lobbyUnder ? EventLobbyScreen::ItemId(EventLobbyScreen::Item::Leaderboard) : OnlineScreen::ModeId(OnlineMode::Leaderboards));
+        ui.SetInteractionEnabled(true);
+        return result;
+      }
+    } else if (screen_ == Screen::Replays) {
+      const bool stays = replays_.Update(ui, canvas, BuildLobbyContent(main_.Entries(), eventLists_));
+      using Ask = ReplayScreen::Ask;
+      if (const ReplayScreen::Asked asked = replays_.TakeAsked(); asked.what != Ask::None) {
+        result.action = asked.what == Ask::Watch ? AppAction::WatchReplay : asked.what == Ask::Keep ? AppAction::KeepReplay : AppAction::RemoveReplay;
+        result.ghost = asked.replay.file;
+      }
+      if (!stays) {
+        screen_ = Screen::Online;
+        ui.SetFocus(OnlineScreen::ModeId(OnlineMode::Replays));
         ui.SetInteractionEnabled(true);
         return result;
       }
