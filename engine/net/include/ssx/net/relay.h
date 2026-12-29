@@ -29,7 +29,8 @@ class RelayLine {
 public:
   enum class End { None, Over, Removed, Silent, TooMuch, Stopping, Lost };
 
-  RelayLine(std::unique_ptr<Transport> under, const platform::NetAddress& relay, const RelayTicket& ticket);
+  // `onlyMeasures`: with a ticket that is good for nothing but its RoundTrip, for a list of parties; known at once.
+  RelayLine(std::unique_ptr<Transport> under, const platform::NetAddress& relay, const RelayTicket& ticket, bool onlyMeasures = false);
   ~RelayLine();  // tells the relay
   RelayLine(const RelayLine&) = delete;
   RelayLine& operator=(const RelayLine&) = delete;
@@ -57,27 +58,10 @@ private:
   u64 sent_ = 0, newest_ = 0;
   std::bitset<1024> had_;  // of the counters up to the newest, by their remainder
   double now_ = -1.0, aliveAt_ = -1.0, heard_ = 0.0;
+  bool onlyMeasures_;
   RoundTripMeter roundTrip_;
   End end_ = End::None;
   std::vector<u8> gone_;  // slots
-};
-
-// How far it is to relays that this machine has no ticket for, for a list of parties: each sends a probe back as it came.
-class RelayProbe {
-public:
-  RelayProbe(std::unique_ptr<Transport> under, std::vector<platform::NetAddress> relays, u64 nonce);
-  bool Update(double now);  // often, for a second at most; false once there is nothing more to wait for
-  std::optional<double> RoundTrip(size_t relay) const { return best_[relay]; }  // the quickest, in seconds
-
-private:
-  static constexpr int kTries = 3;
-  std::unique_ptr<Transport> under_;
-  std::vector<platform::NetAddress> relays_;
-  u64 nonce_;
-  double began_ = -1.0;
-  std::vector<double> sent_;  // by try
-  std::vector<std::optional<double>> best_;
-  std::vector<int> came_;  // of each relay, a bit for each try
 };
 
 // The session's side of it. The players have made-up addresses, by their slots; the host's is RelayHost().

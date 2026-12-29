@@ -147,6 +147,7 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
   Say(std::format("{} is open{}, code {}. Ctrl+C closes it.", setup.name, listed ? ", and on the list" : "", code));
   std::string shown;
   bool good = true;
+  int ping = -1;  // ms
   while (!platform::StopAsked() && (good = room->Update())) {
     std::vector<std::string> orders;
     std::istringstream words(room->About());
@@ -156,9 +157,12 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
     {
       const std::lock_guard lock(post->mutex);
       orders.swap(post->orders);
+      if (const auto way = room->RoundTrip()) {
+        if (const int now = static_cast<int>(*way * 100.0 + 0.5) * 10; ping < 0 || std::abs(now - ping) > 20) ping = now;  // not each time that it changes a little
+      }
       if (room->Ready()) {
-        post->about = std::format("{{\"listed\":{},\"open\":true,\"game\":{},\"course\":{},\"event\":{},\"most\":{},\"race\":{},\"computers\":0,\"modifiers\":false}}", listed, quoted(game),
-                                  quoted(course), quoted(event), setup.most, race == "1");
+        post->about = std::format("{{\"listed\":{},\"open\":true,\"game\":{},\"course\":{},\"event\":{},\"most\":{},\"race\":{},\"computers\":0,\"modifiers\":false{}}}", listed, quoted(game),
+                                  quoted(course), quoted(event), setup.most, race == "1", ping < 0 ? std::string() : std::format(",\"ping\":{}", ping));
       }
     }
     for (const std::string& line : orders) room->Order(line);

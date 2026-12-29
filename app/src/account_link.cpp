@@ -20,7 +20,6 @@
 #include <format>
 #include <map>
 #include <mutex>
-#include <random>
 #include <span>
 #include <thread>
 #include <utility>
@@ -41,6 +40,7 @@ constexpr double kBoardLasts = 60.0;          // and until a leaderboard is aske
 constexpr double kBoardRetry = 20.0;          // when it couldn't be had
 constexpr double kSendRetry = 300.0;          // a run that the server had no time or room for
 constexpr double kListEvery = 5.0;           // the open parties
+constexpr double kMeasureEvery = 60.0;       // how far the relays are, while the list is open
 constexpr double kSeatsEvery = 10.0;         // who is in the party the player is in
 constexpr double kTellEvery = 2.0;           // how the player's own is
 constexpr double kTellAgain = 10.0;          // when the server had no time for it
@@ -208,13 +208,14 @@ std::vector<launcher::ListedRoom> ReadParties(const JsonValue& said, std::vector
     launcher::ListedRoom room{.id = Shown(p.Text("party"), 64), .name = Shown(p.Text("name"), 32), .host = Shown(p.Text("host"), 32), .gameId = Shown(p.Text("game"), 32), .courseId = Shown(p.Text("course"), 64), .type = event.value_or(launcher::EventType::Race),
                               .players = static_cast<int>(std::min(Number(p, "players"), 99.0)), .most = static_cast<int>(std::min(Number(p, "most"), 99.0)), .raceOn = Yes(p, "race")};
     const JsonValue* const ping = p.Find("ping");
-    room.ping = ping && ping->type == JsonValue::Type::Number ? static_cast<int>(std::min(Number(p, "ping"), 9999.0)) : Yes(p, "room") ? 0 : -1;
+    room.ping = ping && ping->type == JsonValue::Type::Number ? static_cast<int>(std::min(Number(p, "ping"), 9999.0)) : Yes(p, "room") && room.host.empty() ? 0 : -1;  // the server's own are beside its relay
     const std::string* const relay = p.Text("relay");
+    if (Yes(p, "direct")) continue;  // on its owner's machine without the relay: not yet
     room.tag = TagOf(p.Find("hostTags"));
     if (Yes(p, "room")) {  // which nobody hosts: the server's, or somebody's own
       const std::string region = Shown(p.Text("region"), 16);
-      room.name = !room.host.empty() ? room.host + "'s room" : region.empty() ? "Server room" : "Server room, " + region;
-      room.host.clear();
+      if (room.name.empty()) room.name = !room.host.empty() ? room.host + "'s room" : region.empty() ? "Server room" : "Server room, " + region;
+      if (room.name == room.host + "'s room") room.host.clear();
     }
     if (!room.id.empty() && std::all_of(room.id.begin(), room.id.end(), PlainLetter) && out.size() < 100) {
       ways.push_back(relay && relay->size() < 256 && std::all_of(relay->begin(), relay->end(), [](char c) { return PlainLetter(c) || c == ':'; }) ? *relay : std::string());
@@ -372,6 +373,7 @@ struct AccountLink::Shared {
   About told;
   bool telling = false;
   double tellFrom = -1e9;
+  double measureFrom = -1e9;  // of the thread that asks
   std::map<std::string, int> relayWays;  // ms there and back, by address; only for the few that the server names
   std::string seatsOf;  // the party
   double seatsFrom = -1e9;
@@ -598,9 +600,10 @@ struct AccountLink::Shared {
       for (size_t i = 0; i < view.parties.size(); ++i) toHost.push_back(view.parties[i].ping), view.parties[i].ping = Whole(ways[i], toHost[i]);
       if (how.kind == Answer::Kind::Fine) view.playersOnline = static_cast<int>(std::min(Number(how.said, "players"), 1e6));
     });
-    if (ways.empty()) return;
-    // Then how far it is to their relays, which are few.
-    MeasureWays(ways);
+    // Then how far it is to their relays, now and then.
+    if (std::all_of(ways.begin(), ways.end(), [](const std::string& w) { return w.empty(); }) || Now() < measureFrom) return;
+    measureFrom = Now() + kMeasureEvery;
+    MeasureWays(stop, whose);
     Show(stop, [&] {
       if (view.parties.size() != ways.size()) return;
       for (size_t i = 0; i < ways.size(); ++i) view.parties[i].ping = Whole(ways[i], toHost[i]);
@@ -613,23 +616,36 @@ struct AccountLink::Shared {
     return way == relayWays.end() || way->second < 0 || toHost < 0 ? -1 : way->second + toHost;
   }
 
-  void MeasureWays(const std::vector<std::string>& ways) {
+  // With tickets of the server's that are good for nothing else. It keeps this thread for a second.
+  void MeasureWays(const Stop& stop, const std::string& whose) {
+    const Answer a = Ask("POST", "/v1/ping", "{}", whose);
+    struct Way {
+      std::string address;
+      platform::UdpSocket* socket;
+      std::unique_ptr<net::RelayLine> line;
+    };
+    std::vector<Way> ways;
     constexpr size_t kMostRelays = 8;
-    std::vector<std::string> names;
-    std::vector<platform::NetAddress> relays;
-    for (const std::string& way : ways) {
-      if (way.empty() || std::find(names.begin(), names.end(), way) != names.end() || names.size() >= kMostRelays) continue;
-      const std::optional<platform::NetAddress> at = platform::ResolveAddress(way, net::kDefaultPort);
-      if (at) names.push_back(way), relays.push_back(*at);
+    const JsonValue* const relays = a.kind == Answer::Kind::Fine ? a.said.Find("relays") : nullptr;
+    for (const JsonValue& r : relays ? relays->items : std::vector<JsonValue>{}) {
+      const std::optional<net::RelayTicket> ticket = ReadRelay(&r);
+      const std::optional<platform::NetAddress> at = ticket && ways.size() < kMostRelays ? platform::ResolveAddress(ticket->address, net::kDefaultPort) : std::nullopt;
+      std::unique_ptr<platform::UdpSocket> socket = at ? platform::OpenUdpSocket(0, setup.thisMachine) : nullptr;
+      if (!socket) continue;
+      platform::UdpSocket* const raw = socket.get();
+      ways.push_back({ticket->address, raw, std::make_unique<net::RelayLine>(net::MakeUdpTransport(std::move(socket)), *at, *ticket, true)});
     }
-    std::unique_ptr<platform::UdpSocket> opened = relays.empty() ? nullptr : platform::OpenUdpSocket(0, setup.thisMachine);
-    if (!opened) return;
-    platform::UdpSocket& socket = *opened;
-    std::random_device chance;
-    net::RelayProbe probe(net::MakeUdpTransport(std::move(opened)), relays, (u64{chance()} << 32) | chance());
-    while (probe.Update(Now())) socket.Wait(0.01);
+    for (const double until = Now() + 1.0; !ways.empty() && Now() < until && !*stop;) {
+      for (Way& w : ways) {
+        u8 slot = 0;
+        std::vector<u8> packet;
+        w.line->Update(Now());
+        while (w.line->Receive(slot, packet)) {}
+      }
+      ways[0].socket->Wait(ways.size() == 1 ? 0.01 : 0.002);  // the others are looked at in between
+    }
     const std::lock_guard lock(mutex);
-    for (size_t i = 0; i < names.size(); ++i) relayWays[names[i]] = probe.RoundTrip(i) ? static_cast<int>(*probe.RoundTrip(i) * 1000.0 + 0.5) : -1;
+    for (const Way& w : ways) relayWays[w.address] = w.line->RoundTrip() ? static_cast<int>(*w.line->RoundTrip() * 1000.0 + 0.5) : -1;
   }
 
   // Into a party: by its code, by its name in the list, or the first with room if there is neither.

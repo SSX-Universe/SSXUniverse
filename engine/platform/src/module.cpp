@@ -257,6 +257,7 @@ void OnSignal(int) { g_stopAsked = true; }
 
 void WatchForStop() {
 #if defined(_WIN32)
+  AttachConsole(ATTACH_PARENT_PROCESS);  // also when what is printed goes to a file: Ctrl+C only reaches who is there
   SetConsoleCtrlHandler(OnConsole, TRUE);
 #else
   std::signal(SIGINT, OnSignal);

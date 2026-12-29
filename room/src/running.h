@@ -32,6 +32,7 @@ public:
   bool Update();
   const std::string& Why() const { return why_; }
   bool Ready() const { return line_->Answered(); }  // the relay has answered
+  std::optional<double> RoundTrip() const { return line_->RoundTrip(); }  // to the relay, in seconds
   // "pick <course> <event>", "start" or "end". False if it is none of them, or names what there isn't.
   bool Order(std::string_view line);
   std::string About() const { return keeper_.About(); }

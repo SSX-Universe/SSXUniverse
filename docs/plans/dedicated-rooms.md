@@ -63,6 +63,5 @@ the system's libraries.
 
 ## Left
 
-- Controls in the game, for those whom the server gives the power: opening a room, picking, starting, ending, closing.
 - Reading what strangers send is the same code as in the game. It should be fuzzed before a room is open to everybody.
 - Choosing the nearest of several servers.

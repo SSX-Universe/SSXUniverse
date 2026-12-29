@@ -497,19 +497,6 @@ SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {
     for (double now = 4.0; now < 11.0; now += 0.1) meter.Look(now), meter.Add(now, now < 5.0 ? 1.0e-3 : now < 6.0 ? 0.9 : 0.2);
     CHECK(meter.Best() && std::abs(*meter.Best() - 0.2) < 1e-9);
   }
-  // A relay sends a probe back as it was; what else comes says nothing.
-  {
-    std::vector<std::vector<u8>> asked, back;
-    auto under = std::make_unique<Wire>();
-    under->sent = &asked, under->comes = &back;
-    RelayProbe probe(std::move(under), {{0x7F000001, 9}, {0x7F000001, 10}}, 0x1122334455667788);
-    CHECK(probe.Update(1.0) && asked.size() == 2 && asked[0].size() == 32 && asked[0][0] == 0x16);
-    std::vector<u8> wrong = asked[0];
-    wrong[1] ^= 0x40;
-    back = {{}, {0x16}, wrong, asked[0], asked[0]};
-    CHECK(probe.Update(1.05) && std::abs(probe.RoundTrip(0).value_or(0.0) - 0.05) < 1e-6 && !probe.RoundTrip(1));
-    CHECK(!probe.Update(2.0));
-  }
   for (double t = 0.5; t < 9.0; t += 0.5) line->Update(t);
   CHECK(line->Ended() == RelayLine::End::None);
   comes = {says(5, 3006, 0, {2})};
