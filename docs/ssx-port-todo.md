@@ -39,7 +39,6 @@ what they have on.
 | Saving | Auto saving | open | When it saves is to be agreed, for all three games. |
 | Controls | Vibration strength | open | Asked for in SSX 3; the same for all games. |
 | Settings | Weather | open | As SSX 3's. This game has falling snow itself (`visualfx/snowfall.cpp`), but no rain, hail or wind. |
-| Settings | More than 6 race riders | open | The largest of these: many of the game's tables have room for six. |
 | Mods | Run from unpacked files, without BIG archives | open | As SSX 3's installs. |
 
 ### Testing and tools
@@ -84,7 +83,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Race | The race's menus in wide pictures | The start list, results and records are spread over the whole picture. The screens of showoffs and of what is unlocked haven't been seen. |
 | Settings | Double HUD and menu brightness | The owner's wish (2026-12-27): all textures of the HUD, the menus and the text at twice their colours, as they stop at half in the files. Settings > Games, off by default, also during a game. Replaces "Brighter menus and text". Only this game needs it (the owner). |
 | Sound | The launcher's volumes | Music, effects and voice, also during a game. Recorded one at a time; all at 0 is silent. |
-| Settings | The game's options are the launcher's | Launcher (Options before) in the front end and in the pause menu opens the launcher's menu. Riders, HUD display, speed units, replay controls, control layouts and vibration are there; only saving, loading, the credits, the brightness and the choice of song are still the game's own pages (rows on the in-game menu). Of these, the control layouts, vibration, fewer riders and replay controls haven't been tried. |
+| Settings | The game's options are the launcher's | Launcher (Options before) in the front end and in the pause menu opens the launcher's menu. Riders, HUD display, speed units, replay controls, control layouts and vibration are there; only saving, loading, the credits, the brightness and the choice of song are still the game's own pages (rows on the in-game menu). Of these, the control layouts, vibration, replay controls haven't been tried. |
 | Controls | Playing with a keyboard | Keys for every input, on Settings > Controls. One key tried in the menus, no race ridden with them. |
 | Boot | Skip the intro films | An option. |
 | Films | Pictures left out | A film that falls behind shows some of its late pictures instead of standing still. |
@@ -111,6 +110,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Settings | Rider detail, terrain detail | High by default: riders at their full detail from any distance, and finer snow; Original is the game's. |
 | Settings | Render distance | Original by default, or 2, 4 or 8 times as far. |
 | Settings | Racer difficulty | Easy, medium or hard in any event, with the game's own numbers for them. Original leaves it to the event. Can change during a race. |
+| Settings | Race riders up to 128 | 12, 32, 64 or 128 in a single race, as SSX 3 has; 6 plays as before. The player starts at the gate and the riders past the sixth in rows down the hill. Riders come again in other outfits, a crowd's sounds and snow are turned down, and the results list the first six with the player's own place. A replay can be watched but not saved. 128 ran at 84 to 114 frames a second here, uncapped. |
 | Settings | Racers catch up and wait | On, as the original. Off, computer riders keep their own pace. The player's own small push while a rival is ahead stays as it is. |
 | Settings | Mirror mode | The course, the steering and the stereo sound, not the HUD, and not in lessons. The sound has not been listened to. |
 | Cheats | The game's own codes in F1 > Cheats | Unlock everything, full rider attributes, the hidden board, Running man (the owner's name for it) and all loading tips. They count from the next menu or event. |

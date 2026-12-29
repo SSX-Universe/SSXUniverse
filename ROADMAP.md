@@ -237,7 +237,7 @@ Goal: widen the platform list and make installing and updating painless.
 - [~] Android (ADR 0008): the launcher and SSX 3's module build for arm64 phones and the emulator, and SSX 3 installs and plays on the emulator, with a controller or touch controls; real phones, and what else is left, are in `docs/android-todo.md`
 - [ ] Other targets, as demand and decomp support allow
 - [ ] Packaging per platform (installer, portable build, Flatpak or AppImage)
-- [ ] Update mechanism for the launcher itself (no game data, ever)
+- [~] Update mechanism for the launcher itself (no game data, ever). A mockup for Windows that takes signed updates from this machine (ADR 0011); what is left is releases, their keys and a setting
 - [ ] Accessibility pass: remapping, text scale, colour contrast, subtitle options
 
 ## Phase 13: Mod support

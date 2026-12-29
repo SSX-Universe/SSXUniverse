@@ -348,6 +348,7 @@ SSX_TEST(RebuildKeepsFilesThatAreTheSame) {
 
   const auto levelBefore = platform::StampOf(level);
   WriteBytes(boot, Bytes("changed by the player"));
+  age(boot);  // it is as long as it was, and may have been written in the same moment
   importer.changes = "second";
   rebuild();
   CHECK(platform::StampOf(level) == levelBefore);

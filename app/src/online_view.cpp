@@ -826,6 +826,12 @@ void OnlineView::Ride(float dt) {
     if (led_ && by) Lead(*by);
     riders_->Step(inputs);
     if (led_ && by) SeeLed(*by);
+    if (wire_ && !rehearsing_ && race_ && race_->Clock() > 0.0 && race_->Phase() == online::RidePhase::Riding) {
+      wire_->Step(0, Me(), race_->Clock(), ground_);
+      for (size_t i = 0; i < others_.size(); ++i) {
+        if (others_[i].Here() && others_[i].race && others_[i].race->Phase() == online::RidePhase::Riding) wire_->Step(i + 1, riders_->State(i + 1), race_->Clock(), ground_);
+      }
+    }
     u16 others = 0;
     if (run_ || rehearsing_ || check_) {
       for (size_t i = 0; i < others_.size(); ++i) others = online::Ghost::SumOf(riders_->State(i + 1), others);
@@ -1489,6 +1495,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
 // This player is through: their run is complete.
 void OnlineView::FinishRun(double time, u32 points) {
   LogLed();
+  if (wire_) wire_->Log();
   if (check_) {
     const bool same = time == check_->time && points == check_->points && checkApart_ == 0.0f;
     if (!watching_) log::Info("SSX Online: the ghost's replay {}: {} with {} points, the run {} with {}; at most {:.4f} m apart", same ? "is the same" : "is another", TimeText(time), points,
@@ -1659,6 +1666,7 @@ void OnlineView::SpectateFrom(size_t player) {
   }
   const double now = race_->Clock();
   if (now - RaceOf(player)->Time() < (guests_ ? kFinishShows : kFirst)) return;
+  if (!seat.watched && seat.hud && seat.hud->FinishUp()) return;
   if (seat.watched && StillRiding(*seat.watched)) seat.watchedSince = now;  // they are seen to their finish
   if (seat.watched && (now - seat.watchedSince < kStays || (guests_ && AllThrough()))) return;
   WatchNext(player, 1);
