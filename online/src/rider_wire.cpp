@@ -196,7 +196,53 @@ void Move(RiderState& rider, Vec3 by) {
 
 constexpr float kGravity = 9.81f;  // m/s², the world's, not a game's: for who doesn't say where they will land
 constexpr float kWall = 0.5f;      // the steepest still ridden, as the normal's z
+constexpr float kPutElsewhere = 6.0f;  // m: nobody rides that far in one step, nor is guessed that wrong; they were put somewhere else
 constexpr Vec3 kUp{0, 0, 1};
+Vec3 Flat(Vec3 v) { return {v.x, v.y, 0.0f}; }
+
+// Along the rail that somebody slides on, as far as it goes; `rider` is then in the air where it ends. The seconds left by then.
+// They stay as far beside its middle as they are, but come down onto it quickly, as games take hold of them well above it, and
+// go on only as fast as they went its way. The course is the same everywhere, so where the rail goes needn't be sent.
+float AlongRail(RiderState& rider, float seconds, const Ground& ground) {
+  constexpr float kReach = 2.0f, kStep = 1.0f / 30.0f, kPast = 0.2f, kDrawn = 10.0f;  // m, s, m, m/s
+  RailHit rail;
+  if (!ground.NearestRail(rider.board.offset, kReach, rail)) return seconds;
+  Vec3 beside = rider.board.offset - rail.place;
+  Vec3 at = rail.place, way = rail.direction * (Dot(rail.direction, rider.velocity) < 0.0f ? -1.0f : 1.0f);
+  float speed = Dot(rider.velocity, way);
+  const Vec3 up = Normalised(kUp - way * way.z);
+  float above = std::max(Dot(beside, up), 0.0f);
+  beside = beside - up * above;
+  while (seconds > 0.0f && !rider.inAir) {
+    const float t = std::min(seconds, kStep);
+    seconds -= t;
+    above = std::max(above - kDrawn * t, 0.0f);
+    speed = std::max(speed - kGravity * way.z * t, 0.0f);
+    const Vec3 to = at + way * (speed * t);
+    if (!ground.NearestRail(to, kReach, rail) || Dot(to - rail.place, way) > kPast) {
+      at = to, rider.inAir = true, rider.onRail = false, rider.flight = {};
+    } else {
+      at = rail.place, way = rail.direction * (Dot(rail.direction, way) < 0.0f ? -1.0f : 1.0f);
+    }
+  }
+  rider.board.offset = at + beside + up * above, rider.velocity = way * speed;
+  return seconds;
+}
+
+// When somebody who flies, or comes off the snow, comes down on a rail that goes their way, in seconds from now, if they do before `seconds` are over.
+std::optional<float> MeetsRail(const RiderState& rider, Vec3 pull, float seconds, const Ground& ground) {
+  constexpr float kStep = 1.0f / 60.0f, kReach = 0.6f, kSameWay = 0.7f, kFalls = 2.0f;  // s, m, and m/s towards it
+  const auto at = [&](float t) { return rider.board.offset + rider.velocity * t + pull * (0.5f * t * t); };
+  for (float t = 0.0f; t < seconds; t += kStep) {
+    const float next = std::min(t + kStep, seconds);
+    RailHit rail;
+    const Vec3 to = at(next), way = rider.velocity + pull * next;
+    if (!ground.NearestRail(to, kReach, rail) || std::abs(Dot(Normalised(Flat(rail.direction)), Normalised(Flat(way)))) < kSameWay) continue;
+    const Vec3 up = Normalised(kUp - rail.direction * rail.direction.z);
+    if (Dot(way, up) < -kFalls && Dot(to - rail.place, up) <= 0.0f && Dot(at(t) - rail.place, up) > -0.1f) return next;
+  }
+  return std::nullopt;
+}
 
 // How far somebody gets in `seconds`, as far as the ground lets them.
 // On the snow: along it, as far above it as they are now, but no lower than falling would take them in that time (where it
@@ -207,6 +253,12 @@ Vec3 Guessed(const RiderState& rider, float seconds, const Ground* ground) {
   constexpr float kHardest = 60.0f;  // m/s²: a flight that would take more of a pull isn't believed
   const Vec3 from = rider.board.offset;
   if (!(seconds > 0.0f)) return {};
+  if (rider.onRail && ground && ground->RailCount() > 0) {
+    RiderState slides = rider;
+    slides.bones.clear();
+    const float left = AlongRail(slides, seconds, *ground);
+    return slides.board.offset + (slides.inAir && left > 0.0f ? Guessed(slides, left, ground) : Vec3{}) - from;
+  }
   const auto along = [&](Vec3 start, Vec3 velocity, float t) {
     Vec3 to = start + velocity * t;
     const auto under = [&](Vec3 at, GroundHit& hit) { return ground->Nearest(at + kUp * kAbove, at - kUp * kBelow, kAbove / (kAbove + kBelow), hit); };
@@ -216,6 +268,16 @@ Vec3 Guessed(const RiderState& rider, float seconds, const Ground* ground) {
     }
     return to;
   };
+  const auto ontoRail = [&](Vec3 pull) -> std::optional<Vec3> {
+    if (!ground || ground->RailCount() == 0) return std::nullopt;
+    const std::optional<float> meets = MeetsRail(rider, pull, seconds, *ground);
+    if (!meets) return std::nullopt;
+    RiderState slides;
+    slides.board.offset = from + rider.velocity * *meets + pull * (0.5f * *meets * *meets);
+    slides.velocity = rider.velocity + pull * *meets, slides.onRail = true;
+    (void)AlongRail(slides, seconds - *meets, *ground);
+    return slides.board.offset - from;
+  };
   Vec3 to = from + rider.velocity * seconds;
   if (rider.inAir) {
     const float left = rider.flight.landsIn;
@@ -224,6 +286,7 @@ Vec3 Guessed(const RiderState& rider, float seconds, const Ground* ground) {
       const Vec3 needed = (rider.flight.landsAt - from - rider.velocity * left) * (2.0f / (left * left));
       if (Length(needed) < kHardest) pull = needed;
     }
+    if (const std::optional<Vec3> on = ontoRail(pull)) return *on;
     to = to + pull * (0.5f * seconds * seconds);
     GroundHit hit;
     if (ground && ground->Nearest(from + kUp * 0.1f, to, 0.0f, hit) && hit.normal.z >= kWall && Dot(to - from, hit.normal) < 0.0f) {
@@ -232,6 +295,7 @@ Vec3 Guessed(const RiderState& rider, float seconds, const Ground* ground) {
       to = along(hit.place, falling - hit.normal * Dot(falling, hit.normal), seconds - t);
     }
   } else if (!rider.onRail) {
+    if (const std::optional<Vec3> on = ontoRail({})) return *on;
     to = along(from, rider.velocity, seconds);
   }
   if (!ground || !(Length(to - from) > 1e-3f)) return to - from;
@@ -255,6 +319,22 @@ std::optional<float> Height(Vec3 place, const Ground* ground) {
   return place.z - hit.place.z;
 }
 
+// Turns somebody who stands as they did somewhere else on a rail the way it goes where they are now.
+void TurnWithRail(RiderState& rider, Vec3 stood, Vec3 now, const Ground& ground) {
+  constexpr float kReach = 2.0f;  // m
+  RailHit then, here;
+  if (!ground.NearestRail(stood, kReach, then) || !ground.NearestRail(now, kReach, here)) return;
+  const Vec3 from = then.direction, to = here.direction * (Dot(then.direction, here.direction) < 0.0f ? -1.0f : 1.0f);
+  // The shortest turn from the one to the other: v + c x v + c x (c x v) / (1 + cos), c being their cross product.
+  const Vec3 c = Cross(from, to);
+  const float by = 1.0f / (1.0f + Dot(from, to));  // never near 0, as they go the same way
+  const auto turned = [&](Vec3 v) { return v + Cross(c, v) + Cross(c, Cross(c, v)) * by; };
+  const Vec3 middle = rider.board.offset;
+  const auto turn = [&](Placement& p) { p.x = turned(p.x), p.y = turned(p.y), p.z = turned(p.z), p.offset = middle + turned(p.offset - middle); };
+  turn(rider.board);
+  for (Placement& bone : rider.bones) turn(bone);
+}
+
 // As they were between two that are known. What is either so or not stays as it was until the second.
 RiderState Within(const RiderState& a, const RiderState& b, float part) {
   RiderState s = Between(a, b, part);
@@ -264,15 +344,28 @@ RiderState Within(const RiderState& a, const RiderState& b, float part) {
 
 }  // namespace
 
+// A jump, a landing, getting onto a rail or off it or being put back on the course hardly waits for its turn, and is told again soon, as the first word may get lost: the sooner the
+// others know, the less they have to guess.
+bool RiderPace::Due(const RiderState& rider, double clock) {
+  put_ = put_ || Length(rider.board.offset - at_) > kPutElsewhere;
+  at_ = rider.board.offset;
+  const bool turned = put_ || rider.inAir != inAir_ || rider.onRail != onRail_;
+  if (clock < (turned ? next_ - kEvery * 0.7 : next_)) return false;
+  put_ = false;
+  next_ = clock + kEvery * (turned ? 0.3 : 1.0) - 0.001;
+  inAir_ = rider.inAir, onRail_ = rider.onRail;
+  return true;
+}
+
 void RemoteRider::Add(double clock, double now, RiderState state) {
   constexpr size_t kMostKnown = 64;
   if (!std::isfinite(clock) || std::abs(clock - now) > 5.0) return;  // clocks that don't agree: nothing to go by
   if (!known_.empty() && clock <= known_.back().clock) return;
   if (!known_.empty()) every_ += (std::clamp(clock - known_.back().clock, 0.01, 0.5) - every_) * 0.1;
   late_ = std::max(now - clock, late_ - 0.002);  // the latest of them, forgotten slowly
-  // Where and when they jumped or landed between the last two is known as well: how they stood then is not, but in between.
+  // Where and when they jumped, landed or got onto a rail between the last two is known as well: how they stood then is not, but in between.
   bool turned = false;
-  if (!known_.empty() && known_.back().state.inAir != state.inAir) {
+  if (!known_.empty() && (known_.back().state.inAir != state.inAir || known_.back().state.onRail != state.onRail)) {
     const Known& last = known_.back();
     const double then = clock - state.flight.since;
     if (then > last.clock + 0.001 && then < clock - 0.001) {
@@ -331,14 +424,16 @@ const RiderState* RemoteRider::At(double now, const Ground* ground) {
   constexpr double kTakenBack = 0.08;  // seconds
   if (passed < 0.1) {
     const Vec3 wrong = lastAt_ - place(now - passed);
-    if (Length(wrong) < 20.0f) here = here + wrong * static_cast<float>(std::exp(-passed / kTakenBack));  // or they were put somewhere else
+    if (Length(wrong) < kPutElsewhere) here = here + wrong * static_cast<float>(std::exp(-passed / kTakenBack));
   }
-  // Never further into the snow than they were themselves.
+  lastAt_ = here;  // without what follows, or it would add up from picture to picture
+  // Never further into the snow than they were themselves. More than a bit is another floor, over their heads.
+  constexpr float kLifted = 1.5f;  // m
   if (!shown_.onRail) {
     const float deepest = std::min(Height(shown_.board.offset, ground).value_or(0.0f), 0.0f);
-    if (const std::optional<float> height = Height(here, ground); height && *height < deepest) here.z += deepest - *height;
+    if (const std::optional<float> height = Height(here, ground); height && *height < deepest && deepest - *height < kLifted) here.z += deepest - *height;
   }
-  lastAt_ = here;
+  if (shown_.onRail && ground && ground->RailCount() > 0) TurnWithRail(shown_, shown_.board.offset, here, *ground);
   Move(shown_, here - shown_.board.offset);
   while (known_.size() > 2 && known_[1].clock < at) known_.erase(known_.begin());
   return &shown_;

@@ -197,6 +197,7 @@ void PrintUsage() {
       "  --lobby-crowd=N[,ID]    pretend that N more players are in an online party's lobby (all as that rider)\n"
       "  --online-join=ADDRESS   join the online party hosted there, and be ready (with --background, both only on this machine)\n"
       "  --online-net=D,J,L      hold what is sent back D ms and up to J more, and lose L% of it, as over the internet\n"
+      "                          (without a party: log how this rider would look over that)\n"
       "  --online-record-sound=FILE  write what there is to hear of an SSX Online ride to a WAV file, step by step\n"
       "  --online-record-ghost=FILE  write the finished run there as a ghost\n"
       "  --online-ghost=FILE     race against that ghost, on its course and as its game; best: against the best\n"
@@ -1614,6 +1615,7 @@ int Run(Options opt) {
     if (!opt.onlineSound.empty()) onlineView->RecordSound(opt.onlineSound);
     if (!opt.onlineGhostTo.empty()) onlineView->RecordGhost(opt.onlineGhostTo);
     if (ghost) onlineView->CheckGhost(*ghost);
+    if (opt.onlineNet && !partyLink.Get()) onlineView->CheckWire(*opt.onlineNet);
     if (opt.onlineCamera) onlineView->SetCamera(*opt.onlineCamera);
     window->SetTextInput(false);
     return true;

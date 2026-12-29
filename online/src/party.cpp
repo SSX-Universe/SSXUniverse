@@ -37,7 +37,6 @@ constexpr double kClockCatchesUp = 0.05, kClockJumps = 0.5;
 constexpr double kLongestLoad = 60.0;  // then it starts without those who aren't there yet
 constexpr double kLongestWait = 30.0;
 constexpr double kBeforeGo = 0.5;      // for word of it to reach everybody before the wait at the start begins
-constexpr double kRiderEvery = 0.05;
 
 using Delivery = net::Session::Delivery;
 
@@ -373,7 +372,7 @@ void Party::BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& wh
   startsAt_.reset();
   waits_ = 0.0;
   loadBy_ = now_ + kLongestLoad;
-  nextRider_.clear();
+  paces_.clear();
   riders_.clear();
   gone_.clear();
   blows_.clear();
@@ -428,12 +427,7 @@ std::optional<double> Party::Clock() const {
 void Party::SendRider(const RiderState& rider, double clock, float left, net::PlayerId who) {
   if (who == net::kNobody) who = Me();
   else if (!IsHost() || !IsComputer(who)) return;
-  NextRider& next = nextRider_[who];
-  // A jump or a landing hardly waits for its turn, and is told again soon, as the first word may get lost: the sooner the
-  // others know, the less they have to guess.
-  const bool turned = rider.inAir != next.inAir;
-  if (!Racing() || clock < (turned ? next.at - kRiderEvery * 0.7 : next.at)) return;
-  next = {clock + kRiderEvery * (turned ? 0.3 : 1.0) - 0.001, rider.inAir};
+  if (!Racing() || !paces_[who].Due(rider, clock)) return;
   if (PartyMember* m = Get(who); m && !m->time) m->left = left, m->points = rider.points;
   std::vector<u8> out;
   net::Writer w(out);

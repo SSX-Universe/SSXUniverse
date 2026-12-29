@@ -10,6 +10,7 @@ set(ssx_app_sources
   src/mod_files.cpp
   src/look_controls.cpp
   src/online_view.cpp
+  src/wire_check.cpp
   src/outfit_room.cpp
   src/outfit_sharing.cpp
   src/outfit_studio.cpp

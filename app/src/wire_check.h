@@ -1,0 +1,46 @@
+#pragma once
+
+#include "ssx/net/transport.h"
+#include "ssx/online/rider_wire.h"
+
+#include <array>
+#include <random>
+
+namespace ssx::app {
+
+// For test runs (--online-net in a ride without a party): what the riders of this machine would look like on another one, over
+// such a connection, held against how they really are. Works in the time of the race, so a ride at 20 steps a frame does as well.
+class WireCheck {
+public:
+  explicit WireCheck(net::Trouble trouble) : trouble_(trouble), random_(trouble.seed) {}
+  // After each step of a race; `clock` is its time.
+  void Step(size_t rider, const online::RiderState& real, double clock, const online::Ground& ground);
+  void Log() const;
+
+private:
+  struct Sent {
+    double arrives, clock;
+    std::vector<u8> data;
+  };
+  enum Kind : u8 { kSnow, kAir, kRail, kTurns, kKinds };  // the last: within a quarter of a second of getting from one to another
+  struct Off {
+    std::vector<float> metres, jumps, degrees;  // from the real one, between one step and the next, and of their board
+    int otherwise = 0;                          // steps in which they stood as on something else
+  };
+  net::Trouble trouble_;
+  std::mt19937 random_;
+  struct Rider {
+    std::vector<Sent> onItsWay;
+    online::RiderPace pace;
+    online::RemoteRider seen;
+    online::Vec3 before, realBefore;
+    Kind last = kSnow;
+    double turnedAt = -1e9;
+    bool shown = false;
+  };
+  std::vector<Rider> riders_;
+  std::array<Off, kKinds> off_;
+  size_t sent_ = 0, bytes_ = 0;
+};
+
+}  // namespace ssx::app
