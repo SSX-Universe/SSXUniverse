@@ -219,6 +219,7 @@ const char* Explain(const std::string& word) {
       {"other_version", "They have another version of SSX Universe. Only the same version plays together."},
       {"server_full", "The server has no room for another party right now."},
       {"full", "The party is full."},
+      {"sign_in", "Sign in first. This server has no guests."},
       {"no_name", "Choose a name for your account first."},
       {"busy", "The server is busy. Try again in a minute."},
       {"too_many", "Too many tries. Wait a few minutes and try again."},
@@ -541,7 +542,8 @@ struct AccountLink::Shared {
   void NoWayIn(const Stop& stop, const char* title, const Answer& a) {
     Show(stop, [&] {
       joins = false;
-      if (!Ended(a)) said = Said{title, {a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word)}, {}};
+      const bool guest = a.word == "sign_in" && session.empty();  // nobody was signed out
+      if (guest || !Ended(a)) said = Said{title, {a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word)}, {}};
     });
   }
 
@@ -607,6 +609,13 @@ struct AccountLink::Shared {
     const bool good = a.kind == Answer::Kind::Fine && fresh && !fresh->empty() && fresh->size() <= 200 && std::all_of(fresh->begin(), fresh->end(), PlainLetter);
     const bool wanted = Show(stop, [&] {
       if (Ended(a)) return;
+      if (a.word == "not_invited") {  // a server for testers: their own id is what whoever runs it needs
+        const std::string id = Shown(a.said.Text("discord"), 24);
+        const bool digits = !id.empty() && std::all_of(id.begin(), id.end(), [](char c) { return c >= '0' && c <= '9'; });
+        said = Said{"You aren't invited yet", {"This server is for invited testers."}, {}, digits ? id : std::string()};
+        if (digits) said->lines.insert(said->lines.end(), {"To become one, send whoever runs it your Discord ID:", id});
+        return Guest("Your Discord account isn't invited to this server.");
+      }
       if (!good) return Guest(a.kind == Answer::Kind::NoServer ? kNoServer : Explain(a.word));
       Keep(*fresh);
       view.account.suggested = Shown(a.said.Text("suggested"), 32);
@@ -636,6 +645,7 @@ launcher::ServerView AccountLink::View() const {
   const std::lock_guard lock(shared_->mutex);
   ServerView view = shared_->view;
   view.account.kept = !shared_->session.empty();
+  view.guests = shared_->setup.guests;
   return view;
 }
 

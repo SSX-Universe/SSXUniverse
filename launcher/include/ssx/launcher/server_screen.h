@@ -48,6 +48,7 @@ struct ServerView {
   enum class State { NotOpen, Ready, Connecting, Online, Unreachable };  // Ready: there is one, but nothing was asked of it yet
   State state = State::NotOpen;
   bool preview = false;      // made up, which the screen says
+  bool guests = true;        // it lets those in by a code who aren't signed in
   bool hasParties = false;   // it can bring players together; without it there are only accounts
   ServerAccount account;
   int playersOnline = 0;
@@ -140,7 +141,7 @@ private:
   void DrawFilterList(const Frame& f, const LobbyContent& content);  // the open one, over everything else
   void DrawCode(const Frame& f, ServerResult& result);
   void DrawCreate(const Frame& f, ServerResult& result);
-  void DrawSignIn(const Frame& f, const ServerAccount& account, ServerResult& result);
+  void DrawSignIn(const Frame& f, const ServerAccount& account, bool guests, ServerResult& result);
   void DrawSigningIn(const Frame& f, const ServerAccount& account, ServerResult& result);
   void DrawBanned(const Frame& f, const ServerAccount& account, ServerResult& result);
   void DrawName(const Frame& f, const ServerAccount& account, ServerResult& result);
@@ -149,7 +150,7 @@ private:
   void DrawRuns(const Frame& f, const ServerAccount& account, const LobbyContent& content, float top);
   void DrawManage(const Frame& f, const ServerAccount& account, float top, ServerResult& result);
   void StopTyping(ui::Context& ui);
-  void DrawPlate(const Frame& f, const ServerAccount& account, const std::string& guestName, const Rect& rect);
+  void DrawPlate(const Frame& f, const ServerAccount& account, const std::string& guestName, bool guests, const Rect& rect);
   void DrawFace(const Frame& f, const std::string& name, float x, float y, float size);
 
   ui::Theme theme_;

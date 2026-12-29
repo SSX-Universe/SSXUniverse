@@ -374,15 +374,15 @@ std::string GetLocalDataPath() {
 #if defined(_WIN32)
   wchar_t buffer[MAX_PATH * 2];
   const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer, static_cast<DWORD>(std::size(buffer)));
-  if (n > 0 && n < std::size(buffer)) base = Narrow(buffer) + "\\SSX Universe\\";
+  if (n > 0 && n < std::size(buffer)) base = Narrow(buffer) + "\\" SSX_DATA_NAME "\\";
 #elif defined(__ANDROID__)
   // The app's own folder on the shared storage: big enough for games, gone with the app, and reachable from a computer.
   if (const char* external = SDL_GetAndroidExternalStoragePath()) base = std::string(external) + "/";
 #else
   if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) {
-    base = std::string(xdg) + "/ssx-universe/";
+    base = std::string(xdg) + "/" SSX_DATA_NAME_UNIX "/";
   } else if (const char* home = std::getenv("HOME"); home && *home) {
-    base = std::string(home) + "/.local/share/ssx-universe/";
+    base = std::string(home) + "/.local/share/" SSX_DATA_NAME_UNIX "/";
   }
 #endif
   if (base.empty()) return {};

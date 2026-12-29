@@ -17,6 +17,9 @@ if(NOT MSVC)
 endif()
 
 option(SSX_BUILD_TESTS "Build unit tests" ON)
+# A build for testers of what is being worked on: it says so, and keeps its settings, saves, games and sign-in in folders of its own,
+# so that a version for players on the same PC never meets them.
+option(SSX_DEV_BUILD "A build for testers, apart from the versions for players" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 

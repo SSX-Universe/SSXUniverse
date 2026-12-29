@@ -93,6 +93,12 @@ extern const char kSsx3DecompCommit[];
 
 namespace {
 
+#ifdef SSX_DEV_BUILD
+constexpr bool kDevBuild = true;  // for testers (CMakeLists.txt): it always says so
+#else
+constexpr bool kDevBuild = false;
+#endif
+
 // A key of the keyboard held from one game frame to another.
 struct ScriptedKey {
   platform::Key key;
@@ -909,7 +915,7 @@ int Run(Options opt) {
   // --- Window ---
   log::Debug("Startup: opening the window");
   platform::WindowDesc windowDesc;
-  windowDesc.title = "SSX Universe";
+  windowDesc.title = kDevBuild ? "SSX Universe Dev" : "SSX Universe";
   windowDesc.width = opt.width > 0 ? opt.width : settings.display.width;
   windowDesc.height = opt.height > 0 ? opt.height : settings.display.height;
   windowDesc.hidden = opt.background;
@@ -1953,17 +1959,23 @@ int Run(Options opt) {
     updater = std::make_unique<app::Updater>(std::move(*source));
     updater->Check();
   }
-  // SSX Online's official server. No version for players has one yet (docs/adr/0012-sign-in-and-profiles.md).
+  // SSX Online's official server: the one this build was made for (SSX_SERVER), if any (docs/adr/0012-sign-in-and-profiles.md).
+  std::string serverAddress;
+#ifdef SSX_SERVER
+  serverAddress = SSX_SERVER;
+#endif
+  bool serverHere = false;  // one on this machine
   std::unique_ptr<app::AccountLink> account;
 #ifdef SSX_RELEASE_BUILD
   if (!opt.server.empty()) log::Warn("This build takes no --server");
 #else
-  if (!opt.server.empty()) {
-    while (opt.server.ends_with('/')) opt.server.pop_back();
-    const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = opt.server, .thisMachine = true, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .version = app::PartyLink::kVersion});
-  }
+  if (!opt.server.empty()) serverAddress = opt.server, serverHere = true;
 #endif
+  if (!serverAddress.empty()) {
+    while (serverAddress.ends_with('/')) serverAddress.pop_back();
+    const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
+    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = serverAddress, .thisMachine = serverHere, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .guests = !kDevBuild /* the testers' server has none */, .version = app::PartyLink::kVersion});
+  }
   bool onServer = false;  // the player is looking at Online Play
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
   // This player's best run with each rider on each leaderboard, by the name of its ghost: what the server's leaderboards take.
@@ -1974,7 +1986,7 @@ int Run(Options opt) {
     std::istringstream lines(std::string(text.begin(), text.end()));
     for (std::string line; std::getline(lines, line);) sentRuns.insert(line);
   }
-  const auto sentLine = [&](const std::string& name) { return opt.server + " " + name; };
+  const auto sentLine = [&](const std::string& name) { return serverAddress + " " + name; };
   const auto bestRuns = [&] {
     std::set<std::string> boards, names;
     for (const online::BestRun& r : records.All()) {  // each board's best first
@@ -2491,7 +2503,7 @@ int Run(Options opt) {
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
       if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
-      if (opt.label || fps.shown || (!showing && app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
+      if (opt.label || fps.shown || (!showing && (kDevBuild || app.GetSettings().showVersion))) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       updateSound(cue);
       canvas.Upload(*cl);
       if (showing || onlineView->Readying()) {
@@ -2701,7 +2713,7 @@ int Run(Options opt) {
     if (!posing) fps.Draw(canvas, theme.fontSemiBold, scale);
     if (!pictureAsked && !posing) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (opt.label && !posing) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
-    if (!posing && (opt.label || app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
+    if (!posing && (opt.label || (kDevBuild || app.GetSettings().showVersion))) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     window->SetTextInput(uiContext.TextInputActive() || g_console.Shown());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
@@ -2780,10 +2792,14 @@ int Run(Options opt) {
       if (const std::string link = account->TakeLink(); !link.empty()) openLink(link);
       if (!app.DialogOpen()) {
         if (auto said = account->TakeSaid()) {
-          app.OpenMessage(said->title, said->lines, uiContext.FocusedId());
+          app.OpenMessage(said->title, said->lines, uiContext.FocusedId(), said->copy);
           if (!said->folder.empty() && !opt.background && platform::CanOpenFolders()) platform::OpenFolder(said->folder);
         }
       }
+    }
+    if (const std::string text = app.TakeCopied(); !text.empty()) {
+      if (opt.background) log::Info("Would copy {} letters", text.size());
+      else platform::CopyText(text);
     }
     if (updater) {
       using State = app::Updater::State;

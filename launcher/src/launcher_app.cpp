@@ -767,8 +767,9 @@ void LauncherApp::EndWait() {
   if (dialog_.kind == DialogKind::Wait) CloseDialog();
 }
 
-void LauncherApp::OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus) {
+void LauncherApp::OpenMessage(std::string title, std::vector<std::string> lines, ui::WidgetId returnFocus, std::string copy) {
   dialog_ = {};
+  dialog_.copy = std::move(copy);
   dialogReturnFocus_ = returnFocus;
   dialog_.kind = DialogKind::Message;
   dialog_.title = std::move(title);
@@ -865,7 +866,7 @@ void LauncherApp::OnOnlineModeChosen(OnlineMode mode) {
   if (mode == OnlineMode::OnlinePlay) {
     OpenOnlinePlay();
     // Guests need a name for the others to see.
-    if (AsksSignIn() && settings_.online.username.empty()) serverScreen_.AskGuestName(), focusOnEnter_ = false;
+    if (AsksSignIn() && server_.guests && settings_.online.username.empty()) serverScreen_.AskGuestName(), focusOnEnter_ = false;
     return;
   }
   if (mode == OnlineMode::Leaderboards) {
@@ -1587,7 +1588,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           dialog_.kind = DialogKind::SignInOrNot;
           dialog_.title = "Sign in to SSX Online?";
           dialog_.lines = {"With an account your best runs can go on the online leaderboards,", "and you can find parties to join.", "You sign in with Discord, in your browser.",
-                           "Offline you can still play, and join a friend by code or Direct Connect."};
+                           server_.guests ? "Offline you can still play, and join a friend by code or Direct Connect." : "Offline you can still play, and join a friend with Direct Connect."};
           dialogReturnFocus_ = ui.FocusedId();
           focusDialog_ = true;
         }
@@ -1737,7 +1738,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       // What the app asks the server; the rest is about the screens, or asked about first.
       using enum ServerAction;
       const bool there = !server_.preview && server_.state != ServerView::State::NotOpen;
-      if (there && server.action == JoinCode && server_.account.state != ServerAccount::State::SignedIn && settings_.online.username.empty()) {
+      if (there && server.action == JoinCode && server_.account.state != ServerAccount::State::SignedIn && server_.guests && settings_.online.username.empty()) {
         serverScreen_.AskGuestName();  // what the others see
         server.action = None;
       }
@@ -1858,7 +1859,8 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       buttons = {{"Save", true, 8}, {"Don't save", false, 9}, {"Cancel", false, 0}};
       break;
     case DialogKind::Message:
-      buttons = {{"OK", true, 0}};
+      if (!dialog_.copy.empty()) buttons = {{dialog_.copied ? "Copied" : "Copy", true, 19}, {"Close", false, 0}};
+      else buttons = {{"OK", true, 0}};
       break;
     case DialogKind::None:
       return;
@@ -1974,6 +1976,10 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       CloseDialog();
       dialogReturnFocus_ = ui::kNoWidget;
       LeavePaint(pressed == 8);
+      break;
+    case 19:
+      copied_ = dialog_.copy;
+      dialog_.copied = true;  // it stays open
       break;
     case 12:
       startParty_ = true;
