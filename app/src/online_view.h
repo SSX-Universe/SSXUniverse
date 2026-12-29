@@ -143,6 +143,8 @@ public:
   // Shows this run again instead of a race, as its player saw it. The view has to be made with the run's own course, riders and rules.
   void Watch(online::Ghost run);
   bool Watching() const { return watching_; }
+  // How this program rides: runs that finish here are of this riding, and one of another is shown from where its rider was.
+  void SetRiding(online::RideVersions riding) { riding_ = riding; }
   // Rides the ghost that the view was made with as fast as it goes, seen and heard by nobody, to find out whether the run is what
   // it says. Update says Loading until there is a verdict, and nothing is raced.
   void Validate() { validating_ = true; }
@@ -288,6 +290,7 @@ private:
   struct Seat {
     std::unique_ptr<online::Hud> hud;  // none if it can't be read
     float hudWidth = 640.0f;           // of their part, in the display's units
+    std::vector<std::string> lines;    // what it was last told to say: some displays only hear of it with a step
     std::optional<size_t> watched;     // the rider whom they watch after their finish
     double watchedSince = 0.0;         // when that one was last seen riding, by the race's clock
     // In a freeride: when they were sent to `offTo` (Race::Clock), else less than 0; where they set off last, and which way.
@@ -392,13 +395,12 @@ private:
     std::vector<Other> others;  // of its race
     std::shared_ptr<const online::Moves> moves;
     std::vector<i32> figures;
-    std::optional<online::RiderState> pose;  // while it still went the same way
     float apart = 0.0f;                      // m: the furthest from where the run was
     std::optional<double> partedAt;          // by the race's clock, when that got to be more than a little
     std::optional<std::pair<double, u32>> finish;  // time and points
     Compared compared;
     bool ridden = false;
-    bool old = false;                        // it can't be ridden the same way any more
+    bool old = false;                        // it can't be ridden the same way any more, and was led along where it was
     double took = 0.0;                       // seconds
     online::GhostTrack track;
     // After each step, how far it still had to go, in metres, and its points; no points if they aren't known.
@@ -427,6 +429,12 @@ private:
   std::unique_ptr<online::Ghost> check_;
   float checkApart_ = 0.0f;  // m: the furthest so far
   Compared checked_;
+  online::RideVersions riding_;
+  bool led_ = false;         // `by` in Ride goes from here on where the run was, as it rides otherwise by itself
+  void Lead(const online::Ghost& run);
+  void SeeLed(const online::Ghost& run);
+  void LogLed() const;
+  struct { double sum = 0.0; float most = 0.0f; int steps = 0, far = 0; } ledOff_;  // m from the run while led; steps more than a metre
   bool watching_ = false;    // `check_` is shown at its own pace
   bool validating_ = false;
   std::optional<Verdict> verdict_;

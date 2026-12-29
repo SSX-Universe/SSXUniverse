@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/core/types.h"
+#include "ssx/online/ghost.h"
 #include "ssx/online/options.h"
 
 #include <optional>
@@ -20,6 +21,7 @@ struct BestRun {
   std::string gameId = {};  // the game it was played as: each rides in its own way, so their runs aren't held against each other
   i64 when = 0;             // Unix time; 0 if it isn't known
   bool mirrored = false;    // on the course left for right, which is a board of its own
+  RideVersions riding = {};  // those from before that was noted are of the first
   bool operator==(const BestRun&) const = default;
 };
 

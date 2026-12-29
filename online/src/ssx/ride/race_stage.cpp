@@ -796,6 +796,39 @@ void RaceStage::SetOff(size_t rider, Vec3 place, Vec3 direction) {
   set_->race.enter();
   if (rider < set_->riders.size()) set_->SetOff(*set_->riders[rider], place, direction);
 }
+void RaceStage::Correct(size_t rider, const Correction& to) {
+  Set& s = *set_;
+  s.race.enter();
+  if (rider >= s.riders.size() || !s.Mine(*s.riders[rider])) return;
+  ride::cBoarder& r = *s.riders[rider]->rider;
+  if (r.ControlState == ride::CS_ResetWait || r.MotionState == ride::MS_Static) return;
+  t4Vector by = Way4(to.by, 100.0f), velocity = Way4(to.velocity, 100.0f);
+  const float heading = std::hypot(to.velocity.x, to.velocity.y) > 1.0f ? std::atan2(to.velocity.y, to.velocity.x) : r.Heading;
+  if (to.far || (r.MotionState == ride::MS_Wipeout && !to.fallen)) {  // on their feet, as cZBoostNode::update
+    if (to.far) ride::resetHandlerEffects(s.riders[rider]->rider.get());
+    return r.putAt(r.Position + by, velocity, 0, heading, 0.0f);
+  }
+  // On the snow it is the ground that says how high they are: lifted off it by a hair they would take off and land every other step.
+  constexpr float kOnGround = 30.0f;  // cm
+  if (const t4Vector up = r.GroundNormal; r.MotionState == ride::MS_Ground && !to.inAir && std::abs(by * up) < kOnGround) {
+    by -= up * (by * up);
+    velocity -= up * ((velocity - r.Velocity) * up);
+  }
+  // And who is in the air but was on the snow comes down to it.
+  constexpr float kComesDown = 100.0f;  // cm
+  if (r.MotionState == ride::MS_Air && !to.inAir && !to.onRail && std::abs(to.by.z * 100.0f) < kComesDown) {
+    by -= Way4({0.0f, 0.0f, to.by.z}, 100.0f);
+    velocity += Way4({0.0f, 0.0f, std::min(ToVec3(r.Velocity).z - ToVec3(velocity).z, 0.0f)});
+  }
+  const float off = ~by, faster = ~(velocity - r.Velocity);
+  r.Position += by;
+  r.moveFromCollision(by);
+  r.Velocity = velocity;
+  if (r.MotionState == ride::MS_Wipeout) return s.riders[rider]->rider->moveBody(by), s.riders[rider]->rider->setBodyV(velocity);  // which tumbles by itself
+  if (to.turn > 0.0f) r.rotateOrientation(Way4(to.axis), to.turn);
+  // A flight goes on from where it was foreseen.
+  if (constexpr float kOff = 5.0f, kFaster = 50.0f; r.MotionState == ride::MS_Air && (off > kOff || faster > kFaster)) r.AirPredictor.startLaunchIntoAir();
+}
 void RaceStage::Take(const LifeGift& gift) { set_->gifts.push_back(gift); }
 
 // A step of the game's race: cGame::updateBuckets.

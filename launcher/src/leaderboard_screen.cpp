@@ -83,6 +83,7 @@ ui::WidgetId LeaderboardScreen::MapsChoiceId() { return ui::HashId("boards_maps"
 ui::WidgetId LeaderboardScreen::EventChoiceId() { return ui::HashId("boards_event"); }
 ui::WidgetId LeaderboardScreen::PlayedChoiceId() { return ui::HashId("boards_played"); }
 ui::WidgetId LeaderboardScreen::WhoseChoiceId() { return ui::HashId("boards_whose"); }
+ui::WidgetId LeaderboardScreen::RiderChoiceId() { return ui::HashId("boards_rider"); }
 ui::WidgetId LeaderboardScreen::RunId(int place) { return ui::HashId("boards_run", place); }
 ui::WidgetId LeaderboardScreen::EntryId(int entry) { return ui::HashId("boards_entry", entry); }
 ui::WidgetId LeaderboardScreen::MapId(int index) { return ui::HashId("boards_map", index); }
@@ -130,6 +131,7 @@ std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& co
   for (const LeaderboardRun& r : runs_) {
     if (!courseId.empty() && r.courseId == courseId && r.type == type && r.gameId == played && (whose == Whose::All || r.shared == (whose == Whose::Others))) found.push_back(&r);
   }
+  if (!rider_.empty()) std::erase_if(found, [&](const LeaderboardRun* r) { return r->characterId != rider_; });
   // Among everybody's, a run of this player's that is in a file as well counts once.
   if (whose == Whose::All) {
     std::erase_if(found, [&](const LeaderboardRun* r) {
@@ -146,7 +148,19 @@ std::vector<const LeaderboardRun*> LeaderboardScreen::Runs(const std::string& co
   return found;
 }
 
-std::string LeaderboardScreen::Board() const { return std::format("{} {} {} {}", CourseId(), static_cast<int>(type_), PlayedAs(), static_cast<int>(whose_)); }
+std::string LeaderboardScreen::Board() const { return std::format("{} {} {} {} {}", CourseId(), static_cast<int>(type_), PlayedAs(), static_cast<int>(whose_), rider_); }
+
+std::vector<std::pair<std::string, std::string>> LeaderboardScreen::Riders() const {
+  std::vector<std::pair<std::string, std::string>> riders;
+  const std::string course = CourseId(), played = PlayedAs();
+  for (const LeaderboardRun& r : runs_) {
+    const bool here = r.courseId == course && r.type == type_ && r.gameId == played;
+    if ((here || r.characterId == rider_) && std::none_of(riders.begin(), riders.end(), [&](const auto& known) { return known.first == r.characterId; })) riders.emplace_back(r.characterId, r.character);
+  }
+  std::sort(riders.begin(), riders.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+  riders.insert(riders.begin(), {std::string(), "All"});
+  return riders;
+}
 
 int LeaderboardScreen::BestPlace(Whose whose) const {
   const std::vector<const LeaderboardRun*> runs = Runs(CourseId(), type_, whose);
@@ -154,9 +168,14 @@ int LeaderboardScreen::BestPlace(Whose whose) const {
   return best == runs.end() ? -1 : static_cast<int>(best - runs.begin());
 }
 
-bool LeaderboardScreen::HasBest() const { return open_ == Choice::None && BestPlace(Whose::All) >= 0; }
+bool LeaderboardScreen::HasBest() const {
+  return open_ == Choice::None && std::any_of(runs_.begin(), runs_.end(), [course = CourseId(), played = PlayedAs(), this](const LeaderboardRun& r) {
+           return !r.shared && !course.empty() && r.courseId == course && r.type == type_ && r.gameId == played;
+         });
+}
 
 void LeaderboardScreen::GoToBest() {
+  if (BestPlace(Whose::All) < 0) rider_.clear();  // it is another rider's
   if (whose_ == Whose::Others) whose_ = Whose::All;
   const int place = BestPlace(whose_);
   board_ = Board();
@@ -183,6 +202,7 @@ void LeaderboardScreen::Open() {
   map_ = MapFor(Maps(), 0, type_);
   focusMap_ = true;
   whose_ = Whose::All;
+  rider_.clear();
   const auto latest = std::max_element(runs_.begin(), runs_.end(), [](const LeaderboardRun& a, const LeaderboardRun& b) { return a.when < b.when; });
   if (latest != runs_.end()) OpenAt(latest->courseId, latest->type, latest->gameId);
 }
@@ -273,7 +293,10 @@ void LeaderboardScreen::DrawChoices(const LeaderboardFrame& f) {
     int chosen;  // its entry
   };
   const std::vector<int> games = PlayedGames();
-  const float width = (f.boardWidth - kTabGap) / 2.0f;
+  const int across = games.size() > 1 ? 3 : 2;
+  const float width = (f.boardWidth - kTabGap * static_cast<float>(across - 1)) / static_cast<float>(across);
+  const std::vector<std::pair<std::string, std::string>> riders = Riders();
+  const auto rider = std::max(std::find_if(riders.begin(), riders.end(), [&](const auto& r) { return r.first == rider_; }), riders.begin());
   std::vector<Button> buttons;
   if (!content_.games.empty()) buttons.push_back({MapsChoiceId(), Choice::Maps, "Game", content_.games[static_cast<size_t>(tab_)].name, kMargin, kTabsTop, f.listWidth, tab_});
   buttons.push_back({EventChoiceId(), Choice::Event, "Mode", EventTypeName(type_), kMargin, kEventTop, f.listWidth, static_cast<int>(type_)});
@@ -281,7 +304,8 @@ void LeaderboardScreen::DrawChoices(const LeaderboardFrame& f) {
     buttons.push_back({PlayedChoiceId(), Choice::Played, "Played as", content_.games[static_cast<size_t>(played_)].name, f.boardX, kTabsTop, width,
                        static_cast<int>(std::find(games.begin(), games.end(), played_) - games.begin())});
   }
-  buttons.push_back({WhoseChoiceId(), Choice::Whose, "Runs", kWhose[static_cast<size_t>(whose_)], f.boardX + f.boardWidth - width, kTabsTop, width, static_cast<int>(whose_)});
+  buttons.push_back({WhoseChoiceId(), Choice::Whose, "Runs", kWhose[static_cast<size_t>(whose_)], f.boardX + static_cast<float>(across - 2) * (width + kTabGap), kTabsTop, width, static_cast<int>(whose_)});
+  buttons.push_back({RiderChoiceId(), Choice::Rider, "Rider", rider == riders.end() ? "All" : rider->second, f.boardX + f.boardWidth - width, kTabsTop, width, rider == riders.end() ? 0 : static_cast<int>(rider - riders.begin())});
   const bool any = !Runs(CourseId()).empty();
   for (size_t i = 0; i < buttons.size(); ++i) {
     const Button& b = buttons[i];
@@ -300,7 +324,7 @@ void LeaderboardScreen::DrawChoices(const LeaderboardFrame& f) {
       continue;
     }
     const bool first = b.id == FirstChoiceOnRight();
-    f.ui.LinkNav(b.id, ui::NavDirection::Left, !first ? FirstChoiceOnRight() : content_.games.empty() ? EventChoiceId() : MapsChoiceId());
+    f.ui.LinkNav(b.id, ui::NavDirection::Left, !first ? buttons[i - 1].id : content_.games.empty() ? EventChoiceId() : MapsChoiceId());
     if (i + 1 < buttons.size()) f.ui.LinkNav(b.id, ui::NavDirection::Right, buttons[i + 1].id);
     f.ui.LinkNav(b.id, ui::NavDirection::Down, any ? RunId(runScroll_) : below);
   }
@@ -320,6 +344,13 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
   } else if (open_ == Choice::Whose) {
     names.assign(std::begin(kWhose), std::end(kWhose));
     chosen = static_cast<int>(whose_), button = WhoseChoiceId();
+  } else if (open_ == Choice::Rider) {
+    const std::vector<std::pair<std::string, std::string>> riders = Riders();
+    for (size_t i = 0; i < riders.size(); ++i) {
+      names.push_back(riders[i].second);
+      if (riders[i].first == rider_) chosen = static_cast<int>(i);
+    }
+    button = RiderChoiceId();
   } else if (open_ == Choice::Run) {
     const std::vector<const LeaderboardRun*> runs = Runs(CourseId());
     if (run_ >= static_cast<int>(runs.size())) {  // it went meanwhile
@@ -329,8 +360,10 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
     }
     std::vector<Ask> asks;
     if (canRace_) {
-      asks.insert(asks.end(), {Ask::Race, Ask::Watch, Ask::Validate});
-      names.insert(names.end(), {"Race this ghost", "Watch replay", "Validate run"});
+      asks.insert(asks.end(), {Ask::Race, Ask::Watch});
+      names.insert(names.end(), {"Race this ghost", "Watch replay"});
+      // One of another version doesn't ride the same any more, whether it was honest or not.
+      if (runs[static_cast<size_t>(run_)]->version.empty()) asks.push_back(Ask::Validate), names.push_back("Validate run");
     }
     if (!runs[static_cast<size_t>(run_)]->shared) asks.push_back(Ask::Export), names.push_back("Save as a file");
     else asks.push_back(Ask::Remove), names.push_back(sure_ ? "Select again to remove it" : "Remove");
@@ -354,6 +387,7 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
     if (open_ == Choice::Maps) ShowTab(pick.entry);
     else if (open_ == Choice::Event) type_ = static_cast<EventType>(pick.entry), map_ = MapFor(Maps(), map_, type_);
     else if (open_ == Choice::Whose) whose_ = static_cast<Whose>(pick.entry);
+    else if (open_ == Choice::Rider) rider_ = Riders()[static_cast<size_t>(pick.entry)].first;
     else played_ = games[static_cast<size_t>(pick.entry)];
   }
   if (!pick.close) return;
@@ -525,9 +559,11 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
     // This player's own stand out among everybody's.
     const bool own = whose_ == Whose::All && !r.shared;
     if (own) c.FillRect(Rect(row.x, row.y + 6 * s, 5 * s, row.h - 12 * s), theme_.OnRow(theme_.accent, hot), 2.5f * s);
-    // Whether it has a ghost, which only older runs haven't.
-    if (!r.shared && r.ghost.empty() && hot > 0.5f) f.Say(theme_.fontRegular, px * 0.8f, mainX - 160, middle, 200, theme_.OnRow(theme_.textDim, hot), "no ghost", Side::Right);
-    f.Say(theme_.fontSemiBold, px, nameX, middle, mainX - 150 - nameX - (!r.shared && r.ghost.empty() ? 110 : 0), theme_.OnRow(own ? theme_.accent : theme_.textPrimary, hot),
+    // If riding was another then, and whether it has a ghost, which only older runs haven't.
+    const std::string note = !r.version.empty() ? r.version : !r.shared && r.ghost.empty() && hot > 0.5f ? "no ghost" : "";
+    const float noteWidth = note.empty() ? 0.0f : std::min(150.0f, c.MeasureText(theme_.fontRegular, px * 0.8f * s, note) / s) + 16;
+    f.Say(theme_.fontRegular, px * 0.8f, mainX - 160, middle, 150, theme_.OnRow(theme_.textDim, hot), note, Side::Right);
+    f.Say(theme_.fontSemiBold, px, nameX, middle, mainX - 150 - nameX - (!r.shared && r.ghost.empty() ? std::max(110.0f, noteWidth) : noteWidth), theme_.OnRow(own ? theme_.accent : theme_.textPrimary, hot),
           own ? "You" + std::string(kDot) + r.character : r.player.empty() ? r.character : r.player + kDot + r.character);
     f.Say(theme_.fontBold, px, mainX, middle, 150, theme_.OnRow(i == 0 ? theme_.accent : theme_.textPrimary, hot), MainText(r), Side::Right);
     const double behind = static_cast<double>(Hundredths(r.time) - Hundredths(runs.front()->time)) / 100.0;  // between the times as shown

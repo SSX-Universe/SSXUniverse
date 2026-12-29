@@ -582,6 +582,7 @@ void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& err
   if (map.empty() || game.empty()) return OpenMessage("Ghost added", {what, "Its game isn't installed here, so it can't be raced yet."});
   if (screen_ == Screen::Leaderboards) {
     leaderboards_.Show(LeaderboardScreen::Whose::All);
+    leaderboards_.ShowRider({});
     leaderboards_.OpenAt(run->courseId, run->type, run->gameId);
   }
   OpenMessage("Ghost added", {what, std::format("{}, {}, played as {}", map, EventTypeName(run->type), game), "It is on the leaderboards."});

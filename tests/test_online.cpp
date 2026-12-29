@@ -1091,7 +1091,7 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   run.gameId = "ssx3", run.courseId = "ssx3/course/TEST", run.characterId = "ssx3/rider/mac", run.outfit = "head=3";
   run.opponents = {"ssx3/rider/kaori"};
   run.rules = {.kind = online::EventKind::Slopestyle, .choices = {{"difficulty", "2"}}, .mirrored = true, .seed = 77};
-  run.time = 7.123456789, run.points = 4200, run.when = 1798300000, run.player = "Zo\xC3\xAB";
+  run.time = 7.123456789, run.points = 4200, run.when = 1798300000, run.player = "Zo\xC3\xAB", run.riding = {3, 2};
   run.layouts = {{0, ""}, {200, "pro"}};
   constexpr int kSteps = 400;
   const auto rider = style->NewRider(ground, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
@@ -1106,6 +1106,7 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
   CHECK(online::ReadGhost(file, read, &why));
   CHECK(read.courseId == run.courseId && read.outfit == run.outfit && read.opponents == run.opponents && read.layouts == run.layouts);
   CHECK(read.rules.kind == run.rules.kind && read.rules.choices == run.rules.choices && read.rules.mirrored && read.rules.seed == 77u);
+  CHECK(read.riding == run.riding);
   CHECK(read.player == run.player && read.time == run.time && read.points == run.points && read.when == run.when && read.inputs.size() == static_cast<size_t>(kSteps));
   CHECK(read.LayoutAt(199).empty() && read.LayoutAt(200) == "pro");
 
@@ -1143,12 +1144,22 @@ SSX_TEST(GhostsRideTheSameRunAgain) {
     track.Keep(shown->State());
     places.push_back(shown->State().board.offset);
   }
-  const online::GhostTrack along = online::GhostTrack::Along(read, shown->State());
   for (size_t i = 0; i + 6 < places.size(); ++i) {
     CHECK(Length(track.At(static_cast<double>(i))->board.offset - places[i]) < 1e-3f);
-    CHECK(Length(along.At(static_cast<double>(i))->board.offset - places[i]) < 0.2f);
+    CHECK(Length(read.At(i)->board.offset - places[i]) < 0.2f);
   }
-  CHECK(!track.At(kSteps + 1.0) && !along.At(kSteps + 1.0) && track.At(-2.0));
+  CHECK(!track.At(kSteps + 1.0) && !read.At(kSteps) && track.At(-2.0));
+
+  // Ridden otherwise, as after a change to the riding, it can still be led where it was.
+  std::vector<online::RiderSetup> alone{{nullptr, {5, 165, 0}, {1, 0, 0}}};
+  const auto led = style->NewRiders(ground, kNoRoute, {}, alone, {});
+  for (int i = 0; i < kSteps; ++i) {
+    RideInput held = read.InputAt(static_cast<size_t>(i));
+    held.left.x += 0.4f;
+    if (i > 0) led->Correct(0, online::CorrectionTo(led->State(0), *read.At(static_cast<size_t>(i - 1))));
+    led->Step({&held, 1});
+    CHECK(Length(led->State(0).board.offset - places[static_cast<size_t>(i)]) < 0.3f);
+  }
 
   online::Ghost endless = run;
   endless.time = 1e300;

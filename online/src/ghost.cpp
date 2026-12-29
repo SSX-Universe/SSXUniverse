@@ -11,7 +11,7 @@ namespace ssx::online {
 namespace {
 
 constexpr std::string_view kMagic = "SSXGHOST";
-constexpr u16 kVersion = 4;  // 1 had no player, 2 no conditions, sums or program, 3 no boards of others in outfits
+constexpr u16 kVersion = 5;  // 1 had no player, 2 no conditions, sums or program, 3 no boards of others in outfits, 4 no riding
 constexpr float kStick = 32767.0f;
 constexpr size_t kMostOpponents = 127, kMostLayouts = 1000, kLongestText = 4000;
 constexpr u32 kButtons = (1u << static_cast<u32>(PadButton::Count)) - 1;
@@ -102,6 +102,44 @@ std::optional<float> Ghost::Apart(size_t step, const RiderState& after) const {
   return Length(after.board.offset - marks[step / kMarkEvery].offset);
 }
 
+// Along a curve through the marks that keeps to how fast they went there.
+std::optional<RiderState> Ghost::At(size_t step) const {
+  constexpr float kPutElsewhere = 20.0f;  // m between two marks: nobody is as fast
+  const size_t k = step / kMarkEvery;
+  if (step >= inputs.size() || k >= marks.size()) return std::nullopt;
+  const size_t next = std::min(k + 1, marks.size() - 1);
+  const float span = static_cast<float>(kMarkEvery) / static_cast<float>(stepsPerSecond), t = static_cast<float>(step % kMarkEvery) / static_cast<float>(kMarkEvery);
+  const auto speed = [&](size_t mark) {
+    if (mark < conditions.size()) return conditions[mark].velocity;
+    const size_t from = mark ? mark - 1 : 0, to = std::min(mark + 1, marks.size() - 1);
+    const Vec3 way = marks[to].offset - marks[from].offset;
+    return to == from || Length(way) > kPutElsewhere ? Vec3{} : way * (1.0f / (span * static_cast<float>(to - from)));
+  };
+  const auto state = [&](size_t mark) {
+    RiderState s;
+    s.board = marks[mark], s.velocity = speed(mark);
+    if (mark < conditions.size()) {
+      const Condition& c = conditions[mark];
+      s.inAir = c.is & Condition::kInAir, s.fallen = c.is & Condition::kFallen, s.onRail = c.is & Condition::kOnRail, s.fade = c.is & Condition::kPutBack ? 1.0f : 0.0f;
+      s.points = c.points;
+    }
+    return s;
+  };
+  const RiderState from = state(k), to = state(next);
+  if (next == k) {  // the last few steps
+    RiderState at = from;
+    at.board.offset = from.board.offset + from.velocity * (span * t);
+    return at;
+  }
+  if (t == 0.0f || Length(to.board.offset - from.board.offset) > kPutElsewhere) return from;
+  RiderState at = Between(from, to, t);
+  const float t2 = t * t, t3 = t2 * t;
+  at.board.offset = from.board.offset * (2 * t3 - 3 * t2 + 1) + from.velocity * (span * (t3 - 2 * t2 + t)) + to.board.offset * (3 * t2 - 2 * t3) + to.velocity * (span * (t3 - t2));
+  at.velocity = from.velocity * (1.0f - t) + to.velocity * t;
+  at.inAir = from.inAir, at.fallen = from.fallen, at.onRail = from.onRail, at.fade = from.fade, at.points = from.points;
+  return at;
+}
+
 void GhostCheck::Step(const Ghost& run, size_t step, const RiderState& after, u16 others) {
   if (!parted_ && step < run.sums.size() && Ghost::SumOf(after) != run.sums[step]) parted_ = step;
   const size_t mark = step / Ghost::kMarkEvery;
@@ -120,20 +158,6 @@ void GhostTrack::Keep(const RiderState& after) {
     every_ *= 2;
   }
   poses_.push_back({after.bones, after.shapes, after.board, after.seen});
-}
-
-GhostTrack GhostTrack::Along(const Ghost& ghost, const RiderState& pose) {
-  GhostTrack track;
-  track.every_ = Ghost::kMarkEvery;
-  track.steps_ = ghost.inputs.size();
-  const Placement& from = pose.board;
-  const auto inside = [&](Vec3 v) { return Vec3{Dot(v, from.x), Dot(v, from.y), Dot(v, from.z)}; };
-  for (const Placement& mark : ghost.marks) {
-    Pose& p = track.poses_.emplace_back();
-    p.board = mark, p.shapes = pose.shapes;
-    for (const Placement& bone : pose.bones) p.bones.push_back(Combine({inside(bone.x), inside(bone.y), inside(bone.z), inside(bone.offset - from.offset)}, mark));
-  }
-  return track;
 }
 
 std::optional<RiderState> GhostTrack::At(double step) const {
@@ -167,6 +191,7 @@ std::vector<u8> WriteGhost(const Ghost& ghost) {
   w.U64(static_cast<u64>(ghost.when));
   w.Text(ghost.player);
   w.Text(ghost.madeBy);
+  w.U32(ghost.riding.game), w.U32(ghost.riding.course);
   w.U16(static_cast<u16>(ghost.layouts.size()));
   for (const auto& [from, layout] : ghost.layouts) w.U32(from), w.Text(layout);
 
@@ -233,6 +258,7 @@ bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
   g.when = static_cast<i64>(r.U64());
   if (version >= 2) g.player = r.Text();
   if (version >= 3) g.madeBy = r.Text();
+  if (version >= 5) g.riding.game = r.U32(), g.riding.course = r.U32();
   if (g.player.size() > kLongestText || g.madeBy.size() > kLongestText) return Fail(error, "it makes no sense");
   const size_t layouts = r.U16();
   if (g.stepsPerSecond == 0 || !std::isfinite(g.time) || g.time < 0.0 || g.time > static_cast<double>(kLongestGhost) || layouts > kMostLayouts) return Fail(error, "it makes no sense");

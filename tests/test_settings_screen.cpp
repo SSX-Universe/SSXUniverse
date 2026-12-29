@@ -389,6 +389,14 @@ SSX_TEST(LeaderboardsKeepGamesApart) {
   best();
   CHECK(boards.Shown() == LeaderboardScreen::Whose::All);
   CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::RunId(13));
+  // Only one rider's, until the button goes to a run of another's.
+  runs.push_back({"ssx3/course/2", "ssx3", EventType::Race, "ssx3/rider/s", "Second", 65.5, 10, 300, "", true, "Sam", "Old version"});
+  h.app->SetLeaderboards(runs);
+  h.Frame();
+  choose(LeaderboardScreen::RiderChoiceId(), 2);  // everybody, Rider, Second
+  CHECK(boards.Rider() == "ssx3/rider/s" && boards.Runs("ssx3/course/2").size() == 1);
+  best();
+  CHECK(boards.Rider().empty() && h.ctx.FocusedId() == LeaderboardScreen::RunId(14));
   CHECK_EQ(RunTimeText(83.456), std::string("1:23.45"));
   CHECK_EQ(PointsText(1234567), std::string("1,234,567"));
   CHECK_EQ(PointsText(12), std::string("12"));

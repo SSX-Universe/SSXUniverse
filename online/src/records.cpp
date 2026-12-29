@@ -15,7 +15,8 @@ namespace {
 constexpr size_t kLongestId = 200;
 constexpr double kLongestTime = 24.0 * 60.0 * 60.0;
 
-// "<course> <event> <character> <milliseconds> <points> <game> <when>", the last two not in older files
+// "<course> <event> <character> <milliseconds> <points> <game> <when> <riding> <course's riding>", the last two not in older
+// files, nor the two before in still older ones
 std::vector<std::string_view> Words(std::string_view line) {
   std::vector<std::string_view> words;
   while (!line.empty()) {
@@ -82,7 +83,7 @@ void Records::Read(std::string_view text) {
     const std::string_view line = text.substr(0, end);
     text.remove_prefix(std::min(end + 1, text.size()));
     const std::vector<std::string_view> w = Words(line);
-    if ((w.size() != 5 && w.size() != 7) || w[0].starts_with('#')) continue;
+    if ((w.size() != 5 && w.size() != 7 && w.size() != 9) || w[0].starts_with('#')) continue;
     BestRun run{std::string(w[0]), std::string(w[2])};
     u32 ms = 0;
     bool known = false;
@@ -94,9 +95,10 @@ void Records::Read(std::string_view text) {
     if (!known) continue;
     if (!ValidId(run.courseId) || !ValidId(run.characterId) || !Number(w[3], ms) || !Number(w[4], run.points)) continue;
     run.time = ms / 1000.0;
-    if (w.size() == 7) {
+    if (w.size() >= 7) {
       run.gameId = w[5];
       if (!ValidId(run.gameId) || !Number(w[6], run.when)) continue;
+      if (w.size() == 9 && (!Number(w[7], run.riding.game) || !Number(w[8], run.riding.course))) continue;
     } else {
       const std::string_view course = ContentGame(run.courseId);
       run.gameId = course == ContentGame(run.characterId) || before_.empty() ? std::string(course) : before_;
@@ -107,9 +109,9 @@ void Records::Read(std::string_view text) {
 }
 
 std::string Records::Write() const {
-  std::string out = "# SSX Online: your best runs. <course> <event> <character> <milliseconds> <points> <game> <when>\n";
+  std::string out = "# SSX Online: your best runs. <course> <event> <character> <milliseconds> <points> <game> <when> <riding> <course's riding>\n";
   for (const BestRun& r : runs_) {
-    out += std::format("{} {} {} {} {} {} {}\n", r.courseId, EventWord(r.kind, r.mirrored), r.characterId, static_cast<u32>(std::lround(r.time * 1000.0)), r.points, r.gameId, r.when);
+    out += std::format("{} {} {} {} {} {} {} {} {}\n", r.courseId, EventWord(r.kind, r.mirrored), r.characterId, static_cast<u32>(std::lround(r.time * 1000.0)), r.points, r.gameId, r.when, r.riding.game, r.riding.course);
   }
   return out;
 }
