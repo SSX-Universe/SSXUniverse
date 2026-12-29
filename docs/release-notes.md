@@ -5,6 +5,10 @@ What each version brings to players, newest first. The text of a version is also
 ## Next
 
 - **SSX Online:** other riders no longer jump about or sink into the snow over the internet, and playing as SSX (2000), other riders' board trails no longer fade out.
+- **SSX Online: race info.** Pausing shows the map, the event, the game and how everybody is doing. Hold Tab, or press the right stick in, to see it while you ride.
+- **SSX Online: room settings.** In a party's lobby, Event settings > Room settings has how many can play, whether new players are let in, and how long the others have once somebody has finished.
+- **SSX Online: start gates.** Boards no longer show through the sides, gates open in time for riders of another game, and nobody stands in anybody else on SSX Tricky's Pipedream.
+- **Playing together needs the same version:** this one can't join parties of 0.0.2, or the other way round.
 - **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.
 - **The ` key** opens a console with the log, over the launcher or a game, where commands can be typed. There are only `help` and `clear` so far.
 - **Texture filtering** (Settings > Graphics) keeps snow, ice and signs sharp further away, up to 16x, in every game and SSX Online. It is off at first.
