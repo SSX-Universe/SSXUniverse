@@ -52,6 +52,17 @@ std::shared_ptr<const RiderSpray> SprayOf(const ride::tThrown& thrown) {
       else if (spray->ribbons.back().count > 0) start();
     }
   }
+  // As the port's strengthen_glows: the PS2 blends with alpha up to 1.99 and a graphics card up to 1, so what is added to the
+  // picture gets what is above 1 in its colour.
+  const auto strengthen = [](std::array<float, 4>& c) {
+    if (c[3] > 1.0f) c = {c[0] * c[3], c[1] * c[3], c[2] * c[3], 1.0f};
+  };
+  for (RiderSpray::Puff& p : spray->puffs) {
+    if (p.blend == SpriteBlend::Add) strengthen(p.colour);
+  }
+  for (const RiderSpray::Ribbon& r : spray->ribbons) {
+    for (u32 i = r.first; r.blend == SpriteBlend::Add && i < r.first + r.count; ++i) strengthen(spray->edges[i].colour);
+  }
   return spray;
 }
 
