@@ -40,6 +40,11 @@ void DrawPaintIcon(render::Canvas& canvas, PaintIcon icon, Vec2 centre, float si
       line({{8.5f, 9.5f}, {15.5f, 16.5f}});
       line({{8, 20}, {21, 20}});
       break;
+    case PaintIcon::Blend:
+      arc({8.5f, 12}, 6, 0, 180), arc({8.5f, 12}, 6, 180, 360);
+      arc({15.5f, 12}, 6, 0, 180), arc({15.5f, 12}, 6, 180, 360);
+      line({{12, 8.2f}, {12, 15.8f}}, false, 3.4f);
+      break;
     case PaintIcon::Fill:
       line({{10, 4}, {18, 12}, {10.5f, 19.5f}, {2.5f, 11.5f}}, true);
       line({{3, 12}, {17.5f, 12}});

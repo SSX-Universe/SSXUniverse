@@ -79,6 +79,7 @@ public:
     bool erase = false;
     Rgb colour;
     float stretch = 1.0f;  // how much wider than high a pixel is shown: the brush is round there
+    bool blend = false;    // runs the colours that are on the layer into each other instead, most in its middle
   };
   // A stroke, as lines from where the last one ended. Places are in pixels of the picture, and may be outside it.
   void Begin(const Brush& brush);

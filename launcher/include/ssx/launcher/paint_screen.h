@@ -27,7 +27,7 @@ public:
   const char* PressDoes() const { return tool_ == Tool::Transform ? "Hold to drag" : tool_ == Tool::Pick ? "Pick" : "Paint"; }  // on the picture
   bool OnPicture(const ui::Context& ui) const { return ui.FocusedId() == PictureId(); }
 
-  enum class Tool { Brush, Eraser, Fill, Transform, Pick };  // Pick is in what the colour opens, and only until a colour is picked
+  enum class Tool { Brush, Eraser, Blend, Fill, Transform, Pick };  // Pick is in what the colour opens, and only until a colour is picked
   static ui::WidgetId ToolId(Tool tool);
   static ui::WidgetId PictureId();
   static ui::WidgetId OpenId();

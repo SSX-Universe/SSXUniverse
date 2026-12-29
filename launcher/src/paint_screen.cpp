@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <iterator>
 #include <utility>
 
 namespace ssx::launcher {
@@ -173,9 +174,10 @@ void PaintScreen::Press(PaintSheet& sheet, Vec2 at) {
   if (tool_ != Tool::Pick) sheet.SetShown(sheet.Active(), true);  // what is painted is to be seen
   switch (tool_) {
     case Tool::Brush:
-    case Tool::Eraser: {
+    case Tool::Eraser:
+    case Tool::Blend: {
       const float longer = std::max(static_cast<float>(sheet.Picture().width) * stretch_, static_cast<float>(sheet.Picture().height));
-      sheet.Begin({.width = std::max(1.0f, longer * kWidest * static_cast<float>(width_ * width_) / 10000.0f), .opacity = opacity, .erase = tool_ == Tool::Eraser, .colour = colour, .stretch = stretch_});
+      sheet.Begin({.width = std::max(1.0f, longer * kWidest * static_cast<float>(width_ * width_) / 10000.0f), .opacity = opacity, .erase = tool_ == Tool::Eraser, .colour = colour, .stretch = stretch_, .blend = tool_ == Tool::Blend});
       sheet.Line(at, at);
       last_ = at;
       break;
@@ -394,12 +396,14 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
     PaintIcon icon;
     const char* name;
   };
-  static constexpr Kind kKinds[] = {{PaintIcon::Brush, "Brush"}, {PaintIcon::Eraser, "Eraser"}, {PaintIcon::Fill, "Fill"}, {PaintIcon::Transform, "Transform the layer"}};
+  static constexpr Kind kKinds[] = {{PaintIcon::Brush, "Brush"}, {PaintIcon::Eraser, "Eraser"}, {PaintIcon::Blend, "Blend colours into each other"}, {PaintIcon::Fill, "Fill"}, {PaintIcon::Transform, "Transform the layer"}};
   float rowY = next(60);
   rows.emplace_back();
-  for (int i = 0; i < 4; ++i) {
+  constexpr int kCount = static_cast<int>(std::size(kKinds));
+  const float fifth = (kTools - static_cast<float>(kCount - 1) * kGap) / static_cast<float>(kCount);
+  for (int i = 0; i < kCount; ++i) {
     const auto tool = static_cast<Tool>(i);
-    if (names.Button(ToolId(tool), of4(i, rowY, 60), kKinds[i].icon, kKinds[i].name, "", tool_ == tool)) tool_ = tool, hold_ = Hold::None;
+    if (names.Button(ToolId(tool), f.R(kMargin + static_cast<float>(i) * (fifth + kGap), rowY, fifth, 60 * k), kKinds[i].icon, kKinds[i].name, "", tool_ == tool)) tool_ = tool, hold_ = Hold::None;
     rows.back().push_back(ToolId(tool));
   }
   const ui::WidgetId widthId = Id("paint_width"), opacityId = Id("paint_opacity"), shapeId = Id("paint_shape");
@@ -520,7 +524,7 @@ PaintScreen::Ask PaintScreen::Update(ui::Context& ui, render::Canvas& canvas, St
   if (transforms) canvas.PushClip(view.area.Inflated(9 * s)), DrawBox(canvas, *sheet, view, s), canvas.PopClip();
   if (pen_ || (mouse.hovered && !ui.UsingNav() && !transforms)) {
     const Vec2 at = pen_ ? Vec2(view.picture.x + penAt_.x * view.picture.w, view.picture.y + penAt_.y * view.picture.h) : in.mousePos;
-    const bool brush = tool_ == Tool::Brush || tool_ == Tool::Eraser;
+    const bool brush = tool_ == Tool::Brush || tool_ == Tool::Eraser || tool_ == Tool::Blend;
     const float longer = std::max(view.picture.w, view.picture.h);
     const float radius = brush ? std::max(3.0f * s, longer * kWidest * static_cast<float>(width_ * width_) / 20000.0f) : 9.0f * s;
     canvas.StrokeCircle(at, radius + 1.5f * s, Color(0, 0, 0, 0.8f), 1.5f * s);

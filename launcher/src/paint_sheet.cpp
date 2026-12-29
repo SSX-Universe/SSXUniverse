@@ -116,6 +116,43 @@ void DrawPlaced(const Image& source, const PaintSheet::Area& content, const Pain
   }
 }
 
+// What is around each place of `area`, on the whole, up to twice that many pixels away: colours as much as there is of them, and
+// how much there is. `solid`: all of it counts, whatever its opacity.
+std::vector<float> Around(const Image& from, const PaintSheet::Area& area, int across, int down, bool solid) {
+  const int left = std::max(static_cast<int>(area.x) - 2 * across, 0), right = std::min(static_cast<int>(area.x + area.width) + 2 * across, static_cast<int>(from.width));
+  const int top = std::max(static_cast<int>(area.y) - 2 * down, 0), bottom = std::min(static_cast<int>(area.y + area.height) + 2 * down, static_cast<int>(from.height));
+  const size_t w = static_cast<size_t>(right - left), h = static_cast<size_t>(bottom - top);
+  std::vector<float> all(w * h * 4), line(std::max(w, h) * 4);
+  for (size_t y = 0; y < h; ++y) {
+    for (size_t x = 0; x < w; ++x) {
+      const u8* p = &from.rgba[((static_cast<size_t>(top) + y) * from.width + static_cast<size_t>(left) + x) * 4];
+      const float much = solid ? 1.0f : static_cast<float>(p[3]) / 255.0f;
+      for (size_t c = 0; c < 3; ++c) all[(y * w + x) * 4 + c] = static_cast<float>(p[c]) * much;
+      all[(y * w + x) * 4 + 3] = much;
+    }
+  }
+  // Twice the middle of those beside it, one way and then the other, which comes out nearly round.
+  const auto even = [&](float* first, size_t step, size_t count, int reach) {
+    for (size_t i = 0; i < count; ++i) std::copy_n(first + i * step, 4, &line[i * 4]);
+    double sum[4] = {};
+    size_t begin = 0, end = 0;
+    for (size_t i = 0; i < count; ++i) {
+      for (; end < std::min(i + static_cast<size_t>(reach) + 1, count); ++end) for (size_t c = 0; c < 4; ++c) sum[c] += line[end * 4 + c];
+      for (; begin + static_cast<size_t>(reach) < i; ++begin) for (size_t c = 0; c < 4; ++c) sum[c] -= line[begin * 4 + c];
+      for (size_t c = 0; c < 4; ++c) first[i * step + c] = static_cast<float>(std::max(sum[c], 0.0) / static_cast<double>(end - begin));
+    }
+  };
+  for (int pass = 0; pass < 2; ++pass) {
+    for (size_t y = 0; y < h; ++y) even(&all[y * w * 4], 4, w, across);
+    for (size_t x = 0; x < w; ++x) even(&all[x * 4], w * 4, h, down);
+  }
+  std::vector<float> out(size_t{area.width} * area.height * 4);
+  for (u32 y = 0; y < area.height; ++y) {
+    std::copy_n(&all[((area.y + y - static_cast<size_t>(top)) * w + area.x - static_cast<size_t>(left)) * 4], size_t{area.width} * 4, &out[size_t{y} * area.width * 4]);
+  }
+  return out;
+}
+
 }  // namespace
 
 std::array<Vec2, 4> PaintSheet::Corners(const Area& content, const Placement& placed) {
@@ -388,13 +425,18 @@ void PaintSheet::Line(Vec2 from, Vec2 to) {
   if (left >= right || top >= bottom) return;
   const Vec2 along((to.x - from.x) * stretch, to.y - from.y);  // in heights of a pixel, both ways
   const float length = along.x * along.x + along.y * along.y;
+  constexpr float kReach = 0.7f;  // of the brush: how far colours run into each other
   bool any = false;
   Image& layer = Paintable();
+  std::vector<float> around;  // as it was before the stroke, so that it doesn't matter how that is cut into lines
+  if (brush_.blend) around = Around(before_, {left, top, right - left, bottom - top}, std::max(static_cast<int>(radius * kReach / stretch), 1), std::max(static_cast<int>(radius * kReach), 1), active_ == 0);
   for (u32 y = top; y < bottom; ++y) {
     for (u32 x = left; x < right; ++x) {
       const Vec2 p((static_cast<float>(x) + 0.5f - from.x) * stretch, static_cast<float>(y) + 0.5f - from.y);
       const float t = length > 0.0f ? std::clamp((p.x * along.x + p.y * along.y) / length, 0.0f, 1.0f) : 0.0f;
-      const float covers = std::clamp(radius + 0.5f - std::hypot(p.x - along.x * t, p.y - along.y * t), 0.0f, 1.0f);
+      const float away = std::hypot(p.x - along.x * t, p.y - along.y * t);
+      float covers = std::clamp(radius + 0.5f - away, 0.0f, 1.0f);
+      if (brush_.blend) covers *= 1.0f - std::pow(std::min(away / (radius + 0.5f), 1.0f), 3.0f);  // no edge of its own
       const size_t i = size_t{y} * picture_.width + x;
       const u8 mask = static_cast<u8>(covers * 255.0f + 0.5f);
       if (mask <= mask_[i]) continue;
@@ -403,7 +445,12 @@ void PaintSheet::Line(Vec2 from, Vec2 to) {
       const u8 colour[3] = {brush_.colour.r, brush_.colour.g, brush_.colour.b};
       u8* to = &layer.rgba[i * 4];
       const u8* was = &before_.rgba[i * 4];
-      if (active_ == 0) {
+      if (brush_.blend) {
+        const float* beside = &around[(size_t{y - top} * (right - left) + (x - left)) * 4];
+        const float own = active_ == 0 ? 1.0f : static_cast<float>(was[3]) / 255.0f, there = std::lerp(own, beside[3], much);
+        for (size_t c = 0; c < 3 && there > 0.0f; ++c) to[c] = static_cast<u8>(std::clamp(std::lerp(static_cast<float>(was[c]) * own, beside[c], much) / there + 0.5f, 0.0f, 255.0f));
+        if (active_ > 0) to[3] = static_cast<u8>(std::clamp(there * 255.0f + 0.5f, 0.0f, 255.0f));
+      } else if (active_ == 0) {
         for (size_t c = 0; c < (brush_.erase ? 4u : 3u); ++c) to[c] = Mixed(was[c], brush_.erase ? fitted_.rgba[i * 4 + c] : colour[c], much);
       } else if (brush_.erase) {
         to[3] = Mixed(was[3], 0, much);

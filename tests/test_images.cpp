@@ -491,6 +491,32 @@ SSX_TEST(PaintedLayersCanBePlaced) {
   CHECK(sheet.Picture().rgba == game.rgba);
 }
 
+SSX_TEST(PaintBlends) {
+  using ssx::launcher::PaintSheet;
+  Image game{32, 16, std::vector<u8>(32 * 16 * 4, 60)};
+  for (size_t i = 0; i < 32 * 16; ++i) game.rgba[i * 4] = i % 32 < 16 ? 0 : 200;
+  PaintSheet sheet(game, game);
+  const auto at = [&](u32 x, u32 y) { return &sheet.Picture().rgba[(size_t{y} * 32 + x) * 4]; };
+  const auto stroke = [&] {
+    sheet.Begin({.width = 12.0f, .blend = true});
+    sheet.Line({16, 8}, {16, 8});
+    sheet.End();
+  };
+  stroke();
+  CHECK(at(15, 8)[0] > 30 && at(15, 8)[0] < at(16, 8)[0] && at(16, 8)[0] < 170 && at(15, 8)[1] == 60 && at(15, 8)[3] == 60);
+  CHECK(at(4, 8)[0] == 0 && at(28, 8)[0] == 200);
+  sheet.Undo();
+  CHECK(sheet.Picture().rgba == game.rgba);
+  // On a layer what is painted gets softer edges, and no other colour.
+  sheet.AddLayer();
+  sheet.Begin({.width = 6.0f, .colour = {200, 0, 0}});
+  sheet.Line({16, 8}, {16, 8});
+  sheet.End();
+  stroke();
+  const u8* const p = &sheet.LayerAt(1).pixels->rgba[(size_t{8} * 32 + 13) * 4];
+  CHECK(p[0] >= 199 && p[1] == 0 && p[3] > 0 && p[3] < 255);
+}
+
 SSX_TEST(PaintingCanBeUndone) {
   using ssx::launcher::PaintSheet;
   Image game{32, 16, std::vector<u8>(32 * 16 * 4, 60)};
