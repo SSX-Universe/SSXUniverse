@@ -91,24 +91,31 @@ rhi::ImageData Shrunk(const rhi::ImageData& from, const Rect& part, u32 width, u
   return out;
 }
 
-// How far to turn somebody for them to face the camera, on the whole: their games have them stand partly aside, and what they
-// do there turns them about. It passes some of their time.
+// How far to turn somebody for them to look at the camera, on the whole: their games have them stand partly aside, many with
+// their head turned another way than their body, so it goes by the head. It passes some of their time, for what they do first.
 float TurnToFace(online::Standing& standing, const online::Character& who) {
   constexpr float kStep = 0.1f;
-  constexpr int kSteps = 80;
+  constexpr int kSteps = 80, kFirst = 40;
   online::Vec3 facing;
   for (int i = 0; i < kSteps; ++i) {
     standing.Step({}, kStep);
+    if (i < kFirst) continue;
     const online::Standing::State& now = standing.Now();
     for (size_t b = 0; b < who.anatomy.bones.size() && b < now.bones.size() && b < who.figure.intoBones.size(); ++b) {
-      const online::BodyPart part = who.anatomy.bones[b].part;
-      if (part != online::BodyPart::Hips && part != online::BodyPart::Chest) continue;
+      if (who.anatomy.bones[b].part != online::BodyPart::Head) continue;
       facing = facing + now.bones[b].Direction(who.figure.intoBones[b].Direction({0.0f, -1.0f, 0.0f}));  // online::BodyPart says which way they are modelled
     }
   }
   const online::Vec3 camera = standing.Now().camera.position;
   if (facing.x * facing.x + facing.y * facing.y < 1e-6f) return 0.0f;
   return std::remainder(std::atan2(camera.y, camera.x) - std::atan2(facing.y, facing.x), 6.2831853f);
+}
+
+// Somebody as they are looked at in the studio, by a camera straight ahead of them: a menu's has them to one side of its picture.
+online::Standing::State SeenAhead(online::Standing::State state) {
+  const online::Vec3 to = state.head - state.camera.position;
+  if (to.x * to.x + to.y * to.y > 1e-6f) state.camera.yaw = std::atan2(to.y, to.x);
+  return state;
 }
 
 // How much wider than high a board's picture is as it lies on it: how far apart on the board are places of the picture that are
@@ -352,7 +359,7 @@ void OutfitStudio::StartIcon() {
   if (textures_.empty()) return;
   iconDrawn_ = false;
   // What of the figure the piece is shows where it changes when the piece is painted another colour all over.
-  iconMaker_ = std::thread([this, clothes = clothes_, path = files_[0].path, changed = rows_[0].changed, texture = textures_[0], figure = character_.figure, state = standing_->Now()] {
+  iconMaker_ = std::thread([this, clothes = clothes_, path = files_[0].path, changed = rows_[0].changed, texture = textures_[0], figure = character_.figure, state = SeenAhead(standing_->Now())] {
     Image mark;
     if (!changed || !ReadPicture(path, mark)) mark = texture.picture;
     for (size_t i = 0; i < mark.rgba.size(); ++i) mark.rgba[i] = i % 4 == 3 || mark.rgba[i] < 128 ? 255 : 0;
@@ -574,7 +581,7 @@ void OutfitStudio::Finalize() {
 
 // As they stand, with a camera of its own for each.
 online::Standing::State OutfitStudio::PosedState() const {
-  online::Standing::State state = standing_->Now();
+  online::Standing::State state = setup_.board ? standing_->Now() : SeenAhead(standing_->Now());
   const online::Figure& all = showsRacing_ ? racing_ : character_.figure;
   constexpr float kWide = 16.0f / 9.0f, kLying = 1.25f, kAslant = 0.7854f;
   if (pose_ == Pose::Picture) state.camera = Framed(all, state, {.ratio = kWide, .roll = setup_.board ? kLying : 0.0f});
