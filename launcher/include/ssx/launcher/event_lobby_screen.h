@@ -147,11 +147,11 @@ struct LobbySeat {
 };
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
-enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer };
+enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture };
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
   int seat = 0;  // Outfits: whose
-  int slot = 0;  // RemovePlayer: whom, by PartyPlayer::slot
+  int slot = 0;  // RemovePlayer: whom, by PartyPlayer::slot; ReportPicture: which, by PartyView::Painted::number
 };
 
 // A party shown together in the picture behind their lobby, which the app draws. The launcher only knows where each of them
@@ -318,6 +318,8 @@ public:
   static ui::WidgetId RoomNameId();
   static ui::WidgetId RemoveId();  // the page to remove somebody on, for the host of a party on the server
   static ui::WidgetId RemovePlayerId(int slot);
+  static ui::WidgetId ReportId();  // and the one to report what somebody painted, for everybody there
+  static ui::WidgetId ReportPictureId(int number);
   static ui::WidgetId GhostId();
   static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
@@ -329,7 +331,7 @@ public:
   int PickerScroll() const { return pickerScroll_; }
 
 private:
-  enum class Panel { None, EventSettings, Modifiers, Room, Remove, MapPicker, CharacterPicker };
+  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, MapPicker, CharacterPicker };
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
@@ -338,6 +340,8 @@ private:
   void DrawRoom(Frame& f);
   void DrawRemove(Frame& f, LobbyResult& result);
   bool CanRemove() const;  // there is somebody whom this player could
+  void DrawReport(Frame& f, LobbyResult& result);
+  bool CanReport() const;
   void DrawGhost(Frame& f, int row, std::string& about);
   std::vector<const LobbyGhost*> Ghosts() const;  // of what is chosen now
   void DrawChosen(Frame& f, ui::WidgetId id, int row, std::string_view label, std::string_view value);
@@ -414,6 +418,7 @@ private:
   Panel panel_ = Panel::None;
   ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
+  bool fromReport_ = false;
   bool fromPage_ = false;            // back in the event or room settings from a page of theirs
   RoomSettings room_;
   PartyPick pick_, taken_;

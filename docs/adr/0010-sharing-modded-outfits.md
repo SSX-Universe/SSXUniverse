@@ -39,7 +39,12 @@ The project owner asked for it on 29 December 2026. It replaces "through the ser
 
 - In a party there each game uploads what its player painted, and gets the others' from the server, never from them. The party only
   says that there is something and gives its hash, which the game holds what it got against.
-- Both have to be signed in and to share, and the party must not be public: nobody can report a picture yet.
+- Both have to be signed in and to share. Whom the server doesn't trust yet is seen in the default outfit (project owner, 29 December 2026:
+  "allow it for rooms on public list, maybe we can set a trust level for it"; no trust before 10 finished games). The server decides that alone.
+- The server can take pictures off while a party goes on. So the game asks every 30 seconds in the lobby, and after each race, what is still there,
+  and shows the default outfit for the rest.
+- Room settings > Report a picture sends what somebody painted, as it came, to whoever runs the server, also once they changed or left. This
+  machine stops showing it at once.
 - **Only pictures.** The server takes nothing but the format in `online/src/outfit_share.cpp`, held to strictly: exact lengths and nothing behind
   them, no colour that isn't painted, no picture without a painted pixel, 256 KB, 16 pictures, 512 a side and 1,048,576 pixels in all. It packs the
   pixels again. The game checks all of it once more, and so it does over a direct connection.

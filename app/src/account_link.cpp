@@ -224,6 +224,7 @@ const char* Explain(const std::string& word) {
       {"no_name", "Choose a name for your account first."},
       {"busy", "The server is busy. Try again in a minute."},
       {"too_many", "Too many tries. Wait a few minutes and try again."},
+      {"no_look", "Nobody there had these pictures on."},
       {"no_run", "It isn't on the leaderboard any more."},
   };
   for (const auto& [known, text] : kAll) {
@@ -303,6 +304,8 @@ struct AccountLink::Shared {
   u32 lookSend = 0, lookGet = 0;  // the latest of each
   std::optional<std::string> lookSent;
   std::optional<std::vector<u8>> look;
+  u32 looksAsked = 0;
+  std::optional<Looks> looks;
   bool listAsked = false;
   double listFrom = -1e9;
   bool joins = false;  // a way into a party is being asked for
@@ -802,8 +805,8 @@ void AccountLink::SendLook(const Ticket& party, const std::string& what, std::ve
   const u32 number = ++s.lookSend;
   s.lookSent.reset();
   if (s.session.empty() || party.party.empty()) return void(s.lookSent = "sign_in");
-  s.Add([number, path = std::format("/v1/parties/{}/look", party.party), what, packed = std::string(packed.begin(), packed.end()), whose = s.session](Shared& t, const Stop& stop) {
-    const Shared::Answer a = packed.empty() ? t.Ask("DELETE", path.c_str(), {}, whose) : t.Ask("POST", (path + "?of=" + InAddress(what)).c_str(), packed, whose, kMostAnswer, true);
+  s.Add([number, path = std::format("/v1/parties/{}/look?slot={}", party.party, party.relay.slot), what, packed = std::string(packed.begin(), packed.end()), whose = s.session](Shared& t, const Stop& stop) {
+    const Shared::Answer a = packed.empty() ? t.Ask("DELETE", path.c_str(), {}, whose) : t.Ask("POST", (path + "&of=" + InAddress(what)).c_str(), packed, whose, kMostAnswer, true);
     t.Show(stop, [&] {
       if (t.lookSend == number) t.lookSent = a.kind == Shared::Answer::Kind::Fine ? std::string() : a.kind == Shared::Answer::Kind::NoServer ? "no_server" : a.word.empty() ? "refused" : a.word;
       t.Ended(a);
@@ -834,6 +837,47 @@ void AccountLink::GetLook(const Ticket& party, u8 slot) {
 std::optional<std::vector<u8>> AccountLink::TakeLook() {
   const std::lock_guard lock(shared_->mutex);
   return std::exchange(shared_->look, std::nullopt);
+}
+
+void AccountLink::ListLooks(const Ticket& party) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  const u32 number = ++s.looksAsked;
+  s.looks.reset();
+  if (s.session.empty() || party.party.empty()) return;
+  s.Add([number, path = std::format("/v1/parties/{}/looks", party.party), whose = s.session](Shared& t, const Stop& stop) {
+    const Shared::Answer a = t.Ask("GET", path.c_str(), {}, whose);
+    t.Show(stop, [&] {
+      const JsonValue* const said = a.kind == Shared::Answer::Kind::Fine ? a.said.Find("looks") : nullptr;
+      if (t.looksAsked == number && said && said->type == JsonValue::Type::Array) {
+        t.looks.emplace();
+        for (const JsonValue& look : said->items) {
+          const double slot = Number(look, "slot");
+          if (const std::string* hash = look.Text("hash"); hash && hash->size() == 64 && slot < 256.0) t.looks->emplace_back(static_cast<u8>(slot), *hash);
+        }
+      }
+      t.Ended(a);
+    });
+  });
+}
+
+std::optional<AccountLink::Looks> AccountLink::TakeLooks() {
+  const std::lock_guard lock(shared_->mutex);
+  return std::exchange(shared_->looks, std::nullopt);
+}
+
+void AccountLink::Report(const Ticket& party, const std::string& what, std::vector<u8> packed, const std::string& name) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  if (s.session.empty() || party.party.empty()) return;
+  s.Add([path = std::format("/v1/parties/{}/report?of={}", party.party, InAddress(what)), packed = std::string(packed.begin(), packed.end()), name, whose = s.session](Shared& t, const Stop& stop) {
+    const Shared::Answer a = t.Ask("POST", path.c_str(), packed, whose, kMostAnswer, true);
+    t.Show(stop, [&] {
+      if (a.kind == Shared::Answer::Kind::Fine) t.said = Said{"Reported", {std::format("Whoever runs the server will look at what {} painted.", name), "You don't see it in this party any more."}, {}};
+      else t.said = Said{"It couldn't be reported", {a.word == "too_many" ? "You have reported enough for today. Try again tomorrow." : Shared::Why(a), "You don't see it in this party any more, though."}, {}};
+      t.Ended(a);
+    });
+  });
 }
 
 void AccountLink::Look() {

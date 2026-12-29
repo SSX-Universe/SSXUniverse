@@ -207,6 +207,18 @@ void OutfitExchange::Came(const ToGet& what, std::vector<u8> packed) {
   }
 }
 
+std::vector<OutfitExchange::ToGet> OutfitExchange::Got() const {
+  std::vector<ToGet> got;
+  for (const auto& [id, o] : others_) {
+    if (slot_ && !o.refused && !o.outfit.packed.empty()) got.push_back({id, o.slot, o.outfit.hash});
+  }
+  return got;
+}
+
+void OutfitExchange::Gone(const ToGet& what) {
+  if (const auto o = others_.find(what.who); o != others_.end() && o->second.outfit.hash == what.hash) Refuse(what.who);
+}
+
 void OutfitExchange::Tell(Party& party, net::PlayerId to) const {
   std::vector<u8> out;
   net::Writer w(out);
