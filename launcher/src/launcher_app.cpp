@@ -1690,7 +1690,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           }
           break;
         case LobbyAction::RemovePlayer:
-          for (const PartyPlayer& p : party_.players) {
+          for (const PartyView::Seat& p : InParty()) {
             if (p.slot != lobby.slot) continue;
             dialog_ = {};
             dialog_.kind = DialogKind::RemovePlayer;
@@ -1700,6 +1700,23 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             dialogReturnFocus_ = EventLobbyScreen::RemovePlayerId(p.slot);
             focusDialog_ = true;
           }
+          break;
+        case LobbyAction::HidePicture:
+          for (const PartyView::Seat& p : party_.seats) {
+            if (p.slot == lobby.slot) result.action = AppAction::HidePicture, result.slot = p.slot, result.name = p.name;
+          }
+          break;
+        case LobbyAction::Order:
+          result.action = AppAction::OrderParty;
+          result.order = lobby.order, result.courseId = lobby.courseId, result.eventType = lobby.eventType;
+          break;
+        case LobbyAction::CloseParty:
+          dialog_ = {};
+          dialog_.kind = DialogKind::CloseParty;
+          dialog_.title = "Close this party?";
+          dialog_.lines = {"It is over for everybody in it."};
+          dialogReturnFocus_ = EventLobbyScreen::StaffRowId(5);
+          focusDialog_ = true;
           break;
         case LobbyAction::ReportPicture:
           for (const PartyView::Painted& p : party_.painted) {
@@ -1793,9 +1810,14 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     askServer_.reset();
   }
   // Somebody else can have their place by now.
-  if (const int slot = std::exchange(removePlayer_, 0); slot > 0 && result.action == AppAction::None && std::any_of(party_.players.begin(), party_.players.end(), [&](const PartyPlayer& p) { return p.slot == slot && p.name == removeName_; })) {
+  const auto removable = [&](int slot) {
+    const auto in = InParty();
+    return std::any_of(in.begin(), in.end(), [&](const PartyView::Seat& p) { return p.slot == slot && p.name == removeName_; });
+  };
+  if (const int slot = std::exchange(removePlayer_, 0); slot > 0 && result.action == AppAction::None && removable(slot)) {
     result.action = AppAction::RemovePlayer, result.slot = slot, result.name = removeName_;
   }
+  if (std::exchange(closeParty_, false) && result.action == AppAction::None) result.action = AppAction::CloseParty;
   if (const std::optional<int> number = std::exchange(report_, std::nullopt); number && result.action == AppAction::None) {
     result.action = AppAction::ReportPicture, result.slot = *number, result.name = removeName_;
   }
@@ -1854,6 +1876,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::RemovePlayer:
       buttons = {{"Cancel", true, 0}, {"Remove", false, 18}};
       break;
+    case DialogKind::CloseParty:
+      buttons = {{"Cancel", true, 0}, {"Close it", false, 21}};
+      break;
     case DialogKind::ReportPicture:
       buttons = {{"Cancel", true, 0}, {"Report", false, 20}};
       break;
@@ -1890,7 +1915,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::Question: {
       const std::string& first = dialog_.yesFirst ? dialog_.yes : dialog_.no;
       const std::string& second = dialog_.yesFirst ? dialog_.no : dialog_.yes;
-      buttons = {{first.c_str(), true, dialog_.yesFirst ? 21 : 0}, {second.c_str(), false, dialog_.yesFirst ? 0 : 21}};
+      buttons = {{first.c_str(), true, dialog_.yesFirst ? 22 : 0}, {second.c_str(), false, dialog_.yesFirst ? 0 : 22}};
       break;
     }
     case DialogKind::Message:
@@ -2001,7 +2026,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;
       break;
-    case 21:
+    case 22:
       answer_ = {dialog_.key, true};
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
@@ -2049,6 +2074,12 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;
       break;
+    case 21:
+      closeParty_ = true;
+      CloseDialog();
+      ui.SetFocus(dialogReturnFocus_);
+      dialogReturnFocus_ = ui::kNoWidget;
+      break;
     case 18:
     case 20:
       if (pressed == 20) report_ = dialog_.slot;
@@ -2080,6 +2111,14 @@ bool LauncherApp::SaveIfChanged() {
   saved_ = settings_;
   log::Info("Settings saved to {}", settingsPath_);
   return true;
+}
+
+std::vector<PartyView::Seat> LauncherApp::InParty() const {
+  std::vector<PartyView::Seat> out = party_.seats;
+  for (const PartyPlayer& p : party_.players) {
+    if (p.slot > 0 && party_.host) out.push_back({p.slot, p.name});
+  }
+  return out;
 }
 
 }  // namespace ssx::launcher

@@ -5,6 +5,8 @@
 #include "ssx/core/log.h"
 
 #include <algorithm>
+#include <atomic>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -239,6 +241,31 @@ void UseConsole(bool open) {
   (void)open;
 #endif
 }
+
+namespace {
+std::atomic<bool> g_stopAsked{false};  // a signal has nowhere else to say it
+#if defined(_WIN32)
+BOOL WINAPI OnConsole(DWORD what) {
+  g_stopAsked = true;
+  if (what != CTRL_C_EVENT && what != CTRL_BREAK_EVENT) Sleep(3000);  // the program ends as soon as this returns
+  return TRUE;
+}
+#else
+void OnSignal(int) { g_stopAsked = true; }
+#endif
+}  // namespace
+
+void WatchForStop() {
+#if defined(_WIN32)
+  AttachConsole(ATTACH_PARENT_PROCESS);  // also when what is printed goes to a file: Ctrl+C only reaches who is there
+  SetConsoleCtrlHandler(OnConsole, TRUE);
+#else
+  std::signal(SIGINT, OnSignal);
+  std::signal(SIGTERM, OnSignal);
+#endif
+}
+
+bool StopAsked() { return g_stopAsked; }
 
 bool StartProcess(const std::string& executable, const std::vector<std::string>& args) {
 #if defined(_WIN32)

@@ -36,4 +36,9 @@ std::vector<std::string> CommandLineArguments(int argc, char** argv);
 // from, or, with `open`, to one of its own if there is none. Output that goes to a file or another program stays there.
 void UseConsole(bool open);
 
+// For a program without a window: whether it was asked to end, by Ctrl+C or by closing its console, since WatchForStop. Then it
+// has about 3 seconds to do so.
+void WatchForStop();
+bool StopAsked();
+
 }  // namespace ssx::platform

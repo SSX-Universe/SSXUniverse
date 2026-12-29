@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ssx/online/ground.h"
-#include "ssx/online/style.h"
+#include "ssx/online/rider_state.h"
 
 #include <span>
 #include <vector>

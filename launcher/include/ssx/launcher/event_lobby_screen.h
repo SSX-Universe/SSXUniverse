@@ -147,11 +147,14 @@ struct LobbySeat {
 };
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
-enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture };
+enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, HidePicture, Order, CloseParty };
+// Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end".
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
   int seat = 0;  // Outfits: whose
-  int slot = 0;  // RemovePlayer: whom, by PartyPlayer::slot; ReportPicture: which, by PartyView::Painted::number
+  int slot = 0;  // RemovePlayer, HidePicture: whom, by PartyPlayer::slot; ReportPicture: which, by PartyView::Painted::number
+  std::string order, courseId;
+  EventType eventType = EventType::Race;
 };
 
 // A party shown together in the picture behind their lobby, which the app draws. The launcher only knows where each of them
@@ -318,6 +321,8 @@ public:
   static ui::WidgetId RoomNameId();
   static ui::WidgetId RemoveId();  // the page to remove somebody on, for the host of a party on the server
   static ui::WidgetId RemovePlayerId(int slot);
+  static ui::WidgetId StaffId();   // the page for those whom the server lets look after parties, and for whose room it is
+  static ui::WidgetId StaffRowId(int row);  // map, kind of event, start or end, remove, hide, close
   static ui::WidgetId ReportId();  // and the one to report what somebody painted, for everybody there
   static ui::WidgetId ReportPictureId(int number);
   static ui::WidgetId GhostId();
@@ -331,7 +336,7 @@ public:
   int PickerScroll() const { return pickerScroll_; }
 
 private:
-  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, MapPicker, CharacterPicker };
+  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, Staff, Hide, MapPicker, CharacterPicker };
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
@@ -342,6 +347,10 @@ private:
   bool CanRemove() const;  // there is somebody whom this player could
   void DrawReport(Frame& f, LobbyResult& result);
   bool CanReport() const;
+  void DrawStaff(Frame& f, LobbyResult& result);
+  void DrawHide(Frame& f, LobbyResult& result);
+  bool Orders() const { return party_.roomHosts && party_.powers.rooms; }
+  std::vector<PartyView::Seat> Removable() const;
   void DrawGhost(Frame& f, int row, std::string& about);
   std::vector<const LobbyGhost*> Ghosts() const;  // of what is chosen now
   void DrawChosen(Frame& f, ui::WidgetId id, int row, std::string_view label, std::string_view value);
@@ -419,6 +428,9 @@ private:
   ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
   bool fromReport_ = false;
+  bool staff_ = false;      // the open panel belongs to the staff's page
+  int staffKind_ = 0;       // how what they pick is held: as the map is for, mirrored, freeride
+  std::optional<LobbyResult> order_;  // from the map picker
   bool fromPage_ = false;            // back in the event or room settings from a page of theirs
   RoomSettings room_;
   PartyPick pick_, taken_;

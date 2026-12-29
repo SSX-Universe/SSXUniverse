@@ -7,6 +7,7 @@
 #include "ssx/ui/theme.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,7 @@ struct PartyPlayer {
   std::vector<std::string> games;  // that they have, by id; empty: not known
   enum class Signal { Good, Poor, Bad, Lost } signal = Signal::Good;  // of their connection
   int ping = -1;            // of it, there and back in ms: to the host, and the host's to the server, 0 without one; below 0: not known
+  std::string tag;          // what the server says they are, such as "Admin"; empty for most
   int slot = 0;             // what the server knows them by, for the host to remove them; 0: they can't be
 };
 
@@ -58,6 +60,13 @@ struct ListedRoom {
   bool raceOn = false;       // who joins now waits for the next one
   bool otherVersion = false; // of SSX Universe: they can't play together
   int ping = -1;             // ms; -1 if it isn't known
+  std::string tag;           // of its host, as PartyPlayer::tag
+};
+
+// What the server lets a player do in parties there: it checks each time, so this is only which buttons to show.
+struct StaffPowers {
+  bool remove = false, hide = false, close = false, rooms = false;
+  bool Any() const { return remove || hide || close || rooms; }
 };
 
 struct LobbyContent;  // event_lobby_screen.h
@@ -89,6 +98,8 @@ struct PartyView {
   std::string picker;       // when it is the choice of somebody else than the host: whose
   std::string address;      // for the host to give to the others; while connecting, where to
   bool server = false;      // through the official server
+  bool roomHosts = false;   // which holds the party itself (online::PartyRoom::server): no player is its host
+  std::optional<int> startsIn;  // seconds until it starts the next event by itself
   std::string code;         // to join it by, for the host to give to the others
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options
@@ -101,6 +112,13 @@ struct PartyView {
     std::string name, characterId;
   };
   std::vector<Painted> painted;
+  StaffPowers powers;  // this player's here
+  // Who is in it besides this player by the server's word, for those with powers.
+  struct Seat {
+    int slot = 0;
+    std::string name;
+  };
+  std::vector<Seat> seats;
 };
 
 enum class JoinAction { None, Back, Host, Join, JoinRoom, Cancel };

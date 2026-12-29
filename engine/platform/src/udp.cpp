@@ -2,6 +2,7 @@
 
 #include "ssx/core/log.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstring>
 #include <format>
@@ -21,6 +22,7 @@ using SocketLength = int;
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 using SocketHandle = int;
@@ -93,6 +95,17 @@ public:
       from = FromSystem(address);
       return static_cast<size_t>(got);
     }
+  }
+
+  void Wait(double seconds) override {
+    const int ms = std::max(static_cast<int>(seconds * 1000.0), 0);
+#if defined(_WIN32)
+    WSAPOLLFD on{handle_, POLLRDNORM, 0};
+    (void)WSAPoll(&on, 1, ms);
+#else
+    pollfd on{handle_, POLLIN, 0};
+    (void)poll(&on, 1, ms);
+#endif
   }
 
 private:

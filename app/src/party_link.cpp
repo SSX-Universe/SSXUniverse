@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <random>
 #include <thread>
@@ -15,8 +16,7 @@
 namespace ssx::app {
 namespace {
 
-// Raise PartyLink::kVersion when what a party sends changes (online/src/party.cpp, online/src/rider_wire.cpp).
-const std::string kCompatibility = std::format("ssx-universe party {}", PartyLink::kVersion);
+const std::string kCompatibility = online::PartyCompatibility();
 
 // Where others on the same network find this machine.
 std::string AddressHere(u16 port) { return platform::ToString(platform::LocalNetworkAddress(port).value_or(platform::NetAddress{0x7F000001, port})); }
@@ -216,6 +216,8 @@ launcher::PartyView PartyLink::View() const {
   view.state = launcher::PartyView::State::Open;
   view.host = party_->IsHost();
   view.most = party_->Room().most;
+  view.roomHosts = party_->Room().server;
+  if (const std::optional<double> in = party_->StartsIn()) view.startsIn = static_cast<int>(std::ceil(*in));
   view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish, .next = static_cast<launcher::NextEvent>(party_->Room().next), .name = party_->Room().name};
   view.turn = party_->Turn();
   const net::PlayerId picker = party_->Picker();

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "ssx/net/session.h"
-#include "ssx/online/replay.h"
+#include "ssx/online/options.h"
 #include "ssx/online/rider_wire.h"
+#include "ssx/online/tape.h"
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <memory>
@@ -15,6 +17,10 @@
 #include <vector>
 
 namespace ssx::online {
+
+// Of what a party sends (party.cpp, rider_wire.cpp): raise it when that changes, as only the same play together.
+inline constexpr int kPartyVersion = 42;
+std::string PartyCompatibility();  // what a session is told of it
 
 // What a party is going to play, as its host chose it: content ids, which only name what everybody has to have themselves.
 struct PartyEvent {
@@ -38,6 +44,7 @@ struct PartyRoom {
   u16 toFinish = 60;    // seconds for the others once somebody has finished, 10 to 600
   NextPick next = NextPick::Host;
   std::string name;     // as net::CleanPlayerName has it; empty for none
+  bool server = false;  // the host is a room of the server: it only holds the party, and is neither a rider nor among its members
   bool Votes() const { return next == NextPick::Vote || next == NextPick::VoteRandom; }
   bool operator==(const PartyRoom&) const = default;
 };
@@ -191,8 +198,12 @@ public:
   bool CanStart(Who who = Who::Everybody) const;
   // The host's: characters for computer riders, of which each race takes the event's number (PartyEvent::opponents).
   void SetComputers(std::vector<std::string> characters) { computers_ = std::move(characters); }
-  // How long the event may last (Style::TimeLimit), which every machine works out for itself.
-  void SetTimeLimit(std::optional<double> seconds) { limit_ = seconds; }
+  // The host's: when the next race begins by itself, in seconds from now, for everybody to see. Nothing: it doesn't.
+  void SetStartsIn(std::optional<double> seconds);
+  std::optional<double> StartsIn() const { return begins_ ? std::optional(std::max(*begins_ - HostNow(), 0.0)) : std::nullopt; }
+  // How long the event may last (Style::TimeLimit), which every machine that has the game works out for itself. A room of the
+  // server doesn't, and is told.
+  void SetTimeLimit(std::optional<double> seconds);
   void Start(Who who = Who::Everybody);  // the host's: a race, also right after another
   // The same of what a vote came to. Whoever was ready for it is ready for that.
   void Start(Who who, const PartyEvent& event, PartyVote vote);
@@ -225,7 +236,7 @@ public:
   void SendBlow(net::PlayerId to, std::span<const u8> what, net::PlayerId by = net::kNobody);  // `by`: a computer rider of the host's
   std::vector<TakenBlow> TakeBlows() { return std::exchange(blows_, {}); }
   void Finish(double time, u32 points, net::PlayerId who = net::kNobody);
-  // Out of the race, back in the lobby. When it is the host, the race is over for all.
+  // Out of the race, back in the lobby. When it is the host, also one that doesn't ride, the race is over for all.
   void LeaveRace();
   bool AllDone() const;  // everybody in it has finished, left or run out of time
   // When the race is over for those still in it, by Clock: PartyRoom::toFinish after the first finish. Nothing before that, nor in an
@@ -251,6 +262,7 @@ private:
   bool IsComputer(net::PlayerId id) const;
   bool Goes(net::PlayerId to, std::span<const u8> data);
   void SetTurn(u32 turn);
+  bool Hidden(net::PlayerId id) const { return room_.server && id == HostId(); }
   void Go(double at);
   PartyMember* Get(net::PlayerId id);
   double HostNow() const { return now_ + offset_; }
@@ -264,7 +276,8 @@ private:
   PartyRoom room_;
   std::string myCharacter_, myOutfit_;
   std::vector<std::string> computers_;
-  std::optional<double> limit_;
+  std::optional<double> limit_, begins_;     // begins_: by the host's clock
+  std::map<net::PlayerId, double> limits_;   // as each rider said, for a room
   bool ready_ = false, canPlay_ = false;
   PartyPick myPick_;
   std::vector<std::string> myPlays_;
@@ -301,7 +314,8 @@ private:
   bool goesOn_ = false;
   std::optional<double> serverPing_;
   bool wasHost_ = false;       // as of the last word of who is
-  bool withoutHost_ = false;   // the race goes on though the host isn't in it: it only became the host since
+  bool withoutHost_ = false;   // the race goes on though the host isn't in it: it only became the host since, or never rides
+  bool over_ = false;          // and that host has said that it is over
   double nextTell_ = 0.0, nextLog_ = 0.0;
   void Hear(Tape::Heard heard) {
     if (keeps_ && Racing()) heard_.push_back(std::move(heard));

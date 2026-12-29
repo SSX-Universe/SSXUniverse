@@ -482,9 +482,9 @@ SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {
   // What Alive brings comes back as it was: the time it was sent. Anything else says nothing.
   line->Update(0.25);
   comes = {says(2, 3003, 0, {1, 2, 3}), says(2, 3004, 0, std::vector<u8>(8, 0xFF))};
-  CHECK(!session->Receive(from, packet) && !line->RoundTrip());
+  CHECK(!session->Receive(from, packet) && !line->Answered());
   comes = {says(2, 3005, 0, std::vector<u8>(8, 0))};
-  CHECK(!session->Receive(from, packet) && line->RoundTrip() && std::abs(*line->RoundTrip() - 0.25) < 1e-6);
+  CHECK(!session->Receive(from, packet) && line->Answered() && !line->RoundTrip());  // no number yet from the first moments
   // Answers that lay unread while either machine loaded something don't count as the way being long.
   {
     net::RoundTripMeter meter;
@@ -492,7 +492,9 @@ SSX_TEST(TheRelayIsTakenAtItsWordOnlyOnce) {
     meter.Look(2.0);
     meter.Add(2.0, 1.5);
     CHECK(!meter.Best());
-    for (double now = 2.0; now < 9.0; now += 0.1) meter.Look(now), meter.Add(now, now < 3.0 ? 1.0e-3 : now < 4.0 ? 0.9 : 0.2);
+    for (double now = 2.0; now < 3.9; now += 0.1) meter.Look(now), meter.Add(now, 1.4);
+    CHECK(!meter.Best());  // it had only just begun
+    for (double now = 4.0; now < 11.0; now += 0.1) meter.Look(now), meter.Add(now, now < 5.0 ? 1.0e-3 : now < 6.0 ? 0.9 : 0.2);
     CHECK(meter.Best() && std::abs(*meter.Best() - 0.2) < 1e-9);
   }
   for (double t = 0.5; t < 9.0; t += 0.5) line->Update(t);

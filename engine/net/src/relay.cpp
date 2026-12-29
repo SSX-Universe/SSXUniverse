@@ -11,7 +11,7 @@ namespace {
 
 constexpr size_t kHeader = 18;  // version and type, connection (8), counter (8), slot; what is sealed follows
 constexpr u8 kVersion = 1;
-constexpr double kAliveEvery = 1.0;
+constexpr double kAliveEvery = 1.0, kMeasureEvery = 0.26;  // no more than 4 a second
 constexpr double kLostAfter = 10.0;
 static_assert(kRelayExtra == kHeader + kSealSize);
 
@@ -48,7 +48,8 @@ private:
 
 }  // namespace
 
-RelayLine::RelayLine(std::unique_ptr<Transport> under, const platform::NetAddress& relay, const RelayTicket& ticket) : under_(std::move(under)), relay_(relay), ticket_(ticket) {}
+RelayLine::RelayLine(std::unique_ptr<Transport> under, const platform::NetAddress& relay, const RelayTicket& ticket, bool onlyMeasures)
+    : under_(std::move(under)), relay_(relay), ticket_(ticket), onlyMeasures_(onlyMeasures), roundTrip_(onlyMeasures ? 0.0 : 2.0) {}
 
 RelayLine::~RelayLine() {
   if (end_ != End::None) return;
@@ -63,7 +64,7 @@ void RelayLine::Update(double now) {
   now_ = now;
   roundTrip_.Look(now);
   if (now - heard_ > kLostAfter) return void(end_ = End::Lost);
-  if (aliveAt_ >= 0.0 && now - aliveAt_ < kAliveEvery) return;
+  if (aliveAt_ >= 0.0 && now - aliveAt_ < (onlyMeasures_ ? kMeasureEvery : kAliveEvery)) return;
   aliveAt_ = now;
   std::vector<u8> when;  // comes back as it is
   PutU64(when, static_cast<u64>(now * 1e6));

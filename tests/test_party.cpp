@@ -1,7 +1,16 @@
 #include "ssx/online/party.h"
+#include "ssx/online/replay.h"
 
 #include "fake_network.h"
+#include "running.h"
 #include "ssx/core/sha1.h"
+#include "ssx/online/content_id.h"
+#include "ssx/online/ssx/content.h"
+#include "ssx/online/ssx/style.h"
+#include "ssx/online/ssx3/content.h"
+#include "ssx/online/ssx3/style.h"
+#include "ssx/online/tricky/content.h"
+#include "ssx/online/tricky/style.h"
 #include "test_framework.h"
 
 #include <algorithm>
@@ -681,4 +690,83 @@ SSX_TEST(ReplaysHaveTheOthersAsTheyWere) {
     for (const Tape::Heard& h : read.tape.heard) party->Play(h);
     CHECK(read.tape.riders.size() <= kMostOpponentsKept);
   }
+}
+
+// A room of the server's (room/): nobody hosts, and the party gets from one race to the next by itself.
+SSX_TEST(RoomsRunThemselves) {
+  // Its list is the lobby's, and its choices those that the lobby starts with: it has no style to ask.
+  const std::vector<room::Map> maps = room::AllMaps();
+  const auto has = [&](const std::string& id) { return std::any_of(maps.begin(), maps.end(), [&](const room::Map& m) { return m.id == id; }); };
+  CHECK(has(ssx3::OnlineCourseId("ARA1")) && has(ssx3::OnlinePeakCourseId(3)) && has(ssx3::OnlineMountainCourseId()) && has(tricky::OnlineCourseId("gari")) && has(ssx1::OnlineCourseId("untrack")));
+  const std::pair<const char*, std::shared_ptr<const Style>> styles[] = {{"ssx3", ssx3::MakeOnlineStyle({})}, {"tricky", tricky::MakeOnlineStyle({})}, {"ssx", ssx1::MakeOnlineStyle({})}};
+  for (const auto& [game, style] : styles) {
+    EventChoices standard;
+    for (const EventOption& o : style->Options()) {
+      if (!o.forOpponents && !o.modifier) standard[o.key] = o.standard;
+    }
+    CHECK(room::StandardChoices(game) == WriteChoices(standard));
+  }
+
+  Together t(4);
+  Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2], &c = *t.all[3];
+  room::Keeper keeper(host, {.game = "tricky", .most = 3}, 5);
+  const auto keep = [&](size_t i, Party&) { if (i == 0) keeper.Update(t.net.now + t.ahead[0]); };
+  t.Run(2.0, keep);
+  // Only the players are there for anybody, and the room has none of the places.
+  CHECK(host.Members().size() == 3 && a.Members().size() == 3 && !a.Find(a.HostId()) && !host.Find(host.Me()));
+  CHECK(a.Room().server && a.Room().most == 3 && a.Event() == host.Event() && ContentGame(a.Event().courseId) == "tricky");
+  CHECK(!a.StartsIn() && host.GetStage() == Party::Stage::Lobby);
+  c.SetPlays({"ssx3"});  // who hasn't got everything
+  for (Party* p : {&a, &b}) p->SetPlays({"ssx3", "tricky"}), p->SetMine("game/rider/x", {}, false, true);
+  a.SetPick(a.Turn(), {"ssx3", "ssx3/course/ARA1"});
+  b.SetPick(b.Turn(), {"ssx3", "tricky/course/gari"});  // which one of them can't
+  a.SetMine("game/rider/x", {}, true, true);
+  t.Run(2.0, keep);
+  CHECK(a.StartsIn() && b.StartsIn() && *b.StartsIn() > 40.0 && *b.StartsIn() < 45.0 && std::abs(*a.StartsIn() - *host.StartsIn()) < 0.2);
+  b.SetMine("game/rider/x", {}, true, true);
+  c.SetMine("game/rider/x", {}, true, true);
+  t.Run(8.0, keep);
+  CHECK(host.GetStage() == Party::Stage::Loading && a.Racing() && b.Racing() && c.Racing() && a.Round() == host.Round());
+  CHECK(a.Event().playId == "ssx3" && a.Event().courseId == "ssx3/course/ARA1" && a.Event() == host.Event() && ReadChoices(a.Event().choices).at("abilities") == "11");
+  CHECK(keeper.About() == "ssx3/course/ARA1 race 1 ssx3" && a.Vote().courses.Won() && a.Vote().courses.Won()->id == "ssx3/course/ARA1");
+  for (Party* p : {&a, &b, &c}) p->SetTimeLimit(120.0), p->Loaded(1.0);
+  c.SetTimeLimit(2.0);  // nobody can end it for the others
+  t.Run(3.0, keep);
+  CHECK(host.GetStage() == Party::Stage::Racing && a.Clock() && std::abs(*a.Clock() - *host.Clock()) < 0.05);
+  // An admin's choice waits until it is over; nonsense is nothing.
+  CHECK(!keeper.Pick("ssx3/course/NOPE", "race") && !keeper.Pick("ssx3/course/MOUNTAIN", "race") && !keeper.Pick("ssx3/course/ARA1", "tennis") && keeper.Pick("ssx/course/snow", "mirror-race"));
+  const auto ride = [&](size_t i, Party& p) {
+    if (i > 0 && p.Racing() && p.Clock()) p.SendRider(SomeRider(static_cast<float>(*p.Clock()) * 20.0f, 0.0f), *p.Clock(), 500.0f);
+    keep(i, p);
+  };
+  t.Run(6.0, ride);
+  CHECK(a.RiderOf(b.Me()) && b.RiderOf(c.Me()) && !a.AllDone());  // through a room that rides nowhere
+  a.Finish(6.0, 0), b.Finish(6.5, 0);
+  c.LeaveRace();
+  t.Run(5.0, keep);
+  CHECK(host.AllDone() && host.RaceOn() && a.RaceOn() && a.Standings().size() == 3 && a.Standings()[0]->id == a.Me());
+  t.Run(13.0, keep);
+  CHECK(!host.RaceOn() && !a.RaceOn() && !a.Racing() && a.GetStage() == Party::Stage::Lobby && b.GetStage() == Party::Stage::Lobby);
+  CHECK(a.Event().courseId == "ssx/course/snow" && a.Event().mirrored && keeper.About() == "ssx/course/snow mirror-race 0 ssx3");
+  // That is played whatever they vote for, once they are ready again, and at once if the admin says so. A race that all leave is over.
+  for (Party* p : {&a, &b}) p->SetMine("game/rider/x", {}, false, true);
+  c.SetMine("game/rider/x", {}, false, false);
+  t.Run(1.0, keep);
+  a.SetPick(a.Turn(), {"ssx3", "ssx3/course/ARA1"});
+  t.Run(1.0, keep);
+  keeper.Start();
+  t.Run(1.0, keep);
+  CHECK(a.Racing() && b.Racing() && !c.Racing() && c.RaceOn() && a.Event().courseId == "ssx/course/snow" && a.Vote().Empty());
+  a.LeaveRace(), b.LeaveRace();
+  t.Run(1.0, keep);
+  CHECK(host.GetStage() == Party::Stage::Lobby && !c.RaceOn());
+  // Nor does one go on for ever that nobody finishes, or that the admin ends.
+  keeper.Start();
+  t.Run(1.0, keep);
+  for (Party* p : {&a, &b}) p->Loaded(0.0);
+  t.Run(2.0, keep);
+  CHECK(a.Racing() && host.GetStage() == Party::Stage::Racing);
+  keeper.End();
+  t.Run(1.0, keep);
+  CHECK(!a.Racing() && !b.Racing() && !a.RaceOn() && a.GetStage() == Party::Stage::Lobby);
 }

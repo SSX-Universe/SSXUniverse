@@ -25,8 +25,7 @@ launcher::VoteResult VoteOf(const online::Party& party);  // that its round came
 // up without holding the launcher up, and tells the launcher's screens what they show.
 class PartyLink {
 public:
-  // Of what a party sends: only the same play together.
-  static constexpr int kVersion = 41;
+  static constexpr int kVersion = online::kPartyVersion;
 
   // loopbackOnly: only programs on this machine can take part (test runs, which then need no firewall's leave).
   explicit PartyLink(bool loopbackOnly) : loopbackOnly_(loopbackOnly) {}

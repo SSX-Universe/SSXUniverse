@@ -29,14 +29,16 @@ class RelayLine {
 public:
   enum class End { None, Over, Removed, Silent, TooMuch, Stopping, Lost };
 
-  RelayLine(std::unique_ptr<Transport> under, const platform::NetAddress& relay, const RelayTicket& ticket);
+  // `onlyMeasures`: with a ticket that is good for nothing but its RoundTrip, for a list of parties; known at once.
+  RelayLine(std::unique_ptr<Transport> under, const platform::NetAddress& relay, const RelayTicket& ticket, bool onlyMeasures = false);
   ~RelayLine();  // tells the relay
   RelayLine(const RelayLine&) = delete;
   RelayLine& operator=(const RelayLine&) = delete;
 
   void Update(double now);  // every frame
   End Ended() const { return end_; }
-  // To the relay and back, in seconds, once it has answered.
+  bool Answered() const { return roundTrip_.Answered(); }
+  // To the relay and back, in seconds, once the connection has settled.
   std::optional<double> RoundTrip() const { return roundTrip_.Best(); }
 
   // `slot`: whom it is for or from. Only the host can reach others than the host.
@@ -56,6 +58,7 @@ private:
   u64 sent_ = 0, newest_ = 0;
   std::bitset<1024> had_;  // of the counters up to the newest, by their remainder
   double now_ = -1.0, aliveAt_ = -1.0, heard_ = 0.0;
+  bool onlyMeasures_;
   RoundTripMeter roundTrip_;
   End end_ = End::None;
   std::vector<u8> gone_;  // slots

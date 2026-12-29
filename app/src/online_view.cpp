@@ -1633,12 +1633,14 @@ void OnlineView::RaceAgain() {
 
 // The winner or a vote decides what comes next, rather than the host with another go at the same.
 bool OnlineView::NextInLobby() const {
+  if (party_ && party_->Room().server) return true;  // which sends everybody there
   return party_ && party_->Room().next != online::NextPick::Host && std::count_if(party_->Members().begin(), party_->Members().end(), [](const online::PartyMember& m) { return !m.computer; }) > 1;
 }
 
 std::string OnlineView::WaitsFor() const {
   if (replay_) return {};
   if (party_ ? !party_->AllDone() : guests_ && !AllThrough()) return "The others are still riding";
+  if (party_ && party_->Room().server) return "Back to the lobby in a moment";
   if (NextInLobby()) return party_->IsHost() ? "The next map is chosen in the lobby" : "On to the lobby once the host goes there";
   if (party_ && !party_->IsHost()) return "Waiting for the host";
   if (party_ && !party_->CanStart(online::Party::Who::Ready)) return "It can't be started now";

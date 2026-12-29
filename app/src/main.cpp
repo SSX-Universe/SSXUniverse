@@ -16,6 +16,7 @@
 #include "memory_cards.h"
 #include "mod_files.h"
 #include "pad_tracker.h"
+#include "own_room.h"
 #include "party_link.h"
 #include "ssx/net/transport.h"
 #include "screenshot.h"
@@ -128,6 +129,8 @@ struct Options {
   std::string settingsFile;    // empty = user data folder
   bool noSave = false;
   std::string libraryPath;     // empty = <local data>/Library
+  bool room = false;           // --room: no window, but a room of SSX Online that the account signed in here owns
+  std::vector<std::string> roomArgs;
   std::string exportText;      // --export-text: a folder for the installed games' texts as tables, for who makes mods
   std::string exportTextures;  // --export-textures: the same for their textures, as PNGs
   std::string installPath;     // offer to install this image at start (like dropping it on the window)
@@ -207,6 +210,8 @@ void PrintUsage() {
       "  --no-validation         disable the Vulkan validation layer\n"
       "  --settings-file=PATH    read and write settings here instead of the user data folder\n"
       "  --no-save               never write the settings file\n"
+      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--private]\n"
+      "                          hold a room for others on the official server, without a window, until Ctrl+C\n"
       "  --export-text=PATH      write the installed games' texts to a folder as CSV files, for mods, and stop\n"
       "  --export-textures=PATH  the same for their textures, as PNG files\n"
       "  --library=PATH          game library folder (default: local app data)\n"
@@ -287,9 +292,12 @@ bool StartsWith(const std::string& s, const char* prefix, std::string& value) {
 
 bool ParseOptions(std::vector<std::string> args, Options& opt) {
   opt.args = std::move(args);
+  bool roomValue = false;  // the next one belongs to the one before
   for (const std::string& arg : opt.args) {
     std::string v;
-    if (arg == "--help" || arg == "-h") {
+    if (std::exchange(roomValue, false)) {
+      opt.roomArgs.push_back(arg);
+    } else if (arg == "--help" || arg == "-h") {
       PrintUsage();
       return false;
     } else if (arg == "--log") {
@@ -442,6 +450,12 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.discordPipe = v;
     } else if (StartsWith(arg, "--server=", v)) {
       opt.server = v;
+    } else if (arg == "--room") {
+      opt.room = true;
+    } else if (opt.room && arg == "--private") {
+      opt.roomArgs.push_back(arg);
+    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next")) {
+      opt.roomArgs.push_back(arg), roomValue = true;
     } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
       opt.workshop = true;
       opt.workshopPreview = arg != "--workshop";
@@ -901,6 +915,24 @@ void StopLogFile(const Options& opt) {
 }
 
 // Says why there is no launcher. Returns the program's exit code.
+struct ServerPlace {
+  std::string address;  // without a '/' at its end; empty: none
+  bool here = false;    // on this machine, for testing
+};
+ServerPlace OfficialServer(const Options& opt) {
+  ServerPlace out;
+#ifdef SSX_SERVER
+  out.address = SSX_SERVER;
+#endif
+#ifdef SSX_RELEASE_BUILD
+  if (!opt.server.empty()) log::Warn("This build takes no --server");
+#else
+  if (!opt.server.empty()) out = {opt.server, true};
+#endif
+  while (out.address.ends_with('/')) out.address.pop_back();
+  return out;
+}
+
 int CantStart(const Options& opt, const std::string& why) {
   log::Error("SSX Universe can't start: {}", why);
   if (!opt.background) {
@@ -1990,23 +2022,15 @@ int Run(Options opt) {
     updater->Check();
   }
   // SSX Online's official server: the one this build was made for (SSX_SERVER), if any (docs/adr/0012-sign-in-and-profiles.md).
-  std::string serverAddress;
-#ifdef SSX_SERVER
-  serverAddress = SSX_SERVER;
-#endif
-  bool serverHere = false;  // one on this machine
+  const ServerPlace officialServer = OfficialServer(opt);
+  const std::string& serverAddress = officialServer.address;
   std::unique_ptr<app::AccountLink> account;
-#ifdef SSX_RELEASE_BUILD
-  if (!opt.server.empty()) log::Warn("This build takes no --server");
-#else
-  if (!opt.server.empty()) serverAddress = opt.server, serverHere = true;
-#endif
   if (!serverAddress.empty()) {
-    while (serverAddress.ends_with('/')) serverAddress.pop_back();
     const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = serverAddress, .thisMachine = serverHere, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .guests = !kDevBuild /* the testers' server has none */, .build = kBuildKey, .version = app::PartyLink::kVersion});
+    account = std::make_unique<app::AccountLink>(app::AccountLink::Setup{.server = serverAddress, .thisMachine = officialServer.here, .keepIn = platform::JoinPath(folder, "account.dat"), .dataFolder = platform::JoinPath(folder, "Account"), .guests = !kDevBuild /* the testers' server has none */, .build = kBuildKey, .version = app::PartyLink::kVersion});
   }
   bool onServer = false;  // the player is looking at Online Play
+  int toldPing = -1;  // ms, of this player's party there
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
   // This player's best run with each rider on each leaderboard, by the name of its ghost: what the server's leaderboards take.
   // Those that it has had are noted beside the records.
@@ -2481,8 +2505,11 @@ int Run(Options opt) {
     if (const online::Party* party = partyLink.Get(); account && party && partyLink.OnServer() && serverParty.host && !party->Event().courseId.empty()) {
       const online::PartyEvent& event = party->Event();
       const launcher::RoomSettings& room = app.LobbyUi().Room();
+      // Not each time that it changes a little.
+      const online::PartyMember* const host = party->Find(party->Me());
+      if (const int ping = host && host->ping >= 0.0f ? static_cast<int>(host->ping * 100.0f + 0.5f) * 10 : -1; ping >= 0 && (toldPing < 0 || std::abs(ping - toldPing) > 20)) toldPing = ping;
       account->Tell(serverParty, {.listed = room.listed, .open = room.open, .raceOn = party->RaceOn(), .modifiers = app.LobbyUi().Modified(), .gameId = event.playId, .courseId = event.courseId,
-                                  .event = app::AccountLink::EventName(app::TypeOf(event.kind, event.mirrored)), .most = party->Room().most, .computers = std::min<int>(event.opponents, 8)});
+                                  .event = app::AccountLink::EventName(app::TypeOf(event.kind, event.mirrored)), .name = room.name, .most = party->Room().most, .computers = std::min<int>(event.opponents, 8), .ping = toldPing});
     }
     for (const auto& [title, line] : partyLink.TakeNews()) app.Note(title, line, platform::NowSeconds());
     if (!partyLink.Get()) sharesHere.reset();
@@ -2516,6 +2543,7 @@ int Run(Options opt) {
       };
       if (onlineView && (!party || !party->Racing())) {
         close();
+        if (party && party->Room().server) app.LobbyUi().SetReady(false);  // which starts again by itself once somebody is
         log::Info("SSX Online: back in the lobby");
       }
       if (party && party->Racing() && party->Round() != partyRound) {
@@ -2547,6 +2575,24 @@ int Run(Options opt) {
     for (int i = 0; i < opt.lobbyCrowd && partyView.state == launcher::PartyView::State::Open; ++i) {
       const auto& riders = onlineRiders.begin()->second;
       partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = opt.lobbyCrowdAs.empty() ? riders[static_cast<size_t>(i + 1) % riders.size()] : opt.lobbyCrowdAs, .ready = i % 3 != 2, .canPlay = i % 5 != 4, .ping = 20 + i * 37});
+    }
+    // What the server says of who is there. Names are what each game says of itself, so a tag goes only to the one who has that name.
+    if (account && partyLink.OnServer() && partyLink.Get() && !serverParty.party.empty()) {
+      const launcher::ServerAccount me = account->View().account;
+      const std::vector<app::AccountLink::Seat> seats = account->Seats(serverParty);
+      for (launcher::PartyPlayer& p : partyView.players) {
+        const auto same = [&](const auto& other) { return other.name == p.name; };
+        const auto seat = std::find_if(seats.begin(), seats.end(), same);
+        if (seat != seats.end() && std::count_if(partyView.players.begin(), partyView.players.end(), same) == 1) p.tag = seat->tag;
+      }
+      partyView.powers = me.powers;
+      // Whose own room it is can do all but hide in it. This goes by its name, which only shows the buttons: the server knows better.
+      if (partyView.roomHosts && !me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
+      if (partyView.powers.Any()) {
+        for (const app::AccountLink::Seat& s : seats) {
+          if (s.slot != serverParty.relay.slot && s.slot > 0) partyView.seats.push_back({s.slot, s.name});
+        }
+      }
     }
     app.SetParty(partyView);
 
@@ -2949,7 +2995,7 @@ int Run(Options opt) {
       if (app.InServer() && !onServer) account->Look();
       if (app.InServer()) account->ListParties();
       if (auto ticket = account->TakeTicket()) {
-        serverParty = std::move(*ticket);
+        serverParty = std::move(*ticket), toldPing = -1;
         app.SetServerRoom(serverParty.listed, serverParty.most);
         const std::string mine = account->View().account.name;  // the server's word, but for a guest
         partyLink.GoThrough(serverParty.relay, serverParty.host, serverParty.code, mine.empty() ? app.GetSettings().online.username : mine);
@@ -3108,7 +3154,18 @@ int Run(Options opt) {
       case launcher::AppAction::JoinParty: partyLink.Join(result.address.empty() ? current.online.joinAddress : result.address, current.online.username); break;
       case launcher::AppAction::LeaveParty: partyLink.Leave(); break;
       case launcher::AppAction::RemovePlayer:
-        if (account && partyLink.OnServer() && serverParty.host) account->Remove(serverParty, result.slot, result.name);
+        if (!account || !partyLink.OnServer()) break;
+        if (serverParty.host) account->Remove(serverParty, result.slot, result.name);
+        else account->Staff(serverParty, "remove", result.slot, result.name);
+        break;
+      case launcher::AppAction::HidePicture:
+        if (account && partyLink.OnServer()) account->Staff(serverParty, "hide", result.slot, result.name);
+        break;
+      case launcher::AppAction::CloseParty:
+        if (account && partyLink.OnServer()) account->Staff(serverParty, "close", 0, {});
+        break;
+      case launcher::AppAction::OrderParty:
+        if (account && partyLink.OnServer()) account->Order(serverParty, result.order, result.courseId, result.eventType);
         break;
       case launcher::AppAction::ReportPicture:
         if (app::OutfitSharing::Seen seen = outfitSharing.Report(result.slot); seen.number != 0 && account && partyLink.OnServer()) account->Report(serverParty, seen.what, std::move(seen.packed), seen.name);
@@ -3224,6 +3281,11 @@ int main(int argc, char** argv) {
   const std::string program = platform::GetExecutablePath();
   g_updated = install::StartAfterUpdate(app::Updater::FolderOf(program), kVersionNumber);
   if (g_updated.what == install::UpdateStart::GoBack) return platform::StartProcess(program, ArgsToStartAgain(opt)) ? 0 : 1;
+  if (opt.room) {
+    const ServerPlace server = OfficialServer(opt);
+    const std::string folder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
+    return app::RunOwnRoom({.server = server.address, .thisMachine = server.here, .session = platform::JoinPath(folder, "account.dat"), .build = kBuildKey}, opt.roomArgs);
+  }
   log::Debug("Startup: windows and input");
   if (!platform::Init(opt.log, !opt.background)) return CantStart(opt, "The system gives it no window or input.");
   const int code = Run(opt);
