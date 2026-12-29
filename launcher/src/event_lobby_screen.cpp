@@ -1659,22 +1659,20 @@ std::vector<Rect> PlaceNameTags(std::span<const NameTag> tags, const Rect& area,
   return placed;
 }
 
-// Somebody's connection behind their name, whose text is `px` high: its bars and how long it is there and back. Nothing while
-// nothing is known of it.
+// Somebody's connection behind their name, whose text is `px` high: its bars, none while nothing is known of it, and how long it
+// is there and back.
 struct Connection {
-  int bars = -1;
+  int bars = 0;
   std::string ping;
   float width = 0.0f;  // with the gap before it
 };
 static Connection ConnectionOf(render::Canvas& c, const ui::Theme& theme, const PartyPlayer& p, float px) {
   using Signal = PartyPlayer::Signal;
-  if (p.ping < 0 && p.signal == Signal::Good) return {};
-  Connection is{.bars = p.signal == Signal::Good ? 3 : p.signal == Signal::Poor ? 2 : p.signal == Signal::Bad ? 1 : 0, .width = px * 0.3f + ui::SignalWidth(px)};
+  Connection is{.bars = p.signal == Signal::Good ? (p.ping < 0 ? 0 : 3) : p.signal == Signal::Poor ? 2 : p.signal == Signal::Bad ? 1 : 0, .width = px * 0.3f + ui::SignalWidth(px)};
   if (p.ping >= 0 && p.signal != Signal::Lost) is.ping = std::format("{} ms", p.ping), is.width += px * 0.2f + c.MeasureText(theme.fontSemiBold, px * 0.62f, is.ping);
   return is;
 }
 static void DrawConnection(render::Canvas& c, const ui::Theme& theme, const Connection& is, Vec2 at, float px) {
-  if (is.bars < 0) return;
   ui::DrawSignal(c, Vec2(at.x + px * 0.3f, at.y), px, is.bars, theme.Ink(0.3f));
   c.DrawTextBaseline(theme.fontSemiBold, px * 0.62f, Vec2(at.x + px * 0.5f + ui::SignalWidth(px), at.y), theme.textDim, is.ping);
 }

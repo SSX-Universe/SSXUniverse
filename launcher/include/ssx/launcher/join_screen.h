@@ -42,7 +42,7 @@ struct PartyPlayer {
   PartyPick pick;           // for the next event
   std::vector<std::string> games;  // that they have, by id; empty: not known
   enum class Signal { Good, Poor, Bad, Lost } signal = Signal::Good;  // of their connection
-  int ping = -1;            // of it, there and back in ms: to the host, and the host's to the server; below 0: not known
+  int ping = -1;            // of it, there and back in ms: to the host, and the host's to the server, 0 without one; below 0: not known
   int slot = 0;             // what the server knows them by, for the host to remove them; 0: they can't be
 };
 
@@ -80,6 +80,7 @@ struct PartyView {
   State state = State::None;
   bool host = false;
   bool askSharing = false;  // whether to share outfits from mods hasn't been said yet, and somebody wears one
+  bool sharesThere = false;  // they would go through the official server
   bool raceOn = false;      // without this player, who can join the next one
   int most = 0;             // players there is room for
   RoomSettings room;        // the host's

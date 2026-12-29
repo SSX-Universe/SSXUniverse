@@ -52,8 +52,9 @@ public:
   struct Ticket {
     net::RelayTicket relay;
     bool host = false;
-    std::string party, token, code;  // for who hosts
-    bool listed = false;
+    std::string party;               // its name on the server; empty for a guest who isn't signed in
+    std::string token, code;         // for who hosts
+    bool listed = false;             // or joined from the list
     int most = 0;
   };
   std::optional<Ticket> TakeTicket();
@@ -69,6 +70,11 @@ public:
   void Tell(const Ticket& party, const About& about);  // every frame: it is sent when it changes
   // Puts somebody out of the party this player hosts, for good. The relay says when they are gone.
   void Remove(const Ticket& party, int slot, const std::string& name);
+  // What players of a party there wear from mods (OutfitSharing::Server), for those who are signed in. The latest question counts.
+  void SendLook(const Ticket& party, const std::string& what, std::vector<u8> packed);  // nothing packed: takes it away
+  std::optional<std::string> TakeLookSent();  // once: empty if the server has it, else why not ("no_server", or its own word)
+  void GetLook(const Ticket& party, u8 slot);
+  std::optional<std::vector<u8>> TakeLook();  // once: as it came; empty if there is none
   launcher::ServerView View() const;
   std::optional<Said> TakeSaid();
   // The leaderboard the player looks at: call it every frame then. Without a session nothing is asked. The runs have no names of

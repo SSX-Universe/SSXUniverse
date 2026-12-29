@@ -232,7 +232,7 @@ launcher::PartyView PartyLink::View() const {
     const bool riding = view.raceOn && m.races && m.here;
     // Only the server can keep somebody out, and only its host may ask it to.
     const std::optional<platform::NetAddress> at = relay_ && m.id != party_->Me() ? party_->AddressOf(m.id) : std::nullopt;
-    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .pick = PickOf(m.pick), .games = m.plays, .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal), .ping = m.ping < 0.0f ? -1 : static_cast<int>(m.ping * 1000.0f + 0.5f), .slot = at ? net::RelaySlot(*at).value_or(0) : 0});
+    view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .pick = PickOf(m.pick), .games = m.plays, .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal), .ping = m.id == party_->HostId() && !relay_ ? 0 : m.ping < 0.0f ? -1 : static_cast<int>(m.ping * 1000.0f + 0.5f), .slot = at ? net::RelaySlot(*at).value_or(0) : 0});
   }
   return view;
 }

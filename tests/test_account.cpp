@@ -378,4 +378,22 @@ SSX_TEST(PartiesGoThroughTheServer) {
   s.link->Remove(*got, 3, "Zoe");
   std::optional<AccountLink::Said> said;
   CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && said->title.find("Zoe") != std::string::npos);
+
+  // What somebody wears from mods, for the others there.
+  got->party = "mine";
+  std::optional<std::string> sent;
+  s.server.Say("POST /v1/parties/mine/look?of=ssx3%2Frider%2Fmac%230123456789ab", 200, "{}");
+  s.link->SendLook(*got, "ssx3/rider/mac#0123456789ab", {1, 0, 2});
+  CHECK(s.Until([&](const ServerView&) { return (sent = s.link->TakeLookSent()).has_value(); }) && sent->empty());
+  CHECK(s.server.asked.back().file && s.server.asked.back().json == std::string("\1\0\2", 3) && s.server.asked.back().session == "secret-session");
+  s.server.Say("DELETE /v1/parties/mine/look", 403, R"({"error":"listed"})");
+  s.link->SendLook(*got, {}, {});
+  CHECK(s.Until([&](const ServerView&) { return (sent = s.link->TakeLookSent()).has_value(); }) && *sent == "listed");
+  std::optional<std::vector<u8>> look;
+  s.server.Say("GET /v1/parties/mine/looks/2", 200, "abc");
+  s.link->GetLook(*got, 2);
+  CHECK(s.Until([&](const ServerView&) { return (look = s.link->TakeLook()).has_value(); }) && look->size() == 3);
+  s.server.Say("GET /v1/parties/mine/looks/2", 404, R"({"error":"no_look"})");
+  s.link->GetLook(*got, 2);
+  CHECK(s.Until([&](const ServerView&) { return (look = s.link->TakeLook()).has_value(); }) && look->empty());
 }
