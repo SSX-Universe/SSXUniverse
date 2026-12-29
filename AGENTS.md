@@ -65,7 +65,7 @@ online/src/<title> that title in SSX Online, apart from its port
 tools/             dev utilities
 third_party/
 tests/
-docs/              architecture notes, ADRs; images/ has the README's pictures (ours, never a game's)
+docs/              architecture notes, ADRs; images/ has the README's pictures: our artwork, and screenshots of the launcher
 ```
 
 ## Commands
