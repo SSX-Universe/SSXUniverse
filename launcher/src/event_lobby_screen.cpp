@@ -904,7 +904,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
 
   const float px = 24 * f.s;
   c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)),
-                     theme_.textDim, "EVENT SETTINGS");
+                     theme_.textDim, Follows() ? "EVENT SETTINGS" + std::string(kDot) + "Only the host can change them." : "EVENT SETTINGS");
 
   static const std::vector<std::string> kTypes = [] {
     std::vector<std::string> v;
@@ -918,9 +918,12 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (settings_.type != EventType::Freeride) ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   } else {  // only between players; who doesn't host sees what the host chose
     int type = static_cast<int>(settings_.type);
-    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes) && !Follows()) SetEventType(static_cast<EventType>(type));
-    int opponents = settings_.opponents;
-    if (settings_.type != EventType::Freeride && ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", opponents, 0, kMaxOpponents, 1, "") && !Follows()) settings_.opponents = opponents;
+    const ui::WidgetId opponents = ui::HashId("lobby_opponents");
+    if (Follows()) DrawChosen(f, first, row++, "Event", EventTypeName(settings_.type));
+    else if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
+    if (settings_.type == EventType::Freeride) {
+    } else if (Follows()) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
+    else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
   bool modifiers = false;
@@ -942,14 +945,14 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   const ui::WidgetId most = ui::HashId("lobby_room_most"), open = ui::HashId("lobby_room_open"), finish = ui::HashId("lobby_room_finish"),
-                     next = ui::HashId("lobby_room_next"), listed = ui::HashId("lobby_room_listed"), first = Follows() ? most : RoomNameId();
+                     next = ui::HashId("lobby_room_next"), listed = ui::HashId("lobby_room_listed"), first = RoomNameId();
   if (focusPanel_) {
     ui.SetFocus(fromPage_ && CanRemove() ? RemoveId() : first);
     focusPanel_ = fromPage_ = false;
   }
   ui.SetDefaultFocus(first);
   const float px = 24 * f.s;
-  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "ROOM SETTINGS");
+  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, Follows() ? "ROOM SETTINGS" + std::string(kDot) + "Only the host can change them." : "ROOM SETTINGS");
   RoomSettings room = Follows() ? party_.room : room_;
   std::vector<std::string> times;
   int time = 0;
@@ -958,8 +961,13 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     times.push_back(seconds < 60 ? std::format("{} seconds", seconds) : seconds == 60 ? "1 minute" : std::format("{} minutes", seconds / 60));
   }
   int row = 0;
+  constexpr std::array<const char*, 4> kPicks = {"Host picks", "Winner picks", "Vote", "Vote random"};
   if (Follows()) {
-    ui::InfoRow(ui, c, theme_, f.Row(row++), "Room name", room.name.empty() ? kEmDash : room.name);
+    DrawChosen(f, RoomNameId(), row++, "Room name", room.name.empty() ? kEmDash : room.name);
+    DrawChosen(f, most, row++, "Most players", std::to_string(room.most));
+    DrawChosen(f, open, row++, "Let new players in", room.open ? "On" : "Off");
+    DrawChosen(f, next, row++, "Next map", kPicks[std::min<size_t>(static_cast<size_t>(room.next), kPicks.size() - 1)]);
+    DrawChosen(f, finish, row++, "Time to finish", times[static_cast<size_t>(time)]);
   } else {
     const Rect line = f.Row(row++);
     const float box = std::round(line.w * 0.62f);
@@ -967,15 +975,15 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     const bool was = editing_ != ui::kNoWidget;
     ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, "None", kRoomNameMaxChars, editing_);
     if (was && editing_ == ui::kNoWidget) room.name = SanitizeRoomName(room.name);
+    ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, party_.server ? kMostServerPlayers : kMostRoomPlayers, 1, "");
+    ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
+    ui::ToggleRow(ui, c, theme_, listed, f.Row(row++), "Public", room.listed);
+    int who = static_cast<int>(room.next);
+    if (ui::OptionRow(ui, c, theme_, next, f.Row(row++), "Next map", who, {kPicks.begin(), kPicks.end()})) room.next = static_cast<NextEvent>(who);
+    if (ui::OptionRow(ui, c, theme_, finish, f.Row(row++), "Time to finish", time, times)) room.toFinish = kFinishTimes[static_cast<size_t>(time)];
+    if (CanRemove() && ui::ButtonRow(ui, c, theme_, RemoveId(), f.Row(row++), "Remove a player")) OpenPanel(Panel::Remove);
+    room_ = room;
   }
-  ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, party_.server ? kMostServerPlayers : kMostRoomPlayers, 1, "");
-  ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
-  if (!Follows()) ui::ToggleRow(ui, c, theme_, listed, f.Row(row++), "Public", room.listed);
-  int who = static_cast<int>(room.next);
-  if (ui::OptionRow(ui, c, theme_, next, f.Row(row++), "Next map", who, {"Host picks", "Winner picks", "Vote", "Vote random"})) room.next = static_cast<NextEvent>(who);
-  if (ui::OptionRow(ui, c, theme_, finish, f.Row(row++), "Time to finish", time, times)) room.toFinish = kFinishTimes[static_cast<size_t>(time)];
-  if (CanRemove() && ui::ButtonRow(ui, c, theme_, RemoveId(), f.Row(row++), "Remove a player")) OpenPanel(Panel::Remove);
-  if (!Follows()) room_ = room;  // who doesn't host sees what the host chose
   const ui::WidgetId on = ui.FocusedId();
   EndSettings(f, first, row, on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? "What the others see over the lobby."
                              : on == next ? (room.next == NextEvent::Winner ? "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
@@ -1070,6 +1078,11 @@ void EventLobbyScreen::DrawModifiers(Frame& f) {
   EndSettings(f, first, row, about);
 }
 
+// What the host has chosen, for who can only look: it takes the focus, so that a controller gets to it, and does nothing else.
+void EventLobbyScreen::DrawChosen(Frame& f, ui::WidgetId id, int row, std::string_view label, std::string_view value) {
+  ui::ButtonRow(f.ui, f.canvas, theme_, id, f.Row(row), label, value);
+}
+
 // A row for something the game lets players choose. `about` gets what the choice does while the row has focus.
 void EventLobbyScreen::DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about) {
   const std::string& now = Chosen(o);
@@ -1079,11 +1092,16 @@ void EventLobbyScreen::DrawOption(Frame& f, const LobbyOption& o, int row, std::
     if (choice.id == now) index = static_cast<int>(names.size());
     names.push_back(choice.name);
   }
+  if (Follows()) {
+    DrawChosen(f, OptionId(o.key), row, o.name, names.empty() ? kEmDash : names[static_cast<size_t>(index)]);
+    if (f.ui.FocusedId() == OptionId(o.key) && !names.empty()) about = o.choices[static_cast<size_t>(index)].about;
+    return;
+  }
   const bool matters = !o.forOpponents || Opponents() > 0;
   const bool changed = ui::OptionRow(f.ui, f.canvas, theme_, OptionId(o.key), f.Row(row), o.name, index, names, matters);
   if (static_cast<size_t>(index) >= o.choices.size()) return;
   if (f.ui.FocusedId() == OptionId(o.key)) about = o.choices[static_cast<size_t>(index)].about;
-  if (!changed || Follows()) return;  // who doesn't host sees what the host chose
+  if (!changed) return;
   auto& chosen = choices_[CurrentGame()->id];
   const std::string& id = o.choices[static_cast<size_t>(index)].id;
   if (id == o.standard) chosen.erase(o.key);

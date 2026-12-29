@@ -90,7 +90,7 @@ private:
   };
   std::vector<Known> known_;  // oldest first
   std::vector<BoneLinks> links_;  // the last few
-  double delay_ = 0.1, late_ = 0.0, shownAt_ = -1e9, every_ = 0.05;
+  double delay_ = 0.1, behind_ = 0.0, late_ = 0.0, shownAt_ = -1e9, every_ = 0.05;
   Vec3 lastAt_{1e9f, 0, 0}, lastBody_{1e9f, 0, 0};  // where their board and their body were shown last
   Placement faces_;  // their body as it was shown last
   float lift_ = 0.0f;  // m, out of the snow

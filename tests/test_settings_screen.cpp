@@ -555,6 +555,27 @@ SSX_TEST(APartysLobbyFollowsItsHost) {
   EventLobbyScreen& lobby = h.app->LobbyUi();
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));  // the first that is theirs to choose
   CHECK(lobby.MapName() == "Two" && lobby.CanPlay());
+  // What the host has set can be looked at, not changed.
+  for (const EventLobbyScreen::Item page : {EventLobbyScreen::Item::EventSettings, EventLobbyScreen::Item::RoomSettings}) {
+    h.ctx.SetFocus(EventLobbyScreen::ItemId(page));
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    CHECK(page == EventLobbyScreen::Item::EventSettings ? lobby.InEventSettings() : lobby.InRoomSettings());
+    const EventSettings was = lobby.Settings();
+    for (int row = 0; row < 8 && h.ctx.FocusedId() != EventLobbyScreen::SettingsDoneId(); ++row) {
+      h.Press(false, false, true, false, false);
+      h.Press(false, false, false, false, true);
+      CHECK(lobby.InEventSettings() || lobby.InRoomSettings());
+      h.Press(false, true, false, false, false);
+    }
+    CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::SettingsDoneId());
+    CHECK(lobby.Settings().type == was.type && lobby.Settings().opponents == was.opponents);
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    CHECK(!lobby.InEventSettings() && !lobby.InRoomSettings());
+  }
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));
+  h.Frame();
   // Its players standing together change nothing about how it is used, also with fewer places than players.
   lobby.SetScene({.shown = true, .people = {{.placed = true, .shown = true, .head = {0.7f, 0.3f}, .body = {0.68f, 0.3f, 0.05f, 0.3f}}}});
   h.Frame();

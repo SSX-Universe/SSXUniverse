@@ -340,6 +340,7 @@ private:
   bool CanRemove() const;  // there is somebody whom this player could
   void DrawGhost(Frame& f, int row, std::string& about);
   std::vector<const LobbyGhost*> Ghosts() const;  // of what is chosen now
+  void DrawChosen(Frame& f, ui::WidgetId id, int row, std::string_view label, std::string_view value);
   void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
   void EndSettings(Frame& f, ui::WidgetId first, int row, const std::string& about);
   const std::string& Chosen(const LobbyOption& o) const;  // of its choices
