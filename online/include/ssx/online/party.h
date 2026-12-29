@@ -26,8 +26,9 @@ struct PartyEvent {
   bool operator==(const PartyEvent&) const = default;
 };
 
-// Who chooses what is played next: the host, whoever won the last race, or all of them by vote.
-enum class NextPick : u8 { Host, Winner, Vote, Count };
+// Who chooses what is played next: the host, whoever won the last race, or all of them by vote: what most
+// want, or one of all the votes, whichever chance picks.
+enum class NextPick : u8 { Host, Winner, Vote, VoteRandom, Count };
 
 // How the host keeps the party itself, whatever is played.
 struct PartyRoom {
@@ -36,13 +37,12 @@ struct PartyRoom {
   u16 toFinish = 60;    // seconds for the others once somebody has finished, 10 to 600
   NextPick next = NextPick::Host;
   std::string name;     // as net::CleanPlayerName has it; empty for none
+  bool Votes() const { return next == NextPick::Vote || next == NextPick::VoteRandom; }
   bool operator==(const PartyRoom&) const = default;
 };
 
 // In place of either in a vote: any that everybody has, whichever chance picks.
 inline constexpr const char* kAnyPick = "*";
-// The same for one of those that others voted for, a lot for each vote.
-inline constexpr const char* kVotedPick = "+";
 
 // What one of the players would play next.
 struct PartyPick {
@@ -52,19 +52,18 @@ struct PartyPick {
   bool operator==(const PartyPick&) const = default;
 };
 
-// What came of a vote on the next game and course, which are counted apart. What has the most votes won; without one such, every
-// vote is a lot, and one is drawn.
+// What came of a vote on the next game and course, which are counted apart. What has the most votes won; without one such, and
+// always with NextPick::VoteRandom, every vote is a lot, and one is drawn.
 struct PartyVote {
   struct Choice {
-    std::string id;  // PartyEvent::playId or courseId, or kAnyPick or kVotedPick
+    std::string id;  // PartyEvent::playId or courseId, or kAnyPick
     EventKind kind = EventKind::Race;  // of a course
     u8 votes = 0;
     bool operator==(const Choice&) const = default;
   };
   struct Count {
     std::vector<Choice> choices;  // those with votes
-    // Which of them. Where kVotedPick won, what was drawn for it, or itself if nobody named anything: then it is as good as kAnyPick.
-    u8 won = 0;
+    u8 won = 0;                   // which of them
     const Choice* Won() const { return won < choices.size() ? &choices[won] : nullptr; }
     bool operator==(const Count&) const = default;
   };

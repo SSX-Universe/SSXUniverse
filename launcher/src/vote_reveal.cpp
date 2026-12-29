@@ -31,11 +31,11 @@ VoteReveal::Item ItemOf(const PartyPick& pick, bool game, const LobbyContent& co
   return item;
 }
 
-VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick played, std::vector<PartyPick> any, u32 seed, const LobbyContent& content,
+VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick played, std::vector<PartyPick> any, u32 seed, bool drawn, const LobbyContent& content,
                         const std::vector<std::pair<std::string, std::string>>& logos) {
   // Of a pick only its game, or only its map.
   const auto only = [&](const PartyPick& p) { return game ? PartyPick{.gameId = p.gameId} : PartyPick{{}, p.courseId, p.event}; };
-  const auto isAny = [&](const PartyPick& p) { return (game ? p.gameId : p.courseId) == kAnyPick || (game ? p.gameId : p.courseId) == kVotedPick; };
+  const auto isAny = [&](const PartyPick& p) { return (game ? p.gameId : p.courseId) == kAnyPick; };
   VoteReveal::Reel reel{.title = game ? "GAME" : "MAP"};
   // A race can be held on a map that is listed for a slopestyle: it is known by what it is listed for.
   for (const PartyPick& p : any) if (p.courseId == played.courseId) played.event = p.event;
@@ -48,7 +48,7 @@ VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick pla
   for (const VoteResult::Choice& c : count.choices) add(c.pick);
   // With one alone there would be nothing to turn.
   std::mt19937 rng(seed);
-  if (picks.size() < 2 || std::any_of(count.choices.begin(), count.choices.end(), [&](const VoteResult::Choice& c) { return (game ? c.pick.gameId : c.pick.courseId) == kAnyPick; })) {
+  if (picks.size() < 2 || std::any_of(count.choices.begin(), count.choices.end(), [&](const VoteResult::Choice& c) { return isAny(c.pick); })) {
     std::shuffle(any.begin(), any.end(), rng);
     for (size_t i = 0; i < any.size() && picks.size() < static_cast<size_t>(kGoPast); ++i) add(any[i]);
   }
@@ -60,13 +60,9 @@ VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick pla
     reel.why = "Nobody voted";
   } else {
     const VoteResult::Choice& won = count.choices[static_cast<size_t>(std::clamp(count.won, 0, static_cast<int>(count.choices.size()) - 1))];
-    const VoteResult::Choice& top = *std::max_element(count.choices.begin(), count.choices.end(), [](const VoteResult::Choice& a, const VoteResult::Choice& b) { return a.votes < b.votes; });
-    const bool clear = std::all_of(count.choices.begin(), count.choices.end(), [&](const VoteResult::Choice& c) { return &c == &top || c.votes < top.votes; });
-    const std::string votes = std::format("{} vote{}", top.votes, top.votes == 1 ? "" : "s");
-    if (!clear) reel.why = isAny(won.pick) ? "Drawn from all the votes: random" : "Drawn from all the votes";
-    else if (!isAny(top.pick)) reel.why = votes;
-    else if (&top != &won) reel.why = game ? "Drawn from the games voted for" : "Drawn from the maps voted for";
-    else reel.why = votes + " for random";
+    const bool clear = std::all_of(count.choices.begin(), count.choices.end(), [&](const VoteResult::Choice& c) { return &c == &won || c.votes < won.votes; });
+    const bool lot = count.choices.size() > 1 && (drawn || !clear);
+    reel.why = (lot ? std::string("Drawn from all the votes") : std::format("{} vote{}", won.votes, won.votes == 1 ? "" : "s")) + (isAny(won.pick) ? lot ? ": random" : " for random" : "");
   }
   return reel;
 }
@@ -79,8 +75,8 @@ void VoteReveal::Show(const VoteResult& vote, const LobbyContent& content, const
   heard_ = {};
   reels_.clear();
   if (!vote.held) return;
-  reels_.push_back(ReelOf(vote.games, true, vote.played, anyGames, vote.seed, content, logos));
-  reels_.push_back(ReelOf(vote.maps, false, vote.played, anyMaps, vote.seed + 1, content, logos));
+  reels_.push_back(ReelOf(vote.games, true, vote.played, anyGames, vote.seed, vote.drawn, content, logos));
+  reels_.push_back(ReelOf(vote.maps, false, vote.played, anyMaps, vote.seed + 1, vote.drawn, content, logos));
 }
 
 float VoteReveal::At() const {
