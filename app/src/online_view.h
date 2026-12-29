@@ -54,6 +54,7 @@ public:
   // others on the course. A `ghost` is an earlier run on this course to race against: it is ridden again while the race loads. The
   // party must outlive the view, and belongs to the same thread.
   // `guests` are further players at this window, each with a part of it. They are for races without a party or a ghost.
+  // In a party only this player sees the ghost, and nobody hears of it.
   struct GuestSetup {
     u32 gamepad = 0;  // theirs alone
     std::string characterId, outfit;
@@ -407,6 +408,7 @@ private:
   struct Rival {
     online::Ghost run;
     std::vector<Other> others;  // of its race
+    online::Party* party = nullptr;  // that of the race it is beside, while it is ridden: the run had none
     std::shared_ptr<const online::Moves> moves;
     std::vector<i32> figures;
     float apart = 0.0f;                      // m: the furthest from where the run was

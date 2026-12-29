@@ -75,7 +75,7 @@ frame, and logs whether it was the same run.
    - there is one board for all characters, with a filter for one (the Rider drop-down; done for this machine's runs);
    - runs of an old version stay, marked, and are watched by their saved positions (done).
 
-## Online races: looked into, nothing built
+## Online races: started
 
 Asked for by the owner (29 December): ghosts and replays of races in a party. What a machine's own ride takes from the others is
 where each of them is at every step (`Riders::Place`), their blows (`Riders::Receive`), who left, and the race's clock. Three ways
@@ -105,15 +105,17 @@ to keep that:
 
 Steps, if the owner wants it:
 
-1. This player's own best as a ghost beside a race in a party. It is ridden again while the race loads, only they see it, and nothing is sent.
+1. **Done:** this player's own best as a ghost beside a race in a party. It is ridden again while the race loads, as if there were no
+   party (`OnlineView::SwapRival`), only they see it, and nothing is sent. It is the best run of Single Event that has a ghost, on the
+   same course, as the same game and kind of event; with modifiers there is none. Settings > Games > SSX Online > Ghost turns it off.
 2. Recording (B) of races against up to 6 others, and a check that rides it again, with two programs over a bad connection (`--online-net`).
 3. Watch a replay, with the camera on anybody. The last ten races are kept by themselves, and any of them can be kept for good.
 4. A party's run on the leaderboard gets a ghost as well, to be raced in Single Event (up to 6 others, as now).
 
 ## Limits so far
 
-- Ghosts are for Single Event only (the owner's decision, 27 December): parties neither record nor show them, as every other
-  player's input would have to be kept too.
+- Ghosts are recorded in Single Event only (the owner's decision, 27 December), as every other player's input would have to be kept too.
+  A party shows this player's own best from there.
 - A run against more than 6 others is no ghost and not on the leaderboard, in a party as well (`kMostOpponentsKept`, the owner's
   decision, 29 December); a file with more is refused.
 - Only runs alone or against computer riders are recorded, races and slopestyles; no parties, no freerides, none that ran out of time.
