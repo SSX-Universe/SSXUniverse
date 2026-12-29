@@ -1,6 +1,6 @@
 # ADR 0011: SSX Universe updates itself from signed releases
 
-- **Status:** Mockup (2026-12-29). The project owner asked for one that takes its download from their own computer; the first public release, its keys and where it is published are still theirs to decide. Until then an ordinary build looks for nothing.
+- **Status:** Accepted (2026-12-29), from 0.0.2 on. The project owner's choice: updates come from https://ssxuniverse.com/v1/update/ on the channel `release`, signed with a key that only they hold, with a second one as a spare. Builds without these look for nothing.
 
 ## Context
 

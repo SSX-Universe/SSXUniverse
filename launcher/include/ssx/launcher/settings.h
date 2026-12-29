@@ -25,6 +25,7 @@ inline constexpr int kUnlimitedFrameRate = -1;  // games draw as fast as they ca
 inline constexpr std::array<int, 8> kFrameLimits = {0, 30, 60, 120, 144, 165, 240, kUnlimitedFrameRate};  // 0 = the display's own rate
 inline constexpr std::array<int, 5> kUiScales = {75, 90, 100, 110, 125};              // percent
 
+inline constexpr std::array<int, 5> kAnisotropies = {1, 2, 4, 8, 16};
 inline constexpr std::array<int, 8> kRenderScales = {0, 1, 2, 3, 4, 5, 6, 8};          // times a game's own resolution; 0 = as fine as it is shown
 
 struct GraphicsSettings {
@@ -34,6 +35,7 @@ struct GraphicsSettings {
   int frameLimit = 0;  // frames per second, for the launcher and its games; 0 = the display's rate; one of kFrameLimits
   int uiScale = 100;   // percent; one of kUiScales
   bool showFps = false;
+  int anisotropy = 1;   // samples along a texture seen at an angle, in games and SSX Online; 1 = none; one of kAnisotropies
   int renderScale = 0;  // a running game's picture is drawn this many times its own size, 0 = as many as the display shows; one of kRenderScales
   bool operator==(const GraphicsSettings&) const = default;
 };
@@ -175,6 +177,7 @@ struct Settings {
   std::string launcherStyle = "default";  // the launcher's look: kDefaultStyle, kLastGameStyle or a game's id (ssx/launcher/style.h)
   bool matchOnlineGame = false;            // SSX Online's menus look like the game picked there instead, if that has a look
   bool showVersion = true;                 // the version and commit in the corner of the launcher's screens
+  bool debugLog = false;                   // every run writes a log file
   std::string lastGame;                    // id of the game launched last, not SSX Online; empty: none yet
   GraphicsSettings graphics;
   DisplaySettings display;

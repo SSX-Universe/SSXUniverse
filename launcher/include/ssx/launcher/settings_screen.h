@@ -25,6 +25,7 @@ struct SettingsEnvironment {
   int desktopWidth = 0;
   int desktopHeight = 0;
   bool touchScreen = false;  // there is one: otherwise its settings are left out
+  std::string logsFolder;      // where log files go, in the same way
   std::string picturesFolder;  // where F12's pictures go, if the system can show a folder; otherwise the row for it is left out
 };
 
@@ -143,6 +144,7 @@ public:
   // for confirmation; the screen deletes nothing itself.
   std::string TakeUninstallRequest() { return std::exchange(uninstallRequest_, std::string()); }
   // Whether the player asked to see the folder with the pictures since the last call.
+  bool TakeLogsRequest() { return std::exchange(logsRequest_, false); }
   bool TakePicturesRequest() { return std::exchange(picturesRequest_, false); }
   // Focus id of a game's tab on the Games and Controls pages; kLauncherTab is the launcher's own on Controls.
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
@@ -237,6 +239,7 @@ private:
   int gamesScroll_ = 0;                    // how far that list is scrolled, in virtual units
   ui::WidgetId gamesFocus_ = ui::kNoWidget;  // the focus the list last scrolled to
   std::string uninstallRequest_;
+  bool logsRequest_ = false;
   bool picturesRequest_ = false;
 };
 

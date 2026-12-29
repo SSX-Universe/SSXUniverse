@@ -27,4 +27,8 @@ int CountProcesses(const std::string& executable);
 // the computer's own code page doesn't know.
 std::vector<std::string> CommandLineArguments(int argc, char** argv);
 
+// The program is one without a console, so that none opens with it. This writes what it prints to the console it was started
+// from, or, with `open`, to one of its own if there is none. Output that goes to a file or another program stays there.
+void UseConsole(bool open);
+
 }  // namespace ssx::platform

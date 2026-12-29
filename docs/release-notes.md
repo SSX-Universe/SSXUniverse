@@ -1,0 +1,41 @@
+# Release notes
+
+What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
+
+## Next
+
+- **SSX Online:** other riders no longer jump about or sink into the snow over the internet, and playing as SSX (2000), other riders' board trails no longer fade out.
+- **Debug log** (Settings > Launcher) writes a log file that you can send when something goes wrong, with a button to its folder.
+- **The ` key** opens a console with the log, over the launcher or a game, where commands can be typed. There are only `help` and `clear` so far.
+- **Texture filtering** (Settings > Graphics) keeps snow, ice and signs sharp further away, up to 16x, in every game and SSX Online. It is off at first.
+- **No console window** opens with the launcher any more, unless it is started with options.
+- **The download is portable now:** it comes with a `portable.ini`, so games, saves and settings go in `Data` beside the program. An update inside the launcher leaves this as you have it. If you unpack a download over a copy that has no `portable.ini`, leave that file out, or the launcher won't look where your games and saves are.
+
+## 0.0.2
+
+**New**
+
+- **SSX Universe updates itself.** The main screen says when there is a new version, and nothing is downloaded before you press Update.
+- **Up to 128 riders** in a single race of SSX (2000) and SSX Tricky (Settings > Games).
+- **SSX Tricky's saved replays play.**
+- **SSX Online**
+  - Checkpoints give their extra seconds in every game, on every course.
+  - Whoever runs out of time in a showoff or slopestyle hasn't finished, and SSX 3's race courses give more time for slopestyle.
+  - Players start with full abilities in every game.
+  - Other players stay on the rails that they ride.
+  - Parties need less of your connection, and other riders are shown closer to where they are.
+  - A bad connection shows by the player's name. Whoever loses theirs keeps their place for 45 seconds.
+  - The race can go on when the host leaves, for players who turn on "Go on if the host leaves". They are told each other's network addresses, so it is off at first.
+  - Leaderboards go by game, mode and map, with a button to your own best. Runs from an old version are marked.
+
+**Fixed, in SSX Online**
+
+- Races as SSX (2000) and SSX Tricky no longer freeze because of their sound.
+- Punches work between players in SSX (2000) and SSX Tricky.
+- A rider you watch no longer seems to have finished before they have.
+- SSX 3's boost trails stay on the board in a jump, and its finish shows the points in slopestyle.
+
+**Good to know**
+
+- **From 0.0.1 this one is by hand:** unpack the zip over your old folder. Your `Data` folder stays as it is, with your games, saves and settings. From here on the launcher does it for you.
+- **Everybody in a party needs 0.0.2.** It doesn't play online with 0.0.1.

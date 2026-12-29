@@ -571,6 +571,7 @@ rhi::SamplerHandle GfxPlayer::Impl::Sampler(bool clampU, bool clampV, bool linea
   desc.mipmapMode = mipmap ? rhi::MipmapMode::Linear : rhi::MipmapMode::None;
   desc.addressModeU = clampU ? rhi::AddressMode::ClampToEdge : rhi::AddressMode::Repeat;
   desc.addressModeV = clampV ? rhi::AddressMode::ClampToEdge : rhi::AddressMode::Repeat;
+  desc.sharpAtAnAngle = true;
   desc.debugName = "game sampler";
   const rhi::SamplerHandle s = device.CreateSampler(desc);
   samplers.emplace(key, s);

@@ -189,7 +189,7 @@ bool CourseRenderer::Init() {
   const auto mode = [](bool clamp) { return clamp ? rhi::AddressMode::ClampToEdge : rhi::AddressMode::Repeat; };
   for (int i = 0; i < 4; ++i) {
     samplers_[i] = device_.CreateSampler({.mipmapMode = rhi::MipmapMode::Linear, .addressModeU = mode((i & 1) != 0),
-                                          .addressModeV = mode((i & 2) != 0), .debugName = "course sampler"});
+                                          .addressModeV = mode((i & 2) != 0), .sharpAtAnAngle = true, .debugName = "course sampler"});
   }
   lightSampler_ = device_.CreateSampler({.debugName = "course light map sampler"});
   Image pixel{1, 1, {255, 255, 255, 255}};

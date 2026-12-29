@@ -1,5 +1,6 @@
 // SSX Universe entry point. Boots the platform layer, a render device, and the in-engine launcher.
 #include "button_prompts.h"
+#include "console.h"
 #include "event_types.h"
 #include "input_mapper.h"
 #include "launcher_sound.h"
@@ -160,6 +161,7 @@ struct Options {
   int gameLeaveFrame = -1;     // scripted leave (testing)
   int playAgain = 0;           // how often --play starts its game again after leaving it (testing)
   std::vector<int> gameMenuFrames;  // scripted in-game menu toggles (testing)
+  std::vector<std::pair<int, std::string>> consoleFrames;  // console@frame of --game-keys: ` is pressed; console-help@frame: that is run
   std::vector<int> pictureFrames;  // when F12 is pressed: picture@frame of --game-keys
   std::vector<std::pair<int, std::string>> gameMenuKeys;  // scripted menu navigation: (frame, --keys name) (testing)
   bool background = false;     // the window is never shown and never takes the focus (testing)
@@ -224,7 +226,8 @@ void PrintUsage() {
       "  --select=N              preselect launcher entry N (for testing)\n"
       "  --memory-cards          start on the memory cards\n"
       "  --keys=a,b,c            scripted nav: up,down,left,right,accept,back, or join, join2, join3 (Start on another controller)\n"
-      "                          pad-added shows the controller notice\n"
+      "                          pad-added shows the controller notice, console opens or closes the console,\n"
+      "                          console-help runs its command help\n"
       "  --play=GAME             start an installed game at once (its id, e.g. ssx3)\n"
       "  --play-again=N          start --play's game again N times after leaving it (for testing)\n"
       "  --saves=PATH            games write their saves under PATH instead of the user data folder\n"
@@ -446,6 +449,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
         }
         if (at == 7 && item.compare(0, 7, "picture") == 0) {
           opt.pictureFrames.push_back(std::atoi(item.c_str() + 8));
+          continue;
+        }
+        if (at != std::string::npos && (item.starts_with("console@") || item.starts_with("console-"))) {
+          opt.consoleFrames.emplace_back(std::atoi(item.c_str() + at + 1), at > 8 ? item.substr(8, at - 8) : std::string());
           continue;
         }
         if (at == 4 && item.compare(0, 4, "menu") == 0) {
@@ -787,10 +794,33 @@ std::optional<app::Updater::Setup> UpdateSource(const Options& opt) {
   platform::TerminateProcessNow(0);
 }
 
-// The log file of --log. The last lines before a crash are what it is for, so each goes out at once.
+// Everything that is logged: for the console (the ` key), and in the file of --log or Settings > Launcher > Debug log. The last
+// lines before a crash are what the file is for, so each goes out at once.
+app::Console g_console;
 platform::FileWriter g_logFile;
-std::string g_logPath;
+std::string g_logPath;  // empty: none is written
 
+std::string LogsFolder() { return platform::JoinPath(platform::GetUserDataPath(), "Logs"); }
+
+void WriteLogLine(const app::Console::Line& line) {
+  const std::string text = std::format("{:9.3f} [{}] {}\n", line.seconds, log::LevelTag(line.level), line.text);
+  g_logFile.Write(text.data(), text.size());
+}
+
+void KeepLogLine(log::Level level, std::string_view message) {
+  static const double start = platform::NowSeconds();
+  const double now = platform::NowSeconds() - start;
+  g_console.Add(now, level, message);
+  if (g_logPath.empty()) return;
+  WriteLogLine({now, level, std::string(message)});
+  g_logFile.Flush();
+}
+
+void SayWhereCrashesAre(const Options& opt) {
+  platform::LogCrashes(opt.background ? "" : !g_logPath.empty() ? "The log says where: " + g_logPath : "With Settings > Launcher > Debug log on, or started with --log, a log says where.");
+}
+
+// Can begin at any time: what was logged before is in it, too.
 void StartLogFile(const Options& opt) {
   std::string path = opt.logPath;
   if (path.empty()) {
@@ -802,20 +832,20 @@ void StartLogFile(const Options& opt) {
     } catch (const std::exception&) {  // a system without time zones
     }
 #endif
-    path = platform::JoinPath(platform::JoinPath(platform::GetUserDataPath(), "Logs"), name + ".log");
+    path = platform::JoinPath(LogsFolder(), name + ".log");
   }
+  log::SetCopy(nullptr);  // nobody writes meanwhile
   if (!g_logFile.Open(path)) {
+    log::SetCopy(KeepLogLine);
     log::Error("The log file {} can't be written", path);
     path = platform::JoinPath(platform::GetBasePath(), "ssxuniverse.log");  // the user data folder may be what is wrong
-    if (!opt.logPath.empty() || !g_logFile.Open(path)) return;
+    if (!opt.logPath.empty()) return;
+    log::SetCopy(nullptr);
+    if (!g_logFile.Open(path)) return log::SetCopy(KeepLogLine);
   }
+  for (const app::Console::Line& line : g_console.Lines()) WriteLogLine(line);
   g_logPath = path;
-  log::SetCopy([](log::Level level, std::string_view message) {
-    static const double start = platform::NowSeconds();
-    const std::string line = std::format("{:9.3f} [{}] {}\n", platform::NowSeconds() - start, log::LevelTag(level), message);
-    g_logFile.Write(line.data(), line.size());
-    g_logFile.Flush();
-  });
+  log::SetCopy(KeepLogLine);
   log::Info("This log is kept in {}", path);
   // Which build: everything is in the one file.
   const std::string exe = platform::GetExecutablePath();
@@ -823,13 +853,25 @@ void StartLogFile(const Options& opt) {
   std::string command;
   for (const std::string& arg : opt.args) command += " " + arg;
   log::Info("Started with{}", command);
+  for (const std::string& line : platform::DescribeSystem()) log::Info("{}", line);
+  SayWhereCrashesAre(opt);
+}
+
+void StopLogFile(const Options& opt) {
+  if (g_logPath.empty()) return;
+  log::Info("The log ends here: Debug log was switched off");
+  log::SetCopy(nullptr);
+  g_logFile.Close();
+  g_logPath.clear();
+  log::SetCopy(KeepLogLine);
+  SayWhereCrashesAre(opt);
 }
 
 // Says why there is no launcher. Returns the program's exit code.
 int CantStart(const Options& opt, const std::string& why) {
   log::Error("SSX Universe can't start: {}", why);
   if (!opt.background) {
-    platform::ShowErrorBox("SSX Universe can't start", why + (opt.log ? "\n\nThe log says more: " + g_logPath : "\n\nStarting it with --log writes a log that says more."));
+    platform::ShowErrorBox("SSX Universe can't start", why + (!g_logPath.empty() ? "\n\nThe log says more: " + g_logPath : "\n\nStarting it with --log writes a log that says more."));
   }
   return 1;
 }
@@ -849,6 +891,7 @@ int Run(Options opt) {
   if (!settingsPath.empty() && launcher::LoadSettingsFile(settingsPath, settings)) {
     log::Info("Settings loaded from {}", settingsPath);
   }
+  if (settings.debugLog && !opt.log) StartLogFile(opt);
 
   // --- Window ---
   log::Debug("Startup: opening the window");
@@ -892,6 +935,7 @@ int Run(Options opt) {
     }
   }
   if (!device) return CantStart(opt, "This computer's graphics card can't be used. It needs Vulkan or Direct3D 12 (with Shader Model 6): updating its driver may help.");
+  device->SetAnisotropy(static_cast<u32>(settings.graphics.anisotropy));
   log::Info("Backend: {} on {}", rhi::BackendName(device->GetBackend()), device->GetAdapterName());
 
   const std::string base = platform::GetBasePath();
@@ -925,7 +969,7 @@ int Run(Options opt) {
   env.touchScreen = platform::HasTouchScreen();
   // F12's pictures and those of photo mode; with the saves in a test run.
   const std::string picturesFolder = platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Pictures");
-  if (platform::CanOpenFolders()) env.picturesFolder = picturesFolder;
+  if (platform::CanOpenFolders()) env.picturesFolder = picturesFolder, env.logsFolder = LogsFolder();
 
   log::Debug("Startup: the game library");
   // Game library and installs. Each hosted game contributes its importer.
@@ -1154,6 +1198,11 @@ int Run(Options opt) {
   app::PictureSaver pictures;
   bool pictureAsked = false;
   const auto picturePressed = [](const platform::Event& e) { return e.type == platform::EventType::KeyDown && e.key == platform::Key::F12 && !e.repeat; };
+  const auto consoleScripted = [&](int scriptFrame) {
+    for (const auto& [when, line] : opt.consoleFrames) {
+      if (when == scriptFrame) line.empty() ? g_console.Toggle() : g_console.Run(line);
+    }
+  };
   const auto pictureScripted = [&](int scriptFrame) { return std::find(opt.pictureFrames.begin(), opt.pictureFrames.end(), scriptFrame) != opt.pictureFrames.end(); };
   // After the frame that was captured for one: the part of it that is the picture, and what it is of.
   const auto keepPictureOf = [&](const std::string& what, const Rect& area) {
@@ -1692,19 +1741,23 @@ int Run(Options opt) {
 
   // Settings the player changed (in the launcher, or in the in-game menu's settings) put into effect.
   const auto applySettings = [&] {
-    if (app.SettingsUi().TakePicturesRequest()) {
-      platform::CreateDirectories(picturesFolder);
-      if (opt.background) log::Info("Would open {}", picturesFolder);  // a test run
-      else if (!platform::OpenFolder(picturesFolder)) app.Note("The folder couldn't be opened", picturesFolder, platform::NowSeconds());
-    }
+    const auto openFolder = [&](const std::string& folder) {
+      platform::CreateDirectories(folder);
+      if (opt.background) log::Info("Would open {}", folder);  // a test run
+      else if (!platform::OpenFolder(folder)) app.Note("The folder couldn't be opened", folder, platform::NowSeconds());
+    };
+    if (app.SettingsUi().TakePicturesRequest()) openFolder(picturesFolder);
+    if (app.SettingsUi().TakeLogsRequest()) openFolder(LogsFolder());
     const launcher::Settings& current = app.GetSettings();
     if (current == applied) return;
     fps.shown = forceFps || current.graphics.showFps;
+    if (current.debugLog != applied.debugLog && !opt.log) current.debugLog ? StartLogFile(opt) : StopLogFile(opt);
     if (!(current.display == applied.display)) {
       window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
     }
     setRenderScale();
     if (vsyncFor(current) != vsyncFor(applied)) device->SetVSync(vsyncFor(current));
+    device->SetAnisotropy(static_cast<u32>(current.graphics.anisotropy));
     if (!(current.controls == applied.controls)) input.SetControls(current.controls);
     if (game && current.gameOptions != applied.gameOptions) {
       const auto options = gameOptionsFor(runningGameId);
@@ -1777,7 +1830,7 @@ int Run(Options opt) {
     const launcher::GameMenuAction action = app.UpdateGameMenu(uiContext, canvas);
     cue = uiContext.FrameCue();
     uiContext.EndFrame();
-    window->SetTextInput(uiContext.TextInputActive());
+    window->SetTextInput(uiContext.TextInputActive() || g_console.Shown());
     return action;
   };
   // Scripted runs ignore the real mouse, so a cursor over the window can't move the focus.
@@ -1889,10 +1942,12 @@ int Run(Options opt) {
       slowPictures.EndFrame();
       const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
       bool toggleMenu = menuAsked(scriptFrame);
+      consoleScripted(scriptFrame);
       // Every frame, so presses from an earlier visit to the menu never reach the next one.
       input.SetClaimedSources({});
       input.BeginFrame();
       events.clear();
+      window->SetTextInput(g_console.Shown());
       window->PollEvents(events);
       noteControllers(events);
       for (const platform::Event& e : events) touch.OnEvent(e);
@@ -1905,6 +1960,7 @@ int Run(Options opt) {
           platform::TerminateProcessNow(0);
         }
         if (e.type == platform::EventType::Returned && !menuOpen) toggleMenu = true;  // not straight back into a race
+        if (g_console.TakeEvent(e, false)) continue;
         const bool keyDown = e.type == platform::EventType::KeyDown && !e.repeat;
         if (keyDown && e.key == platform::Key::F3) toggleFps();
         if (keyDown && e.key == platform::Key::F11) app.ToggleFullScreen();
@@ -2025,7 +2081,7 @@ int Run(Options opt) {
       setGameVolumes();
       setGameButtons(false);
       ui::Cue cue = ui::Cue::None;
-      bool overlay = fps.shown || opt.label || (touch.Shown() && !menuOpen) || app.HasNotices(platform::NowSeconds());
+      bool overlay = fps.shown || g_console.Shown() || opt.label || (touch.Shown() && !menuOpen) || app.HasNotices(platform::NowSeconds());
       launcher::GameMenuAction menuAction = launcher::GameMenuAction::None;
       if (menuOpen) {
         canvas.Begin(picture.w, picture.h);
@@ -2046,6 +2102,7 @@ int Run(Options opt) {
       if (overlay) {
         // Built and uploaded before the pass, drawn over the picture in it.
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
+        g_console.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
         if (!pictureAsked) app.DrawNotices(canvas, Vec2(picture.w, picture.h), platform::NowSeconds());
         if (opt.label) {
@@ -2156,6 +2213,8 @@ int Run(Options opt) {
       input.BeginFrame();  // so that nothing pressed here reaches the launcher afterwards
       events.clear();
       bool toggleMenu = menuAsked(frame);
+      consoleScripted(frame);
+      window->SetTextInput(g_console.Shown());
       window->PollEvents(events);
       noteControllers(events);
       for (const platform::Event& e : events) touch.OnEvent(e);
@@ -2163,6 +2222,7 @@ int Run(Options opt) {
       touch.TakeEvents(events, !menuOpen);
       for (const platform::Event& e : events) {
         if (e.type == platform::EventType::Quit) running = false;
+        else if (g_console.TakeEvent(e, false)) continue;
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
         else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F11 && !e.repeat) app.ToggleFullScreen();
         else if (picturePressed(e)) pictureAsked = true;
@@ -2261,6 +2321,7 @@ int Run(Options opt) {
       ui::Cue cue = ui::Cue::None;
       const launcher::GameMenuAction menuAction = menuOpen ? showMenu(view, dt, frame, cue) : launcher::GameMenuAction::None;
       fps.CountFrame(frameStart);
+      g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
       if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
@@ -2348,6 +2409,7 @@ int Run(Options opt) {
     }
     for (const platform::Event& e : events) {
       if (e.type == platform::EventType::Quit) running = false;
+      else if (g_console.TakeEvent(e, uiContext.TextInputActive())) continue;
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F3 && !e.repeat) toggleFps();
       else if (e.type == platform::EventType::KeyDown && e.key == platform::Key::F11 && !e.repeat) app.ToggleFullScreen();
       else if (picturePressed(e)) pictureAsked = true;
@@ -2420,6 +2482,8 @@ int Run(Options opt) {
     if (frame >= 3 && static_cast<size_t>(frame - 3) < opt.keys.size()) {
       if (opt.keys[static_cast<size_t>(frame - 3)] == "settings") app.ToggleSettings(uiContext);  // F1
       else if (opt.keys[static_cast<size_t>(frame - 3)] == "picture") pictureAsked = true;  // F12
+      else if (opt.keys[static_cast<size_t>(frame - 3)] == "console") g_console.Toggle();
+      else if (opt.keys[static_cast<size_t>(frame - 3)].starts_with("console-")) g_console.Run(opt.keys[static_cast<size_t>(frame - 3)].substr(8));
       else if (opt.keys[static_cast<size_t>(frame - 3)] == "pad-added") app.NoteController("Test Controller", true, platform::NowSeconds());
       else if (!InjectKey(input, opt.keys[static_cast<size_t>(frame - 3)])) {
         log::Warn("Unknown scripted key '{}'", opt.keys[static_cast<size_t>(frame - 3)]);
@@ -2466,11 +2530,12 @@ int Run(Options opt) {
     updateSound(uiContext.FrameCue());
     uiContext.EndFrame();
     fps.CountFrame(frameStart);
+    if (!posing) g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     if (!posing) fps.Draw(canvas, theme.fontSemiBold, scale);
     if (!pictureAsked && !posing) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (opt.label && !posing) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
     if (!posing && (opt.label || app.GetSettings().showVersion)) DrawVersion(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
-    window->SetTextInput(uiContext.TextInputActive());
+    window->SetTextInput(uiContext.TextInputActive() || g_console.Shown());
 
     canvas.Upload(*cl);  // uploads must come before the render pass
     if (outfitRoom) outfitRoom->Draw(*cl, view);
@@ -2710,14 +2775,16 @@ int main(int argc, char** argv) {
   std::vector<std::string> args = platform::CommandLineArguments(argc, argv);
   // Asked by an older version before it makes way for this one: that it starts here, and is what it was said to be.
   if (constexpr std::string_view kAsked = "--is-version="; args.size() == 1 && args[0].starts_with(kAsked)) return args[0].substr(kAsked.size()) == kVersionNumber ? 0 : 3;
+  // Started by hand with options, it says what it does in a console. --select alone is from RestartLauncher.
+  const bool byHand = std::any_of(args.begin(), args.end(), [](const std::string& a) { return !a.starts_with("--select="); });
+  const bool background = std::find(args.begin(), args.end(), "--background") != args.end();
+  if (byHand) platform::UseConsole(!background);
   Options opt;
   if (!ParseOptions(std::move(args), opt)) return 2;
   if (opt.logDetails) log::SetMinLevel(log::Level::Detail);
+  log::SetCopy(KeepLogLine);
+  SayWhereCrashesAre(opt);
   if (opt.log) StartLogFile(opt);
-  platform::LogCrashes(opt.background ? "" : opt.log ? "The log says where: " + g_logPath : "Starting it with --log writes a log that says where.");
-  if (opt.log) {
-    for (const std::string& line : platform::DescribeSystem()) log::Info("{}", line);
-  }
   const std::string program = platform::GetExecutablePath();
   g_updated = install::StartAfterUpdate(app::Updater::FolderOf(program), kVersionNumber);
   if (g_updated.what == install::UpdateStart::GoBack) return platform::StartProcess(program, ArgsToStartAgain(opt)) ? 0 : 1;

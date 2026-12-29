@@ -67,6 +67,7 @@ Key MapKey(SDL_Scancode sc) {
     case SDL_SCANCODE_PERIOD: return Key::Period;
     case SDL_SCANCODE_SLASH: return Key::Slash;
     case SDL_SCANCODE_BACKSLASH: return Key::Backslash;
+    case SDL_SCANCODE_GRAVE: return Key::Backquote;
     case SDL_SCANCODE_INSERT: return Key::Insert;
     case SDL_SCANCODE_DELETE: return Key::Delete;
     case SDL_SCANCODE_HOME: return Key::Home;
