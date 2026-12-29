@@ -104,6 +104,7 @@ void port_tick_pads_end();
 // The picture's settings (Settings > Games > SSX), read as each frame is drawn; what the riders do is the same at all.
 float port_terrain_detail();  // how much further away than on the PS2 the course's surface stays fine
 float port_render_distance(); // how many times the PS2's distance the course is drawn to
+bool port_test_snow();         // for test runs: snow falls whatever the course and the riders (test_snow=true)
 int port_rider_lod(int lod);  // the model a rider is drawn with, 0 the finest, from the one the PS2 would take
 
 // Whether the race on is shown mirrored, left for right (the mirror_mode setting). The course and the riders stay as they

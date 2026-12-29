@@ -156,12 +156,13 @@ void set_scissor(int x, int y, int width, int height);
 struct SeenBox {
     int x, y, width, height;
     float z;
+    int none, full; // how many of its pixels in view leave nothing of the light, and how many all of it (more: more)
 };
 // Adds light over everything drawn so far: count corners, three for each triangle, coloured rgba (the GS's raw values,
-// alpha 128 as 1.0), as strong as the share of box that nothing nearer than its depth covers. With the texture
-// textureId, or none (-1).
+// alpha 128 as 1.0), as strong as the share of box that nothing nearer than its depth covers, or with shrinkTo (in the
+// corners' units) at its full strength but so much smaller, towards that point. With the texture textureId, or none (-1).
 void add_light(int textureId, const SeenBox& box, const ScreenVertex* corners, const unsigned char (*rgba)[4],
-               int count);
+               int count, const ScreenVertex* shrinkTo = nullptr);
 
 } // namespace gfx
 } // namespace port

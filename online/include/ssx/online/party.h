@@ -275,6 +275,7 @@ private:
   void HostChanged();
   void TellConnections();
   void NoteConnection(PartyMember& m, float ping, float loss, bool lost);
+  void ListPlayers();  // those the session has who aren't among the members yet
   void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, net::PlayerId by, const std::vector<std::string>& computers);
   void ComputersOut();
   bool IsComputer(net::PlayerId id) const;

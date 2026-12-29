@@ -144,6 +144,15 @@ PartyMember* Party::Get(net::PlayerId id) {
 
 const PartyMember* Party::Find(net::PlayerId id) const { return const_cast<Party*>(this)->Get(id); }
 
+void Party::ListPlayers() {
+  for (const net::SessionPlayer& p : session_.Players()) {
+    if (Get(p.id) || Hidden(p.id)) continue;
+    PartyMember m{.id = p.id, .name = p.name};
+    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = m.shown = myOutfit_, m.ready = ready_, m.canPlay = canPlay_, m.pick = myPick_, m.plays = myPlays_;
+    members_.push_back(std::move(m));
+  }
+}
+
 void Party::Update(double now) {
   const double passed = std::clamp(now - now_, 0.0, 0.1);
   now_ = now;
@@ -161,12 +170,7 @@ void Party::Update(double now) {
     return left;
   });
   if (computersBy_ != HostId() && !Find(computersBy_)) ComputersOut();
-  for (const net::SessionPlayer& p : session_.Players()) {
-    if (Get(p.id) || Hidden(p.id)) continue;
-    PartyMember m{.id = p.id, .name = p.name};
-    if (p.id == Me()) m.characterId = myCharacter_, m.outfit = m.shown = myOutfit_, m.ready = ready_, m.canPlay = canPlay_, m.pick = myPick_, m.plays = myPlays_;
-    members_.push_back(std::move(m));
-  }
+  ListPlayers();
   std::sort(members_.begin(), members_.end(), [](const PartyMember& a, const PartyMember& b) { return a.id < b.id; });
   std::erase_if(riders_, [&](const auto& r) { return !Find(r.first); });
   if (stage_ == Stage::Connecting) stage_ = Stage::Lobby;
@@ -887,6 +891,7 @@ void Party::BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& wh
   lookers_.clear();
   looksOn_ = false;
   hears_.clear();
+  ListPlayers();  // who joins hears of the race before Update has listed those in it
   for (PartyMember& m : members_) {
     m.races = m.here = std::find(who.begin(), who.end(), m.id) != who.end();
     m.loaded = false;
