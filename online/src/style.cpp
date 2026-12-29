@@ -12,20 +12,6 @@ std::unique_ptr<CourseLife> CourseDetails::NewLife(Ground&, const LifeRace&) con
 std::unique_ptr<CourseSounds> CourseDetails::LoadSounds(std::string*) const { return nullptr; }
 std::unique_ptr<CourseMap> CourseDetails::LoadMap(std::string*) const { return nullptr; }
 
-namespace {
-
-Placement Between(const Placement& from, const Placement& to, float part) {
-  const auto mix = [part](Vec3 a, Vec3 b) { return a * (1.0f - part) + b * part; };
-  const float size = Length(to.y);
-  Vec3 y = Normalised(mix(from.y, to.y)), x = Normalised(Cross(y, mix(from.z, to.z)));
-  // Turned (almost) right round within a step: there is nothing in between.
-  const float turned = 0.5f * size * size;
-  if (Dot(from.x, to.x) + Dot(from.y, to.y) + Dot(from.z, to.z) < -turned || !(Length(y) > 0.5f) || !(Length(x) > 0.5f)) return {to.x, to.y, to.z, mix(from.offset, to.offset)};
-  return {x * size, y * size, Cross(x, y) * size, mix(from.offset, to.offset)};
-}
-
-}  // namespace
-
 std::unique_ptr<Rider> Style::NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const {
   const RiderSetup setup{std::move(moves), start, direction};
   return std::make_unique<Rider>(NewRiders(ground, route, {}, {&setup, 1}, {}));
@@ -73,30 +59,6 @@ Correction CorrectionTo(const RiderState& is, const RiderState& was) {
 bool FillsTheView(const RiderState& rider, Vec3 eye) {
   constexpr float kClose = 1.0f;  // m from any of their bones: somebody's head is a sixth of the picture's height there
   return std::any_of(rider.bones.begin(), rider.bones.end(), [&](const Placement& bone) { return Length(bone.offset - eye) < kClose; });
-}
-
-RiderState Between(const RiderState& from, const RiderState& to, float part) {
-  const auto mix = [part](auto a, auto b) { return a * (1.0f - part) + b * part; };
-  RiderState s = to;
-  if (Length(to.board.offset - from.board.offset) > 20.0f) return s;  // put somewhere else, not moved there
-  s.board = Between(from.board, to.board, part);
-  if (from.bones.size() == to.bones.size()) {
-    for (size_t i = 0; i < s.bones.size(); ++i) s.bones[i] = Between(from.bones[i], to.bones[i], part);
-  }
-  if (from.shapes.size() == to.shapes.size()) {
-    for (size_t i = 0; i < s.shapes.size(); ++i) s.shapes[i] = mix(from.shapes[i], to.shapes[i]);
-  }
-  s.sun = mix(from.sun, to.sun);
-  s.inside = mix(from.inside, to.inside);
-  s.fade = mix(from.fade, to.fade);
-  s.seen = mix(from.seen, to.seen);
-  if (Length(to.camera.position - from.camera.position) > 20.0f) return s;  // it shows somebody else now
-  s.camera.position = mix(from.camera.position, to.camera.position);
-  s.camera.yaw = from.camera.yaw + std::remainder(to.camera.yaw - from.camera.yaw, 6.2831853f) * part;
-  s.camera.pitch = mix(from.camera.pitch, to.camera.pitch);
-  s.camera.roll = from.camera.roll + std::remainder(to.camera.roll - from.camera.roll, 6.2831853f) * part;
-  s.camera.fieldOfView = mix(from.camera.fieldOfView, to.camera.fieldOfView);
-  return s;
 }
 
 }  // namespace ssx::online

@@ -3,6 +3,7 @@
 #include "ssx/audio/stage.h"
 #include "ssx/core/image.h"
 #include "ssx/online/board.h"
+#include "ssx/online/content_id.h"
 #include "ssx/online/course.h"
 #include "ssx/online/dressing_room.h"
 #include "ssx/online/figure.h"
@@ -232,8 +233,5 @@ std::unique_ptr<Standing> LoadStanding(const Content& content, std::string_view 
 
 // The same for one that LoadPainted gave.
 std::unique_ptr<Standing> StandUp(const Content& content, Character& character, std::string* error);
-
-// The game a content id belongs to ("ssx3/course/ARA1" -> "ssx3"); empty if it isn't one.
-std::string_view ContentGame(std::string_view id);
 
 }  // namespace ssx::online

@@ -177,6 +177,11 @@ std::vector<launcher::ListedRoom> ReadParties(const JsonValue& said) {
     const auto event = EventOf(p.Text("event"));
     launcher::ListedRoom room{.id = Shown(p.Text("party"), 64), .host = Shown(p.Text("host"), 32), .gameId = Shown(p.Text("game"), 32), .courseId = Shown(p.Text("course"), 64), .type = event.value_or(launcher::EventType::Race),
                               .players = static_cast<int>(std::min(Number(p, "players"), 99.0)), .most = static_cast<int>(std::min(Number(p, "most"), 99.0)), .raceOn = Yes(p, "race")};
+    if (Yes(p, "room")) {  // which the server itself holds
+      const std::string region = Shown(p.Text("region"), 16);
+      room.name = region.empty() ? "Server room" : "Server room, " + region;
+      room.host.clear();
+    }
     if (!room.id.empty() && std::all_of(room.id.begin(), room.id.end(), PlainLetter) && out.size() < 100) out.push_back(std::move(room));
   }
   return out;

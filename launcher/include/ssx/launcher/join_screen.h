@@ -7,6 +7,7 @@
 #include "ssx/ui/theme.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -89,6 +90,8 @@ struct PartyView {
   std::string picker;       // when it is the choice of somebody else than the host: whose
   std::string address;      // for the host to give to the others; while connecting, where to
   bool server = false;      // through the official server
+  bool roomHosts = false;   // which holds the party itself (online::PartyRoom::server): no player is its host
+  std::optional<int> startsIn;  // seconds until it starts the next event by itself
   std::string code;         // to join it by, for the host to give to the others
   std::string gameId, courseId;  // what the host chose
   std::map<std::string, std::string> choices;  // of the game's event options

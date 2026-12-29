@@ -1,0 +1,154 @@
+#include "keeper.h"
+
+#include "ssx/online/content_id.h"
+
+#include <algorithm>
+#include <format>
+#include <utility>
+
+namespace ssx::room {
+namespace {
+
+using online::EventKind;
+using online::Party;
+
+constexpr double kAllReady = 5.0;     // seconds until it starts once everybody is ready
+constexpr double kSomeReady = 45.0;   // and once somebody is, so that nobody can keep the others waiting
+constexpr double kChoose = 15.0;      // at least, to vote and look around after a race
+constexpr double kResults = 15.0;     // once everybody is through
+constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
+
+struct Named {
+  const char* name;
+  EventType type;
+};
+constexpr Named kEvents[] = {{"race", {EventKind::Race, false}}, {"slopestyle", {EventKind::Slopestyle, false}}, {"mirror-race", {EventKind::Race, true}},
+                             {"mirror-slopestyle", {EventKind::Slopestyle, true}}, {"freeride", {EventKind::Freeride, false}}};
+
+}  // namespace
+
+std::optional<EventType> EventNamed(std::string_view name) {
+  for (const Named& e : kEvents) {
+    if (name == e.name) return e.type;
+  }
+  return std::nullopt;
+}
+
+const char* NameOf(EventKind kind, bool mirrored) {
+  for (const Named& e : kEvents) {
+    if (kind == e.type.kind && (kind == EventKind::Freeride || mirrored == e.type.mirrored)) return e.name;
+  }
+  return "race";
+}
+
+Keeper::Keeper(Party& party, const std::string& game, int most, online::NextPick next, u32 chance) : party_(party), maps_(AllMaps()), chance_(chance) {
+  party_.SetRoom({.most = static_cast<u8>(std::clamp(most, 2, Party::kMostPlayers - 1)), .open = true, .next = next, .name = "Server room", .server = true});
+  party_.SetMine({}, {}, false, true);
+  party_.SetEvent({.playId = game, .choices = StandardChoices(game)});
+  // Something of that game, so that who comes in finds an event.
+  std::vector<Map> own;
+  std::copy_if(maps_.begin(), maps_.end(), std::back_inserter(own), [&](const Map& m) { return m.kind != EventKind::Freeride && online::ContentGame(m.id) == game; });
+  if (!own.empty()) Set(own[chance_() % own.size()], false);
+}
+
+bool Keeper::Busy() const { return party_.GetStage() == Party::Stage::Loading || party_.GetStage() == Party::Stage::Racing; }
+
+void Keeper::Set(const Map& map, bool mirrored) {
+  online::PartyEvent event = party_.Event();
+  event.courseId = map.id, event.kind = map.kind, event.mirrored = mirrored;
+  party_.SetEvent(event);
+}
+
+std::optional<Map> Keeper::AnyMap(std::string_view notThis) {
+  std::vector<Map> can;
+  for (const Map& m : maps_) {
+    if (m.kind != EventKind::Freeride && m.id != notThis && party_.EverybodyHas(online::ContentGame(m.id))) can.push_back(m);
+  }
+  return can.empty() ? std::nullopt : std::optional(can[chance_() % can.size()]);
+}
+
+bool Keeper::Pick(std::string_view courseId, std::string_view event) {
+  const std::optional<EventType> type = EventNamed(event);
+  const auto map = std::find_if(maps_.begin(), maps_.end(), [&](const Map& m) { return m.id == courseId; });
+  if (!type || map == maps_.end() || (map->kind == EventKind::Freeride && type->kind != EventKind::Freeride)) return false;
+  if (Busy()) {  // what is on goes by its own
+    later_ = party_.Event();
+    later_->courseId = map->id, later_->kind = type->kind, later_->mirrored = type->mirrored;
+  } else {
+    Set({map->id, type->kind}, type->mirrored), picked_ = true;
+  }
+  return true;
+}
+
+void Keeper::Start() {
+  if (!Busy()) Begin(Party::Who::Able);
+}
+
+void Keeper::End() {
+  if (Busy()) party_.LeaveRace(), freeSince_ = now_;
+}
+
+void Keeper::Begin(Party::Who who) {
+  const auto& members = party_.Members();
+  if (std::none_of(members.begin(), members.end(), [&](const online::PartyMember& m) { return m.canPlay && m.signal != online::Signal::Lost && (m.ready || who == Party::Who::Able); })) return;
+  online::PartyEvent event = party_.Event();
+  online::PartyVote vote;
+  if (party_.Room().Votes() && !picked_) {
+    const auto has = [&](const online::PartyPick& p) {
+      return std::any_of(maps_.begin(), maps_.end(), [&](const Map& m) { return m.id == p.courseId && (m.kind == EventKind::Freeride) == (p.kind == EventKind::Freeride); });
+    };
+    vote = party_.CountVotes(has, chance_());
+    std::vector<std::string> games;
+    std::copy_if(AllGames().begin(), AllGames().end(), std::back_inserter(games), [&](const std::string& g) { return party_.EverybodyHas(g); });
+    const auto offered = [&](std::string_view id) { return std::find(games.begin(), games.end(), id) != games.end(); };
+    const auto* play = vote.plays.Won();
+    if (play && offered(play->id)) event.playId = play->id;
+    else if (!games.empty() && (play || !offered(event.playId))) event.playId = games[chance_() % games.size()];
+    if (event.playId != party_.Event().playId) event.choices = StandardChoices(event.playId);
+    const auto* course = vote.courses.Won();
+    if (course && course->id != online::kAnyPick) {
+      event.courseId = course->id, event.kind = course->kind, event.mirrored = false;
+    } else if (const std::optional<Map> any = AnyMap(event.courseId)) {
+      event.courseId = any->id, event.kind = any->kind, event.mirrored = false;
+    }
+  }
+  picked_ = false;
+  startsAt_.reset();
+  party_.Start(who, event, std::move(vote));
+}
+
+void Keeper::Update(double now) {
+  now_ = now;
+  if (Busy()) {
+    const std::optional<double> clock = party_.Clock();
+    if (!party_.AllDone()) doneSince_.reset();
+    else if (!doneSince_) doneSince_ = now;
+    const double longest = party_.Event().kind == EventKind::Freeride ? kLongestFreeride : kLongestRace;
+    if (!party_.RaceOn() || (doneSince_ && now - *doneSince_ >= kResults) || (clock && *clock >= longest)) End();
+    return;
+  }
+  doneSince_.reset();
+  if (later_) party_.SetEvent(*std::exchange(later_, std::nullopt)), picked_ = true;
+  int able = 0, ready = 0;
+  for (const online::PartyMember& m : party_.Members()) {
+    if (m.signal == online::Signal::Lost) continue;
+    ++able;
+    if (m.canPlay && m.ready) ++ready;
+  }
+  if (ready == 0) {
+    startsAt_.reset();
+    party_.SetStartsIn(std::nullopt);
+    return;
+  }
+  if (!startsAt_) startsAt_ = std::max(now + kSomeReady, freeSince_ + kChoose);
+  if (ready == able) startsAt_ = std::min(*startsAt_, std::max(now + kAllReady, freeSince_ + kChoose));
+  if (now >= *startsAt_) return Begin(Party::Who::Ready);
+  party_.SetStartsIn(*startsAt_ - now);
+}
+
+std::string Keeper::About() const {
+  const online::PartyEvent& e = later_ && !party_.RaceOn() ? *later_ : party_.Event();
+  return std::format("{} {} {}", e.courseId.empty() ? "-" : e.courseId, e.courseId.empty() ? "-" : NameOf(e.kind, e.mirrored), party_.RaceOn() ? 1 : 0);
+}
+
+}  // namespace ssx::room

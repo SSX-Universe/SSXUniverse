@@ -2370,6 +2370,7 @@ int Run(Options opt) {
       };
       if (onlineView && (!party || !party->Racing())) {
         close();
+        if (party && party->Room().server) app.LobbyUi().SetReady(false);  // which starts again by itself once somebody is
         log::Info("SSX Online: back in the lobby");
       }
       if (party && party->Racing() && party->Round() != partyRound) {

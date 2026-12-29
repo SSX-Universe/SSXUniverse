@@ -1,0 +1,61 @@
+#pragma once
+
+#include "ssx/online/party.h"
+
+#include <optional>
+#include <random>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ssx::room {
+
+// A course that can be picked in a room, as the games' own lists have it.
+struct Map {
+  std::string id;  // PartyEvent::courseId
+  online::EventKind kind = online::EventKind::Race;  // what it is listed for; one is there twice if it is for two
+};
+std::vector<Map> AllMaps();
+const std::vector<std::string>& AllGames();  // PartyEvent::playId
+// The game's options as the lobby starts with them (EventOption::standard): this program has no style to ask.
+std::string StandardChoices(std::string_view playId);
+
+// Events by the names that the server and the room program use for them.
+struct EventType {
+  online::EventKind kind = online::EventKind::Race;
+  bool mirrored = false;
+};
+std::optional<EventType> EventNamed(std::string_view name);
+const char* NameOf(online::EventKind kind, bool mirrored);
+
+// Does what a host decides, for a party that no player hosts: which event is next, when it starts and when it is over.
+class Keeper {
+public:
+  // `party`: this machine's own, as its host. `most`: players, without the room itself.
+  Keeper(online::Party& party, const std::string& game, int most, online::NextPick next, u32 chance);
+
+  void Update(double now);  // after the party's
+  // What an admin says. False if there is no such thing; what they pick is next, once the race that is on is over.
+  bool Pick(std::string_view courseId, std::string_view event);
+  void Start();  // now, with everybody who is able
+  void End();    // the race, for everybody
+
+  // "<course> <event> <0 or 1>", as the server is told.
+  std::string About() const;
+
+private:
+  void Begin(online::Party::Who who);
+  void Set(const Map& map, bool mirrored);
+  std::optional<Map> AnyMap(std::string_view notThis);
+  bool Busy() const;
+
+  online::Party& party_;
+  std::vector<Map> maps_;
+  std::mt19937 chance_;
+  double now_ = 0.0, freeSince_ = 0.0;
+  std::optional<double> startsAt_, doneSince_;
+  std::optional<online::PartyEvent> later_;  // picked while a race is on
+  bool picked_ = false;                      // what is set is an admin's choice: no vote on it
+};
+
+}  // namespace ssx::room

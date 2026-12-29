@@ -10,7 +10,7 @@
 #include "ssx/online/options.h"
 #include "ssx/online/placement.h"
 #include "ssx/online/race.h"
-#include "ssx/online/rider_flight.h"
+#include "ssx/online/rider_state.h"
 #include "ssx/online/route.h"
 
 #include <memory>
@@ -36,53 +36,6 @@ struct RideInput {
 
   bool Down(PadButton b) const { return (buttons >> static_cast<u32>(b) & 1) != 0; }
   void Press(PadButton b) { buttons |= 1u << static_cast<u32>(b); }
-};
-
-// What a game keeps about a rider besides, such as their points or a boost meter: only that game's own style and HUD look
-// into it.
-class RideDetails {
-public:
-  virtual ~RideDetails() = default;
-  virtual const char* GameId() const = 0;
-};
-
-// How a rider lights up.
-struct RiderGlow {
-  bool whole = false, underfoot = false;  // all of them, or what they stand on, is light on top of what is behind it
-  Vec3 from{0, 0, 1}, light;              // and more light on them, from one way (unit length)
-};
-
-// How a rider is right now: what it takes to draw them, and the few things true in any game.
-struct RiderState {
-  std::vector<float> shapes;     // how much of each of their figure's shapes
-  std::vector<Placement> bones;  // of their figure; none if they have none, and then something plain stands on the board
-  Placement board;       // x its right side, y its front, z up off it
-  Vec3 velocity;         // m/s
-  bool inAir = false;
-  bool fallen = false;  // they lie there, or tumble; only known where they are moved
-  bool gettingUp = false;  // after that; known like it
-  bool onRail = false;
-  RiderFlight flight;
-  float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
-  float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in
-  u32 points = 0;       // for tricks, which every SSX game gives
-  u32 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
-  // What there is to hear of them, in their own game's terms: another machine's riders make the same sounds of it. At most
-  // kMostHeard bytes. As word of it may get lost, it says again what sounded lately.
-  std::vector<u8> heard;
-  static constexpr size_t kMostHeard = 255;
-  // What their game's race display shows of them, in its own terms, for who watches them from another machine. At most
-  // kMostDisplay bytes. A party only sends it once somebody is through, as nobody watches before.
-  std::vector<u8> display;
-  static constexpr size_t kMostDisplay = 400;
-  std::shared_ptr<const RiderSpray> spray;  // what they throw up; null for nothing
-  RiderGlow glow;
-  // How strong the shadow of what they stand on is beside their own, 0 to 1. Not said: whole in the air, and none on the ground.
-  std::optional<float> boardShadow;
-  float fade = 0.0f;     // how much of the picture has gone to Style::FadeColour, 0 to 1: they are being put back on the course
-  float seen = 1.0f;     // and how solid they are themselves meanwhile, 0 for not there at all
-  std::shared_ptr<const RideDetails> details;  // may be null
-  CameraView camera;
 };
 
 // Who moves a rider: a player at this machine, this machine itself, or another machine, which says where they are.
@@ -268,9 +221,6 @@ public:
   // if it knows no such word.
   virtual bool Do(std::string_view what, RideInput& input) const = 0;
 };
-
-// Between two states, for a picture taken between two steps.
-RiderState Between(const RiderState& from, const RiderState& to, float part);
 
 // Whether a camera at `eye` is so close to them, or in them, that the picture would show little else. Riders often start one
 // behind another, where one's camera is.

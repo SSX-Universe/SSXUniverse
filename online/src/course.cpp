@@ -252,9 +252,4 @@ void RideOtherBoard(const Content& content, Character& character) {
   for (Figure& figure : character.simpler) StandOnBoard(figure, on, board);
 }
 
-std::string_view ContentGame(std::string_view id) {
-  const size_t slash = id.find('/');
-  return slash == std::string_view::npos ? std::string_view{} : id.substr(0, slash);
-}
-
 }  // namespace ssx::online

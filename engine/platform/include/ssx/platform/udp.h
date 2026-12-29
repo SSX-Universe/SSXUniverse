@@ -34,6 +34,8 @@ public:
   // Never waits. The size of the next datagram, put into `buffer`, or nothing when there is none. One too big for the
   // buffer is dropped.
   virtual std::optional<size_t> Receive(NetAddress& from, std::span<u8> buffer) = 0;
+  // Until there is something to receive, but no longer than this, for a program that has nothing else to do.
+  virtual void Wait(double seconds) = 0;
 };
 
 // Opens a socket on a port (0: any free one). With loopbackOnly, only this machine can reach it. Null, with the reason
