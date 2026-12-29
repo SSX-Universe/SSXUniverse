@@ -141,10 +141,12 @@ public:
   }
 
   int splineIntersect(const game::t4Vector& point, game::tIntersectInfo* info, unsigned int flags, float radius) override {
-    constexpr unsigned int kRail = 1;
+    // Only SSX 3's own courses say where a hand can be planted, and there nearly every rail is such a place (506 of 540 on
+    // three of them). So on another game's, every rail that can be ridden is one.
+    constexpr unsigned int kRail = 1, kHandplant = 2;
     constexpr int kSlippery = 4;
     online::RailHit hit;
-    if ((flags & kRail) == 0 || !ground_.NearestRail(Three(point) * kMetres, radius * kMetres, hit, {})) return 0;
+    if ((flags & (kRail | kHandplant)) == 0 || !ground_.NearestRail(Three(point) * kMetres, radius * kMetres, hit, {})) return 0;
     const online::CourseRail& rail = ground_.Rail(hit.rail);
     info->Init();
     info->Ipos = Four(hit.place * 100.0f, 1.0f);
@@ -152,7 +154,7 @@ public:
     info->Iparam = online::Length(hit.place * 100.0f - Three(point));
     info->Stype = static_cast<int>(rail.kind);
     spline_.m_RID = game::tResourceID(0, hit.rail);
-    spline_.m_iFlags = static_cast<int>(kRail) | (rail.slippery ? kSlippery : 0);
+    spline_.m_iFlags = static_cast<int>(kRail | kHandplant) | (rail.slippery ? kSlippery : 0);
     spline_.m_eSurfaceType = info->Stype;
     info->Spline = &spline_;
     return 1;

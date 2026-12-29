@@ -388,7 +388,7 @@ public:
     else if (what == "press-tail") in.right.y = -1.0f;
     else {
       constexpr std::pair<std::string_view, online::PadButton> kWords[] = {
-          {"jump", South}, {"boost", West}, {"reset", Back}, {"spin-left", Left}, {"spin-right", Right},
+          {"jump", South}, {"boost", West}, {"handplant", East}, {"reset", Back}, {"spin-left", Left}, {"spin-right", Right},
           {"flip-forward", Up}, {"flip-back", Down}, {"grab1", LeftShoulder}, {"grab3", RightShoulder}};
       const auto* word = std::find_if(std::begin(kWords), std::end(kWords), [&](const auto& w) { return w.first == what; });
       if (word == std::end(kWords)) return false;
