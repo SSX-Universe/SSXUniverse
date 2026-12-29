@@ -23,6 +23,7 @@ void ReportFailure(const char* expr, const char* file, int line) {
 
 // ssx_tests [part of a name] | ssx_tests --part=I/N: the I-th of N shares of all tests (from 1), to run them side by side.
 int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);  // so that after a crash the last line says which test it was
   const char* filter = argc > 1 ? argv[1] : nullptr;
   int part = 1, parts = 1, index = 0;
   if (filter && std::strncmp(filter, "--part=", 7) == 0) {

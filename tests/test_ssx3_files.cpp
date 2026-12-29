@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -17,7 +18,7 @@ namespace {
 
 struct Folder {
   std::filesystem::path path;
-  explicit Folder(const char* name) : path(std::filesystem::temp_directory_path() / name) { std::filesystem::remove_all(path); }
+  explicit Folder(const char* name) : path(std::filesystem::temp_directory_path() / (name + std::to_string(std::random_device{}()))) { std::filesystem::remove_all(path); }
   ~Folder() {
     std::error_code ec;
     std::filesystem::remove_all(path, ec);

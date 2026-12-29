@@ -9,6 +9,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <random>
 #include <thread>
 
 using namespace ssx;
@@ -23,7 +24,7 @@ SSX_TEST(GameThreadsReadTheirOptionsAtOnce) {
   host::GameSession session(player);
   host::GameLaunch launch;
   launch.modulePath = SSX_TEST_MODULE;
-  launch.saveDir = (std::filesystem::temp_directory_path() / "ssx_test_session" / "").string();
+  launch.saveDir = (std::filesystem::temp_directory_path() / ("ssx_test_session" + std::to_string(std::random_device{}())) / "").string();
   launch.options = {{"a", "aaa"}, {"b", "bbbbbbbbbbbb"}, {"c", "c"}};
   CHECK(session.Start(launch));
   for (int i = 0; i < 3000 && !session.Finished(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -47,7 +48,7 @@ SSX_TEST(GameHearsOfOtherButtonPictures) {
   });
   host::GameLaunch launch;
   launch.modulePath = SSX_TEST_MODULE;
-  launch.saveDir = (std::filesystem::temp_directory_path() / "ssx_test_session" / "").string();
+  launch.saveDir = (std::filesystem::temp_directory_path() / ("ssx_test_session" + std::to_string(std::random_device{}())) / "").string();
   launch.args = {"buttons"};
   CHECK(session.Start(launch));
   // The module waits for the player to go back to the game's own.
