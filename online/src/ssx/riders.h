@@ -9,6 +9,7 @@
 #include "ssx/online/figure.h"
 #include "ssx/online/outfit.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <optional>
@@ -51,6 +52,7 @@ struct RiderFacts {
   };
   std::vector<Board> boards;  // kBoards, or one
   std::array<int, kStats> stats{};  // edging, speed, stability and tricks, at their most
+  int Has(size_t stat, float abilities) const { return begins[stat] + static_cast<int>(std::clamp(abilities, 0.0f, 1.0f) * static_cast<float>(stats[stat] - begins[stat]) + 0.5f); }  // with that share of what there is to win
   std::array<int, kStats> begins{};  // and as a new player's rider has them
   int blood = 7;  // tBloodType
 };

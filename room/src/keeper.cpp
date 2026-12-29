@@ -15,6 +15,7 @@ using online::Party;
 constexpr double kAllReady = 5.0;     // seconds until it starts once everybody is ready
 constexpr double kSomebody = 180.0;   // and once somebody is there, ready or not
 constexpr double kChoose = 15.0;      // at least, to vote and look around after a race
+constexpr double kSettled = 1.0;      // that somebody has to be without "ready" for it to be their word: a game says it again right after a new event
 constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
 
 struct Named {
@@ -129,10 +130,31 @@ void Keeper::Begin(Party::Who who) {
   const net::PlayerId owner = Owner();
   AskComputers(event, owner);
   party_.Start(who, event, std::move(vote), owner);
+  before_.clear();
+  for (const online::PartyMember& m : party_.Members()) {
+    if (m.races && !m.computer) before_.push_back({m.id});
+  }
+}
+
+void Keeper::SeeWhoIsReady() {
+  const bool another = seen_ != party_.Event();
+  if (another) seen_ = party_.Event();
+  std::erase_if(before_, [&](Before& b) {
+    const online::PartyMember* m = party_.Find(b.id);
+    if (!m) return true;
+    if (m->ready) {
+      b.ready = true, b.without.reset();
+      return false;
+    }
+    if (std::exchange(b.ready, false) && !another) return true;  // they took it back
+    if (!b.without) b.without = now_;
+    return now_ - *b.without >= kSettled;
+  });
 }
 
 void Keeper::Update(double now) {
   now_ = now;
+  SeeWhoIsReady();
   if (Busy()) {
     const std::optional<double> clock = party_.Clock();
     if (!party_.AllDone()) doneSince_.reset();
@@ -146,9 +168,9 @@ void Keeper::Update(double now) {
   if (online::PartyEvent event = party_.Event(); AskComputers(event, Owner()), event != party_.Event()) party_.SetEvent(event);  // for all to see
   int able = 0, ready = 0;
   for (const online::PartyMember& m : party_.Members()) {
-    if (m.signal == online::Signal::Lost) continue;
+    if (m.computer || m.signal == online::Signal::Lost) continue;  // the last race's computer riders are still listed
     ++able;
-    if (m.canPlay && m.ready) ++ready;
+    if (m.canPlay && m.ready && std::none_of(before_.begin(), before_.end(), [&](const Before& b) { return b.id == m.id; })) ++ready;
   }
   // Where somebody picks, nothing starts by itself before they did.
   const bool waits = party_.Room().Votes() || picked_;

@@ -77,7 +77,7 @@ private:
   void Add(const Sprite& sprite);
   void AddPuffs();
   void AddEmitter(const CourseEmitter& emitter, u32 number, const CourseBurst* burst = nullptr);
-  void AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u32 pictures);
+  void AddSpray(const RiderSpray& spray, float back, i32 viewer, u32 firstPicture, u32 pictures);
   void AddSnow(const CourseSnowfall& snowfall, float dt);
   void AddEvenSnow(const CourseSnowfall& snowfall, float dt);
   void AddHalos(const std::vector<CourseHalo>& halos, const std::vector<Placement>& motions);

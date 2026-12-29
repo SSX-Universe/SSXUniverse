@@ -127,6 +127,7 @@ void OutfitRoom::Update(float dt) {
   controls_.Update(dt);
   controls_.look.staged = OwnScreen() == Own::There;
   if (standing_) standing_->Step(controls_.look, dt);
+  if (dressed_) dressed_->SetAbilities(abilities_);
   if (dressed_) dressed_->Update(standing_.get(), controls_.look, Changing(), dt);
 }
 

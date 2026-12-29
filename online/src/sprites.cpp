@@ -185,18 +185,19 @@ void Sprites::AddEmitter(const CourseEmitter& e, u32 number, const CourseBurst* 
 }
 
 // Puffs and ribbons where they were `back` of a step ago.
-void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u32 pictures) {
+void Sprites::AddSpray(const RiderSpray& spray, float back, i32 viewer, u32 firstPicture, u32 pictures) {
   const auto texture = [&](i32 picture) { return picture >= 0 && static_cast<u32>(picture) < pictures ? static_cast<i32>(firstPicture) + picture : -1; };
   for (const RiderSpray::Ribbon& r : spray.ribbons) {
     const i32 at = texture(r.picture);
-    if ((at < 0 && r.picture >= 0) || r.first > spray.edges.size() || r.count > spray.edges.size() - r.first) continue;
+    if ((r.viewer >= 0 && r.viewer != viewer) || (at < 0 && r.picture >= 0) || r.first > spray.edges.size() || r.count > spray.edges.size() - r.first) continue;
     for (u32 i = r.first; i + 3 < r.first + r.count; i += 2) {
       const RiderSpray::Edge* e = &spray.edges[i];
       if (e[0].colour[3] + e[1].colour[3] + e[2].colour[3] + e[3].colour[3] <= 0.0f) continue;
-      // A ribbon hangs where its rider was, and the camera comes after them: what it goes through would fill the picture.
+      // A ribbon hangs where its rider was, and the camera comes after them: what it goes through would fill the picture. Not
+      // what marks somebody for one player: that can reach up past the eye.
       constexpr float kGone = 0.5f, kWhole = 1.5f;  // m ahead of the eye
       float ahead = kWhole;
-      for (int corner = 0; corner < 4 && !r.onGround; ++corner) ahead = std::min(ahead, Dot(e[corner].place - e[corner].moved * back - eye_, forward_));
+      for (int corner = 0; corner < 4 && !r.onGround && r.viewer < 0; ++corner) ahead = std::min(ahead, Dot(e[corner].place - e[corner].moved * back - eye_, forward_));
       if (ahead <= kGone) continue;
       const float seen = (ahead - kGone) / (kWhole - kGone);
       if (batches_.empty() || batches_.back().texture != at || batches_.back().blend != r.blend || batches_.back().repeats != r.repeats || batches_.back().onGround != r.onGround) {
@@ -216,11 +217,12 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, u32 firstPicture, u3
     }
   }
   for (const RiderSpray::Puff& p : spray.puffs) {
+    if (p.viewer >= 0 && p.viewer != viewer) continue;
     const Vec3 place = p.place - p.moved * back;
     const float distance = Dot(place - eye_, forward_);
     if (distance <= 0.2f) continue;
     const float half = std::min(p.radius, look_.largestParticle * halfHeight_ * distance);
-    Add({.texture = texture(p.picture), .blend = p.blend, .place = place, .halfWidth = half, .halfHeight = half, .uvFrom = p.uvFrom, .uvTo = p.uvTo, .colour = p.colour, .softness = half * 0.2f});
+    Add({.texture = texture(p.picture), .blend = p.blend, .place = place, .halfWidth = half, .halfHeight = half * p.tall, .uvFrom = p.uvFrom, .uvTo = p.uvTo, .colour = p.colour, .softness = half * 0.2f});
   }
 }
 
@@ -454,7 +456,7 @@ void Sprites::Prepare(rhi::CommandList& cl, const Now& now) {
     if (Length(burst.emitter.place - eye_) < kFurthestEmitter) AddEmitter(burst.emitter, burst.number + static_cast<u32>(emitters_.size()), &burst);
   }
   for (const CourseFigure& f : now.figures) {
-    if (f.shown && f.spray) AddSpray(*f.spray, f.sprayBack, now.firstSpray, now.sprayCount);
+    if (f.shown && f.spray) AddSpray(*f.spray, f.sprayBack, f.viewer, now.firstSpray, now.sprayCount);
   }
   if (!now.drawn.halos) AddHalos(halos_, now.motions);
   AddHalos(now.things.halos, now.motions);

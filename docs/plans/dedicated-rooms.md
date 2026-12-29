@@ -27,7 +27,7 @@ Create Party makes a room too, on the server, which belongs to the player who ma
 | | |
 | --- | --- |
 | Somebody is there | It starts within 3 minutes, with everybody who can |
-| Everybody is ready | It starts after 5 seconds |
+| Everybody is ready | It starts after 5 seconds. Who was in the last race has to say so anew: leaving one early, with a game that still says ready, doesn't count |
 | After a race | At least 15 seconds in the lobby |
 | Everybody is through | The race ends 20 seconds later, for all (`Party::kRoomShows`; the owner's number) |
 | Somebody comes while a race is on | They can watch it from the lobby, and ride in the next |

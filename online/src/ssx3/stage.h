@@ -220,5 +220,7 @@ private:
 
 // Which of the game's courses it is (eBELocationID), as the game's code knows it.
 game::eBELocationID LocationOf(std::string_view courseId);
+// The level of ability that riders have on the peak of that place, as cComputer::setAttributeLevels has it.
+int AbilityOnPeak(game::eBELocationID location);
 
 }  // namespace ssx::online::ssx3

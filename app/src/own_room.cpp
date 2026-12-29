@@ -74,6 +74,7 @@ struct Post {
   std::vector<u64> left;                              // of them, who is gone
   bool reachable = false;                             // from the internet, as the server has tried
   bool over = false, gone = false;                    // gone: the server doesn't have it any more
+  bool offline = false;                               // as online play was switched off there
 };
 
 void FetchOrders(const std::shared_ptr<Post>& post) {
@@ -89,6 +90,7 @@ void FetchOrders(const std::shared_ptr<Post>& post) {
     {
       const std::lock_guard lock(post->mutex);
       if (post->over) return;
+      if (a.Text("error") == "offline") return void(post->gone = post->offline = true);
       if (a.Text("error") == "not_host" || a.Text("error") == "no_party") return void(post->gone = true);
       if (const JsonValue* players = a.status == 200 ? a.said.Find("players") : nullptr) {
         std::vector<net::DoorGuest> guests;
@@ -175,7 +177,7 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
   const double opened = room::Now();
   bool warned = false, wasReachable = false;
   std::string shown;
-  bool good = true;
+  bool good = true, offline = false;
   while (!platform::StopAsked() && (good = room->Update())) {
     std::vector<std::string> orders;
     std::istringstream words(room->About());
@@ -186,7 +188,7 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
       const std::lock_guard lock(post->mutex);
       orders.swap(post->orders);
       if (post->gone) {
-        good = false;
+        good = false, offline = post->offline;
         break;
       }
       if (post->guests) room->SetGuests(*std::exchange(post->guests, std::nullopt));
@@ -205,7 +207,7 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
     const std::lock_guard lock(post->mutex);
     post->over = true;
   }
-  if (!good) return Fail(room->Why().empty() ? "the server has ended it." : "it is over, " + room->Why() + ".");
+  if (!good) return Fail(offline ? "the official server went offline. Start it again later." : room->Why().empty() ? "the server has ended it." : "it is over, " + room->Why() + ".");
   Say("Closed.");
   return 0;
 }

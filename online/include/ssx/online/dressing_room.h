@@ -33,6 +33,7 @@ public:
     bool mods = false;  // whether there is anything from mods (Wardrobe::kMods), which has a list of its own then: `entries` never has it
     std::string_view mod;  // what of it they wear, by name
     std::string_view board;  // Wardrobe::Board
+    float abilities = 1.0f;  // how much of what they can become they have in the event that is chosen (Style::Abilities)
     bool changing = false;  // whether what was put on last isn't seen on them yet
   };
   static constexpr i32 kLeave = -2;  // as View::entry: the menu's own entry for being done, if it has one (Spot::Does::Leave)

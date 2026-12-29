@@ -28,7 +28,8 @@ using online::HudView;
 
 constexpr float kCentimetres = 100.0f;
 
-int Hundredths(double seconds) { return static_cast<int>(std::isfinite(seconds) ? std::clamp(seconds, 0.0, 36000.0) * 100.0 + 0.5 : 0.0); }
+// As the game has them, and the leaderboard: what is short of a whole one is left out.
+int Hundredths(double seconds) { return static_cast<int>(std::isfinite(seconds) ? std::clamp(seconds, 0.0, 36000.0) * 100.0 + 1e-6 : 0.0); }
 
 // UTF-8 as the game's 16-bit letters, no longer than `most`; what its font doesn't have it leaves out.
 template <size_t kSize>

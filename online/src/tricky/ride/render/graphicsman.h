@@ -59,6 +59,8 @@ struct tThrown {
         t2Vector Corner0, Corner1; // of the picture: the lower left on the screen, the upper right
         float Colour[4]; // r, g, b, a
         eGMBlendMode Blend;
+        float Tall = 1.0f; // the height for the width
+        int Viewer = -1; // the rider whose player alone sees it
     };
     struct tRibbon {
         int Texture;
@@ -66,6 +68,7 @@ struct tThrown {
         eGMBlendMode Blend;
         bool Repeats;
         bool OnGround; // drawn with the course, before anybody in it
+        int Viewer;
     };
     std::vector<tPuff> Puffs;
     std::vector<tBxVertex> Edges;
@@ -76,6 +79,7 @@ class cGraphicsMan {
 public:
     // Descriptive names: what is drawn from here on goes there; how far it came in the last step.
     void drawTo(tThrown* to) { To = to; }
+    void setViewer(int rider) { Viewer = rider; } // only their player sees what is drawn from here on; -1 for everybody
     void setMoved(const t4Vector& moved) { Moved = moved; }
     void clearMoved() { Moved = t4Vector(0.0f, 0.0f, 0.0f, 0.0f); }
 
@@ -93,6 +97,7 @@ public:
 
 private:
     tThrown* To = 0;
+    int Viewer = -1;
     int Texture = -1;
     bool Repeats = true;
     eGMBlendMode Blend = GM_BLEND_ALPHA;

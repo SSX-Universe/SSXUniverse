@@ -59,6 +59,8 @@ public:
     /* 0x020 */ tBoarderRenderRecord HandStreamer; // from the hands, with the boost
     /* 0x200 */ tBoarderRenderRecord BoardStreamer; // from the board, while it spins
     /* 0x3E0 */ cBoardSpray* Spray;
+    /* 0x3E4 */ cPlayerIndicator* Indicator; // over a player, for the other ones here
+    /* 0x3E8 */ cVisualAnger* VisualAnger; // over a computer rider
     /* 0x3EC */ int HasHandParticles;
     /* 0x3F0 */ int HandParticles[2]; // their numbers in the particle manager
     // Descriptive name: The ambient light on the rider.

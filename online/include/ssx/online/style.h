@@ -176,6 +176,8 @@ public:
   virtual bool ComputersTakeCheckpoints() const { return true; }
   // What players can choose about its events. The menus ask before a game's files are known.
   virtual std::vector<EventOption> Options() const { return {}; }
+  // How much of what its riders can become the players' have with these choices, 0 to 1, for menus that show it: 0 as they begin.
+  virtual float Abilities(const EventChoices& /*choices*/, std::string_view /*courseId*/) const { return 1.0f; }
   // How many players of one machine can ride in it, each with a camera of their own.
   virtual size_t Players() const { return 1; }
   // Whether its riders see to what this game's own courses do by themselves, so that nobody else has to: what stands on them,

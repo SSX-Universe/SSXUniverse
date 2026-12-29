@@ -499,6 +499,7 @@ struct RaceStage::Set {
       if (who[i].by == MovedBy::Player && views.size() < kMostPlayers) {
         if (views.empty()) race.Game.FocusRider = static_cast<int>(i);
         me.rider->setViewIndex(static_cast<int>(views.size()));
+        race.Game.Views[race.Game.NumPlayers++].Rider = static_cast<int>(i);
         views.push_back({i, i});
       }
       Load(me);
@@ -1066,7 +1067,7 @@ bool RaceStage::View(size_t player, CameraView& view) const {
   if (number < 0) return false;
   const ride::tCamShot& shot = *set_->race.Game.getViewCamera(number)->getShot();
   view.position = ToVec3(shot.Position) * kMetres;
-  view.yaw = shot.Yaw, view.pitch = shot.Pitch, view.roll = -shot.Roll;
+  view.yaw = shot.Yaw, view.pitch = shot.Pitch, view.roll = shot.Roll;  // both turn to the right (cGame::updateViews)
   // The game's angle is what a 4:3 picture shows across; ours is what any shows up and down.
   view.fieldOfView = 2.0f * std::atan(std::tan(std::clamp(shot.FieldOfView * 0.5f, 0.054831136f, 1.3962634f)) * 0.75f);
   return true;

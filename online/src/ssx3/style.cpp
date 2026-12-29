@@ -417,6 +417,14 @@ public:
 
   bool ComputersTakeCheckpoints() const override { return false; }  // cRiderMetrix::evCheckpoint
 
+  float Abilities(const online::EventChoices& choices, std::string_view courseId) const override {
+    const auto chosen = choices.find(kAbilities);
+    int level = kMostAbility;
+    if (chosen != choices.end() && chosen->second == kByPeak) level = AbilityOnPeak(LocationOf(courseId));
+    else if (chosen != choices.end()) (void)std::from_chars(chosen->second.data(), chosen->second.data() + chosen->second.size(), level);
+    return static_cast<float>(std::clamp(level, 1, kMostAbility) - 1) / static_cast<float>(kMostAbility - 1);
+  }
+
   std::vector<online::EventOption> Options() const override {
     online::EventOption abilities{.key = kAbilities, .name = "Players' abilities", .choices = {{kByPeak, "Better on higher peaks", "Low on Peak 1 (level 1), middling on Peak 2 (4), good on Peak 3 (7), as SSX 3 has its own riders."}}, .standard = std::to_string(kMostAbility)};
     for (int i = 1; i <= kMostAbility; ++i) {

@@ -28,6 +28,7 @@ public:
 
   // Whether mods have something for them, and what of it they wear.
   void SetMods(bool any, std::string worn) { hasMods_ = any, mod_ = std::move(worn); }
+  void SetAbilities(float share) { abilities_ = share; }  // DressingRoom::View::abilities
   void SetBoard(std::string name) { board_ = std::move(name); }
   // `changing`: what was put on last isn't on them yet.
   void Update(const online::Standing* dressed, const online::Standing::Look& look, bool changing, float dt);
@@ -50,6 +51,7 @@ private:
   int figures_ = 0;   // of theirs so far
   std::vector<online::CourseFigure> shown_;
   bool changing_ = false;
+  float abilities_ = 1.0f;
   double time_ = 0.0;
   float dt_ = 0.0f, closer_ = 0.0f, up_ = 0.0f;
 

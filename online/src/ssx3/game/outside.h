@@ -182,6 +182,8 @@ struct tBELocationDB {
     /* 0x60 */ int difficulty; // eLocationDifficulty
 };
 
+eBEPeakID PeakOfLocation(eBELocationID location);
+
 // What is played: set by the stage, and by the race display from what the rider's style tells it.
 class cBENewRaceInterface : public cBEInterface {
 public:

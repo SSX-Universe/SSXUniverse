@@ -831,8 +831,48 @@ SSX_TEST(RoomsRunThemselves) {
   // Nobody presses Ready: it begins all the same.
   t.Run(170.0, keep);
   CHECK(!a.RaceOn() && a.StartsIn() && *a.StartsIn() < 11.0);
-  t.Run(12.0, keep);
+  bool still = true;
+  const auto leaves = [&](size_t i, Party& p) {
+    if (i == 1 && still) p.SetMine("game/rider/x", {}, true, true);  // said again after everything
+    keep(i, p);
+  };
+  t.Run(12.0, leaves);
   CHECK(a.Racing() && b.Racing());
+  for (Party* p : {&a, &b, &c}) p->Loaded(0.0);
+  t.Run(2.0, leaves);
+  // What a game up to 0.0.304 does: whoever leaves early is still "ready", which was for that race. Others ride on meanwhile.
+  c.SetMine("game/rider/x", {}, false, false);
+  a.LeaveRace();
+  t.Run(5.0, leaves);
+  CHECK(a.RaceOn() && b.Racing() && host.Find(a.Me())->ready);
+  b.LeaveRace(), c.LeaveRace();
+  for (Party* p : {&b, &c}) p->SetMine("game/rider/x", {}, true, true);
+  t.Run(30.0, leaves);
+  CHECK(host.Find(a.Me())->ready && host.GetStage() == Party::Stage::Lobby && a.StartsIn() && *a.StartsIn() > 145.0);
+  // Ready anew counts; and so does somebody who finished as usual and wasn't ready in between.
+  still = false;
+  a.SetMine("game/rider/x", {}, false, true);
+  t.Run(0.5, keep);  // on a line that loses a tenth of everything
+  a.SetMine("game/rider/x", {}, true, true);
+  t.Run(1.0, keep);
+  for (Party* p : {&b, &c}) p->SetMine("game/rider/x", {}, false, true);
+  t.Run(2.0, keep);
+  CHECK(a.StartsIn() && *a.StartsIn() > 130.0);
+  for (Party* p : {&b, &c}) p->SetMine("game/rider/x", {}, true, true);
+  t.Run(1.0, keep);
+  CHECK(a.StartsIn() && *a.StartsIn() <= 5.0);
+  // And at once for whoever wasn't during the race: it is played on another map, which takes everybody's away.
+  const std::string before = a.Event().courseId;
+  t.Run(6.0, keep);
+  CHECK(a.Racing() && a.Event().courseId != before && !host.Find(a.Me())->ready && !host.Find(b.Me())->ready);
+  for (Party* p : {&a, &b, &c}) p->SetMine("game/rider/x", {}, false, true), p->Loaded(0.0);
+  t.Run(3.0, keep);
+  for (Party* p : {&a, &b, &c}) p->LeaveRace();
+  t.Run(2.0, keep);
+  CHECK(a.GetStage() == Party::Stage::Lobby && a.StartsIn() && *a.StartsIn() > 170.0);
+  for (Party* p : {&a, &b, &c}) p->SetMine("game/rider/x", {}, true, true);
+  t.Run(1.0, keep);
+  CHECK(a.StartsIn() && *a.StartsIn() <= 15.0);
 }
 
 SSX_TEST(LatecomersWatchInRooms) {

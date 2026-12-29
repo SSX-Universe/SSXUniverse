@@ -8,7 +8,8 @@ namespace ssx::online::tricky::ride {
 void cGraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size, const t2Vector& uv0, const t2Vector& uv1, const tARGB& colour)
 {
     if (To && colour.A > 0.0f) {
-        To->Puffs.push_back({ Texture, position, Moved, size.Vector.X, uv0, uv1, { colour.R, colour.G, colour.B, colour.A }, Blend });
+        To->Puffs.push_back({ Texture, position, Moved, size.Vector.X, uv0, uv1, { colour.R, colour.G, colour.B, colour.A }, Blend,
+                               size.Vector.X != 0.0f ? size.Vector.Y / size.Vector.X : 1.0f, Viewer });
     }
 }
 
@@ -17,7 +18,7 @@ void cGraphicsMan::DrawMenuStrip(int count, const tBxVertex* vertices, int)
     if (!To || count < 4) {
         return;
     }
-    To->Ribbons.push_back({ Texture, static_cast<int>(To->Edges.size()), count, Blend, Repeats, Layer == DRAW_LAYER_TERRAIN });
+    To->Ribbons.push_back({ Texture, static_cast<int>(To->Edges.size()), count, Blend, Repeats, Layer == DRAW_LAYER_TERRAIN, Viewer });
     To->Edges.insert(To->Edges.end(), vertices, vertices + count);
 }
 

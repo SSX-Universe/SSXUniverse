@@ -679,9 +679,10 @@ constexpr GameModuleInfo kGameModules[] = {
 // no game stands for the others.
 struct OnlineGame {
   const char* id;
-  // Goes up with every change to its riding or its courses that has earlier runs go another way (online::RideVersions): those are
-  // then marked as of an old version, and shown from where their rider was. --online-check-ghost says whether they do.
-  u32 riding;
+  // One goes up with every change to its riding, the other with every change to its courses, that has earlier runs go another way
+  // (online::RideVersions): those are then marked as of an old version, and shown from where their rider was. --online-check-ghost
+  // says whether they do. A change to its riding alone leaves the runs of other games on its courses as they are.
+  u32 riding, courses;
   std::unique_ptr<online::Content> (*content)(std::string filesDir);
   std::unique_ptr<online::Style> (*style)(std::string filesDir);  // null for a game that can't be played yet
   // --online-check-ride: with the player's files, rider and what they wear, on a course.
@@ -691,19 +692,19 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
-    {"ssx3", 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
+    {"ssx", 1, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx3", 1, 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
 
 // How runs of an event are ridden now, and what a leaderboard says of one that isn't.
 online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId) {
-  const auto of = [](std::string_view id) {
+  const auto of = [](std::string_view id, u32 OnlineGame::* number) {
     const auto at = std::find_if(std::begin(kOnlineGames), std::end(kOnlineGames), [&](const OnlineGame& g) { return id == g.id; });
-    return at == std::end(kOnlineGames) ? 1u : at->riding;
+    return at == std::end(kOnlineGames) ? 1u : (*at).*number;
   };
-  return {of(gameId), of(online::ContentGame(courseId))};
+  return {of(gameId, &OnlineGame::riding), of(online::ContentGame(courseId), &OnlineGame::courses)};
 }
 std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId) {
   const online::RideVersions now = RidingOf(gameId, courseId);
@@ -2935,6 +2936,9 @@ int Run(Options opt) {
     }
     if (outfitRoom) {
       outfitRoom->SetOwnScreen(!studio && ownOutfitScreen(outfitRoom->CharacterId()));
+      if (const launcher::LobbyGame* plays = app.LobbyUi().CurrentGame()) {
+        if (const OnlineGame* rides = FindOnlineGame(plays->id)) outfitRoom->SetAbilities(rides->style({})->Abilities(app.LobbyUi().Choices(), app.LobbyUi().MapContentId()));
+      }
       outfitRoom->Update(dt);
     } else if (app.InLobby() && !onlineView) {
       const std::string character = app.LobbyUi().CharacterContentId(0);
@@ -3092,7 +3096,7 @@ int Run(Options opt) {
     }
     if (account) {
       if (app.InServer() && !onServer) account->Look();
-      if (app.InServer() && !idle.Away()) account->ListParties();
+      if (app.InServer() && !idle.Away()) account->KeepLooking(), account->ListParties();
       if (auto ticket = account->TakeTicket()) {
         serverParty = std::move(*ticket), toldPing = -1;
         idle.Touch(platform::NowSeconds());  // Discord may have brought them

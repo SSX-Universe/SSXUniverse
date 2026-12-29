@@ -48,6 +48,7 @@ public:
 
 private:
   void Begin(online::Party::Who who);
+  void SeeWhoIsReady();
   void Set(const Map& map, bool mirrored);
   std::optional<Map> AnyMap(std::string_view notThis);
   bool Busy() const;
@@ -62,6 +63,15 @@ private:
   std::mt19937 chance_;
   double now_ = 0.0, freeSince_ = 0.0;
   std::optional<double> startsAt_, readyAt_, doneSince_;  // readyAt_: sooner, as everybody is ready
+  // Whose "ready" was still for the last race: those who were in it, until they were seen without it. Games up to
+  // 0.0.304 go on saying it for whoever leaves a race early.
+  struct Before {
+    net::PlayerId id = net::kNobody;
+    bool ready = false;            // as they said last
+    std::optional<double> without; // since when they aren't
+  };
+  std::vector<Before> before_;
+  std::optional<online::PartyEvent> seen_;  // the event then: another one takes everybody's "ready" away for a moment
   std::optional<online::PartyEvent> later_;  // picked while a race is on
   bool picked_ = false;                      // what is set is an admin's choice: no vote on it
 };

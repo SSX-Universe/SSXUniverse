@@ -179,6 +179,7 @@ void UpdateGroupAI(cAI& ai);
 
 struct tGameView {
     cBxCamera* Camera = 0;
+    int Rider = -1; // ONLINE: of the player whose view it is
 };
 
 class cGame {
@@ -200,6 +201,16 @@ public:
     int NumViews = 1; // ONLINE: always, as what the game leaves out with more is seen here
     enum { kMostViews = 4 };
     tGameView Views[kMostViews];
+    int NumPlayers = 0; // ONLINE: how many of them are of players
+    bool isOfPlayer(int rider) const
+    {
+        for (int i = 0; i < NumPlayers; i++) {
+            if (Views[i].Rider == rider) {
+                return true;
+            }
+        }
+        return false;
+    }
     int FocusRider = 0;
 };
 
