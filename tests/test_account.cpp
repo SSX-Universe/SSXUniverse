@@ -234,3 +234,45 @@ SSX_TEST(AnEndedSessionIsForgotten) {
   CHECK(s.Reaches(ServerAccount::State::Guest));
   CHECK_EQ(s.server.Count("DELETE /v1/me"), 1);
 }
+
+SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
+  Scene s;
+  const launcher::BoardAsk ask{"ssx3/course/ARA1", "ssx3", launcher::EventType::Race, {}};
+  using State = launcher::OnlineBoards::State;
+  CHECK(s.link->LookAt(ask).state == State::SignIn && s.server.asked.empty());  // nothing is sent before signing in
+  CHECK(!s.link->CanSend());
+
+  const std::string about = "game=ssx3&event=race", runs = "GET /v1/boards/runs?course=ssx3%2Fcourse%2FARA1&" + about, bests = "GET /v1/boards?" + about;
+  s.server.Say(runs, 200, R"({"of":240,"runs":[{"place":1,"name":"Ann\n","rider":"ssx3/rider/zoe","time":61.5,"received":"2026-12-29"},{"place":212,"name":"Mac","rider":"ssx3/rider/mac","time":99,"me":true,"old":true},7]})");
+  s.server.Say(bests, 200, R"({"boards":[{"course":"ssx3/course/BSA1","of":3,"best":{"place":1,"name":"Ann","rider":"ssx3/rider/zoe","time":70}},{"course":"x"}]})");
+  s.server.Say("POST /v1/runs", 200, R"({"id":"1"})");
+  s.server.Say("GET /v1/me", 200, R"({"account":"a1","name":"Mac","since":"2026-12"})");
+  const auto [back, state] = s.Press();
+  s.Browse(back + "?code=fine&state=" + state);
+  CHECK(s.Reaches(ServerAccount::State::SignedIn));
+  launcher::OnlineBoards got;
+  CHECK(s.Until([&](const ServerView&) { return (got = s.link->LookAt(ask)).loaded && !got.bests.empty(); }));
+  CHECK(got.state == State::Ready && got.of == 240 && got.runs.size() >= 2 && got.bests.size() == 1 && got.bests[0].courseId == "ssx3/course/BSA1");
+  CHECK(got.runs[0].shared && got.runs[0].when > 1700000000 && got.runs[0].player.find('\n') == std::string::npos);
+  CHECK(!got.runs[1].shared && got.runs[1].place == 212 && !got.runs[1].version.empty());
+
+  // A run goes once; one the server has no time for is kept for later.
+  CHECK(s.link->CanSend());
+  s.link->Send("a.ghost", {1, 2, 3});
+  std::string sent;
+  CHECK(s.Until([&](const ServerView&) { return !(sent = s.link->TakeSent()).empty(); }) && sent == "a.ghost");
+  s.server.Say("POST /v1/runs", 503, R"({"error":"busy"})");
+  s.link->Send("b.ghost", {1});
+  CHECK(s.Until([&](const ServerView&) { return s.server.Count("POST /v1/runs") == 2; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  CHECK(s.link->TakeSent().empty() && !s.link->CanSend());
+
+  // Out of reach: the launcher shows this machine's runs then.
+  {
+    const std::lock_guard lock(s.server.mutex);
+    s.server.down = true;
+  }
+  launcher::BoardAsk other = ask;
+  other.courseId = "ssx3/course/BSA1";
+  CHECK(s.Until([&](const ServerView&) { return s.link->LookAt(other).state == State::Unreachable; }));
+}

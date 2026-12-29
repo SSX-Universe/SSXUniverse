@@ -219,6 +219,8 @@ public:
   void OnEventEnded();
   // The online party there is, every frame. Direct Connect's screens follow it.
   void SetParty(PartyView party) { party_ = std::move(party); }
+  // Asks, once the lobby shows, whether the best runs go to the server's leaderboards (OnlineSettings::sendRuns).
+  void AskSendRuns() { askSendRuns_ = true; }
   // What the player said to PartyView::askSharing, once.
   std::optional<bool> TakeShareAnswer() { return std::exchange(shareAnswer_, std::nullopt); }
   // It couldn't be hosted or joined, or is over, with the reason.
@@ -256,7 +258,7 @@ public:
   // screen (the app's U key); returns whether it did.
   bool ToggleUnstartedGames();
   SettingsScreen& SettingsUi() { return settingsScreen_; }
-  OnlineScreen& OnlineUi() { return online_; }
+  JoinScreen& JoinUi() { return join_; }
   EventLobbyScreen& LobbyUi() { return lobby_; }
   // Controllers that belong to one player right now (lobby guests); the app's input mapper
   // routes their presses to InputFrame::claimedNav.
@@ -292,7 +294,7 @@ private:
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
   RaceInfo Named(RaceInfo race) const;  // with the names of what it only has ids of
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, Update, Wait, SignOutEverywhere, DeleteAccount };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, Update, Wait, SignOutEverywhere, DeleteAccount };
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -376,6 +378,7 @@ private:
   ServerScreen serverScreen_;
   ServerView server_;
   std::vector<ListedRoom> rooms_;
+  bool askSendRuns_ = false;
   std::optional<ServerResult> askServer_;  // the player said yes to it
   float previewSignIn_ = 0.0f;  // seconds the server's preview has been signing in
   EventLobbyScreen lobby_;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/settings.h"
+#include "ssx/launcher/text_keyboard.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
@@ -90,13 +91,14 @@ struct PartyView {
 enum class JoinAction { None, Back, Host, Join, JoinRoom, Cancel };
 
 // Direct Connect before there is a party: host one, join a public one on this network from a list, or any by its host's
-// address, which can be put in with a controller on the keypad beside it.
+// address, which can be put in with a controller on the keypad beside it. The name that the others see is at the bottom left:
+// Online Play has the account's instead.
 class JoinScreen {
 public:
   explicit JoinScreen(ui::Theme theme) : theme_(theme) {}
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
-  // Edits `online` (the address) in place. While connecting, all there is to do is to stop it.
+  // Edits `online` (the address and the username) in place. While connecting, all there is to do is to stop it.
   JoinAction Update(ui::Context& ui, render::Canvas& canvas, OnlineSettings& online, const PartyView& party, const std::vector<ListedRoom>& rooms, const LobbyContent& content);
   const std::string& Room() const { return room_; }  // JoinRoom: its id
 
@@ -105,12 +107,17 @@ public:
   static ui::WidgetId AddressId();
   static ui::WidgetId JoinId();
   static ui::WidgetId KeyId(int key);  // 0 to 11, row by row
+  static ui::WidgetId UsernameId();
   static ui::WidgetId BackId();
+  bool EditingUsername() const { return editing_ == UsernameId(); }
+  bool KeyboardOpen() const { return keyboard_.IsOpen(); }  // the letters a controller types the username with
 
 private:
   ui::Theme theme_;
   ui::WidgetId editing_ = ui::kNoWidget;
   bool wasConnecting_ = false;
+  TextKeyboard keyboard_;
+  bool keyboardNew_ = false;  // opened in this frame
   std::string room_;
   int scroll_ = 0;
   ui::WidgetId lastFocus_ = ui::kNoWidget;

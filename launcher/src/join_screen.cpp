@@ -18,6 +18,7 @@ constexpr float kColumn = 640.0f;  // at the right; the list has the rest
 constexpr float kColumnGap = 80.0f;
 constexpr float kRoom = 84.0f, kRoomGap = 6.0f;
 constexpr float kField = 76.0f;
+constexpr float kNameWidth = 520.0f;
 constexpr float kGap = 14.0f;
 constexpr int kKeyColumns = 3;
 
@@ -30,6 +31,7 @@ ui::WidgetId JoinScreen::RoomId(int index) { return ui::HashId("join_room", inde
 ui::WidgetId JoinScreen::AddressId() { return ui::HashId("join_address"); }
 ui::WidgetId JoinScreen::JoinId() { return ui::HashId("join_join"); }
 ui::WidgetId JoinScreen::KeyId(int key) { return ui::HashId("join_key", key); }
+ui::WidgetId JoinScreen::UsernameId() { return ui::HashId("join_username"); }
 ui::WidgetId JoinScreen::BackId() { return ui::HashId("join_back"); }
 
 JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSettings& online, const PartyView& party, const std::vector<ListedRoom>& rooms, const LobbyContent& content) {
@@ -56,6 +58,15 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
     const bool pressed = ui::Button(ui, canvas, theme_, BackId(), back, "Cancel", true);
     return pressed || ui.Input().navCancel ? JoinAction::Cancel : JoinAction::None;
   }
+  // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
+  const bool enabled = ui.InteractionEnabled();
+  if (enabled && editing_ == ui::kNoWidget && !keyboard_.IsOpen() && ui.AcceptedByNav(UsernameId()) && ui.RawInput().keyPressed == platform::Key::Unknown) {
+    keyboard_.Open(online.username);
+    ui.AddCue(ui::Cue::Accept);
+    keyboardNew_ = true;  // from the next frame, so that this press doesn't type
+  }
+  const bool typing = keyboard_.IsOpen();
+  if (typing) ui.SetInteractionEnabled(false);
   if (wasConnecting_) ui.SetFocus(JoinId());
   wasConnecting_ = false;
   ui.SetDefaultFocus(HostId());
@@ -66,7 +77,7 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
   if (ui::Button(ui, canvas, theme_, HostId(), f.R(kMargin, kTop + 92, 300, kField), "Host", true)) action = JoinAction::Host;
 
   // --- Rooms on this network, under it ---
-  const float listTop = kTop + 270, listW = f.W - 2 * kMargin - kColumn - kColumnGap, listH = f.H - 90.0f - listTop;
+  const float listTop = kTop + 270, listW = f.W - 2 * kMargin - kColumn - kColumnGap, nameY = f.H - 64.0f - kField, listH = nameY - 62.0f - listTop;
   line(theme_.fontBold, 36, kMargin, listTop - 36, theme_.textPrimary, "Public rooms on your network");
   const int count = static_cast<int>(rooms.size()), visible = std::max(1, static_cast<int>((listH + kRoomGap) / (kRoom + kRoomGap)));
   const bool scrolls = count > visible;
@@ -88,7 +99,7 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
     const Rect rect = f.R(kMargin, listTop + static_cast<float>(i - scroll_) * (kRoom + kRoomGap), listW - (scrolls ? 20.0f : 0.0f), kRoom);
     if (detail::RoomRow(f, theme_, RoomId(i), rect, i >= scroll_ && i < scroll_ + visible, rooms[static_cast<size_t>(i)], content)) action = JoinAction::JoinRoom, room_ = rooms[static_cast<size_t>(i)].id;
     ui.LinkNav(RoomId(i), ui::NavDirection::Up, i == 0 ? HostId() : RoomId(i - 1));
-    ui.LinkNav(RoomId(i), ui::NavDirection::Down, i + 1 < count ? RoomId(i + 1) : BackId());
+    ui.LinkNav(RoomId(i), ui::NavDirection::Down, i + 1 < count ? RoomId(i + 1) : UsernameId());
     ui.LinkNav(RoomId(i), ui::NavDirection::Right, AddressId());
   }
   canvas.PopClip();
@@ -102,7 +113,11 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
   const bool wasEditing = editing_ != ui::kNoWidget;
   ui::TextField(ui, canvas, theme_, AddressId(), f.R(x, fieldY, kColumn, kField), online.joinAddress, "For example 192.168.1.20", kAddressMaxChars,
                 editing_);
-  if (wasEditing && editing_ == ui::kNoWidget) online.joinAddress = SanitizeAddress(online.joinAddress);
+
+  // --- The player's name, bottom left ---
+  line(theme_.fontSemiBold, 24, kMargin, nameY - 22, theme_.textDim, "USERNAME");
+  ui::TextField(ui, canvas, theme_, UsernameId(), f.R(kMargin, nameY, kNameWidth, kField), online.username, "Enter a username", kUsernameMaxChars, editing_);
+  if (wasEditing && editing_ == ui::kNoWidget) online.joinAddress = SanitizeAddress(online.joinAddress), online.username = SanitizeUsername(online.username);
 
   const float keyW = (kColumn * 0.5f - 2 * kGap) / kKeyColumns, keyH = 64.0f;
   for (int i = 0; i < static_cast<int>(kKeys.size()); ++i) {
@@ -121,24 +136,37 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
     else action = JoinAction::Join;
   }
 
-  if (ui::Button(ui, canvas, theme_, BackId(), back, "Back", false) || ui.Input().navCancel) action = JoinAction::Back;
+  if (ui::Button(ui, canvas, theme_, BackId(), back, "Back", false) || (ui.Input().navCancel && !typing)) action = JoinAction::Back;
 
   // Straight across between the two sides, and down to Back from the ends of both.
   ui.LinkNav(HostId(), ui::NavDirection::Right, online.joinAddress.empty() ? AddressId() : JoinId());
-  ui.LinkNav(HostId(), ui::NavDirection::Down, count > 0 ? RoomId(0) : BackId());
+  ui.LinkNav(HostId(), ui::NavDirection::Down, count > 0 ? RoomId(0) : UsernameId());
+  ui.LinkNav(UsernameId(), ui::NavDirection::Up, count > 0 ? RoomId(std::min(scroll_ + visible, count) - 1) : HostId());
+  ui.LinkNav(UsernameId(), ui::NavDirection::Right, BackId());
   ui.LinkNav(AddressId(), ui::NavDirection::Left, HostId());
   ui.LinkNav(AddressId(), ui::NavDirection::Down, KeyId(0));
   for (int row = 0; row < 4; ++row) ui.LinkNav(KeyId(row * kKeyColumns), ui::NavDirection::Left, HostId());
   for (int column = 0; column < kKeyColumns; ++column) ui.LinkNav(KeyId(9 + column), ui::NavDirection::Down, BackId());
   ui.LinkNav(JoinId(), ui::NavDirection::Down, BackId());
   ui.LinkNav(BackId(), ui::NavDirection::Up, JoinId());
-  ui.LinkNav(BackId(), ui::NavDirection::Left, count > 0 ? RoomId(std::min(scroll_ + visible, count) - 1) : HostId());
+  ui.LinkNav(BackId(), ui::NavDirection::Left, UsernameId());
+
+  if (typing) {
+    ui.SetInteractionEnabled(enabled);
+    if (keyboardNew_) {
+      keyboardNew_ = false;
+    } else if (enabled && !keyboard_.Update(ui, canvas, theme_, "Username", online.username, kUsernameMaxChars)) {
+      online.username = SanitizeUsername(online.username);
+      ui.SetFocus(UsernameId());
+    }
+  }
 
   if (action != JoinAction::None && editing_ != ui::kNoWidget) {
     editing_ = ui::kNoWidget;
     ui.SetKeyCapture(false);
     ui.SetTextInput(false);
     online.joinAddress = SanitizeAddress(online.joinAddress);
+    online.username = SanitizeUsername(online.username);
   }
   return action;
 }

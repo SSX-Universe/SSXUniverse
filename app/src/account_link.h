@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/launcher/leaderboard_screen.h"
 #include "ssx/launcher/server_screen.h"
 #include "ssx/platform/http.h"
 
@@ -14,7 +15,8 @@ namespace ssx::app {
 
 // The player's account on SSX Online's official server (docs/adr/0012-sign-in-and-profiles.md): signing in through Discord's own
 // page in the browser, their name and their profile. It works on a thread of its own and is asked for what to show every frame.
-// The server is contacted only once the player presses Sign in, or looks at Online Play after having signed in earlier.
+// The server is contacted only once the player presses Sign in, or, after having signed in earlier, looks at Online Play or the
+// leaderboards or has runs sent there.
 class AccountLink {
 public:
   struct Setup {
@@ -41,6 +43,14 @@ public:
   void Do(const launcher::ServerResult& what);
   launcher::ServerView View() const;
   std::optional<Said> TakeSaid();
+  // The leaderboard the player looks at: call it every frame then. Without a session nothing is asked. The runs have no names of
+  // their riders, only the ids.
+  launcher::OnlineBoards LookAt(const launcher::BoardAsk& ask);
+  bool SignedIn() const;  // with a name and not banned, as far as this machine knows
+  // Sends a ghost for the leaderboards. Only when CanSend: one at a time, and a while after the server had no time for one.
+  bool CanSend() const;
+  void Send(std::string name, std::vector<u8> ghost);
+  std::string TakeSent();  // the name of one that the server took or turned down for good; empty: none
   std::string TakeLink();  // a page to open in the browser now; empty: none
 
 private:

@@ -71,6 +71,7 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -1900,6 +1901,69 @@ int Run(Options opt) {
   }
 #endif
   bool onServer = false;  // the player is looking at Online Play
+  // This player's best run with each rider on each leaderboard, by the name of its ghost: what the server's leaderboards take.
+  // Those that it has had are noted beside the records.
+  const std::string sentPath = platform::JoinPath(onlineSaves, "sent.txt");
+  std::set<std::string> sentRuns;
+  if (std::vector<u8> text; platform::ReadFile(sentPath, text)) {
+    std::istringstream lines(std::string(text.begin(), text.end()));
+    for (std::string line; std::getline(lines, line);) sentRuns.insert(line);
+  }
+  const auto sentLine = [&](const std::string& name) { return opt.server + " " + name; };
+  const auto bestRuns = [&] {
+    std::set<std::string> boards, names;
+    for (const online::BestRun& r : records.All()) {  // each board's best first
+      if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(r.kind), r.mirrored, r.gameId, r.characterId)).second) continue;
+      if (!OtherVersion(r.riding, r.gameId, r.courseId).empty()) continue;
+      if (std::string name = online::GhostFileName(r); platform::PathExists(platform::JoinPath(ghostFolder, name))) names.insert(std::move(name));
+    }
+    return names;
+  };
+  std::set<std::string> bests = bestRuns();
+  u32 bestsOf = records.Changes();
+  const auto sendRuns = [&] {
+    if (records.Changes() != bestsOf) {
+      bestsOf = records.Changes();
+      std::set<std::string> now = bestRuns();
+      const bool better = !std::includes(bests.begin(), bests.end(), now.begin(), now.end());
+      bests = std::move(now);
+      if (better && account->SignedIn() && app.GetSettings().online.sendRuns == launcher::OnlineSettings::kShareAsk) app.AskSendRuns();
+    }
+    if (const std::string done = account->TakeSent(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
+      std::string text;
+      for (const std::string& line : sentRuns) text += line + "\n";
+      platform::CreateDirectories(onlineSaves);
+      platform::WriteFile(sentPath, text);
+    }
+    if (app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOn || !account->CanSend()) return;
+    for (const std::string& name : bests) {
+      if (sentRuns.contains(sentLine(name))) continue;
+      std::vector<u8> file;
+      online::Ghost run;
+      if (!platform::ReadFile(platform::JoinPath(ghostFolder, name), file) || !online::ReadGhost(file, run, nullptr)) {
+        sentRuns.insert(sentLine(name));  // of no use to the server either
+        continue;
+      }
+      if (!run.player.empty()) run.player.clear(), file = online::WriteGhost(run);  // the server knows whose it is
+      return account->Send(name, std::move(file));
+    }
+  };
+  // The server's leaderboards, with the names of the riders, and the ghosts of this player's own runs.
+  const auto boardsOf = [&](const launcher::BoardAsk& ask) {
+    launcher::OnlineBoards boards = account->LookAt(ask);
+    const auto finish = [&](launcher::LeaderboardRun& run) {
+      const auto name = characterNames.find(run.characterId);
+      run.character = name != characterNames.end() ? name->second : run.characterId;
+      if (run.shared) return;
+      for (const online::BestRun& r : records.All()) {
+        if (r.courseId != run.courseId || r.gameId != run.gameId || app::TypeOf(r.kind, r.mirrored) != run.type || r.characterId != run.characterId || r.points != run.points || std::abs(r.time - run.time) > 0.001) continue;
+        if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(r)); platform::PathExists(file)) run.ghost = std::move(file);
+      }
+    };
+    for (launcher::LeaderboardRun& run : boards.bests) finish(run);
+    for (launcher::LeaderboardRun& run : boards.runs) finish(run);
+    return boards;
+  };
   const auto openLink = [&](const std::string& link) {
     if (opt.background) log::Info("Would open {}", link);  // test runs only say so
     else platform::OpenLink(link);
@@ -2617,6 +2681,8 @@ int Run(Options opt) {
       if (app.InServer() && !onServer) account->Look();
       onServer = app.InServer();
       app.SetServer(account->View());
+      if (app.InLeaderboards()) app.LeaderboardsUi().SetOnline(boardsOf(app.LeaderboardsUi().Wanted()));
+      sendRuns();
       if (const std::string link = account->TakeLink(); !link.empty()) openLink(link);
       if (!app.DialogOpen()) {
         if (auto said = account->TakeSaid()) {

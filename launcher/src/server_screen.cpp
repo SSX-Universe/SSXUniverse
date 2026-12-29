@@ -96,6 +96,11 @@ void ServerScreen::Open() {
   focusNext_ = ui::kNoWidget;
 }
 
+void ServerScreen::AskGuestName() {
+  name_.clear();
+  ShowPanel(Panel::Name);
+}
+
 void ServerScreen::ShowPanel(Panel panel) {
   if (panel == Panel::Parties) focusNext_ = panel_ == Panel::Code ? CodeId() : CreateId();  // where they came from
   if (panel == Panel::Parties && panel_ == Panel::Account) focusNext_ = AccountId();
@@ -126,7 +131,8 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
     if (naming) name_ = SanitizeUsername(server.account.suggested.empty() ? guestName : server.account.suggested), nameBefore_.clear();
     focusNext_ = signingIn ? OpenSignInId() : naming ? NameOkId() : banned ? DirectId() : guest ? SignInId() : server.hasParties ? QuickMatchId() : AccountId();
   }
-  if (!online || server.account.state != Account::SignedIn) panel_ = panel_ == Panel::Account || panel_ == Panel::Name ? Panel::Parties : panel_;
+  const bool plainGuest = online && server.account.state == Account::Guest;
+  if (!online || server.account.state != Account::SignedIn) panel_ = panel_ == Panel::Account || (panel_ == Panel::Name && !plainGuest) ? Panel::Parties : panel_;
   else if (panel_ == Panel::Name && server.account.name != nameBefore_) ShowPanel(Panel::Account);  // the server took it
   if (focusNext_ != ui::kNoWidget) ui.SetFocus(focusNext_);
   focusNext_ = ui::kNoWidget;
@@ -246,7 +252,7 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
   if (ui::Button(ui, canvas, theme_, BackId(), f.R(f.W - kMargin - kBackWidth, backY, kBackWidth, kButton), "Back", false) ||
       (ui.Input().navCancel && !typing && !filtering)) {
     if (signingIn) result.action = ServerAction::CancelSignIn;
-    else if (panel_ == Panel::Name) ShowPanel(Panel::Account);
+    else if (panel_ == Panel::Name && !plainGuest) ShowPanel(Panel::Account);
     else if (panel_ != Panel::Parties) ShowPanel(Panel::Parties);  // out of the panel first
     else result.action = ServerAction::Back;
   }
@@ -615,24 +621,26 @@ void ServerScreen::DrawName(const Frame& f, const ServerAccount& account, Server
   render::Canvas& c = f.canvas;
   const float s = f.s;
   using Side = Frame::Side;
-  const bool first = account.state == ServerAccount::State::NeedsName;
+  const bool first = account.state == ServerAccount::State::NeedsName, guest = account.state == ServerAccount::State::Guest;
   c.FillRect(f.R(f.x, kPageTop, f.width, f.bottom - kPageTop), theme_.Ink(0.05f), theme_.Round(14 * s));
   const float centre = f.x + f.width * 0.5f, y = (kPageTop + f.bottom) * 0.5f, room = f.width - 2 * kPad;
-  f.Say(theme_.fontBold, 48, centre, y - 200, room, theme_.textPrimary, first ? "Choose your name" : "Change your name", Side::Centre);
-  f.Say(theme_.fontSemiBold, 28, centre, y - 142, room, theme_.textDim, "Everybody sees it, and it is yours alone. It can be changed once in 30 days.", Side::Centre);
+  f.Say(theme_.fontBold, 48, centre, y - 200, room, theme_.textPrimary, guest ? "Set a username" : first ? "Choose your name" : "Change your name", Side::Centre);
+  f.Say(theme_.fontSemiBold, 28, centre, y - 142, room, theme_.textDim, guest ? "Other players see it when you play together. Direct Connect has a box to change it." : "Everybody sees it, and it is yours alone. It can be changed once in 30 days.", Side::Centre);
   const float w = std::min(640.0f, room), x = centre - w * 0.5f, otherW = (w - kGap) * 0.4f;
   ui::TextField(ui, c, theme_, NameId(), f.R(x, y - 96, w, kButton), name_, "Your name", kUsernameMaxChars, editing_);
-  const bool problem = !account.problem.empty();
-  f.Say(theme_.fontSemiBold, 26, centre, y + 10, room, problem ? theme_.textPrimary : theme_.textDim, account.busy ? "Asking the server" : problem ? account.problem : "3 to 16 letters or digits, also with spaces and - _ . in it", Side::Centre);
-  if (ui::Button(ui, c, theme_, NameOkId(), f.R(x, y + 48, w - kGap - otherW, kButton), first ? "Take This Name" : "Change", true) && !account.busy) {
+  const bool problem = !account.problem.empty() && !guest;
+  f.Say(theme_.fontSemiBold, 26, centre, y + 10, room, problem ? theme_.textPrimary : theme_.textDim, account.busy ? "Asking the server" : problem ? account.problem : guest ? "Up to 16 letters or digits, also with spaces and - _ . in it" : "3 to 16 letters or digits, also with spaces and - _ . in it", Side::Centre);
+  if (ui::Button(ui, c, theme_, NameOkId(), f.R(x, y + 48, w - kGap - otherW, kButton), guest ? "Use This Name" : first ? "Take This Name" : "Change", true) && !account.busy) {
     const std::string name = SanitizeUsername(name_);
     if (name.empty()) focusNext_ = NameId();
+    else if (guest) result.action = ServerAction::SetGuestName, result.name = name, ShowPanel(Panel::Parties), focusNext_ = CodeId();
     else if (name == account.name) ShowPanel(Panel::Account);  // nothing to change
     else result.action = ServerAction::SetName, result.name = name;
   }
   const ui::WidgetId other = ui::HashId("server_name_other");
   if (ui::Button(ui, c, theme_, other, f.R(x + w - otherW, y + 48, otherW, kButton), first ? "Sign Out" : "Cancel", false)) {
     if (first) result.action = ServerAction::SignOut;
+    else if (guest) ShowPanel(Panel::Parties), focusNext_ = CodeId();
     else ShowPanel(Panel::Account);
   }
   ui.LinkNav(NameId(), ui::NavDirection::Left, QuickMatchId());

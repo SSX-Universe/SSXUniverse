@@ -64,7 +64,7 @@ static bool Talk(const HttpAsk& ask, const HttpRules& rules, const std::function
   DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
   WinHttpSetOption(request.h, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects));
   std::wstring headers;
-  if (!ask.json.empty()) headers += L"Content-Type: application/json\r\n";
+  if (!ask.json.empty()) headers += ask.file ? L"Content-Type: application/octet-stream\r\n" : L"Content-Type: application/json\r\n";
   if (!ask.session.empty()) {
     const auto plain = [](char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' || c == '_' || c == '.' || c == '~'; };
     if (!std::all_of(ask.session.begin(), ask.session.end(), plain)) return error = "The session makes no sense", false;

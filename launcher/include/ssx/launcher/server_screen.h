@@ -29,6 +29,7 @@ struct ServerAccount {
   enum class State { Guest, SigningIn, NeedsName, SignedIn, Banned };
   State state = State::Guest;
   bool busy = false;         // the server is being asked for something
+  bool kept = false;         // they are signed in as far as this machine knows, whether or not the server was asked yet
   std::string problem;       // why the last thing didn't work, in a line
   std::string link;          // signing in: the page to do it on; empty until it is known
   std::string suggested;     // NeedsName: a name to begin with
@@ -53,7 +54,7 @@ struct ServerView {
   std::vector<ListedRoom> parties;  // in the order to show them
 };
 
-enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };
+enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetGuestName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };
 
 struct ServerResult {
   ServerAction action = ServerAction::None;
@@ -61,7 +62,7 @@ struct ServerResult {
   std::string partyId;     // JoinParty
   bool listed = true;      // CreateParty: anybody may join, else only with its code
   int most = 0;            // CreateParty: players
-  std::string name;          // SetName
+  std::string name;          // SetName, SetGuestName
   std::string rider, board;  // SetProfile
   bool shown = true;         // SetProfile
 };
@@ -85,6 +86,7 @@ public:
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
 
   void Open();  // on the parties, with Quick Match in focus
+  void AskGuestName();  // once open: what somebody who doesn't sign in is called
   // `content`: the installed games, for the names and pictures of maps. `guestName`: what guests are called.
   ServerResult Update(ui::Context& ui, render::Canvas& canvas, const ServerView& server, const LobbyContent& content,
                       const std::string& guestName = {});

@@ -188,6 +188,7 @@ void Sanitize(Settings& s) {
   s.online.roomFinish = Nearest(kFinishTimes, s.online.roomFinish);
   s.online.roomNext = static_cast<NextEvent>(std::clamp(static_cast<int>(s.online.roomNext), 0, static_cast<int>(NextEvent::Count) - 1));
   s.online.roomName = SanitizeRoomName(s.online.roomName);
+  s.online.sendRuns = std::clamp<int>(s.online.sendRuns, OnlineSettings::kShareOff, OnlineSettings::kShareOn);
   s.online.shareOutfits = std::clamp<int>(s.online.shareOutfits, OnlineSettings::kShareOff, OnlineSettings::kShareOn);
   std::erase_if(s.online.outfits, [](const auto& o) { return !IsOutfit(o.first, o.second); });
 
@@ -271,6 +272,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
   out += std::format("online.metric_speed = {}\n", s.online.metricSpeed);
   out += std::format("online.side_by_side = {}\n", s.online.sideBySide);
+  out += std::format("online.send_runs = {}\n", s.online.sendRuns);
   out += std::format("online.share_outfits = {}\n", s.online.shareOutfits);
   out += std::format("online.go_on_without_host = {}\n", s.online.goOnWithoutHost);
   out += std::format("online.room_players = {}\nonline.room_finish = {}\n", s.online.roomPlayers, s.online.roomFinish);
@@ -381,6 +383,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.vibration") ok = ParseBool(value, s.online.vibration);
     else if (key == "online.metric_speed") ok = ParseBool(value, s.online.metricSpeed);
     else if (key == "online.side_by_side") ok = ParseBool(value, s.online.sideBySide);
+    else if (key == "online.send_runs") ok = ParseInt(value, s.online.sendRuns);
     else if (key == "online.share_outfits") ok = ParseInt(value, s.online.shareOutfits);
     else if (key == "online.room_players") ok = ParseInt(value, s.online.roomPlayers);
     else if (int next = 0; key == "online.room_next") ok = ParseInt(value, next), s.online.roomNext = static_cast<NextEvent>(next);
