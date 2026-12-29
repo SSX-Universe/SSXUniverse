@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 24u
+#define SSX_HOST_API_VERSION 25u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -235,6 +235,13 @@ typedef struct SsxGfxDraw {
      * light halos and the sun, which fade as they go behind things. */
     float visible_rect[4];
     float visible_depth;
+    /* With visible_full > 0 the share is another one: 0 with visible_none pixels in view or fewer, 1 with visible_full, and
+     * in a line from there on, also above 1. */
+    float visible_none, visible_full;
+    /* Not 0: the draw gets smaller by the share instead, towards visible_centre (its x and y in clip space, w being 1), and
+     * keeps its alpha. */
+    int32_t visible_shrinks;
+    float visible_centre[2];
 } SsxGfxDraw;
 
 typedef enum SsxGfxPassKind {
