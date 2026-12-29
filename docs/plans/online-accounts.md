@@ -2,6 +2,8 @@
 
 Status: proposed. The owner leans to Discord (26 December) and chose that guests can join by code. There is no server yet; only the screens exist (`launcher/server_screen.h`, shown with `--server-preview`). Before any of it is built it needs an ADR, as it brings in a service, personal data and the first network access to something that isn't a player.
 
+**Another way is proposed** in [ADR 0012](../adr/0012-sign-in-and-profiles.md) (29 December), which waits for the owner's yes: the game waits for Discord's answer on the player's own PC, without a page or code of ours. If it is accepted, "How it goes" below no longer holds, nor "needs no port of its own", nor the picture from Discord.
+
 ## What it is for
 
 The official server has to know who somebody is, to keep bans, records and names apart. We don't want to keep passwords.
