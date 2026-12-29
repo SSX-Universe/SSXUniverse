@@ -72,8 +72,8 @@ public:
   // Makes the mod, for which its picture is taken first: the frame that is Posing is to be captured, and handed over with
   // where in it the launcher's picture is.
   bool Changed() const override;
-  void Finalize() { TakeIcon(), posing_ = !Making(); }
-  void Take(const rhi::ImageData& frame, const Rect& view);
+  void Finalize();
+  void Take(const rhi::ImageData& frame, const Rect& view);  // once for its picture, and once for its icon
   bool Making() const { return maker_.joinable(); }
   struct Made {
     std::string path;  // empty if it couldn't be written
@@ -103,7 +103,7 @@ public:
   std::string& OutfitName() override { return outfitName_; }
   const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int row, const Rect* shownAt = nullptr) override;
   std::string Doing() const override;
-  bool Posing() const override { return posing_; }
+  bool Posing() const override { return pose_ != Pose::None; }
   void Typing(bool typing) override { controls_.typing = typing; }
 
 private:
@@ -142,7 +142,8 @@ private:
   void ReadIcon();
   bool KeepIcon(const Image& icon);
   void StartIcon();  // draws one of the piece as they stand, on a thread
-  void TakeIcon();   // waits for that, and keeps it
+  void TakeIcon();   // waits for that, and keeps it, or goes on with the mod
+  online::Standing::State PosedState() const;
   void PutSheetAway();
   std::string LayersFolder() const;  // of what is being painted on
   bool KeepLayers() const;
@@ -168,7 +169,7 @@ private:
   std::optional<Image> trial_;  // on them for the sheet's texture, in place of what the file has
 
   online::FigurePicture figure_;
-  bool canDraw_ = false, asked_ = false, posing_ = false, failed_ = false;
+  bool canDraw_ = false, asked_ = false, failed_ = false;
   bool wantsRacing_ = false, showsRacing_ = false;
   render::CanvasImage picture_;
   online::Character character_;
@@ -183,6 +184,10 @@ private:
   std::optional<platform::FileStamp> iconStamp_;  // of its file, when it was read
   bool iconDue_ = true, wantsIcon_ = false;
   Image drawnIcon_;
+  online::Figure painted_;   // what of them the piece is, as it was last drawn
+  bool finishing_ = false;   // that is worked out for the mod, whose pictures come next
+  enum class Pose { None, Picture, Icon } pose_ = Pose::None;  // what is being taken
+  rhi::ImageData posed_;     // the picture, while the icon is taken
 
   std::thread loader_, maker_, iconMaker_;
   std::atomic<bool> loaded_{false}, made_{false}, iconDrawn_{false};

@@ -21,7 +21,7 @@ SSX 3's riders put their outfits together from pieces, so here you paint one pie
 
 Tops and bottoms share one texture, and so do gloves and boots. What belongs to the other piece is shown darker, and paint there has no effect.
 
-A piece can have its own **icon** for the list of clothes in SSX Online. **Pick** opens a PNG of yours, and **Capture** makes one from the painted piece alone, seen the way the rider is turned. **Remove** goes back to the original piece's icon.
+A piece can have its own **icon** for the list of clothes in SSX Online. **Pick** opens a PNG of yours, and **Capture** makes one from the painted piece alone, seen the way the rider is turned. Without one of yours, the studio captures it as you finalize.
 
 ## Paint
 

@@ -19,10 +19,6 @@ constexpr float kSide = 118.0f;  // the buttons beside a row
 constexpr float kButton = 72.0f;
 constexpr float kBottom = 74.0f;  // under Finalize outfit, for what the buttons do
 constexpr float kThumb = 60.0f;
-// Games have who is dressed stand to the right, beside their menus: this far across the screen. Their own picture has them
-// in the middle, and larger.
-constexpr float kStandAt = 0.67f;
-constexpr float kNearer = 1.25f;
 
 }  // namespace
 
@@ -65,8 +61,7 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   if (studio.Posing()) {
     const float w = std::min(f.W, f.H * 16.0f / 9.0f), h = w * 9.0f / 16.0f;
     const Rect all = f.R((f.W - w) * 0.5f, (f.H - h) * 0.5f, w, h);
-    const float nearer = studio.IsBoard() ? 1.08f : kNearer;  // a board fills the height already
-    if (const render::CanvasImage* picture = studio.Picture({all.w * nearer, all.h * nearer}, Rect(all.w * (kStandAt * nearer - 0.5f), all.h * (nearer - 1.0f) * 0.5f, all.w, all.h), -1)) canvas.DrawImage(*picture, all);
+    if (const render::CanvasImage* picture = studio.Picture({all.w, all.h}, Rect(0, 0, all.w, all.h), -1)) canvas.DrawImage(*picture, all);
     return {};
   }
 
@@ -183,7 +178,7 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
     x += kThumb + 18.0f;
     const float iconRoom = kMargin + mainW - 16.0f - x;
     text(theme_.fontSemiBold, 30, x, y + 24, theme_.OnRow(theme_.textPrimary, 0.0f), "Icon", iconRoom);
-    text(theme_.fontRegular, 22, x, y + 52, theme_.OnRow(own ? theme_.accent : theme_.textDim, 0.0f), own ? "Yours" : "The original piece's", iconRoom);
+    text(theme_.fontRegular, 22, x, y + 52, theme_.OnRow(own ? theme_.accent : theme_.textDim, 0.0f), own ? "Yours" : "Captured as you finalize", iconRoom);
     float at = kMargin + mainW + kGap;
     const auto button = [&](ui::WidgetId id, const char* name, ui::WidgetId before, ui::WidgetId after) {
       const bool pressed = ui::Button(ui, canvas, theme_, id, f.R(at, y, kSide, kRow), name, false);
@@ -217,7 +212,7 @@ OutfitStudioScreen::Asked OutfitStudioScreen::Update(ui::Context& ui, render::Ca
   // --- Beside them ---
   const float room = f.W - left - kMargin;
   if (const std::string doing = studio.Doing(); !doing.empty()) text(theme_.fontSemiBold, 28, left, f.H - 124.0f, theme_.textPrimary, doing, room);
-  text(theme_.fontRegular, 26, left, f.H - 84.0f, theme_.textDim, onIcon_ && icon ? "The icon is what the piece has in the list of clothes. Capture takes it from how they stand now: turn them first." : "Press a texture to paint it, or export it for another program: it shows here when you save.", room);
+  text(theme_.fontRegular, 26, left, f.H - 84.0f, theme_.textDim, onIcon_ && icon ? "The icon is what the piece has in the list of clothes. Capture takes it from how they are turned now, and so does Finalize without one." : "Press a texture to paint it, or export it for another program: it shows here when you save.", room);
   text(theme_.fontRegular, 26, left, f.H - 48.0f, theme_.textDim, "Right stick or A and D: turn    Shoulder buttons or Q and E: closer", room);
 
   if (detail::CloseButton(f, theme_, CloseId(), f.R(f.W - detail::kIconMargin - detail::kIconSize, detail::kIconMargin, detail::kIconSize, detail::kIconSize))) asked.what = Ask::Leave;

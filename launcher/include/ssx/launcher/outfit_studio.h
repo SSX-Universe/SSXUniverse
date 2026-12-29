@@ -38,7 +38,7 @@ public:
   // Then what is made can go into a mod that is there already: the names of those there are, after one for a new mod, and which.
   virtual const std::vector<std::string>& Mods() const = 0;
   virtual int& Into() = 0;
-  // Such a piece can have a picture for the lists of clothes: the player's, or null for that of the piece it is painted over.
+  // Such a piece can have a picture for the lists of clothes: the player's, or null for one that is captured with the mod.
   virtual const render::CanvasImage* Icon() const = 0;
   virtual void CaptureIcon() = 0;  // makes it from the piece as they stand
   virtual void RemoveIcon() = 0;

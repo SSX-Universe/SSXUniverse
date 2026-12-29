@@ -134,6 +134,45 @@ Image DrawIcon(const online::Figure& figure, const online::Standing::State& stat
   return any ? Smaller(out, kFiner) : Image{};
 }
 
+online::CameraView Framed(const online::Figure& figure, const online::Standing::State& state, const Framing& by) {
+  online::CameraView camera = state.camera;
+  camera.roll += by.roll;
+  if (figure.parts.empty() || figure.indices.empty() || state.bones.empty()) return camera;
+  std::vector<online::CourseVertex> posed(figure.vertices.size());
+  online::PoseFigure(figure, state.bones, state.shapes, state.light, 0.0f, camera.position, posed.data());
+  const online::Vec3 axes[3] = {camera.Right(), online::Cross(camera.Forward(), camera.Right()), camera.Forward()};
+  constexpr float kFar = std::numeric_limits<float>::max();
+  // A game may keep what isn't worn just now, such as goggles, somewhere far under them.
+  constexpr float kWithin = 2.0f;  // m from the middle of the largest part
+  const auto middle = [&](const online::FigurePart& part) {
+    online::Vec3 sum;
+    for (u32 i = part.firstIndex; i < part.firstIndex + part.indexCount; ++i) sum = sum + posed[figure.indices[i]].position;
+    return sum * (1.0f / static_cast<float>(std::max(part.indexCount, 1u)));
+  };
+  const online::Vec3 body = middle(*std::max_element(figure.parts.begin(), figure.parts.end(), [](const auto& a, const auto& b) { return a.indexCount < b.indexCount; }));
+  float low[3], high[3], end = kFar;
+  // Up and down first, for what of the rest is in the picture.
+  for (int pass = 0; pass < 2; ++pass) {
+    std::fill(low, low + 3, kFar), std::fill(high, high + 3, -kFar);
+    for (const online::FigurePart& part : figure.parts) {
+      if (part.indexCount == 0 || online::Length(middle(part) - body) > kWithin) continue;
+      for (u32 i = part.firstIndex; i < part.firstIndex + part.indexCount; ++i) {
+        const online::Vec3 at = posed[figure.indices[i]].position;
+        if (online::Dot(at, axes[1]) > end) continue;
+        for (size_t a = 0; a < 3; ++a) low[a] = std::min(low[a], online::Dot(at, axes[a])), high[a] = std::max(high[a], online::Dot(at, axes[a]));
+      }
+    }
+    end = low[1] + (high[1] - low[1]) * by.top;
+  }
+  const float half = std::max({(high[1] - low[1]) * 0.5f, (high[0] - low[0]) * 0.5f / by.ratio, by.least * 0.5f}) / by.fills;
+  if (!std::isfinite(half) || half <= 0.0f || half > 100.0f) return camera;
+  camera.fieldOfView = 0.45f;  // from some way off, so that what is near isn't larger than it should be
+  camera.position = {};
+  for (size_t a = 0; a < 3; ++a) camera.position = camera.position + axes[a] * ((low[a] + high[a]) * 0.5f);
+  camera.position = camera.position - camera.Forward() * (half / std::tan(camera.fieldOfView * 0.5f));
+  return camera;
+}
+
 Image AsIcon(Image picture) {
   if (picture.Empty()) return picture;
   while (std::max(picture.width, picture.height) >= kIconSize * 2 && std::min(picture.width, picture.height) > 1) HalveImage(picture);

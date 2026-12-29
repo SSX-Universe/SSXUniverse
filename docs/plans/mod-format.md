@@ -271,7 +271,8 @@ each piece. It can be put in a new mod or one that is there (`launcher::AddToMod
 - All of these pictures have their colours from 0 to 255, as anywhere else. The games' own stop at 128 in SSX Tricky and at 191 in SSX
   (2000) (`Content::PaintWhite`), and so do textures in a mod: Finalize brings them down to that. `colours.txt` in the rider's folder says
   that they are; without it they are from before this, and are changed once. `--export-textures` gives the games' own range, for mods.
-- Finalize takes a picture of the rider, writes the changed pictures as a mod of the type `outfit`,
+- Finalize takes two pictures, each with a camera of its own (`app::Framed`): all of the rider, and for the icon the piece, the head and
+  chest, or the board aslant. It writes the changed pictures as a mod of the type `outfit`,
   in `Outfits/<its name>/`, adds it like any other and switches it on, last in the list. The same name again asks
   whether to replace it.
 - Only the riders that a player of the game itself can choose are listed.

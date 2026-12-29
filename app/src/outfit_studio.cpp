@@ -187,6 +187,7 @@ OutfitStudio::~OutfitStudio() {
 void OutfitStudio::Wear(const std::string& clothes) {
   if (clothes == clothes_) return;
   Settle();
+  finishing_ = false;
   TakeIcon();  // of the piece until now
   LeaveFolder();
   clothes_ = clothes;
@@ -359,7 +360,8 @@ void OutfitStudio::StartIcon() {
     online::Character marked;
     std::vector<online::OutfitTexture> same;
     std::string error;
-    if (Read(clothes, {{texture.path, std::move(mark)}}, marked, same, &error) && online::StandUp(*setup_.content, marked, &error)) drawnIcon_ = DrawIcon(PaintedPart(figure, marked.figure), state);
+    painted_ = {};
+    if (Read(clothes, {{texture.path, std::move(mark)}}, marked, same, &error) && online::StandUp(*setup_.content, marked, &error)) painted_ = PaintedPart(figure, marked.figure), drawnIcon_ = DrawIcon(painted_, state);
     else log::Warn("An icon can't be made: {}", error);
     iconDrawn_ = true;
   });
@@ -368,6 +370,7 @@ void OutfitStudio::StartIcon() {
 void OutfitStudio::TakeIcon() {
   if (!iconMaker_.joinable()) return;
   iconMaker_.join();
+  if (std::exchange(finishing_, false)) return void(pose_ = Pose::Picture);
   const Image icon = std::exchange(drawnIcon_, {});
   if (icon.Empty() || !KeepIcon(icon)) error_ = icon.Empty() ? "There is nothing of it to make an icon from." : "The icon couldn't be saved.";
 }
@@ -377,9 +380,9 @@ void OutfitStudio::Update(float dt) {
   if (closing_) PutSheetAway();
   if (iconMaker_.joinable() && iconDrawn_) TakeIcon();
   if (iconDue_) ReadIcon();
-  if (wantsIcon_ && !loader_.joinable() && !iconMaker_.joinable() && !Making() && standing_ && !failed_) StartIcon();
+  if ((wantsIcon_ || finishing_) && !loader_.joinable() && !iconMaker_.joinable() && !Making() && standing_ && !failed_) StartIcon();
   sinceLook_ += dt;
-  if (!loader_.joinable() && !iconMaker_.joinable() && !Making() && !posing_ && sinceLook_ >= (sheet_ && sheet_->Revision() != shownRevision_ ? kShowEvery : kLookEvery)) sinceLook_ = 0.0f, LookAtFiles();
+  if (!loader_.joinable() && !iconMaker_.joinable() && !Making() && !finishing_ && !Posing() && sinceLook_ >= (sheet_ && sheet_->Revision() != shownRevision_ ? kShowEvery : kLookEvery)) sinceLook_ = 0.0f, LookAtFiles();
   if (standing_ && !failed_ && wantsRacing_ != showsRacing_ && !racing_.vertices.empty()) ShowFigure(wantsRacing_);
   controls_.Update(dt);
   if (standing_) standing_->Step(controls_.look, dt);
@@ -397,7 +400,7 @@ void OutfitStudio::Settle() {
 }
 
 bool OutfitStudio::Paint(int row) {
-  if (row < 0 || static_cast<size_t>(row) >= files_.size() || failed_) return false;
+  if (row < 0 || static_cast<size_t>(row) >= files_.size() || failed_ || finishing_ || Posing()) return false;
   const Image& game = textures_[static_cast<size_t>(row)].picture;
   Image picture;
   if (!platform::PathExists(files_[static_cast<size_t>(row)].path) || !ReadPicture(files_[static_cast<size_t>(row)].path, picture)) picture = game;
@@ -562,8 +565,27 @@ bool OutfitStudio::Changed() const {
   return std::any_of(rows_.begin(), rows_.end(), [](const Texture& t) { return t.changed; });
 }
 
+void OutfitStudio::Finalize() {
+  if (Making() || finishing_ || Posing()) return;
+  TakeIcon();
+  if (setup_.clothes) finishing_ = true;
+  else pose_ = Pose::Picture;
+}
+
+// As they stand, with a camera of its own for each.
+online::Standing::State OutfitStudio::PosedState() const {
+  online::Standing::State state = standing_->Now();
+  const online::Figure& all = showsRacing_ ? racing_ : character_.figure;
+  constexpr float kWide = 16.0f / 9.0f, kLying = 1.25f, kAslant = 0.7854f;
+  if (pose_ == Pose::Picture) state.camera = Framed(all, state, {.ratio = kWide, .roll = setup_.board ? kLying : 0.0f});
+  else if (setup_.board) state.camera = Framed(all, state, {.fills = 0.95f, .roll = kAslant});
+  else if (painted_.indices.empty() || showsRacing_) state.camera = Framed(all, state, {.fills = 0.92f, .top = 0.5f});
+  else state.camera = Framed(painted_, state, {.fills = 0.82f, .least = 0.4f});
+  return state;
+}
+
 void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
-  posing_ = false;
+  if (std::exchange(pose_, pose_ == Pose::Picture ? Pose::Icon : Pose::None) == Pose::Picture) return void(posed_ = frame);
   launcher::NewMod mod;
   mod.gameId = setup_.gameId, mod.name = Trimmed(outfitName_), mod.author = setup_.author, mod.type = setup_.board ? "board" : "outfit";
   mod.id = launcher::NewModId(mod.author.empty() ? mod.type : mod.author, setup_.name + (setup_.board ? " board " : " ") + mod.name);
@@ -584,6 +606,8 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
     if (rows_[i].changed) from.emplace_back(folder + textures_[i].Key() + ".png", files_[i].path);
   }
   const std::string icon = Icon() ? IconPath() : std::string();
+  Image captured = icon.empty() ? std::exchange(drawnIcon_, {}) : Image{};
+  drawnIcon_ = {};
   Rect wide = view;
   if (view.w * 9.0f > view.h * 16.0f) wide.w = view.h * 16.0f / 9.0f, wide.x += (view.w - wide.w) * 0.5f;
   else wide.h = view.w * 9.0f / 16.0f, wide.y += (view.h - wide.h) * 0.5f;
@@ -591,11 +615,11 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   Setup::Mod into;
   if (into_ > 0 && static_cast<size_t>(into_) <= setup_.mods.size()) into = setup_.mods[static_cast<size_t>(into_) - 1];
   const Image part = setup_.clothes && !textures_.empty() && textures_[0].part ? textures_[0].picture : Image{};
-  maker_ = std::thread([this, white = setup_.content->PaintWhite(), mod = std::move(mod), from = std::move(from), into = std::move(into), part, folder, icon, frame, wide]() mutable {
+  maker_ = std::thread([this, white = setup_.content->PaintWhite(), mod = std::move(mod), from = std::move(from), into = std::move(into), part, folder, icon, captured = std::move(captured), frame, whole = std::exchange(posed_, {}), wide]() mutable {
     result_ = {{}, into.id.empty() ? mod.id : into.id, !into.id.empty()};
-    if (frame.width > 0 && frame.height > 0) {
+    if (frame.width > 0 && frame.height > 0 && whole.width == frame.width && whole.height == frame.height) {
       const Rect square(wide.x + (wide.w - wide.h) * 0.5f, wide.y, wide.h, wide.h);
-      mod.picture = PngOf(Shrunk(frame, wide, 1280, 720)), mod.icon = PngOf(Shrunk(frame, square, 256, 256));
+      mod.picture = PngOf(Shrunk(whole, wide, 1280, 720)), mod.icon = PngOf(Shrunk(frame, square, 256, 256));
     }
     bool all = true;
     for (auto& [name, path] : from) {
@@ -607,7 +631,7 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
       if (!part.Empty()) KeepPart(image, part);
       mod.files.emplace_back(name, PngOf({image.width, image.height, std::move(image.rgba)}));
     }
-    if (Image listed; !icon.empty() && ReadPicture(icon, listed)) {
+    if (Image listed = std::move(captured); !listed.Empty() || (!icon.empty() && ReadPicture(icon, listed))) {
       listed = AsIcon(std::move(listed));
       mod.files.emplace_back(folder + kIconFile, PngOf({listed.width, listed.height, std::move(listed.rgba)}));
     }
@@ -624,7 +648,7 @@ std::optional<OutfitStudio::Made> OutfitStudio::TakeMade() {
 }
 
 const render::CanvasImage* OutfitStudio::Picture(Vec2 screen, const Rect& area, int row, const Rect* shownAt) {
-  if (!posing_) controls_.stage = shownAt ? *shownAt : area;
+  if (!Posing()) controls_.stage = shownAt ? *shownAt : area;
   // What they only have on in a race is shown as they race.
   if (row >= 0 && static_cast<size_t>(row) < textures_.size()) wantsRacing_ = textures_[static_cast<size_t>(row)].onlyRacing;
   if (!canDraw_ || !standing_ || failed_) return nullptr;
@@ -635,14 +659,14 @@ const render::CanvasImage* OutfitStudio::Picture(Vec2 screen, const Rect& area, 
 }
 
 std::string OutfitStudio::Doing() const {
-  if (Making() || posing_) return std::format("Saving your {}\xE2\x80\xA6", Thing());
+  if (Making() || finishing_ || Posing()) return std::format("Saving your {}\xE2\x80\xA6", Thing());
   if (!error_.empty()) return error_;
   if (wantsIcon_ || iconMaker_.joinable()) return "Making its icon\xE2\x80\xA6";
   return loader_.joinable() ? "Changing\xE2\x80\xA6" : "";
 }
 
 void OutfitStudio::Draw(rhi::CommandList& cl) {
-  if (std::exchange(asked_, false) && standing_) figure_.Draw(cl, standing_->Now());
+  if (std::exchange(asked_, false) && standing_) figure_.Draw(cl, Posing() ? PosedState() : standing_->Now());
 }
 
 }  // namespace ssx::app

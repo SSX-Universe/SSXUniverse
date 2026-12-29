@@ -17,6 +17,16 @@ online::Figure PaintedPart(const online::Figure& figure, const online::Figure& m
 // be kept without taking it from the screen. Empty if there is nothing to see.
 Image DrawIcon(const online::Figure& figure, const online::Standing::State& state);
 
+// The camera that has all of `figure` in the picture, from the side that `state` is looked at from.
+struct Framing {
+  float ratio = 1.0f;   // of the picture, how much wider than high
+  float fills = 0.9f;   // how much of it the figure takes, one way
+  float top = 1.0f;     // how much of the figure is wanted, from its top
+  float roll = 0.0f;    // radians the picture is turned
+  float least = 0.0f;   // m of what is around that show at least, up and down
+};
+online::CameraView Framed(const online::Figure& figure, const online::Standing::State& state, const Framing& by);
+
 // Any picture as an icon: a square of at most kIconSize, with all of the picture in it.
 Image AsIcon(Image picture);
 
