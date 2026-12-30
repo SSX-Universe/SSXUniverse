@@ -447,7 +447,7 @@ private:
     for (size_t i = 0; i < state_.bones.size(); ++i) {
       game::t4Matrix m;
       model_->SkelPoses[i].matrix(m);
-      state_.bones[i] = {Three(m.getXAxis()), Three(m.getYAxis()), Three(m.getZAxis()), Three(model_->SkelPoses[i].P) * 0.01f};
+      state_.bones[i] = {Three(m.getXAxis()) * drawn_, Three(m.getYAxis()) * drawn_, Three(m.getZAxis()) * drawn_, Three(model_->SkelPoses[i].P) * 0.01f};
     }
     if (head_ >= 0 && static_cast<size_t>(head_) < state_.bones.size()) state_.head = state_.bones[static_cast<size_t>(head_)].offset;
     size_t shapes = 0;
@@ -462,8 +462,8 @@ private:
   // The equipment screen shows everybody equally large; in the game's scenes, as in a race, they are as large as they are
   // (cRider::initModel).
   void Resize(bool own) {
-    const float size = own ? size_ : 1.0f;
-    model_->setScale(size, size);
+    drawn_ = own ? size_ : 1.0f;
+    model_->setScale(drawn_, drawn_);  // that is only how far apart their bones are: Out has what is on them as large
   }
 
   struct Scene {
@@ -539,6 +539,7 @@ private:
   }
 
   float size_ = 1.0f;  // while they wait
+  float drawn_ = 1.0f;  // now (Resize)
   std::vector<Scene> scenes_;  // for when they wait with others
   std::vector<Way> ways_;
   RiderMoves moves_;
