@@ -1318,6 +1318,7 @@ int Run(Options opt) {
     app.SetShowFps(show);
     fps.shown = show;
   };
+  g_console.AddCommand({"fps", "as F3: the frame rate, then all there is to say of a frame, then nothing", [&](const auto&) { toggleFps(); }});
   // Over the picture, with the counter; `lines` are what there is to say first.
   const auto drawFrameDebug = [&](Vec2 size, std::vector<std::string> lines) {
     if (!fps.shown || !debugShown) return;

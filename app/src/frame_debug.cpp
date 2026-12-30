@@ -48,7 +48,8 @@ void FrameDebug::Picture(std::span<const char* const> names, std::span<const dou
   constexpr double kEvery = 0.5;  // seconds
   if (span_ < kEvery) return;
   Settle(parts_, frames_);
-  Settle(game_, gameFrames_);
+  if (gameFrames_ > 0) Settle(game_, gameFrames_);
+  else game_.clear();  // it has nothing to say, such as during a film
   frames_ = gameFrames_ = 0;
   span_ = 0.0;
   std::vector<float> sorted(history_.begin(), history_.begin() + static_cast<std::ptrdiff_t>(kept_));
