@@ -9,7 +9,7 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX Online:** whoever creates a room under Online Play can change its event settings, modifiers and room settings again. With Next map on "You pick", they choose the game and map right in the lobby.
 - **SSX Online:** once the server trusts you with it, what you painted shows to the others within about half a minute, without another race.
 - **SSX Online:** SSX 3's riders can do handplants on SSX Tricky's and SSX (2000)'s maps, on every rail that can be ridden.
-- **SSX Online:** the boost pads on Tokyo Megaplex work, on SSX Tricky's and SSX (2000)'s maps, whichever game you play them as.
+- **SSX Online:** the boost pads on SSX (2000)'s Tokyo Megaplex work, whichever game you play it as.
 - **SSX Online:** riders of SSX (2000) and SSX Tricky keep their type of board (BX, Freestyle or Alpine) when you play them in the other game, extra riders included.
 - **SSX Online:** once everybody in a party has loaded, the course shows for a second before the start.
 - **SSX Online:** riders' feet stay on boards from the other games.
