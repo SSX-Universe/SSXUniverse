@@ -22,6 +22,7 @@ public:
     size_ = file_.Size();
     return true;
   }
+  void Close() { file_.Close(), path_.clear(); }  // until then nobody can replace the file
   u64 Size() const { return size_; }
   // Of what has such a name, without opening the file if that says it: hundreds may be asked for at once.
   static u64 SizeOf(const std::string& name) {

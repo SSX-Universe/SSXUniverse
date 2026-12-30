@@ -96,6 +96,11 @@ void PictureLoader::Work() {
       picture = {request.ticket, 0, 0, 0, {}};
     }
     lock.lock();
+    if (asked_.empty()) {  // the player may replace or remove the mod meanwhile
+      lock.unlock();
+      file.Close();
+      lock.lock();
+    }
     busy_.erase(request.ticket);
     if (dropped_.erase(request.ticket) > 0) {
       left_ += picture.Memory();
