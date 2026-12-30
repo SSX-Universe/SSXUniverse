@@ -2,6 +2,7 @@
 // characters, without a window or a GPU. It reads installs that are there already and writes only the picture asked for.
 //   character_lab <library> skeletons
 //   character_lab <library> islands <rider> [<outfit>]
+//   character_lab <library> gaps [<every nth pair>]
 //   character_lab <library> picture <out.png> <recipe> [<recipe>...]
 #include "ssx/games/ssx/events.h"
 #include "ssx/games/ssx3/events.h"
@@ -18,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
@@ -137,6 +139,108 @@ void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>&
   }
 }
 
+// Where there is nothing of somebody to see from a side, along the trunk and each limb: the longest such stretch in cm, over all sides.
+enum Line { Waist, Neck, LeftWrist, RightWrist, LeftAnkle, RightAnkle, Lines };
+constexpr const char* kLineNames[Lines] = {"waist", "neck", "l.wrist", "r.wrist", "l.ankle", "r.ankle"};
+std::array<float, Lines> Gaps(const online::Character& c) {
+  std::array<Vec3, kParts> at{};
+  for (size_t i = 0; i < c.anatomy.bones.size(); ++i) at[static_cast<size_t>(c.anatomy.bones[i].part)] = Inverse(c.figure.intoBones[i]).offset;
+  const auto of = [&](BodyPart p) { return at[static_cast<size_t>(p)]; };
+  const auto between = [](Vec3 a, Vec3 b, float t) { return a + (b - a) * t; };
+  const Vec3 thigh = (of(BodyPart::LeftThigh) + of(BodyPart::RightThigh)) * 0.5f;
+  const struct { Vec3 from, to; std::array<BodyPart, 6> on; } lines[Lines] = {
+      {thigh + Vec3{0, 0, 0.02f}, of(BodyPart::Chest), {BodyPart::Hips, BodyPart::LowerBack, BodyPart::Chest, BodyPart::LeftThigh, BodyPart::RightThigh, BodyPart::Hips}},
+      {between(of(BodyPart::Chest), of(BodyPart::Neck), 0.8f), between(of(BodyPart::Neck), of(BodyPart::Head), 0.9f), {BodyPart::Neck, BodyPart::Head, BodyPart::Chest, BodyPart::LeftCollar, BodyPart::RightCollar, BodyPart::Neck}},
+      {between(of(BodyPart::LeftUpperArm), of(BodyPart::LeftForearm), 0.6f), of(BodyPart::LeftHand), {BodyPart::LeftUpperArm, BodyPart::LeftForearm, BodyPart::LeftHand, BodyPart::LeftHand, BodyPart::LeftHand, BodyPart::LeftHand}},
+      {between(of(BodyPart::RightUpperArm), of(BodyPart::RightForearm), 0.6f), of(BodyPart::RightHand), {BodyPart::RightUpperArm, BodyPart::RightForearm, BodyPart::RightHand, BodyPart::RightHand, BodyPart::RightHand, BodyPart::RightHand}},
+      {between(of(BodyPart::LeftThigh), of(BodyPart::LeftCalf), 0.4f), of(BodyPart::LeftFoot), {BodyPart::LeftThigh, BodyPart::LeftCalf, BodyPart::LeftFoot, BodyPart::LeftFoot, BodyPart::LeftFoot, BodyPart::LeftFoot}},
+      {between(of(BodyPart::RightThigh), of(BodyPart::RightCalf), 0.4f), of(BodyPart::RightFoot), {BodyPart::RightThigh, BodyPart::RightCalf, BodyPart::RightFoot, BodyPart::RightFoot, BodyPart::RightFoot, BodyPart::RightFoot}}};
+  constexpr int kSides = 8;
+  constexpr float kStep = 0.01f;
+  std::array<float, Lines> out{};
+  for (size_t l = 0; l < Lines; ++l) {
+    const float length = online::Length(lines[l].to - lines[l].from);
+    const Vec3 along = (lines[l].to - lines[l].from) * (1.0f / length);
+    const Vec3 x = [&] { const Vec3 v = online::Cross(along, std::abs(along.y) < 0.7f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}); return v * (1.0f / online::Length(v)); }(), y = online::Cross(along, x);
+    const int steps = static_cast<int>(length / kStep);
+    std::vector<u8> seen(static_cast<size_t>(steps) * kSides);
+    for (const online::FigurePart& part : c.figure.parts) {
+      for (u32 i = 0; i + 2 < part.indexCount && !part.underfoot; i += 3) {
+        const online::FigureVertex* v[3];
+        bool on = true;
+        for (size_t k = 0; k < 3; ++k) {
+          v[k] = &c.figure.vertices[c.figure.indices[part.firstIndex + i + k]];
+          size_t most = 0;
+          for (size_t b = 1; b < 3; ++b) most = v[k]->shares[b] > v[k]->shares[most] ? b : most;
+          on = on && std::find(lines[l].on.begin(), lines[l].on.end(), c.anatomy.bones[v[k]->bones[most]].part) != lines[l].on.end();
+        }
+        if (!on) continue;
+        const float longest = std::max({online::Length(v[1]->position - v[0]->position), online::Length(v[2]->position - v[0]->position), online::Length(v[2]->position - v[1]->position)});
+        const int n = std::clamp(static_cast<int>(longest / 0.006f) + 1, 1, 60);
+        for (int a = 0; a <= n; ++a) {
+          for (int b = 0; a + b <= n; ++b) {
+            const float p = static_cast<float>(a) / static_cast<float>(n), q = static_cast<float>(b) / static_cast<float>(n);
+            const Vec3 r = v[0]->position * (1.0f - p - q) + v[1]->position * p + v[2]->position * q - lines[l].from;
+            const int step = static_cast<int>(std::floor(online::Dot(r, along) / kStep));
+            if (step < 0 || step >= steps) continue;
+            const int side = std::min(static_cast<int>((std::atan2(online::Dot(r, y), online::Dot(r, x)) / 6.2831853f + 0.5f) * kSides), kSides - 1);
+            seen[static_cast<size_t>(step) * kSides + static_cast<size_t>(side)] = 1;
+          }
+        }
+      }
+    }
+    for (int side = 0; side < kSides; ++side) {
+      int run = 0;
+      for (int step = 0; step < steps; ++step) {
+        run = seen[static_cast<size_t>(step) * kSides + static_cast<size_t>(side)] ? 0 : run + 1;
+        out[l] = std::max(out[l], static_cast<float>(run) * kStep * 100.0f);
+      }
+    }
+  }
+  return out;
+}
+
+// How far apart pieces are over many mixes, beyond what their own riders have there anyway, and which are the worst.
+void MeasureGaps(const std::vector<online::BoardGame>& games, const std::vector<std::string>& ids, size_t every) {
+  std::vector<std::pair<std::string, online::Character>> all;
+  for (const std::string& id : ids) {
+    for (const online::BoardGame& g : games) {
+      online::Character c;
+      if (id.starts_with(std::string(g.content->GameId()) + "/") && g.content->LoadCharacter(id, "", c, nullptr)) c.simpler.clear(), all.emplace_back(id, std::move(c));
+    }
+  }
+  const auto make = [&](size_t base, size_t region, size_t of) {
+    std::array<const online::Character*, online::kRegions> from{};
+    if (region < online::kRegions) from[region] = &all[of].second;
+    online::Character made;
+    std::string error;
+    if (!online::MakeCharacter({}, all[base].second, from, made, &error)) std::printf("%s: %s\n", all[base].first.c_str(), error.c_str());
+    return Gaps(made);
+  };
+  std::vector<std::array<float, Lines>> own;
+  for (size_t i = 0; i < all.size(); ++i) own.push_back(make(i, online::kRegions, 0));
+  struct Found { float gap; size_t base, of; };
+  for (size_t region = 0; region < online::kRegions; ++region) {
+    std::array<std::vector<Found>, Lines> found;
+    size_t pairs = 0;
+    for (size_t n = region; n < all.size() * all.size(); n += every) {
+      const size_t base = n / all.size(), of = n % all.size();
+      if (base == of) continue;
+      const std::array<float, Lines> gaps = make(base, region, of);
+      ++pairs;
+      for (size_t l = 0; l < Lines; ++l) found[l].push_back({gaps[l] - std::max(own[base][l], own[of][l]), base, of});
+    }
+    for (size_t l = 0; l < Lines; ++l) {
+      std::sort(found[l].begin(), found[l].end(), [](const Found& a, const Found& b) { return a.gap > b.gap; });
+      const auto over = [&](float cm) { return 100.0 * static_cast<double>(std::count_if(found[l].begin(), found[l].end(), [&](const Found& f) { return f.gap >= cm; })) / static_cast<double>(pairs); };
+      if (over(2.0f) == 0.0) continue;
+      std::printf("%-5s %-7s %5.1f%% over 2 cm %5.1f%% over 5 cm %5.1f%% over 10 cm:", online::kRegionKeys[region], kLineNames[l], over(1.9f), over(4.9f), over(9.9f));
+      for (size_t i = 0; i < std::min<size_t>(3, found[l].size()); ++i) std::printf(" %.0f %s<%s", found[l][i].gap, all[found[l][i].base].first.c_str(), all[found[l][i].of].first.c_str());
+      std::printf("\n");
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -145,10 +249,11 @@ int main(int argc, char** argv) {
   const auto files = [&](const char* game) { return library + "/" + game + "/ps2-ntsc-u/files"; };
   std::vector<online::BoardGame> games{{"SSX (2000)", online::ssx1::MakeOnlineContent(files("ssx"))}, {"SSX Tricky", online::tricky::MakeOnlineContent(files("tricky"))},
                                        {"SSX 3", online::ssx3::MakeOnlineContent(files("ssx3"))}};
-  if (what == "skeletons") {
+  if (what == "skeletons" || what == "gaps") {
     std::vector<std::string> ids = Ids("ssx", games::ssx::EventCharacters());
     for (const auto& more : {Ids("tricky", games::tricky::EventCharacters()), Ids("ssx3", games::ssx3::EventCharacters())}) ids.insert(ids.end(), more.begin(), more.end());
-    Skeletons(games, ids);
+    if (what == "skeletons") Skeletons(games, ids);
+    else MeasureGaps(games, ids, static_cast<size_t>(argc > 3 ? std::max(std::atoi(argv[3]), 1) : 7));
     return 0;
   }
   if (what == "parts" && argc > 3) {

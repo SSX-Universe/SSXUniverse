@@ -35,6 +35,18 @@ Character Somebody(float u) {
   return c;
 }
 
+// A game with one look for everybody.
+struct OneLook final : Content {
+  OneLook(const char* game, float u) : game(game), u(u) {}
+  const char* GameId() const override { return game; }
+  bool LoadCourse(std::string_view, Course&, std::string*) const override { return false; }
+  bool LoadCharacter(std::string_view, std::string_view, Character& out, std::string*) const override { return out = Somebody(u), true; }
+  std::unique_ptr<Wardrobe> OpenWardrobe(std::string_view, std::string_view, std::string*) const override { return nullptr; }
+  std::unique_ptr<Standing> Stand(const Character&, std::string*) const override { return nullptr; }
+  const char* game;
+  float u;
+};
+
 }  // namespace
 
 SSX_TEST(RecipesAreReadAsTheyWereWritten) {
@@ -99,4 +111,17 @@ SSX_TEST(MadeCharactersArePutTogether) {
   CHECK(!MakeCharacter({}, base, {&broken, nullptr, nullptr, nullptr, nullptr}, made, &error));
   broken = other, broken.anatomy.bones.clear();
   CHECK(!MakeCharacter({}, base, {&broken, nullptr, nullptr, nullptr, nullptr}, made, &error));
+}
+
+SSX_TEST(SomebodyIsSeenWhereAGameIsMissing) {
+  const std::vector<BoardGame> here{{"B", std::make_shared<OneLook>("b", 0.75f)}};
+  std::string error;
+  for (const char* recipe : {"base=a/rider/x;top=b/rider/y", "base=a/rider/x;head=a/rider/z"}) {
+    Recipe r;
+    Character made;
+    CHECK(ReadRecipe(recipe, r) && LoadMade(r, here, made, &error));
+    CHECK(!made.figure.vertices.empty() && made.figure.vertices[0].uv.x == 0.75f);
+  }
+  Character none;
+  CHECK(!LoadMade({.base = {"a/rider/x", {}}}, {}, none, &error));
 }
