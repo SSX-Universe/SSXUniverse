@@ -121,6 +121,41 @@ SSX_TEST(MadeCharactersArePutTogether) {
   CHECK(!MakeCharacter({}, base, {&broken, nullptr, nullptr, nullptr, nullptr}, made, &error));
 }
 
+// A neck of five corners ends well over a collar of seven: what is sewn in between closes it all around.
+SSX_TEST(PiecesAreSewnTogetherWhateverTheirCorners) {
+  const auto withTube = [](Character c, BodyPart on, int corners, float wide, float from, float to) {
+    const auto bone = static_cast<u8>(std::find_if(c.anatomy.bones.begin(), c.anatomy.bones.end(), [&](const auto& b) { return b.part == on; }) - c.anatomy.bones.begin());
+    c.figure.parts.push_back({.firstIndex = static_cast<u32>(c.figure.indices.size()), .indexCount = static_cast<u32>(corners * 6)});
+    const u32 first = static_cast<u32>(c.figure.vertices.size()), n = static_cast<u32>(corners);
+    for (u32 i = 0; i < n; ++i) {
+      const float turn = 6.2831853f * static_cast<float>(i) / static_cast<float>(n);
+      const Vec3 off{std::cos(turn), std::sin(turn), 0};
+      for (const float z : {from, to}) c.figure.vertices.push_back({.position = off * wide + Vec3{0, 0, z}, .normal = off, .uv = {0.5f, z}, .bones = {bone, 0, 0}});
+      for (const u32 v : {i * 2, i * 2 + 1, (i + 1) % n * 2, (i + 1) % n * 2, i * 2 + 1, (i + 1) % n * 2 + 1}) c.figure.indices.push_back(first + v);
+    }
+    return c;
+  };
+  const Character collar = withTube(Somebody(0.25f), BodyPart::Chest, 7, 0.1f, 1.35f, 1.45f), neck = withTube(Somebody(0.75f), BodyPart::Head, 5, 0.06f, 1.55f, 1.65f);
+  Character made;
+  std::string error;
+  CHECK(MakeCharacter({}, collar, {&neck, nullptr, nullptr, nullptr, nullptr}, made, &error));
+  const Figure& f = made.figure;
+  for (const float z : {1.46f, 1.5f, 1.54f}) {
+    for (int side = 0; side < 60; ++side) {
+      const float turn = 6.2831853f * (static_cast<float>(side) + 0.37f) / 60.0f;
+      const Vec3 at{0, 0, z}, way{std::cos(turn), std::sin(turn), 0};
+      bool closed = false;
+      for (size_t i = 0; i + 2 < f.indices.size() && !closed; i += 3) {
+        const Vec3 a = f.vertices[f.indices[i]].position - at, b = f.vertices[f.indices[i + 1]].position - at, c = f.vertices[f.indices[i + 2]].position - at;
+        const float p = Dot(way, Cross(a, b)), q = Dot(way, Cross(b, c)), r = Dot(way, Cross(c, a));
+        const bool through = (p >= -1e-7f && q >= -1e-7f && r >= -1e-7f) || (p <= 1e-7f && q <= 1e-7f && r <= 1e-7f);
+        closed = through && std::abs(p + q + r) > 1e-9f && Dot(a + b + c, way) > 0.0f;
+      }
+      CHECK(closed);
+    }
+  }
+}
+
 SSX_TEST(SomebodyIsSeenWhereAGameIsMissing) {
   const std::vector<BoardGame> here{{"B", std::make_shared<OneLook>("b", 0.75f)}};
   std::string error;

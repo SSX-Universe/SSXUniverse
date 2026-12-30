@@ -34,8 +34,10 @@ So a piece of any rider fits any other of these games almost as it is.
   something is kept inside it (`Cover`), and trousers well up under a top aren't drawn. Overalls are of the top as far as the bib, and who has no hands, feet or
   head of their own to give (Churchill) leaves those that were there.
 - **Sewing.** `Seams` keeps the edges where each piece was cut, or ends by itself, and sews those that don't reach each other together at the neck, the waist, the
-  wrists and the ankles, from each corner of one to the edge of the other on that side. The new corners go with the bones of the piece they are sewn to, so a
-  seam stays closed as the rider moves. `character_lab <library> gaps [<every nth pair>]` says between which riders pieces are apart, and how far; its ankles
+  wrists and the ankles. The edges of each side become one outline around the joint (`OutlineOf`), with however many corners. Between two outlines `Fill` builds
+  rows that leave the one the way its surface was going and come into the other the same way, and `Zip` joins the last row to the other outline by the shortest
+  edges, whatever the numbers of corners. It goes with the bones of both, so a seam stays closed as the rider moves, and its texture is that of the inner piece,
+  turned back at the edge. Legs without hips (Snowballs') leave the top's own shorts. What still stays open: very low trousers under the sumo's bare back. `character_lab <library> gaps [<every nth pair>]` says between which riders pieces are apart, and how far; its ankles
   include thin legs in wide shoes, which only look open to it. `character_lab <library> islands <rider>` lists the garments.
 
 ## Where they are made

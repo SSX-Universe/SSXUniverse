@@ -7,6 +7,7 @@
 #include <cmath>
 #include <format>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <utility>
 
@@ -355,6 +356,7 @@ public:
   Vec3 Off(Vec3 p) const { return p - middle_ - along_ * Along(p); }
   Vec3 Way() const { return along_; }
   float Turned(Vec3 p) const { return std::atan2(Dot(p - middle_, y_), Dot(p - middle_, x_)) / 6.2831853f + 0.5f; }  // 0 to 1
+  Vec3 Towards(float turned) const { return x_ * std::cos((turned - 0.5f) * 6.2831853f) + y_ * std::sin((turned - 0.5f) * 6.2831853f); }  // and back
   void Least(Vec3 at, float value) { values_[Side(at)] = std::min(values_[Side(at)], value); }
   void Most(Vec3 at, float value) { values_[Side(at)] = std::max(values_[Side(at)], value); }
   bool None() const {
@@ -523,7 +525,8 @@ public:
     constexpr float kSlant = 0.05f, kLow = 0.15f;  // m from one side of a cuff to the other; a shoe can be higher at the heel
     for (Cuff& c : cuffs_) c.begins.Within(c.least, std::max(c.least + kSlant, std::min(c.least + kLow, c.joint))), c.sleeveEnds.Within(c.most - kSlant, c.most), c.begins.Close(), c.sleeveEnds.Close();
     for (Ring* r : {&hem_, &trousers_}) r->Close();
-    // And how wide they are there.
+    // And how wide they are there. Legs that begin below the hips, such as a snowman's, don't go all around.
+    std::array<bool, 8> hips{};
     for (const Fitted& f : all) {
       Each(f, [&](u32 v) {
         const Vec3 p = f.at[v];
@@ -531,10 +534,11 @@ public:
         const auto wide = [&](const Ring& at) { return Length(at.Off(p)); };
         const auto there = [&](const Ring& at) { return std::abs(at.Along(p) - at.At(p)) < kThere; };
         if (f.giver.Gives(Region::Top) && f.Is(v, Region::Top) && !Arm(f.on[v]) && there(hem_)) hemWide_.Least(p, wide(hem_));
-        if (f.giver.Gives(Region::Legs) && f.About(v, Region::Legs) && there(trousers_)) trousersWide_.Most(p, wide(trousers_));
+        if (f.giver.Gives(Region::Legs) && f.About(v, Region::Legs) && there(trousers_)) trousersWide_.Most(p, wide(trousers_)), hips[static_cast<size_t>(trousers_.Turned(p) * 8.0f) % 8] = true;
       });
     }
     for (Ring* r : {&hemWide_, &trousersWide_}) r->Close();
+    onlyLegs_ = std::count(hips.begin(), hips.end(), true) < 6;
     // And where they are over somebody else's, as they are placed.
     for (const Fitted& f : all) {
       for (const FigurePart& part : f.from.parts) {
@@ -604,7 +608,7 @@ public:
     return c && c->Fills() && f.giver.Gives(c->sleeve) && !f.giver.Gives(c->end) && f.Is(v, c->end);
   }
   // Whether the trousers don't get up to the top there, however far they are pulled.
-  bool Bare(Vec3 p) const { return hem_.None() || trousers_.None() || trousers_.At(p) + kPulled < hem_.At(p); }
+  bool Bare(Vec3 p) const { return hem_.None() || trousers_.None() || onlyLegs_ || trousers_.At(p) + kPulled < hem_.At(p); }
 
 private:
   static constexpr float kWaist = 0.25f;    // m over the hips that a hem can be
@@ -667,12 +671,15 @@ private:
   }
   std::vector<Cuff> cuffs_;
   Vec3 hips_;
+  bool onlyLegs_ = false;
   Cover coat_ = Cover(Ring(hips_, {0, 0, 1}, 0.0f));
   Ring hem_, hemWide_, trousers_, trousersWide_;
 };
 
 // The edges where each rider's pieces were cut, or end by themselves, and how those of two riders are sewn together at a neck, a waist, a wrist or an ankle.
-// It is by the edges themselves, wherever the pieces didn't come to lie over each other, and what is sewn in goes with the bones of both.
+// It is by the edges themselves, wherever the pieces didn't come to lie over each other. On each side they are brought into one outline around the joint, however
+// many corners that has. Between two outlines goes a shape in rows, which leaves the one the way its surface was going and comes into the other the same way.
+// Its last row and the other outline are then joined corner by corner (Zip). It goes with the bones of both, more and more with those of the second.
 class Seams {
 public:
   explicit Seams(const Places& made) {
@@ -680,7 +687,7 @@ public:
     const Vec3 up{0, 0, 1};
     // From what goes in (the first) towards what it goes into.
     seams_.push_back({Region::Head, Region::Top, Ring(at(BodyPart::Neck), up * -1.0f, 0.0f), {BodyPart::Neck, BodyPart::Chest, BodyPart::Head, BodyPart::LeftCollar, BodyPart::RightCollar}, -Length(at(BodyPart::Head) - at(BodyPart::Neck)) - 0.02f, 0.2f, 0.22f, 0.25f});
-    seams_.push_back({Region::Legs, Region::Top, Ring(at(BodyPart::Hips), up, 0.0f), {BodyPart::Hips, BodyPart::LowerBack, BodyPart::Chest}, -0.12f, 0.3f, 0.35f, 0.2f});
+    seams_.push_back({Region::Legs, Region::Top, Ring(at(BodyPart::Hips), up, 0.0f), {BodyPart::Hips, BodyPart::LowerBack, BodyPart::Chest}, -0.2f, 0.3f, 0.35f, 0.3f});
     for (const auto& c : kCuffs) {
       const float limb = Length(at(c.to) - at(c.from));
       seams_.push_back({c.end, c.sleeve, Ring(at(c.to), Unit(at(c.from) - at(c.to)), 0.0f), {c.from, c.to}, -0.06f, limb * 0.8f, 0.16f, 0.12f});
@@ -702,44 +709,25 @@ public:
         const Spot at = spot(a), to = spot(b);
         if (at == to) continue;
         auto& side = sides[at < to ? std::pair(at, to) : std::pair(to, at)];
-        ++side.first, side.second = {a, b, part};
+        ++side.first, side.second = {a, b, p.firstIndex + (i - p.firstIndex) / 3 * 3 + ((i - p.firstIndex) % 3 + 2) % 3, part};
       }
     }
     for (const auto& [at, side] : sides) {
       if (side.first != 1) continue;
       for (Seam& s : seams_) {
         const bool in = giver.Gives(s.in) && !giver.Gives(s.into), into = giver.Gives(s.into) && !giver.Gives(s.in);
-        if ((in || into) && Near(s, out, side.second.a) && Near(s, out, side.second.b)) (in ? s.ins : s.intos).push_back(side.second);
+        if ((in || into) && Near(s, out, side.second.a) && Near(s, out, side.second.b)) (in ? s.ins : s.intos).push_back({side.second.a, side.second.b, out.indices[side.second.c], side.second.part});
       }
     }
   }
 
   void Stitch(Figure& out) const {
-    for (const Seam& s : seams_) {
-      std::map<size_t, std::vector<u32>> sewn;  // by the part that it goes on from
-      std::map<u32, std::optional<u32>> ends;
-      const auto end = [&](u32 v) {
-        const auto [found, added] = ends.try_emplace(v);
-        if (added) found->second = End(s, out, v);
-        return found->second;
-      };
-      for (const Edge& e : s.ins) {
-        const std::optional<u32> a = end(e.a), b = a ? end(e.b) : std::nullopt;
-        if (!a || !b) continue;
-        for (const u32 v : {e.b, e.a, *a, e.b, *a, *b}) sewn[e.part].push_back(v);
-      }
-      for (const auto& [part, indices] : sewn) {
-        FigurePart to = out.parts[part];
-        to.firstIndex = static_cast<u32>(out.indices.size()), to.indexCount = static_cast<u32>(indices.size());
-        out.indices.insert(out.indices.end(), indices.begin(), indices.end());
-        out.parts.push_back(to);
-      }
-    }
+    for (const Seam& s : seams_) Sew(s, out);
   }
 
 private:
   struct Edge {
-    u32 a = 0, b = 0;
+    u32 a = 0, b = 0, c = 0;  // c is the third corner of its triangle
     size_t part = 0;
   };
   struct Seam {
@@ -759,45 +747,301 @@ private:
     for (size_t b = 0; b < 3; ++b) share += std::find(s.on.begin(), s.on.end(), kJoints[skin.bones[b]].part) != s.on.end() ? skin.shares[b] : 0.0f;
     return share > 0.5f;
   }
-  // Where the edges are on one side, the furthest one towards (1) or away from (-1) what it goes into.
-  static std::optional<std::pair<Edge, float>> There(const Seam& s, const Figure& out, const std::vector<Edge>& edges, Vec3 way, float towards) {
-    std::optional<std::pair<Edge, float>> best;
-    float furthest = -kNever;
-    const Vec3 across = Cross(s.around.Way(), way);
-    for (const Edge& e : edges) {
-      const Vec3 a = out.vertices[e.a].position, b = out.vertices[e.b].position;
-      const float p = Dot(s.around.Off(a), across), q = Dot(s.around.Off(b), across);
-      if ((p > 0.0f) == (q > 0.0f)) continue;
-      const float part = p / (p - q);
-      const Vec3 at = a + (b - a) * part;
-      if (Dot(s.around.Off(at), way) <= 0.0f) continue;
-      if (const float along = s.around.Along(at) * towards; along > furthest) furthest = along, best = {e, part};
+  // A piece of an outline: the part of an edge that is the furthest one there. `from` and `to` are how far around the joint (0 to 1).
+  struct Piece {
+    Edge edge;
+    float from = 0.0f, to = 0.0f;
+  };
+  using Outline = std::vector<Piece>;
+  // A place on an outline: its skin, and which way the surface goes on past the edge.
+  struct Place {
+    float turn = 0.0f;
+    FigureVertex skin;
+    Vec3 on;
+    Vec2 along;         // how the texture goes back from the edge,
+    float deep = 0.0f;  // over so many m
+    size_t part = 0;
+  };
+
+  static FigureVertex Mix(const FigureVertex& a, const FigureVertex& b, float t) {
+    FigureVertex out{.position = a.position * (1.0f - t) + b.position * t, .normal = Unit(a.normal * (1.0f - t) + b.normal * t), .uv = {a.uv.x + (b.uv.x - a.uv.x) * t, a.uv.y + (b.uv.y - a.uv.y) * t}};
+    std::array<std::pair<float, u8>, 6> pulls{};
+    size_t count = 0;
+    for (const auto& [v, much] : {std::pair{&a, 1.0f - t}, std::pair{&b, t}}) {
+      for (size_t i = 0; i < 3; ++i) {
+        const auto same = std::find_if(pulls.begin(), pulls.begin() + count, [&](const auto& p) { return p.second == v->bones[i]; });
+        if (same == pulls.begin() + count) pulls[count++] = {v->shares[i] * much, v->bones[i]};
+        else same->first += v->shares[i] * much;
+      }
     }
-    return best;
+    std::stable_sort(pulls.begin(), pulls.begin() + count, [](const auto& x, const auto& y) { return x.first > y.first; });
+    const float sum = pulls[0].first + pulls[1].first + pulls[2].first;
+    for (size_t i = 0; i < 3; ++i) out.bones[i] = pulls[i].second, out.shares[i] = sum > 0.0f ? pulls[i].first / sum : i == 0 ? 1.0f : 0.0f;
+    return out;
   }
-  // The new corner that the edge at `v` is sewn to, if there is a gap.
-  static std::optional<u32> End(const Seam& s, Figure& out, u32 v) {
-    constexpr float kLast = 0.02f, kUnderIt = 0.004f;  // m from the last edge there, and how far inside it is sewn on
-    const FigureVertex from = out.vertices[v];
-    const Vec3 off = s.around.Off(from.position);
-    if (Length(off) < 0.005f) return std::nullopt;
-    const Vec3 way = Unit(off);
-    const auto where = [&](const std::pair<Edge, float>& at) { return out.vertices[at.first.a].position + (out.vertices[at.first.b].position - out.vertices[at.first.a].position) * at.second; };
-    const auto last = There(s, out, s.ins, way, 1.0f);
-    auto first = There(s, out, s.intos, way, -1.0f);
-    // An edge can have a break in it, such as a coat's front: then what is nearest beside that.
-    for (const float turn : {0.2f, -0.2f, 0.45f, -0.45f}) {
-      if (!first) first = There(s, out, s.intos, Unit(way + Cross(s.around.Way(), way) * turn), -1.0f);
+  // How far along the edge that side of the joint is, if it goes over it.
+  static std::optional<float> Across(const Seam& s, const Figure& out, const Edge& e, Vec3 way) {
+    const Vec3 across = Cross(s.around.Way(), way), a = s.around.Off(out.vertices[e.a].position), b = s.around.Off(out.vertices[e.b].position);
+    const float p = Dot(a, across), q = Dot(b, across);
+    if ((p > 0.0f) == (q > 0.0f)) return std::nullopt;
+    const float part = p / (p - q);
+    return Dot(a + (b - a) * part, way) > 0.0f ? std::optional(part) : std::nullopt;
+  }
+  // Only what goes some way around the joint is an end of a sleeve or a neck. What else has edges there, such as a strand of hair or a pocket, isn't.
+  static std::vector<Edge> Around(const Seam& s, const Figure& out, const std::vector<Edge>& edges) {
+    constexpr int kSides = 24, kEnough = 7;
+    std::map<std::array<i64, 3>, size_t> spots;
+    std::vector<size_t> set(edges.size() * 2);
+    std::iota(set.begin(), set.end(), size_t{0});
+    const auto root = [&](size_t i) {
+      while (set[i] != i) i = set[i] = set[set[i]];
+      return i;
+    };
+    const auto of = [&](u32 v) {
+      const Vec3 p = out.vertices[v].position * 500.0f;  // 2 mm
+      return spots.try_emplace({std::llround(p.x), std::llround(p.y), std::llround(p.z)}, spots.size()).first->second;
+    };
+    for (const Edge& e : edges) set[root(of(e.a))] = root(of(e.b));
+    std::map<size_t, std::array<bool, kSides>> sides;
+    for (const Edge& e : edges) {
+      auto& had = sides[root(of(e.a))];
+      for (int i = 0; i <= 8; ++i) {
+        const float part = static_cast<float>(i) / 8.0f;
+        had[static_cast<size_t>(s.around.Turned(out.vertices[e.a].position * (1.0f - part) + out.vertices[e.b].position * part) * kSides) % kSides] = true;
+      }
     }
-    const float along = s.around.Along(from.position);
-    if (!first || (last && s.around.Along(where(*last)) > along + kLast)) return std::nullopt;
-    const Vec3 to = where(*first);
-    if (s.around.Along(to) <= along || Length(to - from.position) > s.longest) return std::nullopt;
-    FigureVertex skin = out.vertices[first->second < 0.5f ? first->first.a : first->first.b];
-    skin.position = to - way * kUnderIt + s.around.Way() * kUnderIt;
-    skin.uv = from.uv, skin.normal = from.normal;
-    out.vertices.push_back(skin);
-    return static_cast<u32>(out.vertices.size() - 1);
+    std::vector<Edge> whole;
+    for (const Edge& e : edges) {
+      const auto& had = sides[root(of(e.a))];
+      if (std::count(had.begin(), had.end(), true) >= kEnough) whole.push_back(e);
+    }
+    return whole.empty() ? edges : whole;
+  }
+  // The outline of the edges on one side: all around, the furthest ones towards (1) or away from (-1) what they go into.
+  // What goes in can be past the first edge there and still not under anything, as where something has an open back: then the next edge is the one, going by how
+  // many it is past, as each is where the cloth begins or ends.
+  static Outline OutlineOf(const Seam& s, const Figure& out, const std::vector<Edge>& all, float towards, const Outline& ins = {}) {
+    const std::vector<Edge> edges = Around(s, out, all);
+    std::vector<float> turns{0.0f, 1.0f};
+    for (const Edge& e : edges) turns.push_back(s.around.Turned(out.vertices[e.a].position)), turns.push_back(s.around.Turned(out.vertices[e.b].position));
+    std::sort(turns.begin(), turns.end());
+    Outline outline;
+    for (size_t i = 0; i + 1 < turns.size(); ++i) {
+      if (turns[i + 1] - turns[i] < 0.0005f) continue;
+      const Vec3 way = s.around.Towards((turns[i] + turns[i + 1]) * 0.5f);
+      const Edge *best = nullptr, *next = nullptr;
+      float furthest = -kNever, nearest = kNever;
+      int past = 0;
+      const std::optional<Place> in = ins.empty() ? std::nullopt : On(s, out, ins, (turns[i] + turns[i + 1]) * 0.5f);
+      const float at = in ? s.around.Along(in->skin.position) : kNever;
+      for (const Edge& e : edges) {
+        const std::optional<float> part = Across(s, out, e, way);
+        if (!part) continue;
+        const float along = s.around.Along(out.vertices[e.a].position * (1.0f - *part) + out.vertices[e.b].position * *part);
+        if (along * towards > furthest) furthest = along * towards, best = &e;
+        if (along <= at) ++past;
+        else if (along < nearest) nearest = along, next = &e;
+      }
+      if (past > 0 && past % 2 == 0 && next && nearest - at < s.longest) best = next;
+      if (!best) continue;
+      if (!outline.empty() && outline.back().edge.a == best->a && outline.back().edge.b == best->b && turns[i] - outline.back().to < 0.001f) outline.back().to = turns[i + 1];
+      else outline.push_back({*best, turns[i], turns[i + 1]});
+    }
+    return outline;
+  }
+  static Place PlaceOn(const Seam& s, const Figure& out, const Piece& piece, float turn) {
+    const Edge& e = piece.edge;
+    const FigureVertex &a = out.vertices[e.a], &b = out.vertices[e.b], &c = out.vertices[e.c];
+    // Right at the end of an edge the last bit can decide whether it still goes over it.
+    std::optional<float> part = Across(s, out, e, s.around.Towards(turn));
+    if (!part) {
+      const auto off = [&](const FigureVertex& v) { const float by = std::abs(s.around.Turned(v.position) - turn); return std::min(by, 1.0f - by); };
+      part = off(a) < off(b) ? 0.0f : 1.0f;
+    }
+    Place place{.turn = turn, .skin = Mix(a, b, *part), .part = e.part};
+    const Vec3 edge = b.position - a.position;
+    const float foot = std::clamp(Dot(c.position - a.position, edge) / std::max(Dot(edge, edge), 1e-8f), 0.0f, 1.0f);
+    const Vec3 back = c.position - (a.position + edge * foot);
+    const float deep = std::max(Length(back), 0.002f);
+    place.on = back * (-1.0f / deep);
+    place.along = {(c.uv.x - a.uv.x - (b.uv.x - a.uv.x) * foot) / deep, (c.uv.y - a.uv.y - (b.uv.y - a.uv.y) * foot) / deep};
+    // No further back than the texture of that triangle goes.
+    const float most = deep * 0.7f;
+    place.along = {place.along.x * most, place.along.y * most};
+    place.deep = most;
+    return place;
+  }
+  // The outline there; in a break of it, such as a coat's open front, what is between its two ends.
+  static std::optional<Place> On(const Seam& s, const Figure& out, const Outline& outline, float turn) {
+    constexpr float kBreak = 0.25f;
+    turn -= std::floor(turn);
+    const auto next = std::find_if(outline.begin(), outline.end(), [&](const Piece& p) { return p.to >= turn; });
+    if (next != outline.end() && next->from <= turn) return PlaceOn(s, out, *next, turn);
+    if (outline.empty()) return std::nullopt;
+    const Piece &after = next == outline.end() ? outline.front() : *next, &before = next == outline.begin() ? outline.back() : *std::prev(next);
+    const float gap = after.from - before.to + (after.from < before.to ? 1.0f : 0.0f), in = turn - before.to + (turn < before.to ? 1.0f : 0.0f);
+    if (gap > kBreak || gap <= 0.0f) return std::nullopt;
+    const Place a = PlaceOn(s, out, before, before.to), b = PlaceOn(s, out, after, after.from);
+    Place place = a;
+    place.turn = turn, place.skin = Mix(a.skin, b.skin, in / gap), place.on = Unit(a.on + b.on);
+    return place;
+  }
+  // What goes from the end of one piece to that of the other, at one side of the joint.
+  struct Column {
+    Place from, to;
+    bool open = false;  // whether there is a gap
+    float Long() const { return Length(to.skin.position - from.skin.position); }
+  };
+  // Joins two rows of corners, of whatever number each has: of all ways to go along both to their ends, the one with the shortest edges between them.
+  // It says for each triangle which corner of the first row and of the second it begins at, and whether it goes on along the second.
+  struct Step {
+    size_t i = 0, j = 0;
+    bool second = false;
+  };
+  static std::vector<Step> Zip(const std::vector<Vec3>& a, const std::vector<Vec3>& b) {
+    std::vector<Step> steps;
+    if (a.empty() || b.empty()) return steps;
+    const size_t wide = b.size();
+    std::vector<float> cost(a.size() * wide, kNever * kNever);
+    std::vector<bool> second(cost.size());
+    for (size_t i = 0; i < a.size(); ++i) {
+      for (size_t j = 0; j < wide; ++j) {
+        const float first = i > 0 ? cost[(i - 1) * wide + j] : kNever * kNever, other = j > 0 ? cost[i * wide + j - 1] : kNever * kNever;
+        second[i * wide + j] = other < first;
+        cost[i * wide + j] = Length(a[i] - b[j]) + (i + j > 0 ? std::min(first, other) : 0.0f);
+      }
+    }
+    for (size_t i = a.size() - 1, j = wide - 1; i + j > 0;) {
+      const bool on = i == 0 || (j > 0 && second[i * wide + j]);
+      (on ? j : i) -= 1;
+      steps.push_back({i, j, on});
+    }
+    std::reverse(steps.begin(), steps.end());
+    return steps;
+  }
+
+  static void Sew(const Seam& s, Figure& out) {
+    const Outline ins = OutlineOf(s, out, s.ins, 1.0f), intos = OutlineOf(s, out, s.intos, -1.0f, ins);
+    if (ins.empty() || intos.empty()) return;
+    // All around, in parts small enough for a round shape. A run ends where there is no gap, or nothing to sew.
+    constexpr float kWidth = 1.0f / 28.0f, kBreak = 0.06f;
+    std::vector<std::vector<Column>> runs(1);
+    const auto end = [&] {
+      if (!runs.back().empty()) runs.emplace_back();
+    };
+    float last = ins.front().from;
+    for (const Piece& piece : ins) {
+      if (piece.from - last > kBreak) end();
+      last = piece.to;
+      const int parts = std::max(static_cast<int>(std::ceil((piece.to - piece.from) / kWidth)), 1);
+      std::vector<Column> columns;
+      for (int i = 0; i <= parts; ++i) {
+        const float turn = piece.from + (piece.to - piece.from) * static_cast<float>(i) / static_cast<float>(parts);
+        Column c{.from = PlaceOn(s, out, piece, turn)};
+        const std::optional<Place> to = On(s, out, intos, turn);
+        c.to = to.value_or(c.from), c.to.turn = turn;
+        const bool there = to && c.Long() <= s.longest;
+        c.open = there && s.around.Along(c.to.skin.position) > s.around.Along(c.from.skin.position);
+        if (!there) c.to.turn = -1.0f;
+        columns.push_back(c);
+      }
+      for (size_t i = 0; i < columns.size(); ++i) {
+        const bool sewn = columns[i].to.turn >= 0.0f && (columns[i].open || (i > 0 && columns[i - 1].open) || (i + 1 < columns.size() && columns[i + 1].open));
+        if (sewn) runs.back().push_back(columns[i]);
+        else end();
+      }
+    }
+    // The first and the last run are one if they meet.
+    if (runs.back().empty()) runs.pop_back();
+    if (runs.size() > 1 && runs.front().front().from.turn + 1.0f - runs.back().back().from.turn < kBreak) {
+      for (Column c : runs.front()) c.from.turn += 1.0f, runs.back().push_back(c);
+      runs.erase(runs.begin());
+    } else if (runs.size() == 1 && runs[0].size() > 2 && runs[0].front().from.turn + 1.0f - runs[0].back().from.turn < kBreak) {
+      Column c = runs[0].front();
+      c.from.turn += 1.0f, runs[0].push_back(c);
+    }
+    std::map<size_t, std::vector<u32>> sewn;  // by the part that it goes on from
+    for (std::vector<Column>& run : runs) {
+      if (run.size() > 1) Fill(s, run, intos, out, sewn);
+    }
+    for (const auto& [part, indices] : sewn) {
+      FigurePart to = out.parts[part];
+      to.firstIndex = static_cast<u32>(out.indices.size()), to.indexCount = static_cast<u32>(indices.size());
+      out.indices.insert(out.indices.end(), indices.begin(), indices.end());
+      out.parts.push_back(to);
+    }
+  }
+  static void Fill(const Seam& s, std::vector<Column>& run, const Outline& intos, Figure& out, std::map<size_t, std::vector<u32>>& sewn) {
+    constexpr float kRow = 0.015f, kLeast = 0.35f;  // m between rows; and how much of the way it goes along the limb at each end
+    constexpr int kMostRows = 8;
+    // Which way it leaves and comes in, without a jump from one column to the next.
+    for (int round = 0; round < 3; ++round) {
+      const std::vector<Column> had = run;
+      for (size_t i = 0; i < run.size(); ++i) {
+        const Column &before = had[i > 0 ? i - 1 : 0], &after = had[std::min(i + 1, run.size() - 1)];
+        run[i].from.on = Unit(before.from.on + had[i].from.on * 2.0f + after.from.on), run[i].to.on = Unit(before.to.on + had[i].to.on * 2.0f + after.to.on);
+      }
+    }
+    float longest = 0.0f;
+    for (Column& c : run) {
+      longest = std::max(longest, c.Long());
+      const auto forward = [&](Vec3 way) { return Unit(way + s.around.Way() * std::max(kLeast - Dot(way, s.around.Way()), 0.0f)); };
+      c.from.on = forward(c.from.on), c.to.on = forward(c.to.on * -1.0f);
+    }
+    const int rows = std::clamp(static_cast<int>(std::ceil(longest / kRow)), 1, kMostRows);
+    const auto at = [&](const Column& c, float t) {
+      FigureVertex skin = Mix(c.from.skin, c.to.skin, t);
+      const float t2 = t * t, t3 = t2 * t, far = c.Long();
+      skin.position = c.from.skin.position * (2.0f * t3 - 3.0f * t2 + 1.0f) + c.from.on * (far * (t3 - 2.0f * t2 + t)) + c.to.skin.position * (3.0f * t2 - 2.0f * t3) + c.to.on * (far * (t3 - t2));
+      const float back = std::min(far / c.from.deep, 1.0f) * t;
+      skin.uv = {c.from.skin.uv.x + c.from.along.x * back, c.from.skin.uv.y + c.from.along.y * back};
+      return skin;
+    };
+    const auto add = [&](const FigureVertex& v) {
+      out.vertices.push_back(v);
+      return static_cast<u32>(out.vertices.size() - 1);
+    };
+    // The other outline first, as that is read from the corners there are.
+    std::vector<FigureVertex> other;
+    const float begin = run.front().from.turn, finish = run.back().from.turn;
+    std::vector<std::pair<float, FigureVertex>> corners;
+    for (const Piece& p : intos) {
+      for (const float more : {0.0f, 1.0f}) {
+        for (const float turn : {p.from, p.to}) {
+          if (turn + more > begin && turn + more < finish) corners.push_back({turn + more, PlaceOn(s, out, p, turn).skin});
+        }
+      }
+    }
+    std::stable_sort(corners.begin(), corners.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    other.push_back(run.front().to.skin);
+    for (const auto& [turn, skin] : corners) {
+      if (Length(skin.position - other.back().position) > 0.0005f) other.push_back(skin);
+    }
+    other.push_back(run.back().to.skin);
+    std::vector<u32> row;
+    for (const Column& c : run) row.push_back(add(at(c, 0.0f)));
+    for (int r = 1; r < rows; ++r) {
+      std::vector<u32> next;
+      for (const Column& c : run) next.push_back(add(at(c, static_cast<float>(r) / static_cast<float>(rows))));
+      for (size_t i = 0; i + 1 < run.size(); ++i) {
+        for (const u32 v : {row[i], row[i + 1], next[i], next[i], row[i + 1], next[i + 1]}) sewn[run[i].from.part].push_back(v);
+      }
+      row = next;
+    }
+    std::vector<Vec3> a, b;
+    for (const u32 v : row) a.push_back(out.vertices[v].position);
+    for (const FigureVertex& v : other) b.push_back(v.position);
+    for (const Step& step : Zip(a, b)) {
+      const Column& c = run[step.i];
+      const auto corner = [&](size_t j) {
+        FigureVertex v = other[j];
+        v.uv = at(c, 1.0f).uv;
+        return add(v);
+      };
+      std::vector<u32>& to = sewn[c.from.part];
+      if (step.second) to.insert(to.end(), {row[step.i], corner(step.j), corner(step.j + 1)});
+      else to.insert(to.end(), {row[step.i], row[step.i + 1], corner(step.j)});
+    }
   }
   std::vector<Seam> seams_;
 };
