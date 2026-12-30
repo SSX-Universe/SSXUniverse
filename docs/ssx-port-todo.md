@@ -113,7 +113,7 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Settings | Racer difficulty | Easy, medium or hard in any event, with the game's own numbers for them. Original leaves it to the event. Can change during a race. |
 | Settings | Race riders up to 128 | 12, 32, 64 or 128 in a single race, as SSX 3 has; 6 plays as before. The player starts at the gate and the riders past the sixth in rows down the hill. Riders come again in other outfits, a crowd's sounds and snow are turned down, and the results list the first six with the player's own place. A replay can be watched but not saved. 128 ran at 84 to 114 frames a second here, uncapped. |
 | Settings | Racers catch up and wait | On, as the original. Off, computer riders keep their own pace. The player's own small push while a rival is ahead stays as it is. |
-| Settings | Mirror mode | The course, the steering and the stereo sound, not the HUD, and not in lessons. The sound has not been listened to. |
+| Settings | Mirror mode | The course, the steering and the stereo sound, not the HUD, and not in lessons. In the starting gate forward and back stay as they are (they were swapped). The sound has not been listened to. |
 | Cheats | The game's own codes in F1 > Cheats | Unlock everything, full rider attributes, the hidden board, Running man (the owner's name for it) and all loading tips. They count from the next menu or event. |
 | Cheats | Unlimited boost, uncapped speed | For players only. Kept with replays, as are the two settings for the computer riders; a replay goes exactly as the race did. |
 

@@ -2161,7 +2161,7 @@ index 93b8744f..2a1e7420 100644
      SphereTree.setSphMask(gGetUpSphereMask);
      checkObjectCollisions();
 diff --git a/src/ai/player.cpp b/src/ai/player.cpp
-index 614ff8e1..9569456d 100644
+index 614ff8e1..89740a96 100644
 --- a/src/ai/player.cpp
 +++ b/src/ai/player.cpp
 @@ -1,4 +1,7 @@
@@ -2280,15 +2280,6 @@ index 614ff8e1..9569456d 100644
          cmd->WipeoutCmd.AirTilt = static_cast<int>(Input->getAxis(kISAxis_AirTilt) * 31.0f);
          cmd->WipeoutCmd.Reset = inputCheckExactPressed(Input, kIS_Reset);
          break;
-@@ -274,7 +288,7 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
-     case CS_GateAnticipate:
-     case CS_GateLaunch:
-     case CS_SitAndWait:
--        cmd->GateCmd.Anticipate = static_cast<int>(Input->getAxis(kISAxis_GateRock) * 31.0f);
-+        cmd->GateCmd.Anticipate = static_cast<int>(readSide(kISAxis_GateRock) * 31.0f);
-         break;
-     case CS_LessonWait:
-         cmd->LessonWaitCmd.Continue = isAnyPressed(Input, kIS_LessonWait);
 @@ -313,6 +327,22 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
      }
  }
