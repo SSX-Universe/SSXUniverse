@@ -8,6 +8,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -42,6 +43,7 @@ bool Get(const std::string& url, const platform::HttpRules& rules, std::string& 
 
 }  // namespace
 
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))  // where there are web requests yet
 SSX_TEST(PagesAreFetchedWithinTheRules) {
   const OnePage s;
   std::string page, error;
@@ -57,6 +59,18 @@ SSX_TEST(PagesAreFetchedWithinTheRules) {
   const std::atomic<bool> stop{true};
   CHECK(!Get(s.At("?page"), {.most = 1000, .thisMachine = true, .stop = &stop}, page, error));
   CHECK_EQ(error, std::string("Stopped"));
+}
+
+SSX_TEST(WhatIsThrownWhileFetchingArrives) {
+  const OnePage s;
+  std::string error;
+  bool caught = false;
+  try {
+    platform::HttpGet(s.At("?page"), {.most = 1000, .thisMachine = true}, [](const void*, size_t) -> bool { throw std::runtime_error("full"); }, error);
+  } catch (const std::runtime_error&) {
+    caught = true;
+  }
+  CHECK(caught);
 }
 
 SSX_TEST(OnlyHttpsIsAskedOutsideTests) {
@@ -82,3 +96,4 @@ SSX_TEST(AServersRefusalIsAnAnswer) {
   CHECK(!platform::HttpTalk({.url = s.At("?page"), .session = "a\r\nX-Other: b"}, {.most = 1000, .thisMachine = true}, answer, error));
   CHECK(!platform::HttpTalk({.url = s.At("?page"), .build = "a\r\nX-Other: b"}, {.most = 1000, .thisMachine = true}, answer, error));
 }
+#endif

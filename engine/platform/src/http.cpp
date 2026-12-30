@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <exception>
 #include <format>
 #include <memory>
 #include <vector>
@@ -14,10 +15,12 @@
 #include <winhttp.h>
 #elif defined(__linux__) && !defined(__ANDROID__)
 #include <curl/curl.h>
+#include <openssl/bn.h>
 #include <openssl/core_names.h>
 #include <openssl/ecdsa.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/params.h>
 #endif
 
 namespace ssx::platform {
@@ -170,6 +173,7 @@ struct Taking {
   bool anyStatus;
   u64 total = 0;
   std::string error = {};  // why it was stopped from here
+  std::exception_ptr thrown = {};  // by `take`: curl is C, and nothing may be thrown through it
 };
 
 bool Stopped(const HttpRules& rules) { return rules.stop && *rules.stop; }
@@ -180,7 +184,7 @@ long StatusOf(CURL* request) {
   return status;
 }
 
-size_t OnPiece(char* data, size_t, size_t size, void* user) {
+size_t OnPiece(char* data, size_t, size_t size, void* user) try {
   Taking& t = *static_cast<Taking*>(user);
   t.total += size;
   if (const long status = StatusOf(t.request); !t.anyStatus && status != 200) t.error = std::format("The server answered {}", status);
@@ -188,14 +192,17 @@ size_t OnPiece(char* data, size_t, size_t size, void* user) {
   else if (t.total > t.rules.most) t.error = "It is bigger than it should be";
   else if (!t.take(data, size)) t.error = "It couldn't be written";
   return t.error.empty() ? size : CURL_WRITEFUNC_ERROR;
+} catch (...) {
+  static_cast<Taking*>(user)->thrown = std::current_exception();
+  return CURL_WRITEFUNC_ERROR;
 }
 
 // Called about once a second also while nothing comes.
-int OnProgress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+int OnProgress(void* user, curl_off_t, curl_off_t got, curl_off_t, curl_off_t) {
   Taking& t = *static_cast<Taking*>(user);
-  if (!Stopped(t.rules)) return 0;
-  t.error = "Stopped";
-  return 1;
+  if (Stopped(t.rules)) t.error = "Stopped";
+  else if (got > 0 && static_cast<u64>(got) > t.rules.most) t.error = "It is bigger than it should be";  // what comes with a redirect as well, which OnPiece never sees
+  return t.error.empty() ? 0 : 1;
 }
 
 }  // namespace
@@ -245,6 +252,7 @@ static bool Talk(const HttpAsk& ask, const HttpRules& rules, const std::function
   set(CURLOPT_HTTPHEADER, headers.get());
   set(CURLOPT_NOSIGNAL, 1L);  // its time limits are not to use signals, which are the whole program's
   set(CURLOPT_CONNECTTIMEOUT, 10L);
+  set(CURLOPT_QUICK_EXIT, 1L);  // a name that is still being looked up doesn't hold up who stops it
   // For as long as nothing moves, not for all of it: a large file may take a slow connection minutes.
   set(CURLOPT_LOW_SPEED_LIMIT, 1L);
   set(CURLOPT_LOW_SPEED_TIME, 15L);
@@ -262,6 +270,7 @@ static bool Talk(const HttpAsk& ask, const HttpRules& rules, const std::function
 
   const CURLcode result = curl_easy_perform(request.get());
   const long status = StatusOf(request.get());
+  if (taking.thrown) std::rethrow_exception(taking.thrown);
   if (!taking.error.empty()) return error = taking.error, false;
   if (result != CURLE_OK) {
     const bool noConnection = result == CURLE_COULDNT_RESOLVE_PROXY || result == CURLE_COULDNT_RESOLVE_HOST || result == CURLE_COULDNT_CONNECT;

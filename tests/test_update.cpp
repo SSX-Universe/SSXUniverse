@@ -48,7 +48,7 @@ SSX_TEST(OnlyOurOwnUpdatesAreBelieved) {
   const auto key = ParseUpdateKey("04f4322fc252825b66dd4c8f05433a3306f7768daaa8461a3c9fad9d15822c1ca159a266c9fcf1579da64ed1abb0443cc2df9e5f21d4635015524f6a89dd5447c1\n");
   CHECK(key.has_value());
   const std::string signature = "k6dFpYk5OXGTXXtR8LTAh1JY38L+d1ugY1dJTsUrz2BMniCTFckD9PJlQPFsnMdIss5I90pljFFqb/y5Ay8LXw==";
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
   CHECK(SignedUpdate("{\"format\":1}", signature + "\r\n", std::span(&*key, 1)));
 #endif
   CHECK(!SignedUpdate("{\"format\":2}", signature, std::span(&*key, 1)));
