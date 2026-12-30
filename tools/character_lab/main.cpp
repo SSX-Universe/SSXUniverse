@@ -4,7 +4,7 @@
 //   character_lab <library> islands <rider> [<outfit>]
 //   character_lab <library> gaps [<every nth pair>]
 //   character_lab <library> fair <game that is played> <course> [<nth of> <this many parts>]
-//   character_lab <library> picture <out.png> <recipe> [<recipe>...]
+//   character_lab <library> picture <out.png> [close=<part>] <recipe> [<recipe>...]
 #include "ssx/games/ssx/events.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/tricky/events.h"
@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -82,7 +83,8 @@ void Skeletons(const std::vector<online::BoardGame>& games, const std::vector<st
 constexpr int kWide = 300, kHigh = 560, kFiner = 3;
 
 // As they are modelled, turned by `turn`, drawn at `left` of a picture that is `stride` wide.
-void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>& out, int stride, int left) {
+// `close`: the place in the middle, from near.
+void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>& out, int stride, int left, const Vec3* close) {
   const int w = kWide * kFiner, h = kHigh * kFiner;
   std::vector<float> nearest(static_cast<size_t>(w) * h, 1e9f);
   std::vector<u8> fine(static_cast<size_t>(w) * h * 3, 70);
@@ -90,7 +92,7 @@ void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>&
   for (const online::FigurePart& part : figure.parts) {
     for (u32 i = 0; i < part.indexCount && !part.underfoot; ++i) ground = std::min(ground, figure.vertices[figure.indices[part.firstIndex + i]].position.z);
   }
-  const float scale = static_cast<float>(h) / 2.15f, s = std::sin(turn), c = std::cos(turn);
+  const float scale = static_cast<float>(h) / (close ? 0.6f : 2.15f), s = std::sin(turn), c = std::cos(turn);
   const auto turned = [&](Vec3 v) { return Vec3{v.x * c - v.y * s, v.x * s + v.y * c, v.z}; };
   // As it looks as the games light it: more from above and in front.
   const auto light = [&](Vec3 n) { return 0.75f + 0.55f * std::max(0.0f, -n.y * 0.7f + n.z * 0.4f + n.x * -0.3f); };
@@ -104,6 +106,7 @@ void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>&
           const online::FigureVertex& from = figure.vertices[figure.indices[part.firstIndex + i + k]];
           const Vec3 p = turned(from.position) * size;
           x[k] = static_cast<float>(w) * 0.5f + p.x * scale, y[k] = static_cast<float>(h) - (p.z - ground * size + 0.05f) * scale, z[k] = p.y;
+          if (close) x[k] -= turned(*close).x * size * scale, y[k] = static_cast<float>(h) * 0.5f - (from.position.z - close->z) * size * scale;
           l[k] = light(turned(from.normal)), u[k] = from.uv.x, v[k] = from.uv.y;
         }
         const float area = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]);
@@ -451,10 +454,15 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (what != "picture" || argc < 5) return 2;
-  const int stride = kWide * 2 * (argc - 4);
+  const std::string_view first = argv[4];
+  std::optional<size_t> close;
+  if (first.starts_with("close=")) close = static_cast<size_t>(std::find(std::begin(kPartNames), std::end(kPartNames), first.substr(6)) - std::begin(kPartNames));
+  const int recipes = close ? 5 : 4;
+  if (argc <= recipes || (close && *close >= kParts)) return 2;
+  const int stride = kWide * 2 * (argc - recipes);
   std::vector<u8> picture(static_cast<size_t>(stride) * kHigh * 3);
   int bad = 0;
-  for (int i = 4; i < argc; ++i) {
+  for (int i = recipes; i < argc; ++i) {
     online::Recipe recipe;
     online::Character made;
     std::string error = "that isn't a recipe";
@@ -464,8 +472,12 @@ int main(int argc, char** argv) {
       continue;
     }
     std::printf("%s: %zu vertices, %zu parts, %zu textures, %zu simpler\n", argv[i], made.figure.vertices.size(), made.figure.parts.size(), made.figure.textures.size(), made.simpler.size());
-    Draw(made.figure, 0.35f, made.anatomy.size, picture, stride, kWide * 2 * (i - 4));
-    Draw(made.figure, 2.6f, made.anatomy.size, picture, stride, kWide * 2 * (i - 4) + kWide);
+    std::optional<Vec3> middle;
+    for (size_t b = 0; close && b < made.anatomy.bones.size(); ++b) {
+      if (static_cast<size_t>(made.anatomy.bones[b].part) == *close) middle = Inverse(made.figure.intoBones[b]).offset;
+    }
+    Draw(made.figure, 0.35f, made.anatomy.size, picture, stride, kWide * 2 * (i - recipes), middle ? &*middle : nullptr);
+    Draw(made.figure, 2.6f, made.anatomy.size, picture, stride, kWide * 2 * (i - recipes) + kWide, middle ? &*middle : nullptr);
   }
   if (!stbi_write_png(argv[3], stride, kHigh, 3, picture.data(), stride * 3)) return std::printf("%s can't be written\n", argv[3]), 1;
   return bad;
