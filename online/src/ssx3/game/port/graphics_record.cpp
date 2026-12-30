@@ -32,9 +32,12 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <set>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <vector>
+#include "ssx/games/common/shown_pictures.h"
 #include "ssx/host/host_api.h"
 #include "port/log.h"
 #include "port/sys_alloc.h"
@@ -166,6 +169,7 @@ struct State {
     // The frame being built for the host (execute_frame adds to it, flip hands it over and starts the next).
     port::sys_vector<SsxGfxTextureCommand> texCommands;
     port::sys_vector<port::sys_vector<uint8_t>> pixels; // the uploads' pixels, alive until the host has taken the frame
+    std::set<std::string> pictures; // ONLINE: the names of those shown in their place, which stay where they are
     // Vertices still to convert into outVertices (emit_indices adds them, run_copies does them).
     struct Copy {
         int first;
@@ -304,6 +308,18 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
         c.height = hostHeight;
         s.pixels.push_back(std::move(pixels));
         c.pixels = s.pixels.back().data();
+        // ONLINE: a texture pack's picture, which the host shows in place of the game's as soon as it has read it.
+        if (decoded && games::common::HasShownPictures() && width <= hostWidth && height <= hostHeight) {
+            ssx::Image own{(uint32_t)width, (uint32_t)height, {}};
+            own.rgba.resize((size_t)width * height * 4);
+            for (int y = 0; y < height; y++) memcpy(&own.rgba[(size_t)y * width * 4], c.pixels + (size_t)y * hostWidth * 4, (size_t)width * 4);
+            if (std::string place = games::common::ShownPlace(own, true); !place.empty()) {
+                c.picture = s.pictures.insert(std::move(place)).first->c_str();
+                c.picture_across = (float)width / hostWidth;
+                c.picture_down = (float)height / hostHeight;
+                c.picture_alpha = 128.0f / 255.0f;
+            }
+        }
         push_texture_command(c);
     }
     t->created = true;

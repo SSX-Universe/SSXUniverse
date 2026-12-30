@@ -1,3 +1,4 @@
+#include "ssx/core/packed_image.h"
 #include "ssx/online/figure.h"
 
 #include <algorithm>
@@ -48,6 +49,11 @@ void Repaint(Figure& figure, u8 white, u8 wanted) {
     for (size_t i = 0; i < image.rgba.size(); ++i) {
       if (i % 4 != 3) image.rgba[i] = to[image.rgba[i]];
     }
+    ChangeDetail(image, [&](std::span<u8> rgba) {
+      for (size_t i = 0; i < rgba.size(); ++i) {
+        if (i % 4 != 3) rgba[i] = to[rgba[i]];
+      }
+    });
   }
 }
 

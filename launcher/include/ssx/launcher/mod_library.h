@@ -32,7 +32,11 @@ struct WorkshopMod {
   std::string icon = {};     // a square picture file, for the list; empty for none
   std::string picture = {};  // and a wide one, for cards and beside the list. Each stands in for the other
   int files = 0;           // of the game's that it changes
-  bool onlyLooks = false;  // it brings outfits or boards and changes nothing of the game's: SSX Online takes only such ones
+  // It changes nothing but what is seen: it brings outfits, boards or pictures of textures, and no other file of the game's. SSX
+  // Online takes only such ones. This is by the files that are in it, whatever it says of itself.
+  bool onlyLooks = false;
+  bool wears = false;      // it has outfits or boards
+  bool textures = false;   // it has pictures of textures: PNGs, texture files, or a pack made for PCSX2
   std::string listedFrom = {}, listedFromName = {};  // in SSX Online's list: the game whose list it is from
   bool enabled = false;
 
@@ -95,7 +99,8 @@ std::vector<ModPlace> FindMods(const std::string& folder);
 
 // Turns a mod made for another program into a zip of ours, if it is one. Refused says why in `error`, for the player.
 enum class Conversion { NotOne, Converted, Refused };
-using ConvertMod = std::function<Conversion(const std::string& path, const std::string& zip, std::string& error)>;
+// `say` hears how far it is, 0 to 1, and says whether to go on.
+using ConvertMod = std::function<Conversion(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say)>;
 
 // The mods folder: a folder of zips (and folders, for who makes a mod) for each game, `<root>/<game id>/`. Reads and copies on a thread of its own, as a zip can be
 // big and the disk slow.
@@ -114,6 +119,7 @@ public:
   void Add(const std::string& path, bool replace);   // copies a zip or a folder into its game's folder
   void Remove(const std::string& gameId, const std::string& file);  // deletes a zip there
   bool Busy() const { return adding_ > 0; }          // copying
+  float Converted() const { return converted_; }     // how far one made for another program is, 0 to 1
 
   struct Done {
     enum class What { Listed, Added, Exists, Refused, Removed, NotRemoved };
@@ -145,6 +151,7 @@ private:
   std::map<std::string, WorkshopMod> read_;  // by path, with their stamps; the thread's
   int adding_ = 0;                            // the caller's
   bool refreshing_ = false;
+  std::atomic<float> converted_{0.0f};
 
   std::mutex mutex_;
   std::condition_variable wake_;

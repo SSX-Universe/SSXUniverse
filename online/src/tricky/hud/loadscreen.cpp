@@ -638,6 +638,7 @@ std::vector<bool> FrameOf(const Image& frame) {
 Image InFrame(std::span<const Image> panels, const Image& photo, float from) {
   if (panels.empty()) return {};
   Image frame = panels.front();
+  frame.detail.reset();
   const u32 w = frame.width, h = frame.height;
   std::vector<bool> outside = FrameOf(frame);
   for (const Image& other : panels.subspan(1)) {

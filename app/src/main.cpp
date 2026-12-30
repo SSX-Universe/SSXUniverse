@@ -1621,6 +1621,16 @@ int Run(Options opt) {
   app::OutfitsAhead outfitsAhead;
   int outfitSeat = 0;  // whose they are, in the lobby
   app::OnlineOutfits onlineOutfits(platform::JoinPath(dataFolder, "Mods"), platform::JoinPath(cacheFolder, launcher::kOnlineMods));
+  app::OnlinePictures onlinePictures(platform::JoinPath(dataFolder, "Mods"), platform::JoinPath(cacheFolder, "online-pictures"), device->SupportsFormat(rhi::Format::BC7_Unorm));
+  // What texture packs show in it: looked at again whenever a game's content is made, which is before anything of it is read.
+  const auto lookForPictures = [&] {
+    std::vector<app::OnlinePictures::Install> installs;
+    for (const OnlineGame& g : kOnlineGames) {
+      if (const install::Manifest* installed = !installer.Working(g.id) ? installer.InstalledVersion(g.id) : nullptr) installs.push_back({g.id, install::InstallPaths::For(installer.LibraryRoot(), g.id, installed->versionId).files});
+    }
+    const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
+    onlinePictures.Look(mods == app.GetSettings().mods.end() ? std::vector<launcher::ModChoice>{} : mods->second, installs);
+  };
   // A game's content, with the outfits and boards that mods have for it.
   const auto ownOutfits = [&](const std::string& gameId) {
     const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
@@ -1650,6 +1660,7 @@ int Run(Options opt) {
     return boards;
   };
   const auto makeContent = [&](const OnlineGame& of, const std::string& files) {
+    lookForPictures();
     std::unique_ptr<online::Content> content = of.content(files);
     if (!content) return content;
     content->SetModOutfits(ownOutfits(of.id));
@@ -3553,7 +3564,7 @@ int Run(Options opt) {
         break;
       case launcher::AppAction::BrowseForMods:
         if (opt.background) log::Info("Would ask for mods");  // test runs only say so
-        else if (!window->ShowOpenFileDialog({{"Mods (.zip, or the .json in a mod's folder)", "zip;json"}, {"All files", "*"}}, true)) app.OnFilePickerUnavailable();
+        else if (!window->ShowOpenFileDialog({{"Mods (.zip, .7z, or the .json in a mod's folder)", "zip;7z;json"}, {"All files", "*"}}, true)) app.OnFilePickerUnavailable();
         break;
       case launcher::AppAction::CheckForUpdate:
         if (updater) updateAsked = true, updater->Check();

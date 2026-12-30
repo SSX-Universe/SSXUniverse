@@ -7,6 +7,7 @@
 #include "textblock.h"
 
 #include "ssx/core/image.h"
+#include "ssx/core/packed_image.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/online/content_id.h"
 #include "ssx/online/course_build.h"
@@ -145,6 +146,7 @@ float LineLight(float down) { return (1.0f + 0.29f * std::cos(2.0f * std::number
 // Such a picture for a course that has none.
 Image Framed(const std::vector<Image>& own, const Image& photo) {
   Image out = own.front();
+  out.detail.reset();
   const u32 w = out.width, h = out.height;
   for (const Image& other : own) {  // the darkest of all is the frame, with next to nothing of the photos and names
     if (other.width != w || other.height != h) continue;
@@ -212,7 +214,11 @@ public:
     }
     if (background.Empty()) background = ReadPicture(filesDir, "LOAD");
     if (background.Empty()) return fail("DATA/TEXTURES/LOAD.SSH");
-    for (size_t i = 3; i < background.rgba.size(); i += 4) background.rgba[i] = 255;
+    const auto solid = [](std::span<u8> rgba) {
+      for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
+    };
+    solid(background.rgba);
+    ChangeDetail(background, solid);
 
     app_ = std::make_unique<hud::cHUDAppMan>(title_, menu_);
     app_->enter();

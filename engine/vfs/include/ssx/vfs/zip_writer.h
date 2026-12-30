@@ -12,7 +12,8 @@ namespace ssx::vfs {
 class ZipWriter {
 public:
   bool Open(const std::string& path) { return file_.Open(path); }
-  bool Add(const std::string& name, std::span<const u8> bytes);  // names are UTF-8, with '/'
+  // Names are UTF-8, with '/'. `asIs`: not deflated, so that it can be read in place (ZipReader::Place).
+  bool Add(const std::string& name, std::span<const u8> bytes, bool asIs = false);
   bool Close();                                                  // writes the list of entries: without it the file is no zip
 
 private:

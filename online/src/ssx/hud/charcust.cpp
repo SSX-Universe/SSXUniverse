@@ -5,6 +5,7 @@
 
 #include "hudworld.h"
 #include "textblock.h"
+#include "ssx/core/packed_image.h"
 #include "ssx/online/bytes.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
@@ -94,9 +95,13 @@ public:
                     const auto [found, added] = bright.try_emplace(t.picture, static_cast<i32>(scene->pictures.size()));
                     if (added) {
                         Image twice = scene->pictures[static_cast<size_t>(t.picture)];
-                        for (size_t i = 0; i < twice.rgba.size(); ++i) {
-                            if (i % 4 != 3) twice.rgba[i] = static_cast<u8>(std::min(twice.rgba[i] * 2, 255));
-                        }
+                        const auto brighter = [](std::span<u8> rgba) {
+                            for (size_t i = 0; i < rgba.size(); ++i) {
+                                if (i % 4 != 3) rgba[i] = static_cast<u8>(std::min(rgba[i] * 2, 255));
+                            }
+                        };
+                        brighter(twice.rgba);
+                        ChangeDetail(twice, brighter);
                         scene->pictures.push_back(std::move(twice));
                     }
                     t.picture = found->second;

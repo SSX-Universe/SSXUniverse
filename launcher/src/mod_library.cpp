@@ -49,6 +49,16 @@ std::string Clean(std::string_view text, size_t most) {
   return out;
 }
 
+// Whether a file of a mod's can only be what a texture looks like: a texture file, one of its pictures by its number
+// ("files/data/textures/hud/0003.png"), or one of a pack.
+bool IsTexture(const std::string& name) {
+  const std::string file = name.substr(name.rfind('/') + 1);
+  if (name.starts_with("replacements/")) return file.ends_with(".dds") || file.ends_with(".png");
+  if (name.ends_with(".ssh")) return true;
+  const size_t digits = file.find_first_not_of("0123456789");
+  return digits > 0 && digits <= 6 && file.substr(std::min(digits, file.size())) == ".png" && std::count(name.begin(), name.end(), '/') > 1;
+}
+
 constexpr const char* kAdding = "adding.part";  // what is being copied into a mods folder
 
 // What of mod.json there is goes into `m`; false with m.fault if it is of no use.
@@ -284,10 +294,18 @@ WorkshopMod ReadMod(const std::string& path) {
   };
   m.iconPng = picture("icon.png");
   m.picturePng = picture("picture.png");
-  const std::string files = Lower(top) + "files/", outfits = Lower(top) + "outfits/", boards = Lower(top) + "boards/";
-  for (const auto& e : zip.Entries()) m.files += (Lower(e.name).starts_with(files) || Lower(e.name).starts_with(outfits) || Lower(e.name).starts_with(boards)) && !IsModProgram(e.name) ? 1 : 0;
-  const auto has = [&](const std::string& start) { return std::any_of(zip.Entries().begin(), zip.Entries().end(), [&](const auto& e) { return Lower(e.name).starts_with(start); }); };
-  m.onlyLooks = (has(outfits) || has(boards)) && !has(files);
+  m.onlyLooks = true;
+  for (const auto& e : zip.Entries()) {
+    const std::string name = Lower(e.name);
+    if (!name.starts_with(Lower(top))) continue;
+    const std::string within = name.substr(top.size()), kind = within.substr(0, within.find('/') + 1);
+    if (kind != "files/" && kind != "outfits/" && kind != "boards/" && kind != "replacements/") continue;
+    m.files += IsModProgram(name) ? 0 : 1;
+    if (kind == "outfits/" || kind == "boards/") m.wears = true;
+    else if (IsTexture(within)) m.textures = true;
+    else if (kind == "files/") m.onlyLooks = false;
+  }
+  m.onlyLooks = m.onlyLooks && (m.wears || m.textures);
   return m;
 }
 
@@ -420,7 +438,12 @@ ModLibrary::Done ModLibrary::AddNow(const Job& job) {
     ~Tidy() { platform::RemovePath(file); }
   } tidy{converted};
   if (convert_ && platform::CreateDirectories(root_)) {
-    const Conversion made = convert_(job.path, converted, done.why);
+    const Conversion made = convert_(job.path, converted, done.why, [this](float far) {
+      converted_ = far;
+      const std::lock_guard lock(mutex_);
+      return !stop_;
+    });
+    converted_ = 0.0f;
     if (made == Conversion::Refused) return done;
     if (made == Conversion::Converted) from = converted;
   }

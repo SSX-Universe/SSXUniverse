@@ -6,6 +6,7 @@
 //
 // It takes a PNG, or one that was packed ahead (ssx/core/packed_image.h): that needs a quarter of the memory and hardly any work.
 #include "ssx/core/types.h"
+#include "ssx/platform/file_part.h"
 
 #include <condition_variable>
 #include <deque>
@@ -52,7 +53,7 @@ public:
 
 private:
   void Work();
-  bool Read(const PictureRequest& request, LoadedPicture& out);
+  bool Read(platform::PartReader& file, const PictureRequest& request, LoadedPicture& out);
 
   static constexpr size_t kMostWaiting = size_t{256} << 20;  // of those read and not yet taken, in main memory
 

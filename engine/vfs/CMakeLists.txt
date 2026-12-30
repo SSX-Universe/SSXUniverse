@@ -3,6 +3,7 @@ add_library(ssx_vfs STATIC
   src/disc_reader.cpp
   src/iso9660.cpp
   src/file_set.cpp
+  src/seven_zip.cpp
   src/zip_reader.cpp
   src/zip_writer.cpp
 )

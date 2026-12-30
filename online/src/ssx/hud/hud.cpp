@@ -4,6 +4,7 @@
 #include "overlays.h"
 
 #include "ssx/core/log.h"
+#include "ssx/core/packed_image.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/online/content.h"
 #include "ssx/online/course_build.h"
@@ -71,9 +72,13 @@ public:
     sheets_ = std::size(kSheets);
     for (const int sheet : sheets) {
       Image bright = pictures_[static_cast<size_t>(sheet)];
-      for (size_t i = 0; i < bright.rgba.size(); ++i) {
-        if (i % 4 != 3) bright.rgba[i] = static_cast<u8>(std::min(bright.rgba[i] * 2, 255));
-      }
+      const auto twice = [](std::span<u8> rgba) {
+        for (size_t i = 0; i < rgba.size(); ++i) {
+          if (i % 4 != 3) rgba[i] = static_cast<u8>(std::min(rgba[i] * 2, 255));
+        }
+      };
+      twice(bright.rgba);
+      ChangeDetail(bright, twice);
       pictures_.push_back(std::move(bright));
     }
     if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/LANG/AMERICAN.LOC"), bytes)) return fail("DATA/LANG/AMERICAN.LOC");

@@ -1,9 +1,11 @@
 #pragma once
 
+#include "ssx/games/common/shown_pictures.h"
 #include "ssx/launcher/mod_library.h"
 #include "ssx/online/content.h"
 
 #include <atomic>
+#include <functional>
 #include <future>
 #include <map>
 #include <mutex>
@@ -12,8 +14,8 @@
 
 namespace ssx::app {
 
-// For launcher::ModLibrary: turns mods made for SSX Mod Manager into ours.
-launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error);
+// For launcher::ModLibrary: turns mods made for SSX Mod Manager, and texture packs made for PCSX2, into ours.
+launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say);
 
 // Writes the texts of an installed game (its .LOC files) as tables that a mod can have, by the same paths. Returns how many.
 int ExportTexts(const std::string& files, const std::string& to);
@@ -58,7 +60,7 @@ private:
   std::future<void> done_;
 };
 
-// The outfits and boards that SSX Online has from mods: from those on in its own list (launcher::kOnlineMods), which have nothing else.
+// The outfits and boards that SSX Online has from mods: from those on in its own list (launcher::kOnlineMods), which change nothing but looks.
 class OnlineOutfits {
 public:
   // `mods` has a folder with mods for each game; `cache` is a folder that is this one's alone.
@@ -76,6 +78,30 @@ private:
   std::string wanted_, signature_;
   std::map<std::string, std::vector<online::ModOutfit>> outfits_;  // by game
   std::map<std::string, std::vector<online::ModBoard>> boards_;
+};
+
+// The pictures that SSX Online shows in place of the games' textures (games::common::ShownPictures): of the mods on in its own list
+// that have any, and that change nothing but what is seen (WorkshopMod::onlyLooks). They are looked up on a thread of its own.
+class OnlinePictures {
+public:
+  struct Install {
+    std::string gameId, files;
+  };
+  // `mods` has a folder with mods for each game; `cache` is a folder that is this one's alone, beside those of the games.
+  OnlinePictures(std::string mods, std::string cache, bool pack) : mods_(std::move(mods)), cache_(std::move(cache)), pack_(pack) {}
+  ~OnlinePictures();
+
+  // Starts anew when the list, one of its mods or an install changed. To be called before a game's content is read.
+  void Look(const std::vector<launcher::ModChoice>& choices, const std::vector<Install>& installs);
+
+private:
+  std::shared_ptr<const games::common::ShownPictures> Make(const std::vector<std::string>& wanted, const std::vector<std::pair<Install, launcher::ModPlace>>& places);
+
+  const std::string mods_, cache_;
+  const bool pack_;
+  std::string signature_;
+  std::atomic<bool> stop_{false};
+  std::shared_future<std::shared_ptr<const games::common::ShownPictures>> pictures_;
 };
 
 }  // namespace ssx::app

@@ -4,6 +4,7 @@
 
 #include "ssx/core/log.h"
 #include "ssx/core/sound.h"
+#include "ssx/games/common/shown_pictures.h"
 #include "ssx/online/made_character.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
@@ -104,6 +105,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
     return;
   }
   loader_ = std::thread([this] {
+    games::common::WaitForShownPictures();
     const double start = platform::NowSeconds();
     const online::Content* own = ContentOf(courseId_);
     if (!own) error_ = "The course's game isn't there.";

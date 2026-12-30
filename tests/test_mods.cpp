@@ -10,12 +10,16 @@
 #include "ssx/games/common/loc.h"
 #include "ssx/games/common/manager_mod.h"
 #include "ssx/games/common/mod_overlay.h"
+#include "ssx/games/common/shown_pictures.h"
 #include "ssx/games/common/song_list.h"
+#include "ssx/games/common/texture_index.h"
+#include "ssx/games/common/texture_pack.h"
 #include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/settings.h"
-#include "ssx/platform/file.h"
+#include "ssx/platform/file_part.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/png.h"
+#include "ssx/vfs/seven_zip.h"
 #include "ssx/vfs/zip_reader.h"
 
 #ifdef _MSC_VER
@@ -29,7 +33,10 @@
 #pragma warning(pop)
 #endif
 
+#include <bit>
 #include <chrono>
+#include <format>
+#include <future>
 #include <string>
 #include <thread>
 #include <vector>
@@ -144,10 +151,10 @@ SSX_TEST(AModIsReadFromItsZip) {
   m = ReadZip(folder, Zip(inFolder));
   CHECK(m.fault.empty() && m.files == 2);
 
-  // SSX Online takes outfits and boards, but nothing that changes a game.
+  // SSX Online takes outfits, boards and textures, but nothing that changes more of a game.
   CHECK(!m.onlyLooks && ReadZip(folder, Zip({{"mod.json", kDetails}, {"Outfits/Star/outfit.json", "{}"}})).onlyLooks);
   CHECK(ReadZip(folder, Zip({{"mod.json", kDetails}, {"boards/Star/board.json", "{}"}})).onlyLooks);
-  CHECK(!ReadZip(folder, Zip({{"mod.json", kDetails}, {"Outfits/Star/outfit.json", "{}"}, {"Files/a.ssh", "x"}})).onlyLooks && !ReadZip(folder, Zip({{"mod.json", kDetails}})).onlyLooks);
+  CHECK(!ReadZip(folder, Zip({{"mod.json", kDetails}, {"Outfits/Star/outfit.json", "{}"}, {"Files/a.big", "x"}})).onlyLooks && !ReadZip(folder, Zip({{"mod.json", kDetails}})).onlyLooks);
 
   // Cut short or changed anywhere it is refused or read, and nothing worse.
   const std::string whole = Zip(files);
@@ -684,5 +691,85 @@ SSX_TEST(ModsForSsxModManagerAreConverted) {
   CHECK(convert(mod) == ManagerMod::Refused);
   platform::RemovePath(platform::JoinPath(mod, "ModInfo.json"));
   CHECK(convert(mod) == ManagerMod::NotOne);
+  platform::RemovePath(folder);
+}
+
+SSX_TEST(A7zIsRead) {
+  // Two files, packed as one with LZMA2.
+  std::vector<u8> bytes = {55,122,188,175,39,28,0,4,74,98,83,47,42,0,0,0,0,0,0,0,94,0,0,0,0,0,0,0,106,210,151,187,224,2,250,0,34,93,0,41,155,137,231,168,23,153,195,5,131,43,127,67,191,15,73,118,221,93,123,252,219,76,220,125,121,190,201,175,58,210,0,2,82,0,1,4,6,0,1,9,42,0,7,11,1,0,1,33,33,1,8,12,130,251,0,8,13,2,9,130,248,10,1,59,0,153,99,14,132,79,203,0,0,5,2,17,49,0,109,0,111,0,100,0,47,0,111,0,110,0,101,0,46,0,116,0,120,0,116,0,0,0,109,0,111,0,100,0,47,0,116,0,119,0,111,0,46,0,116,0,120,0,116,0,0,0,0,0};
+  const std::string folder = Folder("seven"), path = platform::JoinPath(folder, "a.7z");
+  std::string error;
+  const auto read = [&](const std::vector<u8>& file, std::vector<std::string>& out) {
+    platform::WriteFile(path, {reinterpret_cast<const char*>(file.data()), file.size()});
+    vfs::SevenZipReader zip;
+    return zip.Open(path, error) && zip.ReadAll([](const auto&) { return true; }, [&](const auto& e, std::span<const u8> d) { return out.push_back(e.name + ":" + std::string(d.begin(), d.end())), true; }, error);
+  };
+  std::vector<std::string> files;
+  CHECK(read(bytes, files) && files.size() == 2 && files[0].size() == 12 + 760 && files[1] == "mod/two.txt:ice");
+  // Damaged anywhere it is refused, or what is in it still comes out right: everything has a sum.
+  const std::vector<std::string> whole = files;
+  for (size_t n = 8; n < bytes.size(); ++n) {
+    bytes[n] ^= 0x55, files.clear();
+    CHECK(!read(bytes, files) || files == whole);
+    bytes[n] ^= 0x55;
+  }
+  platform::RemovePath(folder);
+}
+
+// A pack made for PCSX2, from its zip to what is shown in place of a texture.
+SSX_TEST(APcsx2PackShowsItsPictures) {
+  using namespace games::common;
+  const std::string folder = Folder("pack"), install = platform::JoinPath(folder, "install"), zip = platform::JoinPath(folder, "Sharp Snow.zip"), ours = platform::JoinPath(folder, "ours.zip");
+  platform::CreateDirectories(platform::JoinPath(install, "DATA"));
+  const std::string shapes = Shapes();
+  platform::WriteFile(platform::JoinPath(install, "DATA/TEX.SSH"), shapes);
+  const std::string cache = platform::JoinPath(folder, "list");
+  const std::vector<IndexedTexture> textures = IndexTextures(install, nullptr, cache, "1");
+  const std::vector<IndexedTexture> again = IndexTextures("none", nullptr, cache, "1");  // from the cache
+  CHECK(!textures.empty() && textures.size() == again.size() && textures[0].file == "data/tex.ssh" && again[0].key == textures[0].key && again[0].names == textures[0].names);
+  if (textures.empty()) return;
+
+  const IndexedTexture& t = textures[0];
+  const Image sharp{64, 64, std::vector<u8>(64 * 64 * 4, 255)};
+  const std::vector<u8> dds = PackImage(sharp, 128);
+  const u32 bits = (static_cast<u32>(std::bit_width(t.width) - 1) << 6) | (static_cast<u32>(std::bit_width(t.height) - 1) << 10) | 19;
+  const std::string name = t.names[0].palette ? std::format("{:016x}-{:016x}-{:08x}.dds", t.names[0].pixels, t.names[0].palette, bits) : std::format("{:016x}-{:08x}.dds", t.names[0].pixels, bits);
+  const std::string data(dds.begin(), dds.end());
+  std::string error;
+  const auto write = [&](const std::string& serial) { platform::WriteFile(zip, Zip({{"SSX/" + serial + "/replacements/" + name, data}, {"SSX/" + serial + "/replacements/readme.txt", "x"}})); };
+  write("SLUS-20326");
+  CHECK(ConvertTexturePack(zip, ours, error) == TexturePack::Converted);
+  const WorkshopMod m = ReadMod(ours);
+  CHECK(m.fault.empty() && m.name == "Sharp Snow" && m.gameId == "tricky" && m.kind == ModKind::Texture && m.files == 1 && m.onlyLooks && m.textures && !m.wears);
+  write("SLES-00000");
+  CHECK(ConvertTexturePack(zip, ours + "2", error) == TexturePack::Refused);
+  platform::WriteFile(zip, Zip({{"mod.json", kDetails}}));
+  CHECK(ConvertTexturePack(zip, ours + "2", error) == TexturePack::NotOne);
+
+  // It lies in our zip so that it can be read in place.
+  vfs::ZipReader reader;
+  u64 at = 0;
+  CHECK(reader.Open(ours, error));
+  const auto entry = std::find_if(reader.Entries().begin(), reader.Entries().end(), [&](const auto& e) { return e.name.ends_with(".dds"); });
+  CHECK(entry != reader.Entries().end() && reader.Place(*entry, at));
+  if (entry == reader.Entries().end()) return;
+  const std::string place = platform::NameOfPart(ours, at, entry->size);
+  const std::vector<ReplacedTexture> replaced = MatchReplacements(textures, {{*ReadReplacementName(name), place, true}});
+  CHECK(!replaced.empty() && replaced[0].texture == 0);
+
+  // What reads the texture gets the game's pixels as ever, and the other picture beside them.
+  std::promise<std::shared_ptr<const ShownPictures>> shown;
+  shown.set_value(std::make_shared<ShownPictures>(ShownPictures{{t.key, place}}));
+  SetShownPictures(shown.get_future().share());
+  std::vector<ShapeImage> with, without;
+  CHECK(ReadShapeFile(AsBytes(shapes), with));
+  SetShownPictures({});
+  CHECK(ReadShapeFile(AsBytes(shapes), without));
+  const ShapeImage& own = with[t.number];
+  CHECK(own.image.detail && !without[t.number].image.detail && own.image.rgba == without[t.number].image.rgba);
+  if (own.image.detail) {
+    const Image pixels = DetailPixels(*own.image.detail);
+    CHECK(pixels.width == 64 && std::abs(int{pixels.rgba[0]} - 255) <= 2 && pixels.rgba[3] >= 254);  // solid, as it is shown
+  }
   platform::RemovePath(folder);
 }

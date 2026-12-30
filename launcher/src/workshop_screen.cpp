@@ -349,7 +349,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   const float room = f.W - 2 * kMargin - (downloads ? 4 : 2) * (kBackWidth + 20) - 40;
   const std::string count = on == 1 ? "1 mod is on." : std::format("{} mods are on.", on);
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, room, theme_.textDim,
-        !note_.empty() || page_ == WorkshopPage::Outfits || page_ == WorkshopPage::Boards || page_ == WorkshopPage::Characters ? note_ : online ? count + " Only outfits and boards can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
+        !note_.empty() || page_ == WorkshopPage::Outfits || page_ == WorkshopPage::Boards || page_ == WorkshopPage::Characters ? note_ : online ? count + " Outfits, boards and textures can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
   const ui::WidgetId folder = ui::HashId("workshop_folder"), up = items.empty() ? AboveItems() : ItemId(item_);
   if (downloads) {
     if (ui::Button(ui, canvas, theme_, DownloadId(), f.R(f.W - kMargin - 4 * kBackWidth - 60, y, kBackWidth, kBackHeight), "Download mods", false)) asked_ = {Ask::Download, {}};

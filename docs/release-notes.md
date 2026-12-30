@@ -4,6 +4,11 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**New**
+
+- **Texture packs made for PCSX2** can be added in the Workshop, as the `.7z` they come in, a zip or a folder, and are used by SSX (2000), SSX Tricky and SSX 3.
+- **Textures in SSX Online**: mods that change nothing but textures can be switched on in SSX Online's mod list. Only you see them.
+
 **Better, in SSX Online**
 
 - Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.

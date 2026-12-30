@@ -1,11 +1,12 @@
 #include "ssx/games/common/mod_overlay.h"
 
 #include "ssx/core/json.h"
+#include "ssx/core/packed_image.h"
 #include "ssx/games/common/ea_refpack.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/loc.h"
 #include "ssx/games/common/song_list.h"
-#include "ssx/platform/file.h"
+#include "ssx/platform/file_part.h"
 #include "ssx/platform/filesystem.h"
 
 #include "../port/mod_files.h"
@@ -13,8 +14,11 @@
 #include <algorithm>
 #include <cstring>
 #include <format>
+#include <future>
+#include <mutex>
 #include <optional>
 #include <set>
+#include <thread>
 #include <utility>
 
 namespace ssx::games::common {
@@ -113,7 +117,9 @@ bool MarkShapes(Bytes& d, const std::map<u32, Mark>& marks, std::vector<std::str
   const size_t whole = d.size();
   std::set<u32> done;  // two names can be of one picture
   for (const auto& [index, mark] : marks) {
-    const auto note = [&](const char* why) { notes.push_back(mark.file + ": " + why); };
+    const auto note = [&](const char* why) {
+      if (!mark.file.empty()) notes.push_back(mark.file + ": " + why);
+    };
     if (index >= count) {
       note("the game's file has no picture of that number");
       continue;
@@ -203,7 +209,7 @@ struct Builder {
   std::map<std::string, Part> files;                              // the mods' own, whole
   std::map<std::string, std::map<std::string, std::pair<Part, std::string>>> members;  // by archive, then by name; with the name as written
   struct Png {
-    std::string path, shown;
+    std::string path, shown;  // for notes; none if there are to be none
   };
   std::map<std::pair<std::string, std::string>, std::map<u32, Png>> pictures;  // by archive (or none) and texture file
   struct Picture {
@@ -220,6 +226,8 @@ struct Builder {
   u64 madeSize = 0;
   std::string madePath;
   const std::atomic<bool>* stop = nullptr;
+  platform::PartReader reader = {};          // of the pictures
+  std::map<std::string, u32> markedAs = {};  // one picture can be for many textures
   bool Stopped() const { return stop && *stop; }
 
   void List(const std::string& folder, const std::string& inside, std::vector<std::pair<std::string, Part>>& to, std::set<std::string>* dirs, int depth = 0) {
@@ -330,9 +338,9 @@ struct Builder {
     return {folder + name, folder};
   }
 
-  void Add(const std::string& mod) {
+  void Add(const ModFiles& mod) {
     std::vector<std::pair<std::string, Part>> all;
-    List(mod, "", all, nullptr);
+    List(mod.files, "", all, nullptr);
     std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     std::vector<std::pair<std::string, Part>> inside;
     // Whole files first, archives before all others: what folders have goes into them.
@@ -367,6 +375,7 @@ struct Builder {
       if (archives.empty()) pictures[{"", Lower(texture)}][number] = {part.path, name};
       for (const std::string& archive : archives) pictures[{archive, InArchive(archive, Lower(member)).first}][number] = {part.path, name};
     }
+    for (const ModPicture& p : mod.pictures) pictures[{p.archive, p.file}][p.number] = {p.place, ""};
   }
 
   std::optional<Part> Make(const Bytes& bytes) {
@@ -381,16 +390,24 @@ struct Builder {
 
   // A PNG's place in `marked`, from 1; 0 if it can't be used. Its size is what its header says: the host reads the rest.
   u32 AddPicture(const Png& png) {
+    if (const auto had = markedAs.find(png.path); had != markedAs.end()) return had->second;
     Bytes head;
+    if (PackedInfo info; reader.Open(png.path)) {
+      head.resize(static_cast<size_t>(std::min<u64>(reader.Size(), kPackedHeader)));
+      if (!head.empty() && reader.ReadAt(0, head.data(), head.size()) && ReadPackedInfo(head, reader.Size(), info) && std::max(info.width, info.height) <= kLongestSide) {
+        marked.push_back({png.path, info.width, info.height});
+        return markedAs[png.path] = static_cast<u32>(marked.size());
+      }
+    }
     constexpr u8 kStart[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
-    const bool read = ReadPart({png.path, 0, 24}, head) && std::memcmp(head.data(), kStart, sizeof(kStart)) == 0;
+    const bool read = head.size() >= 24 && std::memcmp(head.data(), kStart, sizeof(kStart)) == 0;
     const u32 width = read ? Be(head, 16, 4) : 0, height = read ? Be(head, 20, 4) : 0;
     if (width == 0 || height == 0 || width > kLongestSide || height > kLongestSide) {
       result.notes.push_back(png.shown + (read ? ": it is larger than 4096 pixels" : ": it isn't a PNG"));
       return 0;
     }
     marked.push_back({png.path, width, height});
-    return static_cast<u32>(marked.size());
+    return markedAs[png.path] = static_cast<u32>(marked.size());
   }
 
   // SSX 3's courses are one stream in an archive (".ssb") that shares its textures, each with a number of its own. The folder
@@ -413,7 +430,15 @@ struct Builder {
   }
 
   // A texture file with the marks of its PNGs. Nothing if there is no such file, or it isn't one.
-  std::optional<Bytes> Marked(const Part& from, const std::map<u32, Png>& pngs, bool& packed) {
+  std::optional<Bytes> Marked(const Part& from, const std::map<u32, Png>& pngs, bool& packed) { return Marked(from, Marks(pngs), packed, result.notes); }
+  std::map<u32, Mark> Marks(const std::map<u32, Png>& pngs) {
+    std::map<u32, Mark> marks;
+    for (const auto& [index, png] : pngs) {
+      if (const u32 id = AddPicture(png); id != 0) marks[index] = {id, png.shown};
+    }
+    return marks;
+  }
+  static std::optional<Bytes> Marked(const Part& from, const std::map<u32, Mark>& marks, bool& packed, std::vector<std::string>& notes) {
     Bytes bytes;
     if (from.size > kMostMade || !ReadPart(from, bytes)) return {};
     packed = IsRefPack(bytes);
@@ -421,11 +446,7 @@ struct Builder {
       if (!RefPackDecompress(bytes, unpacked)) return {};
       bytes = std::move(unpacked);
     }
-    std::map<u32, Mark> marks;
-    for (const auto& [index, png] : pngs) {
-      if (const u32 id = AddPicture(png); id != 0) marks[index] = {id, png.shown};
-    }
-    if (!MarkShapes(bytes, marks, result.notes)) return {};
+    if (!MarkShapes(bytes, marks, notes)) return {};
     return bytes;
   }
 
@@ -585,12 +606,21 @@ struct Builder {
     return true;
   }
 
-  bool Build(const std::vector<std::string>& mods, const ModOutfits* outfits, std::string& error) {
+  bool Build(const std::vector<ModFiles>& mods, const ModOutfits* outfits, std::string& error) {
     std::vector<std::pair<std::string, Part>> all;
     List(install, "", all, &folders);
     for (auto& [name, part] : all) installed[Lower(name)] = std::move(part);
-    for (const std::string& mod : mods) Add(mod);
+    for (const ModFiles& mod : mods) Add(mod);
 
+    struct Job {
+      std::string archive, name, written;
+      Part from;
+      std::map<u32, Mark> marks;
+      bool done = false;
+      Part made = {};
+      std::vector<std::string> notes = {};
+    };
+    std::vector<Job> jobs;
     for (const auto& [texture, pngs] : pictures) {
       if (Stopped()) return error = "it was called off", false;
       const auto& [archive, name] = texture;
@@ -622,17 +652,39 @@ struct Builder {
         }
         from = {whole.path, whole.offset + had->offset, had->size};
       }
-      bool packed = false;
-      std::optional<Bytes> bytes = Marked(from, pngs, packed);
-      if (!bytes) {
-        result.notes.push_back(name + ": it isn't a texture file that can be changed");
-        continue;
+      jobs.push_back({archive, name, written, from, Marks(pngs)});
+    }
+    // Packing them again takes most of the time, and a texture pack has hundreds: on several threads.
+    std::atomic<size_t> next{0};
+    std::atomic<bool> unwritten{false};
+    std::mutex writing;
+    const auto work = [&] {
+      for (size_t i; !Stopped() && !unwritten && (i = next++) < jobs.size();) {
+        Job& job = jobs[i];
+        bool packed = false;
+        std::optional<Bytes> bytes = Marked(job.from, job.marks, packed, job.notes);
+        if (!bytes) {
+          job.notes.push_back(job.name + ": it isn't a texture file that can be changed");
+          continue;
+        }
+        if (packed) bytes = RefPackCompress(*bytes, kTries);
+        const std::lock_guard lock(writing);
+        const std::optional<Part> part = Make(*bytes);
+        if (part) job.made = *part, job.done = true;
+        else unwritten = true;
       }
-      if (packed) bytes = RefPackCompress(*bytes, kTries);
-      const std::optional<Part> part = Make(*bytes);
-      if (!part) return error = "a file can't be written", false;
-      if (archive.empty()) files[name] = *part;
-      else members[archive][name] = {*part, written};
+    };
+    std::vector<std::future<void>> threads;
+    for (size_t i = 1; i < std::min<size_t>(jobs.size(), std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u)); ++i) threads.push_back(std::async(std::launch::async, work));
+    work();
+    for (std::future<void>& t : threads) t.wait();
+    if (Stopped()) return error = "it was called off", false;
+    if (unwritten) return error = "a file can't be written", false;
+    for (Job& job : jobs) {
+      result.notes.insert(result.notes.end(), job.notes.begin(), job.notes.end());
+      if (!job.done) continue;
+      if (job.archive.empty()) files[job.name] = job.made;
+      else members[job.archive][job.name] = {job.made, job.written};
     }
 
     std::string worn;
@@ -792,7 +844,7 @@ std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits:
   return found;
 }
 
-bool BuildModOverlay(const std::string& installFiles, const std::vector<std::string>& mods, const std::string& out, ModOverlay& result, std::string& error,
+bool BuildModOverlay(const std::string& installFiles, const std::vector<ModFiles>& mods, const std::string& out, ModOverlay& result, std::string& error,
                      const std::atomic<bool>* stop, const ModOutfits* outfits) {
   result = {};
   Builder builder{installFiles, out, result, {}, {}, {}, {}, {}, {}, {}, {}, 0, {}, stop, {}, {}};

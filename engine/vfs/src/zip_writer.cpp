@@ -21,12 +21,12 @@ void Put(std::string& out, u32 v, int bytes) {
 
 }  // namespace
 
-bool ZipWriter::Add(const std::string& name, std::span<const u8> bytes) {
+bool ZipWriter::Add(const std::string& name, std::span<const u8> bytes, bool asIs) {
   constexpr u64 kMost = 0xFFFFFFFFull;
   if (name.empty() || name.size() > 0xFFFF || bytes.size() > kMost || count_ == 0xFFFF) return false;
   // Raw deflate, the quick way: these are made while somebody waits.
   size_t packedSize = 0;
-  void* const packed = bytes.empty() ? nullptr : tdefl_compress_mem_to_heap(bytes.data(), bytes.size(), &packedSize, 16 | TDEFL_GREEDY_PARSING_FLAG);
+  void* const packed = bytes.empty() || asIs ? nullptr : tdefl_compress_mem_to_heap(bytes.data(), bytes.size(), &packedSize, 16 | TDEFL_GREEDY_PARSING_FLAG);
   const bool deflate = packed && packedSize < bytes.size();
   const void* const data = deflate ? packed : bytes.data();
   const size_t size = deflate ? packedSize : bytes.size();

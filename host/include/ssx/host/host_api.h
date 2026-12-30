@@ -90,7 +90,7 @@ typedef struct SsxGfxTextureCommand {
     int32_t render_target;
     const uint8_t* pixels;
 
-    /* For an upload, or null: a PNG file (a path in UTF-8, of the mods' list) that the host shows in place of these pixels as
+    /* For an upload, or null: a PNG or DDS (BC7) file (a path in UTF-8, or as the mods' list has it) that the host shows in place of these pixels as
      * soon as it has read it, at its own size or as much of it as the graphics memory allows. */
     const char* picture;
     float picture_across, picture_down; /* the part of the texture it covers, 0..1 from the top left; the rest repeats its edge */

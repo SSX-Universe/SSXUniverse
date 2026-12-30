@@ -11,6 +11,9 @@
 //   pictures, counted from 0. The game keeps its own picture, with a mark in its first pixels by which the port knows which
 //   PNG to show instead, at whatever size that has.
 //
+// - A mod can also bring pictures for textures by their place in the install (ModPicture), as packs for PCSX2 come to be
+//   (texture_index.h). They go over what the mod's files do.
+//
 // Whole files and folders can come together: the folder's go into the whole one.
 //
 // Outfits are new ones that a game lists beside its own: in a folder of a mod's outfits, one folder for each, with an
@@ -75,9 +78,21 @@ struct FoundBoard {
 std::vector<FoundBoard> FindBoards(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes);
 std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes);
 
+struct ModPicture {
+  std::string archive, file;  // the texture file, and the archive it is in or none, lower case
+  u32 number = 0;
+  std::string place;          // of the PNG or DDS (BC7) file, or its part of one (platform::PartReader)
+};
+struct ModFiles {
+  ModFiles(std::string folder) : files(std::move(folder)) {}
+  ModFiles(const char* folder) : files(folder) {}
+  std::string files;  // may not be there
+  std::vector<ModPicture> pictures = {};
+};
+
 // `mods`: the folders of the mods' files, in the order they are used in, a later one over the ones before. `out` is a folder for
 // the list ("files.txt") and what had to be made for it; it has to be there and empty. False (with `error`) if it can't be written.
-bool BuildModOverlay(const std::string& installFiles, const std::vector<std::string>& mods, const std::string& out, ModOverlay& result, std::string& error,
+bool BuildModOverlay(const std::string& installFiles, const std::vector<ModFiles>& mods, const std::string& out, ModOverlay& result, std::string& error,
                      const std::atomic<bool>* stop = nullptr,  // once it is true this gives up
                      const ModOutfits* outfits = nullptr);
 

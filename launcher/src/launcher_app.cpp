@@ -18,6 +18,17 @@
 namespace ssx::launcher {
 namespace {
 
+// A texture pack for PCSX2 that isn't in a file: one of the folders "SLUS-20772" and "replacements" is it, or is in it.
+bool IsPackFolder(const std::string& path, int depth = 0) {
+  std::string name = platform::FileName(path);
+  for (char& c : name) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+  if (name == "replacements") return true;
+  for (const platform::DirectoryEntry& e : depth < 3 ? platform::ListDirectory(path) : std::vector<platform::DirectoryEntry>{}) {
+    if (e.isDirectory && IsPackFolder(platform::JoinPath(path, e.name), depth + 1)) return true;
+  }
+  return false;
+}
+
 std::string Lower(std::string text) {
   for (char& c : text) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
   return text;
@@ -1036,7 +1047,7 @@ void LauncherApp::ListMods() {
     const auto it = settings_.mods.find(game);
     ArrangeMods(mods, game, it == settings_.mods.end() ? std::vector<ModChoice>{} : it->second);
   }
-  // SSX Online's list is of the outfit and board mods in the others.
+  // SSX Online's list is of those in the others that change nothing but what is seen.
   std::vector<WorkshopMod> online;
   for (const WorkshopMod& m : mods) {
     const auto& shown = workshop_.Content().games;
@@ -1110,11 +1121,16 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       if (std::none_of(games.begin(), games.end(), [&](const LobbyGame& g) { return g.id == game; })) {
         OpenMessage("Mod added", {"Its game isn't installed here, so it will be in the list once that is."}, ui.FocusedId());
       } else if (screen_ == Screen::Workshop) {
-        workshop_.Show(workshop_.GameId() == kOnlineMods && workshop_.Page() == WorkshopPage::Mods ? kOnlineMods : game, id);
+        const auto added = std::find_if(foundMods_.begin(), foundMods_.end(), [&](const WorkshopMod& m) { return m.gameId == game && m.id == id; });
+        const bool online = workshop_.GameId() == kOnlineMods && workshop_.Page() == WorkshopPage::Mods;
+        const bool fits = added != foundMods_.end() && added->onlyLooks;
+        if (online && !fits) Note("Added to its game's list", "It changes more than looks", platform::NowSeconds());
+        workshop_.Show(online && fits ? kOnlineMods : game, id);
       }
     }
   }
-  workshop_.SetNote(modLibrary_->Busy() ? "Adding the mod..." : "");
+  const int far = static_cast<int>(modLibrary_->Converted() * 100.0f);
+  workshop_.SetNote(!modLibrary_->Busy() ? "" : far > 0 ? std::format("Adding the mod... {}%", far) : "Adding the mod...");
 }
 
 void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
@@ -1379,10 +1395,11 @@ void LauncherApp::OnEventFailed(const std::string& reason) {
   OpenMessage("The event couldn't start", {reason}, EventLobbyScreen::StartId());
 }
 
-// SSX Online's list takes outfits and boards alone; any other list takes whatever mod there is, for its own game's.
+// SSX Online's list takes what changes looks alone; any other list takes whatever mod there is, for its own game's. Packs for PCSX2
+// have nothing else: what is converted from one is looked at again in ListMods.
 void LauncherApp::AddMod(const std::string& path) {
-  if (screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Mods && workshop_.GameId() == kOnlineMods && !ReadMod(path).onlyLooks) {
-    return OpenMessage("SSX Online only takes outfit and board mods", {"A mod with a files folder changes a game, so it can only be added to that game's own list.", std::format("File: {}", platform::FileName(path))},
+  if (screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Mods && workshop_.GameId() == kOnlineMods) {
+    if (const WorkshopMod m = ReadMod(path); m.fault.empty() && !m.onlyLooks) return OpenMessage("SSX Online only takes textures, outfits and boards", {"This mod changes more than that, so it can only be added to its game's own list.", std::format("File: {}", platform::FileName(path))},
                        WorkshopScreen::ImportId());
   }
   modLibrary_->Add(path, false);
@@ -1395,8 +1412,8 @@ void LauncherApp::OnFileChosen(const std::string& path) {
     // A folder can't be picked there, but the file with its mod's details can.
     const std::string name = Lower(platform::FileName(path));
     const bool details = name == "mod.json" || name == "modinfo.json";
-    if (details || name.ends_with(".zip")) AddMod(details ? path.substr(0, path.find_last_of("/\\")) : path);
-    else OpenMessage("This isn't a mod", {"Mods are .zip files, or folders with a mod.json or ModInfo.json.", std::format("File: {}", platform::FileName(path))}, WorkshopScreen::ImportId());
+    if (details || name.ends_with(".zip") || name.ends_with(".7z")) AddMod(details ? path.substr(0, path.find_last_of("/\\")) : path);
+    else OpenMessage("This isn't a mod", {"Mods are .zip files, or folders with a mod.json or ModInfo.json. Texture packs for PCSX2 can be .7z files too.", std::format("File: {}", platform::FileName(path))}, WorkshopScreen::ImportId());
     return;
   }
   OnFileDropped(path);
@@ -1413,7 +1430,7 @@ void LauncherApp::OnFileDropped(const std::string& path) {
     if (!DialogOpen()) picture_ = {studioScreen_.PictureRow(), path};
     return;
   }
-  if (modLibrary_ && (Lower(path).ends_with(".zip") || (platform::IsDirectory(path) && (platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
+  if (modLibrary_ && (Lower(path).ends_with(".zip") || Lower(path).ends_with(".7z") || (platform::IsDirectory(path) && (IsPackFolder(path) || platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
     if ((screen_ != Screen::Main && screen_ != Screen::Workshop) || DialogOpen()) return;
     if (screen_ == Screen::Main) OpenWorkshop();
     AddMod(path);

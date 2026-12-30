@@ -3,16 +3,23 @@
 #include "ssx/core/math.h"
 #include "ssx/core/types.h"
 
+#include <memory>
 #include <span>
 #include <vector>
 
 namespace ssx {
+
+struct DetailedPicture;  // packed_image.h
 
 // An 8-bit RGBA image with straight (non-premultiplied) alpha, rows top to bottom.
 struct Image {
   u32 width = 0;
   u32 height = 0;
   std::vector<u8> rgba;  // width * height * 4
+  // The same picture in more detail, from a texture pack, for whoever draws it to show in its place. Everything else goes by the
+  // pixels above, so that no such picture changes anything but what is seen. Whoever changes those pixels leaves it out, or
+  // changes it as well.
+  std::shared_ptr<const DetailedPicture> detail = {};
 
   bool Empty() const { return width == 0 || height == 0; }
 };

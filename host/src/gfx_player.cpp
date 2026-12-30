@@ -8,7 +8,7 @@
 
 #include "picture_loader.h"
 #include "ssx/core/log.h"
-#include "ssx/platform/file.h"
+#include "ssx/platform/file_part.h"
 #include "ssx/platform/system_info.h"
 #include "ssx/rhi/embedded_shader.h"
 
@@ -692,7 +692,7 @@ void GfxPlayer::Impl::AskForPicture(i32 id, GameTexture& t, const SsxGfxTextureC
   t.down = c.picture_down;
   pictureOf[t.ticket] = id;
   pictures->Ask({t.ticket, t.picture, t.across, t.down, c.picture_alpha, static_cast<u32>(std::max(c.width, c.height))});
-  if (const auto stamp = platform::StampOf(t.picture); stamp && stamp->size <= kSmallPicture) smallPictures = true;
+  if (const u64 size = platform::PartReader::SizeOf(t.picture); size > 0 && size <= kSmallPicture) smallPictures = true;
 }
 
 // Puts what has been read by now in place of the games' own.

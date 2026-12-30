@@ -3,6 +3,7 @@
 #include "ssx/core/assert.h"
 #include "ssx/core/image.h"
 #include "ssx/core/log.h"
+#include "ssx/core/packed_image.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/render/utf8.h"
 #include "ssx/rhi/embedded_shader.h"
@@ -250,12 +251,14 @@ Image Halve(const Image& src) {
 
 CanvasImage MakeCanvasImage(rhi::Device& device, Image level) {
   CanvasImage result;
+  const u32 width = level.width, height = level.height;  // what it is laid out by
+  if (level.detail) level = DetailPixels(*level.detail);
   for (size_t i = 0; i < level.rgba.size(); i += 4) {  // premultiply
     const u32 a = level.rgba[i + 3];
     for (int c = 0; c < 3; ++c) level.rgba[i + c] = static_cast<u8>((level.rgba[i + c] * a + 127) / 255);
   }
-  result.width = level.width;
-  result.height = level.height;
+  result.width = width;
+  result.height = height;
   if (level.Empty()) return result;
   for (;;) {
     CanvasImage::Level l;

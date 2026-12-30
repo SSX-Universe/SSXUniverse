@@ -1,5 +1,7 @@
 #include "ssx/vfs/zip_reader.h"
 
+#include "archive_names.h"
+
 #include <algorithm>
 #include <cstring>
 #include <unordered_set>
@@ -19,32 +21,6 @@ namespace {
 
 u16 Read16(const u8* p) { return static_cast<u16>(p[0] | (p[1] << 8)); }
 u32 Read32(const u8* p) { return p[0] | (u32{p[1]} << 8) | (u32{p[2]} << 16) | (u32{p[3]} << 24); }
-
-// Whether every part of a path is a plain name that any of our systems can have.
-bool SafeName(const std::string& name) {
-  if (name.empty() || name.size() > 160) return false;
-  for (size_t at = 0; at <= name.size();) {
-    const size_t end = std::min(name.find('/', at), name.size());
-    const std::string part = name.substr(at, end - at);
-    // Windows drops a dot or a space at the end, so that such a name is another one's.
-    if (part.empty() || part.back() == '.' || part.back() == ' ') return false;
-    at = end + 1;
-  }
-  return std::none_of(name.begin(), name.end(), [](char c) { return static_cast<u8>(c) < 32 || std::strchr(":*?\"<>|", c) != nullptr; });
-}
-
-bool ValidUtf8(const std::string& s) {
-  for (size_t i = 0; i < s.size();) {
-    const u8 c = static_cast<u8>(s[i]);
-    const size_t more = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : 9;
-    if (more == 9 || s.size() - i <= more) return false;
-    for (size_t k = 1; k <= more; ++k) {
-      if ((static_cast<u8>(s[i + k]) & 0xC0) != 0x80) return false;
-    }
-    i += more + 1;
-  }
-  return true;
-}
 
 }  // namespace
 
@@ -80,6 +56,7 @@ bool ZipReader::Open(const std::string& path, std::string& error) {
   std::vector<u8> list(length);
   if (length > 0 && !file_.ReadAt(directory_, list.data(), list.size())) return fail("The file can't be read.");
   std::unordered_set<std::string> names;
+  std::vector<u64> headers = {directory_};  // where each file ends at the latest
   size_t at = 0;
   for (u32 i = 0; i < count; ++i) {
     if (list.size() - at < 46 || Read32(list.data() + at) != 0x02014B50) return fail("The zip is damaged.");
@@ -87,6 +64,7 @@ bool ZipReader::Open(const std::string& path, std::string& error) {
     const size_t nameLength = Read16(h + 28), whole = 46 + nameLength + Read16(h + 30) + Read16(h + 32);
     if (list.size() - at < whole) return fail("The zip is damaged.");
     at += whole;
+    headers.push_back(Read32(h + 42));
     Entry e;
     e.name.assign(reinterpret_cast<const char*>(h) + 46, nameLength);
     std::replace(e.name.begin(), e.name.end(), '\\', '/');  // some Windows tools write those
@@ -102,6 +80,7 @@ bool ZipReader::Open(const std::string& path, std::string& error) {
     if (method != 0 && method != 8) return fail("The zip is packed in a way that isn't supported. Make it with the usual (Deflate) one.");
     e.deflated = method == 8;
     e.crc = Read32(h + 16), e.packed = Read32(h + 20), e.size = Read32(h + 24), e.header = Read32(h + 42);
+    e.place = e.header + 30 + nameLength;
     if (e.header + 30 + nameLength + e.packed > directory_ || (!e.deflated && e.packed != e.size)) return fail("The zip is damaged.");
     std::string lower = e.name;
     for (char& c : lower) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
@@ -110,7 +89,21 @@ bool ZipReader::Open(const std::string& path, std::string& error) {
     if (e.size > e.packed * 1032 + 64) return fail("The zip is damaged.");
     entries_.push_back(std::move(e));
   }
+  // A file's own header may have more in it than the list says. Where it fills all the room up to the next file it hasn't, and
+  // needn't be read: thousands of such reads take many seconds on a hard disk.
+  std::sort(headers.begin(), headers.end());
+  for (Entry& e : entries_) {
+    if (const auto next = std::upper_bound(headers.begin(), headers.end(), e.header); next == headers.end() || e.place + e.packed != *next) e.place = 0;
+  }
   return true;
+}
+
+bool ZipReader::Place(const Entry& entry, u64& at) {
+  if (entry.place != 0 && !entry.deflated) return at = entry.place, true;
+  u8 header[30];
+  if (entry.deflated || !file_.ReadAt(entry.header, header, sizeof(header)) || Read32(header) != 0x04034B50) return false;
+  at = entry.header + sizeof(header) + Read16(header + 26) + Read16(header + 28);
+  return at + entry.packed <= directory_;
 }
 
 bool ZipReader::Read(const Entry& entry, u64 most, std::vector<u8>& out) {

@@ -1,7 +1,7 @@
 # Plan: the mod format
 
 - **Status:** agreed with the owner on 2026-12-28. The Mod List reads it, and SSX (2000), SSX Tricky and SSX 3 are played with
-  the mods that are on. SSX Online uses outfits and boards alone.
+  the mods that are on. SSX Online uses outfits, boards and textures alone.
 - **Decided (the owner, 2026-12-28):** a mod has one icon, one regular picture and a JSON file with its details. Its place in the
   Mod List is changed by dragging it. The Mod List comes first. The Workshop's pages for music, levels and
   textures are hidden until then, and Outfits is to become the place where outfits are made, not chosen.
@@ -10,6 +10,8 @@
 - **Decided (the owner, 2026-12-28):** an archive can be a folder with only the files to change, a texture file a folder of numbered
   PNGs, whole ones work as well, and a mod can be a folder instead of a zip while it is being made. Texts are changed by a CSV
   (index, hash, text). Mods made for SSX Mod Manager are converted when they are added; what is for the PCSX2 emulator is left out.
+- **Decided (the owner, 2026-12-31):** texture packs made for PCSX2 are taken in as mods of the type `texture`. SSX Online has them too,
+  if a mod changes nothing but textures; they are each player's own to see, and nothing about them is sent to others.
 
 ## The zip
 
@@ -134,6 +136,28 @@ as they come in, by their numbers (`portWorldTexture`). The host reads the pictu
 - Remove deletes the zip from the folder.
 - The order and which are on are saved in the settings file (`mods.ssx3 = +id, -id`, `+` for on). A mod that isn't there any more is left out.
 - What is switched or moved holds from the next time the game starts.
+
+## Texture packs made for PCSX2
+
+`games::common::ConvertTexturePack` (`games/common/src/texture_pack.cpp`) makes a mod of a `.7z`, zip or folder with
+`<serial>/replacements/<hashes>.dds` or `.png` in it, for the serials of the versions we know. The pictures keep PCSX2's names
+(XXH3 of the texture's indices and of its palette, then its format and size) and lie in our zip undeflated under `replacements/`, so
+that they are read where they are and never unpacked. A mod can have such a folder without coming from a pack. Three packs are known by
+their SHA-256 and get their proper names; any other has that of its file.
+
+Which texture of the game each is for is worked out as it is used: `IndexTextures` reads every texture of the install once (a second to
+ten, kept in `Mod Cache/<game>.textures`) and works out what PCSX2 would call it (`texture_name.h`). One that has the right pixels under other
+colours, as the emulator sees a texture while it is tinted or faded, is taken if its mean colour is near. What is for the emulator's own
+films and screens fits nothing and is left alone.
+
+In SSX Online a mod is in the list only if everything in it is outfits, boards or textures (`WorkshopMod::onlyLooks`, worked out from its
+files, never from what it says of itself). Its pictures come as `Image::detail` beside the game's own, by what the game's picture looks like
+(`shown_pictures.h`), and only what draws looks at them: the ride, ghosts and what is sent stay the same.
+
+Measured on 2026-12-31 (Ryzen 7 7700X, RTX 4070 Ti, 1920x1080, the packs on a hard disk) with 4x packs of 386 MB to 1 GB: adding one
+takes 13 to 47 s, the first start with it about a second more once the disk has been read, later ones nothing. Frames a second with and
+without: SSX 3 1223 and 1236, SSX (2000) 427 and 431; in SSX Online, SSX 3 1124 and 1105, SSX (2000) 641 and 653, Tricky 1050 and 1107.
+SSX Online reads a course in 1 to 2 s instead of 0.1 the first time.
 
 ## From SSX Mod Manager
 

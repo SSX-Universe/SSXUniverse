@@ -27,6 +27,7 @@
 #include "outside.h"
 #include "ssx/core/log.h"
 #include "ssx/games/common/ea_shape.h"
+#include "ssx/games/common/shown_pictures.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/online/ssx3/world_file.h"
 #include "ssx/online/course_build.h"
@@ -85,7 +86,7 @@ void SetClamp(u32 flags, CourseMaterial& m) {
 
 // A texture's or light map's record: a 128-byte header, the pixels, then for indexed ones a second header and the
 // palette. Alpha comes out as the console has it, 128 for 1.0.
-bool DecodeTexture(const std::vector<u8>& data, Image& out, std::string* error) {
+games::common::RawShape StoredTexture(const std::vector<u8>& data) {
   constexpr size_t kHeader = 0x80;
   const Bytes d(data);
   games::common::RawShape shape;
@@ -98,7 +99,12 @@ bool DecodeTexture(const std::vector<u8>& data, Image& out, std::string* error) 
     shape.palette = d.From(size_t{d.U24(1)} + kHeader);
     shape.paletteSwizzled = shape.format == 2;
   }
-  return games::common::DecodeRawShape(shape, out, error);
+  return shape;
+}
+bool DecodeTexture(const std::vector<u8>& data, Image& out, std::string* error) {
+  if (!games::common::DecodeRawShape(StoredTexture(data), out, error)) return false;
+  games::common::ShowDetail(out, true);
+  return true;
 }
 
 // Textures by the number the records use, added to the course once.
@@ -2089,7 +2095,7 @@ std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir) {
   return std::make_unique<OnlineContent>(std::move(filesDir));
 }
 
-void WorldTextures(const std::string& filesDir, const std::function<void(u32 number, Image image)>& with) {
+void StoredWorldTextures(const std::string& filesDir, const std::function<void(u32 number, const games::common::RawShape& shape)>& with) {
   WorldFile world;
   std::string error;
   if (!world.Open(platform::JoinPath(filesDir, "DATA/WORLDS/BAM.BIG"), &error)) return;
@@ -2099,12 +2105,18 @@ void WorldTextures(const std::string& filesDir, const std::function<void(u32 num
     resources.clear();
     if (!world.ReadSection(section, resources, &error)) log::Warn("SSX 3: {}", error);
     for (const WorldResource& r : resources) {
-      Image image;
-      if (r.type != WorldResourceType::Shape || !done.insert(r.id >> 8).second || !DecodeTexture(r.data, image, &error)) continue;
-      WidenAlpha(image);
-      with(r.id >> 8, std::move(image));
+      if (r.type == WorldResourceType::Shape && done.insert(r.id >> 8).second) with(r.id >> 8, StoredTexture(r.data));
     }
   }
+}
+
+void WorldTextures(const std::string& filesDir, const std::function<void(u32 number, Image image)>& with) {
+  StoredWorldTextures(filesDir, [&](u32 number, const games::common::RawShape& shape) {
+    Image image;
+    if (!games::common::DecodeRawShape(shape, image)) return;
+    WidenAlpha(image);
+    with(number, std::move(image));
+  });
 }
 
 }  // namespace ssx::online::ssx3

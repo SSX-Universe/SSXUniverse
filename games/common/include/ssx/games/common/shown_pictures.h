@@ -1,0 +1,32 @@
+#pragma once
+
+// What SSX Online shows in place of the games' textures: the pictures of texture packs that are on in its own list of mods. The
+// one thing here that everybody shares: textures are read in dozens of places, each for a purpose of its own, and all of them
+// go by it without having to be told. It knows a texture by its pixels alone, so it can't change anything else, and whatever
+// works something out from a texture still has the game's (Image::detail).
+#include "ssx/core/image.h"
+#include "ssx/core/types.h"
+
+#include <future>
+#include <memory>
+#include <string>
+#include <unordered_map>
+
+namespace ssx::games::common {
+
+// By PictureKey: the file, or its part of one (platform::PartReader). A PNG, or BC7 as packs for PCSX2 have it, whose alpha is
+// the PS2's.
+using ShownPictures = std::unordered_map<u64, std::string>;
+
+// Takes the place of what there was, for what is read from now on. It may still be on its way.
+void SetShownPictures(std::shared_future<std::shared_ptr<const ShownPictures>> pictures);
+// Until it is there, for who is on a thread of its own: a race should have them from the start.
+void WaitForShownPictures();
+
+bool HasShownPictures();  // any at all, by now
+// The file for a texture with these pixels; empty if there is none. Never waits.
+std::string ShownPlace(const Image& image, bool storedAlpha);
+// Reads that into `image.detail`.
+void ShowDetail(Image& image, bool storedAlpha);
+
+}  // namespace ssx::games::common
