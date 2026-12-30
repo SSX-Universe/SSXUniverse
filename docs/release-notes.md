@@ -12,6 +12,7 @@ What each version brings to players, newest first. The text of a version is also
 **Better, in SSX Online**
 
 - Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
+- Races no longer freeze for up to a second and a half as they begin when the games are on a hard disk.
 
 ## 0.0.5
 
