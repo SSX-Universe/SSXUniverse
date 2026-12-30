@@ -58,30 +58,6 @@ Places PlacesOf(const online::Character& c) {
   return out;
 }
 
-// How far down their boots go, as they are modelled: the lowest of what their feet pull along.
-float SoleOf(const online::Character& c, const Places& places) {
-  float sole = std::min(places[static_cast<size_t>(BodyPart::LeftFoot)].offset.z, places[static_cast<size_t>(BodyPart::RightFoot)].offset.z);
-  for (const online::FigureVertex& v : c.figure.vertices) {
-    const BodyPart part = c.anatomy.bones[v.bones[0]].part;
-    if ((part == BodyPart::LeftFoot || part == BodyPart::RightFoot) && v.shares[0] > 0.5f) sole = std::min(sole, v.position.z);
-  }
-  return sole;
-}
-
-// How high over its joint the top of their board is, between their feet.
-float DeckOf(const online::Character& c, const Places& places) {
-  const Vec3 left = places[static_cast<size_t>(BodyPart::LeftFoot)].offset, right = places[static_cast<size_t>(BodyPart::RightFoot)].offset;
-  const float joint = places[static_cast<size_t>(BodyPart::Board)].offset.z;
-  std::optional<float> top;
-  for (const online::FigurePart& p : c.figure.parts) {
-    for (u32 i = 0; p.underfoot && !p.binding && i < p.indexCount; ++i) {
-      const Vec3 v = c.figure.vertices[c.figure.indices[p.firstIndex + i]].position;
-      if (std::abs(v.x - (left.x + right.x) * 0.5f) < 0.4f) top = std::max(top.value_or(v.z), v.z);  // m: short of where its ends bend up
-    }
-  }
-  return top.value_or(joint) - joint;
-}
-
 }  // namespace
 
 bool PutOnJoints(const online::Character& host, RiderParts& joints, online::Character& guest, std::string* error) {
@@ -110,11 +86,15 @@ bool PutOnJoints(const online::Character& host, RiderParts& joints, online::Char
   // Their boots are to be on the board, where the game's animations have those of its own rider. So whose legs are longer has
   // the hips' joint as much lower in the body, and whose ankles are higher over the soles stands as much higher, as does who
   // brought a board that is higher over its joint.
-  constexpr float kMostOff = 0.3f;
-  const float ourSole = SoleOf(host, ours), theirSole = SoleOf(guest, theirs), ankles = (at(theirs, BodyPart::LeftFoot).offset.z - theirSole) - (at(ours, BodyPart::LeftFoot).offset.z - ourSole);
+  constexpr float kMostOff = 0.3f;  // m
+  // One who was made on the body of a rider of this game rides just as that one: what comes out the same but for rounding stays as
+  // it is, as the last bit already makes another ride of it.
+  const float same = online::ContentGame(guest.as) == "ssx" ? 0.01f : -1.0f;  // cm
+  const online::Anatomy::Stance stance = online::StanceOf(host), wanted = online::StanceOf(guest);
+  const float ourSole = stance.sole, theirSole = wanted.sole, ankles = (at(theirs, BodyPart::LeftFoot).offset.z - theirSole) - (at(ours, BodyPart::LeftFoot).offset.z - ourSole);
   const float legs = (at(theirs, BodyPart::Hips).offset.z - theirSole) - (at(ours, BodyPart::Hips).offset.z - ourSole);
   on[static_cast<size_t>(BodyPart::Hips)].offset.z -= std::clamp(legs, -kMostOff, kMostOff);
-  const float deck = DeckOf(guest, theirs) - DeckOf(host, ours);
+  const float deck = wanted.deck - stance.deck;
   const Vec3 higher = Inverse({at(ours, BodyPart::Board).x, at(ours, BodyPart::Board).y, at(ours, BodyPart::Board).z, {}}).Point({0, 0, std::clamp(ankles + deck, -kMostOff, kMostOff) / kMetres});
 
   // Only the body and the board: what else hangs on somebody goes along with those. A figure keeps its own shapes, which
@@ -127,7 +107,7 @@ bool PutOnJoints(const online::Character& host, RiderParts& joints, online::Char
     if (from.id != kPartBody && from.id != kPartBoard) continue;
     RiderParts::Part& part = parts.emplace_back(from);
     part.firstBone = into.size();
-    for (size_t i = 0; part.id == kPartBoard && i < std::min<size_t>(part.spots.size(), 2); ++i) part.spots[i].place = part.spots[i].place + higher;  // where the feet stand
+    for (size_t i = 0; part.id == kPartBoard && online::Length(higher) > same && i < std::min<size_t>(part.spots.size(), 2); ++i) part.spots[i].place = part.spots[i].place + higher;  // where the feet stand
     for (size_t j = 0; j < part.at.size(); ++j) {
       const size_t was = from.firstBone + j;
       if (was >= host.anatomy.bones.size()) return false;
@@ -141,7 +121,8 @@ bool PutOnJoints(const online::Character& host, RiderParts& joints, online::Char
                                             : rest;
       if (known != BodyPart::Other) bone[static_cast<size_t>(known)] = static_cast<i32>(into.size());
       if (parent >= 0) {
-        part.at[j] = Inverse(places[static_cast<size_t>(parent)]).Point(place.offset) * (1.0f / kMetres);
+        const Vec3 offset = Inverse(places[static_cast<size_t>(parent)]).Point(place.offset) * (1.0f / kMetres);
+        if (Length(offset - part.at[j]) > same) part.at[j] = offset;
       }
       places.push_back(place);
       into.push_back(Inverse(place));
@@ -177,7 +158,7 @@ bool PutOnJoints(const online::Character& host, RiderParts& joints, online::Char
 }
 
 bool AdaptGuestCharacter(const std::string& filesDir, online::Character& character, std::string* error) {
-  const std::string_view key = std::string_view(character.id).substr(std::min(character.id.rfind('/') + 1, character.id.size()));
+  const std::string_view key = character.Key();
   // Whom somebody rides and sounds like who isn't in this game.
   constexpr std::pair<std::string_view, std::string_view> kAlike[] = {
       {"allegra", "zoe"}, {"marisol", "elise"}, {"seeiah", "zoe"}, {"bunnysan", "kaori"}, {"viggo", "jp"}, {"griff", "mac"}, {"eddie", "moby"}, {"marty", "moby"},

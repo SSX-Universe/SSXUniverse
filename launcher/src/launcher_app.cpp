@@ -282,6 +282,11 @@ RaceInfo LauncherApp::Named(RaceInfo race) const {
       }
     }
   }
+  for (RaceInfo::Rider& r : race.riders) {
+    if (!r.character.empty() || !r.characterId.starts_with(kCustomCharacterIds)) continue;
+    const auto mine = std::find_if(made_.begin(), made_.end(), [&](const LobbyCharacter& c) { return c.contentId == r.characterId; });
+    r.character = mine != made_.end() ? mine->name : kCustomCharacter;
+  }
   return race;
 }
 

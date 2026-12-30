@@ -78,6 +78,7 @@ public:
   bool Shows() const { return state_ == State::Showing && !readying_; }
   // The played game's own loading screen, to be shown while Update says Loading. False if there is none.
   void SetLoading(std::unique_ptr<LoadingView> loading) { loading_ = std::move(loading); }
+  void SetCharacterName(std::string name) { calledHere_ = std::move(name); }  // of one that the player made, before it is loaded
   bool DrawLoading(render::Canvas& canvas, Vec2 size, float dt);
   bool Readying() const { return state_ == State::Showing && readying_; }
   // While something is shown that everybody should see before the race: with a party it waits, ready as it is. `moves`: and
@@ -412,6 +413,7 @@ private:
   // The loader's until `loaded_`, then the view's.
   online::Course course_;
   std::string courseName_, myName_;  // this player's, as the results have them
+  std::string calledHere_;            // what the player calls their character, if they made them
   online::Ground ground_;
   online::Character character_;
   bool hasCharacter_ = false;

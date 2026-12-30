@@ -19,8 +19,8 @@ So a piece of any rider fits any other of these games almost as it is.
 ## How it works
 
 - A made character is a **recipe** (`online::Recipe`, `made_character.h`): whose body they start from, whose head, top, hands, legs and feet they have,
-  each with an outfit, and how they are built (height, heft, shoulders, head, arms and legs, within limits). As text:
-  `base=tricky/rider/brodi;head=ssx3/rider/allegra;legs=tricky/rider/eddie;height=108`.
+  each with an outfit, and how wide they and how large their head is, within limits. As text:
+  `base=tricky/rider/brodi;head=ssx3/rider/allegra;legs=tricky/rider/eddie;heft=108`.
 - They are content of a game of their own, `made` (`MakeMadeContent`): the id is `made/rider/<which>` and the recipe takes the place of the outfit. So
   what keeps, sends and records outfits already has room for one, and nothing of a game ever leaves the player's machine: each puts the character
   together from its own installs (rule 8). A piece of a game that isn't installed is the base's. Where the body's own game is missing, a stand-in has whatever
@@ -43,7 +43,7 @@ So a piece of any rider fits any other of these games almost as it is.
   Reset to the default outfit takes everything of theirs back to what they wear at first.
 - Paint beside a piece opens the Outfit Studio with what they have on there (`Wardrobe::Painting`): that piece of clothing in SSX 3, the whole outfit in the other
   two games. What is finalized is a mod like any other, switched on, and put on the character (`Wardrobe::WearMod`).
-- `Content::Stand` of made ones (`MadeStanding`) has them stand as the base does in their game's menus, with their own build. The light is that game's, so whoever
+- `Content::Stand` of made ones (`MadeStanding`) has them stand as the base does in their game's menus. The light is that game's, so whoever
   draws them by it repaints them to its `PaintWhite` first.
 - `app::MadeCharacters` keeps them in `online/characters` of the saves folder: `characters.txt` has a line for each (id, picture, recipe, name). An id is never given
   to another one. Their recipe is what `outfitOf` says they wear, which is all that goes to a party or into a ghost.
@@ -51,6 +51,11 @@ So a piece of any rider fits any other of these games almost as it is.
   pictures of each rider the pieces are from. It is named after the first of those riders, a name that the official server takes as it is. Whoever lacks one of
   the games sees the painted pieces of the others.
 - Their runs stay on this machine (`bestRuns`): the server knows none of them.
+- In every game they ride exactly as whose body they have (`Character::as`), to the last bit: the skeleton, the size and how high they stand
+  (`Anatomy::stance`) are that rider's, whatever else they have on, and there is no choosing of them (the owner's decision). Boots of others are made to end
+  where that rider's do. A recipe from before, with a height or longer legs, is read without those.
+- They have the voice of whose body they have (`VoiceOf`), and in lists and results the name that the player gave them. Nobody else is told of that name:
+  others see "Custom character" where it isn't the player's own name that is shown.
 
 ## What was tried
 
@@ -59,17 +64,15 @@ rules; a party of two, each with one of their own and seen by the other; the wai
 
 ## What is left
 
-1. The party version (`kPartyVersion`) has to go up when this is merged: a version without made characters can't show them.
+1. The live server refuses the runs of others in a party with one of them, as it doesn't know that rider. Its next version takes them.
 2. Five SSX 3 outfits could be longer than `kLongestOutfit`, which the creator says.
-3. Voices: they are silent now, as each game knows its own riders by id. The base's could be used.
-4. Colours of each piece; hair, hats, glasses and backpacks apart from the head and top. SSX 3 has those as pieces already.
+3. Colours of each piece; hair, hats, glasses and backpacks apart from the head and top. SSX 3 has those as pieces already.
 
 ## Known limits
 
 - Guests' faces don't move, and hair and what dangles goes along stiffly, as with any rider in another game.
 - Some of SSX 3's trousers have the hem of a shirt modelled on them (Moby's).
-- Whether the build changes how somebody rides isn't known: a small and a large one, ridden down ARA1 by the same script, came in seconds apart, but in no order that
-  held for all three games. It has to be settled before their runs may count on the server's leaderboards.
+- Their runs aren't sent to the server's leaderboards yet, though they ride as their base does: the server would have to take a recipe for a rider.
 
 ## Working on it
 

@@ -584,8 +584,10 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
     f.Say(theme_.fontBold, px, rankX, middle, 60, !there ? theme_.textDim.MulAlpha(0.5f) : i == 0 ? theme_.accent : theme_.textPrimary, std::to_string(there && runs[static_cast<size_t>(i)]->place > 0 ? runs[static_cast<size_t>(i)]->place : i + 1), Side::Centre);
     if (!there) continue;
     const LeaderboardRun& r = *runs[static_cast<size_t>(i)];
-    for (const LobbyGame& g : content_.games) {
-      for (const LobbyCharacter& who : g.characters) {
+    std::vector<const std::vector<LobbyCharacter>*> known{&content_.customCharacters};
+    for (const LobbyGame& g : content_.games) known.push_back(&g.characters);
+    for (const std::vector<LobbyCharacter>* const some : known) {
+      for (const LobbyCharacter& who : *some) {
         if (who.contentId != r.characterId || who.image.empty()) continue;
         if (const render::CanvasImage* face = c.LoadImageFile(who.image); face && face->height > 0) {
           // Never squashed: of a wide picture (a face beside its name) only the part with the face, a little left of its middle.

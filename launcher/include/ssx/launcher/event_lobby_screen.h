@@ -49,6 +49,9 @@ struct LobbyCharacter {
   bool extra = false;          // nobody that a player of the game itself can choose without a cheat: no outfits are made for them
   bool operator==(const LobbyCharacter&) const = default;
 };
+// Characters that players made have ids that begin like this. Only who made one knows its name.
+inline constexpr std::string_view kCustomCharacterIds = "made/";
+inline constexpr const char* kCustomCharacter = "Custom character";
 
 // Something to choose about events that are played as a game, which only that game knows the meaning of.
 struct LobbyOption {

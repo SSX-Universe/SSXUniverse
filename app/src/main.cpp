@@ -1133,9 +1133,14 @@ int Run(Options opt) {
   launcher::LeaderboardRun fetching;  // the run whose ghost comes from there next
   u32 recordsShown = ~u32{0};
   std::map<std::string, std::string> madeBy;  // Ghost::madeBy of the files of old runs
+  // Somebody else's custom character, or one that is gone, has no name here.
+  static_assert(std::string_view(launcher::kCustomCharacterIds).substr(0, launcher::kCustomCharacterIds.size() - 1) == online::kMadeGame);
+  const auto nameOf = [&](const std::string& characterId) -> std::string {
+    if (const auto name = characterNames.find(characterId); name != characterNames.end()) return name->second;
+    return characterId.starts_with(launcher::kCustomCharacterIds) ? launcher::kCustomCharacter : characterId;
+  };
   const auto sharedRun = [&](const app::SharedGhosts::Entry& e) {
-    const auto name = characterNames.find(e.run.characterId);
-    return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, name != characterNames.end() ? name->second : e.run.characterId,
+    return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, nameOf(e.run.characterId),
                                     e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId, e.run.rules.mirrored, e.run.madeBy)};
   };
   const auto showRecords = [&] {
@@ -1143,8 +1148,7 @@ int Run(Options opt) {
     recordsShown = records.Changes();
     std::vector<launcher::LeaderboardRun> runs;
     for (const online::BestRun& run : records.All()) {
-      const auto name = characterNames.find(run.characterId);
-      runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
+      runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, nameOf(run.characterId), run.time, run.points, run.when});
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
       runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, run.mirrored);
       if (const std::string& file = runs.back().ghost; !runs.back().version.empty() && !file.empty()) {  // which, its ghost knows
@@ -1818,6 +1822,7 @@ int Run(Options opt) {
   const auto listMade = [&] {
     for (const app::MadeCharacters::Made& m : madeCharacters.All()) characterNames[m.id] = m.name;
     app.SetMadeCharacters(madeCharacters.ForLists());
+    recordsShown = ~u32{0}, showRecords();  // they have their names there
   };
   listMade();
 
@@ -1874,11 +1879,16 @@ int Run(Options opt) {
     }
     if (play != game) contents.push_back(withOthers(makeContent(*play, files[1])));  // for its riders
     // The players' characters may be from other games again: whose isn't here is one that can't be shown.
-    std::vector<std::string> characters{characterId};
-    for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);
-    for (const online::Tape::Rider& r : replay ? replay->tape.riders : std::vector<online::Tape::Rider>{}) characters.push_back(r.characterId);
+    std::vector<std::string> characters;
+    const auto rides = [&](const std::string& id, const std::string& outfit) {
+      characters.push_back(id);
+      if (std::string voice = online::VoiceOf(id, outfit); voice != id) characters.push_back(std::move(voice));
+    };
+    rides(characterId, run ? run->outfit : outfitOf(characterId));
+    for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) rides(m.characterId, m.shown);
+    for (const online::Tape::Rider& r : replay ? replay->tape.riders : std::vector<online::Tape::Rider>{}) rides(r.characterId, r.outfit);
     if (against) characters.push_back(against->characterId), characters.insert(characters.end(), against->opponents.begin(), against->opponents.end());
-    for (const app::OnlineView::GuestSetup& g : guests) characters.push_back(g.characterId);
+    for (const app::OnlineView::GuestSetup& g : guests) rides(g.characterId, g.outfit);
     if (run) characters.insert(characters.end(), run->opponents.begin(), run->opponents.end());
     for (const std::string& id : characters) {
       const std::string_view of = online::ContentGame(id);
@@ -1907,6 +1917,8 @@ int Run(Options opt) {
     };
     std::string riderPicture;
     if (const auto name = characterNames.find(characterId); name != characterNames.end()) loads.rider = name->second, riderPicture = artOf(characterId, characterPictures[characterId]);
+    const app::MadeCharacters::Made* const made = madeCharacters.Find(characterId);
+    if (made) riderPicture = madeCharacters.PictureOf(*made);
     const launcher::EventType type = rules.kind == online::EventKind::Slopestyle ? launcher::EventType::Slopestyle : launcher::EventType::Race;
     const launcher::LobbyMap* map = nullptr;  // a peak has one for its race and one for its showoff
     for (const launcher::LobbyMap& m : onlineMaps) {
@@ -1922,6 +1934,7 @@ int Run(Options opt) {
     const online::RideVersions riding = RidingOf(playId, courseId, run ? run->rules.mirrored : rules.mirrored);
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests), replay);
     onlineView->SetLoading(std::move(loading));
+    if (made) onlineView->SetCharacterName(made->name);
     if (!run) {
       onlineView->KeepReplays([&](online::Replay kept) { replays.Add(kept); });
       onlineView->SetRecords(&records);
@@ -2307,8 +2320,7 @@ int Run(Options opt) {
   const auto boardsOf = [&](const launcher::BoardAsk& ask) {
     launcher::OnlineBoards boards = account->LookAt(ask);
     const auto finish = [&](launcher::LeaderboardRun& run) {
-      const auto name = characterNames.find(run.characterId);
-      run.character = name != characterNames.end() ? name->second : run.characterId;
+      run.character = nameOf(run.characterId);
       if (std::string file = platform::JoinPath(serverGhosts.Folder(), run.onServer + ".ghost"); !run.onServer.empty() && serverGhosts.Has(file)) run.ghost = std::move(file);
       if (run.shared) return;
       for (const online::BestRun& r : records.All()) {
@@ -3138,7 +3150,8 @@ int Run(Options opt) {
       }
       outfitRoom->Update(dt);
     } else if (app.InLobby() && !onlineView) {
-      const std::string character = app.LobbyUi().CharacterContentId(0);
+      std::string character = app.LobbyUi().CharacterContentId(0);
+      if (online::ContentGame(character) == online::kMadeGame) character.clear();  // they have no outfits
       outfitsAhead.Update(character, outfitOf(character), ownOutfitScreen(character), contentOf, dt);
     } else if (!app.LobbyOpen() || onlineView) {
       outfitsAhead.Clear();

@@ -1735,7 +1735,7 @@ std::string EventLobbyScreen::NameOfCharacter(const std::string& contentId) cons
       if (character.contentId == contentId) return character.name;
     }
   }
-  return kEmDash;
+  return contentId.starts_with(kCustomCharacterIds) ? kCustomCharacter : kEmDash;
 }
 
 // Where the line from a name to its head starts: under it, as straight above the head as can be.

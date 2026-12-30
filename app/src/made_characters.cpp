@@ -93,9 +93,11 @@ bool MadeCharacters::Remove(const std::string& id) {
   return true;
 }
 
+std::string MadeCharacters::PictureOf(const Made& made) const { return made.picture.empty() ? std::string() : platform::JoinPath(folder_, made.picture); }
+
 std::vector<launcher::LobbyCharacter> MadeCharacters::ForLists() const {
   std::vector<launcher::LobbyCharacter> out;
-  for (const Made& m : all_) out.push_back({m.name, m.picture.empty() ? std::string() : platform::JoinPath(folder_, m.picture), m.id});
+  for (const Made& m : all_) out.push_back({m.name, PictureOf(m), m.id});
   return out;
 }
 

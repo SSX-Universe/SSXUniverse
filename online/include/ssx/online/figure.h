@@ -7,6 +7,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -74,6 +75,12 @@ struct Anatomy {
   std::vector<Bone> bones;  // one for each of Figure::intoBones; empty if the game doesn't say
   float size = 1.0f;        // how large they are, 1 being as they are modelled
   bool goofy = false;       // rides with the right foot in front
+  // Where the boots end and how high the board is, for one who is to ride as if they had others on than the figure shows.
+  struct Stance {
+    float sole = 0;  // the height of the soles, as they are modelled
+    float deck = 0;  // how high the top of the board is over its joint, between the feet
+  };
+  std::optional<Stance> stance;
 };
 
 // How a game's characters move: its animations, for its own style of play, which is the only one that can look inside.
@@ -93,11 +100,20 @@ struct Character {
   Anatomy anatomy;
   std::string otherBoard;  // another's that they chose to stand on, for RideOtherBoard: "<game>/<rider>/<which>"; empty for the one in the figure
   std::string boardType;   // how what they stand on is ridden, as at the end of a BoardType's id, for a game that has the same type; empty if theirs has no types
+  std::string as;  // whose rider's id a game goes by for how they ride and sound; empty: their own. For one that was made: whose body they have
+  // The last part of that.
+  std::string_view Key() const {
+    const std::string_view who = as.empty() ? id : as;
+    return who.substr(who.rfind('/') + 1);
+  }
 };
 
 // Makes a figure from a game whose white is `white` as bright as those of one whose white is `wanted` (Content::PaintWhite),
 // for that one's light.
 void Repaint(Figure& figure, u8 white, u8 wanted);
+
+// How somebody stands: what their anatomy says, else as their figure is modelled.
+Anatomy::Stance StanceOf(const Character& c);
 
 // Checks every index in a figure. Content comes from files, so nothing is drawn without this.
 bool ValidFigure(const Figure& figure, std::string* error);
