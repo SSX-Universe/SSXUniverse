@@ -70,7 +70,7 @@ docs/              architecture notes, ADRs; images/ has the README's pictures: 
 
 ## Commands
 
-Windows, from an x64 Native Tools / Developer prompt (Visual Studio with C++, plus the Vulkan SDK, which provides `dxc` and the validation layer). These were run successfully; nothing else has been verified (no Linux or macOS, no CI, no lint).
+Windows, from an x64 Native Tools / Developer prompt (Visual Studio with C++, plus the Vulkan SDK, which provides `dxc` and the validation layer). These were run successfully; nothing else has been verified (no macOS, no CI, no lint). On Linux only the launcher has been built, and it has no preset yet (state: `docs/architecture.md`).
 
 ```powershell
 cmake --preset windows-msvc-debug
