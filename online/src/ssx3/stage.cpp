@@ -44,6 +44,7 @@
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <type_traits>
 
 namespace ssx::online::ssx3::game {
 void InitTerminalVelocityTable();
@@ -1275,8 +1276,8 @@ void Stage::Body(size_t rider, std::span<const online::Placement> bones) {
   if (rider >= riders_.size() || bones.empty()) return;
   Enter();
   game::cPlayer& r = *riders_[rider].rider;
-  std::array<game::t4Vector, std::size(decltype(r.SphereTree->sphList){})> centres;
-  std::array<float, std::size(decltype(r.SphereTree->sphList){})> radii;
+  std::array<game::t4Vector, std::extent_v<decltype(r.SphereTree->sphList)>> centres;
+  std::array<float, std::extent_v<decltype(r.SphereTree->sphList)>> radii;
   radii.fill(kAbout);
   const size_t step = (bones.size() + centres.size() - 1) / centres.size();
   int count = 0;

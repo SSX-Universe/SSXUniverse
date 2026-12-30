@@ -19,7 +19,7 @@ static const tPadButtonName kPadButtonNames[49] = {
     { "J_LSHIFT2", 0x1000 }, { "J_RSHIFT2", 0x2000 }, { "J_LSHIFT", 0x200 }, { "J_RSHIFT", 0x400 },
     { "J_LJOY_UP", 0x20000 }, { "J_LJOY_DOWN", 0x40000 }, { "J_LJOY_RIGHT", 0x80000 }, { "J_LJOY_LEFT", 0x100000 },
     { "J_LJOY", 0x4000 }, { "J_RJOY_UP", 0x200000 }, { "J_RJOY_DOWN", 0x400000 }, { "J_RJOY_RIGHT", 0x800000 },
-    { "J_RJOY_LEFT", 0x1000000 }, { "J_RJOY", 0x8000 }, { "J_NONE", 0xFFFFFFFF }, { "VM_AllShift", 0x3600 },
+    { "J_RJOY_LEFT", 0x1000000 }, { "J_RJOY", 0x8000 }, { "J_NONE", (int)0xFFFFFFFF }, { "VM_AllShift", 0x3600 },
     { "VM_Grab", 0x3600 }, { "VM_None", 0 }, { "ANALOG_NULL", 0 }, { "ANALOG_JOY_L_X", 1 },
     { "ANALOG_JOY_L_POS_X", 2 }, { "ANALOG_JOY_L_NEG_X", 4 }, { "ANALOG_JOY_L_Y", 8 },
     { "ANALOG_JOY_L_POS_Y", 0x10 }, { "ANALOG_JOY_L_NEG_Y", 0x20 }, { "ANALOG_JOY_R_X", 0x40 },

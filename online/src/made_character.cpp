@@ -1562,7 +1562,7 @@ bool ReadRecipe(std::string_view text, Recipe& out) {
     const std::optional<std::string> id = Unescaped(value.substr(0, wears)), outfit = Unescaped(wears == std::string_view::npos ? std::string_view() : value.substr(wears + 1));
     // One who was made can't be a piece of another: that would go on for ever.
     if (!id || !outfit || id->empty() || !ValidOutfit(*id) || !ValidOutfit(*outfit) || ContentGame(*id) == kMadeGame) return false;
-    (key == "base" ? out.base : out.regions[static_cast<size_t>(region - kRegionKeys.begin())]) = {*id, *outfit};
+    (key == "base" ? out.base : out.regions[static_cast<size_t>(region - kRegionKeys.begin())]) = Recipe::From{*id, *outfit};
   }
   return !out.base.id.empty();
 }
