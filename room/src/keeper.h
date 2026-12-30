@@ -62,6 +62,7 @@ private:
   void Begin(online::Party::Who who);
   void SeeWhoIsReady();
   void Set(std::string_view courseId, EventType type);
+  void ShowKept();  // has the lobby say what kind of event comes next
   std::optional<Map> AnyMap(std::string_view notThis);
   bool Busy() const;
 

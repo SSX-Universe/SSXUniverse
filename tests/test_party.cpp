@@ -991,6 +991,17 @@ SSX_TEST(RoomsKeepTheirKindOfEvent) {
   // An admin's pick is for once, and the mountain only for a freeride.
   CHECK(keeper.Pick("ssx3/course/ARA1", "slopestyle"));
   CHECK(played({"ssx3", kAnyPick}).kind == EventKind::Slopestyle);
+  CHECK(a.Event().kind == EventKind::Race && a.Event().mirrored);  // the lobby says so at once
+  // Changed during a race, it holds for the next, and the lobby after that race says so.
+  keeper.Start();
+  t.Run(1.0, keep);
+  CHECK(a.Racing() && keeper.KeepTo("slopestyle"));
+  t.Run(1.0, keep);
+  CHECK(a.Racing() && a.Event().kind == EventKind::Race);
+  a.LeaveRace();
+  t.Run(1.0, keep);
+  CHECK(!a.Racing() && a.Event().kind == EventKind::Slopestyle && !a.Event().mirrored);
+  CHECK(keeper.KeepTo("mirror-race"));
   e = played({"ssx3", "ssx3/course/MOUNTAIN", EventKind::Freeride});
   CHECK(e.courseId != "ssx3/course/MOUNTAIN" && e.kind == EventKind::Race && e.mirrored);
   // Whoever made the room changes it, and it stays so once they are gone from the settings.
