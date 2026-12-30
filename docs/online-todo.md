@@ -30,20 +30,6 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 | Outfit screens and swapped buttons | With "Swap confirm and back buttons" on and Button prompts on Original, the games' own outfit screens still show cross for select and circle for back, as those pictures are the games'. With any other choice of prompts they are right. |
 | Into the snow at a gate | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins (seen again on 31 December). |
 
-#### Reported once, not seen since
-
-The owner found these between 21 and 24 December. Much of what they may have come from has been rewritten since; each goes
-once the owner says that it is gone.
-
-| Item | Notes |
-| --- | --- |
-| Online play with computer riders freezes | Windows noted a freeze, not a crash. Looked for on 24 December with parties of two to four and up to eight computer riders on every course, and not met. If it comes again: `--log` on each machine, and a memory dump (Task Manager > Details) while it is stuck. |
-| Freeze at the finish line | Seen with SSX 3. Not met alone, with computer riders, or in a party. If it comes again: which course and event, and what was pressed. |
-| Riders' sizes in a party | Players' sizes didn't seem to be the same on every machine. |
-| Riders faster or slower than they should be | With SSX 3, some players seemed too slow and others too fast. |
-| Riders drawn over effects | Riders showed on top of effects that were in front of them. |
-| Music when tabbing out | On switching to another window the music stopped, and a new song started. |
-
 #### To build
 
 | Item | Notes |
@@ -110,8 +96,8 @@ as the owner thinks that most of it is sorted; the list as it was is in the comm
 
 | Item | What to try |
 | --- | --- |
-| Parties between real machines | More than two players; a vote with several of them; a party of machines that have different games; and going on after the host leaves, with the new host behind a router. |
-| Painted outfits and boards | Shared through the live server, between two who are signed in and trusted, and by a direct connection between two computers. |
+| Parties, what is left | More than two PCs work (the owner, 31 December). Not known yet: a party of machines that have different games, and going on after the host leaves, with the new host behind a router. |
+| Painted outfits and boards, directly | They work through the live server (the owner, 31 December). Not known yet: over a direct connection between two computers. |
 | Rooms on one's own computer | The list of public rooms between two PCs on one network, and a room's port through a real router. |
 | Split screen | Three and four players with real controllers, and on a slower machine. |
 | Sound, by ear | Held against the games by their logs and levels only: the DJ, the announcers on other games' courses, other riders in a party, SSX (2000)'s and Tricky's courses. |
