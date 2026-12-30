@@ -1,4 +1,5 @@
 add_library(ssx_launcher STATIC
+  src/character_creator.cpp
   src/event_lobby_screen.cpp
   src/game_catalog.cpp
   src/install_controller.cpp

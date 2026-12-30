@@ -11,6 +11,7 @@
 #include "ssx/launcher/memory_card_screen.h"
 #include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/outfit_screen.h"
+#include "ssx/launcher/character_creator.h"
 #include "ssx/launcher/outfit_studio.h"
 #include "ssx/launcher/paint_screen.h"
 #include "ssx/launcher/race_info.h"
@@ -39,7 +40,10 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, SaveCharacter, RemoveCharacter };
+
+// MakeCharacter: the player wants to change the character of theirs with characterId, or make a new one (empty); the app answers with
+// OpenCreator or OnNoStudio. DressPiece (AppResult::row; answered with OpenClothes) and SaveCharacter are what is asked for in there.
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -221,7 +225,13 @@ public:
   // The Outfit Studio, over the Workshop. `studio` has to be there for as long as InStudio says so.
   void OpenStudio(StudioSource& studio);
   bool InStudio() const { return studio_ != nullptr; }
-  // Over that, to choose the piece of clothing that is painted: the outfit screen, with InOutfits as from the lobby.
+  // The Character Creator, over the Workshop. `creator` has to be there for as long as InCreator says so.
+  void OpenCreator(CreatorSource& creator);
+  bool InCreator() const { return creator_ != nullptr; }
+  void OnCharacterSaved(const std::string& characterId);  // which closes it; empty if that couldn't be
+  // The characters the player made, with whole paths of their pictures, for the Workshop and the lobbies.
+  void SetMadeCharacters(std::vector<LobbyCharacter> made);
+  // Over either, to choose the piece of clothing that is painted, or what a piece's rider wears: the outfit screen, with InOutfits as from the lobby.
   void OpenClothes(OutfitSource& clothes);
   void OnNoStudio(const std::string& reason);
   // A picture was picked, or dropped on the window, for one of the textures there; the app hands it on.
@@ -329,7 +339,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, Question };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, Question };
   std::string copied_;
   std::optional<std::pair<std::string, bool>> answer_;  // Question
   struct Dialog {
@@ -353,6 +363,9 @@ private:
   void OnInstallPressed(int entryIndex);
   void UpdateMods(ui::Context& ui);
   void CloseStudio(ui::Context* ui);  // back in the Workshop, with `ui` on the rider it was for
+  void CloseCreator(ui::Context* ui);
+  LobbyContent Content() const;  // what the installed games have, and the player's own characters
+  void SaveCharacterAsked(AppResult& result);
   void FinalizeAsked(AppResult& result);
   void OnPaintAsked(PaintScreen::Ask asked, AppResult& result);
   void LeavePaint(bool save);
@@ -390,7 +403,7 @@ private:
     double shown = 0.0;
   };
   std::vector<Notice> notices_;
-  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Replays, Workshop, Studio, Clothes };
+  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Replays, Workshop, Studio, Creator, Clothes };
   ui::Theme baseTheme_;                              // the launcher's own look
   struct KeptStyle {
     LoadedStyle style;
@@ -439,6 +452,13 @@ private:
   PaintScreen paintScreen_;  // over it while the studio has a sheet
   bool painting_ = false;
   StudioSource* studio_ = nullptr;
+  CharacterCreatorScreen creatorScreen_;
+  CreatorSource* creator_ = nullptr;
+  std::vector<LobbyCharacter> made_;
+  std::optional<std::string> make_;  // the character to open it for, reported at the end of Update
+  std::string removeCharacter_;       // likewise
+  bool saveCharacter_ = false;        // likewise, and leave
+  Screen clothesOver_ = Screen::Studio;
   int studioAsked_ = 0;  // the texture that a picture is picked for
   std::string dress_, dressName_;                 // for whom one is to be opened
   std::optional<std::pair<int, std::string>> picture_;

@@ -173,6 +173,30 @@ online::CameraView Framed(const online::Figure& figure, const online::Standing::
   return camera;
 }
 
+float TurnToFace(online::Standing& standing, const online::Character& who) {
+  constexpr float kStep = 0.1f;
+  constexpr int kSteps = 80, kFirst = 40;
+  online::Vec3 facing;
+  for (int i = 0; i < kSteps; ++i) {
+    standing.Step({}, kStep);
+    if (i < kFirst) continue;
+    const online::Standing::State& now = standing.Now();
+    for (size_t b = 0; b < who.anatomy.bones.size() && b < now.bones.size() && b < who.figure.intoBones.size(); ++b) {
+      if (who.anatomy.bones[b].part != online::BodyPart::Head) continue;
+      facing = facing + now.bones[b].Direction(who.figure.intoBones[b].Direction({0.0f, -1.0f, 0.0f}));  // online::BodyPart says which way they are modelled
+    }
+  }
+  const online::Vec3 camera = standing.Now().camera.position;
+  if (facing.x * facing.x + facing.y * facing.y < 1e-6f) return 0.0f;
+  return std::remainder(std::atan2(camera.y, camera.x) - std::atan2(facing.y, facing.x), 6.2831853f);
+}
+
+online::Standing::State SeenAhead(online::Standing::State state) {
+  const online::Vec3 to = state.head - state.camera.position;
+  if (to.x * to.x + to.y * to.y > 1e-6f) state.camera.yaw = std::atan2(to.y, to.x);
+  return state;
+}
+
 Image AsIcon(Image picture) {
   if (picture.Empty()) return picture;
   while (std::max(picture.width, picture.height) >= kIconSize * 2 && std::min(picture.width, picture.height) > 1) HalveImage(picture);

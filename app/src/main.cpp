@@ -13,6 +13,8 @@
 #include "lobby_room.h"
 #include "outfit_room.h"
 #include "outfit_sharing.h"
+#include "character_maker.h"
+#include "made_characters.h"
 #include "outfit_studio.h"
 #include "memory_cards.h"
 #include "mod_files.h"
@@ -1111,6 +1113,7 @@ int Run(Options opt) {
   online::Records records("ssx3");  // the only game there was to play when runs didn't say
   const std::string onlineSaves = platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online");
   const std::string ghostFolder = platform::JoinPath(onlineSaves, "ghosts");
+  app::MadeCharacters madeCharacters(platform::JoinPath(onlineSaves, "characters"));
   records.Load(platform::JoinPath(onlineSaves, "records.txt"));
   app::Replays replays(platform::JoinPath(onlineSaves, "replays"));
   app::SharedGhosts sharedGhosts(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Ghosts"));
@@ -1563,7 +1566,9 @@ int Run(Options opt) {
   }
 
   // What somebody wears in SSX Online, as chosen on the outfit screen.
+  // A character the player made is told of in the same way: by how they are made.
   const auto outfitOf = [&](const std::string& characterId) -> std::string {
+    if (const app::MadeCharacters::Made* made = madeCharacters.Find(characterId); made && opt.onlineOutfit.empty() && !ghost) return made->recipe;
     if (!opt.onlineOutfit.empty() || ghost) return opt.onlineOutfit;
     const auto& outfits = app.GetSettings().online.outfits;
     const auto found = outfits.find(characterId);
@@ -1610,7 +1615,14 @@ int Run(Options opt) {
     return content;
   };
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
-    if (gameId == online::kMadeGame) return online::MakeMadeContent(boardGames(nullptr));
+    if (gameId == online::kMadeGame) {  // of every game that is here, with what mods have for it
+      std::vector<online::BoardGame> games;
+      for (const OnlineGame& g : kOnlineGames) {
+        const install::Manifest* installed = !installer.Working(g.id) ? installer.InstalledVersion(g.id) : nullptr;
+        if (installed) games.push_back({g.id, makeContent(g, install::InstallPaths::For(installer.LibraryRoot(), g.id, installed->versionId).files)});
+      }
+      return online::MakeMadeContent(std::move(games));
+    }
     const OnlineGame* game = FindOnlineGame(gameId);
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     return installed ? makeContent(*game, install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
@@ -1634,6 +1646,7 @@ int Run(Options opt) {
     return launcher::GameOptionText(app.GetSettings().gameOptions, std::string(online::ContentGame(characterId)), launcher::SettingsScreen::OnlineLookKey(kOutfitScreen), "original") != "generic";
   };
   const auto openOutfits = [&](const std::string& characterId, int seat) {
+    if (online::ContentGame(characterId) == online::kMadeGame) return app.OnNoOutfits("You made this one: change them in the Workshop, under Characters.");
     const std::string outfit = app.LobbyUi().GuestOutfit(seat, characterId).value_or(outfitOf(characterId));
     const OnlineGame* game = FindOnlineGame(std::string(online::ContentGame(characterId)));
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
@@ -1689,6 +1702,48 @@ int Run(Options opt) {
     app.OpenStudio(*studio);
     if (studio->HasClothes() && !studio->HasPiece()) openClothes();
   };
+
+  std::unique_ptr<app::CharacterMaker> maker;  // while the Character Creator is open
+  int dressedPiece = 0;                        // whose clothes are chosen there
+  const auto openCreator = [&](const std::string& id) {
+    app::CharacterMaker::Setup setup{.content = contentOf(online::kMadeGame), .id = id, .name = {}, .recipe = {}, .outfitOf = outfitOf,
+                                     .whiteOf = [](const std::string& who) { const OnlineGame* g = FindOnlineGame(std::string(online::ContentGame(who))); return g ? g->content({})->PaintWhite() : online::kMadeWhite; }};
+    if (const app::MadeCharacters::Made* made = madeCharacters.Find(id)) {
+      setup.name = made->name;
+      if (!online::ReadRecipe(made->recipe, setup.recipe)) return app.OnNoStudio("This character can't be read.");
+    } else {
+      // Begins as whom the player rode as last, or as the first there is.
+      std::string first;
+      const std::string& last = app.GetSettings().online.character;
+      for (const launcher::LobbyGame& g : app.WorkshopUi().Content().games) {
+        for (const launcher::LobbyCharacter& c : g.characters) {
+          if (!c.contentId.empty() && (first.empty() || c.contentId == last)) first = c.contentId;
+        }
+      }
+      if (first.empty()) return app.OnNoStudio("Install one of the games first: they are made of their riders.");
+      setup.recipe.base = {first, outfitOf(first)}, setup.id.clear();
+    }
+    maker = std::make_unique<app::CharacterMaker>(*device, std::move(setup));
+    app.OpenCreator(*maker);
+  };
+  const auto dressPiece = [&](int piece) {
+    const online::Recipe::From who = maker->Dressed(piece);
+    const auto name = characterNames.find(who.id);
+    // Only the body brings a board.
+    app::OutfitParts parts{.content = contentOf(std::string(online::ContentGame(who.id))), .wardrobe = {}, .characterId = who.id, .name = name == characterNames.end() ? who.id : name->second, .character = {}, .standing = {}, .room = {}, .withoutBoard = piece > 0};
+    std::string error = "The game isn't installed, or is being installed right now.";
+    if (parts.content) parts.wardrobe = parts.content->OpenWardrobe(who.id, who.outfit, &error);
+    if (!parts.wardrobe) return app.OpenMessage("Outfits unavailable", {error}, launcher::CharacterCreatorScreen::DressId(piece));
+    dressedPiece = piece;
+    outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(parts));
+    outfitRoom->SetOwnScreen(false);
+    app.OpenClothes(*outfitRoom);
+  };
+  const auto listMade = [&] {
+    for (const app::MadeCharacters::Made& m : madeCharacters.All()) characterNames[m.id] = m.name;
+    app.SetMadeCharacters(madeCharacters.ForLists());
+  };
+  listMade();
 
   std::string startProblem;  // why the last event couldn't, if it isn't that a game is missing
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
@@ -2108,6 +2163,7 @@ int Run(Options opt) {
     for (const online::BestRun& r : records.All()) {  // each board's best first
       if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(r.kind), r.mirrored, r.gameId, r.characterId)).second) continue;
       if (!OtherVersion(r.riding, r.gameId, r.courseId).empty()) continue;
+      if (online::ContentGame(r.characterId) == online::kMadeGame) continue;  // the server doesn't know them, and how they are built may change the ride
       if (std::string name = online::GhostFileName(r); platform::PathExists(platform::JoinPath(ghostFolder, name))) names.insert(std::move(name));
     }
     return names;
@@ -2233,7 +2289,7 @@ int Run(Options opt) {
     }
     if (app.DialogOpen()) return;
     if (!joinCode.empty()) {
-      if (app.InStudio() || app.InOutfits()) {
+      if (app.InStudio() || app.InCreator() || app.InOutfits()) {
         if (!std::exchange(joinSaid, true)) app.Note("The party waits for you", "Close this screen to join it", now);
         return;
       }
@@ -2945,6 +3001,7 @@ int Run(Options opt) {
         input.OnEvent(e);
         if (outfitRoom && !app.InSettings()) outfitRoom->OnEvent(e);
         if (studio && !outfitRoom && !app.InSettings()) studio->OnEvent(e);
+        if (maker && !outfitRoom && !app.InSettings()) maker->OnEvent(e);
         if (lobbyRoom) lobbyRoom->OnEvent(e, static_cast<float>(pixelW), app.InLobby() && !outfitRoom && !app.InSettings());
       }
     }
@@ -2954,8 +3011,9 @@ int Run(Options opt) {
       }
       studio->Update(dt);
     }
+    if (maker) maker->Update(dt);
     if (outfitRoom) {
-      outfitRoom->SetOwnScreen(!studio && ownOutfitScreen(outfitRoom->CharacterId()));
+      outfitRoom->SetOwnScreen(!studio && !maker && ownOutfitScreen(outfitRoom->CharacterId()));
       if (const launcher::LobbyGame* plays = app.LobbyUi().CurrentGame()) {
         if (const OnlineGame* rides = FindOnlineGame(plays->id)) outfitRoom->SetAbilities(rides->style({})->Abilities(app.LobbyUi().Choices(), app.LobbyUi().MapContentId()));
       }
@@ -2970,7 +3028,9 @@ int Run(Options opt) {
     // one this player's character is from where that one has none.
     const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online && !app.LobbyUi().ListsPlayers() ? partyLink.Get() : nullptr;
     const online::PartyMember* waits = waiting ? waiting->Find(waiting->Me()) : nullptr;
-    if (const std::string game(waits ? online::ContentGame(waits->characterId) : std::string_view()); game.empty()) {
+    online::Recipe waitsAs;  // a character that was made waits where the one whose body they have would
+    const bool madeWaits = waits && online::ContentGame(waits->characterId) == online::kMadeGame && online::ReadRecipe(outfitOf(waits->characterId), waitsAs);
+    if (const std::string game(waits ? online::ContentGame(madeWaits ? waitsAs.base.id : waits->characterId) : std::string_view()); game.empty()) {
       lobbyRoom.reset();  // nor for somebody of a game that has nothing to show yet
     } else {
       std::vector<std::string> games{game};
@@ -3063,6 +3123,7 @@ int Run(Options opt) {
     canvas.Upload(*cl);  // uploads must come before the render pass
     if (outfitRoom) outfitRoom->Draw(*cl, view);
     if (studio) studio->Draw(*cl);
+    if (maker) maker->Draw(*cl);
     if (boardPictures) boardPictures->Draw(*cl);
     if (lobbyShown) lobbyRoom->Draw(*cl, view, dt);
     rhi::RenderPassDesc pass;
@@ -3083,6 +3144,7 @@ int Run(Options opt) {
       if (const auto made = studio->TakeMade()) app.OnOutfitMade(made->path, studio->GameId(), made->id, made->replaces);
       if (!app.InStudio()) studio.reset();
     }
+    if (maker && !app.InCreator()) maker.reset();
     if (capture && !posing) {
       rhi::ImageData image;
       if (!device->TakeCapturedFrame(image) || !app::WritePng(opt.screenshotPath, image)) {
@@ -3098,6 +3160,8 @@ int Run(Options opt) {
 
     if (outfitRoom && studio) {  // for what is painted there, and nothing that they wear in a race
       if (!app.InOutfits()) studio->Wear(outfitRoom->Outfit()), outfitRoom.reset();
+    } else if (outfitRoom && maker) {
+      if (!app.InOutfits()) maker->Wear(dressedPiece, outfitRoom->Outfit()), outfitRoom.reset();
     } else if (outfitRoom) {
       auto& outfits = app.MutableSettings().online.outfits;
       if (const std::string outfit = outfitRoom->Outfit(); outfitSeat > 0) app.LobbyUi().SetGuestOutfit(outfitSeat, outfitRoom->CharacterId(), outfit);  // the host's stay
@@ -3246,6 +3310,23 @@ int Run(Options opt) {
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
       case launcher::AppAction::OpenStudio: openStudio(result.characterId, result.name); break;
+      case launcher::AppAction::MakeCharacter: openCreator(result.characterId); break;
+      case launcher::AppAction::DressPiece:
+        if (maker) dressPiece(result.row);
+        break;
+      case launcher::AppAction::SaveCharacter: {
+        if (!maker) break;
+        Image picture;
+        const std::string recipe = maker->Finish(picture);
+        const std::string id = recipe.empty() ? std::string() : madeCharacters.Keep({maker->Id(), recipe, maker->CharacterName(), {}}, picture);
+        if (!id.empty()) listMade();
+        app.OnCharacterSaved(id);
+        break;
+      }
+      case launcher::AppAction::RemoveCharacter:
+        if (madeCharacters.Remove(result.characterId)) listMade();
+        else app.OpenMessage("They couldn't be deleted", {"The list of your characters can't be written."});
+        break;
       case launcher::AppAction::BrowseForPicture:
         if (opt.background) log::Info("Would ask for a picture");
         else if (!window->ShowOpenFileDialog({{"Pictures (.png)", "png"}})) app.OnFilePickerUnavailable();

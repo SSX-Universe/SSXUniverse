@@ -1511,7 +1511,7 @@ void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
   if (count == 0) {
     const bool custom = pickerTab_ == CustomTab();
     const float px = 28 * s;
-    const char* text = custom ? "No custom characters yet. They arrive with mod support." : "This game has no characters listed.";
+    const char* text = custom ? "No characters of yours yet. Make one in the Workshop, under Characters." : "This game has no characters listed.";
     const float tw = c.MeasureText(theme_.fontSemiBold, px, text);
     c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((gridX + gridW * 0.5f) * s - tw * 0.5f, f.CapBaseline(theme_.fontSemiBold, px, (gridY + 80) * s)),
                        theme_.textDim, text);

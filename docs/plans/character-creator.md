@@ -1,7 +1,7 @@
 # Plan: a character creator for SSX Online
 
-- **Status:** begun on the branch `character-creator`, which stays apart from `main` until the owner says otherwise. Characters are put together and
-  ride in all three games; there is no screen to make them on yet.
+- **Status:** begun on the branch `character-creator`, which stays apart from `main` until the owner says otherwise. They are made in the Workshop,
+  under Characters, saved, picked in SSX Online's lobbies (Character, Custom) and ride in all three games.
 - **Asked for** by the owner on 30 December 2026: "Since most use similar skeletons I think it might be possible to do."
 
 ## What the skeletons are
@@ -29,21 +29,36 @@ So a piece of any rider fits any other of these games almost as it is.
 - **Cutting.** What hangs together under one picture and is only about one region stays whole: a jacket keeps its collar and hem. One mesh that covers several
   is cut between them. Both sides keep a little past the cut, tucked under the other, and a cut top reaches down to low trousers.
 
+## Where they are made
+
+- `launcher::CharacterCreatorScreen` shows a `launcher::CreatorSource`, which `app::CharacterMaker` is: it loads each change on a thread and draws them. A rider
+  chosen for a piece comes in what the player dressed them in for SSX Online; the Outfit button beside a piece opens that rider's outfit screen for this
+  character alone. A piece can be the body's own rider in another outfit.
+- `Content::Stand` of made ones (`MadeStanding`) has them stand as the base does in their game's menus, with their own build. The light is that game's, so whoever
+  draws them by it repaints them to its `PaintWhite` first.
+- `app::MadeCharacters` keeps them in `online/characters` of the saves folder: `characters.txt` has a line for each (id, picture, recipe, name). An id is never given
+  to another one. Their recipe is what `outfitOf` says they wear, which is all that goes to a party or into a ghost.
+- Their runs stay on this machine (`bestRuns`): the server knows none of them.
+
+## What was tried
+
+On one computer: making, changing, saving and deleting them, by the keyboard; both launcher looks, 4:3 and 21:9, Vulkan and Direct3D 12; a race under each game's
+rules; a party of two, each with one of their own and seen by the other; the waiting room; and ghosts, which come out the same to the last bit.
+
 ## What is left
 
-1. A screen: pick each piece from a list, sliders for the build, the character turning beside it. That needs `Content::Stand` for made ones, which can stand
-   as the base's own game has its riders (adapted by that game's style, handed out by `Standing::Finer`).
-2. Saving several, with names, and choosing them in the lobby. Names for others to see in the race, and who has no picture gets a drawn one.
-3. Parties, the waiting room and ghosts: the text already fits, but none of this was tried. Outfits from mods inside a recipe need `OutfitSharing` to look into it.
-   Five SSX 3 outfits could be longer than `kLongestOutfit`.
-4. Voices: they are silent now, as each game knows its own riders by id. The base's could be used.
-5. Colours of each piece; hair, hats, glasses and backpacks apart from the head and top. SSX 3 has those as pieces already.
+1. The party version (`kPartyVersion`) has to go up when this is merged: a version without made characters can't show them.
+2. Outfits from mods inside a recipe need `OutfitSharing` to look into it: others see the game's own in their place. Five SSX 3 outfits could be longer than `kLongestOutfit`,
+   which the creator says.
+3. Voices: they are silent now, as each game knows its own riders by id. The base's could be used.
+4. Colours of each piece; hair, hats, glasses and backpacks apart from the head and top. SSX 3 has those as pieces already.
 
 ## Known limits
 
 - Guests' faces don't move, and hair and what dangles goes along stiffly, as with any rider in another game.
 - Some of SSX 3's trousers have the hem of a shirt modelled on them (Moby's).
-- Whether the build changes how somebody rides hasn't been measured. It has to be before their runs may count on a leaderboard.
+- Whether the build changes how somebody rides isn't known: a small and a large one, ridden down ARA1 by the same script, came in seconds apart, but in no order that
+  held for all three games. It has to be settled before their runs may count on the server's leaderboards.
 
 ## Working on it
 

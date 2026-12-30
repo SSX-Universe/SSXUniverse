@@ -27,6 +27,13 @@ struct Framing {
 };
 online::CameraView Framed(const online::Figure& figure, const online::Standing::State& state, const Framing& by);
 
+// How far to turn somebody for them to look at the camera, on the whole: their games have them stand partly aside, many with
+// their head turned another way than their body, so it goes by the head. It passes some of their time, for what they do first.
+float TurnToFace(online::Standing& standing, const online::Character& who);
+
+// Somebody as they are looked at in the studio, by a camera straight ahead of them: a menu's has them to one side of its picture.
+online::Standing::State SeenAhead(online::Standing::State state);
+
 // Any picture as an icon: a square of at most kIconSize, with all of the picture in it.
 Image AsIcon(Image picture);
 

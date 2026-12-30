@@ -33,8 +33,8 @@ constexpr float kBackWidth = 260.0f;
 constexpr float kBackHeight = 76.0f;
 
 const char* const kDot = "  \xC2\xB7  ";
-const char* const kPageNames[] = {"Mod List", "Outfit Studio", "Board Studio", "Music", "Levels", "Textures"};
-const char* const kNothing[] = {"No mods yet", "Nobody to dress here", "No boards to make here yet", "No music mods yet", "No level mods yet", "No texture mods yet"};
+const char* const kPageNames[] = {"Mod List", "Outfit Studio", "Board Studio", "Characters", "Music", "Levels", "Textures"};
+const char* const kNothing[] = {"No mods yet", "Nobody to dress here", "No boards to make here yet", "", "No music mods yet", "No level mods yet", "No texture mods yet"};
 
 // Red that can be read on this look's plates, which are light where its text is dark.
 Color FaultColor(const ui::Theme& theme) {
@@ -115,6 +115,14 @@ void WorkshopScreen::Show(const std::string& gameId, const std::string& modId) {
   }
 }
 
+void WorkshopScreen::ShowCharacter(const std::string& contentId) {
+  ShowPage(WorkshopPage::Characters);
+  const std::vector<Item> items = Items();
+  for (size_t i = 0; i < items.size(); ++i) {
+    if (items[i].rider && items[i].rider->contentId == contentId) focusNext_ = ItemId(item_ = static_cast<int>(i));
+  }
+}
+
 void WorkshopScreen::Open(const std::string& gameId, WorkshopPage page) {
   for (size_t i = 0; i < content_.games.size(); ++i) {
     if (content_.games[i].id == gameId) game_ = static_cast<int>(i);
@@ -162,8 +170,12 @@ std::vector<WorkshopScreen::Item> WorkshopScreen::Items() const {
   if (page_ == WorkshopPage::Boards && game_ < static_cast<int>(content_.games.size())) {
     for (const LobbyBoard& b : content_.games[static_cast<size_t>(game_)].boards) items.push_back({.board = &b});
   }
-  if (page_ == WorkshopPage::Outfits || page_ == WorkshopPage::Boards) return items;  // to make them: what is made is on the list
-  constexpr ModKind kKinds[] = {ModKind::Other, ModKind::Outfit, ModKind::Board, ModKind::Music, ModKind::Level, ModKind::Texture};
+  if (page_ == WorkshopPage::Characters && !content_.games.empty()) {
+    items.push_back({.fresh = true});
+    for (const LobbyCharacter& c : content_.customCharacters) items.push_back({.rider = &c});
+  }
+  if (page_ == WorkshopPage::Outfits || page_ == WorkshopPage::Boards || page_ == WorkshopPage::Characters) return items;  // to make them: what is made is on the list
+  constexpr ModKind kKinds[] = {ModKind::Other, ModKind::Outfit, ModKind::Board, ModKind::Other, ModKind::Music, ModKind::Level, ModKind::Texture};
   int place = 0;
   for (size_t i = 0; i < mods_.size(); ++i) {
     if (mods_[i].gameId != game) continue;
@@ -212,6 +224,7 @@ const char* WorkshopScreen::AcceptName(const ui::Context& ui) const {
   for (int i = 0; i < static_cast<int>(items.size()); ++i) {
     if (ui.FocusedId() != ItemId(i)) continue;
     const Item& item = items[static_cast<size_t>(i)];
+    if (page_ == WorkshopPage::Characters) return item.fresh ? "Create character" : "Change";
     if (item.rider || item.board) return item.rider ? "Create outfit" : "Create board";
     if (!mods_[static_cast<size_t>(item.mod)].fault.empty()) return "Select";
     return mods_[static_cast<size_t>(item.mod)].enabled ? "Turn off" : "Turn on";
@@ -282,7 +295,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   constexpr int kPages = kWorkshopPages;
   if (const int step = (ui.Input().navNextTab ? 1 : 0) - (ui.Input().navPrevTab ? 1 : 0); step != 0 && ui.InteractionEnabled() && !Carrying()) {
     ShowPage(static_cast<WorkshopPage>((static_cast<int>(page_) + step + kPages) % kPages));
-    focusNext_ = !Items().empty() ? ItemId(0) : content_.games.empty() ? TabId(page_) : GameTabId(game_);
+    focusNext_ = !Items().empty() ? ItemId(0) : HasGames() ? GameTabId(game_) : TabId(page_);
     ui.AddCue(ui::Cue::Move);
   }
   // Square picks up the mod that has the focus, wherever on its row that is, and puts it down again.
@@ -306,7 +319,9 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   std::vector<Item> items = Items();
   item_ = std::clamp(item_, 0, std::max(0, static_cast<int>(items.size()) - 1));
   DrawTabs(f);
-  DrawGames(f);
+  if (page_ != WorkshopPage::Characters) DrawGames(f);
+  else if (!content_.games.empty())
+    f.Say(theme_.fontRegular, 28, kMargin, kGamesTop + kGameHeight * 0.5f, f.W - 2 * kMargin, theme_.textDim, "Made of pieces of any rider from your games, to ride in SSX Online. You pick them there under Character, Custom.");
   if (HasFilters()) DrawFilters(f), f.listTop = kPageTop + kFilterHeight + 14.0f;
   items = Items();  // of the page and game it is now
   item_ = std::clamp(item_, 0, std::max(0, static_cast<int>(items.size()) - 1));
@@ -334,7 +349,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   const float room = f.W - 2 * kMargin - (downloads ? 4 : 2) * (kBackWidth + 20) - 40;
   const std::string count = on == 1 ? "1 mod is on." : std::format("{} mods are on.", on);
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, room, theme_.textDim,
-        !note_.empty() || page_ == WorkshopPage::Outfits || page_ == WorkshopPage::Boards ? note_ : online ? count + " Only outfits and boards can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
+        !note_.empty() || page_ == WorkshopPage::Outfits || page_ == WorkshopPage::Boards || page_ == WorkshopPage::Characters ? note_ : online ? count + " Only outfits and boards can be used here." : room < 450 ? count : count + " Drop a mod's zip or folder on this window to add it.");
   const ui::WidgetId folder = ui::HashId("workshop_folder"), up = items.empty() ? AboveItems() : ItemId(item_);
   if (downloads) {
     if (ui::Button(ui, canvas, theme_, DownloadId(), f.R(f.W - kMargin - 4 * kBackWidth - 60, y, kBackWidth, kBackHeight), "Download mods", false)) asked_ = {Ask::Download, {}};
@@ -352,7 +367,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
     PutDown(items, false);  // where it was
   } else if (ui.Input().navCancel && ui.InteractionEnabled()) {
     // From something on the right to what it is about, as everywhere: one level up.
-    const bool acting = ui.FocusedId() == ActionId(0) || OnGrip(ui);
+    const bool acting = ui.FocusedId() == ActionId(0) || ui.FocusedId() == ActionId(1) || OnGrip(ui);
     if (acting && ui.UsingNav()) focusNext_ = up;
     else leave = true;
   }
@@ -361,7 +376,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   ui.LinkNav(folder, ui::NavDirection::Right, BackId());
   ui.LinkNav(BackId(), ui::NavDirection::Left, folder);
   ui.LinkNav(BackId(), ui::NavDirection::Up, items.empty() ? AboveItems() : ActionId(0));
-  if (!content_.games.empty()) ui.LinkNav(GameTabId(game_), ui::NavDirection::Down, HasFilters() ? AboveItems() : items.empty() ? BackId() : ItemId(item_));
+  if (HasGames()) ui.LinkNav(GameTabId(game_), ui::NavDirection::Down, HasFilters() ? AboveItems() : items.empty() ? BackId() : ItemId(item_));
   if (HasFilters()) {
     for (int i = 0; i <= kFilterOff; ++i) ui.LinkNav(FilterId(i), ui::NavDirection::Down, items.empty() ? BackId() : ItemId(item_));
   }
@@ -372,7 +387,7 @@ bool WorkshopScreen::Update(ui::Context& ui, render::Canvas& canvas) {
 // What is over the mods for a controller: the filter that is chosen, or the selected game's tab.
 ui::WidgetId WorkshopScreen::AboveItems() const {
   if (HasFilters()) return FilterId(kind_ ? 1 + static_cast<int>(*kind_) : 0);
-  return content_.games.empty() ? TabId(page_) : GameTabId(game_);
+  return HasGames() ? GameTabId(game_) : TabId(page_);
 }
 
 // One tab of a bar right across the page, of `count`.
@@ -400,10 +415,10 @@ void WorkshopScreen::DrawTabs(const WorkshopFrame& f) {
     const auto page = static_cast<WorkshopPage>(i);
     const ui::Interaction ia = BarTab(f, TabId(page), i, kPages, kTabsTop, kTabHeight, 32, kPageNames[i], before == page);
     if (ia.clicked || (ia.focused && ui.UsingNav())) ShowPage(page);
-    if (ia.clicked && ui.AcceptedByNav(TabId(page))) focusNext_ = content_.games.empty() ? TabId(page) : GameTabId(game_);
+    if (ia.clicked && ui.AcceptedByNav(TabId(page))) focusNext_ = HasGames() ? GameTabId(game_) : Items().empty() ? TabId(page) : ItemId(0);
     if (i > 0) ui.LinkNav(TabId(page), ui::NavDirection::Left, TabId(static_cast<WorkshopPage>(i - 1)));
     if (i + 1 < kPages) ui.LinkNav(TabId(page), ui::NavDirection::Right, TabId(static_cast<WorkshopPage>(i + 1)));
-    ui.LinkNav(TabId(page), ui::NavDirection::Down, content_.games.empty() ? BackId() : GameTabId(game_));
+    ui.LinkNav(TabId(page), ui::NavDirection::Down, HasGames() ? GameTabId(game_) : Items().empty() ? BackId() : ItemId(0));
   }
 }
 
@@ -499,6 +514,7 @@ bool WorkshopScreen::DrawSwitch(const WorkshopFrame& f, float right, float middl
 void WorkshopScreen::DrawPicture(const WorkshopFrame& f, const Rect& at, const Item& item, bool small) {
   render::Canvas& c = f.canvas;
   c.FillRect(at, theme_.Ink(0.07f), theme_.Round(8 * f.s));
+  if (item.fresh) return f.Say(theme_.fontBold, at.h / f.s * 0.6f, at.Center().x / f.s, at.Center().y / f.s, at.w / f.s, theme_.Ink(0.45f), "+", WorkshopFrame::Side::Centre);
   const WorkshopMod* m = item.mod < 0 ? nullptr : &mods_[static_cast<size_t>(item.mod)];
   const std::string none;
   const std::string& file = item.board ? none : !m ? item.rider->image : m->picture.empty() || (small && !m->icon.empty()) ? m->icon : m->picture;
@@ -638,8 +654,8 @@ void WorkshopScreen::DrawGrid(const WorkshopFrame& f, const std::vector<Item>& i
     const bool accepted = ia.clicked && ui.AcceptedByNav(ItemId(i));
     if (item.mod < 0) {
       f.Say(theme_.fontSemiBold, 28, x + 18, textY + 26, cardW - 36, theme_.OnRow(theme_.textPrimary, hot), item.Name());
-      f.Say(theme_.fontRegular, 23, x + 18, textY + 58, cardW - 36, theme_.OnRow(theme_.textDim, hot), item.rider ? "Rider" : "Board type");
-      if (accepted) asked_ = {Ask::Dress, item.ContentId()};
+      f.Say(theme_.fontRegular, 23, x + 18, textY + 58, cardW - 36, theme_.OnRow(theme_.textDim, hot), page_ == WorkshopPage::Characters ? (item.fresh ? "Mix your own" : "Yours") : item.rider ? "Rider" : "Board type");
+      if (accepted) asked_ = {page_ == WorkshopPage::Characters ? Ask::MakeCharacter : Ask::Dress, item.ContentId()};
     } else {
       const WorkshopMod m = mods_[static_cast<size_t>(item.mod)];
       f.Say(theme_.fontSemiBold, 28, x + 18, textY + 26, cardW - 36, theme_.OnRow(theme_.textPrimary, hot), m.name);
@@ -668,7 +684,11 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     bool primary = false;
   };
   std::vector<Action> actions;
-  if (item.mod < 0) {
+  if (item.fresh) {
+    actions = {{"Create character", true}};
+  } else if (page_ == WorkshopPage::Characters) {
+    actions = {{"Change", true}, {sure_ ? "Press again to delete them" : "Delete"}};
+  } else if (item.mod < 0) {
     actions = {{item.rider ? "Create outfit" : "Create board", true}};
   } else {
     // A folder is somebody's work on a mod: it isn't deleted from here.
@@ -686,7 +706,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   const WorkshopMod* m = item.mod < 0 ? nullptr : &mods_[static_cast<size_t>(item.mod)];
   f.Say(theme_.fontBold, 44, left, y, inner, theme_.textPrimary, m ? m->name : item.Name());
   y += 42;
-  f.Say(theme_.fontSemiBold, 25, left, y, inner, theme_.textDim, m ? (ByLine(*m).empty() ? std::string() : ByLine(*m) + kDot) + (m->fault.empty() ? ModKindName(m->kind) : "Can't be used") + (m->folder ? kDot + std::string("Folder") : "") : content_.games[static_cast<size_t>(game_)].name);
+  f.Say(theme_.fontSemiBold, 25, left, y, inner, theme_.textDim, page_ == WorkshopPage::Characters ? std::string() : m ? (ByLine(*m).empty() ? std::string() : ByLine(*m) + kDot) + (m->fault.empty() ? ModKindName(m->kind) : "Can't be used") + (m->folder ? kDot + std::string("Folder") : "") : content_.games[static_cast<size_t>(game_)].name);
   y += 44;
   if (m && !m->tags.empty()) {
     float tagX = left;
@@ -699,7 +719,9 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     }
     y += 44;
   }
-  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string(item.rider ? "Paint them an outfit of your own. It becomes a mod, and you pick it in the game, where their outfits are."
+  std::istringstream words(m ? !m->fault.empty() ? m->fault : m->about : std::string(item.fresh ? "Pick a body, then whose head, top, hands, legs and feet they have, and how tall and wide they are. It works across all your games."
+                                                                                         : page_ == WorkshopPage::Characters ? "They ride in SSX Online, by the rules of any of your games."
+                                                                                         : item.rider ? "Paint them an outfit of your own. It becomes a mod, and you pick it in the game, where their outfits are."
                                                                                          : "Paint a board of this type. All riders share its shape, so it isn't made for any one of them. It becomes a mod."));
   std::string line, word;
   const auto say = [&](bool last) {  // the last there is room for ends with dots if there is more
@@ -727,7 +749,10 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   ui.LinkNav(ActionId(last), ui::NavDirection::Down, BackId());
   if (sure_ && ui.FocusedId() != ActionId(last)) sure_ = false;
   if (pressed < 0) return;
-  if (item.mod < 0) asked_ = {Ask::Dress, item.ContentId()};
+  if (page_ == WorkshopPage::Characters && pressed == 1 && !sure_) sure_ = true;
+  else if (page_ == WorkshopPage::Characters && pressed == 1) asked_ = {Ask::RemoveCharacter, item.ContentId()}, sure_ = false, focusNext_ = ItemId(item_ - 1);
+  else if (page_ == WorkshopPage::Characters) asked_ = {Ask::MakeCharacter, item.ContentId()};
+  else if (item.mod < 0) asked_ = {Ask::Dress, item.ContentId()};
   else if (!m->listedFrom.empty()) Show(std::string(m->listedFrom), std::string(m->id));
   else if (m->folder) asked_ = {Ask::OpenFolder, m->id, m->gameId, m->file};
   else if (!sure_) sure_ = true;
