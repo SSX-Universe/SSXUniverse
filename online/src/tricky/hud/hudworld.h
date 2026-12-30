@@ -24,7 +24,7 @@ namespace ssx::online::tricky::hud {
 using namespace ride;
 
 
-inline constexpr int kMaxHUDRiders = 32;    // more than race together
+inline constexpr int kMaxHUDRiders = 132;   // more than race together
 inline constexpr int kTextSize = 160;       // of a text on the stack; those of the player's language file are cut to less (Texts)
 inline constexpr int kLongestText = 63;     // of those
 

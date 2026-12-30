@@ -30,8 +30,11 @@ struct RaceInfo {
   std::vector<Rider> riders;            // the first one first
 };
 
+// Which of so many riders a list with that much room has: the first one, and those around `mine`.
+std::vector<size_t> RaceRows(size_t riders, size_t mine, size_t room);
+
 // Draws it from the top of `area` down, in units of `s` pixels, and returns where it ends. Everything gets smaller where there are
-// too many riders for it, and texts where they are too long.
+// too many riders for it, and texts where they are too long. Of far too many it has some (RaceRows).
 float DrawRaceInfo(render::Canvas& canvas, const ui::Theme& theme, const RaceInfo& race, const Rect& area, float s);
 
 }  // namespace ssx::launcher

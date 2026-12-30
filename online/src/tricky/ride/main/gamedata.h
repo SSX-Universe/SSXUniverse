@@ -13,7 +13,7 @@ namespace ssx::online::tricky::ride {
 enum tRelation { RELATION_NEUTRAL, RELATION_FRIEND, RELATION_RIVAL };
 typedef int tEntryValue; // ONLINE: only the trick set is one here
 
-enum { kMaxRiders = 16 }; // descriptive name: the most riders a race has
+enum { kMaxRiders = 132 }; // descriptive name: the most riders a race has
 
 // Descriptive names: how a rider gets on with another one of the race (cAggressionManager's tAggressionRelation).
 struct tOpinion {

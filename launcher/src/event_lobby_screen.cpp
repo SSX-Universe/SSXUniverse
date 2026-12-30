@@ -156,6 +156,8 @@ void EventLobbyScreen::Reset(LobbyKind kind) {
   seats_[0].taken = true;  // the host is always in
   panel_ = Panel::None;
   closedPanel_ = Panel::None;
+  pickerSeat_ = 0;
+  focusBefore_ = ui::kNoWidget;
   focusPanel_ = false;
 }
 
@@ -193,7 +195,7 @@ void EventLobbyScreen::SetLastEvent(const OnlineSettings::LastEvent& last) {
   if (!last_.game.empty() || gameChosen_ || mapChosen_) return;
   last_ = last;
   for (size_t i = 0; i < std::size(kEventIds); ++i) {
-    if (last.event == kEventIds[i]) settings_ = {static_cast<EventType>(i), std::clamp(last.opponents, 0, kMaxOpponents)};
+    if (last.event == kEventIds[i]) settings_ = {static_cast<EventType>(i), std::clamp(last.opponents, 0, kind_ == LobbyKind::SingleEvent ? kMostOpponents : kMaxOpponents)};
   }
 }
 
@@ -612,7 +614,7 @@ void EventLobbyScreen::OpenPanel(Panel panel) {
   focusPanel_ = true;
   // Pickers open on the tab of what is selected now.
   if (panel == Panel::MapPicker) pickerTab_ = std::clamp(ShownMap().tab, 0, CustomTab());
-  if (panel == Panel::CharacterPicker) pickerTab_ = std::clamp(seats_[0].character.tab, 0, CustomTab());
+  if (panel == Panel::CharacterPicker) pickerTab_ = std::clamp(seats_[static_cast<size_t>(pickerSeat_)].character.tab, 0, CustomTab());
   pickerScroll_ = 0;
   pickerFocus_ = ui::kNoWidget;
 }
@@ -631,6 +633,7 @@ void EventLobbyScreen::ClosePanel() {
   }
   closedPanel_ = panel_;
   panel_ = Panel::None;
+  pickerSeat_ = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -650,11 +653,13 @@ void EventLobbyScreen::SetGuestOutfit(int seat, const std::string& characterId, 
 
 void EventLobbyScreen::DropGuest(ui::InputSource source) {
   for (size_t i = 1; i < seats_.size(); ++i) {
-    if (seats_[i].taken && seats_[i].source == source) seats_[i] = {};
+    if (!seats_[i].taken || seats_[i].source != source) continue;
+    seats_[i] = {};
+    if (pickerSeat_ == static_cast<int>(i)) ClosePanel();
   }
 }
 
-void EventLobbyScreen::HandleSeats(const ui::InputFrame& in, bool enabled, LobbyResult& result) {
+void EventLobbyScreen::HandleSeats(const ui::InputFrame& in, bool enabled, ui::WidgetId focus, LobbyResult& result) {
   if (kind_ == LobbyKind::Online) return;  // one player a machine so far
   auto guestWith = [&](ui::InputSource source) -> LobbySeat* {
     for (size_t i = 1; i < seats_.size(); ++i) {
@@ -690,8 +695,15 @@ void EventLobbyScreen::HandleSeats(const ui::InputFrame& in, bool enabled, Lobby
         }
         break;
       }
-      case ui::NavButton::Accept: {
-        // Not while the host is in the middle of something, which the screen would cover.
+      // Neither of these while the host is in the middle of something, which they would cover.
+      case ui::NavButton::PickUp:
+        if (!enabled || panel_ != Panel::None || result.action != LobbyAction::None) break;
+        focusBefore_ = focus;
+        pickerSeat_ = static_cast<int>(seat - seats_.data());
+        OpenPanel(Panel::CharacterPicker);
+        break;
+      case ui::NavButton::Accept:
+      case ui::NavButton::Extra: {
         const int number = static_cast<int>(seat - seats_.data());
         if (enabled && panel_ == Panel::None && !CharacterContentId(number).empty()) result = {LobbyAction::Outfits, number};
         break;
@@ -736,7 +748,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const bool typing = keyboard_.IsOpen();
   if (typing) ui.SetInteractionEnabled(false);
 
-  HandleSeats(in, ui.InteractionEnabled(), result);
+  HandleSeats(in, ui.InteractionEnabled(), ui.FocusedId(), result);
   if (HasScene()) {
     // The rows' side is washed out, for them to be read over any picture.
     const Color wash = theme_.panel;
@@ -843,8 +855,9 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   if (closedPanel_ != Panel::None) {
-    // Back on the row that opened the panel.
-    ui.SetFocus(ItemId(closedPanel_ == Panel::MapPicker         ? Item::Map
+    // Back on the row that opened the panel, or where the host was before a guest did.
+    if (focusBefore_ != ui::kNoWidget) ui.SetFocus(std::exchange(focusBefore_, ui::kNoWidget));
+    else ui.SetFocus(ItemId(closedPanel_ == Panel::MapPicker         ? Item::Map
                        : closedPanel_ == Panel::CharacterPicker ? Item::Character
                        : closedPanel_ == Panel::Room            ? Item::RoomSettings
                                                                 : Item::EventSettings));
@@ -946,7 +959,16 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   if (kind_ == LobbyKind::SingleEvent) {
     int type = static_cast<int>(settings_.type);
     if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
-    if (settings_.type != EventType::Freeride) ui::SliderRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
+    if (settings_.type != EventType::Freeride) {
+      static constexpr std::array kCounts{0, 1, 2, 3, 4, 5, 6, 8, 12, 16, 24, 32, 48, 64, 96, kMostOpponents};
+      static const std::vector<std::string> kNames = [] {
+        std::vector<std::string> v;
+        for (const int count : kCounts) v.push_back(std::to_string(count));
+        return v;
+      }();
+      int at = static_cast<int>(std::upper_bound(kCounts.begin(), kCounts.end(), settings_.opponents) - kCounts.begin()) - 1;
+      if (ui::OptionRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", at, kNames)) settings_.opponents = kCounts[static_cast<size_t>(at)];
+    }
   } else {  // only between players; who doesn't host sees what the host chose
     int type = static_cast<int>(settings_.type);
     const ui::WidgetId opponents = ui::HashId("lobby_opponents");
@@ -957,6 +979,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
+  if (kind_ == LobbyKind::SingleEvent && ui.FocusedId() == ui::HashId("lobby_opponents")) about = "Computer riders. With more than 6, the run isn't kept: no ghost, replay or best run.";
   bool modifiers = false;
   for (const LobbyOption* o : Options()) {
     if (o->modifier) modifiers = true;
@@ -1452,8 +1475,8 @@ void EventLobbyScreen::DrawTabs(Frame& f, float x, float y, float width, ui::Wid
 }
 
 // The character popup: tabs for each installed game plus Custom, and a grid of portraits
-// with the name under each. Accept picks the host's character and closes. Guests keep
-// picking with Left/Right on their own controller.
+// with the name under each. Accept picks the character of whoever opened it and closes. Guests
+// can also go through them with Left/Right without it.
 void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
@@ -1462,7 +1485,7 @@ void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
   const std::vector<LobbyCharacter>& names = *TabCharacters(pickerTab_);
   const int count = static_cast<int>(names.size());
   const int rows = (count + kCharColumns - 1) / kCharColumns;
-  const CharacterChoice& chosenNow = seats_[0].character;
+  const CharacterChoice& chosenNow = seats_[static_cast<size_t>(pickerSeat_)].character;
 
   if (focusPanel_) {
     if (chosenNow.tab == pickerTab_ && chosenNow.index < count) ui.SetFocus(CharacterEntryId(chosenNow.index));
@@ -1501,7 +1524,7 @@ void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
   c.StrokeRect(f.R(x, y, w, h), theme_.Ink(0.12f), 1.5f * s, theme_.Round(16 * s));
   const float titlePx = 30 * s;
   c.DrawTextBaseline(theme_.fontBold, titlePx, Vec2((x + kCharPad) * s, f.CapBaseline(theme_.fontBold, titlePx, (y + kCharPad + 14) * s)),
-                     theme_.textPrimary, "CHOOSE A CHARACTER");
+                     theme_.textPrimary, pickerSeat_ > 0 ? std::format("PLAYER {}: CHOOSE A CHARACTER", pickerSeat_ + 1) : "CHOOSE A CHARACTER");
 
   const float tabsY = y + kCharPad + kCharTitleHeight;
   DrawTabs(f, x + kCharPad, tabsY, gridW, &CharacterTabId, count > 0 ? CharacterEntryId(pickerScroll_ * kCharColumns) : ui::kNoWidget);
@@ -1553,8 +1576,8 @@ void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
                        chosen ? theme_.accent : Color::Lerp(theme_.textDim, theme_.textPrimary, std::max(hot, 0.6f)), name);
 
     if (ia.clicked) {
-      seats_[0].character = {pickerTab_, i};
-      if (const std::string id = CharacterContentId(0); !id.empty()) lastCharacter_ = id;
+      seats_[static_cast<size_t>(pickerSeat_)].character = {pickerTab_, i};
+      if (const std::string id = CharacterContentId(0); pickerSeat_ == 0 && !id.empty()) lastCharacter_ = id;
       ClosePanel();
     }
     // From the top visible row, Up goes to the row above if there is one, else to the tabs.
@@ -1692,8 +1715,9 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
 
   const float noteY = kListTop + kMaxLocalPlayers * (kSeatHeight + kSeatGap) + 14;
   if (PlayerCount() > 1) {
-    detail::DrawNote(f, theme_, x, noteY, "Guests: left and right pick a character, up and down another game's.");
-    detail::DrawNote(f, theme_, x, noteY + 34, "Their accept button opens the outfits, and back leaves.");
+    detail::DrawNote(f, theme_, x, noteY, "The other players, each on their own controller:");
+    const detail::ButtonHint hints[] = {{render::PromptButton::West, "Character"}, {render::PromptButton::North, "Outfit"}, {render::PromptButton::East, "Leave"}};
+    if (guestButtons_) detail::DrawHints(f, theme_, *guestButtons_, x, noteY + 40, width, theme_.textPrimary, hints);
   } else {
     detail::DrawNote(f, theme_, x, noteY, "Split screen: up to four players on this machine.");
   }

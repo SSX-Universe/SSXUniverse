@@ -182,7 +182,7 @@ void Sanitize(Settings& s) {
   s.online.joinAddress = SanitizeAddress(s.online.joinAddress);
   if (!IsCharacterId(s.online.character)) s.online.character.clear();
   if (OnlineSettings::LastEvent& last = s.online.last; !IsGameOptionKey(last.game) || !IsCharacterId(last.course) || !IsGameOptionKey(last.event)) last = {};
-  s.online.last.opponents = std::clamp(s.online.last.opponents, 0, 5);
+  s.online.last.opponents = std::clamp(s.online.last.opponents, 0, kMostOpponents);
   s.online.renderDistance = Nearest(kRenderDistances, s.online.renderDistance);
   s.online.roomPlayers = std::clamp(s.online.roomPlayers, kFewestRoomPlayers, kMostRoomPlayers);
   s.online.roomFinish = Nearest(kFinishTimes, s.online.roomFinish);

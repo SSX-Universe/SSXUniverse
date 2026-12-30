@@ -1203,6 +1203,7 @@ std::vector<ui::InputSource> LauncherApp::ClaimedSources() const {
   if (Under() != Screen::Lobby && Under() != Screen::Outfit) return {};
   std::vector<ui::InputSource> guests = lobby_.GuestSources();
   if (Under() == Screen::Outfit && outfitSeat_ > 0) std::erase(guests, lobby_.Seat(outfitSeat_).source);
+  if (Under() == Screen::Lobby && lobby_.PickerSeat() > 0) std::erase(guests, lobby_.Seat(lobby_.PickerSeat()).source);
   return guests;
 }
 

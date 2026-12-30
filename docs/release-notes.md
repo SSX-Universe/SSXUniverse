@@ -9,6 +9,8 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX 3's DJ** is on the radio in SSX Online: he opens an event and says which song plays, on every game's maps, and talks at the lodges on the way down SSX 3's mountain in a freeride. On other games' maps he waits for their announcer. DJ speech, on SSX Online's page of the settings, turns him off.
 - **Loading screens of the games** in SSX Online: a race shows that of the game you play as, SSX (2000)'s with its tips, SSX Tricky's with its panels or SSX 3's, with every game's maps and riders on it, the maps as clean photos.
 - **Running man**, a modifier for SSX (2000) in SSX Online: everybody runs, with the board on their back.
+- **Up to 128 opponents** in Single Event. With more than 6 the run isn't kept: no ghost, replay or best run.
+- In split screen the other players open the character window with Square and the outfit screen with Triangle, on their own controllers.
 
 **Better, in SSX Online**
 
@@ -16,6 +18,7 @@ What each version brings to players, newest first. The text of a version is also
 - Races begin smoothly: the loading screen stays for at least three seconds, and in that time everything the first moments need is made ready, so the start no longer hitches.
 - SSX 3's music follows the ride as in the game: in long jumps its drum loops take over from the song, on the beat, and going from one part of a course's music straight into another no longer leaves it stuck in the first. On every game's maps.
 - A replay or ghost from an older version says which one it is from.
+- Places from the tenth on fit on SSX Tricky's and SSX (2000)'s race displays, and big races run faster, above all as SSX 3.
 
 **Fixed**
 

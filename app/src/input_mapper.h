@@ -10,7 +10,7 @@
 
 namespace ssx::app {
 
-enum class NavAction { Up, Down, Left, Right, Accept, Cancel, PrevTab, NextTab, PickUp };
+enum class NavAction { Up, Down, Left, Right, Accept, Cancel, PickUp, Extra, PrevTab, NextTab };
 
 // Turns platform events into the abstract per-frame input the UI consumes, using the
 // player's control settings. A stand-in for the action-mapping layer (ROADMAP Phase 2).

@@ -34,7 +34,7 @@ void InputMapper::BeginFrame() {
 
 void InputMapper::Fire(NavAction action, ui::InputSource source, bool repeat) {
   if (std::find(claimed_.begin(), claimed_.end(), source) != claimed_.end()) {
-    if (action > NavAction::Cancel) return;  // tabs and lists are the host's
+    if (action > NavAction::Extra) return;  // tabs and lists are the host's
     // Up to here NavAction and ui::NavButton list the same buttons in the same order.
     frame_.claimedNav.push_back({source, static_cast<ui::NavButton>(static_cast<int>(action))});
     return;
@@ -51,6 +51,7 @@ void InputMapper::Fire(NavAction action, ui::InputSource source, bool repeat) {
     case NavAction::PrevTab: frame_.navPrevTab = true; break;
     case NavAction::NextTab: frame_.navNextTab = true; break;
     case NavAction::PickUp: frame_.navPickUp = true; break;
+    case NavAction::Extra: break;  // only guests have a use for it
   }
 }
 
@@ -126,6 +127,7 @@ void InputMapper::OnEvent(const platform::Event& e) {
         case platform::GamepadButton::South: Fire(swap ? NavAction::Cancel : NavAction::Accept, pad); break;
         case platform::GamepadButton::East: Fire(swap ? NavAction::Accept : NavAction::Cancel, pad); break;
         case platform::GamepadButton::West: Fire(NavAction::PickUp, pad); break;
+        case platform::GamepadButton::North: Fire(NavAction::Extra, pad); break;
         case platform::GamepadButton::LeftShoulder: Fire(NavAction::PrevTab, pad); break;
         case platform::GamepadButton::RightShoulder: Fire(NavAction::NextTab, pad); break;
         case platform::GamepadButton::Start: frame_.startPressed.push_back(pad); break;

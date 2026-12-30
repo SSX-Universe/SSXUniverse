@@ -1594,9 +1594,13 @@ void OnlineView::DrawBoard(render::Canvas& canvas, const ui::Theme& theme, const
   text(theme.fontBold, 40, left, part.y + 64.0f * s, 0.0f, Freeride() ? "Riders" : "Standings", white);
   if (!Freeride()) text(theme.fontBold, 40, right, part.y + 64.0f * s, 1.0f, TimeText(race_->Clock()), white);
   // As many as there are, in the room there is.
-  const float row = std::min(52.0f, 400.0f / static_cast<float>(std::max<size_t>(all.size(), 1))), px = row * 0.6f;
-  for (size_t i = 0; i < all.size(); ++i) {
-    const float y = part.y + (100.0f + row * (static_cast<float>(i) + 0.7f)) * s;
+  constexpr size_t kMost = 16;
+  const size_t mine = static_cast<size_t>(std::find_if(all.begin(), all.end(), [](const Placed& p) { return p.me; }) - all.begin());
+  const float row = std::min(52.0f, 400.0f / static_cast<float>(std::clamp<size_t>(all.size(), 1, kMost))), px = row * 0.6f;
+  float top = 100.0f - row;
+  for (const size_t i : launcher::RaceRows(all.size(), mine, kMost)) {
+    top += row;
+    const float y = part.y + (top + row * 0.7f) * s;
     const Color colour = all[i].rider < Players() ? gold : dim;  // those at this machine stand out
     if (!Freeride()) text(theme.fontBold, px, left, y, 0.0f, std::to_string(i + 1), colour);
     text(theme.fontSemiBold, px, left + (Freeride() ? 0.0f : 52.0f * s), y, 0.0f, all[i].name, colour);
@@ -2120,11 +2124,15 @@ std::string OnlineView::ResultOf(const Placed& m) const {
 void OnlineView::DrawStandings(render::Canvas& canvas, const ui::Theme& theme, Vec2 size) const {
   const float s = size.y / 1080.0f, in = static_cast<float>(std::clamp((race_->Clock() - race_->Time() - 1.0) * 3.0, 0.0, 1.0));
   const auto all = Standings();
-  const float row = 58.0f * s, width = 540.0f * s, left = 64.0f * s, top = size.y * 0.5f - row * static_cast<float>(all.size()) * 0.5f;
-  canvas.FillRect(Rect(left, top - 16.0f * s, width, row * static_cast<float>(all.size()) + 32.0f * s), Color(0.03f, 0.05f, 0.12f, 0.72f * in), 16.0f * s);
-  for (size_t i = 0; i < all.size(); ++i) {
+  const std::vector<size_t> rows = launcher::RaceRows(all.size(), static_cast<size_t>(std::find_if(all.begin(), all.end(), [](const Placed& p) { return p.me; }) - all.begin()), 16);
+  const float row = 58.0f * s, width = 540.0f * s, left = 64.0f * s;
+  float top = size.y * 0.5f - row * static_cast<float>(rows.size()) * 0.5f;
+  canvas.FillRect(Rect(left, top - 16.0f * s, width, row * static_cast<float>(rows.size()) + 32.0f * s), Color(0.03f, 0.05f, 0.12f, 0.72f * in), 16.0f * s);
+  top -= row;
+  for (const size_t i : rows) {
+    top += row;
     const Placed& m = all[i];
-    const float y = top + row * (static_cast<float>(i) + 0.5f) + 12.0f * s, px = 34.0f * s;
+    const float y = top + row * 0.5f + 12.0f * s, px = 34.0f * s;
     const Color colour = m.me ? Color(1.0f, 0.82f, 0.25f, in) : Color(1, 1, 1, in);
     const std::string result = ResultOf(m);
     canvas.DrawTextBaseline(theme.fontBold, px, Vec2(left + 28.0f * s, y), colour, std::to_string(i + 1));

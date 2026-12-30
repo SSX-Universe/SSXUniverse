@@ -1449,6 +1449,21 @@ SSX_TEST(SecondControllerJoinsWithStartAndLeavesWithBack) {
   CHECK(h.app->LobbyUi().Seat(0).character == hostCharacter);
   CHECK_EQ(h.ctx.FocusedId(), hostFocus);
 
+  // Or in the window with everybody, in which their controller is the one that moves.
+  h.Frame(Guest(5, ui::NavButton::PickUp));
+  CHECK(h.app->LobbyUi().CharacterPickerOpen() && h.app->LobbyUi().PickerSeat() == 1);
+  CHECK(h.app->ClaimedSources().empty());
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::CharacterEntryId(0));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(!h.app->LobbyUi().PickerOpen());
+  CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, 0);
+  CHECK(h.app->LobbyUi().Seat(0).character == hostCharacter);
+  CHECK_EQ(h.ctx.FocusedId(), hostFocus);
+  CHECK(h.app->ClaimedSources() == std::vector<ui::InputSource>{5});
+
   h.Frame(Guest(5, ui::NavButton::Cancel));  // the guest's back button
   CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);
   CHECK(h.app->ClaimedSources().empty());

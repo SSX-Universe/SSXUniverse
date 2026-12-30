@@ -253,6 +253,7 @@ public:
   // The pictures for the line at the bottom of every screen that says what the buttons do; null: no such line. They are
   // always of a set that has pictures (never Original), and have to outlive this.
   void SetHintButtons(render::ButtonImages* buttons) { hintButtons_ = buttons; }
+  void SetGuestButtons(render::ButtonImages* buttons) { lobby_.SetGuestButtons(buttons); }  // a controller's, whatever the first player uses
   void OpenDirectConnect();  // its first screen: host a party, or join one by address
   void OpenOnlinePlay();     // the official server's screen
   bool InServer() const { return screen_ == Screen::Server; }

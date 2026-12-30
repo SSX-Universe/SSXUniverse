@@ -86,7 +86,8 @@ Test runs add players with `--online-rider2=<rider id>` (to `4`), and `--online-
   so a slower processor feels it first. Rider detail made none that could be measured here.
 - **The games' code kept once.** Copied code that has one of something (SSX 3's `cGameViewMan`, splashes on the camera, the
   race display's state) needs one for each player.
-- **How many ride.** SSX 3's riding takes 16, so four players and the most opponents fit there; the other two are to be checked.
+- **How many ride.** Four players and 128 computer riders, in all three games (30 December). As SSX 3 on Snow Jam that made about 20 pictures a
+  second in four parts here, where one player with 128 has 60.
 
 ## Decided by the owner (28 December)
 

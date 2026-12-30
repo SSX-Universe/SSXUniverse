@@ -122,6 +122,7 @@ inline constexpr size_t kRoomNameMaxChars = 24;
 enum class NextEvent { Host, Winner, Vote, VoteRandom, Count };
 inline constexpr std::array<int, 5> kFinishTimes{30, 60, 120, 180, 300};
 
+inline constexpr int kMostOpponents = 128;  // computer riders in Single Event
 struct OnlineSettings {
   std::string username;  // empty = not set; see SanitizeUsername
   std::string joinAddress;  // the last one joined; see SanitizeAddress
@@ -130,7 +131,7 @@ struct OnlineSettings {
   // and how many computer riders. Empty: none yet.
   struct LastEvent {
     std::string game, course, event;
-    int opponents = 5;
+    int opponents = 5;  // up to kMostOpponents
     bool operator==(const LastEvent&) const = default;
   } last;
   // What each character wears, by their content id, as their game writes it. Those in their usual clothes aren't here.

@@ -392,7 +392,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (StartsWith(arg, "--online-options=", v)) {
       opt.onlineChoices = online::ReadChoices(v);
     } else if (StartsWith(arg, "--online-opponents=", v)) {
-      opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, static_cast<int>(online::Party::kMostRiders) - 1);
+      opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, launcher::kMostOpponents);
     } else if (StartsWith(arg, "--online-game=", v)) {
       opt.onlineGame = v;
     } else if (StartsWith(arg, "--online-rider=", v)) {
@@ -591,6 +591,8 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
     else if (rest == "-down") mapper.InjectGuest(app::NavAction::Down, guest);
     else if (rest == "-accept") mapper.InjectGuest(app::NavAction::Accept, guest);
     else if (rest == "-back") mapper.InjectGuest(app::NavAction::Cancel, guest);
+    else if (rest == "-character") mapper.InjectGuest(app::NavAction::PickUp, guest);
+    else if (rest == "-outfit") mapper.InjectGuest(app::NavAction::Extra, guest);
     else return false;
   }
   else if (key == "wheel-up") mapper.InjectWheel(1.0f);
@@ -1040,6 +1042,7 @@ int Run(Options opt) {
 
   render::Canvas canvas(*device, fonts);
   // Settings > Controls > Button prompts, for the launcher's menus and for SSX Online's races.
+  render::ButtonImages guestButtons(*device, {kFontBold, kFontBoldSize});
   render::ButtonImages menuButtons(*device, {kFontBold, kFontBoldSize}), outfitButtons(*device, {kFontBold, kFontBoldSize}), raceButtons(*device, {kFontBold, kFontBoldSize}),
       padButtons(*device, {kFontBold, kFontBoldSize});
   if (!canvas.Init()) return CantStart(opt, "The graphics card doesn't take the launcher's shaders.");
@@ -2204,6 +2207,7 @@ int Run(Options opt) {
   log::Debug("Startup: the first picture");
   bool shown = false;
   app.SetButtons(&menuButtons);
+  app.SetGuestButtons(&guestButtons);
   // What the player's profile on Discord says. Test runs tell it nothing.
   std::optional<app::DiscordStatus> discord;
   if (!opt.discordPipe.empty()) {  // a pretend one (testing)
@@ -2339,6 +2343,7 @@ int Run(Options opt) {
       app.SetHintButtons(lastUsed == LastUsed::Touch ? nullptr : &menuButtons);
       const auto padSet = set == render::ButtonSet::Original || set == render::ButtonSet::Keyboard ? render::ButtonSet::PlayStation : set;
       padButtons.Set(padSet, {});
+      guestButtons.Set(padSet, {}, controls.swapConfirmBack);
       app.SettingsUi().SetPadPictures(&padButtons, padSet);
       if (lastUsed == LastUsed::Touch) app.SettingsUi().SetTouchScreen();
       outfitButtons.Set(set, keys, controls.swapConfirmBack);  // a game's own screen, so its own with Original
