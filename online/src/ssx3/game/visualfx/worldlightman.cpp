@@ -21,6 +21,12 @@ cIrradiance* getInstanceLights(tInstanceRecord* instance)
     return SSXApp->Game->WorldLightMan->getRealTimeLights(instance, (instance->m_iFlags >> 12) & 1);
 }
 
+// ONLINE: 0xC with the PS2's pointers. Here pOverlapNode before it is 4 bytes longer, and GCC copies an irradiance in a
+// way that ends the program where it isn't aligned.
+static const int kNewIrradiance = 8;
+static_assert((offsetof(tLightCacheEntry, Unknown0C4) + kNewIrradiance) % alignof(cIrradiance) == 0);
+static_assert(kNewIrradiance + sizeof(cIrradiance) <= sizeof(tLightCacheEntry::Unknown0C4));
+
 cWorldLightMan::cWorldLightMan(cBXNash* nash)
 {
     m_pNash = nash;
@@ -153,7 +159,7 @@ cIrradiance* cWorldLightMan::getRealTimeLights(tInstanceRecord* instance, bool r
                                                  entry->pos + t4Vector(1000.0f, 1000.0f, 1000.0f, 0.0f));
             entry->pOverlapNode->pOverlapList->gettyped(entry->pOverlapNode->box);
         }
-        cIrradiance* irradiance = reinterpret_cast<cIrradiance*>(&entry->Unknown0C4[0xC]);
+        cIrradiance* irradiance = reinterpret_cast<cIrradiance*>(&entry->Unknown0C4[kNewIrradiance]);
         if (far) {
             if (cRenderStateMan::m_hasCustomIrradiance) {
                 *irradiance = cRenderStateMan::getCustomIrradiance();
@@ -182,7 +188,7 @@ cIrradiance* cWorldLightMan::getRealTimeLights(tInstanceRecord* instance, bool r
         }
         // The new irradiance (at 0xD0) becomes the current one (at 0x10).
         cIrradiance* current = reinterpret_cast<cIrradiance*>(&entry->Unknown008[8]);
-        *current = reinterpret_cast<cIrradiance&>(entry->Unknown0C4[0xC]);
+        *current = reinterpret_cast<cIrradiance&>(entry->Unknown0C4[kNewIrradiance]);
         IntersectLights(entry->pos, entry->pOverlapNode->pOverlapList, current, 4);
     }
     return reinterpret_cast<cIrradiance*>(&entry->Unknown008[8]);
