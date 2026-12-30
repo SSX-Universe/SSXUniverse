@@ -2,30 +2,31 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
-## Next
+## 0.0.4
 
 **New**
 
-- **SSX Online modifiers for SSX Tricky and SSX (2000):** boost that never runs out or none at all, no top speed, floaty jumps, and riders from tiny to giant.
-
-**Changed**
-
+- **Modifiers for SSX Tricky and SSX (2000)** in SSX Online: boost that never runs out or none at all, no top speed, floaty jumps, and riders from tiny to giant. They are under Event settings, and runs with them don't go on the leaderboard.
 - **A new icon** for the program.
-- **SSX Online:** modifiers are for rooms where the host picks the next map.
-- **SSX Online:** a room on the server keeps to its kind of event on every map: one for races stays with races, one for slopestyle with slopestyle. Whoever made the room can change it in Event settings.
-- **SSX Online:** only players with this version can play together.
 
-**Fixed**
+**Better, in SSX Online**
 
-- **SSX Online:** whoever creates a room under Online Play can change its event settings, modifiers and room settings again. With Next map on "You pick", they choose the game and map right in the lobby.
-- **SSX Online:** once the server trusts you with it, what you painted shows to the others within about half a minute, without another race.
-- **SSX Online:** SSX 3's riders can do handplants on SSX Tricky's and SSX (2000)'s maps, on every rail that can be ridden.
-- **SSX Online:** the boost pads on SSX (2000)'s Tokyo Megaplex work, whichever game you play it as.
-- **SSX Online:** riders of SSX (2000) and SSX Tricky keep their type of board (BX, Freestyle or Alpine) when you play them in the other game, extra riders included.
-- **SSX Online:** once everybody in a party has loaded, the course shows for a second before the start.
-- **SSX Online:** SSX 3's smaller and larger riders no longer look squashed or stretched in the lobby.
-- **SSX Online:** riders' feet stay on boards from the other games.
-- **SSX Online:** rooms no longer end All Peaks' race and showoff after 15 minutes.
+- SSX 3's riders can do handplants on SSX Tricky's and SSX (2000)'s maps, on every rail that can be ridden.
+- Riders of SSX (2000) and SSX Tricky keep their type of board (BX, Freestyle or Alpine) when you play them in the other game, extra riders included.
+- Once everybody in a party has loaded, the course shows for a second before the start.
+
+**Fixed, in SSX Online**
+
+- The boost pads on SSX (2000)'s Tokyo Megaplex work, whichever game you play it as.
+- Riders' feet stay on boards from the other games.
+- SSX 3's smaller and larger riders no longer look squashed or stretched in the lobby.
+
+**Good to know**
+
+- **Everybody in a party needs 0.0.4.** It can't join parties of 0.0.3, or the other way round.
+- **Modifiers in a party** count while the host picks the next map, not with a vote or when the winner picks.
+- **Some of your earlier runs** in SSX Online are marked as of an old version, as the riding changed: those as SSX Tricky or SSX (2000), those on their maps, and those as SSX 3 on them. They stay on your leaderboard.
+- **Online Play isn't open yet.** It is in the menu, and says that the official server is offline. Direct Connect works as before.
 
 ## 0.0.3
 
