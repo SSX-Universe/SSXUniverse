@@ -50,8 +50,9 @@ std::optional<OutfitParts> OutfitsAhead::Take(const std::string& characterId, co
 }
 
 OutfitRoom::OutfitRoom(rhi::Device& device, OutfitParts parts)
-    : device_(device), content_(std::move(parts.content)), wardrobe_(std::move(parts.wardrobe)), characterId_(std::move(parts.characterId)), name_(std::move(parts.name)), withoutBoard_(parts.withoutBoard), figure_(device) {
+    : device_(device), content_(std::move(parts.content)), wardrobe_(std::move(parts.wardrobe)), characterId_(std::move(parts.characterId)), name_(std::move(parts.name)), shownOnly_(parts.shown), withoutBoard_(parts.withoutBoard), figure_(device) {
   for (const Image& image : wardrobe_->Pictures()) pictures_.push_back(render::MakeCanvasImage(device_, image));
+  if (shownOnly_) wardrobe_->ShowOnly(*shownOnly_);
   worn_ = wardrobe_->Outfit();
   canDraw_ = figure_.Init();
   if (!canDraw_) log::Error("The outfits' characters can't be drawn");
@@ -147,8 +148,18 @@ bool OutfitRoom::Press(int id) {
   if (!wardrobe_->Press(id)) return false;
   listedOnce_ = false;
   worn_ = wardrobe_->Outfit();
-  chosen_ = withoutBoard_;
+  chosen_ = withoutBoard_ && !shownOnly_;
   return true;
+}
+
+void OutfitRoom::Reset() {
+  std::string error;
+  std::unique_ptr<online::Wardrobe> fresh = content_->OpenWardrobe(characterId_, {}, &error);
+  if (!fresh) return log::Warn("{}'s own outfit can't be opened: {}", name_, error);
+  wardrobe_ = std::move(fresh);  // with the same pictures
+  if (shownOnly_) wardrobe_->ShowOnly(*shownOnly_);
+  listedOnce_ = false;
+  worn_ = wardrobe_->Outfit();
 }
 
 const render::CanvasImage* OutfitRoom::Picture(Vec2 screen, const Rect& area, int openList, int row) {

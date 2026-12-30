@@ -70,21 +70,30 @@ public:
   u32 Revision() const { return revision_; }
 
 private:
-  // Reads the pictures of a character and of the boards of their game, and then packs an outfit's or puts one that was sent over them.
-  struct Job {
+  using Pictures = std::map<std::string, Image>;  // by OutfitTexture::Key
+  // Somebody of a game's with something from mods on: the character themself, or whom a piece of one that was made is from
+  // (online::Recipe), of which there can be several.
+  struct Source {
     std::string characterId, clothes, looks, boardGame;  // clothes: Content::LoadPainted; the pieces from mods over them, to be packed; the last where their board is a mod's of another game than theirs
+    bool boards = true;                                  // whether their board is to be seen
     std::unique_ptr<online::Content> content, boardContent;  // null if the character's own pictures are known
+    std::map<std::string, std::string> files;                // to be packed
+  };
+  // Reads the pictures of characters and of the boards of their games, and then packs an outfit's or puts one that was sent over them.
+  struct Job {
+    std::string what;  // WhatOf
+    std::vector<Source> sources;
     std::shared_ptr<const std::vector<online::OutfitTexture>> textures;
-    std::map<std::string, std::string> files;     // to be packed
     std::string hash;                             // of what was sent, else empty
     std::string key;                              // for `sent_`
     net::PlayerId who = net::kNobody;             // who sent it
     bool server = false;                          // through the server, whose limits hold; `hash` is to be checked then, or worked out
     std::vector<u8> packed;                       // to or from
-    std::shared_ptr<std::map<std::string, Image>> images;  // null if it can't be used
+    std::vector<std::shared_ptr<const Pictures>> images;  // of each source; none if it can't be used
   };
   void Start(Job job);
   static void Work(Job& job);
+  static bool ReadOwn(Source& source, std::vector<online::OutfitTexture>& textures);
   void Finish();
 
   MakeContent makeContent_;
@@ -95,8 +104,11 @@ private:
   std::map<std::string, bool> has_;         // outfits and boards of others, with whose they are: whether this player's mods have them
   std::map<std::string, std::shared_ptr<const std::vector<online::OutfitTexture>>> textures_;  // by character, clothes and board's game
   struct Sent {
-    std::string characterId, boardGame, hash;
-    std::shared_ptr<const std::map<std::string, Image>> images;
+    struct Of {
+      std::string characterId, boardGame, id;  // id: of what this machine shows it as, in place of a mod's
+      std::shared_ptr<const Pictures> images;
+    };
+    std::vector<Of> of;  // in the order of the sources
   };
   std::map<std::string, Sent> sent_;  // by whose pictures they are and hash, so that nobody can spoil another's by offering it as something else
 

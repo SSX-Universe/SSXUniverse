@@ -24,7 +24,7 @@ inline constexpr OutfitLimits kServerOutfits{256u << 10, 1u << 20};  // what the
 // The largest pictures are made smaller until all of it is within `limits`.
 std::vector<u8> PackOutfit(std::span<const OutfitTexture> own, const std::map<std::string, Image>& pictures, const OutfitLimits& limits = kDirectOutfits);
 // The pictures again, over this machine's own. `packed` can be from anybody: false if anything about it is wrong. `hash`: gets
-// OutfitHash as well.
+// OutfitHash as well. Where one of `own` has no picture, what was sent for it is left out.
 bool UnpackOutfit(std::span<const u8> packed, std::span<const OutfitTexture> own, std::map<std::string, Image>& pictures, const OutfitLimits& limits = kDirectOutfits, std::string* hash = nullptr);
 // SHA-256, as hex, over what is in it, however it was packed: the server packs it again. Empty if anything about it is wrong.
 std::string OutfitHash(std::span<const u8> packed, const OutfitLimits& limits);

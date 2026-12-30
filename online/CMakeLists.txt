@@ -24,6 +24,7 @@ add_library(ssx_online STATIC
   src/free_camera.cpp
   src/ghost.cpp
   src/replay.cpp
+  src/made_character.cpp
   src/marks.cpp
   src/more_boards.cpp
   src/outfit_share.cpp

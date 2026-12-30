@@ -8,6 +8,7 @@
 #include "ssx/online/placement.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <span>
 #include <string>
@@ -17,6 +18,10 @@
 // Choosing what a character wears. What there is, how it is sorted and what goes with what are their game's business; the
 // engine and the menus only show lists of names.
 namespace ssx::online {
+
+// What of somebody can be chosen apart from the rest, for a character who is made from pieces (made_character.h).
+enum class Region : u8 { Head, Top, Hands, Legs, Feet, Count };
+inline constexpr size_t kRegions = static_cast<size_t>(Region::Count);
 
 // One character's clothes while the player chooses among them.
 class Wardrobe {
@@ -35,7 +40,14 @@ public:
   static constexpr i32 kTop = -1;  // the list that all others are in
   static constexpr i32 kMods = -3;  // what mods have for them, by itself, after an entry for none of it; empty without mods
 
+  // What of them will be seen. The rest of what they wear stays as it is and isn't listed.
+  struct Shown {
+    std::array<bool, kRegions> regions{};
+    bool board = false;
+  };
+
   virtual ~Wardrobe() = default;
+  virtual void ShowOnly(const Shown& /*shown*/) {}  // before anything is listed
   virtual std::vector<Entry> List(i32 id) const = 0;
   // Puts something on that isn't worn, or takes it off. False if that can't be.
   virtual bool Press(i32 id) = 0;
@@ -45,6 +57,11 @@ public:
   // All that is worn, for Content::LoadCharacter: to be kept with the settings and sent to others. At most
   // kLongestOutfit printable characters without spaces; empty for what they wear to begin with.
   virtual std::string Outfit() const = 0;
+  // For Content::OpenClothes and LoadPainted: these clothes, with the main one of those that ShowOnly has listed to be painted. Empty in a
+  // game where they are painted as a whole.
+  virtual std::string Painting() const { return {}; }
+  // Puts on what a mod has for them (ModOutfit::id). False if it isn't there.
+  virtual bool WearMod(std::string_view /*id*/) { return false; }
 };
 inline constexpr size_t kLongestOutfit = 800;
 // In the text of clothes, after them and before the number of the piece that is to be painted (Content::OpenClothes).

@@ -91,33 +91,6 @@ rhi::ImageData Shrunk(const rhi::ImageData& from, const Rect& part, u32 width, u
   return out;
 }
 
-// How far to turn somebody for them to look at the camera, on the whole: their games have them stand partly aside, many with
-// their head turned another way than their body, so it goes by the head. It passes some of their time, for what they do first.
-float TurnToFace(online::Standing& standing, const online::Character& who) {
-  constexpr float kStep = 0.1f;
-  constexpr int kSteps = 80, kFirst = 40;
-  online::Vec3 facing;
-  for (int i = 0; i < kSteps; ++i) {
-    standing.Step({}, kStep);
-    if (i < kFirst) continue;
-    const online::Standing::State& now = standing.Now();
-    for (size_t b = 0; b < who.anatomy.bones.size() && b < now.bones.size() && b < who.figure.intoBones.size(); ++b) {
-      if (who.anatomy.bones[b].part != online::BodyPart::Head) continue;
-      facing = facing + now.bones[b].Direction(who.figure.intoBones[b].Direction({0.0f, -1.0f, 0.0f}));  // online::BodyPart says which way they are modelled
-    }
-  }
-  const online::Vec3 camera = standing.Now().camera.position;
-  if (facing.x * facing.x + facing.y * facing.y < 1e-6f) return 0.0f;
-  return std::remainder(std::atan2(camera.y, camera.x) - std::atan2(facing.y, facing.x), 6.2831853f);
-}
-
-// Somebody as they are looked at in the studio, by a camera straight ahead of them: a menu's has them to one side of its picture.
-online::Standing::State SeenAhead(online::Standing::State state) {
-  const online::Vec3 to = state.head - state.camera.position;
-  if (to.x * to.x + to.y * to.y > 1e-6f) state.camera.yaw = std::atan2(to.y, to.x);
-  return state;
-}
-
 // How much wider than high a board's picture is as it lies on it: how far apart on the board are places of the picture that are
 // as far from each other across it, and down it.
 float ShapeOnBoard(const online::Figure& board) {
@@ -153,6 +126,7 @@ OutfitStudio::OutfitStudio(rhi::Device& device, Setup setup) : device_(device), 
     clothes_.assign(worn.begin(), worn.end());
     if (!online::ValidOutfit(clothes_) || Piece().empty()) clothes_.clear();
   }
+  if (setup_.clothes && !setup_.wears.empty()) clothes_ = setup_.wears;
   EnterFolder();
   Load();
 }

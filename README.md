@@ -52,11 +52,12 @@ Take a rider from one game down a course from another: riders bring their own ga
 
 ## Mods
 
-The **Workshop** adds mods to your games without changing the installed files, so you can always switch them off. It has three pages:
+The **Workshop** adds mods to your games without changing the installed files, so you can always switch them off. It has four pages:
 
 - **Mod List:** add mods, switch them on and put them in order. Mods made for SSX Mod Manager work too.
 - **Outfit Studio:** paint outfits for the riders of SSX (2000) and SSX Tricky, and single pieces of clothing for SSX 3's, which are for SSX Online.
 - **Board Studio:** paint boards for all three games, down to SSX 3's surfboards and skateboard decks. SSX 3's are for SSX Online.
+- **Characters:** make your own rider for SSX Online from pieces of the riders of all your games, and choose how tall and wide they are.
 
 ![A board made in the Board Studio](docs/mods/images/board-studio.png)
 

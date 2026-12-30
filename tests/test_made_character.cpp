@@ -1,0 +1,127 @@
+// Characters that players make from pieces of the games' own.
+#include "ssx/online/made_character.h"
+#include "test_framework.h"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace ssx;
+using namespace ssx::online;
+
+namespace {
+
+// Somebody with a small triangle around each joint, whose u says whose it is.
+Character Somebody(float u) {
+  constexpr struct { BodyPart part, on; Vec3 at; } kBones[] = {
+      {BodyPart::Hips, BodyPart::Other, {0, 0, 1.0f}}, {BodyPart::LowerBack, BodyPart::Hips, {0, 0, 1.1f}}, {BodyPart::Chest, BodyPart::LowerBack, {0, 0, 1.3f}},
+      {BodyPart::Neck, BodyPart::Chest, {0, 0, 1.5f}}, {BodyPart::Head, BodyPart::Neck, {0, 0, 1.6f}},
+      {BodyPart::LeftCollar, BodyPart::Chest, {0.05f, 0, 1.45f}}, {BodyPart::LeftUpperArm, BodyPart::LeftCollar, {0.2f, 0, 1.45f}}, {BodyPart::LeftForearm, BodyPart::LeftUpperArm, {0.5f, 0, 1.45f}}, {BodyPart::LeftHand, BodyPart::LeftForearm, {0.75f, 0, 1.45f}},
+      {BodyPart::RightCollar, BodyPart::Chest, {-0.05f, 0, 1.45f}}, {BodyPart::RightUpperArm, BodyPart::RightCollar, {-0.2f, 0, 1.45f}}, {BodyPart::RightForearm, BodyPart::RightUpperArm, {-0.5f, 0, 1.45f}}, {BodyPart::RightHand, BodyPart::RightForearm, {-0.75f, 0, 1.45f}},
+      {BodyPart::LeftThigh, BodyPart::Hips, {0.1f, 0, 0.95f}}, {BodyPart::LeftCalf, BodyPart::LeftThigh, {0.1f, 0, 0.55f}}, {BodyPart::LeftFoot, BodyPart::LeftCalf, {0.1f, 0, 0.1f}},
+      {BodyPart::RightThigh, BodyPart::Hips, {-0.1f, 0, 0.95f}}, {BodyPart::RightCalf, BodyPart::RightThigh, {-0.1f, 0, 0.55f}}, {BodyPart::RightFoot, BodyPart::RightCalf, {-0.1f, 0, 0.1f}},
+      {BodyPart::Board, BodyPart::Other, {}}};
+  Character c;
+  for (const auto& b : kBones) {
+    const auto on = std::find_if(std::begin(kBones), std::end(kBones), [&](const auto& o) { return o.part == b.on; });
+    const u8 bone = static_cast<u8>(c.anatomy.bones.size());
+    c.anatomy.bones.push_back({b.part, on == std::end(kBones) ? -1 : static_cast<i32>(on - std::begin(kBones))});
+    c.figure.intoBones.push_back({.offset = b.at * -1.0f});
+    c.figure.parts.push_back({.underfoot = b.part == BodyPart::Board, .firstIndex = static_cast<u32>(c.figure.indices.size()), .indexCount = 3});
+    for (const Vec3 by : {Vec3{0, 0, 0}, Vec3{0.02f, 0, 0}, Vec3{0, 0, 0.02f}}) {
+      c.figure.indices.push_back(static_cast<u32>(c.figure.vertices.size()));
+      c.figure.vertices.push_back({.position = b.at + by, .normal = {0, -1, 0}, .uv = {u, 0}, .bones = {bone, 0, 0}});
+    }
+  }
+  return c;
+}
+
+// A game with one look for everybody.
+struct OneLook final : Content {
+  OneLook(const char* game, float u) : game(game), u(u) {}
+  const char* GameId() const override { return game; }
+  bool LoadCourse(std::string_view, Course&, std::string*) const override { return false; }
+  bool LoadCharacter(std::string_view, std::string_view, Character& out, std::string*) const override { return out = Somebody(u), true; }
+  std::unique_ptr<Wardrobe> OpenWardrobe(std::string_view, std::string_view, std::string*) const override { return nullptr; }
+  std::unique_ptr<Standing> Stand(const Character&, std::string*) const override { return nullptr; }
+  const char* game;
+  float u;
+};
+
+}  // namespace
+
+SSX_TEST(RecipesAreReadAsTheyWereWritten) {
+  Recipe recipe{.base = {"ssx3/rider/mac", "+564-458"}, .regions = {}, .build = {.height = 110, .legs = 90}};
+  recipe.regions[static_cast<size_t>(Region::Head)] = {"tricky/rider/eddie", "3-7@bx:a;b,c%d/x"};
+  const std::string text = WriteRecipe(recipe);
+  Recipe back;
+  CHECK(ValidOutfit(text) && ReadRecipe(text, back) && back == recipe);
+  recipe.base.outfit.assign(kLongestOutfit, 'x');
+  CHECK(WriteRecipe(recipe).empty());
+
+  // They come from others as well.
+  CHECK(ReadRecipe("base=a/rider/b;height=9999;later=1", back) && back.build.height == kBuildLimits[0].most);
+  for (const char* bad : {"", ";", "base", "base=", "head=a/rider/b", "base=a/rider/b;height=", "base=a/rider/b;height=1x", "base=a/rider/%2", "base=a/rider/%20", "base=made/rider/1", "base=a/rider/b;head=made/rider/1"}) CHECK(!ReadRecipe(bad, back));
+}
+
+SSX_TEST(MadeCharactersArePutTogether) {
+  const Character base = Somebody(0.25f), other = Somebody(0.75f);
+  Character made;
+  std::string error;
+  CHECK(MakeCharacter({.build = {.height = 110, .legs = 110}}, base, {&other, nullptr, nullptr, nullptr, nullptr}, made, &error));
+  CHECK(std::abs(made.anatomy.size - 1.1f) < 1e-4f);
+  float lowest = 9.0f, highest = 0.0f;
+  size_t heads = 0;
+  for (const FigureVertex& v : made.figure.vertices) {
+    const BodyPart part = made.anatomy.bones[v.bones[0]].part;
+    const bool head = part == BodyPart::Head || part == BodyPart::Neck;
+    CHECK((v.uv.x > 0.5f) == head);
+    heads += head;
+    if (part != BodyPart::Board) lowest = std::min(lowest, v.position.z);
+    highest = std::max(highest, v.position.z);
+  }
+  CHECK(heads == 6 && made.figure.vertices.size() == base.figure.vertices.size());
+  CHECK(std::abs(lowest - 0.1f) < 1e-3f);  // longer legs, on the same ground
+  CHECK(highest > 1.68f);
+
+  // A glove goes whole to the hands, with its cuff on the forearm, and what hangs together with the sleeve stays on that.
+  const auto withGlove = [](Character c, float u) {
+    const u8 hand = 0, arm = 1;
+    std::array<u8, 2> bones{};
+    for (size_t i = 0; i < c.anatomy.bones.size(); ++i) {
+      if (c.anatomy.bones[i].part == BodyPart::LeftHand) bones[hand] = static_cast<u8>(i);
+      if (c.anatomy.bones[i].part == BodyPart::LeftForearm) bones[arm] = static_cast<u8>(i);
+    }
+    const Vec3 wrist = c.figure.intoBones[bones[hand]].offset * -1.0f;
+    c.figure.parts.push_back({.firstIndex = static_cast<u32>(c.figure.indices.size()), .indexCount = 6});
+    const u32 first = static_cast<u32>(c.figure.vertices.size());
+    for (const u32 i : {0u, 1u, 2u, 2u, 1u, 3u}) c.figure.indices.push_back(first + i);
+    for (const auto& [by, on] : {std::pair{Vec3{0, 0, -0.05f}, bones[hand]}, {Vec3{0.05f, 0, 0}, bones[hand]}, {Vec3{-0.05f, 0, 0}, bones[hand]}, {Vec3{0, 0, 0.05f}, bones[arm]}})
+      c.figure.vertices.push_back({.position = wrist + by, .normal = {0, -1, 0}, .uv = {u, 0.5f}, .bones = {on, 0, 0}});
+    return c;
+  };
+  CHECK(MakeCharacter({}, withGlove(base, 0.25f), {}, made, &error));
+  const size_t whole = made.figure.vertices.size();
+  const Character gloved = withGlove(other, 0.75f);
+  CHECK(MakeCharacter({}, withGlove(base, 0.25f), {nullptr, nullptr, &gloved, nullptr, nullptr}, made, &error));
+  CHECK_EQ(made.figure.vertices.size(), whole);
+  for (const FigureVertex& v : made.figure.vertices) CHECK(v.uv.y < 0.25f || v.uv.x > 0.5f);
+
+  Character broken = other;
+  broken.figure.indices[0] = 5000;
+  CHECK(!MakeCharacter({}, base, {&broken, nullptr, nullptr, nullptr, nullptr}, made, &error));
+  broken = other, broken.anatomy.bones.clear();
+  CHECK(!MakeCharacter({}, base, {&broken, nullptr, nullptr, nullptr, nullptr}, made, &error));
+}
+
+SSX_TEST(SomebodyIsSeenWhereAGameIsMissing) {
+  const std::vector<BoardGame> here{{"B", std::make_shared<OneLook>("b", 0.75f)}};
+  std::string error;
+  for (const char* recipe : {"base=a/rider/x;top=b/rider/y", "base=a/rider/x;head=a/rider/z"}) {
+    Recipe r;
+    Character made;
+    CHECK(ReadRecipe(recipe, r) && LoadMade(r, here, made, &error));
+    CHECK(!made.figure.vertices.empty() && made.figure.vertices[0].uv.x == 0.75f);
+  }
+  Character none;
+  CHECK(!LoadMade({.base = {"a/rider/x", {}}}, {}, none, &error));
+}

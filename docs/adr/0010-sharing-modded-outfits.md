@@ -22,6 +22,8 @@ pictures are mostly the game's own textures with something painted over them. Wh
   unpacked, and unpacking stops at them. It stays in memory until the party ends: never on the disk, never in the Mods folder.
 - The host passes on what two others send each other, as it does with everything, but doesn't look at it or keep it.
 
+- Of a character that was made in the Workshop, every painted piece is sent, up to the same limits for all of them together.
+
 ## Alternatives considered
 
 - **Leaving it out:** friends give each other the mod's zip. Still how it works for whoever says no.

@@ -14,13 +14,13 @@
 
 namespace ssx::launcher {
 
-enum class WorkshopPage { Mods, Outfits, Boards, Music, Levels, Textures, Count };
+enum class WorkshopPage { Mods, Outfits, Boards, Characters, Music, Levels, Textures, Count };
 // How many of them have a tab: Music, Levels and Textures are hidden for the time being (the owner's decision).
-inline constexpr int kWorkshopPages = static_cast<int>(WorkshopPage::Boards) + 1;
+inline constexpr int kWorkshopPages = static_cast<int>(WorkshopPage::Characters) + 1;
 
 // The Workshop, opened from the main menu:
-//   top      a bar with its pages: the list of all mods, the Outfit Studio and the Board Studio
-//   under it a bar with every installed game
+//   top      a bar with its pages: the list of all mods, the Outfit Studio, the Board Studio and the characters the player made
+//   under it a bar with every installed game; not over the characters, who are made of all of them
 //   left     on the list, that game's mods in the order they are used in, which dragging one by its grip changes (a
 //            controller picks it up there, left of the mod), with buttons over them that leave some out; in the
 //            Outfit Studio the game's riders, for whom one can be made, and in the Board Studio the types of boards
@@ -37,12 +37,13 @@ public:
   void SetBoardPictures(const std::map<std::string, render::CanvasImage>* pictures) { boardPictures_ = pictures; }
   void SetMods(std::vector<WorkshopMod> mods);  // the one that is shown stays, wherever it is now
   void Show(const std::string& gameId, const std::string& modId);  // in the list of all
+  void ShowCharacter(const std::string& contentId);  // of the player's own, on their page
   void SetNote(std::string note) { note_ = std::move(note); }  // in place of the line under the list, while something is done
   const std::vector<WorkshopMod>& Mods() const { return mods_; }  // in the order they are used in, a later one winning
 
   void Open(const std::string& gameId, WorkshopPage page = WorkshopPage::Mods);
 
-  enum class Ask { None, Download, Import, OpenFolder, Dress, Changed, Remove };
+  enum class Ask { None, Download, Import, OpenFolder, Dress, Changed, Remove, MakeCharacter, RemoveCharacter };  // MakeCharacter: `id` again, or a new one
   struct Asked {
     Ask what = Ask::None;
     std::string id;      // of the mod, or the content id of the rider or the type of board
@@ -79,10 +80,11 @@ private:
     int mod = -1;                             // index into mods_, or
     int place = 0;                            // of a mod: which it is of its game's, those left out counted too
     const LobbyCharacter* rider = nullptr;    // one of the game's, or
-    const LobbyBoard* board = nullptr;        // a type of its boards
-    // Of the last two:
-    const std::string& Name() const { return rider ? rider->name : board->name; }
-    const std::string& ContentId() const { return rider ? rider->contentId : board->contentId; }
+    const LobbyBoard* board = nullptr;        // a type of its boards, or
+    bool fresh = false;                       // a character that isn't there yet; the others are a `rider`
+    const std::string& Name() const { return fresh ? kNew : rider ? rider->name : board->name; }
+    const std::string& ContentId() const { return fresh ? kNone : rider ? rider->contentId : board->contentId; }
+    static inline const std::string kNew = "New character", kNone;
   };
   std::vector<Item> Items() const;
   bool PassesFilter(const WorkshopMod& mod) const;
@@ -96,6 +98,7 @@ private:
   void PickUp(const std::vector<Item>& items, int index, bool byPointer);
   void PutDown(const std::vector<Item>& items, bool keep);
   ui::WidgetId AboveItems() const;
+  bool HasGames() const { return !content_.games.empty() && page_ != WorkshopPage::Characters; }  // whether their bar is there
   ui::Interaction BarTab(const struct WorkshopFrame& f, ui::WidgetId id, int index, int count, float top, float height, float px, const std::string& name, bool shown);
   void DrawTabs(const struct WorkshopFrame& f);
   void DrawGames(const struct WorkshopFrame& f);
