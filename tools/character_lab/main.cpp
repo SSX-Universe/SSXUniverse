@@ -4,7 +4,8 @@
 //   character_lab <library> islands <rider> [<outfit>]
 //   character_lab <library> gaps [<every nth pair>]
 //   character_lab <library> fair <game that is played> <course> [<nth of> <this many parts>]
-//   character_lab <library> picture <out.png> [close=<part>] <recipe> [<recipe>...]
+//   character_lab <library> inside [<every nth mix>] [<nth of> <this many parts>]
+//   character_lab <library> picture <out.png> [close=<part>] [crouch] [inside] <recipe> [<recipe>...]
 #include "ssx/games/ssx/events.h"
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/tricky/events.h"
@@ -30,6 +31,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace ssx;
@@ -80,11 +82,53 @@ void Skeletons(const std::vector<online::BoardGame>& games, const std::vector<st
   }
 }
 
+// Bent as they are in a race, which opens what only just meets as they are modelled.
+void Crouch(online::Character& c) {
+  const struct { BodyPart part; Vec3 turn; } bends[] = {{BodyPart::Hips, {25, 0, 20}}, {BodyPart::LowerBack, {20, 0, -15}}, {BodyPart::Chest, {15, 0, -25}}, {BodyPart::Neck, {-20, 0, 15}}, {BodyPart::Head, {-20, 0, 15}},
+                                                        {BodyPart::LeftThigh, {-85, 15, 0}}, {BodyPart::RightThigh, {-85, -15, 0}}, {BodyPart::LeftCalf, {85, 0, 0}}, {BodyPart::RightCalf, {85, 0, 0}},
+                                                        {BodyPart::LeftFoot, {-25, 0, 0}}, {BodyPart::RightFoot, {-25, 0, 0}}, {BodyPart::LeftForearm, {-25, 0, 35}}, {BodyPart::RightForearm, {-25, 0, -35}},
+                                                        {BodyPart::LeftHand, {20, 20, 0}}, {BodyPart::RightHand, {-20, 20, 0}}};
+  const auto turned = [](Vec3 v, Vec3 by) {
+    by = by * (3.14159265f / 180.0f);
+    v = {v.x, v.y * std::cos(by.x) - v.z * std::sin(by.x), v.y * std::sin(by.x) + v.z * std::cos(by.x)};
+    v = {v.x * std::cos(by.y) + v.z * std::sin(by.y), v.y, v.z * std::cos(by.y) - v.x * std::sin(by.y)};
+    return Vec3{v.x * std::cos(by.z) - v.y * std::sin(by.z), v.x * std::sin(by.z) + v.y * std::cos(by.z), v.z};
+  };
+  // Each bone's way from where it was modelled to where it goes. Parents come first in who is made.
+  std::vector<online::Placement> moved;
+  for (size_t i = 0; i < c.anatomy.bones.size(); ++i) {
+    const online::Anatomy::Bone& b = c.anatomy.bones[i];
+    online::Placement own;
+    const Vec3 at = Inverse(c.figure.intoBones[i]).offset;
+    for (const auto& bend : bends) {
+      if (bend.part == b.part) own.x = turned({1, 0, 0}, bend.turn), own.y = turned({0, 1, 0}, bend.turn), own.z = turned({0, 0, 1}, bend.turn);
+    }
+    own.offset = at - own.Direction(at);
+    moved.push_back(b.parent >= 0 && static_cast<size_t>(b.parent) < i ? online::Combine(own, moved[static_cast<size_t>(b.parent)]) : own);
+  }
+  for (online::FigureVertex& v : c.figure.vertices) {
+    Vec3 to, normal;
+    for (size_t b = 0; b < 3; ++b) to = to + moved[v.bones[b]].Point(v.position) * v.shares[b], normal = normal + moved[v.bones[b]].Direction(v.normal) * v.shares[b];
+    v.position = to, v.normal = normal;
+  }
+  for (size_t i = 0; i < moved.size(); ++i) c.figure.intoBones[i] = Inverse(online::Combine(Inverse(c.figure.intoBones[i]), moved[i]));
+}
+
 constexpr int kWide = 300, kHigh = 560, kFiner = 3;
+
+// Whether a triangle is seen from its inner side, looking along y.
+template <class Turned>
+bool Away(const online::Figure& figure, const u32* corner, const Turned& turned) {
+  const online::FigureVertex &a = figure.vertices[corner[0]], &b = figure.vertices[corner[1]], &c = figure.vertices[corner[2]];
+  Vec3 face = online::Cross(b.position - a.position, c.position - a.position);
+  if (online::Dot(face, a.normal + b.normal + c.normal) < 0.0f) face = face * -1.0f;
+  return turned(face).y > 0.12f * online::Length(face);
+}
 
 // As they are modelled, turned by `turn`, drawn at `left` of a picture that is `stride` wide.
 // `close`: the place in the middle, from near.
-void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>& out, int stride, int left, const Vec3* close) {
+// `inside`: what is seen from its inner side, as into a gap, is painted in a loud colour.
+void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>& out, int stride, int left, const Vec3* close, bool inside) {
   const int w = kWide * kFiner, h = kHigh * kFiner;
   std::vector<float> nearest(static_cast<size_t>(w) * h, 1e9f);
   std::vector<u8> fine(static_cast<size_t>(w) * h * 3, 70);
@@ -113,6 +157,7 @@ void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>&
         if (!(std::abs(area) > 1e-6f)) continue;
         const int x0 = std::clamp(static_cast<int>(std::min({x[0], x[1], x[2]})), 0, w), x1 = std::clamp(static_cast<int>(std::max({x[0], x[1], x[2]})) + 1, 0, w);
         const int y0 = std::clamp(static_cast<int>(std::min({y[0], y[1], y[2]})), 0, h), y1 = std::clamp(static_cast<int>(std::max({y[0], y[1], y[2]})) + 1, 0, h);
+        const bool within = inside && Away(figure, &figure.indices[part.firstIndex + i], turned);
         for (int py = y0; py < y1; ++py) {
           for (int px = x0; px < x1; ++px) {
             const float fx = static_cast<float>(px) + 0.5f, fy = static_cast<float>(py) + 0.5f;
@@ -128,6 +173,7 @@ void Draw(const online::Figure& figure, float turn, float size, std::vector<u8>&
               for (size_t k = 0; k < 3; ++k) colour[k] = t[k];
               if (part.seeThrough) alpha = static_cast<float>(t[3]) / 255.0f;
             }
+            if (within) colour[0] = 255, colour[1] = 0, colour[2] = 255;
             if (alpha < 0.05f) continue;
             if (alpha > 0.5f) nearest[at] = away;
             const float bright = (l[0] * a + l[1] * b + l[2] * d) * 1.05f;
@@ -209,8 +255,59 @@ std::array<float, Lines> Gaps(const online::Character& c) {
   return out;
 }
 
+// How much of the inner side of anything can be seen at each seam: cm2 from the worst side, from level and from above, standing and crouched.
+std::array<float, Lines> Insides(const online::Character& stands) {
+  std::array<float, Lines> out{};
+  online::Character bent = stands;
+  Crouch(bent);
+  constexpr int kSize = 220;
+  constexpr float kPixel = 0.0075f;  // m
+  for (const online::Character* c : {&stands, &std::as_const(bent)}) {
+    std::array<Vec3, kParts> at{};
+    for (size_t i = 0; i < c->anatomy.bones.size(); ++i) at[static_cast<size_t>(c->anatomy.bones[i].part)] = Inverse(c->figure.intoBones[i]).offset;
+    const struct { BodyPart at; float far; } seams[Lines] = {{BodyPart::Hips, 0.32f}, {BodyPart::Neck, 0.2f}, {BodyPart::LeftHand, 0.13f}, {BodyPart::RightHand, 0.13f}, {BodyPart::LeftFoot, 0.16f}, {BodyPart::RightFoot, 0.16f}};
+    const Vec3 middle = at[static_cast<size_t>(BodyPart::Hips)];
+    for (int view = 0; view < 16; ++view) {
+      const float turn = static_cast<float>(view % 8) * 0.785398f + 0.2f, up = view < 8 ? 0.0f : 0.5f, s = std::sin(turn), co = std::cos(turn), us = std::sin(up), uc = std::cos(up);
+      const auto turned = [&](Vec3 v) { const float y = v.x * s + v.y * co; return Vec3{v.x * co - v.y * s, y * uc - v.z * us, y * us + v.z * uc}; };
+      std::vector<float> nearest(kSize * kSize, 1e9f);
+      std::vector<u8> seen(kSize * kSize, Lines);
+      for (const online::FigurePart& part : c->figure.parts) {
+        if (part.underfoot || part.seeThrough) continue;
+        for (u32 i = 0; i + 2 < part.indexCount; i += 3) {
+          const u32* corner = &c->figure.indices[part.firstIndex + i];
+          Vec3 p[3];
+          for (size_t k = 0; k < 3; ++k) p[k] = turned(c->figure.vertices[corner[k]].position - middle) * (1.0f / kPixel) + Vec3{kSize * 0.5f, 0, kSize * 0.5f};
+          const float area = (p[1].x - p[0].x) * (p[2].z - p[0].z) - (p[1].z - p[0].z) * (p[2].x - p[0].x);
+          if (!(std::abs(area) > 1e-5f)) continue;
+          size_t is = Lines;
+          if (Away(c->figure, corner, turned)) {
+            const Vec3 centre = (c->figure.vertices[corner[0]].position + c->figure.vertices[corner[1]].position + c->figure.vertices[corner[2]].position) * (1.0f / 3.0f);
+            for (size_t l = 0; l < Lines && is == Lines; ++l) is = online::Length(centre - at[static_cast<size_t>(seams[l].at)]) < seams[l].far ? l : is;
+          }
+          const auto low = [&](float a, float b, float d) { return std::clamp(static_cast<int>(std::min({a, b, d})), 0, kSize); };
+          const auto high = [&](float a, float b, float d) { return std::clamp(static_cast<int>(std::max({a, b, d})) + 1, 0, kSize); };
+          for (int y = low(p[0].z, p[1].z, p[2].z); y < high(p[0].z, p[1].z, p[2].z); ++y) {
+            for (int x = low(p[0].x, p[1].x, p[2].x); x < high(p[0].x, p[1].x, p[2].x); ++x) {
+              const float fx = static_cast<float>(x) + 0.5f - p[0].x, fy = static_cast<float>(y) + 0.5f - p[0].z;
+              const float b = (fx * (p[2].z - p[0].z) - fy * (p[2].x - p[0].x)) / area, d = ((p[1].x - p[0].x) * fy - (p[1].z - p[0].z) * fx) / area;
+              if (b < 0.0f || d < 0.0f || b + d > 1.0f) continue;
+              const float away = p[0].y * (1.0f - b - d) + p[1].y * b + p[2].y * d;
+              const size_t pixel = static_cast<size_t>(y) * kSize + static_cast<size_t>(x);
+              if (away < nearest[pixel]) nearest[pixel] = away, seen[pixel] = static_cast<u8>(is);
+            }
+          }
+        }
+      }
+      for (size_t l = 0; l < Lines; ++l) out[l] = std::max(out[l], static_cast<float>(std::count(seen.begin(), seen.end(), static_cast<u8>(l))) * kPixel * kPixel * 10000.0f);
+    }
+  }
+  return out;
+}
+
 // How far apart pieces are over many mixes, beyond what their own riders have there anyway, and which are the worst.
-void MeasureGaps(const std::vector<online::BoardGame>& games, const std::vector<std::string>& ids, size_t every) {
+// With `insides` what can be seen into, in cm2, and else how long gaps are, in cm.
+void MeasureGaps(const std::vector<online::BoardGame>& games, const std::vector<std::string>& ids, size_t every, bool insides, size_t part = 0, size_t parts = 1) {
   std::vector<std::pair<std::string, online::Character>> all;
   for (const std::string& id : ids) {
     for (const online::BoardGame& g : games) {
@@ -224,7 +321,7 @@ void MeasureGaps(const std::vector<online::BoardGame>& games, const std::vector<
     online::Character made;
     std::string error;
     if (!online::MakeCharacter({}, all[base].second, from, made, &error)) std::printf("%s: %s\n", all[base].first.c_str(), error.c_str());
-    return Gaps(made);
+    return insides ? Insides(made) : Gaps(made);
   };
   std::vector<std::array<float, Lines>> own;
   for (size_t i = 0; i < all.size(); ++i) own.push_back(make(i, online::kRegions, 0));
@@ -232,7 +329,7 @@ void MeasureGaps(const std::vector<online::BoardGame>& games, const std::vector<
   for (size_t region = 0; region < online::kRegions; ++region) {
     std::array<std::vector<Found>, Lines> found;
     size_t pairs = 0;
-    for (size_t n = region; n < all.size() * all.size(); n += every) {
+    for (size_t n = region + part * every; n < all.size() * all.size(); n += every * parts) {
       const size_t base = n / all.size(), of = n % all.size();
       if (base == of) continue;
       const std::array<float, Lines> gaps = make(base, region, of);
@@ -242,6 +339,11 @@ void MeasureGaps(const std::vector<online::BoardGame>& games, const std::vector<
     for (size_t l = 0; l < Lines; ++l) {
       std::sort(found[l].begin(), found[l].end(), [](const Found& a, const Found& b) { return a.gap > b.gap; });
       const auto over = [&](float cm) { return 100.0 * static_cast<double>(std::count_if(found[l].begin(), found[l].end(), [&](const Found& f) { return f.gap >= cm; })) / static_cast<double>(pairs); };
+      if (insides) {
+        for (size_t i = 0; i < found[l].size() && found[l][i].gap >= 5.0f; ++i) std::printf("%4.0f %-7s base=%s;%s=%s\n", found[l][i].gap, kLineNames[l], all[found[l][i].base].first.c_str(), online::kRegionKeys[region], all[found[l][i].of].first.c_str());
+        std::printf("#%s %s %zu %.0f %.0f\n", online::kRegionKeys[region], kLineNames[l], pairs, over(5.0f) * static_cast<double>(pairs) / 100.0, over(20.0f) * static_cast<double>(pairs) / 100.0);
+        continue;
+      }
       if (over(2.0f) == 0.0) continue;
       std::printf("%-5s %-7s %5.1f%% over 2 cm %5.1f%% over 5 cm %5.1f%% over 10 cm:", online::kRegionKeys[region], kLineNames[l], over(1.9f), over(4.9f), over(9.9f));
       for (size_t i = 0; i < std::min<size_t>(3, found[l].size()); ++i) std::printf(" %.0f %s<%s", found[l][i].gap, all[found[l][i].base].first.c_str(), all[found[l][i].of].first.c_str());
@@ -377,7 +479,7 @@ int main(int argc, char** argv) {
   const auto files = [&](const char* game) { return library + "/" + game + "/ps2-ntsc-u/files"; };
   std::vector<online::BoardGame> games{{"SSX (2000)", online::ssx1::MakeOnlineContent(files("ssx"))}, {"SSX Tricky", online::tricky::MakeOnlineContent(files("tricky"))},
                                        {"SSX 3", online::ssx3::MakeOnlineContent(files("ssx3"))}};
-  if (what == "skeletons" || what == "gaps" || what == "fair") {
+  if (what == "skeletons" || what == "gaps" || what == "inside" || what == "fair") {
     std::vector<std::string> ids = Ids("ssx", games::ssx::EventCharacters());
     for (const auto& more : {Ids("tricky", games::tricky::EventCharacters()), Ids("ssx3", games::ssx3::EventCharacters())}) ids.insert(ids.end(), more.begin(), more.end());
     if (what == "fair") {
@@ -389,7 +491,10 @@ int main(int argc, char** argv) {
       return 0;
     }
     if (what == "skeletons") Skeletons(games, ids);
-    else MeasureGaps(games, ids, static_cast<size_t>(argc > 3 ? std::max(std::atoi(argv[3]), 1) : 7));
+    else {
+      const size_t parts = argc > 5 ? static_cast<size_t>(std::max(std::atoi(argv[5]), 1)) : 1;
+      MeasureGaps(games, ids, static_cast<size_t>(argc > 3 ? std::max(std::atoi(argv[3]), 1) : 7), what == "inside", argc > 5 ? static_cast<size_t>(std::max(std::atoi(argv[4]), 0)) % parts : 0, parts);
+    }
     return 0;
   }
   if (what == "parts" && argc > 3) {
@@ -457,7 +562,9 @@ int main(int argc, char** argv) {
   const std::string_view first = argv[4];
   std::optional<size_t> close;
   if (first.starts_with("close=")) close = static_cast<size_t>(std::find(std::begin(kPartNames), std::end(kPartNames), first.substr(6)) - std::begin(kPartNames));
-  const int recipes = close ? 5 : 4;
+  int recipes = close ? 5 : 4;
+  const auto wants = [&](std::string_view word) { return recipes < argc && argv[recipes] == word ? ++recipes, true : false; };
+  const bool crouch = wants("crouch"), inside = wants("inside");
   if (argc <= recipes || (close && *close >= kParts)) return 2;
   const int stride = kWide * 2 * (argc - recipes);
   std::vector<u8> picture(static_cast<size_t>(stride) * kHigh * 3);
@@ -472,12 +579,13 @@ int main(int argc, char** argv) {
       continue;
     }
     std::printf("%s: %zu vertices, %zu parts, %zu textures, %zu simpler\n", argv[i], made.figure.vertices.size(), made.figure.parts.size(), made.figure.textures.size(), made.simpler.size());
+    if (crouch) Crouch(made);
     std::optional<Vec3> middle;
     for (size_t b = 0; close && b < made.anatomy.bones.size(); ++b) {
       if (static_cast<size_t>(made.anatomy.bones[b].part) == *close) middle = Inverse(made.figure.intoBones[b]).offset;
     }
-    Draw(made.figure, 0.35f, made.anatomy.size, picture, stride, kWide * 2 * (i - recipes), middle ? &*middle : nullptr);
-    Draw(made.figure, 2.6f, made.anatomy.size, picture, stride, kWide * 2 * (i - recipes) + kWide, middle ? &*middle : nullptr);
+    Draw(made.figure, 0.35f, made.anatomy.size, picture, stride, kWide * 2 * (i - recipes), middle ? &*middle : nullptr, inside);
+    Draw(made.figure, 2.6f, made.anatomy.size, picture, stride, kWide * 2 * (i - recipes) + kWide, middle ? &*middle : nullptr, inside);
   }
   if (!stbi_write_png(argv[3], stride, kHigh, 3, picture.data(), stride * 3)) return std::printf("%s can't be written\n", argv[3]), 1;
   return bad;

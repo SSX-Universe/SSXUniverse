@@ -37,7 +37,14 @@ So a piece of any rider fits any other of these games almost as it is.
   wrists and the ankles. The edges of each side become one outline around the joint (`OutlineOf`), with however many corners. Between two outlines `Fill` builds
   rows that leave the one the way its surface was going and come into the other the same way, and `Zip` joins the last row to the other outline by the shortest
   edges, whatever the numbers of corners. It goes with the bones of both, so a seam stays closed as the rider moves, and its texture is that of the inner piece,
-  turned back at the edge. Legs without hips (Snowballs') leave the top's own shorts. What still stays open: very low trousers under the sumo's bare back. `character_lab <library> gaps [<every nth pair>]` says between which riders pieces are apart, and how far; its ankles
+  turned back at the edge. Where one piece is under the other the shape goes in as a lining, folded back between them, for when they bend. One bare neck on
+  another's bare shoulders gets a picture of its own, which goes from the one skin to the other. `Openings` closes what is left open where the rest of a rider
+  was, such as a long coat without its trousers, in the plain colour of its cloth. Legs without hips (Snowballs') leave the top's own shorts.
+- **What only one rider needs** is a `PieceNote` from their own game (`Character::notes`): nothing is sewn to bare bones (Gutless) or a machine (Churchill's
+  legs), JP's wide trousers are drawn in at the waist, and Bunny San is parted along his belt, the cow above her tail. Try a rule for everybody first: long hair goes with the head, and
+  what is sewn to a suit, such as the cow's udder, with the half that it hangs on.
+- **Looking for gaps.** `character_lab <library> inside [<every nth pair>] [<nth of> <parts>]` measures how much of the inner sides of clothes can be seen, standing
+  and crouched, and `picture ... crouch inside` paints them. Some of that is meant: wide cuffs, ribs, fur over a shoe. `character_lab <library> gaps [<every nth pair>]` says between which riders pieces are apart, and how far; its ankles
   include thin legs in wide shoes, which only look open to it. `character_lab <library> islands <rider>` lists the garments.
 
 ## Where they are made

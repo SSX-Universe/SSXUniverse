@@ -253,7 +253,7 @@ CharacterCreatorScreen::Asked CharacterCreatorScreen::Update(ui::Context& ui, re
   const bool picking = picking_;
   ui.SetDefaultFocus(picking ? DoneId() : TabId(tab_));
   const std::string title = picking ? creator.Pieces()[static_cast<size_t>(piece_)].name : std::string();
-  f.Say(theme_.fontBold, 72, kMargin, 110, theme_.textPrimary, "CHARACTER CREATOR", kWidth);
+  f.Say(theme_.fontBold, 72, kMargin, 110, theme_.textPrimary, "CHARACTER CREATOR (BETA)", kWidth);
   canvas.FillRect(f.R(kMargin, 156, 160, 6), theme_.accent, theme_.Round(3 * f.s));
   f.Say(theme_.fontSemiBold, 30, kMargin, 200, theme_.textDim, picking ? title + ": whose?" : std::string("Mix pieces of any rider from your games"), kWidth);
 

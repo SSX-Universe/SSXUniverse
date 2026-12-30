@@ -186,6 +186,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   out.name = facts->name;
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
+  if (facts->key == std::string_view("jp")) out.notes.push_back({.at = online::BodyPart::Hips, .loose = true});
   out.otherBoard = outfit.other.guest;
   out.boardType = kBoardTypes[static_cast<size_t>(rides.type)].first;
 

@@ -485,6 +485,19 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     else log::Warn("SSX 3: {} wears an effect the game hasn't ({}, {} {})", who->name, e.kind, e.places[0], e.places[1]);
   }
   out.anatomy = AnatomyOf(model.skeleton, build);
+  // Gutless is bare bones, and Churchill's legs are a machine: there is nothing to sew cloth to.
+  using enum online::BodyPart;
+  if (std::string_view(who->artKey) == "gutless") {
+    for (const online::BodyPart at : {Neck, Hips, LeftHand, RightHand, LeftFoot, RightFoot}) out.notes.push_back({.at = at, .sewn = false, .closed = false});
+  } else if (std::string_view(who->artKey) == "jp") {
+    out.notes.push_back({.at = Hips, .loose = true});
+  } else if (std::string_view(who->artKey) == "bunnysan") {
+    out.notes.push_back({.at = Hips, .sewn = false, .cut = online::PieceNote::Cut{.front = -0.17f, .back = 0.05f}});  // under his belly, and under his belt at the back
+  } else if (std::string_view(who->artKey) == "cudmore") {
+    out.notes.push_back({.at = Hips, .cut = online::PieceNote::Cut{.front = 0.04f, .back = 0.04f}});  // her hide is one piece from neck to hoof
+  } else if (std::string_view(who->artKey) == "churchill") {
+    out.notes.push_back({.at = Hips, .sewn = false});
+  }
   out.moves = MovesFor(filesDir, std::move(model.skeleton), build, error);
   return out.moves && online::ValidFigure(out.figure, error);
 }
