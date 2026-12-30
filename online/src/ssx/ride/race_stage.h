@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../ea/modifiers.h"
+
 // What SSX (2000)'s own riding (the copies in this folder) rides on: for a race, the parts of the game it asks for (a cRace),
 // with the online engine's course and the players' controllers behind them, and everybody who rides in it. This file is ours, and
 // the only one outside this folder is to see.
@@ -37,6 +39,7 @@ struct StageRules {
   bool mirrored = false;  // EventRules::mirrored
   bool levelBoards = true;  // a player's board is as good as the best that rider has of its kind; else as the game has it
   bool plain = false;  // players have a computer rider's abilities, as in the game's demo races
+  ea::Modifiers modifiers;
 };
 
 // A bank of the game's animations (animation/animbank.h), which CheckBank has looked over for everybody in the race.

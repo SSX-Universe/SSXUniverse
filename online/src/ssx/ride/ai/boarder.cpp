@@ -856,6 +856,9 @@ void cBoarder::flagEventBoostPowerUp(float amount)
     if (gain > 0.0f) {
         setTrickScore(gain);
     }
+    if (noBoost()) {
+        return; // ONLINE
+    }
     if (BoostPowerBar < 0.85f && BoostPowerBar + gain >= 1.0f) {
         gpBXAudio->StartTurboUseCheck(this);
     }
@@ -866,6 +869,10 @@ void cBoarder::flagEventBoostPowerUp(float amount)
 // Lets the boost bar run down slowly while he races.
 void cBoarder::updateBoost()
 {
+    if (noBoost()) { // ONLINE
+        BoostPowerBar = 0.0f;
+        return;
+    }
     if (port_rule_boost(this)) { // PORT: Unlimited boost
         BoostPowerBar = 1.0f;
         return;
@@ -1340,7 +1347,7 @@ void cBoarder::updateTimeWarp(float value)
 void cBoarder::setupBoostWarp(bool first, bool second)
 {
     float limit;
-    if (first && BoostPowerBar > 0.0f) {
+    if (first && BoostPowerBar > 0.0f && !noBoost()) { // ONLINE
         if (BoostWarp == 0.0f) {
             cReplay* replay = getRiderReplay();
             if (!replay || !replay->isPlayback()) {
@@ -1685,7 +1692,7 @@ void cBoarder::awardKnockdown()
 
 float cBoarder::getStartGateKneeOffset()
 {
-    return 71.0f / Entry->Scale - 80.0f;
+    return 71.0f / (Entry->Scale / cRace::Now->Rules.Size) - 80.0f; // ONLINE: it is taken times their size again
 }
 
 float cBoarder::getStartGateHorizOffset()

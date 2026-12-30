@@ -39,7 +39,7 @@ static inline void getChange(const tFlight& flight, tFlight& change)
     if (flight.Velocity.Vector.Z > 0.0f) {
         gravity = -850.241394f;
     }
-    t4Vector fall(0.0f, 0.0f, gravity, 0.0f);
+    t4Vector fall(0.0f, 0.0f, gravity * airGravity(), 0.0f); // ONLINE
     t4Vector drag(flight.Velocity.Vector.X * -0.200024784f, flight.Velocity.Vector.Y * -0.200024784f, 0.0f, 0.0f);
     change.Place = flight.Velocity;
     change.Velocity = fall + drag;

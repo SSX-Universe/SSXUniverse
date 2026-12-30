@@ -731,6 +731,7 @@ SSX_TEST(RoomsRunThemselves) {
     EventChoices standard;
     for (const EventOption& o : style->Options()) {
       if (!o.forOpponents && !o.modifier) standard[o.key] = o.standard;
+      CHECK(room::IsModifier(o.key) == o.modifier);
     }
     CHECK(room::StandardChoices(game) == WriteChoices(standard));
   }
@@ -932,7 +933,8 @@ SSX_TEST(WhoMadeARoomSetsIt) {
   b.LeaveRace();
   t.Run(1.0, keep);
   CHECK(!a.Wishes() && b.Room().next == NextPick::Vote && !b.Room().open && b.Room().listed == Listed::No);
-  a.Wish({.event = PartyEvent{.playId = "ssx3", .courseId = "ssx3/course/ARA1", .choices = "abilities=3"}});
+  // Modifiers are only for where somebody picks for all.
+  a.Wish({.event = PartyEvent{.playId = "ssx3", .courseId = "ssx3/course/ARA1", .choices = "abilities=3;boost=endless"}});
   t.Run(1.0, keep);
   a.Wish({.event = PartyEvent{.playId = "tricky", .courseId = "tricky/course/gari", .choices = "abilities=0"}});
   t.Run(1.0, keep);
@@ -940,7 +942,7 @@ SSX_TEST(WhoMadeARoomSetsIt) {
   t.Run(1.0, keep);
   keeper.Start();
   t.Run(1.0, keep);
-  CHECK(b.RaceOn() && b.Event().playId == "ssx3" && b.Event().courseId == "ssx3/course/ARA1" && ReadChoices(b.Event().choices).at("abilities") == "3");
+  CHECK(b.RaceOn() && b.Event().playId == "ssx3" && b.Event().courseId == "ssx3/course/ARA1" && ReadChoices(b.Event().choices).at("abilities") == "3" && !ReadChoices(b.Event().choices).contains("boost"));
   // Whoever won picks the next one, and once its maker is gone the room is as they left it, but nobody is locked out.
   a.Wish({.room = PartyRoom{.open = false, .next = NextPick::Winner}});
   for (Party* p : {&a, &b}) p->Loaded(0.0);
@@ -954,6 +956,55 @@ SSX_TEST(WhoMadeARoomSetsIt) {
   host.Drop(*host.AddressOf(a.Me()));
   t.Run(1.0, keep);
   CHECK(b.Room().open && b.Room().keeper == net::kNobody && b.Room().next == NextPick::Winner && b.Event().playId == "tricky");
+}
+
+SSX_TEST(RoomsKeepTheirKindOfEvent) {
+  room::Setup setup;
+  const std::string args[] = {"--next", "vote", "--event", "slopestyle"}, wrong[] = {"--event", "tennis"};
+  CHECK(!room::ReadSetup(wrong, setup).empty() && room::ReadSetup(args, setup).empty());
+  Together t(2);
+  Party &host = *t.all[0], &a = *t.all[1];
+  room::Keeper keeper(host, setup, 5);
+  const auto keep = [&](size_t i, Party&) { if (i == 0) keeper.Update(t.net.now + t.ahead[0]); };
+  a.SetPlays({"ssx3", "tricky", "ssx"}), a.SetMine("game/rider/x", {}, false, true);
+  t.Run(2.0, keep);
+  CHECK(a.Event().kind == EventKind::Slopestyle);
+  const auto played = [&](const PartyPick& pick) {
+    a.SetPick(a.Turn(), pick);
+    t.Run(1.0, keep);
+    keeper.Start();
+    t.Run(1.0, keep);
+    const PartyEvent event = a.Event();
+    CHECK(a.Racing());
+    a.LeaveRace();
+    t.Run(1.0, keep);
+    return event;
+  };
+  // Whatever a game has its map for.
+  PartyEvent e = played({"ssx3", "ssx3/course/ARA1", EventKind::Race});
+  CHECK(e.courseId == "ssx3/course/ARA1" && e.kind == EventKind::Slopestyle);
+  CHECK(!keeper.KeepTo("tennis") && keeper.KeepTo("mirror-race"));
+  t.Run(1.0, keep);
+  CHECK(a.Event().kind == EventKind::Race && a.Event().mirrored);
+  e = played({"tricky", "tricky/course/pipe", EventKind::Slopestyle});
+  CHECK(e.courseId == "tricky/course/pipe" && e.kind == EventKind::Race && e.mirrored);
+  // An admin's pick is for once, and the mountain only for a freeride.
+  CHECK(keeper.Pick("ssx3/course/ARA1", "slopestyle"));
+  CHECK(played({"ssx3", kAnyPick}).kind == EventKind::Slopestyle);
+  e = played({"ssx3", "ssx3/course/MOUNTAIN", EventKind::Freeride});
+  CHECK(e.courseId != "ssx3/course/MOUNTAIN" && e.kind == EventKind::Race && e.mirrored);
+  // Whoever made the room changes it, and it stays so once they are gone from the settings.
+  keeper.SetOwner(*host.AddressOf(a.Me()));
+  t.Run(1.0, keep);
+  PartyEvent wish = a.Event();
+  wish.kind = EventKind::Slopestyle, wish.mirrored = false;
+  a.Wish({.event = wish});
+  t.Run(1.0, keep);
+  CHECK(a.Room().Votes() && a.Event().kind == EventKind::Slopestyle && !a.Event().mirrored);
+  for (const char* map : {"ssx3/course/ARA1", "tricky/course/gari"}) {
+    e = played({"ssx3", map, EventKind::Race});
+    CHECK(e.courseId == map && e.kind == EventKind::Slopestyle && !e.mirrored);
+  }
 }
 
 SSX_TEST(LatecomersWatchInRooms) {

@@ -15,7 +15,7 @@ struct OwnRoom {
   std::string session;       // the file the account is kept in (AccountLink)
   std::string build;         // AccountLink::Setup::build
 };
-// `args`: --game, --most and --next, each with its value, and --private, which keeps it off the list, so that only the code leads
+// `args`: --game, --most, --next and --event, each with its value, and --private, which keeps it off the list, so that only the code leads
 // there. Returns once the room is over: what the program ends with.
 int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args);
 

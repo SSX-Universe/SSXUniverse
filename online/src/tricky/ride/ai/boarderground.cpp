@@ -441,7 +441,7 @@ void cBoarder::predictFlight(float time, t4Vector& position, t4Vector& velocity,
         position = flight.Place;
         velocity = flight.Velocity;
         float speed = ~velocity;
-        if (speed > TerminalVelocity) {
+        if (speed > TerminalVelocity && !port_rule_speed(this)) { // PORT: Uncapped speed
             velocity *= TerminalVelocity / speed;
         }
         time -= 0.2f;

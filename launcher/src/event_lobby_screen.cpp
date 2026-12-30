@@ -421,6 +421,7 @@ std::map<std::string, std::string> EventLobbyScreen::Choices() const {
   // Said even where nobody changed it: what a run was ridden with has to stay the same when the usual choice becomes another.
   for (const LobbyOption* o : Options()) {
     if (!o->modifier) all.try_emplace(o->key, o->standard);
+    else if (!MayModify()) all.erase(o->key);
   }
   return all;
 }
@@ -457,6 +458,7 @@ const std::string& EventLobbyScreen::Chosen(const LobbyOption& o) const {
 
 std::string EventLobbyScreen::ModifierSummary() const {
   int on = 0;
+  if (!MayModify()) return {};
   for (const LobbyOption* o : Options()) on += o->modifier && Chosen(*o) != o->standard;
   return on == 0 ? std::string() : std::format("{} modifier{}", on, on == 1 ? "" : "s");
 }
@@ -961,7 +963,10 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     else DrawOption(f, *o, row++, about);
   }
   if (kind_ == LobbyKind::SingleEvent && settings_.type != EventType::Freeride) DrawGhost(f, row++, about);
-  if (modifiers) {
+  if (modifiers && !MayModify()) {
+    DrawChosen(f, ModifiersId(), row++, "Modifiers", party_.sets ? "Only if you pick" : "Only if the host picks");
+    if (ui.FocusedId() == ModifiersId()) about = party_.sets ? "For rooms where Next map is on You pick (Room settings)." : "For rooms where Next map is on Host picks (Room settings).";
+  } else if (modifiers) {
     const std::string on = ModifierSummary();
     if (ui::ButtonRow(ui, c, theme_, ModifiersId(), f.Row(row++), "Modifiers", on.empty() ? "None" : on)) OpenPanel(Panel::Modifiers);
     if (ui.FocusedId() == ModifiersId()) about = "Change the game for everybody: endless boost, giants, floaty jumps and more.";

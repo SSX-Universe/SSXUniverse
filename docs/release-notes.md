@@ -4,6 +4,16 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**New**
+
+- **SSX Online modifiers for SSX Tricky and SSX (2000):** boost that never runs out or none at all, no top speed, floaty jumps, and riders from tiny to giant.
+
+**Changed**
+
+- **SSX Online:** modifiers are for rooms where the host picks the next map.
+- **SSX Online:** a room on the server keeps to its kind of event on every map: one for races stays with races, one for slopestyle with slopestyle. Whoever made the room can change it in Event settings.
+- **SSX Online:** only players with this version can play together.
+
 **Fixed**
 
 - **SSX Online:** whoever creates a room under Online Play can change its event settings, modifiers and room settings again. With Next map on "You pick", they choose the game and map right in the lobby.

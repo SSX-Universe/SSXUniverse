@@ -119,7 +119,7 @@ int getShowoffMedal(int points, int)
     return kMedalNone;
 }
 
-bool port_rule_boost(const cBoarder* rider) { return cRace::Now->Rules.Boost && rider->Driver != kDriver_Computer; }
-bool port_rule_speed(const cBoarder* rider) { return cRace::Now->Rules.Speed && rider->Driver != kDriver_Computer; }
+bool port_rule_boost(const cBoarder*) { return cRace::Now->Rules.Boost == 1; }
+bool port_rule_speed(const cBoarder*) { return cRace::Now->Rules.Speed; }
 
 } // namespace ssx::online::ssx1::ride

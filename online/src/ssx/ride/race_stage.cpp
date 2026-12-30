@@ -428,6 +428,7 @@ public:
 struct RaceStage::Set {
   struct Riding {
     StageRider setup;
+    float size = 1.0f;  // times what their bones are given in
     std::unique_ptr<ride::cBoarderHandler> rider;
     Told* player = nullptr;  // the same, for one who has a controller
     ride::cInput input;
@@ -495,6 +496,7 @@ struct RaceStage::Set {
     std::copy(medals.begin(), medals.end(), race.MedalPoints);
     race.FXRandom.seed(rules.seed);
     race.Mirrored = rules.mirrored;
+    race.Rules.Boost = static_cast<int>(rules.modifiers.boost), race.Rules.Speed = rules.modifiers.noTopSpeed, race.Rules.AirGravity = rules.modifiers.airGravity, race.Rules.Size = rules.modifiers.size;
     const int laps = route.laps.rounds;
     marks = MarksOf(*race.Paths, std::max(laps, 1));
     race.Banks = &banks;
@@ -524,7 +526,7 @@ struct RaceStage::Set {
       entry.Goofy = parts.goofy ? ride::kStanceGoofy : ride::kStanceRegular;
       entry.BoardKind = static_cast<ride::tBoardKind>(parts.kind);  // which every rider here has chosen, the computer's too
       entry.HeadModelId = parts.rider <= ride::kRiderElise ? parts.rider : -1;  // only for whose hair moves by itself
-      entry.Scale = parts.size;  // another game's rider is as large as they are, whoever they ride as
+      entry.Scale = me.size = parts.size * rules.modifiers.size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();
       } else {
@@ -581,7 +583,7 @@ struct RaceStage::Set {
       for (const RiderParts::Spot& s : p.spots) to.HotSpots.push_back({s.place.x, s.place.y, s.place.z, s.bone});
     }
     static_assert(std::extent_v<decltype(me.rider->DefaultBones)> == kMostBones);
-    me.rider->Model.load(parts, me.rider->DefaultBones, from.size);
+    me.rider->Model.load(parts, me.rider->DefaultBones, me.size);
     ride::initAnimation(me.rider.get());
   }
 
@@ -911,7 +913,7 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
   for (size_t b = 0; b < parts.bones && posed; ++b) {  // Show the other way round
     const Placement& from = state->bones[b];
     t4Matrix& to = r.DefaultBones[b];
-    const float back = 1.0f / parts.size;
+    const float back = 1.0f / me.size;
     to.Rows[0] = Way4(from.x, back), to.Rows[1] = Way4(from.y, back), to.Rows[2] = Way4(from.z, back), to.Rows[3] = Place4(from.offset);
   }
   if (posed) r.BoardMatrix = r.DefaultBones[parts.board], r.updateCollideInfo();  // for whoever runs into them or shoves them
@@ -1003,7 +1005,7 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   for (size_t b = 0; b < parts.bones; ++b) {
     Placement& to = state.bones[b];
     to = axes(r.DefaultBones[b]);
-    to.x = to.x * parts.size, to.y = to.y * parts.size, to.z = to.z * parts.size;
+    to.x = to.x * me.size, to.y = to.y * me.size, to.z = to.z * me.size;
   }
   state.velocity = ToVec3(r.Velocity) * kMetres;
   state.fallen = r.MotionState == ride::MS_Wipeout, state.gettingUp = r.MotionState == ride::MS_WipeoutRecover;

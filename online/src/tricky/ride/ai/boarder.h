@@ -43,10 +43,13 @@ struct tFlight {
     /* 0x10 */ t4Vector Velocity;
 };
 
+float airGravity(); // ONLINE: times the game's, where players chose so
+bool noBoost(); // ONLINE: nobody can boost, where players chose so
+
 // Descriptive name: the acceleration of the fall, weaker on the way up.
 inline t4Vector getGravity(const t4Vector& velocity)
 {
-    return t4Vector(0.0f, 0.0f, velocity.Vector.Z > 0.0f ? -850.2414f : -1900.8359f, 0.0f);
+    return t4Vector(0.0f, 0.0f, (velocity.Vector.Z > 0.0f ? -850.2414f : -1900.8359f) * airGravity(), 0.0f); // ONLINE
 }
 
 // Descriptive name: the drag, in the ground plane only.

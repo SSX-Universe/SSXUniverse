@@ -160,6 +160,11 @@ float FXfrand(float lo, float hi)
 
 tTrickKeys gTrickKeys[RIDER_COUNT][TRICKS_PER_RIDER];
 
+bool port_rule_boost(const cBoarder*) { return cRace::Now->Rules.Boost == 1; }
+bool port_rule_speed(const cBoarder*) { return cRace::Now->Rules.Speed; }
+float airGravity() { return cRace::Now->Rules.AirGravity; }
+bool noBoost() { return cRace::Now->Rules.Boost == 2; }
+
 // What the course sounds like is its own (course_life.h).
 void cBoarder::updateWorldSounds() {}
 

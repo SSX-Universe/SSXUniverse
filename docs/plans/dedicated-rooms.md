@@ -11,6 +11,10 @@ One piece of code (`room/`) runs in two programs:
 | **The server's** | `ssx-room`, a small program for Linux and Windows, by the official server | The server's; admins control it |
 | **Somebody's own** | `"SSX Universe.exe" --room --game ssx3 --most 6 --next vote`, on any PC | The account that is signed in there |
 
+A room keeps to one kind of event on every map, also where that map's game has it for another: `--event` (`race`, which is usual, `slopestyle`,
+`mirror-race`, `mirror-slopestyle` or `freeride`). Whoever made the room changes it in Event settings, whoever picks the maps, and an
+admin with `event`. What an admin picks with `pick` is of its own kind, for once.
+
 Options, for both: `--game` (`ssx`, `tricky` or `ssx3`: what it begins with), `--most` (riders, 2 to 6 on the server), `--next`
 (`vote`, `random`, which picks among the votes, or `pick`: only who controls it). An own room is on the list, and prints its code;
 `--private` keeps it off the list. It ends with Ctrl+C.
@@ -24,7 +28,7 @@ Create Party makes a room too, on the server, which belongs to the player who ma
 While they are there the room takes the event and its settings, modifiers and the room's own settings from their game (`Party::Wish`,
 from the player whom the line `owner <slot>` names and nobody else), checks each, and tells everybody. What they change during a race
 comes after it. With Next map on "You pick" they choose the game and map in the lobby's usual rows, like a host. Rooms without such a player
-(always-open and admins' ones) are set by nobody there. Games and rooms of 0.0.3 don't know this and go on as before, with the same party number.
+(always-open and admins' ones) are set by nobody there. Modifiers count only while Next map is on "You pick".
 
 ## What it does
 
@@ -56,6 +60,7 @@ Lines on its input and output. `--version` prints `party <number>`, `online::kPa
 | --- | --- |
 | `ticket <address:port> <connection> <sendKey> <receiveKey>` | First: the host's way into the relay, in hex |
 | `pick <course id> <event>` | `race`, `slopestyle`, `mirror-race`, `mirror-slopestyle` or `freeride` |
+| `event <event>` | What the room keeps to from then on |
 | `owner <slot>` | Who made the room is in it, in that slot of the relay, and moves its computer riders |
 | `start`, `end` | Begin now with everybody who can; end the race |
 | `stop`, or the end of the input | Say goodbye and end |
