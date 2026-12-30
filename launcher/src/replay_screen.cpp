@@ -136,7 +136,7 @@ bool ReplayScreen::Update(ui::Context& ui, render::Canvas& canvas, const LobbyCo
     say(theme_.fontSemiBold, px, x + right - 28, y, 180, colour, p.result, 1.0f);
   }
   say(theme_.fontSemiBold, 22, x + 28, note, right - 56, theme_.textDim,
-      !there ? "Install its games to watch it." : r.oldVersion ? "From an older version: small things may look different." : r.kept ? "Kept until you delete it." : "Only your last 10 races stay here. Keep it to have it for good.");
+      !there ? "Install its games to watch it." : !r.oldVersion.empty() ? r.oldVersion + ": small things may look different." : r.kept ? "Kept until you delete it." : "Only your last 10 races stay here. Keep it to have it for good.");
   const auto button = [&](int i, ui::WidgetId id, const std::string& name, bool primary) {
     return ui::Button(ui, canvas, theme_, id, f.R(x + 24, buttons + static_cast<float>(i) * (kButton + kGap), right - 48, kButton), name.c_str(), primary);
   };

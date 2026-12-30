@@ -56,6 +56,8 @@ public:
     virtual void SongEvent(int value) = 0;
     virtual void SongControl(int value) = 0; // 0 to 127
     virtual void SongVolume(int vol) = 0;
+    virtual bool SongLoops() = 0; // makes the song's drum loops ready to be played (PATH_loadsubbank)
+    virtual void SongLoopVolume(int percent) = 0;
     virtual void SongPause(bool paused) = 0;
     // A bank by its name in the bank folder (the swap bank of the course's sounds, cSSXAudio::LoadTriggerBank).
     // False while it is still being read: ask again.

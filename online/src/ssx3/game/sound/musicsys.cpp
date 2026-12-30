@@ -110,6 +110,14 @@ int cMusicSys::MUSIC_IsTransitioning()
     return mSongInstance->Unknown4C;
 }
 
+int cMusicSys::MUSIC_GetDuckToLoops()
+{
+    if (mSongPlaying && mSongInstance) {
+        return mSongInstance->mDuckToLoops;
+    }
+    return 1;
+}
+
 void cMusicSys::MUSIC_ClearBeatMonitor()
 {
     if (mSongInstance) {

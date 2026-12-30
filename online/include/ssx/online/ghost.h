@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -134,5 +135,11 @@ inline constexpr size_t kLongestGhost = 60 * 60 * 60;  // steps; longer runs are
 std::vector<u8> WriteGhost(const Ghost& ghost);
 // From a file that may be anybody's: false (with `error`) for one that is damaged or makes no sense.
 bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error);
+
+// For lists, from the start of such a file: Ghost::madeBy, empty if it isn't said or can't be read.
+std::string GhostMadeBy(std::span<const u8> start);
+inline constexpr size_t kGhostStart = 8192;  // as many bytes as it is usually in
+// Which version that names, for players to read: "0.0.3" of "0.0.3 (2d7d699)". Empty if it names none.
+std::string VersionNumber(std::string_view madeBy);
 
 }  // namespace ssx::online

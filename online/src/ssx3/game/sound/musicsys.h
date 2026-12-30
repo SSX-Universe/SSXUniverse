@@ -1,8 +1,7 @@
 // The music system (sound/musicsys.h), as far as races need it. This file is ours: the songs and what plays them are in
 // ../../song.cpp, which the copies in musicsys.cpp and ssxMusic.cpp reach through the sound library.
 //
-// ONLINE: without the drum loops that take over in long jumps. MUSIC_GetDuckToLoops says that no song has any, so the
-// song goes on as loud as it was.
+// ONLINE: a song reads its bank of drum loops by itself.
 #ifndef SOUND_MUSICSYS_H
 #define SOUND_MUSICSYS_H
 
@@ -19,11 +18,13 @@ extern float gMusicScaling; // the music volume scale (sound/ssxAudio.cpp)
 struct tSong {
     bool Groups[5] = {}; // the events it suits
     int mPathLevel = 100;
+    int mDuckToLoops = 1;
 };
 
 // The song that plays.
 struct cMusicStream {
     int mPathLevel = 100;
+    int mDuckToLoops = 1;
     float* Unknown3C = 0;       // volume control
     signed char Unknown40 = 127; // volume
     int Unknown48 = 0;          // fading out
@@ -35,7 +36,12 @@ struct cMusicStream {
     void Resume() { SoundWorld->Library->SongPause(false); }
     void SendEvent(int value, int) { SoundWorld->Library->SongEvent(value); }
     void SetControl(int value) { SoundWorld->Library->SongControl(value); }
-    void SetLoopVolume(signed char) {}
+    void SetLoopVolume(signed char value)
+    {
+        if (Unknown54) {
+            SoundWorld->Library->SongLoopVolume(value);
+        }
+    }
     void FadeOut(float) { Unknown48 = 1; SoundWorld->Library->SongVolume(0); }
     void Start(int); // the per-frame update
 };
@@ -62,8 +68,8 @@ public:
     void MUSIC_ClearBeatMonitor();
     void SetStreamVolume(int value);
     int MUSIC_GetState();
-    int MUSIC_GetDuckToLoops() { return 0; }
-    int MUSIC_StartLoopBank() { return 0; }
+    int MUSIC_GetDuckToLoops();
+    int MUSIC_StartLoopBank();
     bool IsActive(int song) const { return PlayedSongs.count(song) != 0; }
 
     std::vector<tSong> mSongs;

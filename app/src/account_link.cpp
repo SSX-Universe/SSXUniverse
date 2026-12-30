@@ -5,6 +5,7 @@
 #include "ssx/core/sha256.h"
 #include "ssx/net/relay.h"
 #include "ssx/net/session.h"
+#include "ssx/online/ghost.h"
 #include "ssx/platform/browser_answer.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
@@ -248,7 +249,11 @@ launcher::LeaderboardRun RunOf(const JsonValue& from, const launcher::BoardAsk& 
   launcher::LeaderboardRun run{.courseId = std::move(course), .gameId = ask.gameId, .type = ask.type, .characterId = Shown(from.Text("rider"), 64), .character = {}, .time = Number(from, "time"), .points = static_cast<u32>(Number(from, "points")), .when = TimeOf(from.Text("received"))};
   run.shared = !Yes(from, "me");
   run.player = Shown(from.Text("name"), 32);
-  if (Yes(from, "old")) run.version = "Old version";
+  if (Yes(from, "old")) {
+    const std::string* by = from.Text("version");  // not every server says it
+    const std::string number = by ? online::VersionNumber(*by) : std::string();
+    run.version = number.empty() ? "Old version" : "Version " + number;
+  }
   run.place = static_cast<int>(std::min(Number(from, "place"), 1e9));
   // It becomes part of an address and of a file's name.
   if (const std::string* id = from.Text("run"); id && id->size() <= 64 && std::all_of(id->begin(), id->end(), [](char c) { return PlainLetter(c) && c != '.' && c != '~'; })) run.onServer = *id;

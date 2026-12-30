@@ -470,6 +470,15 @@ SSX_TEST(Ssx3SongsFollowTheirMap) {
     online::ssx3::SongMap cut;
     if (cut.Load(std::vector<u8>(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(n)), &why)) (void)cut.After(1, 0);
   }
+  // The same event for the loops beside the song, then one that stops them.
+  CHECK(map.Event(0, -1, 0, 1) == -1);
+  put(0x78, 2);
+  CHECK(map.Load(d, &why) && map.Event(0, -1, 0) == -1 && map.Event(0, -1, 0, 1) == 1);
+  put(0x78 + 12, 0x01000000);
+  CHECK(map.Load(d, &why) && map.Event(0, 1, 0, 1) == online::ssx3::SongMap::kStops);
+  put(0x3C + 4, 2u << 12 | 2u << 20 | 4u << 24);
+  CHECK(map.Load(d, &why) && map.Count(1).count == 8 && map.Count(1).perBar == 4 && map.Count(2).count == 1 && map.Count(-1).count == 1);
+  put(0x78, 1), put(0x78 + 12, 0x00FF0000);
   // Only decisions, round and round.
   put(0x3C, 0), put(0x50, 0x00017F40);
   CHECK(map.Load(d, &why) && map.Event(0, -1, 0) == -1);

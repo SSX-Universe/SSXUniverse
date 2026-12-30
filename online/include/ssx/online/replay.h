@@ -21,7 +21,7 @@ struct ReplayResult {
 // A party's race as this player had it: what they held at each step, as in a ghost, and what was heard of the others. The run in
 // here is no ghost by itself, as the others can get in its way.
 struct Replay {
-  Ghost run;  // also beyond the finish; its time is 0 if they didn't get there
+  Ghost run;  // also beyond the finish; its time and points are those of `results`, 0 if they didn't get there
   Tape tape;
   std::vector<ReplayResult> results;  // best first
 };
@@ -33,6 +33,7 @@ struct ReplayInfo {
   bool mirrored = false;
   i64 when = 0;  // Unix time
   RideVersions riding;
+  std::string madeBy;  // Ghost::madeBy
   std::vector<ReplayResult> results;
 };
 
@@ -41,7 +42,7 @@ inline constexpr size_t kLongestReplay = 48u << 20;  // bytes; a race that gets 
 // what was heard of the others does it come out the same when it is ridden again.
 inline constexpr size_t kLongestRace = 12u << 20;  // bytes; without it a run can only be ridden alone
 std::string RaceFileName(const std::string& ghostName);  // beside its ghost, until it is sent
-inline constexpr size_t kReplayInfo = 8192;          // as many bytes of a file as ReadReplayInfo can need
+inline constexpr size_t kReplayInfo = 16384;          // as many bytes of a file as ReadReplayInfo can need
 
 std::vector<u8> WriteReplay(const Replay& replay);
 // From a file that may be anybody's: false (with `error`) for one that is damaged or makes no sense.

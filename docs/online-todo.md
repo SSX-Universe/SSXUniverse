@@ -88,7 +88,7 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| The DJ's music | open | Found by the owner: the music doesn't follow the ride as SSX 3's DJ system does. The zones that a course paints for it are followed; still missing are the DJ himself and the drum loops that take over the song in long jumps. |
+| The DJ's music | open | Found by the owner: the music doesn't follow the ride as SSX 3's DJ system does. The zones that a course paints for it are followed, and the drum loops take over the song in long jumps (30 December, to be checked by ear against the game); still missing is the DJ himself, who talks between songs. |
 | The last ten seconds | open | In events with a time limit the game ticks them away; SSX Online doesn't yet. |
 
 ### SSX Tricky
