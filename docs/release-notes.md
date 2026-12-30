@@ -12,7 +12,7 @@ What each version brings to players, newest first. The text of a version is also
 - **Running man**, a modifier for SSX (2000) in SSX Online: everybody runs, with the board on their back.
 - **Up to 128 opponents** in Single Event. With more than 6 the run isn't kept: no ghost, replay or best run.
 - The lobbies of Single Event and parties say so at the bottom, with a small warning sign, when a run won't leave a ghost or go on the leaderboards, and why: modifiers, more than 6
-  opponents, split screen, a freeride or a character of your own.
+  opponents, split screen, a freeride, or a custom character, anybody's in a party.
 - **Stick sensitivity** under Settings > Controls, for every game and SSX Online: 133% is what PCSX2 has.
 - In split screen the other players open the character window with Square and the outfit screen with Triangle, on their own controllers.
 

@@ -72,7 +72,8 @@ rules; a party of two, each with one of their own and seen by the other; the wai
 
 - Guests' faces don't move, and hair and what dangles goes along stiffly, as with any rider in another game.
 - Some of SSX 3's trousers have the hem of a shirt modelled on them (Moby's).
-- Their runs aren't sent to the server's leaderboards yet, though they ride as their base does: the server would have to take a recipe for a rider.
+- Their runs aren't sent to the server's leaderboards, though they ride as their base does (the owner's decision, for now), nor is a run that anybody else had with
+  one of them in the race. The lobbies say so (`EventLobbyScreen::NotKept`).
 
 ## Working on it
 

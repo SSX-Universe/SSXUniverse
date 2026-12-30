@@ -608,6 +608,11 @@ std::string EventLobbyScreen::NotKept() const {
   if (Opponents() + (online ? static_cast<int>(party_.players.size()) - 1 : 0) > kMostOpponentsKept) return std::format("No ghost or leaderboard with more than {} opponents", kMostOpponentsKept);
   if (!online && PlayerCount() > 1) return "No ghost or online leaderboard in split screen";
   if (CharacterContentId(0).starts_with(kCustomCharacterIds)) return "No online leaderboard with a custom character";
+  if (online) {
+    for (const PartyPlayer& p : party_.players) {
+      if (!p.me && p.characterId.starts_with(kCustomCharacterIds)) return std::format("No online leaderboard: {} has a custom character", p.name);
+    }
+  }
   return {};
 }
 
