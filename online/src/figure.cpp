@@ -51,6 +51,34 @@ void Repaint(Figure& figure, u8 white, u8 wanted) {
   }
 }
 
+Anatomy::Stance StanceOf(const Character& c) {
+  if (c.anatomy.stance) return *c.anatomy.stance;
+  const auto at = [&](BodyPart part) {
+    Vec3 out;
+    for (size_t i = 0; i < c.anatomy.bones.size(); ++i) {
+      const Placement& into = c.figure.intoBones[i];
+      if (c.anatomy.bones[i].part == part) out = Vec3{Dot(into.offset, into.x), Dot(into.offset, into.y), Dot(into.offset, into.z)} * -1.0f;
+    }
+    return out;
+  };
+  const Vec3 left = at(BodyPart::LeftFoot), right = at(BodyPart::RightFoot);
+  Anatomy::Stance stance{.sole = std::min(left.z, right.z)};
+  // The lowest of what their feet pull along.
+  for (const FigureVertex& v : c.figure.vertices) {
+    const BodyPart part = c.anatomy.bones[v.bones[0]].part;
+    if ((part == BodyPart::LeftFoot || part == BodyPart::RightFoot) && v.shares[0] > 0.5f) stance.sole = std::min(stance.sole, v.position.z);
+  }
+  std::optional<float> top;
+  for (const FigurePart& p : c.figure.parts) {
+    for (u32 i = 0; p.underfoot && !p.binding && i < p.indexCount; ++i) {
+      const Vec3 v = c.figure.vertices[c.figure.indices[p.firstIndex + i]].position;
+      if (std::abs(v.x - (left.x + right.x) * 0.5f) < 0.4f) top = std::max(top.value_or(v.z), v.z);  // m: short of where its ends bend up
+    }
+  }
+  if (top) stance.deck = *top - at(BodyPart::Board).z;
+  return stance;
+}
+
 bool ValidAnatomy(const Anatomy& anatomy, const Figure& figure, std::string* error) {
   const auto fail = [&](const char* what) {
     if (error) *error = what;

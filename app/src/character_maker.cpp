@@ -12,7 +12,7 @@ namespace ssx::app {
 namespace {
 
 constexpr const char* kPieces[] = {"Body", "Head", "Top", "Hands", "Legs", "Feet"};
-constexpr const char* kMeasures[] = {"Height", "Width", "Shoulders", "Head", "Arms", "Legs"};
+constexpr const char* kMeasures[] = {"Width", "Head"};
 static_assert(std::size(kPieces) == online::kRegions + 1 && std::size(kMeasures) == std::size(online::kBuildLimits));
 
 // Their head and shoulders, as the lists show riders.

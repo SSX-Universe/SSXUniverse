@@ -50,7 +50,7 @@ struct OneLook final : Content {
 }  // namespace
 
 SSX_TEST(RecipesAreReadAsTheyWereWritten) {
-  Recipe recipe{.base = {"ssx3/rider/mac", "+564-458"}, .regions = {}, .build = {.height = 110, .legs = 90}};
+  Recipe recipe{.base = {"ssx3/rider/mac", "+564-458"}, .regions = {}, .build = {.heft = 110, .head = 90}};
   recipe.regions[static_cast<size_t>(Region::Head)] = {"tricky/rider/eddie", "3-7@bx:a;b,c%d/x"};
   const std::string text = WriteRecipe(recipe);
   Recipe back;
@@ -60,16 +60,24 @@ SSX_TEST(RecipesAreReadAsTheyWereWritten) {
   CHECK(WriteRecipe(recipe).empty());
 
   // They come from others as well.
-  CHECK(ReadRecipe("base=a/rider/b;height=9999;later=1", back) && back.build.height == kBuildLimits[0].most);
-  for (const char* bad : {"", ";", "base", "base=", "head=a/rider/b", "base=a/rider/b;height=", "base=a/rider/b;height=1x", "base=a/rider/%2", "base=a/rider/%20", "base=made/rider/1", "base=a/rider/b;head=made/rider/1"}) CHECK(!ReadRecipe(bad, back));
+  CHECK(ReadRecipe("base=a/rider/b;heft=9999;height=115", back) && back.build.heft == kBuildLimits[0].most);
+  for (const char* bad : {"", ";", "base", "base=", "head=a/rider/b", "base=a/rider/b;heft=", "base=a/rider/b;heft=1x", "base=a/rider/%2", "base=a/rider/%20", "base=made/rider/1", "base=a/rider/b;head=made/rider/1"}) CHECK(!ReadRecipe(bad, back));
 }
 
 SSX_TEST(MadeCharactersArePutTogether) {
-  const Character base = Somebody(0.25f), other = Somebody(0.75f);
-  Character made;
+  const Character base = Somebody(0.25f);
+  Character other = Somebody(0.75f), made;
   std::string error;
-  CHECK(MakeCharacter({.build = {.height = 110, .legs = 110}}, base, {&other, nullptr, nullptr, nullptr, nullptr}, made, &error));
-  CHECK(std::abs(made.anatomy.size - 1.1f) < 1e-4f);
+  // Whatever they wear, they ride as the base does: on the same skeleton, as large, and standing as high on the board.
+  Character boots = other;
+  for (FigureVertex& v : boots.figure.vertices) v.position.z -= boots.anatomy.bones[v.bones[0]].part == BodyPart::LeftFoot ? 0.05f : 0.0f;
+  CHECK(StanceOf(boots).sole < StanceOf(base).sole - 0.04f);
+  CHECK(MakeCharacter({.build = {.heft = 130, .head = 140}}, base, {nullptr, nullptr, nullptr, nullptr, &boots}, made, &error));
+  CHECK(made.anatomy.size == base.anatomy.size && StanceOf(made).sole == StanceOf(base).sole && StanceOf(made).deck == StanceOf(base).deck);
+  for (size_t i = 0; i < made.anatomy.bones.size(); ++i) {
+    for (size_t b = 0; b < base.anatomy.bones.size(); ++b) CHECK(made.anatomy.bones[i].part != base.anatomy.bones[b].part || made.figure.intoBones[i].offset == base.figure.intoBones[b].offset);
+  }
+  CHECK(MakeCharacter({}, base, {&other, nullptr, nullptr, nullptr, nullptr}, made, &error));
   float lowest = 9.0f, highest = 0.0f;
   size_t heads = 0;
   for (const FigureVertex& v : made.figure.vertices) {
@@ -81,8 +89,7 @@ SSX_TEST(MadeCharactersArePutTogether) {
     highest = std::max(highest, v.position.z);
   }
   CHECK(heads == 6 && made.figure.vertices.size() == base.figure.vertices.size());
-  CHECK(std::abs(lowest - 0.1f) < 1e-3f);  // longer legs, on the same ground
-  CHECK(highest > 1.68f);
+  CHECK(std::abs(lowest - 0.1f) < 1e-3f && highest > 1.6f);
 
   // A glove goes whole to the hands, with its cuff on the forearm, and what hangs together with the sleeve stays on that.
   const auto withGlove = [](Character c, float u) {

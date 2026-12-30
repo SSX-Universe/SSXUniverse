@@ -26,7 +26,7 @@ struct Recipe {
   std::array<From, kRegions> regions;  // with an empty id: the base's
   // In percent of the base's.
   struct Build {
-    int height = 100, heft = 100, shoulders = 100, head = 100, arms = 100, legs = 100;
+    int heft = 100, head = 100;
     bool operator==(const Build&) const = default;
   };
   Build build;
@@ -40,8 +40,8 @@ struct BuildLimit {
   int Recipe::Build::* value;
   int least, most;
 };
-inline constexpr BuildLimit kBuildLimits[] = {{"height", &Recipe::Build::height, 85, 115},      {"heft", &Recipe::Build::heft, 80, 130}, {"shoulders", &Recipe::Build::shoulders, 85, 120},
-                                              {"headsize", &Recipe::Build::head, 80, 140}, {"armlength", &Recipe::Build::arms, 88, 112}, {"leglength", &Recipe::Build::legs, 88, 112}};
+// Only what is on the bones: skeleton and size are the base's, so that everybody rides as that rider does.
+inline constexpr BuildLimit kBuildLimits[] = {{"heft", &Recipe::Build::heft, 80, 130}, {"headsize", &Recipe::Build::head, 80, 140}};
 
 // As a text that is a ValidOutfit, so that it is saved, sent and kept in ghosts as any outfit is; empty if it would be too long.
 std::string WriteRecipe(const Recipe& recipe);

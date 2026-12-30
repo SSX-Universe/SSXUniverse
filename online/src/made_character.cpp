@@ -95,7 +95,8 @@ float Ratio(float wanted, float has) { return has > 0.01f && wanted > 0.01f ? st
 
 // Riders are modelled on much the same skeleton, in all games, and only made larger or smaller as a whole when they ride
 // (Anatomy::size). So a piece fits anybody as it is, and gets the size of whoever is made.
-Fits FitTo(const Places& theirs, const Places& made, const Recipe::Build& build) {
+// `ankles`: how high the made one's are over the soles, as many times as theirs.
+Fits FitTo(const Places& theirs, const Places& made, const Recipe::Build& build, float ankles) {
   Fits out;
   const float heft = static_cast<float>(build.heft) / 100.0f;
   const auto apart = [](const Places& p, BodyPart left, BodyPart right) { return std::abs(p[At(left)].offset.x - p[At(right)].offset.x); };
@@ -111,6 +112,8 @@ Fits FitTo(const Places& theirs, const Places& made, const Recipe::Build& build)
       if (j.limb) fit.swing = Swing(Unit(had), Unit(has));
       else fit.longer = Ratio(std::abs(has.z), std::abs(had.z));
     }
+    // Boots end where the base's do, who stands on the board with them.
+    if (j.part == BodyPart::LeftFoot || j.part == BodyPart::RightFoot) fit.along = {0, 0, 1}, fit.longer = ankles;
     float across = heft;
     switch (j.part) {
       case BodyPart::Head: across = static_cast<float>(build.head) / 100.0f; break;
@@ -125,28 +128,6 @@ Fits FitTo(const Places& theirs, const Places& made, const Recipe::Build& build)
   // Hands go on as the arm goes.
   out[At(BodyPart::LeftHand)].swing = out[At(BodyPart::LeftForearm)].swing;
   out[At(BodyPart::RightHand)].swing = out[At(BodyPart::RightForearm)].swing;
-  return out;
-}
-
-// The base's skeleton, built as asked, with its feet where they were.
-Places BuildUp(const Places& base, const Recipe::Build& build) {
-  Places out = base;
-  const auto part = [](int percent) { return static_cast<float>(percent) / 100.0f; };
-  for (const Joint& j : kJoints) {
-    if (j.parent == BodyPart::Other) continue;
-    Vec3 way = base[At(j.part)].offset - base[At(j.parent)].offset;
-    switch (j.part) {
-      case BodyPart::LeftForearm: case BodyPart::RightForearm: case BodyPart::LeftHand: case BodyPart::RightHand: way = way * part(build.arms); break;
-      case BodyPart::LeftCalf: case BodyPart::RightCalf: case BodyPart::LeftFoot: case BodyPart::RightFoot: way = way * part(build.legs); break;
-      case BodyPart::LeftCollar: case BodyPart::RightCollar: case BodyPart::LeftUpperArm: case BodyPart::RightUpperArm: way.x *= part(build.shoulders); break;
-      default: break;
-    }
-    out[At(j.part)].offset = out[At(j.parent)].offset + way;
-  }
-  const float up = (base[At(BodyPart::LeftFoot)].offset.z + base[At(BodyPart::RightFoot)].offset.z - out[At(BodyPart::LeftFoot)].offset.z - out[At(BodyPart::RightFoot)].offset.z) * 0.5f;
-  for (const Joint& j : kJoints) {
-    if (j.part != BodyPart::Board) out[At(j.part)].offset.z += up;
-  }
   return out;
 }
 
@@ -426,8 +407,8 @@ constexpr struct { Region end, sleeve; BodyPart above, from, to; } kCuffs[] = {{
 
 // One rider's figure, fitted to who is made.
 struct Fitted {
-  Fitted(const Giver& giver, const Figure& figure, const Places& made, const Recipe::Build& build)
-      : giver(giver), from(figure), fits(FitTo(PlacesOf(*giver.who), made, build)), parts(PartsOf(giver.who->anatomy)), regions(RegionsOf(figure, parts)) {
+  Fitted(const Giver& giver, const Figure& figure, const Places& made, const Recipe::Build& build, float ankles)
+      : giver(giver), from(figure), fits(FitTo(PlacesOf(*giver.who), made, build, ankles)), parts(PartsOf(giver.who->anatomy)), regions(RegionsOf(figure, parts)) {
     for (const FigureVertex& v : from.vertices) {
       at.push_back(At(v));
       std::array<float, kParts> share{};
@@ -762,17 +743,21 @@ bool MakeCharacter(const Recipe& recipe, const Character& base, const std::array
       if (simpler.intoBones.size() != g.who->figure.intoBones.size() || !ValidFigure(simpler, error)) return false;
     }
   }
-  const Places made = BuildUp(PlacesOf(base), recipe.build);
+  const Places made = PlacesOf(base);
   out = {};
   out.name = base.name;
   out.otherBoard = base.otherBoard, out.boardType = base.boardType;
-  out.anatomy.size = base.anatomy.size * static_cast<float>(recipe.build.height) / 100.0f;
+  out.anatomy.size = base.anatomy.size;
   out.anatomy.goofy = base.anatomy.goofy;
+  out.anatomy.stance = StanceOf(base);
+  const auto ankles = [](const Character& c) { return PlacesOf(c)[At(BodyPart::LeftFoot)].offset.z - StanceOf(c).sole; };
   std::vector<Placement> into;
   for (const Joint& j : kJoints) {
     const auto parent = std::find_if(std::begin(kJoints), std::end(kJoints), [&](const Joint& p) { return p.part == j.parent; });
     out.anatomy.bones.push_back({j.part, parent == std::end(kJoints) ? -1 : static_cast<i32>(parent - std::begin(kJoints))});
-    into.push_back(Inverse(made[At(j.part)]));
+    // The base's own numbers, not worked out again: the last bit of them already makes another ride of it.
+    const auto bone = std::find_if(base.anatomy.bones.begin(), base.anatomy.bones.end(), [&](const Anatomy::Bone& b) { return b.part == j.part; });
+    into.push_back(base.figure.intoBones[static_cast<size_t>(bone - base.anatomy.bones.begin())]);
   }
   // Whose trousers they are comes first, for the others to reach down to them.
   std::stable_partition(givers.begin(), givers.end(), [](const Giver& g) { return g.gives[static_cast<size_t>(Region::Legs)]; });
@@ -786,7 +771,7 @@ bool MakeCharacter(const Recipe& recipe, const Character& base, const std::array
     Meeting meeting(made);
     for (const Giver& g : givers) {
       const std::vector<Figure>& simpler = g.who->simpler;
-      fitted.emplace_back(g, level == 0 || simpler.empty() ? g.who->figure : simpler[std::min(level, simpler.size()) - 1], made, recipe.build);
+      fitted.emplace_back(g, level == 0 || simpler.empty() ? g.who->figure : simpler[std::min(level, simpler.size()) - 1], made, recipe.build, Ratio(ankles(base), ankles(*g.who)));
     }
     meeting.Measure(fitted);
     for (const Fitted& f : fitted) AddPieces(f, meeting, waist, figure);
@@ -800,25 +785,22 @@ namespace {
 // How they stand in menus is their base's: only a Standing of here looks into this, as no game has moves for them.
 class MadeMoves final : public Moves {
 public:
-  MadeMoves(std::shared_ptr<const Content> content, std::shared_ptr<const Character> base, float height) : content_(std::move(content)), base_(std::move(base)), height_(height) {}
+  MadeMoves(std::shared_ptr<const Content> content, std::shared_ptr<const Character> base) : content_(std::move(content)), base_(std::move(base)) {}
   const char* GameId() const override { return kMadeGame; }
   const Content& Game() const { return *content_; }
   const Character& Base() const { return *base_; }
-  float Height() const { return height_; }  // as many times the base's
 
 private:
   std::shared_ptr<const Content> content_;
   std::shared_ptr<const Character> base_;
-  float height_;
 };
 
-// Stands as the base does in their game's menus: each part is turned as theirs is, and is as far from the one before it as the
-// made one's build has it, with the feet on the same ground. The light is that game's too, so whoever draws them by it repaints them
+// Stands as the base does in their game's menus: each part goes with theirs, as the skeleton is the same. The light is that game's too, so whoever draws them by it repaints them
 // to that game's Content::PaintWhite first: it can be more than full, so it can't be dimmed in place of that.
 class MadeStanding final : public Standing {
 public:
   MadeStanding(std::unique_ptr<Standing> base, const MadeMoves& moves, const Character& made)
-      : base_(std::move(base)), who_(moves.Base().id), height_(moves.Height()) {
+      : base_(std::move(base)), who_(moves.Base().id) {
     // What stands there can be a finer figure than they ride with, on other bones.
     const std::shared_ptr<const Figure> finer = base_->Finer();
     const std::vector<Placement>& into = finer ? finer->intoBones : moves.Base().figure.intoBones;
@@ -832,7 +814,7 @@ public:
       for (size_t b = 0; b < into.size() && away(best) > 0.001f; ++b) {
         if (away(b) < away(best)) best = b;
       }
-      bones_[part] = best, into_[part] = into[best], rests_[part] = Inverse(into[best]);
+      bones_[part] = best, into_[part] = into[best];
     }
     made_ = PlacesOf(made);
     Show();
@@ -853,40 +835,19 @@ public:
 private:
   void Show() {
     const State& from = base_->Now();
-    std::array<Placement, kParts> turned;  // from how the base is modelled to how they stand
-    for (const Joint& j : kJoints) {
-      const size_t part = At(j.part);
-      turned[part] = bones_[part] < from.bones.size() ? Combine(into_[part], from.bones[bones_[part]]) : Placement{};
-    }
-    const auto was = [&](BodyPart part) { return turned[At(part)].Point(rests_[At(part)].offset); };
-    std::array<Vec3, kParts> at{};
-    const Vec3 hips = was(BodyPart::Hips);
-    for (const Joint& j : kJoints) {
-      const size_t part = At(j.part);
-      if (j.parent != BodyPart::Other) at[part] = at[At(j.parent)] + turned[At(j.parent)].Direction(made_[part].offset - made_[At(j.parent)].offset) * height_;
-      else at[part] = hips + (was(j.part) - hips) * height_;
-    }
-    constexpr float kAnkle = 0.1f;  // m over the ground, as they are modelled
-    const float size = Length(turned[At(BodyPart::Hips)].z);
-    const float ground = std::min(was(BodyPart::LeftFoot).z, was(BodyPart::RightFoot).z) - kAnkle * size;
-    const float lower = std::min(at[At(BodyPart::LeftFoot)].z, at[At(BodyPart::RightFoot)].z) - kAnkle * size * height_ - ground;
     state_ = {.light = from.light, .rim = from.rim, .camera = from.camera};
     for (const Joint& j : kJoints) {
       const size_t part = At(j.part);
-      at[part].z -= lower;
-      if (j.part == BodyPart::Board) at[part].z = ground + (was(j.part).z - ground) * height_;
-      const Placement& t = turned[part];
-      state_.bones.push_back({t.Direction(made_[part].x) * height_, t.Direction(made_[part].y) * height_, t.Direction(made_[part].z) * height_, at[part]});
+      state_.bones.push_back(bones_[part] < from.bones.size() ? Combine(Combine(made_[part], into_[part]), from.bones[bones_[part]]) : made_[part]);
     }
-    state_.head = from.head + at[At(BodyPart::Head)] - was(BodyPart::Head);
+    state_.head = from.head;
   }
 
   std::unique_ptr<Standing> base_;
   std::string who_;
-  float height_ = 1.0f;
   std::array<size_t, kParts> bones_{};
   std::array<Placement, kParts> into_{};
-  Places rests_{}, made_{};
+  Places made_{};
   State state_;
   std::vector<Image> none_;
 };
@@ -934,7 +895,7 @@ bool LoadMade(const Recipe& recipe, const std::vector<BoardGame>& games, Charact
   if (!MakeCharacter(recipe, *base, from, out, error)) return false;
   out.as = recipe.base.id;  // also where a stand-in lends the body, so that they ride and sound the same everywhere
   const auto of = std::find_if(games.begin(), games.end(), [&](const BoardGame& g) { return g.content && ContentGame(body.id) == g.content->GameId(); });
-  out.moves = std::make_shared<MadeMoves>(of->content, loaded.front().second, static_cast<float>(recipe.build.height) / 100.0f);
+  out.moves = std::make_shared<MadeMoves>(of->content, loaded.front().second);
   return true;
 }
 
