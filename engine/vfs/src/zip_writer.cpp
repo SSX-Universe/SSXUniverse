@@ -1,6 +1,7 @@
 #include "ssx/vfs/zip_writer.h"
 
 #include <cstdlib>
+#include <cstring>
 
 #ifdef _MSC_VER
 #pragma warning(push, 0)
