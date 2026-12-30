@@ -593,6 +593,12 @@ void SettingsScreen::DrawControls(Frame& f, Settings& settings) {
   for (const ButtonPromptPreset& p : kButtonPrompts) prompts.push_back(p.label);
   page.Choice(ui::HashId("ctl_prompts"), "Button prompts", std::move(prompts), ButtonPromptIndex(ctl.buttonPrompts), ButtonPromptIndex(first.buttonPrompts),
               "Whose buttons the launcher and the games show. Original is each game's own pictures.", [&ctl](int i) { ctl.buttonPrompts = kButtonPrompts[static_cast<size_t>(i)].id; });
+  std::vector<std::string> sensitivities;
+  for (const int percent : kStickSensitivities) sensitivities.push_back(PercentText(percent));
+  const auto sensitivityAt = [](int percent) { return static_cast<int>(std::find(kStickSensitivities.begin(), kStickSensitivities.end(), percent) - kStickSensitivities.begin()); };
+  page.Choice(ui::HashId("ctl_sensitivity"), "Stick sensitivity", std::move(sensitivities), sensitivityAt(ctl.stickSensitivity), sensitivityAt(first.stickSensitivity),
+              "In every game and SSX Online: more turns and spins harder, but a stick is all the way sooner. PCSX2 has 133%.",
+              [&ctl](int i) { ctl.stickSensitivity = kStickSensitivities[static_cast<size_t>(i)]; });
   page.Toggle(ui::HashId("ctl_bg"), "Controller works in the background", ctl.inBackground, first.inBackground,
               "In games: the controller keeps playing while you are in another window. The launcher's menus don't listen then.", [&ctl](bool on) { ctl.inBackground = on; });
   page.Toggle(ui::HashId("ctl_swap"), "Swap confirm and back buttons", ctl.swapConfirmBack, first.swapConfirmBack,

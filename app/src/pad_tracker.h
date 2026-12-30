@@ -27,6 +27,9 @@ public:
   // named is played by itself. The controls on a touch screen show what they are, so they aren't changed.
   void SetPadBindings(int player, std::vector<std::pair<platform::PadInput, platform::PadInput>> played);
 
+  // How much of their way controllers' sticks count for, 1 for as they are. Not the touch screen's, nor keys, which are all or nothing.
+  void SetStickSensitivity(float sensitivity) { sensitivity_ = sensitivity; }
+
   // The gamepad of player `player`, or 0 when they have none.
   u32 GamepadOf(int player) const { return player >= 0 && static_cast<size_t>(player) < pads_.size() ? pads_[static_cast<size_t>(player)].id : 0; }
 
@@ -53,6 +56,7 @@ private:
   };
   void Turn(Wheel& wheel, platform::Key key, float dt);
   void AddKeyboard(SsxPadState& state) const;
+  SsxPadState Sticks(SsxPadState pad) const;
   static SsxPadState Bound(const SsxPadState& pad, const std::vector<std::pair<platform::PadInput, platform::PadInput>>& played);
 
   std::vector<Pad> pads_;
@@ -60,6 +64,7 @@ private:
   Wheel wheelUp_, wheelDown_;
   std::vector<std::pair<platform::Key, std::string>> bindings_;
   std::array<std::vector<std::pair<platform::PadInput, platform::PadInput>>, 2> played_;  // of players 1 and 2; none while all are played by themselves
+  float sensitivity_ = 1.0f;
   float comboHeld_ = 0.0f;
   bool leave_ = false;
 };

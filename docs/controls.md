@@ -12,6 +12,10 @@
 
 The buttons that do something are shown at the bottom of each screen, for the controller or keyboard used last, or as Button prompts below says. **Settings > Controls > Swap confirm and back buttons** changes the first two about. With a controller, choosing the username box opens a keyboard on the screen: L1 deletes, R1 switches capitals.
 
+## Stick sensitivity
+
+**Settings > Controls > Stick sensitivity** is how much a controller's sticks count for in every game and in SSX Online, for all players, and can be changed during a race. At 100% they are as the controller has them. More makes diagonals stronger, so that a flip together with a spin on the stick turns faster, and steers harder, but a stick is all the way before it reaches its edge. PCSX2 has 133%, so pick that if you know the games from there. The d-pad, keys and the touch screen's controller stay as they are.
+
 ## Button prompts
 
 **Settings > Controls > Button prompts** picks which controller's buttons are shown wherever a button is meant, in the games, in SSX Online and on the memory cards screen: Original (each game's own pictures), PlayStation, Xbox, Switch, GameCube, or keyboard and mouse, which shows the keys as you have them set. It changes at once, also while a game runs. It only changes the pictures, not what a button does: they go by where a button is, so the bottom one is Cross, A or B. A button you have moved (below) is shown as the one that does it now. SSX Tricky's pictures of a stick and of the whole controller in its lessons stay the game's own, and Select on GameCube too, which that controller doesn't have.

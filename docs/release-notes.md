@@ -10,6 +10,7 @@ What each version brings to players, newest first. The text of a version is also
 - **Loading screens of the games** in SSX Online: a race shows that of the game you play as, SSX (2000)'s with its tips, SSX Tricky's with its panels or SSX 3's, with every game's maps and riders on it, the maps as clean photos.
 - **Running man**, a modifier for SSX (2000) in SSX Online: everybody runs, with the board on their back.
 - **Up to 128 opponents** in Single Event. With more than 6 the run isn't kept: no ghost, replay or best run.
+- **Stick sensitivity** under Settings > Controls, for every game and SSX Online: 133% is what PCSX2 has.
 - In split screen the other players open the character window with Square and the outfit screen with Triangle, on their own controllers.
 
 **Better, in SSX Online**

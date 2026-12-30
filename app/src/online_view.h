@@ -153,6 +153,13 @@ public:
     }
     controls_.SetPadBindings(0, std::move(played));
   }
+  // As PadTracker takes it, for everybody at this window.
+  void SetStickSensitivity(float sensitivity) {
+    controls_.SetStickSensitivity(sensitivity);
+    for (Other& other : others_) {
+      if (other.guest) other.guest->controls.SetStickSensitivity(sensitivity);
+    }
+  }
   // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).
   void RecordSound(const std::string& path) { recordTo_ = path; }
   // Writes a finished run as a ghost to this file, or rides by a ghost as fast as it goes and logs how far off it gets (test

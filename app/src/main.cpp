@@ -2376,6 +2376,9 @@ int Run(Options opt) {
     followDiscord(!game && !onlineView);
 
     // Not in the launcher's menus: buttons pressed for another program would start things here.
+    const float sensitivity = static_cast<float>(app.GetSettings().controls.stickSensitivity) / 100.0f;
+    pads.SetStickSensitivity(sensitivity);
+    if (onlineView) onlineView->SetStickSensitivity(sensitivity);
     platform::SetBackgroundControllers((game || onlineView) && app.GetSettings().controls.inBackground);
     if ((game || onlineView) && !menuOpen) input.Release();
     if (game) {

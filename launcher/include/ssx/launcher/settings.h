@@ -96,8 +96,12 @@ inline constexpr std::array<ButtonPromptPreset, 6> kButtonPrompts = {{
 // Place in kButtonPrompts of an id; unknown ones are the original's.
 int ButtonPromptIndex(std::string_view id);
 
+// 133 is what the PCSX2 emulator does at first (Pad::DEFAULT_STICK_SCALE), and what many know the games by.
+inline constexpr std::array<int, 6> kStickSensitivities = {100, 110, 120, 133, 140, 150};
+
 struct ControlSettings {
   int stickDeadzone = 20;          // percent of full stick travel ignored around the centre
+  int stickSensitivity = 100;      // percent of a stick's way that games get, of kStickSensitivities
   bool swapConfirmBack = false;    // gamepad: East confirms, South goes back (Nintendo layout)
   std::string buttonPrompts = "original";  // one of kButtonPrompts[].id
   bool inBackground = true;        // controllers play a running game while another window has the focus; never the launcher's menus
