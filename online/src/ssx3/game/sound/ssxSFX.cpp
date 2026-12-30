@@ -1605,15 +1605,21 @@ void cSSXAudio::CountdownBeep(int count)
     }
 }
 
-// The start gate drops: plays the gate sounds, starts the event's music and has the DJ open it.
-void cSSXAudio::CountdownGateDrop()
+// ONLINE: a part of CountdownGateDrop, also for a race by another game's rules.
+void cSSXAudio::GateDropSFX()
 {
-    MUSIC_Resume();
     SFX_Play2D(0, 98);
     SFX_Begin(0, 94);
     GetStreamSys()->OPTS_Vol(127);
     GetStreamSys()->OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_ArcadeSFX, 0));
     SFX_End();
+}
+
+// The start gate drops: plays the gate sounds, starts the event's music and has the DJ open it.
+void cSSXAudio::CountdownGateDrop()
+{
+    MUSIC_Resume();
+    GateDropSFX();
     if (Unknown627C) {
         GetMusicSys()->MUSIC_EventIfChanged(0);
     }

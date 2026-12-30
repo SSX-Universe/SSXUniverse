@@ -57,6 +57,7 @@ struct CourseRoute {
     float line = 0.0f, length = 0.0f;
   } laps;
   std::vector<RouteLine> lines;  // ways to ride it, side by side
+  bool gate = true;  // riders wait in a starting gate; without one they sit in the snow until the race begins
   bool Known() const { return !ways.empty(); }
 };
 

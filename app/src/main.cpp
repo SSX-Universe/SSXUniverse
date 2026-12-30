@@ -683,8 +683,9 @@ struct OnlineGame {
   // One goes up with every change to its riding, the other with every change to its courses, that has earlier runs go another way
   // (online::RideVersions): those are then marked as of an old version, and shown from where their rider was. --online-check-ghost
   // says whether they do. A change to its riding alone leaves the runs of other games on its courses as they are.
-  // The third is for changes to its riding that only show on other games' courses.
-  u32 riding, courses, abroad;
+  // The third is for changes to its riding that only show on other games' courses, the fourth for those that only show in
+  // mirrored events.
+  u32 riding, courses, abroad, mirrored;
   std::unique_ptr<online::Content> (*content)(std::string filesDir);
   std::unique_ptr<online::Style> (*style)(std::string filesDir);  // null for a game that can't be played yet
   // --online-check-ride: with the player's files, rider and what they wear, on a course.
@@ -694,23 +695,23 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", 1, 2, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 2, 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
-    {"ssx3", 1, 1, 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
+    {"ssx", 1, 2, 2, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 2, 2, 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx3", 1, 1, 1, 0, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
 
 // How runs of an event are ridden now, and what a leaderboard says of one that isn't.
-online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId) {
+online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId, bool mirrored) {
   const auto of = [](std::string_view id, u32 OnlineGame::* number) {
     const auto at = std::find_if(std::begin(kOnlineGames), std::end(kOnlineGames), [&](const OnlineGame& g) { return id == g.id; });
     return at == std::end(kOnlineGames) ? 1u : (*at).*number;
   };
   const std::string_view home = online::ContentGame(courseId);
-  return {of(gameId, &OnlineGame::riding) + (home == gameId ? 0u : of(gameId, &OnlineGame::abroad)), of(home, &OnlineGame::courses)};
+  return {of(gameId, &OnlineGame::riding) + (home == gameId ? 0u : of(gameId, &OnlineGame::abroad)) + (mirrored ? of(gameId, &OnlineGame::mirrored) : 0u), of(home, &OnlineGame::courses)};
 }
-std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId, std::string_view madeBy = {}) {
-  const online::RideVersions now = RidingOf(gameId, courseId);
+std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId, bool mirrored, std::string_view madeBy = {}) {
+  const online::RideVersions now = RidingOf(gameId, courseId, mirrored);
   if (const std::string number = online::VersionNumber(madeBy); run != now && !number.empty()) return "Version " + number;
   return run == now ? "" : run.game > now.game || run.course > now.course ? "Newer version" : "Old version";
 }
@@ -1123,7 +1124,7 @@ int Run(Options opt) {
   const auto sharedRun = [&](const app::SharedGhosts::Entry& e) {
     const auto name = characterNames.find(e.run.characterId);
     return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, name != characterNames.end() ? name->second : e.run.characterId,
-                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId, e.run.madeBy)};
+                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId, e.run.rules.mirrored, e.run.madeBy)};
   };
   const auto showRecords = [&] {
     if (records.Changes() == recordsShown) return;
@@ -1133,14 +1134,14 @@ int Run(Options opt) {
       const auto name = characterNames.find(run.characterId);
       runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
-      runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId);
+      runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, run.mirrored);
       if (const std::string& file = runs.back().ghost; !runs.back().version.empty() && !file.empty()) {  // which, its ghost knows
         auto [at, isNew] = madeBy.try_emplace(file);
         if (platform::FileReader in; isNew && in.Open(file)) {
           std::vector<u8> start(static_cast<size_t>(std::min<u64>(in.Size(), online::kGhostStart)));
           if (in.ReadAt(0, start.data(), start.size())) at->second = online::GhostMadeBy(start);
         }
-        runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, at->second);
+        runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, run.mirrored, at->second);
       }
     }
     for (const app::SharedGhosts::Entry& e : sharedGhosts.All()) runs.push_back(sharedRun(e));
@@ -1792,6 +1793,7 @@ int Run(Options opt) {
       if (!riderPicture.empty() && (!platform::ReadFile(riderPicture, bytes) || !DecodeTga(bytes, loads.riderPicture))) loads.riderPicture = {};
       return of->LoadLoadingScreen(loads, why);
     });
+    const online::RideVersions riding = RidingOf(playId, courseId, run ? run->rules.mirrored : rules.mirrored);
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests), replay);
     onlineView->SetLoading(std::move(loading));
     if (!run) {
@@ -1803,7 +1805,7 @@ int Run(Options opt) {
     } else {
       onlineView->Validate();
     }
-    onlineView->SetRiding(RidingOf(playId, courseId));
+    onlineView->SetRiding(riding);
     onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     for (size_t i = 0; i < opt.onlineGuestRides.size(); ++i) {
@@ -1854,7 +1856,7 @@ int Run(Options opt) {
     std::vector<launcher::ReplayEntry> list;
     for (const app::Replays::Entry& e : replays.All()) {
       launcher::ReplayEntry& entry = list.emplace_back();
-      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = OtherVersion(e.info.riding, e.info.gameId, e.info.courseId, e.info.madeBy), .riders = {}};
+      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = OtherVersion(e.info.riding, e.info.gameId, e.info.courseId, e.info.mirrored, e.info.madeBy), .riders = {}};
       for (const online::ReplayResult& r : e.info.results) {
         entry.riders.push_back({launcher::SanitizeRoomName(r.name) /* a computer rider's can be longer than a player's */, r.characterId, r.left ? "Left" : r.out ? "DNF" : e.info.kind == online::EventKind::Slopestyle ? launcher::PointsText(r.points) + " points" : r.time ? launcher::RunTimeText(*r.time) : "Still riding", r.me});
       }
@@ -2133,7 +2135,7 @@ int Run(Options opt) {
     std::set<std::string> boards, names;
     for (const online::BestRun& r : records.All()) {  // each board's best first
       if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(r.kind), r.mirrored, r.gameId, r.characterId)).second) continue;
-      if (!OtherVersion(r.riding, r.gameId, r.courseId).empty()) continue;
+      if (!OtherVersion(r.riding, r.gameId, r.courseId, r.mirrored).empty()) continue;
       if (std::string name = online::GhostFileName(r); platform::PathExists(platform::JoinPath(ghostFolder, name))) names.insert(std::move(name));
     }
     return names;

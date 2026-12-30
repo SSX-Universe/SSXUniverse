@@ -458,6 +458,7 @@ struct RaceStage::Set {
   std::vector<std::unique_ptr<Riding>> riders;
   std::vector<LifeGift> gifts;
   StageRules rules;
+  int gate;  // CourseRoute::gate, as the game's code takes it
   bool begun = false;
   // Untracked's paths have no marks for its announcer, as the game holds no races there: where the first rider set off, and
   // whether what a mark after the start and one at the finish have him say is still to come.
@@ -474,7 +475,7 @@ struct RaceStage::Set {
   ride::tThrown thrown;                    // kept for its room
 
   Set(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> of, std::span<const StageRider> who, std::span<const StageBank> data, StageCameras files, const std::string& map, const StageRules& r)
-      : own(std::move(of)), course(ground, own), rules(r), cameras(std::move(files)) {
+      : own(std::move(of)), course(ground, own), rules(r), gate(route.gate), cameras(std::move(files)) {
     race.enter();
     if (!own || !own->paths || own->paths->NumTrackPaths <= 0 || own->paths->NumAIPaths <= 0 || !own->paths->getMainPath()) made.emplace(route, who);
     race.Paths = made ? &made->paths : own->paths;
@@ -614,8 +615,8 @@ struct RaceStage::Set {
       r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
       r.setMotionState(ride::MS_Static);
     }
-    r.putAtGate(1);
-    r.waitAtGate(1);
+    r.putAtGate(gate);
+    r.waitAtGate(gate);
     me.laps = r.LapsLeft;
     r.updateAnimation();
     r.updateSkeleton();

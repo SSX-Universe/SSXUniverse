@@ -77,6 +77,8 @@ public:
     }
     HandOut();
     Show();
+    gateDrops_ = counts_ && phase == online::RidePhase::Riding;
+    counts_ = phase == online::RidePhase::Waiting && waits > 0.0f;
     Hear();
   }
 
@@ -195,6 +197,7 @@ private:
     auto show = std::make_shared<RideShow>();
     RideNoise& n = show->noise;
     const game::cPlayer& r = stage_.Rider();
+    n.gateDrops = gateDrops_;
     n.at = Three(r.Orientation.P), n.velocity = Three(r.Velocity);
     for (const game::tSoundCall& c : stage_.App().Heard[0]) {
       RideNoise::Call call{c.What, c.A, c.B, c.Motion, c.Surface, c.Uber, c.Id, {c.X, c.Y, c.Z}, c.With, c.With2};
@@ -222,6 +225,7 @@ private:
   };
   std::vector<Reset> resets_;
   u32 step_ = 0;
+  bool counts_ = false, gateDrops_ = false;  // the countdown; the step after it
   std::vector<RiderShade> shades_;
   std::vector<online::RiderLit> lit_;
   std::vector<online::LifeNoise> noises_;

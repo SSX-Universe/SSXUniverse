@@ -808,6 +808,10 @@ public:
     world_->NumViews = static_cast<int>(std::min<size_t>(ears.size(), game::kMostViews));
     for (int v = 1; v < world_->NumViews; ++v) LookFrom(ears[static_cast<size_t>(v)], v);
     HearCourse();
+    if (still.noise.gateDrops) {
+      audio_->GateDropSFX();
+      log::Detail("SSX 3: the starting gate drops for another game's riders");
+    }
     for (const RideNoise::Call& call : still.noise.calls) {
       switch (static_cast<game::eSoundCall>(call.what)) {
         case game::kSC_WorldSound: case game::kSC_AttachSound: case game::kSC_MoveAttached: case game::kSC_DetachSound: case game::kSC_CollisionSound:

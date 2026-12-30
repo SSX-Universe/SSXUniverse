@@ -102,6 +102,7 @@ public:
     void OnFinishEvent(cSoundRider* rider);
     void CountdownBeep(int count);
     void CountdownGateDrop();
+    void GateDropSFX(); // ONLINE: its sounds alone
     void PauseAudio();
     void ResumeAudio();
     void PauseSFX();

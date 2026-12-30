@@ -21,6 +21,10 @@ What each version brings to players, newest first. The text of a version is also
 
 - Replays of parties from older versions showed 0:00.00 as your finish time.
 - The pictures of SSX Tricky's characters were squashed on the leaderboards.
+- The starting gate was silent in SSX Online as SSX Tricky or SSX (2000) on SSX 3's maps, and as SSX (2000) on SSX Tricky's.
+- As SSX Tricky or SSX (2000), riders waited in the backcountry as if in a gate that isn't there. They sit in the snow and get up as the race begins, with those games' own animations.
+- In mirrored events as SSX Tricky or SSX (2000), forward and back were swapped in the starting gate.
+- Because of the last two, best runs as those two games on other games' maps, and their mirrored ones, are marked as from an older version.
 
 **Changed**
 

@@ -1319,6 +1319,14 @@ void cBXAudio::func_001FDF10(int value)
     }
 }
 
+// ONLINE: what the scripts of the game's own gates play as they open (WorldSound), for other games' courses.
+void cBXAudio::GateOpens()
+{
+    SFX_Begin(SOUND_BANK_TRACK, 112);
+    OPTS_VolControl(&SFXVolume);
+    SFX_End();
+}
+
 // Sends the music an event from 1 to 7. Nothing calls it.
 void cBXAudio::func_001FDF58(int value)
 {

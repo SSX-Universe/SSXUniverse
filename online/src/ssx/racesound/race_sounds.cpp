@@ -68,8 +68,8 @@ void HearAll(const SoundMoment& now, cSoundGame& race) {
 
 class RaceSounds final : public RideSounds, SystemUser {
 public:
-  RaceSounds(const std::string& filesDir, std::string track, int venue, int announcer)
-      : library_(filesDir, kLibrary), track_(std::move(track)), venue_(venue), announcer_(announcer) {}
+  RaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, bool gate)
+      : library_(filesDir, kLibrary), track_(std::move(track)), venue_(venue), announcer_(announcer), gate_(gate) {}
   ~RaceSounds() override {
     if (Has()) GiveUp();
   }
@@ -204,6 +204,7 @@ private:
     if (!started_ && now.clock >= 0.0) {
       started_ = true;
       gpBXAudio->StartEvent();
+      if (gate_ && now.starts) gpBXAudio->GateOpens();
     }
   }
 
@@ -282,6 +283,7 @@ private:
   tSoundEntry entries_[kMaxSoundRiders];
   const std::string track_;
   const int venue_, announcer_;
+  const bool gate_;
   bool begins_ = false, paused_ = false;
   bool counting_ = false, started_ = false;  // whether the countdown and the race have been begun
 };
@@ -449,8 +451,8 @@ std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::s
   return voices;
 }
 
-std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, std::string* error) {
-  auto sounds = std::make_unique<RaceSounds>(filesDir, std::move(track), venue, announcer);
+std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, bool gate, std::string* error) {
+  auto sounds = std::make_unique<RaceSounds>(filesDir, std::move(track), venue, announcer, gate);
   if (!sounds->Open(error)) return nullptr;
   return sounds;
 }

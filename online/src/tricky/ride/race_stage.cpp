@@ -432,6 +432,7 @@ struct RaceStage::Set {
   std::vector<std::unique_ptr<Riding>> riders;
   std::vector<LifeGift> gifts;
   StageRules rules;
+  int gate;  // CourseRoute::gate, as the game's code takes it
   bool begun = false;
   std::vector<Hit> punches;  // got since the last step
   StageCameras cameras;
@@ -445,7 +446,7 @@ struct RaceStage::Set {
   ride::tThrown thrown;                    // kept for its room
 
   Set(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> of, std::span<const StageRider> who, std::span<const StageBank> data, StageCameras files, const std::string& map, const StageRules& r)
-      : own(std::move(of)), course(ground, own), rules(r), cameras(std::move(files)) {
+      : own(std::move(of)), course(ground, own), rules(r), gate(route.gate), cameras(std::move(files)) {
     race.enter();
     if (!own || !own->paths || own->paths->NumTrackPaths <= 0 || own->paths->NumAIPaths <= 0 || !own->paths->getMainPath()) made.emplace(route, who);
     race.Paths = made ? &made->paths : own->paths;
@@ -562,17 +563,17 @@ struct RaceStage::Set {
     }
     r.setPaths(race.Paths->getMainPath(), path);
     me.from = path;
-    r.putAtGate(1);
+    r.putAtGate(gate);
     if (!atGate) {
       r.putAt(at, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), 0, std::atan2(me.setup.direction.y, me.setup.direction.x), 0.0f);
       r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
       r.setMotionState(ride::MS_Static);
       ride::cBoarderAnim& anim = r.RiderAnim;
-      anim.play(ride::kAID_G_GATESTART, 0, ride::PLAY_FROM_START);
+      anim.play(gate ? ride::kAID_G_GATESTART : ride::kAID_SG_FREERIDEAMBIENT, 0, ride::PLAY_FROM_START);
       r.GateRock.clear();
-      r.KneeOffset = r.getStartGateKneeOffset();
+      r.KneeOffset = gate ? r.getStartGateKneeOffset() : 0.0f;
     }
-    r.waitAtGate(1);
+    r.waitAtGate(gate);
     me.laps = r.LapsLeft;
     r.updateAnimation();
     r.updateSkeleton();

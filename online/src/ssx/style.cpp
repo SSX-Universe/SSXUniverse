@@ -222,7 +222,7 @@ public:
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
   std::unique_ptr<LoadingScreen> LoadLoadingScreen(const LoadingEvent& event, std::string* error) const override { return MakeLoadingScreen(filesDir_, event, error); }
 
-  std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
+  std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails* details, std::string* error) const override {
     // The game's sound lists have a section for every course, by a word that is in the name of its model there. SSX Tricky has most of
     // this game's places too, under nearly the same codes; any other course sounds like one that races are held on, always the same.
     const std::vector<games::ssx::EventCourse>& all = games::ssx::EventCourses();
@@ -236,7 +236,7 @@ public:
     for (size_t i = 0; i < all.size(); ++i) {
       if (ContentGame(courseId) == GameId() ? code == all[i].code : ContentGame(courseId) == "tricky" && std::string_view(all[i].code).starts_with(code)) pick = i, venue = all[i].id;
     }
-    return LoadRaceSounds(filesDir_, TrackWord(all[pick].code), venue, all[pick].id, error);
+    return LoadRaceSounds(filesDir_, TrackWord(all[pick].code), venue, all[pick].id, !details || !details->GateSounds(), error);
   }
 
   // The race alone, without what is around it. Null if somebody can't ride.

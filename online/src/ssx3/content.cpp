@@ -22,6 +22,7 @@
 #include "riders.h"
 #include "scripts.h"
 #include "solids.h"
+#include "stage.h"
 #include "things.h"
 #include "outside.h"
 #include "ssx/core/log.h"
@@ -1593,6 +1594,7 @@ public:
       // Its first path file; the others are for races down the whole peak.
       if (r.type == WorldResourceType::Paths && SectionName(world, r.id) == code && (r.id >> 8) == 0) ReadRoute(r.data, out);
     }
+    out.route.gate = HasGate(ssx3::LocationOf(id));
     if (online::Length(out.startDirection) == 0.0f) {
       log::Warn("SSX 3: {} has no start; looking from its first surface", code);
       if (!out.world.parts.empty()) out.start = out.world.parts[0].centre;
@@ -1958,6 +1960,7 @@ private:
     }
     if (!points.empty()) out.pointsRoute = routeOf(points);
     if (race.empty()) out.route = out.pointsRoute;
+    out.route.gate = out.pointsRoute.gate = HasGate(ssx3::LocationOf(id));
     log::Debug("SSX 3: peak {}: {} sections, a race in {} pieces{}", peak, sections.size(), out.route.ways.size(),
                out.pointsRoute.Known() ? std::format(", a showoff in {}", out.pointsRoute.ways.size()) : std::string());
     if (online::Length(out.startDirection) == 0.0f) {
