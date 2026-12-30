@@ -678,6 +678,7 @@ public:
   }
 
   bool Announces() const override { return location_ >= 0; }  // he calls the places by their names
+  bool Talks() const override { return talks_; }
 
   void SetLook(std::span<const std::string> chosen) override {
     dj_ = std::find(chosen.begin(), chosen.end(), kDjSpeech) != chosen.end();
@@ -730,7 +731,7 @@ public:
       audio_->MUSIC_AddActiveSong(audio_->mNumSongs - 1);
     }
     if (again) audio_->PlayHistoryAdd(0, 0, -1, 0, 0);  // RestartEvent's: the DJ opened it before
-    began_ = false;
+    began_ = false, talks_ = false;
     done_.clear();
     painted_.reset();
     remarks_.clear();
@@ -766,6 +767,7 @@ public:
     Enter(stage);
     library_.clock += now.step;
     world_->Race = now.event == online::EventKind::Race;
+    world_->TalkedOver = now.talkedOver;
     world_->Freeride = now.event == online::EventKind::Freeride && location_ >= 0;
     world_->Rider.RaceRanking = now.standing - 1;
     Look(now, show);
@@ -787,6 +789,7 @@ public:
       audio_->ReactToWPMusicEvent(audio_->GetFocusRider(-1), painted_->type, painted_->value);
       audio_->ReactToWPMixEvent(painted_->mix);
     }
+    talks_ = audio_->IsDJTalking() != 0;
     Finish(now.step);
   }
 
@@ -1184,6 +1187,7 @@ private:
   std::vector<bool> voiced_;              // riders with a voice of their own game's
   std::vector<online::Remark> remarks_;
   bool dj_ = true;  // whether the player wants to hear him
+  bool talks_ = false;  // the DJ does
   std::optional<Painted> painted_;  // what the course asks for where this player is
   size_t players_ = 1;       // at this window
   bool began_ = false;

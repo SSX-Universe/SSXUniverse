@@ -36,6 +36,9 @@ struct SoundMoment {
   bool leftAndRight = false;
   i32 standing = 1;  // this rider's now
   float done = 0.0f;  // how much of the way this rider has behind them, 0 to 1
+  // Somebody of the other game who talks over the race, an announcer or a DJ, is speaking or just about to (`Talks` of the one, for
+  // the other): whoever does here waits, so that there is never more than one of them.
+  bool talkedOver = false;
 };
 
 // Something a rider from another game has to say, which their own game has the words for (RiderVoices).
@@ -66,6 +69,7 @@ public:
   virtual void Begin(audio::Stage& stage) = 0;
   // After every step; of the remarks, those of riders without a voice from here are passed over.
   virtual void Step(std::span<const Remark> remarks, const SoundMoment& now, audio::Stage& stage) = 0;
+  virtual bool Talks() const { return false; }  // SoundMoment::talkedOver
   virtual void Pause(bool paused, audio::Stage& stage) = 0;
 };
 
@@ -89,6 +93,7 @@ public:
   virtual std::vector<Remark> TakeRemarks() { return {}; }  // since it was last asked
   // Whether it has an announcer for this course. The course's own game sends one otherwise (Content::LoadVoices).
   virtual bool Announces() const { return true; }
+  virtual bool Talks() const { return false; }  // SoundMoment::talkedOver
   // A sound of the display's menus (Hud::TakeSounds).
   virtual void Play(i32 sound, audio::Stage& stage) { (void)sound, (void)stage; }
   // The race stands still from here on, or goes on: no steps come in between.

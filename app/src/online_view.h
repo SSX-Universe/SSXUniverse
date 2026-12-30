@@ -381,6 +381,7 @@ private:
   online::Checkpoints checkpoints_;  // none without a limit
   std::vector<Other> others_;
   std::vector<const online::RiderState*> othersHeard_;  // the others, for the sounds
+  bool announcerTalks_ = false, djTalks_ = false;  // as last logged
   std::vector<online::SoundMoment::Player> playersHeard_;  // likewise the guests
   std::vector<online::CameraView> ears_;                   // and where all players hear from
   std::map<std::pair<std::string, std::string>, online::Character> otherCharacters_;  // by who and in what; the loader's

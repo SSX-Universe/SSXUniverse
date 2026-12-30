@@ -297,6 +297,7 @@ public:
     // What the DJ says, and what gets quieter while he does.
     int IsDJSpeechOn();
     int IsSpeechPlaying(int value);
+    int IsDJTalking(); // ONLINE: or has more to say of what he began
     void PlayDJHubWeather();
     void PlayDJHubMtnHistory();
     void PlayDJHubCharStories();
@@ -318,6 +319,7 @@ public:
     int MusicRequestCallback(cMonitorInstance* instance);
     int DJIntroCallback(cMonitorInstance* instance);
     void ReactToRadioEvent(int value);
+    int mPlayDJGateDrop = 0; // ONLINE: what StartGateDropSpeech has yet to say
     int mPlayDJArtistIntro = 0, mArtistIntroSEDValue = -1;
     int mPlayDJBanter = 0, mPlayDJZoneBanter = 0, mPlayDJEventIntro = 0, mDJEventIntroCode = 0, mPlayDJRadioBigOutro = 0;
     int mDJBanterPlayedMask = 0;

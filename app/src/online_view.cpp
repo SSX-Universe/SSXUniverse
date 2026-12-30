@@ -600,10 +600,15 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
     }
   }
   if (sounds_) {
-    const online::SoundMoment moment{.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
+    online::SoundMoment moment{.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
                                      .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
                                      .others = othersHeard_, .players = playersHeard_, .leftAndRight = LeftAndRight(), .standing = standing, .done = race_ ? race_->Done() : 0.0f};
+    for (const auto& voices : voices_) moment.talkedOver = moment.talkedOver || voices->Talks();
+    const bool announcer = moment.talkedOver;
     sounds_->Step(moment, stage_);
+    moment.talkedOver = sounds_->Talks();
+    if (announcer != std::exchange(announcerTalks_, announcer)) log::Detail("SSX Online: the course's announcer {} at {:.2f} s", announcer ? "talks" : "is done", moment.clock);
+    if (moment.talkedOver != std::exchange(djTalks_, moment.talkedOver)) log::Detail("SSX Online: the game's DJ {} at {:.2f} s", moment.talkedOver ? "talks" : "is done", moment.clock);
     const std::vector<online::Remark> remarks = sounds_->TakeRemarks();
     for (const online::Remark& r : remarks) log::Detail("SSX Online: rider {} has something to say ({}, {})", r.rider, static_cast<int>(r.kind), r.other);
     for (const auto& voices : voices_) voices->Step(remarks, moment, stage_);

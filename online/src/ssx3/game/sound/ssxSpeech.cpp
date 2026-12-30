@@ -844,6 +844,12 @@ void cSSXAudio::PlayDJHubTerrainInfo(int location)
     }
 }
 
+
+int cSSXAudio::IsDJTalking()
+{
+    return IsDJSpeechOn() && (IsSpeechPlaying(10) || mPlayDJArtistIntro || mPlayDJBanter || mPlayDJZoneBanter || mPlayDJEventIntro || mPlayDJRadioBigOutro);
+}
+
 void cSSXAudio::PlayDJEventIntro(int value)
 {
     if (IsDJSpeechOn()) {
@@ -950,6 +956,11 @@ void cSSXAudio::PlayDJBanter()
 
 void cSSXAudio::StartGateDropSpeech()
 {
+    if (SoundWorld->TalkedOver) { // ONLINE: only on another game's course
+        mPlayDJGateDrop = 1;
+        return;
+    }
+    mPlayDJGateDrop = 0;
     PlayDJRadioBigIntro(0, 0);
     GetSpeechSys()->SPEECH_Choose(0);
     mPlayDJArtistIntro = 1;
@@ -959,7 +970,12 @@ void cSSXAudio::StartGateDropSpeech()
 // ONLINE: without what only a career has.
 void cSSXAudio::UpdateQueuedSpeech()
 {
-    if (mPlayDJArtistIntro) {
+    if (SoundWorld->TalkedOver) {
+        return;
+    }
+    if (mPlayDJGateDrop) {
+        StartGateDropSpeech();
+    } else if (mPlayDJArtistIntro) {
         PlayDJArtistIntro(mArtistIntroSEDValue);
         mPlayDJArtistIntro = 0;
     } else if (mPlayDJBanter) {

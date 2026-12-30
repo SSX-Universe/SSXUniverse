@@ -243,6 +243,7 @@ struct cSoundWorld {
     bool Race = true;     // a race, not an event that goes by points
     bool Freeride = false; // one on this game's own mountain, where the radio is on
     bool DJ = true;       // whether its DJ speaks (mUseDJSpeech)
+    bool TalkedOver = false; // the announcer of the course's own game is speaking, so the DJ waits
     int RaceTicks = 0; // sixtieths of a second since the gate
     SNDMIDISTATE Midi = {};       // the MIDI player's (sndms)
     struct tCamera { // its view matrix, from its axes
