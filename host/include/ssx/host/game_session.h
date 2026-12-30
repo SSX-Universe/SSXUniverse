@@ -94,6 +94,17 @@ public:
   // What the player is doing in the game, in its words (its set_activity); empty: it hasn't said.
   std::string Activity() const;
 
+  // Whether the game should time what it does, for its timings_wanted, and what its frames since the last call took (its
+  // frame_timings); empty when it doesn't say.
+  struct Timing {
+    std::string name;
+    double ms = 0.0;
+    u32 times = 0;
+    bool inside = false;  // a piece of the others
+  };
+  void SetTimingsWanted(bool wanted);
+  std::vector<Timing> TakeTimings();
+
   // Whether the frame that Update will play next is one the game wants kept as a picture (its save_picture).
   bool PicturePending() const;
 

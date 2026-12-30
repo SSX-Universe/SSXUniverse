@@ -454,7 +454,7 @@ void SettingsScreen::DrawDisplay(Frame& f, Settings& settings) {
               "How many pictures a second the launcher and its games show at most. Unlimited turns VSync off for games.",
               [&g](int i) { g.frameLimit = kFrameLimits[static_cast<size_t>(i)]; });
   page.Toggle(ui::HashId("gfx_vsync"), "VSync", g.vsync, firstG.vsync, "Shows each picture whole, in time with the screen. Off can feel quicker, but pictures may tear.", [&g](bool on) { g.vsync = on; });
-  page.Toggle(ui::HashId("gfx_fps"), "Show FPS counter", g.showFps, firstG.showFps, "Frames a second, in the corner of the picture. F3 switches it as well.", [&g](bool on) { g.showFps = on; });
+  page.Toggle(ui::HashId("gfx_fps"), "Show FPS counter", g.showFps, firstG.showFps, "Frames a second, in the corner of the picture. F3 switches it as well; pressed again it shows where each frame's time goes.", [&g](bool on) { g.showFps = on; });
   page.Reset("Reset display settings", "Puts everything on this page back to how it was at first, the window's size and mode too.", [&d, &g, first, firstG] {
     d = first;
     g.vsync = firstG.vsync;

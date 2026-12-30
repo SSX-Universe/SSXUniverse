@@ -3,6 +3,7 @@ set(ssx_app_sources
   src/account_link.cpp
   src/button_prompts.cpp
   src/console.cpp
+  src/frame_debug.cpp
   src/input_mapper.cpp
   src/launcher_sound.cpp
   src/reel_sounds.cpp

@@ -97,6 +97,7 @@ uint32_t rgba32(uint8_t r, uint8_t g8, uint8_t b, uint8_t a)
 // (the port leaves out layOutMemory's swizzle), 8-bit palettes in the GS's CSM1 order.
 bool decode(const tPS2TexEntry& tex, std::vector<uint8_t>& out)
 {
+    PORT_PROFILE("texture decoding");
     const int w = tex.Width, h = tex.Height;
     if (!tex.Data || w <= 0 || h <= 0 || w > 4096 || h > 4096) return false;
     out.resize((size_t)w * h * 4);
@@ -429,6 +430,7 @@ bool is_split(const tPS2DrawState& s)
 // the nearest and hiding nothing, where they are see-through.
 void split_see_through()
 {
+    PORT_PROFILE("splitting see-through draws");
     const size_t count = g.draws.size();
     for (size_t i = 0; i < count; i++) {
         if (!g.blendKeys[i]) continue;
@@ -854,6 +856,7 @@ void draw_button(const tPS2DrawState& state, int button, const HomogeneousVertex
 int add_mesh(const SsxGfxMeshVertex* vertices, int vertexCount, const uint32_t* indices, int indexCount,
              const float* morphs, int morphCount)
 {
+    PORT_PROFILE("new models");
     if (vertexCount <= 0 || indexCount <= 0) return -1;
     int id;
     if (!g.freeMeshes.empty()) {

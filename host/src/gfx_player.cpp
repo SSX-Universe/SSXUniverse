@@ -1179,6 +1179,11 @@ int GfxPlayer::ScaleToFill(float width, float height) const {
   return std::clamp(static_cast<int>(std::ceil(std::max(width / w, height / h) - kNear)), 1, 8);
 }
 
+void GfxPlayer::FrameSize(int& width, int& height) const {
+  width = impl_->frameWidth;
+  height = impl_->frameHeight;
+}
+
 void GfxPlayer::ForgetMeshes() { impl_->meshes.Clear(); }
 
 bool GfxPlayer::HasPicture() const { return impl_->hasPicture; }

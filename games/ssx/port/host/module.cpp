@@ -258,6 +258,16 @@ int frame_rate()
     return g_host && g_host->frame_rate ? g_host->frame_rate(g_host->host) : 60;
 }
 
+bool timings_wanted()
+{
+    return g_host && g_host->timings_wanted && g_host->timings_wanted(g_host->host);
+}
+
+void frame_timings(const SsxTiming* timings, uint32_t count)
+{
+    if (g_host && g_host->frame_timings) g_host->frame_timings(g_host->host, timings, count);
+}
+
 bool frame_rate_unlimited()
 {
     return (g_host && g_host->frame_rate_unlimited && g_host->frame_rate_unlimited(g_host->host)) ||

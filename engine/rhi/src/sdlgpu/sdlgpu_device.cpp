@@ -129,6 +129,7 @@ public:
     pass_ = nullptr;
   }
   bool InPass() const { return pass_ != nullptr; }
+  FrameStats stats;  // of the frame being recorded
 
   void UploadBuffer(BufferHandle buffer, u64 offset, const void* data, size_t size) override;
   void GenerateMipmaps(TextureHandle texture) override;
@@ -202,6 +203,7 @@ public:
 
   CommandList* BeginFrame() override;
   void EndFrame() override;
+  const FrameStats& GetFrameStats() const override { return stats_; }
   void CaptureNextFrame() override { captureRequested_ = true; }
   bool TakeCapturedFrame(ImageData& out) override {
     if (!captureReady_) return false;
@@ -222,6 +224,7 @@ public:
   HandlePool<TextureRes, TextureHandle> textures_;
   HandlePool<SamplerRes, SamplerHandle> samplers_;
   bool canAnisotropy_ = false;
+  FrameStats stats_;
   u32 anisotropy_ = 1;
   HandlePool<ShaderRes, ShaderHandle> shaders_;
   HandlePool<PipelineRes, PipelineHandle> pipelines_;
@@ -440,6 +443,7 @@ void SdlGpuDevice::UpdateTexture(TextureHandle h, const TextureRegion& region, c
   const size_t bytes = static_cast<size_t>(region.width) * region.height * BytesPerPixel(t->format);
   SSX_ASSERT(size >= bytes);
   if (bytes == 0) return;
+  commandList_.stats.uploadedBytes += bytes;
 
   // Small uploads share the staging buffer, at offsets kept to D3D12's placement alignment (512 bytes); a batch
   // that would overflow it is flushed first, and one too big for it gets a buffer of its own.
@@ -714,6 +718,7 @@ void SdlGpuDevice::EndFrame() {
   SSX_ASSERT(inFrame_);
   SSX_ASSERT_MSG(!commandList_.InPass(), "EndFrame with a render pass still open");
   inFrame_ = false;
+  stats_ = std::exchange(commandList_.stats, {});
   FlushUploads();  // uploads made during the frame run before its commands, as they did when each was submitted
 
   if (offscreen_ && !captureThisFrame_) {
@@ -780,6 +785,7 @@ void SdlGpuCommandList::UploadBuffer(BufferHandle buffer, u64 offset, const void
   const BufferRes* b = device_.buffers_.Get(buffer);
   SSX_ASSERT(b != nullptr && offset + size <= b->size);
   if (size == 0) return;
+  stats.uploadedBytes += size;
 
   SDL_GPUTransferBuffer* from = nullptr;
   u32 at = 0;
@@ -865,6 +871,7 @@ void SdlGpuCommandList::BeginRendering(const RenderPassDesc& pass) {
     depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
     hasDepth = true;
   }
+  ++stats.passes;
   pass_ = SDL_BeginGPURenderPass(cmd_, &target, 1, hasDepth ? &depth : nullptr);
   SetViewport(0, 0, static_cast<float>(width), static_cast<float>(height));
   SetScissor(0, 0, width, height);
@@ -949,11 +956,15 @@ void SdlGpuCommandList::SetIndexBuffer(BufferHandle buffer, u64 offset, IndexTyp
 
 void SdlGpuCommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 vertexOffset) {
   SSX_ASSERT_MSG(pass_, "draw outside a render pass");
+  ++stats.draws;
+  stats.vertices += indexCount;
   SDL_DrawGPUIndexedPrimitives(pass_, indexCount, 1, firstIndex, vertexOffset, 0);
 }
 
 void SdlGpuCommandList::Draw(u32 vertexCount, u32 firstVertex) {
   SSX_ASSERT_MSG(pass_, "draw outside a render pass");
+  ++stats.draws;
+  stats.vertices += vertexCount;
   SDL_DrawGPUPrimitives(pass_, vertexCount, 1, firstVertex, 0);
 }
 

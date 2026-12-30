@@ -11,6 +11,7 @@
 #include "frame_times.h"
 #include "board_pictures.h"
 #include "lobby_room.h"
+#include "frame_debug.h"
 #include "outfit_room.h"
 #include "ssx/core/image.h"
 #include "outfit_sharing.h"
@@ -202,6 +203,7 @@ struct Options {
   bool allGames = false;       // list the games whose work hasn't begun too (U toggles it)
   bool label = false;          // the picture says what is running, to tell screenshots apart (testing)
   bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
+  bool showDebug = false;      // and all of the frame (F3 twice)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
   std::string updateFrom;      // look for updates of SSX Universe at this address (testing)
   std::string updateKey;       // signed with the key in this file (testing)
@@ -280,6 +282,7 @@ void PrintUsage() {
       "  --workshop              start in the Workshop; --workshop-preview=N on its page N, with made-up mods\n"
       "  --all-games             list the games that aren't started yet (U toggles it)\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
+      "  --fps=full              and where each frame's time goes (F3 twice)\n"
       "  --label                 write on the picture what is running: the game itself, SSX Online or the launcher\n"
 #ifndef SSX_RELEASE_BUILD
       "  --discord-pipe=NAME     tells what is played to a pretend Discord on that pipe (testing)\n"
@@ -456,6 +459,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.label = true;
     } else if (arg == "--fps") {
       opt.showFps = true;
+    } else if (arg == "--fps=full") {
+      opt.showFps = opt.showDebug = true;
     } else if (arg == "--leaderboards") {
       opt.leaderboards = true;
     } else if (arg == "--server-preview" || arg == "--server-preview=signed-in") {
@@ -1302,11 +1307,30 @@ int Run(Options opt) {
   // Display > Show FPS counter, which F3 also switches. --fps shows it for this run without touching the setting.
   bool forceFps = opt.showFps;
   fps.shown = forceFps || settings.graphics.showFps;
+  // F3 again: all there is to say of a frame. That is for looking into something, so the settings don't keep it.
+  app::FrameDebug frameDebug;
+  bool debugShown = opt.showDebug;
   const auto toggleFps = [&] {
-    const bool show = !fps.shown;
+    const bool more = fps.shown && !debugShown, show = !fps.shown || more;
+    if (more) frameDebug.Clear();
+    debugShown = more;
     forceFps = false;
     app.SetShowFps(show);
     fps.shown = show;
+  };
+  // Over the picture, with the counter; `lines` are what there is to say first.
+  const auto drawFrameDebug = [&](Vec2 size, std::vector<std::string> lines) {
+    if (!fps.shown || !debugShown) return;
+    u32 w = 0, h = 0;
+    device->GetBackbufferSize(w, h);
+    const rhi::FrameStats& drawn = device->GetFrameStats();
+    lines.push_back(std::format("Drawn: {} draws in {} passes, {:.0f} thousand vertices, {:.1f} MB sent", drawn.draws, drawn.passes, static_cast<double>(drawn.vertices) / 1000.0,
+                                static_cast<double>(drawn.uploadedBytes) / 1048576.0));
+    lines.push_back(std::format("Window: {} x {}, VSync {}", w, h, device->GetVSync() ? "on" : "off"));
+    lines.push_back(std::format("{}, {}", device->GetAdapterName(), device->GetDriverName()));
+    if (const unsigned long long used = platform::UsedMemory()) lines.push_back(std::format("Memory in use: {} MB", used >> 20));
+    const float s = size.y / 1080.0f;
+    frameDebug.Draw(canvas, theme.fontSemiBold, s, 54.0f * s, size.y, lines);
   };
   // F12: what is on the screen as a picture.
   app::PictureSaver pictures;
@@ -1458,6 +1482,9 @@ int Run(Options opt) {
   bool lobbyTurned = false;                      // as --lobby-camera says
   app::FrameTimes onlineTimes;
   app::SlowPictures slowPictures;
+  struct {
+    double last = 0.0, card = 0.0, limit = 0.0;  // when the launcher's last picture was begun, and how long that waited; seconds
+  } menuPicture;
   // The controller of who rides in SSX Online. Said again now and then, as one only shakes for as long as it was told to.
   struct Shaking {
     online::Riders::Motors now;
@@ -2036,6 +2063,7 @@ int Run(Options opt) {
     const launcher::Settings& current = app.GetSettings();
     if (current == applied) return;
     fps.shown = forceFps || current.graphics.showFps;
+    debugShown = debugShown && fps.shown;
     if (current.debugLog != applied.debugLog && !opt.log) current.debugLog ? StartLogFile(opt) : StopLogFile(opt);
     if (!(current.display == applied.display)) {
       window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
@@ -2480,6 +2508,8 @@ int Run(Options opt) {
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
       slowPictures.EndFrame();
+      game->SetTimingsWanted(debugShown);
+      if (debugShown) frameDebug.Picture(app::SlowPictures::kNames, slowPictures.Last());
       const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
       bool toggleMenu = menuAsked(scriptFrame);
       consoleScripted(scriptFrame);
@@ -2586,6 +2616,7 @@ int Run(Options opt) {
       const double playStart = platform::NowSeconds();
       slowPictures.Spent(app::SlowPictures::Display);
       if (game->Update(*cl)) {
+        if (debugShown) frameDebug.Game(game->TakeTimings());
         ++gameFrames;
         ++rateFrames;
         if (rateLast >= rateStart) rateLongest = std::max(rateLongest, frameStart - rateLast);
@@ -2649,6 +2680,11 @@ int Run(Options opt) {
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         g_console.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
+        if (debugShown) {
+          int w = 0, h = 0;
+          gamePlayer->FrameSize(w, h);
+          drawFrameDebug(Vec2(picture.w, picture.h), {std::format("The game: {} x {}, drawn {} times that, {} updates a second asked for{}", w, h, renderScale(), wantedRate(), unlimited() ? ", unlimited" : "")});
+        }
         if (!pictureAsked) app.DrawNotices(canvas, Vec2(picture.w, picture.h), platform::NowSeconds());
         if (opt.label) {
           const auto& entries = app.Main().Entries();
@@ -2694,12 +2730,14 @@ int Run(Options opt) {
       // it waits here to hand its next frame over, and leaves frames out without slowing down.
       // Match display sets no limit: the game updates at that rate itself.
       const int limit = app.GetSettings().graphics.frameLimit;
+      slowPictures.Spent(app::SlowPictures::Rest);
       if (menuOpen) LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : wantedRate());
       else if (limit > 0) {
         // On a fixed beat, so that a limit equal to the game's own rate leaves nothing out.
         limitBeat = std::max(limitBeat + 1.0 / limit, platform::NowSeconds() - 1.0 / limit);
         LimitFrameRate(limitBeat - 1.0 / limit, limit);
       }
+      slowPictures.Spent(app::SlowPictures::Limit);
       continue;
     }
 
@@ -2957,6 +2995,7 @@ int Run(Options opt) {
       fps.CountFrame(frameStart);
       g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
+      drawFrameDebug(Vec2(view.w, view.h), {});
       if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
       showIdle(Vec2(view.w, view.h));
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
@@ -2988,6 +3027,7 @@ int Run(Options opt) {
       }
       if (showing) ++frame, onlineTimes.EndFrame();
       else onlineTimes.Pause();
+      if (showing && debugShown) frameDebug.Picture(app::FrameTimes::kNames, onlineTimes.Last());
       applySettings();
       auto rowsPressed = menuAction == launcher::GameMenuAction::Resume ? app.TakeCheatChanges() : std::vector<std::pair<std::string, int>>{};
       const bool joins = std::erase_if(rowsPressed, [&](const auto& row) { return row.first == kJoinRow; }) > 0;
@@ -3038,7 +3078,9 @@ int Run(Options opt) {
         // On a fixed beat, as a running game: a rate that falls a little short of a multiple of the display's shows
         // every now and then a picture that is older than the others.
         limitBeat = std::max(limitBeat + 1.0 / rate, platform::NowSeconds() - 1.0 / rate);
+        if (showing) onlineTimes.Spent(app::FrameTimes::Rest);
         LimitFrameRate(limitBeat - 1.0 / rate, rate);
+        if (showing) onlineTimes.Spent(app::FrameTimes::Limit);
       }
       continue;
     }
@@ -3151,6 +3193,15 @@ int Run(Options opt) {
     window->GetPixelSize(pixelW, pixelH);
     device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
 
+    // The launcher's own pictures, for F3's full view: what passed since the last one, and how much of it was waiting.
+    static constexpr const char* kMenuParts[] = {"Working on it", "Waiting for the graphics card", "Waiting for the frame rate"};
+    const double beforeCard = platform::NowSeconds();
+    if (debugShown && menuPicture.last > 0.0) {
+      const double rest = std::max(beforeCard - menuPicture.last - menuPicture.card - menuPicture.limit, 0.0);
+      frameDebug.Picture(kMenuParts, std::array{rest, menuPicture.card, menuPicture.limit});
+    }
+    menuPicture = {beforeCard, 0.0, 0.0};
+
     // Ask before BeginFrame: a backend may need to render the captured frame differently.
     const bool capture = !opt.screenshotPath.empty() && frame == opt.screenshotFrame;
     const bool posing = studio && studio->Posing() && !app.InSettings();  // for an outfit's own picture
@@ -3161,6 +3212,7 @@ int Run(Options opt) {
       std::this_thread::sleep_for(std::chrono::milliseconds(16));  // minimised or rebuilding the swapchain
       continue;
     }
+    menuPicture.card = platform::NowSeconds() - beforeCard;
 
     u32 bw = 0, bh = 0;
     device->GetBackbufferSize(bw, bh);
@@ -3190,6 +3242,7 @@ int Run(Options opt) {
     fps.CountFrame(frameStart);
     if (!posing) g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     if (!posing) fps.Draw(canvas, theme.fontSemiBold, scale);
+    if (!posing) drawFrameDebug(Vec2(view.w, view.h), {});
     if (!pictureAsked && !posing) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (!posing) showIdle(Vec2(view.w, view.h));
     if (opt.label && !posing) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
@@ -3581,7 +3634,9 @@ int Run(Options opt) {
     ++frame;
     // VSync already holds Match display; a limit as well would beat against it.
     const bool displayPaces = current.graphics.frameLimit == 0 && current.graphics.vsync && !opt.background;
+    const double beforeLimit = platform::NowSeconds();
     LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : displayPaces ? 0 : wantedRate());
+    menuPicture.limit = platform::NowSeconds() - beforeLimit;
   }
 
   app.SaveIfChanged();

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 26u
+#define SSX_HOST_API_VERSION 27u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -338,6 +338,14 @@ typedef enum SsxPromptButton {
     SSX_BUTTON_COUNT
 } SsxPromptButton;
 
+/* What a part of a game's work took of a frame (frame_timings). */
+typedef struct SsxTiming {
+    const char* name; /* UTF-8, for developers */
+    float ms;
+    uint32_t times;   /* how often it was done in the frame */
+    uint32_t inside;  /* 0: these follow each other and make up the frame. 1: a piece somewhere in them, which may hold others */
+} SsxTiming;
+
 typedef struct SsxHostApi {
     uint32_t version;  /* SSX_HOST_API_VERSION */
     uint32_t size;     /* sizeof(SsxHostApi) */
@@ -430,6 +438,12 @@ typedef struct SsxHostApi {
     /* What the player is doing in the game, in a few words of UTF-8 such as "Race on Garibaldi", or null for nothing in
      * particular: the launcher shows it where it says what is played. Can be said again every frame. */
     void (*set_activity)(void* host, const char* text);
+
+    /* Whether somebody is looking at where the time goes (F3 pressed twice): a game that times itself then does so, and says
+     * after each frame it has presented what that took, as a list that is the caller's again when the call returns. It can
+     * change at any time. */
+    int (*timings_wanted)(void* host);
+    void (*frame_timings)(void* host, const SsxTiming* timings, uint32_t count);
 } SsxHostApi;
 
 /* --- The module's table ------------------------------------------------------------------------------------ */

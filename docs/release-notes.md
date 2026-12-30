@@ -14,6 +14,8 @@ What each version brings to players, newest first. The text of a version is also
 - **Stick sensitivity** under Settings > Controls, for every game and SSX Online: 133% is what PCSX2 has.
 - In split screen the other players open the character window with Square and the outfit screen with Triangle, on their own controllers.
 
+- **F3 twice** shows everything about each frame: how evenly they come, what the time goes on, also inside the games, and what is drawn.
+
 **Better, in SSX Online**
 
 - After a party's vote, the wheel for the game turns first, then the one for the map.

@@ -25,11 +25,16 @@ SSX_TEST(GameThreadsReadTheirOptionsAtOnce) {
   launch.modulePath = SSX_TEST_MODULE;
   launch.saveDir = (std::filesystem::temp_directory_path() / "ssx_test_session" / "").string();
   launch.options = {{"a", "aaa"}, {"b", "bbbbbbbbbbbb"}, {"c", "c"}};
+  session.SetTimingsWanted(true);
   CHECK(session.Start(launch));
   for (int i = 0; i < 3000 && !session.Finished(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
   CHECK(session.Finished());
   CHECK_EQ(session.ExitCode(), 0);
   CHECK_EQ(session.Activity(), std::string("Race on nothing"));
+  const std::vector<host::GameSession::Timing> timings = session.TakeTimings();
+  CHECK_EQ(timings.size(), size_t{2});
+  CHECK(timings.size() == 2 && timings[0].name == "update" && timings[0].ms == 2.5 && timings[0].times == 2 && !timings[0].inside && timings[1].name == "?" && timings[1].inside);
+  CHECK(session.TakeTimings().empty());
   CHECK(session.Stop(5.0));
 }
 

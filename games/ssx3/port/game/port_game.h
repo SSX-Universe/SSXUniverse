@@ -11,6 +11,8 @@
 class cExecutionMan;
 struct SsxGfxFrame;
 
+struct SsxTiming; // ssx/host/host_api.h
+
 namespace port {
 
 // --- provided by port/game ---------------------------------------------------------------------------------
@@ -100,5 +102,9 @@ float sound_volume(int kind);
 
 // Whether to draw as often as the machine can (the launcher's Frame rate on Unlimited, or the test option uncapped).
 bool frame_rate_unlimited();
+// Whether the launcher wants to know what each frame's time goes on, and what the last one's went on (the host API's
+// timings_wanted and frame_timings); from game/profile.cpp.
+bool timings_wanted();
+void frame_timings(const SsxTiming* timings, uint32_t count);
 
 } // namespace port

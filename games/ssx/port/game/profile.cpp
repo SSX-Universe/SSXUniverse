@@ -6,6 +6,7 @@
 
 #include "../core/log.h"
 #include "port_game.h"
+#include "ssx/host/host_api.h"
 #include "ps2/tick.h"
 
 bool port_profile_on = false;
@@ -15,6 +16,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 bool& g_on = port_profile_on;
+bool g_logs = false;   // the benchmark; else the times are only for the launcher, which shows them (F3)
+bool g_tells = false;  // that
 int g_stage = kProfileIdle;
 double g_spent[kProfileStages] = {};
 double g_worst = 0.0;  // the longest update and frame together, in seconds
@@ -38,6 +41,7 @@ struct Piece {
 };
 Piece g_pieces[64];
 int g_pieceCount = 0;
+int g_frameUpdates = 0;
 double g_frameSpent[kProfileStages] = {}; // this frame's g_spent
 
 // The longest stretch this frame between two pieces starting or ending, for time no piece accounts for.
@@ -73,6 +77,24 @@ void log_long_frame()
                  g_pieces[g_gapTo].name);
     }
     PORT_LOGI("%s", text);
+}
+
+// Tells the launcher what this frame's time went on.
+void tell_timings()
+{
+    static const char* const kNames[kProfileStages] = {"Waiting for the next update", "Updating the game", "Its drawing code",
+                                                       "Building the frame", "Handing it over"};
+    static const int kOrder[kProfileStages] = {kProfileUpdate, kProfileDraw, kProfileBuild, kProfileHost, kProfileIdle};
+    SsxTiming timings[kProfileStages + 64];
+    uint32_t count = 0;
+    for (int stage : kOrder) {
+        timings[count++] = {kNames[stage], (float)(g_frameSpent[stage] * 1000.0),
+                            stage == kProfileUpdate ? (uint32_t)g_frameUpdates : 1u, 0};
+    }
+    for (int i = 0; i < g_pieceCount; i++) {
+        timings[count++] = {g_pieces[i].name, (float)(g_pieces[i].spent * 1000.0), (uint32_t)g_pieces[i].times, 1};
+    }
+    port::frame_timings(timings, count);
 }
 
 } // namespace
@@ -117,7 +139,10 @@ int port_profile_stage(int stage)
     g_frameSpent[g_stage] += spent;
     if (g_stage != kProfileIdle) g_busy += spent;
     g_since = now;
-    if (stage == kProfileUpdate && previous != stage) g_updates++;
+    if (stage == kProfileUpdate && previous != stage) {
+        g_updates++;
+        g_frameUpdates++;
+    }
     g_stage = stage;
     return previous;
 }
@@ -126,7 +151,9 @@ void port_profile_frame()
 {
     static int recheck = 0;
     if (!(recheck++ & 31)) {
-        const bool on = port::frame_rate_unlimited();
+        g_logs = port::frame_rate_unlimited();
+        g_tells = port::timings_wanted();
+        const bool on = g_logs || g_tells;
         if (on != g_on) {
             g_on = on;
             g_since = g_start = Clock::now();
@@ -139,7 +166,9 @@ void port_profile_frame()
     port_profile_stage(g_stage);
     g_frames++;
     if (g_busy > g_worst) g_worst = g_busy;
-    if (g_busy > kLongFrame && g_busy > g_usual * 2.0) log_long_frame();
+    if (g_tells) tell_timings();
+    g_frameUpdates = 0;
+    if (g_logs && g_busy > kLongFrame && g_busy > g_usual * 2.0) log_long_frame();
     g_usual = g_usual * 0.98 + (g_busy < 0.02 ? g_busy : 0.02) * 0.02;
     for (int i = 0; i < g_pieceCount; i++) {
         g_pieces[i].spent = 0.0;
@@ -155,7 +184,7 @@ void port_profile_frame()
         return;
     }
     const double frame = 1000.0 / g_frames;
-    PORT_LOGI("benchmark: %.0f frames, %.0f updates a second; per frame: draw %.2f ms, build %.2f, host %.2f; "
+    if (g_logs) PORT_LOGI("benchmark: %.0f frames, %.0f updates a second; per frame: draw %.2f ms, build %.2f, host %.2f; "
               "per update %.2f; idle %.0f%%; longest frame %.1f ms",
               g_frames / span, g_updates / span, g_spent[kProfileDraw] * frame, g_spent[kProfileBuild] * frame,
               g_spent[kProfileHost] * frame, g_updates ? g_spent[kProfileUpdate] * 1000.0 / g_updates : 0.0,

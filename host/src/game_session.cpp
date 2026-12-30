@@ -57,6 +57,9 @@ struct GameSession::Impl {
   std::atomic<bool> unlimited{false};             // the same
   std::atomic<int> renderScale{1};                // the same
   std::atomic<float> soundVolumes[3]{1.0f, 1.0f, 1.0f};  // the same, by SsxSoundKind
+  std::atomic<bool> timingsWanted{false};         // set by the main thread, read by the game's
+  std::mutex timingLock;
+  std::vector<GameSession::Timing> timings;  // timingLock; the latest frame's
   std::mutex activityLock;
   std::string activity;  // the game's word of what the player does
   std::atomic<bool> menuRequest{false};           // set by the game's thread, taken by the main one
@@ -144,6 +147,24 @@ struct GameSession::Impl {
     s.activity.assign(text ? text : "", text ? strnlen(text, kLongest) : 0);
   }
 
+  static int TimingsWanted(void* host) { return From(host).timingsWanted.load(std::memory_order_relaxed) ? 1 : 0; }
+
+  static void FrameTimings(void* host, const SsxTiming* timings, uint32_t count) {
+    constexpr uint32_t kMost = 256;
+    constexpr size_t kLongestName = 60;
+    Impl& s = From(host);
+    if (!timings || !s.timingsWanted.load(std::memory_order_relaxed)) return;
+    std::lock_guard<std::mutex> guard(s.timingLock);
+    s.timings.resize(std::min(count, kMost));
+    for (size_t i = 0; i < s.timings.size(); ++i) {
+      const SsxTiming& t = timings[i];
+      s.timings[i].name.assign(t.name ? t.name : "?", t.name ? strnlen(t.name, kLongestName) : 1);
+      s.timings[i].ms = t.ms;
+      s.timings[i].times = t.times;
+      s.timings[i].inside = t.inside != 0;
+    }
+  }
+
   static void OpenMenu(void* host) { From(host).menuRequest = true; }
   static void SavePicture(void* host) { From(host).pictureRequest = true; }
 
@@ -229,6 +250,8 @@ bool GameSession::Start(const GameLaunch& launch) {
   api.render_scale = &Impl::RenderScale;
   api.mod_list = &Impl::ModListPath;
   api.set_activity = &Impl::SetActivity;
+  api.timings_wanted = &Impl::TimingsWanted;
+  api.frame_timings = &Impl::FrameTimings;
 
   log::Info("Starting {} ({})", s.module->game_id ? s.module->game_id : "game", launch.modulePath);
   s.thread = std::thread([&s] {
@@ -317,6 +340,13 @@ int GameSession::ExitCode() const { return impl_->exitCode; }
 
 void GameSession::SetFrameRate(int rate) {
   if (rate > 0) impl_->frameRate.store(rate, std::memory_order_relaxed);
+}
+
+void GameSession::SetTimingsWanted(bool wanted) { impl_->timingsWanted.store(wanted, std::memory_order_relaxed); }
+
+std::vector<GameSession::Timing> GameSession::TakeTimings() {
+  std::lock_guard<std::mutex> guard(impl_->timingLock);
+  return std::exchange(impl_->timings, {});
 }
 
 void GameSession::SetFrameRateUnlimited(bool unlimited) { impl_->unlimited.store(unlimited, std::memory_order_relaxed); }

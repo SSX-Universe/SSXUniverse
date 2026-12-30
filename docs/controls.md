@@ -92,7 +92,7 @@ As they are at first, when SSX 3 is played; the windows in the settings list eac
 | Key | What it does |
 |---|---|
 | F1 or Escape | The launcher's own menu over the game: resume, settings, cheats, quit. Options in the game's own menus opens it too |
-| F3 | Show the frame rate |
+| F3 | Show the frame rate. Pressed again: everything about each frame, such as what its time goes on, in the game too, and what is drawn. A third time: nothing |
 | F11 | Full screen or a window (saved as Display > Window mode) |
 | F12 | Save what is on the screen as a picture, in `Pictures` in the user data folder (**Settings > Launcher > Pictures** opens it) |
 

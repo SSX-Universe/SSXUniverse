@@ -26,6 +26,8 @@ public:
   // The smallest scale at which the game's frames have at least the pixels of a picture of this size, which it is to be
   // shown in.
   int ScaleToFill(float width, float height) const;
+  // The size of the last frame in its own pixels; 0 before the first.
+  void FrameSize(int& width, int& height) const;
 
   // Plays a frame: its texture commands, its uploads and its passes. Outside a render pass.
   void Play(rhi::CommandList& cl, const SsxGfxFrame& frame);

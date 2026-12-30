@@ -11,6 +11,8 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+// After windows.h, which it needs.
+#include <psapi.h>
 #endif
 
 namespace ssx::platform {
@@ -173,6 +175,15 @@ bool OpenFolder(const std::string& path) {
   }
   return OpenLink(link);
 #endif
+}
+
+unsigned long long UsedMemory() {
+#if defined(_WIN32)
+  PROCESS_MEMORY_COUNTERS_EX memory{};
+  memory.cb = sizeof(memory);
+  if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory))) return memory.PrivateUsage;
+#endif
+  return 0;
 }
 
 unsigned long long GraphicsMemory(const std::string& card) {
