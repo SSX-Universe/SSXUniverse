@@ -4,6 +4,16 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**Better, in SSX Online**
+
+- SSX 3's music follows the ride as in the game: in long jumps its drum loops take over from the song, on the beat, and going from one part of a course's music straight into another no longer leaves it stuck in the first. On every game's maps.
+- A replay or ghost from an older version says which one it is from.
+
+**Fixed**
+
+- Replays of parties from older versions showed 0:00.00 as your finish time.
+- The pictures of SSX Tricky's characters were squashed on the leaderboards.
+
 **Changed**
 
 - The window that offers an update scrolls, so all of what is new can be read: with up and down, the shoulder buttons, the mouse wheel or the bar.

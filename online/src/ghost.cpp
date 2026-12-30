@@ -234,6 +234,26 @@ std::vector<u8> WriteGhost(const Ghost& ghost) {
   return out;
 }
 
+std::string GhostMadeBy(std::span<const u8> start) {
+  if (start.size() < kMagic.size() || !std::equal(kMagic.begin(), kMagic.end(), start.begin())) return {};
+  net::Reader r(start.subspan(kMagic.size()));  // in the order of ReadGhost
+  if (const u16 version = r.U16(); version < 3 || version > kVersion) return {};
+  for (int i = 0; i < 4; ++i) (void)r.Text();
+  (void)r.U8(), (void)r.U8(), (void)r.Text(), (void)r.U32();
+  for (size_t opponents = r.U16(); opponents > 0 && r.Ok(); --opponents) (void)r.Text();
+  (void)r.U16(), (void)r.U64(), (void)r.U32(), (void)r.U64();
+  (void)r.Text();
+  std::string by = r.Text();
+  return r.Ok() ? by : std::string();
+}
+
+std::string VersionNumber(std::string_view madeBy) {
+  constexpr size_t kLongest = 12;
+  const std::string_view number = madeBy.substr(0, std::min(madeBy.find(' '), madeBy.size()));
+  const bool is = !number.empty() && number.size() <= kLongest && std::all_of(number.begin(), number.end(), [](char c) { return (c >= '0' && c <= '9') || c == '.'; });
+  return is ? std::string(number) : std::string();
+}
+
 bool ReadGhost(std::span<const u8> file, Ghost& out, std::string* error) {
   constexpr size_t kSum = std::tuple_size_v<Sha1::Digest>;
   if (file.size() < kMagic.size() + kSum || !std::equal(kMagic.begin(), kMagic.end(), file.begin())) return Fail(error, "it isn't a ghost");

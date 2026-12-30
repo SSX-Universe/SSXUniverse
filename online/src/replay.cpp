@@ -112,6 +112,8 @@ bool ReadReplayInfo(std::span<const u8> start, ReplayInfo& out) {
   ReplayInfo info;
   if (!ReadInfo(r, info)) return false;
   if (version != kVersion) info.riding = {.game = 0, .course = 0};
+  (void)r.U32();  // the ghost's size
+  if (r.Ok()) info.madeBy = GhostMadeBy(r.Rest());
   out = std::move(info);
   return true;
 }
@@ -132,6 +134,10 @@ bool ReadReplay(std::span<const u8> file, Replay& out, std::string* error) {
   if (const size_t size = r.U32(); !r.Ok() || size > body.size() || !ReadGhost(r.Bytes(size), replay.run, error)) return Fail(error, kNonsense);
   if (replay.run.rules.kind == EventKind::Freeride) return Fail(error, kNonsense);
   if (version != kVersion) replay.run.riding = {.game = 0, .course = 0};
+  // Files up to 0.0.4 only have them among the results.
+  for (const ReplayResult& p : replay.results) {
+    if (p.me && p.time) replay.run.time = *p.time, replay.run.points = p.points;
+  }
 
   Tape& tape = replay.tape;
   tape.me = r.U8(), tape.host = r.U8() != 0;

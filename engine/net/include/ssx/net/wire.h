@@ -46,6 +46,7 @@ public:
   u32 U32() { return static_cast<u32>(Get(4)); }
   u64 U64() { return Get(8); }
   float F32() { return std::bit_cast<float>(U32()); }
+  std::span<const u8> Rest() const { return data_; }  // what hasn't been read yet
   std::span<const u8> Bytes(size_t size) {
     if (size > data_.size()) {
       ok_ = false;

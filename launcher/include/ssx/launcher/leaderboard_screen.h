@@ -24,7 +24,7 @@ struct LeaderboardRun {
   std::string ghost = {};   // the file to race against it by; empty for none
   bool shared = false;      // somebody else's, from a file
   std::string player = {};  // what they call themselves; may be empty
-  std::string version = {};  // set if riding was another when it was ridden: "Old version"
+  std::string version = {};  // set if riding was another when it was ridden: "Version 0.0.3", or "Old version" if it isn't known which
   std::string onServer = {};  // what the server knows it by, to get its ghost from there; empty for a run of this machine
   int place = 0;             // on the server's leaderboard; 0 for a run of this machine
 };

@@ -588,8 +588,12 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
       for (const LobbyCharacter& who : g.characters) {
         if (who.contentId != r.characterId || who.image.empty()) continue;
         if (const render::CanvasImage* face = c.LoadImageFile(who.image); face && face->height > 0) {
-          const float h = rowH - 6, w = std::min(h * static_cast<float>(face->width) / static_cast<float>(face->height), h * 1.2f);
-          c.DrawImage(*face, f.R(nameX - 14 - rowH * 0.5f - w * 0.5f, y + 3, w, h));
+          // Never squashed: of a wide picture (a face beside its name) only the part with the face, a little left of its middle.
+          constexpr float kWidest = 1.2f, kFace = 0.28f, kEdge = 0.07f;
+          const float h = rowH - 6, shape = static_cast<float>(face->width) / static_cast<float>(face->height), w = std::min(h * shape, h * kWidest);
+          const float high = shape > 2.0f ? 1.0f - 2.0f * kEdge : 1.0f, wide = std::min(1.0f, kWidest * high / shape);
+          const Rect part(std::clamp((shape > 2.0f ? kFace : 0.5f) - wide * 0.5f, 0.0f, 1.0f - wide), (1.0f - high) * 0.5f, wide, high);
+          c.DrawImagePart(*face, part, f.R(nameX - 14 - rowH * 0.5f - w * 0.5f, y + 3, w, h));
         }
       }
     }

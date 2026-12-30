@@ -493,7 +493,13 @@ public:
     if (song) song->SetGoing(value);
   }
   void SongVolume(int vol) override {
-    if (song) stage_->SetMusicVolume(static_cast<float>(vol) / kFull * master_);  // else it is another game's
+    if (!song) return;  // it is another game's
+    stage_->SetMusicVolume(master_);
+    song->SetVolume(static_cast<float>(vol) / kFull);
+  }
+  bool SongLoops() override { return song && song->ReadyLoops(); }
+  void SongLoopVolume(int percent) override {
+    if (song) song->SetLoopVolume(static_cast<float>(percent) * 0.01f);
   }
   void SongPause(bool paused) override {
     if (song) song->Pause(paused);
@@ -704,7 +710,7 @@ public:
     for (const u32 id : attached_) audio_->AttachAudioBank(id);
     audio_->Unknown62A4 = lastSong;
     for (const SongEntry& s : library_.songs) {
-      game::tSong song{.mPathLevel = static_cast<int>(std::lround(s.level * 100.0f))};
+      game::tSong song{.mPathLevel = static_cast<int>(std::lround(s.level * 100.0f)), .mDuckToLoops = s.ducks ? 1 : 0};
       for (const int kind : s.kinds) {
         if (kind >= 0 && kind < 5) song.Groups[kind] = true;
       }
@@ -873,6 +879,7 @@ private:
     r.LastLandSpeed = n.landed;
     r.UberStateSec = n.uberLeft;
     r.UberState = n.uber;
+    r.StatLevel = n.level;
     r.Identity = n.identity, r.PathHeading = n.heading;
     r.AirPredictor.SimDone = n.flightKnown;
     r.AirPredictor.TotalAirTime = n.flight, r.AirPredictor.CurAirTime = n.flown, r.AirPredictor.ApexTime = n.top;

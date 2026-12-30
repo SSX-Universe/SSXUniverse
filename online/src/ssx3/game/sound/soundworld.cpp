@@ -97,11 +97,21 @@ void cMusicSys::MUSIC_Play(const char*, float* volControl)
     delete mSongInstance;
     mSongInstance = new cMusicStream;
     mSongInstance->mPathLevel = mSongs[CurrentSong].mPathLevel;
+    mSongInstance->mDuckToLoops = mSongs[CurrentSong].mDuckToLoops;
     mSongInstance->Unknown3C = volControl;
     SoundWorld->Library->SongStart(CurrentSong);
     Unknown41C = -1;
     mSongPlaying = 1;
     MUSIC_Update();
+}
+
+int cMusicSys::MUSIC_StartLoopBank()
+{
+    if (!mSongInstance) {
+        return 0;
+    }
+    mSongInstance->Unknown4C = 1;
+    return SoundWorld->Library->SongLoops();
 }
 
 void cMusicSys::MUSIC_Update()

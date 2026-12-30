@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <utility>
 
 namespace ssx::online::ssx3 {
 namespace {
@@ -64,6 +65,8 @@ std::vector<SongEntry> ReadSongs(std::string_view text) {
     else if (Same(key, "ALBUM")) song.album = value;
     else if (Same(key, "PATHDATA")) song.map = value;
     else if (Same(key, "MUSDATA")) song.pieces = value;
+    else if (Same(key, "LOOPDATA")) song.loops = value;
+    else if (Same(key, "DUCKTOLOOPS")) song.ducks = number != 0;
     else if (Same(key, "PATHLEVEL")) song.level = static_cast<float>(std::clamp(number, 0, 127)) * 0.01f;
     else if (Same(key, "CATEGORY")) song.kinds.push_back(number);
     else if (Same(key, "SONGBIG")) song.secondArchive = number == 2;
@@ -102,6 +105,8 @@ bool SongMap::Load(std::vector<u8> data, std::string* error) {
     n.loops = static_cast<u8>(d.U32(node) >> 28);
     n.kind = static_cast<u8>(timing >> 17 & 7);
     n.routes = static_cast<u8>(timing & 0xFF);
+    n.bars = static_cast<u8>(timing >> 20 & 15);
+    n.beats = static_cast<u8>(timing >> 24 & 15);
     for (size_t b = 0; b < branches; ++b) {
       n.branches.push_back({static_cast<i8>(d.U8(node + 16 + b * 4)), static_cast<i8>(d.U8(node + 17 + b * 4)), static_cast<i16>(d.U16(node + 18 + b * 4))});
     }
@@ -118,7 +123,7 @@ bool SongMap::Load(std::vector<u8> data, std::string* error) {
     std::vector<Action> list;
     for (size_t a = 0; a < actions; ++a) {
       const size_t action = event + 16 + a * 16;
-      if ((d.U32(action) & 1) != 0) list.push_back({d.U8(action + 9), d.U32(action + 12)});  // for the song itself, the first track
+      if (const u8 for_ = static_cast<u8>(d.U32(action) & 3); for_ != 0) list.push_back({d.U8(action + 9), for_, d.U32(action + 12)});  // the song itself is the first track
     }
     events_.push_back(std::move(list));
     end = event + 16 + actions * 16;
@@ -142,6 +147,12 @@ bool SongMap::Load(std::vector<u8> data, std::string* error) {
 }
 
 u64 SongMap::Offset(int piece) const { return Is(piece) ? nodes_[static_cast<size_t>(piece)].offset * kUnit : 0; }
+u32 SongMap::LoopSound(int piece) const { return Is(piece) ? nodes_[static_cast<size_t>(piece)].offset & 0xFFFF : 0; }
+SongMap::Beats SongMap::Count(int piece) const {
+  if (!Is(piece)) return {};
+  const Node& n = nodes_[static_cast<size_t>(piece)];
+  return {std::max(1, n.bars * n.beats), std::max<int>(1, n.beats)};
+}
 
 // PATHI_routenode: some nodes send a track to other places than those that are named.
 int SongMap::Routed(int from, int to) const {
@@ -196,7 +207,7 @@ int SongMap::After(int piece, int going) {
 }
 
 // PATHI_serviceaction: those that branch, and those that remember where the song was to go back to.
-int SongMap::Event(int event, int piece, int going) {
+int SongMap::Event(int event, int piece, int going, int track) {
   constexpr u8 kBranch = 4, kKeep = 10;
   constexpr i16 kWhereItIs = -0x21;
   int next = -1;
@@ -204,6 +215,11 @@ int SongMap::Event(int event, int piece, int going) {
   for (const Action& a : events_[static_cast<size_t>(event)]) {
     const i16 low = static_cast<i16>(a.value & 0xFFFF);
     const i8 part = static_cast<i8>(a.value >> 16 & 0xFF);
+    if ((a.tracks >> track & 1) == 0) continue;
+    if (track != 0 && a.what == kBranch && (a.value >> 24 & 1) != 0) {
+      next = kStops;
+      continue;
+    }
     if (a.what == kKeep && part >= 0 && part < 16) {
       kept_[static_cast<size_t>(part)] = low == kWhereItIs ? static_cast<i16>(next >= 0 ? next : piece) : low;
     } else if (a.what == kBranch && part < 0) {
@@ -233,9 +249,30 @@ void Song::Pause(bool paused) {
 void Song::Happens(int event) {
   {
     std::lock_guard<std::mutex> guard(lock_);
-    event_ = event;
+    constexpr size_t kMost = 16;  // as the game's library has it
+    if (events_.size() < kMost) events_.push_back(event);
+    if (loopsReady_) {
+      const int loop = loopMap_.Event(event, loop_, going_, 1);
+      if (loop != -1) loop_ = loop == SongMap::kStops ? -1 : loop, part_ = 0;
+      if (loop == SongMap::kStops) {
+        for (Sounding& s : sounding_) s.ends = kRate / 200;
+      }
+    }
   }
+  log::Debug("SSX 3: the music is told {}", event);
   more_.notify_one();
+}
+bool Song::ReadyLoops() {
+  std::lock_guard<std::mutex> guard(lock_);
+  return loopsReady_ = !clips_.empty();
+}
+void Song::SetVolume(float song) {
+  std::lock_guard<std::mutex> guard(lock_);
+  volume_ = song;
+}
+void Song::SetLoopVolume(float loops) {
+  std::lock_guard<std::mutex> guard(lock_);
+  loopVolume_ = std::clamp(loops, 0.0f, 1.0f);
 }
 void Song::SetGoing(int going) {
   std::lock_guard<std::mutex> guard(lock_);
@@ -249,12 +286,81 @@ void Song::Read(float* out, int frames, bool waits) {
   if (!paused_) {
     if (waits) ready_.wait(guard, [&] { return frames_.size() - at_ >= wanted || over_ || stop_; });
     have = std::min(wanted, frames_.size() - at_);
-    std::copy_n(frames_.begin() + static_cast<std::ptrdiff_t>(at_), have, out);
-    at_ += have;
+    const float step = have > 0 ? (volume_ - was_) / static_cast<float>(have / 2) : 0.0f;  // no steps to be heard as it goes up and down
+    for (size_t i = 0; i < have; ++i) out[i] = frames_[at_ + i] * (was_ + step * static_cast<float>(i / 2 + 1));
+    was_ = volume_;
   }
   std::fill(out + have, out + wanted, 0.0f);
+  PlayLoops(out, have / 2);
+  at_ += have, played_ += have / 2;
   guard.unlock();
   more_.notify_one();
+}
+
+// The next `frames` of the loops, which begin where the song's beats do.
+void Song::PlayLoops(float* out, size_t frames) {
+  while (!pieces_.empty() && pieces_.front().from + pieces_.front().frames <= played_) pieces_.pop_front();
+  if (loop_ < 0 && sounding_.empty()) return;
+  size_t at = 0;
+  for (const Piece& p : pieces_) {
+    for (int beat = 0; beat <= p.beats.count && at < frames; ++beat) {
+      const u64 begins = p.from + p.frames * static_cast<u64>(beat) / static_cast<u64>(p.beats.count);
+      if (begins < played_ + at) continue;
+      const size_t to = static_cast<size_t>(std::min<u64>(begins - played_, frames));
+      for (Sounding& s : sounding_) {
+        for (size_t i = at; i < to && s.at * 2 + 1 < s.clip->size() && s.ends != 0; ++i, ++s.at) {
+          const float volume = s.ends < 0 ? s.volume : s.volume * static_cast<float>(s.ends--) / static_cast<float>(kRate / 200);
+          out[i * 2] += (*s.clip)[s.at * 2] * volume;
+          out[i * 2 + 1] += (*s.clip)[s.at * 2 + 1] * volume;
+        }
+      }
+      std::erase_if(sounding_, [](const Sounding& s) { return s.ends == 0 || s.at * 2 + 1 >= s.clip->size(); });
+      at = to;
+      if (at < frames && beat < p.beats.count) Beat(beat, p.beats.perBar);
+    }
+    if (at >= frames) break;
+  }
+}
+
+// PATHI_calcwaitbeat, PATHI_seeknextnode and PATHI_queuenode for a track that follows the song: a sound for every beat, the
+// first of them the one for where the song is in its bar.
+void Song::Beat(int beat, int perBar) {
+  if (loop_ < 0) return;
+  if (part_ == 0) part_ = beat % perBar + 1;
+  if (part_ > loopMap_.Count(loop_).count) {
+    loop_ = loopMap_.After(loop_, going_), part_ = 1;
+    if (loop_ < 0) return;
+  }
+  const size_t clip = static_cast<size_t>(loopMap_.LoopSound(loop_)) + static_cast<size_t>(part_++) - 1;
+  if (clip < clips_.size() && clips_[clip]) sounding_.push_back({.clip = clips_[clip], .volume = loopVolume_});
+}
+
+std::vector<std::shared_ptr<const Song::Clip>> Song::ReadLoops(std::span<const u8> bank) const {
+  std::vector<std::shared_ptr<const Clip>> clips(bank.size() >= 8 ? size_t{bank[6]} | size_t{bank[7]} << 8 : 0);
+  for (size_t i = 0; i < clips.size(); ++i) {
+    games::common::EaPatch patch;
+    if (!games::common::ReadEaBankPatch(bank, static_cast<u32>(i), patch)) continue;
+    auto clip = std::make_shared<Clip>();
+    for (const games::common::EaLayer& l : patch.layers) {
+      const size_t channels = l.sound.channels.size(), have = channels > 0 ? l.sound.channels[0].size() : 0;
+      if (have == 0 || l.sound.rate < 1000 || l.sound.rate > 192000) continue;
+      const size_t frames = static_cast<size_t>(u64{have} * kRate / static_cast<u64>(l.sound.rate));
+      if (clip->size() < frames * 2) clip->resize(frames * 2);
+      for (size_t f = 0; f < frames; ++f) {
+        const double from = static_cast<double>(f) * l.sound.rate / kRate;
+        const size_t a = std::min(static_cast<size_t>(from), have - 1), b = std::min(a + 1, have - 1);
+        const float part = static_cast<float>(from - static_cast<double>(a));
+        for (size_t side = 0; side < 2; ++side) {
+          const auto& samples = l.sound.channels[std::min(side, channels - 1)];
+          const float v = static_cast<float>(samples[a]) + (static_cast<float>(samples[b]) - static_cast<float>(samples[a])) * part;
+          const float pan = side == 0 ? std::min(1.0f, 1.0f - l.pan) : std::min(1.0f, 1.0f + l.pan);
+          (*clip)[f * 2 + side] += v * l.sound.volume * pan;
+        }
+      }
+    }
+    clips[i] = std::move(clip);
+  }
+  return clips;
 }
 
 void Song::Work() {
@@ -277,16 +383,23 @@ void Song::Work() {
   if (!archive.Read(*map, bytes) || !way.Load(std::move(bytes), &why)) return over("its map can't be read");
 
   int piece = -1;
+  bool loops = !song_.loops.empty();
   while (true) {
-    int event = -1, going = 0;
+    std::deque<int> events;
+    int going = 0;
     {
       std::unique_lock<std::mutex> guard(lock_);
-      more_.wait(guard, [&] { return stop_ || (frames_.size() - at_ < kAhead && (piece >= 0 || event_ >= 0)); });
+      more_.wait(guard, [&] { return stop_ || (frames_.size() - at_ < kAhead && (piece >= 0 || !events_.empty())); });
       if (stop_) return;
-      std::swap(event, event_);
+      events.swap(events_);
       going = going_;
     }
-    int next = event >= 0 ? way.Event(event, piece, going) : -1;
+    int next = -1;
+    while (next < 0 && !events.empty()) next = way.Event(events.front(), piece, going), events.pop_front();
+    if (!events.empty()) {  // each gets its piece
+      std::lock_guard<std::mutex> guard(lock_);
+      events_.insert(events_.begin(), events.begin(), events.end());
+    }
     if (next < 0) next = way.After(piece, going);
     if (next < 0) return over(piece < 0 ? "it doesn't start" : "");
     piece = next;
@@ -300,11 +413,25 @@ void Song::Work() {
     if (!archive.ReadAt(*pieces, offset, raw.data(), raw.size()) || !games::common::ReadEaStream(raw, at, sound, &why) || sound.rate != kRate) return over("a piece can't be read");
     std::vector<float> frames;
     Fold(sound, frames);
+    {
+      std::lock_guard<std::mutex> guard(lock_);
+      frames_.erase(frames_.begin(), frames_.begin() + static_cast<std::ptrdiff_t>(at_));
+      at_ = 0;
+      frames_.insert(frames_.end(), frames.begin(), frames.end());
+      pieces_.push_back({added_, frames.size() / 2, way.Count(piece)});
+      added_ += frames.size() / 2;
+      ready_.notify_all();
+    }
+    if (!std::exchange(loops, false)) continue;
+    // Its loops, now that it plays.
+    const games::common::EaArchive::File* bank = archive.Find("data/audio/" + song_.loops);
+    if (!bank || bank->size > (8u << 20) || !archive.Read(*bank, bytes)) {
+      log::Warn("SSX 3: the loops of {} can't be read", song_.title);
+      continue;
+    }
+    std::vector<std::shared_ptr<const Clip>> clips = ReadLoops(bytes);
     std::lock_guard<std::mutex> guard(lock_);
-    frames_.erase(frames_.begin(), frames_.begin() + static_cast<std::ptrdiff_t>(at_));
-    at_ = 0;
-    frames_.insert(frames_.end(), frames.begin(), frames.end());
-    ready_.notify_all();
+    loopMap_ = way, clips_ = std::move(clips);
   }
 }
 

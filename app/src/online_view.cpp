@@ -1619,7 +1619,7 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
     } else if (mine.watched) {
       if (!mine.hud->ShowsResults() || Phase() != online::RidePhase::Finished) lines = {std::format("{}Watching {}", replay_ ? "Replay - " : "", others_[*mine.watched - 1].name)};
     } else if (Phase() == online::RidePhase::Finished && !mine.hud->ShowsResults()) lines = {WhatNow()};
-    else if (watching_ && Phase() != online::RidePhase::Finished) lines = {(check_->player.empty() ? "Replay" : "Replay of " + check_->player) + (check_->riding != riding_ ? " - Old version, from its saved positions" : led_ ? " - From its saved positions" : "")};
+    else if (const std::string number = watching_ ? online::VersionNumber(check_->madeBy) : ""; watching_ && Phase() != online::RidePhase::Finished) lines = {(check_->player.empty() ? "Replay" : "Replay of " + check_->player) + (check_->riding != riding_ ? std::format(" - {}, from its saved positions", number.empty() ? "Old version" : "Version " + number) : std::string(led_ ? " - From its saved positions" : ""))};
     constexpr double kSaid = 10.0;  // seconds
     if (replay_ && race_->Clock() < kSaid && !others_.empty()) lines.push_back(pads_.empty() ? "Left and Right arrows: watch somebody else" : "D-pad left and right: watch somebody else");
     DrawHud(canvas, 0, Rect(0, 0, size.x, size.y), std::move(lines));
@@ -1736,7 +1736,8 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   if (const std::optional<online::RiderState> ghost = RivalNow(); ghost && race_) {
     const std::string result = rules_.kind == online::EventKind::Slopestyle ? std::to_string(rival_->run.points) : TimeText(rival_->run.time);
     const bool aged = rival_->old && (!rival_->run.party || rival_->run.riding != riding_);  // one from a party is led for want of the others
-    tag((aged ? "Old ghost  " : rival_->run.player.empty() ? "Ghost  " : rival_->run.player + "'s ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
+    const std::string number = online::VersionNumber(rival_->run.madeBy);
+    tag((aged ? number.empty() || rival_->run.riding == riding_ ? "Old ghost  " : "Version " + number + " ghost  " : rival_->run.player.empty() ? "Ghost  " : rival_->run.player + "'s ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
   }
 }
 
@@ -2033,7 +2034,7 @@ std::vector<OnlineView::Placed> OnlineView::Standings() const {
         if (name.empty()) name = others_[i].name;  // computer riders go by their characters' names
       }
       all.push_back({std::move(name), m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m), rider});
-      if (replay_ && led_ && check_ && all.back().me && m->time) all.back().time = check_->time, all.back().points = check_->points;  // the run's own result
+      if (replay_ && led_ && check_ && all.back().me && m->time && check_->time > 0.0) all.back().time = check_->time, all.back().points = check_->points;  // the run's own result
     }
     return all;
   }

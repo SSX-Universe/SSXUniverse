@@ -18,7 +18,7 @@ struct ReplayEntry {
   EventType type = EventType::Race;
   i64 when = 0;                  // Unix time
   bool kept = false;             // for good
-  bool oldVersion = false;       // riding was another then
+  std::string oldVersion;        // set if riding was another then: "Version 0.0.3", or "Old version" if it isn't known which
   struct Rider {
     std::string name, characterId, result;
     bool me = false;

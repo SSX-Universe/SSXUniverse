@@ -708,8 +708,9 @@ online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId
   const std::string_view home = online::ContentGame(courseId);
   return {of(gameId, &OnlineGame::riding) + (home == gameId ? 0u : of(gameId, &OnlineGame::abroad)), of(home, &OnlineGame::courses)};
 }
-std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId) {
+std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId, std::string_view madeBy = {}) {
   const online::RideVersions now = RidingOf(gameId, courseId);
+  if (const std::string number = online::VersionNumber(madeBy); run != now && !number.empty()) return "Version " + number;
   return run == now ? "" : run.game > now.game || run.course > now.course ? "Newer version" : "Old version";
 }
 
@@ -1116,10 +1117,11 @@ int Run(Options opt) {
   serverGhosts.Refresh();
   launcher::LeaderboardRun fetching;  // the run whose ghost comes from there next
   u32 recordsShown = ~u32{0};
+  std::map<std::string, std::string> madeBy;  // Ghost::madeBy of the files of old runs
   const auto sharedRun = [&](const app::SharedGhosts::Entry& e) {
     const auto name = characterNames.find(e.run.characterId);
     return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, name != characterNames.end() ? name->second : e.run.characterId,
-                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId)};
+                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId, e.run.madeBy)};
   };
   const auto showRecords = [&] {
     if (records.Changes() == recordsShown) return;
@@ -1130,6 +1132,14 @@ int Run(Options opt) {
       runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
       runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId);
+      if (const std::string& file = runs.back().ghost; !runs.back().version.empty() && !file.empty()) {  // which, its ghost knows
+        auto [at, isNew] = madeBy.try_emplace(file);
+        if (platform::FileReader in; isNew && in.Open(file)) {
+          std::vector<u8> start(static_cast<size_t>(std::min<u64>(in.Size(), online::kGhostStart)));
+          if (in.ReadAt(0, start.data(), start.size())) at->second = online::GhostMadeBy(start);
+        }
+        runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, at->second);
+      }
     }
     for (const app::SharedGhosts::Entry& e : sharedGhosts.All()) runs.push_back(sharedRun(e));
     for (const app::SharedGhosts::Entry& e : serverGhosts.All()) runs.push_back(sharedRun(e));
@@ -1816,7 +1826,7 @@ int Run(Options opt) {
     std::vector<launcher::ReplayEntry> list;
     for (const app::Replays::Entry& e : replays.All()) {
       launcher::ReplayEntry& entry = list.emplace_back();
-      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = !OtherVersion(e.info.riding, e.info.gameId, e.info.courseId).empty(), .riders = {}};
+      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = OtherVersion(e.info.riding, e.info.gameId, e.info.courseId, e.info.madeBy), .riders = {}};
       for (const online::ReplayResult& r : e.info.results) {
         entry.riders.push_back({launcher::SanitizeRoomName(r.name) /* a computer rider's can be longer than a player's */, r.characterId, r.left ? "Left" : r.out ? "DNF" : e.info.kind == online::EventKind::Slopestyle ? launcher::PointsText(r.points) + " points" : r.time ? launcher::RunTimeText(*r.time) : "Still riding", r.me});
       }

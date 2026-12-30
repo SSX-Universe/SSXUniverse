@@ -32,6 +32,7 @@ struct RideNoise {
   float landed = 0.0f;                            // cm/s into the ground, the last time
   float uberLeft = 0.0f;                          // seconds for ubers
   int uber = 0;                                   // eUberState
+  int level = 1;                                  // of their abilities (cBEStatInterface::getStatLevel); of riders here alone
   int identity = 10;                              // whose voice they have: a rider's number, those of the game's own ten below 10
   float heading = 0.0f;                           // the way down the course where they are (cRider::PathHeading)
   // What the ride told the sound system in this step, in order (tSoundCall).
