@@ -115,6 +115,13 @@ void StandOnBoard(Figure& rider, size_t bone, const Figure& board) {
     return l;
   };
   const Vec3 by = liesOf(rider).Middle() - liesOf(board).Middle();
+  // A game may have more than one bone for a board (SSX 3 tilts it under their feet with its second): theirs shows which it goes by.
+  std::map<u8, size_t> pulls;
+  for (const FigurePart& p : rider.parts) {
+    for (u32 i = 0; isBoard(p) && i < p.indexCount; ++i) ++pulls[rider.vertices[rider.indices[p.firstIndex + i]].bones[0]];
+  }
+  const auto most = std::max_element(pulls.begin(), pulls.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+  if (most != pulls.end()) bone = most->first;
 
   const size_t where = static_cast<size_t>(std::count_if(rider.parts.begin(), own, [](const FigurePart& p) { return !p.underfoot; }));
   // Bindings are made for the board that is gone: another game's has its own painted on, or needs none.

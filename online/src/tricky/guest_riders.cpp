@@ -71,6 +71,20 @@ float SoleOf(const online::Character& c, const Places& places) {
   return sole;
 }
 
+// How high over its joint the top of their board is, between their feet.
+float DeckOf(const online::Character& c, const Places& places) {
+  const Vec3 left = places[static_cast<size_t>(BodyPart::LeftFoot)].offset, right = places[static_cast<size_t>(BodyPart::RightFoot)].offset;
+  const float joint = places[static_cast<size_t>(BodyPart::Board)].offset.z;
+  std::optional<float> top;
+  for (const online::FigurePart& p : c.figure.parts) {
+    for (u32 i = 0; p.underfoot && !p.binding && i < p.indexCount; ++i) {
+      const Vec3 v = c.figure.vertices[c.figure.indices[p.firstIndex + i]].position;
+      if (std::abs(v.x - (left.x + right.x) * 0.5f) < 0.4f) top = std::max(top.value_or(v.z), v.z);  // m: short of where its ends bend up
+    }
+  }
+  return top.value_or(joint) - joint;
+}
+
 }  // namespace
 
 bool PutOnJoints(const online::Character& host, RiderJoints& joints, online::Character& guest, std::string* error) {
@@ -97,12 +111,14 @@ bool PutOnJoints(const online::Character& host, RiderJoints& joints, online::Cha
   }
 
   // Their boots are to be on the board, where the game's animations have those of its own rider. So whose legs are longer has
-  // the hips' joint as much lower in the body, and whose ankles are higher over the soles stands as much higher.
+  // the hips' joint as much lower in the body, and whose ankles are higher over the soles stands as much higher, as does who
+  // brought a board that is higher over its joint.
   constexpr float kMostOff = 0.3f;
   const float ourSole = SoleOf(host, ours), theirSole = SoleOf(guest, theirs), ankles = (at(theirs, BodyPart::LeftFoot).offset.z - theirSole) - (at(ours, BodyPart::LeftFoot).offset.z - ourSole);
   const float legs = (at(theirs, BodyPart::Hips).offset.z - theirSole) - (at(ours, BodyPart::Hips).offset.z - ourSole);
   on[static_cast<size_t>(BodyPart::Hips)].offset.z -= std::clamp(legs, -kMostOff, kMostOff);
-  const Vec3 higher = Inverse({at(ours, BodyPart::Board).x, at(ours, BodyPart::Board).y, at(ours, BodyPart::Board).z, {}}).Point({0, 0, std::clamp(ankles, -kMostOff, kMostOff) / kMetres});
+  const float deck = DeckOf(guest, theirs) - DeckOf(host, ours);
+  const Vec3 higher = Inverse({at(ours, BodyPart::Board).x, at(ours, BodyPart::Board).y, at(ours, BodyPart::Board).z, {}}).Point({0, 0, std::clamp(ankles + deck, -kMostOff, kMostOff) / kMetres});
 
   // Only the body and the board: what else hangs on somebody goes along with those. A figure keeps its own shapes, which
   // nothing bends here.
