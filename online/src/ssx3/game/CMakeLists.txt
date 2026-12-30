@@ -160,6 +160,7 @@ add_library(ssx_online_ssx3_game STATIC
   render/beziercache.cpp
   render/bezierman.cpp
   main/gamerender.cpp
+  main/gameloadstate.cpp
   port/graphics_man.cpp
   port/graphics_record.cpp
   port/between_steps.cpp

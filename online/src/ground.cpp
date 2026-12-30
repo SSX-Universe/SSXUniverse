@@ -177,6 +177,7 @@ Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape>
                std::span<const CourseMotion> motions, std::span<const CoursePath> paths, std::span<const CourseRail> rails)
     : shapes_(shapes.begin(), shapes.end()), motions_(motions.begin(), motions.end()), paths_(paths.begin(), paths.end()), rails_(rails.begin(), rails.end()) {
   patches_.reserve(patches.size());
+  boxes_.reserve(patches.size());
   for (const GroundPatch& patch : patches) {
     const u32 index = static_cast<u32>(patches_.size());
     Cell& cell = patches_.emplace_back();
@@ -192,6 +193,12 @@ Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape>
       cell.low = Least(cell.low, p);
       cell.high = Most(cell.high, p);
     }
+    for (u32 i = 0; i + 1 < kPoints; ++i) {
+      Box& row = cell.rows[i];
+      row.low = row.high = cell.points[i * kPoints];
+      for (u32 j = 1; j < 2 * kPoints; ++j) row.low = Least(row.low, cell.points[i * kPoints + j]), row.high = Most(row.high, cell.points[i * kPoints + j]);
+    }
+    boxes_.push_back({cell.low, cell.high});
     for (i32 x = Square(cell.low.x); x <= Square(cell.high.x); ++x) {
       for (i32 y = Square(cell.low.y); y <= Square(cell.high.y); ++y) squares_[SquareKey(x, y)].push_back(index);
     }
@@ -480,13 +487,15 @@ void Ground::Hits(Vec3 start, Vec3 end, std::vector<GroundHit>& hits) const {
       const auto found = squares_.find(SquareKey(x, y));
       if (found == squares_.end()) continue;
       for (const u32 index : found->second) {
-        const Cell& cell = patches_[index];
-        if (apart(cell.low, cell.high)) continue;
+        const Box& box = boxes_[index];
+        if (apart(box.low, box.high)) continue;
         // A patch over several squares counts in the first one it shares with the line.
-        if (x != std::max(x0, Square(cell.low.x)) || y != std::max(y0, Square(cell.low.y))) continue;
+        if (x != std::max(x0, Square(box.low.x)) || y != std::max(y0, Square(box.low.y))) continue;
+        const Cell& cell = patches_[index];
         GroundHit hit{.patch = index};
         bool met = false;
         for (u32 i = 0; i + 1 < kPoints && !met; ++i) {
+          if (apart(cell.rows[i].low, cell.rows[i].high)) continue;
           for (u32 j = 0; j + 1 < kPoints && !met; ++j) {
             const Vec3* p = &cell.points[i * kPoints + j];
             const Vec3 p00 = p[0], p01 = p[1], p10 = p[kPoints], p11 = p[kPoints + 1];

@@ -305,7 +305,8 @@ void cPlayer::getControlCmd(tControlCmd* cmd)
     case CS_GateAnticipate:
     case CS_GateLaunch:
     case CS_SitAndWait:
-        cmd->GateCmd.Anticipate = static_cast<int>(readSide(kISAxis_GateRock) * 31.0f);
+        // ONLINE: up and down, which a mirrored race leaves as it is.
+        cmd->GateCmd.Anticipate = static_cast<int>(Input->getAxis(kISAxis_GateRock) * 31.0f);
         break;
     case CS_LessonWait:
         cmd->LessonWaitCmd.Continue = isAnyPressed(Input, kIS_LessonWait);

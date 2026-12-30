@@ -7,6 +7,7 @@
 #include "ssx/online/figure.h"
 #include "ssx/online/free_camera.h"
 #include "ssx/online/ground.h"
+#include "ssx/online/loading.h"
 #include "ssx/online/options.h"
 #include "ssx/online/placement.h"
 #include "ssx/online/race.h"
@@ -200,6 +201,12 @@ public:
   std::unique_ptr<Rider> NewRider(const Ground& ground, const CourseRoute& route, std::shared_ptr<const Moves> moves, Vec3 start, Vec3 direction) const;
   // What its races show over the picture. Null (with `error`) if it can't be read; races then show something plain.
   virtual std::unique_ptr<Hud> LoadHud(std::string* error) const = 0;
+  // What is shown while a race is loaded, which may be asked for on any thread. Null (with `error`, if it can't be read) for the
+  // launcher's own.
+  virtual std::unique_ptr<LoadingScreen> LoadLoadingScreen(const LoadingEvent& event, std::string* error) const {
+    (void)event, (void)error;
+    return nullptr;
+  }
   // What the picture fades to while a rider is put back on the course (RiderState::fade), and whether the race display does too.
   struct Fade {
     Vec3 colour{1, 1, 1};
@@ -222,6 +229,9 @@ public:
   // Holds the controller as it takes to do something the game has a word for, such as "jump" (scripted test runs). False
   // if it knows no such word.
   virtual bool Do(std::string_view what, RideInput& input) const = 0;
+  // Whether its game leaves out small moves of a stick itself, and was made for a stick that gets nearly into the corners. It
+  // then gets the sticks as they are, with their way out to a corner as long as it was there (OnlineView::ReadRiding).
+  virtual bool TakesWholeStick() const { return false; }
 };
 
 // Whether a camera at `eye` is so close to them, or in them, that the picture would show little else. Riders often start one

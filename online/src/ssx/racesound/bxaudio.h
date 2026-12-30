@@ -211,6 +211,7 @@ public:
     void func_001FDF10(int value); // sends the music its event 7 for 7; nothing calls it
     void func_001FDF58(int value); // sends the music an event from 1 to 7; nothing calls it
     void CountdownBeep();
+    void GateOpens(); // ONLINE: where the course has no such sound
     // A sound for a rider at a world object (unnamed; object/railmannode calls it).
     void CollisionSound(cBoarder* rider); // ONLINE: the course's own sounds play the thing
     void FadeRiderSound(cBoarder* rider); // fades the rider's sound out

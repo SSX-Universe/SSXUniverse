@@ -180,13 +180,19 @@ void PadTracker::Update(float dt) {
   if (comboHeld_ >= 1.0f) leave_ = true;
 }
 
+SsxPadState PadTracker::Sticks(SsxPadState pad) const {
+  for (float SsxPadState::*axis : {&SsxPadState::left_x, &SsxPadState::left_y, &SsxPadState::right_x, &SsxPadState::right_y}) pad.*axis = std::clamp(pad.*axis * sensitivity_, -1.0f, 1.0f);
+  return pad;
+}
+
 bool PadTracker::State(int player, SsxPadState& out) const {
   out = {};
   if (player < 0) return false;
   const bool pad = static_cast<size_t>(player) < pads_.size();
   if (pad) {
     const Pad& p = pads_[static_cast<size_t>(player)];
-    out = p.id == TouchControls::kGamepadId || static_cast<size_t>(player) >= played_.size() ? p.state : Bound(p.state, played_[static_cast<size_t>(player)]);
+    if (p.id == TouchControls::kGamepadId) out = p.state;
+    else out = static_cast<size_t>(player) >= played_.size() ? Sticks(p.state) : Bound(Sticks(p.state), played_[static_cast<size_t>(player)]);
   }
   if (player == 0) AddKeyboard(out);
   return pad || player == 0;
@@ -195,7 +201,7 @@ bool PadTracker::State(int player, SsxPadState& out) const {
 SsxPadState PadTracker::Together() const {
   SsxPadState all{};
   for (const Pad& p : pads_) {
-    const SsxPadState one = p.id == TouchControls::kGamepadId ? p.state : Bound(p.state, played_[0]);
+    const SsxPadState one = p.id == TouchControls::kGamepadId ? p.state : Bound(Sticks(p.state), played_[0]);
     all.buttons |= one.buttons;
     for (float SsxPadState::*axis : {&SsxPadState::left_x, &SsxPadState::left_y, &SsxPadState::right_x, &SsxPadState::right_y, &SsxPadState::left_trigger, &SsxPadState::right_trigger}) {
       if (std::abs(one.*axis) > std::abs(all.*axis)) all.*axis = one.*axis;

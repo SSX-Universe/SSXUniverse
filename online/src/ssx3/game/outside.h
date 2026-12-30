@@ -15,7 +15,9 @@
 #include "argb.h"
 #include "core/arena.h"
 
+#include <algorithm>
 #include <functional>
+#include <iterator>
 #include <vector>
 
 namespace ssx::online::ssx3::game {
@@ -869,7 +871,8 @@ public:
     std::vector<tSplash> Splashes;
     bool LensWiped[cGameViewMan::kMostViews] = {};
     // ONLINE: with several views, the part of the mountain that each rider was last on (visualfx/renderstateman.cpp); -1 for none.
-    int PaintedSection[PORT_MAX_RIDERS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+    int PaintedSection[PORT_MAX_RIDERS];
+    cSSXApp() { std::fill(std::begin(PaintedSection), std::end(PaintedSection), -1); }
 };
 extern cSSXApp* SSXApp; // the race that is worked on
 

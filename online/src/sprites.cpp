@@ -190,7 +190,22 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, i32 viewer, u32 firs
   for (const RiderSpray::Ribbon& r : spray.ribbons) {
     const i32 at = texture(r.picture);
     if ((r.viewer >= 0 && r.viewer != viewer) || (at < 0 && r.picture >= 0) || r.first > spray.edges.size() || r.count > spray.edges.size() - r.first) continue;
+    // Past which sides of the picture a pair of edges is: what is past the same one with all its corners isn't seen, which is most
+    // of what many riders throw up.
+    const auto past = [&](u32 i) {
+      u32 sides = 31;
+      for (u32 corner = i; corner < i + 2; ++corner) {
+        const Vec3 to = spray.edges[corner].place - spray.edges[corner].moved * back - eye_;
+        const float ahead = Dot(to, forward_), high = ahead * halfHeight_ * 1.01f, wide = high * aspect_, x = Dot(to, right_), y = Dot(to, up_);
+        sides &= (x > wide ? 1u : 0u) | (x < -wide ? 2u : 0u) | (y > high ? 4u : 0u) | (y < -high ? 8u : 0u) | (ahead <= 0.0f ? 16u : 0u);
+      }
+      return sides;
+    };
+    u32 next = r.count >= 2 ? past(r.first) : 0;
     for (u32 i = r.first; i + 3 < r.first + r.count; i += 2) {
+      const u32 now = next;
+      next = past(i + 2);
+      if (now & next) continue;
       const RiderSpray::Edge* e = &spray.edges[i];
       if (e[0].colour[3] + e[1].colour[3] + e[2].colour[3] + e[3].colour[3] <= 0.0f) continue;
       // A ribbon hangs where its rider was, and the camera comes after them: what it goes through would fill the picture. Not
@@ -222,6 +237,8 @@ void Sprites::AddSpray(const RiderSpray& spray, float back, i32 viewer, u32 firs
     const float distance = Dot(place - eye_, forward_);
     if (distance <= 0.2f) continue;
     const float half = std::min(p.radius, look_.largestParticle * halfHeight_ * distance);
+    const float around = half * (1.0f + p.tall) * 1.5f, high = distance * halfHeight_;  // so far that it shows none of it past a side
+    if (std::abs(Dot(place - eye_, right_)) > high * aspect_ * 1.01f + around || std::abs(Dot(place - eye_, up_)) > high * 1.01f + around) continue;
     Add({.texture = texture(p.picture), .blend = p.blend, .place = place, .halfWidth = half, .halfHeight = half * p.tall, .uvFrom = p.uvFrom, .uvTo = p.uvTo, .colour = p.colour, .softness = half * 0.2f});
   }
 }

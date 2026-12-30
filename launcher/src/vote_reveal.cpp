@@ -13,7 +13,7 @@ namespace ssx::launcher {
 
 namespace {
 
-constexpr int kGoPast = 32;  // before the one that stays
+constexpr int kGoPast = 20;  // before the one that stays
 
 VoteReveal::Item ItemOf(const PartyPick& pick, bool game, const LobbyContent& content, const std::vector<std::pair<std::string, std::string>>& logos) {
   VoteReveal::Item item{.pick = pick, .name = game ? pick.gameId : "?"};
@@ -79,18 +79,22 @@ void VoteReveal::Show(const VoteResult& vote, const LobbyContent& content, const
   reels_.push_back(ReelOf(vote.maps, false, vote.played, anyMaps, vote.seed + 1, vote.drawn, content, logos));
 }
 
-float VoteReveal::At() const {
-  const float left = 1.0f - std::min(time_ / kTurns, 1.0f);
+float VoteReveal::At(size_t reel) const {
+  const float left = 1.0f - std::clamp(Since(reel) / kEach, 0.0f, 1.0f);
   return static_cast<float>(kGoPast) * (1.0f - std::pow(left, 2.2f));  // slower and slower
 }
 
 void VoteReveal::Update(float dt) {
   if (!Shown()) return;
-  const float before = At();
-  const bool turned = Turning();
-  time_ += turned ? std::clamp(dt, 0.0f, 0.05f) : dt;
-  if (turned && !Turning()) heard_ = {Heard::What::Stops, 1.0f};
-  else if (std::floor(At() + 0.5f) != std::floor(before + 0.5f)) heard_ = {Heard::What::Passes, At() / static_cast<float>(kGoPast)};
+  if (!Turning()) {
+    time_ += dt;
+    return;
+  }
+  const size_t reel = time_ < kEach ? 0 : 1;  // the one that turns
+  const float before = At(reel);
+  time_ += std::clamp(dt, 0.0f, 0.05f);
+  if (Since(reel) >= kEach) heard_ = {Heard::What::Stops, 1.0f};
+  else if (std::floor(At(reel) + 0.5f) != std::floor(before + 0.5f)) heard_ = {Heard::What::Passes, At(reel) / static_cast<float>(kGoPast)};
 }
 
 // Two wheels side by side, on which the pictures go past: the one in front counts, with some of those above and below it.
@@ -102,8 +106,6 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
   constexpr float kStep = kTurn / 10.0f;  // from one picture on a drum to the next
   const float s = f.s, wide = std::min(1180.0f, f.W - 160.0f), left = (f.W - wide) * 0.5f;
   const float windowWidth = (wide - kGap) * 0.5f, line = kWindowTop + kRadius;
-  const bool stopped = !Turning();
-  const float lands = std::clamp((time_ - kTurns) / 0.25f, 0.0f, 1.0f);
 
   const auto text = [&](render::FontId font, float px, float middle, float baseline, float most, Color colour, const std::string& words) {
     float size = px * s;
@@ -116,10 +118,13 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
     const float x = left + static_cast<float>(r) * (windowWidth + kGap), middle = x + windowWidth * 0.5f;
     const int count = static_cast<int>(reel.items.size());
     if (count == 0) continue;
+    const bool stopped = Since(r) >= kEach, waits = Since(r) < 0.0f;
+    const float lands = std::clamp((Since(r) - kEach) / 0.25f, 0.0f, 1.0f);
     // The picture with number kGoPast is the one that stays.
-    const float at = At();
+    const float at = At(r);
     const auto item = [&](int number) -> const Item& { return reel.items[static_cast<size_t>(((static_cast<int>(reel.won) + number - kGoPast) % count + count) % count)]; };
     text(theme.fontBold, 34, middle, kWindowTop - 28, windowWidth, theme.textDim, reel.title);
+    const float turnsYet = std::clamp(Since(r) / 0.25f, 0.0f, 1.0f);  // its pictures come up as it begins, as the one that stays may be in front already
 
     const Rect window = f.R(x, kWindowTop, windowWidth, kWindowHeight);
     c.FillRect(window, Color::Lerp(theme.panel, theme.ink, 0.10f).WithAlpha(1.0f));
@@ -133,14 +138,14 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
       // Seen from the side, a picture gets lower.
       const Item& i = item(number);
       const float roomW = std::min(windowWidth * 0.62f, 300.0f), roomH = kRadius * 2.0f * std::sin(kStep * 0.5f) * 0.86f, squeeze = std::max(0.0f, (y1 - y0) / (kRadius * 2.0f * std::sin(kStep * 0.5f)));
-      const Color tint(1, 1, 1, stopped && number != kGoPast ? 1.0f - 0.6f * lands : 1.0f);
+      const Color tint(1, 1, 1, stopped && number != kGoPast ? 1.0f - 0.6f * lands : r == 0 ? 1.0f : turnsYet);
       const float centre = (y0 + y1) * 0.5f;
       if (const render::CanvasImage* picture = i.image.empty() ? nullptr : c.LoadImageFile(i.image)) {
         const float scale = std::min(roomW / static_cast<float>(picture->width), roomH / static_cast<float>(picture->height));
         const float w = static_cast<float>(picture->width) * scale, h = static_cast<float>(picture->height) * scale * squeeze;
         c.DrawImage(*picture, f.R(middle - w * 0.5f, centre - h * 0.5f, w, h), tint);
       } else {
-        text(theme.fontBold, 38 * squeeze + 1, middle, centre + 13 * squeeze, windowWidth - 40, theme.textPrimary.WithAlpha(tint.a), i.name);
+        if (tint.a > 0.0f) text(theme.fontBold, 38 * squeeze + 1, middle, centre + 13 * squeeze, windowWidth - 40, theme.textPrimary.WithAlpha(tint.a), i.name);
       }
     }
     c.PopClip();
@@ -153,6 +158,7 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
     const float half = kRadius * std::sin(kStep * 0.5f);
     c.StrokeRect(f.R(x, line - half, windowWidth, half * 2), stopped ? theme.accent.WithAlpha(0.4f + 0.6f * lands) : theme.Ink(0.35f), (stopped ? 5.0f : 2.0f) * s);
 
+    if (waits) continue;  // nothing is said of it yet
     const Item& now = item(static_cast<int>(std::lround(at)));
     const float under = kWindowTop + kWindowHeight;
     text(theme.fontBold, 46, middle, under + 64, windowWidth, theme.textPrimary.WithAlpha(stopped ? 1.0f : 0.6f), now.name);

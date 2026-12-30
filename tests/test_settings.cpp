@@ -28,6 +28,7 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.audio.muteLauncherMusic = true;
   s.audio.muteLobby = true;
   s.controls.stickDeadzone = 30;
+  s.controls.stickSensitivity = 133;
   s.controls.swapConfirmBack = true;
   s.controls.buttonPrompts = "gamecube";
   s.controls.inBackground = false;

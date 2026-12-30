@@ -118,6 +118,11 @@ int cMusicSys::MUSIC_GetDuckToLoops()
     return 1;
 }
 
+int cMusicSys::MUSIC_GetSongSEDValue()
+{
+    return CurrentSong >= 0 && CurrentSong < mNumSongs ? mSongs[CurrentSong].mSEDValue : -1;
+}
+
 void cMusicSys::MUSIC_ClearBeatMonitor()
 {
     if (mSongInstance) {

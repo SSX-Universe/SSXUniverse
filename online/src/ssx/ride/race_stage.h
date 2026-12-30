@@ -40,6 +40,7 @@ struct StageRules {
   bool levelBoards = true;  // a player's board is as good as the best that rider has of its kind; else as the game has it
   bool plain = false;  // players have a computer rider's abilities, as in the game's demo races
   ea::Modifiers modifiers;
+  bool running = false;  // without their boards, as the game's cheat has the players (gRidersWalk)
 };
 
 // A bank of the game's animations (animation/animbank.h), which CheckBank has looked over for everybody in the race.

@@ -23,7 +23,8 @@ public:
   }
   // Not in a race: what passes now isn't a frame's.
   void Pause() {
-    last_ = 0.0;
+    last_ = since_ = 0.0;
+    said_ = 0;
     frame_ = {};
   }
   void EndFrame() {
@@ -32,6 +33,11 @@ public:
     ++frames_;
     for (size_t i = 0; i < Count; ++i) all_[i] += frame_[i];
     if (Sum(frame_) > Sum(longest_)) longest_ = frame_;
+    // Those that are felt, one by one, as testers see them mostly as a race begins.
+    since_ += Sum(frame_);
+    constexpr double kFelt = 0.03;  // seconds
+    constexpr int kMostSaid = 6;    // every few seconds
+    if (Sum(frame_) > kFelt && ++said_ <= kMostSaid) log::Debug("SSX Online: a slow picture {:.1f} s after it came up: {}", since_, Text(frame_));
     frame_ = {};
     const double seconds = Sum(all_);
     if (seconds < kEvery) return;
@@ -39,6 +45,7 @@ public:
     log::Debug("SSX Online: {:.0f} frames a second; one takes {}; the longest {}", frames_ / seconds, Text(all_), Text(longest_));
     all_ = longest_ = {};
     frames_ = 0;
+    said_ = 0;
   }
 
 private:
@@ -53,7 +60,8 @@ private:
                        t[Race] * 1000.0, t[Waiting] * 1000.0, t[Preparing] * 1000.0, t[Drawing] * 1000.0, t[Rest] * 1000.0);
   }
 
-  double last_ = 0.0;
+  double last_ = 0.0, since_ = 0.0;  // since the last pause
+  int said_ = 0;
   Times frame_{}, all_{}, longest_{};
   double frames_ = 0.0;
 };

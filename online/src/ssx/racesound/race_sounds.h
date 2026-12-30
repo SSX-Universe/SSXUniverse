@@ -12,7 +12,8 @@ namespace ssx::online::ssx1 {
 // songs and speech. `track` is the word that the game's sound lists have for the course, and `venue` its number
 // (tVenue), -1 for another game's course that this one doesn't have as well. `announcer`: the number of the course whose
 // announcer speaks. Null, saying why, if there is nothing to play.
-std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, std::string* error);
+// `gate`: with the sound of the game's starting gates, for a course that has none of its own.
+std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, bool gate, std::string* error);
 
 // The word that the sound lists' sections for a course go by.
 std::string TrackWord(std::string_view code);

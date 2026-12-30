@@ -13,6 +13,7 @@ add_library(ssx_online_ssx3 STATIC
   effect_textures.cpp
   guests.cpp
   hud.cpp
+  loading.cpp
   outfit.cpp
   program.cpp
   ride_check.cpp

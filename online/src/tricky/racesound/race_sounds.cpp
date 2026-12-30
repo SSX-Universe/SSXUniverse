@@ -364,6 +364,7 @@ public:
   bool Open(std::string* error) { return library_.Open(error); }
   bool Anybody() const { return !announcer_.track.empty() || std::find(speaks_.begin(), speaks_.end(), true) != speaks_.end(); }
   bool Speaks(size_t rider) const override { return rider < speaks_.size() && speaks_[rider]; }
+  bool Talks() const override { return talks_; }
 
   void Begin(audio::Stage& stage) override {
     if (Has()) TearDown();  // what they still said of the race before
@@ -385,10 +386,12 @@ public:
     for (const Remark& r : remarks) {
       if (Speaks(r.rider) && r.rider < static_cast<size_t>(app_.AI.NumberOfRidersAllocated)) Say(r);
     }
-    if (!announcer_.track.empty() && now.event != EventKind::Freeride) Announce(now);
+    const bool announces = !announcer_.track.empty() && now.event != EventKind::Freeride;
+    if (announces) Announce(now);
     gpBXAudio->Update(now.step);
     library_.Advance(now.step);
     library_.Flush();
+    talks_ = announces && (now.clock < 1.0 || gpBXAudio->IntroWait > 0 || !gpBXAudio->SPEECH_IsReady(SPEECH_NARRATOR));
   }
 
   void Pause(bool paused, audio::Stage& stage) override {
@@ -441,9 +444,9 @@ private:
     if (!started_ && now.clock >= 0.0) started_ = true, SayEventStart(&audio);
     SayWaitingIntro(&audio);
     const bool fallen = now.rider.fallen && now.phase == RidePhase::Riding;
-    if (fallen && !fell_) audio.SayWipeout(me);
+    if (fallen && !fell_ && !now.talkedOver) audio.SayWipeout(me);
     fell_ = fallen;
-    if (now.event != EventKind::Race) return;
+    if (now.event != EventKind::Race || now.talkedOver) return;
     if (placed_ < 0) placed_ = me->RaceRanking;
     if (!halfway_ && now.phase == RidePhase::Riding && now.done >= 0.5f) {
       halfway_ = true;
@@ -504,6 +507,7 @@ private:
   const Announcer announcer_;
   bool started_ = false, halfway_ = false, finished_ = false, fell_ = false;  // what he has spoken of
   int placed_ = -1;  // where this player was as it began, from 0
+  bool talks_ = false;   // he opens the event, or says something
   bool paused_ = false;
 };
 

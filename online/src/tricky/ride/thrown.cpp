@@ -26,6 +26,8 @@ std::shared_ptr<const RiderSpray> SprayOf(const ride::tThrown& thrown) {
   };
   auto spray = std::make_shared<RiderSpray>();
   spray->puffs.reserve(thrown.Puffs.size());
+  spray->edges.reserve(thrown.Edges.size());
+  spray->ribbons.reserve(thrown.Ribbons.size());
   for (const auto& p : thrown.Puffs) {
     const Vec3 place = Metres(p.Position), moved = Metres(p.Moved);
     if (!Finite(place) || !Finite(moved) || !std::isfinite(p.Tall + p.Size + p.Colour[0] + p.Colour[1] + p.Colour[2] + p.Colour[3])) continue;
@@ -48,7 +50,7 @@ std::shared_ptr<const RiderSpray> SprayOf(const ride::tThrown& thrown) {
         both[side] = {Metres(v.Position), Metres(v.Moved), {v.U, v.V}, {part(v.R), part(v.G), part(v.B), static_cast<int>(v.A) > 0 ? static_cast<float>(std::min(v.A, 255u)) / 128.0f : 0.0f}};
         real = real && Finite(both[side].place) && Finite(both[side].moved) && std::isfinite(v.U + v.V);
       }
-      if (real) spray->edges.insert(spray->edges.end(), both.begin(), both.end()), spray->ribbons.back().count += 2;
+      if (real) spray->edges.push_back(both[0]), spray->edges.push_back(both[1]), spray->ribbons.back().count += 2;
       else if (spray->ribbons.back().count > 0) start();
     }
   }

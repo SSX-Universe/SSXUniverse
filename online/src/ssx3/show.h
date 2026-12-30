@@ -47,6 +47,7 @@ struct RideNoise {
     int with = -1, with2 = -1;  // other riders it concerns, by their number in the race
   };
   std::vector<Call> calls;
+  bool gateDrops = false;  // the starting gate, in this step: only told of a course ridden by another game's rules
   // The avalanches near them (cAvalanche::getAvalancheDataByPosition): where they are on average (cm), how big, how far
   // the nearest is (cm), how many parts.
   Vec3 avalancheAt;

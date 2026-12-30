@@ -458,6 +458,7 @@ struct RaceStage::Set {
   std::vector<std::unique_ptr<Riding>> riders;
   std::vector<LifeGift> gifts;
   StageRules rules;
+  int gate;  // CourseRoute::gate, as the game's code takes it
   bool begun = false;
   // Untracked's paths have no marks for its announcer, as the game holds no races there: where the first rider set off, and
   // whether what a mark after the start and one at the finish have him say is still to come.
@@ -474,7 +475,7 @@ struct RaceStage::Set {
   ride::tThrown thrown;                    // kept for its room
 
   Set(const Ground& ground, const CourseRoute& route, std::optional<OwnCourse> of, std::span<const StageRider> who, std::span<const StageBank> data, StageCameras files, const std::string& map, const StageRules& r)
-      : own(std::move(of)), course(ground, own), rules(r), cameras(std::move(files)) {
+      : own(std::move(of)), course(ground, own), rules(r), gate(route.gate), cameras(std::move(files)) {
     race.enter();
     if (!own || !own->paths || own->paths->NumTrackPaths <= 0 || own->paths->NumAIPaths <= 0 || !own->paths->getMainPath()) made.emplace(route, who);
     race.Paths = made ? &made->paths : own->paths;
@@ -527,6 +528,7 @@ struct RaceStage::Set {
       entry.BoardKind = static_cast<ride::tBoardKind>(parts.kind);  // which every rider here has chosen, the computer's too
       entry.HeadModelId = parts.rider <= ride::kRiderElise ? parts.rider : -1;  // only for whose hair moves by itself
       entry.Scale = me.size = parts.size * rules.modifiers.size;  // another game's rider is as large as they are, whoever they ride as
+      entry.WalksWithoutBoard = rules.running ? ride::kTrue : ride::kFalse;
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();
       } else {
@@ -613,8 +615,8 @@ struct RaceStage::Set {
       r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
       r.setMotionState(ride::MS_Static);
     }
-    r.putAtGate(1);
-    r.waitAtGate(1);
+    r.putAtGate(gate);
+    r.waitAtGate(gate);
     me.laps = r.LapsLeft;
     r.updateAnimation();
     r.updateSkeleton();
@@ -916,7 +918,12 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
     const float back = 1.0f / me.size;
     to.Rows[0] = Way4(from.x, back), to.Rows[1] = Way4(from.y, back), to.Rows[2] = Way4(from.z, back), to.Rows[3] = Place4(from.offset);
   }
-  if (posed) r.BoardMatrix = r.DefaultBones[parts.board], r.updateCollideInfo();  // for whoever runs into them or shoves them
+  if (posed && r.Entry->WalksWithoutBoard) {  // who carries it: where it would lie under them
+    r.BoardMatrix.Rows[0] = Way4(state->board.y), r.BoardMatrix.Rows[1] = Way4(state->board.z), r.BoardMatrix.Rows[2] = Way4(state->board.x), r.BoardMatrix.Rows[3] = at;
+  } else if (posed) {
+    r.BoardMatrix = r.DefaultBones[parts.board];
+  }
+  if (posed) r.updateCollideInfo();  // for whoever runs into them or shoves them
   r.updateBoardCorners();
   r.Heading = std::atan2(-state->board.y.x, state->board.y.y);
   r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
@@ -997,7 +1004,8 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   if (s.Mine(me)) me.rider->poseModel();  // the board, the head, hair and the like, as cBoarderHandler::renderEffects does first
   const auto axes = [](const t4Matrix& m) { return Placement{ToVec3(m.Rows[0]), ToVec3(m.Rows[1]), ToVec3(m.Rows[2]), ToVec3(m.Rows[3]) * kMetres}; };
   // The board lies along x with its top up along y; the engine wants its front along y and its top along z.
-  const Placement lies = axes(r.DefaultBones[parts.board]);
+  // Who runs carries it, and is still where it would be.
+  const Placement lies = axes(r.Entry->WalksWithoutBoard ? r.BoardMatrix : r.DefaultBones[parts.board]);
   const Vec3 front = Dot(lies.x, ToVec3(r.Forward)) < 0.0f ? lies.x * -1.0f : lies.x;
   state.board = {Cross(front, lies.y), front, lies.y, lies.offset};
   state.bones.resize(parts.bones);

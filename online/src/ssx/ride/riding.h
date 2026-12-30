@@ -46,7 +46,7 @@ constexpr int port_tick_hz = 60; // ps2/tick.h: a step is always a 60th of a sec
 inline float tickDivisor(float frames) { return frames; }
 inline int tickFrames(int frames) { return frames; }
 
-enum { kMaxRiders = 16 }; // descriptive name: the most riders a race has (the game's own has six)
+enum { kMaxRiders = 132 }; // descriptive name: the most riders a race has (the game's own has six)
 
 // render/graphicstypes.h
 // How what is drawn is blended with the picture (SSX Tricky's names).

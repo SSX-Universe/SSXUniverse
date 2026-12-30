@@ -13,6 +13,7 @@ set(ssx_app_sources
   src/memory_cards.cpp
   src/mod_files.cpp
   src/look_controls.cpp
+  src/loading_view.cpp
   src/online_view.cpp
   src/wire_check.cpp
   src/outfit_room.cpp

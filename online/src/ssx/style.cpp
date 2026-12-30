@@ -4,6 +4,7 @@
 #include "effect_pictures.h"
 #include "guest_riders.h"
 #include "hud/hud.h"
+#include "hud/loadscreen.h"
 #include "own_course.h"
 #include "racesound/race_sounds.h"
 #include "ride/party_wire.h"
@@ -145,8 +146,11 @@ public:
     std::vector<EventOption> options = {{.key = "abilities", .name = "Rider abilities", .choices = {{"0", "As the game begins"}, {"50", "Halfway"}, {"100", "The most they can be"}}, .standard = "100"},
             {.key = "difficulty", .name = "Difficulty", .choices = {{"0", "Semi pro"}, {"1", "Pro"}, {"2", "Super pro"}}, .standard = "1", .forOpponents = true}};
     ea::AddModifiers(options, "SSX");
+    options.push_back({.key = "running", .name = "Running man", .choices = {{"off", "Off", "Everybody rides their board."}, {"on", "On", "Everybody runs down the course and carries their board, as with the game's own cheat."}}, .standard = "off", .modifier = true});
     return options;
   }
+
+  bool TakesWholeStick() const override { return true; }  // cInput::readAxis
 
   bool Do(std::string_view what, RideInput& in) const override {
     using enum PadButton;
@@ -218,8 +222,9 @@ public:
             {"bright_hud", "Brighter HUD", "Shows its race display twice as bright. The original shows it quite dim.", false}};
   }
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
+  std::unique_ptr<LoadingScreen> LoadLoadingScreen(const LoadingEvent& event, std::string* error) const override { return MakeLoadingScreen(filesDir_, event, error); }
 
-  std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
+  std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails* details, std::string* error) const override {
     // The game's sound lists have a section for every course, by a word that is in the name of its model there. SSX Tricky has most of
     // this game's places too, under nearly the same codes; any other course sounds like one that races are held on, always the same.
     const std::vector<games::ssx::EventCourse>& all = games::ssx::EventCourses();
@@ -233,7 +238,7 @@ public:
     for (size_t i = 0; i < all.size(); ++i) {
       if (ContentGame(courseId) == GameId() ? code == all[i].code : ContentGame(courseId) == "tricky" && std::string_view(all[i].code).starts_with(code)) pick = i, venue = all[i].id;
     }
-    return LoadRaceSounds(filesDir_, TrackWord(all[pick].code), venue, all[pick].id, error);
+    return LoadRaceSounds(filesDir_, TrackWord(all[pick].code), venue, all[pick].id, !details || !details->GateSounds(), error);
   }
 
   // The race alone, without what is around it. Null if somebody can't ride.
@@ -257,7 +262,8 @@ private:
       if (found != rules.choices.end()) (void)std::from_chars(found->second.data(), found->second.data() + found->second.size(), n);
       return n >= low && n <= high ? n : standard;
     };
-    return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1), .seed = rules.seed, .mirrored = rules.mirrored, .modifiers = ea::ChosenModifiers(rules.choices)};
+    return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1), .seed = rules.seed, .mirrored = rules.mirrored, .modifiers = ea::ChosenModifiers(rules.choices),
+            .running = rules.choices.contains("running") && rules.choices.at("running") == "on"};
   }
 
   // The game's views: of the course if it is one of its own, and those for every course.

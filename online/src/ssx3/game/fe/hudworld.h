@@ -84,6 +84,7 @@ struct tHUDSong {
 
 struct tHUDLayout; // fe/ovstatehud.h
 struct tHUDMap;    // fe/ovstatemap.h
+struct tHUDLoad;   // main/gameloadstate.h
 
 // How everybody did, for the screens after the finish (fe/ovstateeventresults.h).
 struct tHUDResults {
@@ -135,6 +136,7 @@ struct cHUDWorld {
     tHUDPlace Places[3];
     int NumPlaces = 0;
     tHUDMap* Map = 0; // where the player can go on a whole mountain (fe/ovstatemap.h), for the maps alone
+    tHUDLoad* Load = 0; // what is being loaded (main/gameloadstate.h), for the loading screen alone
     int Chosen = 0;              // what was picked of kOverlayOptionLabelNames; 0 for nothing
     std::vector<int> MenuSounds; // to be heard (eMenuSoundType)
     // For the drops on the camera (visualfx/splashfx.h): where it is, in the game's units, whether it is indoors, and their
@@ -143,7 +145,7 @@ struct cHUDWorld {
     bool Indoors = false;
     int DropTexture = cGraphicsMan::kNothing, CrystalTexture = cGraphicsMan::kNothing;
 };
-extern cHUDWorld* HUDWorld; // whose turn it is
+extern thread_local cHUDWorld* HUDWorld; // whose turn it is, on each thread: a loading screen is up while the race display is being read
 
 // The port's ps2/ui.h and ps2/cheats.h
 // The race display's margin is its own, not the course picture's that common.h declares, so it has another name.

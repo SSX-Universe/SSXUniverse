@@ -1278,6 +1278,13 @@ SSX_TEST(PartiesVoteForWhatEverybodyHas) {
   reveal.Show(vote, lobby.Content(), {{.gameId = "ssx3"}}, lobby.VoteMaps(), {});
   CHECK(reveal.Running() && reveal.Reels().size() == 2);  // though nobody voted for a game
   CHECK(reveal.Reels()[1].items.size() == 2 && reveal.Reels()[1].items[reveal.Reels()[1].won].name == "Two");
+  // The game's wheel stops first, then the map's, and only then the race may go on.
+  std::vector<float> stops;
+  for (float t = 0.05f; reveal.Turning() && t < 60.0f; t += 0.05f) {
+    reveal.Update(0.05f);
+    if (reveal.TakeHeard().what == VoteReveal::Heard::What::Stops) stops.push_back(t);
+  }
+  CHECK(stops.size() == 2 && stops[1] - stops[0] > 1.0f && reveal.Running());
   reveal.Show({}, lobby.Content(), {}, {}, {});
   CHECK(!reveal.Shown());
 
@@ -1441,6 +1448,21 @@ SSX_TEST(SecondControllerJoinsWithStartAndLeavesWithBack) {
   CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, guestCharacter - 1);
   CHECK(h.app->LobbyUi().Seat(0).character == hostCharacter);
   CHECK_EQ(h.ctx.FocusedId(), hostFocus);
+
+  // Or in the window with everybody, in which their controller is the one that moves.
+  h.Frame(Guest(5, ui::NavButton::PickUp));
+  CHECK(h.app->LobbyUi().CharacterPickerOpen() && h.app->LobbyUi().PickerSeat() == 1);
+  CHECK(h.app->ClaimedSources().empty());
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::CharacterEntryId(0));
+  h.Frame();
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(!h.app->LobbyUi().PickerOpen());
+  CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, 0);
+  CHECK(h.app->LobbyUi().Seat(0).character == hostCharacter);
+  CHECK_EQ(h.ctx.FocusedId(), hostFocus);
+  CHECK(h.app->ClaimedSources() == std::vector<ui::InputSource>{5});
 
   h.Frame(Guest(5, ui::NavButton::Cancel));  // the guest's back button
   CHECK_EQ(h.app->LobbyUi().PlayerCount(), 1);

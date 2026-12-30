@@ -22,7 +22,7 @@ namespace ssx::online::ssx1::hud {
 using namespace ride;
 using ea::Letters;
 
-inline constexpr int kMaxHUDRiders = 32;    // more than race together
+inline constexpr int kMaxHUDRiders = 132;   // more than race together
 inline constexpr int kTextSize = 160;       // of a text; those of the player's language file are cut to less (Texts)
 inline constexpr int kLongestText = 63;     // of those
 
@@ -252,7 +252,7 @@ struct cHUDAppMan {
     float Margin = 0.0f; // how much further than 640 the picture reaches on each side
     unsigned Pressed = 0; // of the pad's buttons
 
-    static cHUDAppMan* TheAppMan;
+    static thread_local cHUDAppMan* TheAppMan; // a loading screen is up while the race display is being read
 };
 
 // The copies' names for these.

@@ -52,7 +52,7 @@ inline constexpr InputSource kKeyboardSource = 0;
 inline constexpr InputSource kNoInputSource = 0xFFFFFFFFu;
 
 // A menu press from a device the app has handed to one player (a splitscreen guest).
-enum class NavButton : u8 { Up, Down, Left, Right, Accept, Cancel };
+enum class NavButton : u8 { Up, Down, Left, Right, Accept, Cancel, PickUp, Extra };  // the last two: a controller's West and North buttons
 struct NavPress {
   InputSource source = kNoInputSource;
   NavButton button = NavButton::Up;

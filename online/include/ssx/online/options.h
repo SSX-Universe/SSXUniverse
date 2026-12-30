@@ -24,7 +24,7 @@ struct EventOption {
   bool modifier = false;       // turns the game into another one: listed apart, and such runs aren't among the best
 };
 
-// Something about how a game looks in SSX Online that players choose for themselves (Style::LookOptions): on or off, or one of
+// Something about how a game looks or sounds in SSX Online that players choose for themselves (Style::LookOptions): on or off, or one of
 // some choices.
 struct LookOption {
   struct Choice {

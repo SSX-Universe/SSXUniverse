@@ -64,19 +64,21 @@ Stage::Id Stage::Play(std::shared_ptr<const Patch> patch, const Playing& how) {
   return any ? id : 0;
 }
 
+// A game may ask after each of its sounds in every step, and in a big race there are hundreds.
+std::span<Stage::Voice> Stage::Of(Id id) {
+  const auto found = std::ranges::equal_range(voices_, id, {}, &Voice::id);
+  return {found.begin(), found.end()};
+}
+
 void Stage::Change(Id id, float volume, float pitch, float azimuth) {
   const Playing how = Heard({.volume = volume, .pitch = pitch, .azimuth = azimuth});
   std::lock_guard<std::mutex> guard(lock_);
-  for (Voice& v : voices_) {
-    if (v.id == id) v.how.volume = how.volume, v.how.pitch = how.pitch, v.how.azimuth = how.azimuth;
-  }
+  for (Voice& v : Of(id)) v.how.volume = how.volume, v.how.pitch = how.pitch, v.how.azimuth = how.azimuth;
 }
 
 void Stage::Stop(Id id, float fadeSeconds) {
   std::lock_guard<std::mutex> guard(lock_);
-  for (Voice& v : voices_) {
-    if (v.id == id) v.fadeBy = std::max(v.fadeBy, 1.0f / std::max(fadeSeconds * kTicks, 1.0f));
-  }
+  for (Voice& v : Of(id)) v.fadeBy = std::max(v.fadeBy, 1.0f / std::max(fadeSeconds * kTicks, 1.0f));
 }
 
 void Stage::StopAll(float fadeSeconds) {
@@ -86,7 +88,7 @@ void Stage::StopAll(float fadeSeconds) {
 
 bool Stage::Plays(Id id) const {
   std::lock_guard<std::mutex> guard(lock_);
-  return id != 0 && std::any_of(voices_.begin(), voices_.end(), [&](const Voice& v) { return v.id == id; });
+  return std::ranges::binary_search(voices_, id, {}, &Voice::id);
 }
 
 void Stage::SetMusic(std::shared_ptr<Stream> music, float volume) {

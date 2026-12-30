@@ -103,6 +103,9 @@ public:
     (void)courseId, (void)kind;
     return std::nullopt;
   }
+  // Whether that has what is heard as the starting gate opens, on the courses that have a gate. Otherwise a style whose own
+  // courses have such a sound brings it along.
+  virtual bool GateSounds() const { return false; }
   // What is heard of it then; it takes a moment to read. Null where there is nothing, or if it can't be read.
   virtual std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const;
   // The game's map to go from place to place by in a freeride, whichever game is played; it takes a moment to read. Null for a

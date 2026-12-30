@@ -6,6 +6,15 @@
 
 namespace ssx::launcher {
 
+std::vector<size_t> RaceRows(size_t riders, size_t mine, size_t room) {
+  std::vector<size_t> rows;
+  room = std::clamp<size_t>(room, 1, std::max<size_t>(riders, 1));
+  size_t from = std::min(mine > room / 2 ? mine - room / 2 : 0, riders - std::min(room, riders));
+  if (from > 0 && room > 1) rows.push_back(0), ++from;  // the first place of the window is the leader's
+  while (rows.size() < room && from < riders) rows.push_back(from++);
+  return rows;
+}
+
 float DrawRaceInfo(render::Canvas& canvas, const ui::Theme& theme, const RaceInfo& race, const Rect& area, float s) {
   const float left = area.x, right = area.x + area.w;
   const auto text = [&](render::FontId font, float px, float x, float y, float align, const std::string& what, Color color, float width) {
@@ -39,9 +48,15 @@ float DrawRaceInfo(render::Canvas& canvas, const ui::Theme& theme, const RaceInf
   text(theme.fontRegular, headPx, pointsX, y, 1.0f, "Points", theme.textDim, pointsW);
   if (race.ranked) text(theme.fontRegular, headPx, resultX, y, 1.0f, "Time", theme.textDim, resultW);
   y += 14.0f * s;
-  const float rowH = std::clamp((area.y + area.h - y) / static_cast<float>(race.riders.size()), 24.0f * s, 60.0f * s);
+  // Everybody in a party fits. More than that ride only against computer riders.
+  constexpr size_t kAlwaysAll = 16;
+  size_t shown = race.riders.size(), mine = 0;
+  if (shown > kAlwaysAll) shown = std::min(shown, std::max(kAlwaysAll, static_cast<size_t>(std::max(area.y + area.h - y, 0.0f) / (38.0f * s))));
+  while (mine < race.riders.size() && !race.riders[mine].mine) ++mine;
+  if (mine == race.riders.size()) mine = 0;
+  const float rowH = std::clamp((area.y + area.h - y) / static_cast<float>(shown), 24.0f * s, 60.0f * s);
   const float px = std::min(rowH * 0.5f, 29.0f * s);
-  for (size_t i = 0; i < race.riders.size(); ++i) {
+  for (const size_t i : RaceRows(race.riders.size(), mine, shown)) {
     const RaceInfo::Rider& r = race.riders[i];
     canvas.FillRect(Rect(left, y, area.w, rowH - 6.0f * s), r.mine ? theme.accent.WithAlpha(0.22f) : theme.Ink(0.07f), theme.Round(8.0f * s));
     const float base = y + (rowH - 6.0f * s) * 0.5f + canvas.Fonts().CapHeight(theme.fontSemiBold, px) * 0.5f;

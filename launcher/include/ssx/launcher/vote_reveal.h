@@ -33,8 +33,8 @@ struct VoteResult {
   bool drawn = false;  // one of all the votes, not what most wanted
 };
 
-// Shows it while the race loads: two reels that turn at the same time, one for the game and one for the map, and stop on what is
-// played. While they turn, a picture that took long doesn't make them jump.
+// Shows it while the race loads: two reels, the first for the game and then, once that has stopped, one for the map, which stop on
+// what is played. While they turn, a picture that took long doesn't make them jump.
 class VoteReveal {
 public:
   struct Item {
@@ -57,7 +57,7 @@ public:
   bool Turning() const { return Shown() && time_ < kTurns; }
   bool Running() const { return Shown() && time_ < kTurns + kStays; }
   void Update(float dt);
-  // What is heard of the last Update, once: a picture went past, with how far on the reels are (0 to 1), or they stopped.
+  // What is heard of the last Update, once: a picture went past, with how far on its reel is (0 to 1), or one stopped.
   struct Heard {
     enum class What { Nothing, Passes, Stops } what = What::Nothing;
     float at = 0.0f;
@@ -67,10 +67,12 @@ public:
 
   const std::vector<Reel>& Reels() const { return reels_; }
 
-  static constexpr float kTurns = 4.0f, kStays = 3.0f;  // seconds
+  // Seconds: how long each turns, for how long both do, and how long what came of it stays.
+  static constexpr float kEach = 2.5f, kTurns = 2.0f * kEach, kStays = 3.0f;
 
 private:
-  float At() const;  // how many have gone past
+  float Since(size_t reel) const { return time_ - static_cast<float>(reel) * kEach; }  // it began to turn
+  float At(size_t reel) const;  // how many have gone past
   std::vector<Reel> reels_;
   float time_ = 0.0f;
   Heard heard_;

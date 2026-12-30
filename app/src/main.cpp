@@ -12,6 +12,7 @@
 #include "board_pictures.h"
 #include "lobby_room.h"
 #include "outfit_room.h"
+#include "ssx/core/image.h"
 #include "outfit_sharing.h"
 #include "outfit_studio.h"
 #include "memory_cards.h"
@@ -391,7 +392,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (StartsWith(arg, "--online-options=", v)) {
       opt.onlineChoices = online::ReadChoices(v);
     } else if (StartsWith(arg, "--online-opponents=", v)) {
-      opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, static_cast<int>(online::Party::kMostRiders) - 1);
+      opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, launcher::kMostOpponents);
     } else if (StartsWith(arg, "--online-game=", v)) {
       opt.onlineGame = v;
     } else if (StartsWith(arg, "--online-rider=", v)) {
@@ -590,6 +591,8 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
     else if (rest == "-down") mapper.InjectGuest(app::NavAction::Down, guest);
     else if (rest == "-accept") mapper.InjectGuest(app::NavAction::Accept, guest);
     else if (rest == "-back") mapper.InjectGuest(app::NavAction::Cancel, guest);
+    else if (rest == "-character") mapper.InjectGuest(app::NavAction::PickUp, guest);
+    else if (rest == "-outfit") mapper.InjectGuest(app::NavAction::Extra, guest);
     else return false;
   }
   else if (key == "wheel-up") mapper.InjectWheel(1.0f);
@@ -682,8 +685,9 @@ struct OnlineGame {
   // One goes up with every change to its riding, the other with every change to its courses, that has earlier runs go another way
   // (online::RideVersions): those are then marked as of an old version, and shown from where their rider was. --online-check-ghost
   // says whether they do. A change to its riding alone leaves the runs of other games on its courses as they are.
-  // The third is for changes to its riding that only show on other games' courses.
-  u32 riding, courses, abroad;
+  // The third is for changes to its riding that only show on other games' courses, the fourth for those that only show in
+  // mirrored events.
+  u32 riding, courses, abroad, mirrored;
   std::unique_ptr<online::Content> (*content)(std::string filesDir);
   std::unique_ptr<online::Style> (*style)(std::string filesDir);  // null for a game that can't be played yet
   // --online-check-ride: with the player's files, rider and what they wear, on a course.
@@ -693,23 +697,23 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", 1, 2, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 2, 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
-    {"ssx3", 1, 1, 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
+    {"ssx", 2, 2, 2, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 3, 2, 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx3", 1, 1, 1, 0, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
 
 // How runs of an event are ridden now, and what a leaderboard says of one that isn't.
-online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId) {
+online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId, bool mirrored) {
   const auto of = [](std::string_view id, u32 OnlineGame::* number) {
     const auto at = std::find_if(std::begin(kOnlineGames), std::end(kOnlineGames), [&](const OnlineGame& g) { return id == g.id; });
     return at == std::end(kOnlineGames) ? 1u : (*at).*number;
   };
   const std::string_view home = online::ContentGame(courseId);
-  return {of(gameId, &OnlineGame::riding) + (home == gameId ? 0u : of(gameId, &OnlineGame::abroad)), of(home, &OnlineGame::courses)};
+  return {of(gameId, &OnlineGame::riding) + (home == gameId ? 0u : of(gameId, &OnlineGame::abroad)) + (mirrored ? of(gameId, &OnlineGame::mirrored) : 0u), of(home, &OnlineGame::courses)};
 }
-std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId, std::string_view madeBy = {}) {
-  const online::RideVersions now = RidingOf(gameId, courseId);
+std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId, bool mirrored, std::string_view madeBy = {}) {
+  const online::RideVersions now = RidingOf(gameId, courseId, mirrored);
   if (const std::string number = online::VersionNumber(madeBy); run != now && !number.empty()) return "Version " + number;
   return run == now ? "" : run.game > now.game || run.course > now.course ? "Newer version" : "Old version";
 }
@@ -1038,6 +1042,7 @@ int Run(Options opt) {
 
   render::Canvas canvas(*device, fonts);
   // Settings > Controls > Button prompts, for the launcher's menus and for SSX Online's races.
+  render::ButtonImages guestButtons(*device, {kFontBold, kFontBoldSize});
   render::ButtonImages menuButtons(*device, {kFontBold, kFontBoldSize}), outfitButtons(*device, {kFontBold, kFontBoldSize}), raceButtons(*device, {kFontBold, kFontBoldSize}),
       padButtons(*device, {kFontBold, kFontBoldSize});
   if (!canvas.Init()) return CantStart(opt, "The graphics card doesn't take the launcher's shaders.");
@@ -1086,7 +1091,8 @@ int Run(Options opt) {
   std::vector<launcher::GameOptionList> onlineLooks;      // and what each lets players choose about its look in SSX Online
   std::vector<launcher::GameOptionList> onlineControls;  // and what there is to do there, with the button and the key for it
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
-  std::map<std::string, std::string> characterNames;              // by content id
+  std::map<std::string, std::string> characterNames, characterPictures;  // by content id; the pictures in their game's art folder
+  std::vector<launcher::LobbyMap> onlineMaps;                     // of every game
   // This player's best runs in SSX Online, with the saves (--saves keeps a test run's apart).
   const auto readGhost = [](const std::string& path) {
     std::optional<online::Ghost> ghost;
@@ -1121,7 +1127,7 @@ int Run(Options opt) {
   const auto sharedRun = [&](const app::SharedGhosts::Entry& e) {
     const auto name = characterNames.find(e.run.characterId);
     return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, name != characterNames.end() ? name->second : e.run.characterId,
-                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId, e.run.madeBy)};
+                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId, e.run.rules.mirrored, e.run.madeBy)};
   };
   const auto showRecords = [&] {
     if (records.Changes() == recordsShown) return;
@@ -1131,14 +1137,14 @@ int Run(Options opt) {
       const auto name = characterNames.find(run.characterId);
       runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
-      runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId);
+      runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, run.mirrored);
       if (const std::string& file = runs.back().ghost; !runs.back().version.empty() && !file.empty()) {  // which, its ghost knows
         auto [at, isNew] = madeBy.try_emplace(file);
         if (platform::FileReader in; isNew && in.Open(file)) {
           std::vector<u8> start(static_cast<size_t>(std::min<u64>(in.Size(), online::kGhostStart)));
           if (in.ReadAt(0, start.data(), start.size())) at->second = online::GhostMadeBy(start);
         }
-        runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, at->second);
+        runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, run.mirrored, at->second);
       }
     }
     for (const app::SharedGhosts::Entry& e : sharedGhosts.All()) runs.push_back(sharedRun(e));
@@ -1186,6 +1192,10 @@ int Run(Options opt) {
         if (c.cheat && !c.contentId.empty()) characterNames[c.contentId] = c.name;
         else if (!c.contentId.empty()) onlineRiders[lists.gameId].push_back(c.contentId), characterNames[c.contentId] = c.name;
       }
+    }
+    for (const launcher::GameEventLists& lists : eventLists) {
+      for (const launcher::LobbyMap& m : lists.maps) if (!m.contentId.empty()) onlineMaps.push_back(m);
+      for (const launcher::LobbyCharacter& c : lists.characters) if (!c.contentId.empty()) characterPictures[c.contentId] = c.image;
     }
     for (launcher::GameEventLists& lists : eventLists) {
       const OnlineGame* game = FindOnlineGame(lists.gameId);
@@ -1765,7 +1775,30 @@ int Run(Options opt) {
     if (!party && !run) rules.seed = opt.onlineSeed;
     if (run) computers = watch && !run->party ? run->opponents : std::vector<std::string>{};
     if (ghost) computers = ghost->party ? std::vector<std::string>{} : ghost->opponents, rules.seed = ghost->rules.seed;
+    // The loading screen of the game that is played, which is read while the race is.
+    online::LoadingEvent loads{.courseId = courseId, .course = courseId.substr(courseId.rfind('/') + 1), .riderId = characterId, .rider = {}, .kind = rules.kind, .facts = {}, .riderPicture = {}};
+    const auto artOf = [&](const std::string& contentId, const std::string& image) -> std::string {
+      const std::string of(online::ContentGame(contentId));
+      const install::Manifest* installed = image.empty() ? nullptr : installer.InstalledVersion(of);
+      return installed ? platform::JoinPath(install::InstallPaths::For(installer.LibraryRoot(), of, installed->versionId).art, image) : std::string();
+    };
+    std::string riderPicture;
+    if (const auto name = characterNames.find(characterId); name != characterNames.end()) loads.rider = name->second, riderPicture = artOf(characterId, characterPictures[characterId]);
+    const launcher::EventType type = rules.kind == online::EventKind::Slopestyle ? launcher::EventType::Slopestyle : launcher::EventType::Race;
+    const launcher::LobbyMap* map = nullptr;  // a peak has one for its race and one for its showoff
+    for (const launcher::LobbyMap& m : onlineMaps) {
+      if (m.contentId == courseId && (!map || m.event == type)) map = &m;
+    }
+    if (map) loads.course = map->name;
+    auto loading = std::make_unique<app::LoadingView>(*device, [loads, riderPicture, content = std::shared_ptr<const online::Content>(game->content(files[0])), of = std::shared_ptr<const online::Style>(play->style(files[1]))](std::string* why) mutable {
+      loads.facts = content->Facts(loads.courseId);
+      std::vector<u8> bytes;
+      if (!riderPicture.empty() && (!platform::ReadFile(riderPicture, bytes) || !DecodeTga(bytes, loads.riderPicture))) loads.riderPicture = {};
+      return of->LoadLoadingScreen(loads, why);
+    });
+    const online::RideVersions riding = RidingOf(playId, courseId, run ? run->rules.mirrored : rules.mirrored);
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests), replay);
+    onlineView->SetLoading(std::move(loading));
     if (!run) {
       onlineView->KeepReplays([&](online::Replay kept) { replays.Add(kept); });
       onlineView->SetRecords(&records);
@@ -1775,7 +1808,7 @@ int Run(Options opt) {
     } else {
       onlineView->Validate();
     }
-    onlineView->SetRiding(RidingOf(playId, courseId));
+    onlineView->SetRiding(riding);
     onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     for (size_t i = 0; i < opt.onlineGuestRides.size(); ++i) {
@@ -1826,7 +1859,7 @@ int Run(Options opt) {
     std::vector<launcher::ReplayEntry> list;
     for (const app::Replays::Entry& e : replays.All()) {
       launcher::ReplayEntry& entry = list.emplace_back();
-      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = OtherVersion(e.info.riding, e.info.gameId, e.info.courseId, e.info.madeBy), .riders = {}};
+      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = OtherVersion(e.info.riding, e.info.gameId, e.info.courseId, e.info.mirrored, e.info.madeBy), .riders = {}};
       for (const online::ReplayResult& r : e.info.results) {
         entry.riders.push_back({launcher::SanitizeRoomName(r.name) /* a computer rider's can be longer than a player's */, r.characterId, r.left ? "Left" : r.out ? "DNF" : e.info.kind == online::EventKind::Slopestyle ? launcher::PointsText(r.points) + " points" : r.time ? launcher::RunTimeText(*r.time) : "Still riding", r.me});
       }
@@ -2105,7 +2138,7 @@ int Run(Options opt) {
     std::set<std::string> boards, names;
     for (const online::BestRun& r : records.All()) {  // each board's best first
       if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(r.kind), r.mirrored, r.gameId, r.characterId)).second) continue;
-      if (!OtherVersion(r.riding, r.gameId, r.courseId).empty()) continue;
+      if (!OtherVersion(r.riding, r.gameId, r.courseId, r.mirrored).empty()) continue;
       if (std::string name = online::GhostFileName(r); platform::PathExists(platform::JoinPath(ghostFolder, name))) names.insert(std::move(name));
     }
     return names;
@@ -2174,6 +2207,7 @@ int Run(Options opt) {
   log::Debug("Startup: the first picture");
   bool shown = false;
   app.SetButtons(&menuButtons);
+  app.SetGuestButtons(&guestButtons);
   // What the player's profile on Discord says. Test runs tell it nothing.
   std::optional<app::DiscordStatus> discord;
   if (!opt.discordPipe.empty()) {  // a pretend one (testing)
@@ -2309,6 +2343,7 @@ int Run(Options opt) {
       app.SetHintButtons(lastUsed == LastUsed::Touch ? nullptr : &menuButtons);
       const auto padSet = set == render::ButtonSet::Original || set == render::ButtonSet::Keyboard ? render::ButtonSet::PlayStation : set;
       padButtons.Set(padSet, {});
+      guestButtons.Set(padSet, {}, controls.swapConfirmBack);
       app.SettingsUi().SetPadPictures(&padButtons, padSet);
       if (lastUsed == LastUsed::Touch) app.SettingsUi().SetTouchScreen();
       outfitButtons.Set(set, keys, controls.swapConfirmBack);  // a game's own screen, so its own with Original
@@ -2341,6 +2376,9 @@ int Run(Options opt) {
     followDiscord(!game && !onlineView);
 
     // Not in the launcher's menus: buttons pressed for another program would start things here.
+    const float sensitivity = static_cast<float>(app.GetSettings().controls.stickSensitivity) / 100.0f;
+    pads.SetStickSensitivity(sensitivity);
+    if (onlineView) onlineView->SetStickSensitivity(sensitivity);
     platform::SetBackgroundControllers((game || onlineView) && app.GetSettings().controls.inBackground);
     if ((game || onlineView) && !menuOpen) input.Release();
     if (game) {
@@ -2813,7 +2851,7 @@ int Run(Options opt) {
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
         if (menuOpen) app.SetRaceInfo(onlineView->Info());
         else if (onlineView->InfoAsked()) app.DrawRace(canvas, Vec2(view.w, view.h), onlineView->Info(), platform::NowSeconds());
-      } else {
+      } else if (app.VoteRunning() || !onlineView->DrawLoading(canvas, Vec2(view.w, view.h), dt)) {
         waitingUi.BeginFrame({}, {view.w, view.h}, view.h / 1080.0f, dt);
         app.DrawLoading(waitingUi, canvas, onlineView->Validating() ? "Validating run" : onlineView->Waiting() ? "Waiting for the others" : "Loading course");
         waitingUi.EndFrame();

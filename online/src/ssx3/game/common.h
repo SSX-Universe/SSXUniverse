@@ -17,7 +17,7 @@
 #define SSX3_PORT 1
 #define TICK_DT (1.0f / 60.0f)
 
-#define PORT_MAX_RIDERS 16 // a party and its computer riders
+#define PORT_MAX_RIDERS 132 // four players and 128 computer riders
 
 namespace ssx::online::ssx3::game {
 
