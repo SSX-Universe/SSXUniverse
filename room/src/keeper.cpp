@@ -131,10 +131,15 @@ bool Keeper::KeepTo(std::string_view event) {
   const std::optional<EventType> type = EventNamed(event);
   if (!type) return false;
   keeps_ = *type;
-  if (Busy() || picked_) return true;
-  if (const std::string at = party_.Event().courseId; Fits(at, keeps_.kind)) Set(at, keeps_);
-  else if (const std::optional<Map> any = AnyMap(at)) Set(any->id, keeps_);
+  if (!Busy()) ShowKept();
   return true;
+}
+
+void Keeper::ShowKept() {
+  const online::PartyEvent& now = party_.Event();
+  if (picked_ || (now.kind == keeps_.kind && now.mirrored == keeps_.mirrored)) return;
+  if (const std::string at = now.courseId; Fits(at, keeps_.kind)) Set(at, keeps_);
+  else if (const std::optional<Map> any = AnyMap(at)) Set(any->id, keeps_);
 }
 
 void Keeper::Start() {
@@ -255,6 +260,7 @@ void Keeper::Update(double now) {
     event.playId = pick->playId, event.choices = ChoicesOf(pick->playId), event.courseId = pick->courseId, event.kind = keeps_.kind, event.mirrored = keeps_.mirrored;
     party_.SetEvent(event);
   }
+  ShowKept();  // it may have changed during the race, or that was an admin's pick
   if (online::PartyEvent event = party_.Event(); AskComputers(event, Owner()), event != party_.Event()) party_.SetEvent(event);  // for all to see
   int able = 0, ready = 0;
   for (const online::PartyMember& m : party_.Members()) {
