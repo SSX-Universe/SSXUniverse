@@ -8,6 +8,7 @@
 #include <cstdio>
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
+#include "ssx/core/log.h"
 #include "ssx/platform/file.h"
 
 #include <openssl/crypto.h>
@@ -15,15 +16,18 @@
 #include <openssl/hmac.h>
 
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <system_error>
 #endif
 
 namespace ssx::platform {
@@ -67,7 +71,8 @@ bool SecretBytes(std::span<u8> out) {
 #if defined(__linux__) && !defined(__ANDROID__)
 // Linux has no DPAPI, and the desktops' keyrings aren't there in every session (a handheld's game mode) and may ask for a
 // password. So there is a key in a file that only this user may read, made at the first need. What protects with it is made of
-// that key and the machine's own number, so that a copy of the home folder doesn't open anything on another machine.
+// that key and the machine's own number, so that a copy of the home folder alone doesn't open anything on another machine. The
+// number is no secret on this one.
 namespace {
 
 constexpr std::array<u8, 4> kMark{'S', 'S', 'X', '1'};  // what is kept: this, the nonce, the tag, and as many bytes as went in
@@ -101,37 +106,58 @@ std::string KeyFolder() {
   return {};
 }
 
-// False as well for a file that is somebody else's, or that others may read.
-bool ReadKey(const std::string& path, Key& out) {
+enum class Found { Key, None, Unusable, Error };
+
+// Unusable: it is somebody else's, others may read it, or it isn't a key.
+Found ReadKey(const std::string& path, Key& out) {
   const File file{open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)};
+  if (file.handle < 0) return errno == ENOENT ? Found::None : errno == EACCES || errno == ELOOP ? Found::Unusable : Found::Error;
   struct stat about {};
-  if (file.handle < 0 || fstat(file.handle, &about) != 0) return false;
-  if (!S_ISREG(about.st_mode) || about.st_uid != geteuid() || (about.st_mode & 077) != 0 || about.st_size != static_cast<off_t>(out.bytes.size())) return false;
-  return read(file.handle, out.bytes.data(), out.bytes.size()) == static_cast<ssize_t>(out.bytes.size());
+  if (fstat(file.handle, &about) != 0) return Found::Error;
+  if (!S_ISREG(about.st_mode) || about.st_uid != geteuid() || (about.st_mode & 077) != 0 || about.st_size != static_cast<off_t>(out.bytes.size())) return Found::Unusable;
+  return read(file.handle, out.bytes.data(), out.bytes.size()) == static_cast<ssize_t>(out.bytes.size()) ? Found::Key : Found::Error;
 }
 
-// Whole or not at all, and never over one that is there: a second SSX Universe may be doing the same.
-void MakeKey(const std::string& folder, const std::string& path) {
+// Gets the key that is there, or else makes one: whole or not at all. One that can't be used is replaced and not mended, as
+// others may have read it; what it kept is lost, which is a sign-in.
+bool MakeKey(const std::string& folder, const std::string& path, Key& out) {
+  const auto failed = [&](const char* what) { return log::Warn("Nothing can be kept safely: {} ({}: {})", path, what, std::generic_category().message(errno)), false; };
+  if (!CreateDirectories(folder)) return failed("its folder");
+  const File only{open((path + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600)};
+  if (only.handle < 0 || flock(only.handle, LOCK_EX) != 0) return failed("its lock");  // a second SSX Universe may be doing the same
+  const Found found = ReadKey(path, out);
+  if (found == Found::Key) return true;
+  if (found == Found::Error) return failed("reading it");
+  if (found == Found::Unusable) log::Warn("{} could be read by others or isn't a key: a new one is made", path);
   Key fresh;
-  if (!SecretBytes(fresh.bytes) || !CreateDirectories(folder)) return;
   std::string beside = path + ".XXXXXX";
+  if (!SecretBytes(fresh.bytes)) return failed("random numbers");
   const File file{mkostemp(beside.data(), O_CLOEXEC)};  // for this user alone from the start
-  if (file.handle < 0) return;
-  if (write(file.handle, fresh.bytes.data(), fresh.bytes.size()) == static_cast<ssize_t>(fresh.bytes.size()) && fsync(file.handle) == 0) (void)!link(beside.c_str(), path.c_str());
-  unlink(beside.c_str());
+  if (file.handle < 0) return failed("making it");
+  if (write(file.handle, fresh.bytes.data(), fresh.bytes.size()) != static_cast<ssize_t>(fresh.bytes.size()) || fsync(file.handle) != 0 || rename(beside.c_str(), path.c_str()) != 0) {
+    failed("writing it");
+    unlink(beside.c_str());
+    return false;
+  }
+  return ReadKey(path, out) == Found::Key || failed("a disk that knows no users");
+}
+
+// This machine's number, which systemd has or D-Bus. Empty without either.
+std::string MachineNumber() {
+  for (const char* const path : {"/etc/machine-id", "/var/lib/dbus/machine-id"}) {
+    std::string number;
+    if (std::ifstream file(path); std::getline(file, number) && number.size() == 32) return number;
+  }
+  return {};
 }
 
 bool FindKey(bool make, Key& out) {
   const std::string folder = KeyFolder(), path = folder + "/secret.key";
+  std::string machine = MachineNumber();
   if (folder.empty()) return false;
+  if (machine.empty()) return log::Warn("Nothing can be kept safely: this machine has no machine-id"), false;
   Key kept;
-  if (!ReadKey(path, kept)) {
-    if (!make) return false;
-    MakeKey(folder, path);
-    if (!ReadKey(path, kept)) return false;
-  }
-  std::string machine;
-  if (std::ifstream file("/etc/machine-id"); !std::getline(file, machine) || machine.size() != 32) return false;
+  if (make ? !MakeKey(folder, path, kept) : ReadKey(path, kept) != Found::Key) return false;
   machine.insert(0, "SSX Universe secret 1\n");
   unsigned int size = 0;
   return HMAC(EVP_sha256(), kept.bytes.data(), static_cast<int>(kept.bytes.size()), reinterpret_cast<const u8*>(machine.data()), machine.size(), out.bytes.data(), &size) && size == out.bytes.size();

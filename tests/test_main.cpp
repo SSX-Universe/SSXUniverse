@@ -39,6 +39,7 @@ public:
     _wputenv_s(L"TEMP", path_.c_str());
 #else
     setenv("TMPDIR", path_.c_str(), 1);
+    setenv("XDG_DATA_HOME", (path_ / "data").c_str(), 1);  // the key of platform::Protect, which isn't to be the player's
 #endif
   }
   ~OwnTempFolder() {
