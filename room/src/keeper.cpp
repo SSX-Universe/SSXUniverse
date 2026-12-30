@@ -18,6 +18,7 @@ constexpr double kChoose = 15.0;      // at least, to vote and look around after
 constexpr double kSettled = 1.0;      // that somebody has to be without "ready" for it to be their word: a game says it again right after a new event
 constexpr double kWishes = 0.1;       // between two changes of the settings, each of which everybody is told of
 constexpr int kMostOnServer = 6;     // players in a party there
+// Of a race without a time limit: that long after anybody last got nearer to the finish. Down All Peaks takes some 25 minutes.
 constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
 
 struct Named {
@@ -198,6 +199,19 @@ void Keeper::SeeWhoIsReady() {
   });
 }
 
+// An event with a time limit is over for everybody once that is (Party::AllDone).
+bool Keeper::TakesTooLong(double clock) {
+  constexpr float kNearer = 50.0f;  // m
+  if (party_.Event().kind == EventKind::Freeride) return clock >= kLongestFreeride;
+  if (party_.TimeLimit()) return false;
+  for (const online::PartyMember& m : party_.Members()) {
+    if (!m.races || !m.here || !(m.left > 0.0f)) continue;  // 0 until there is word of them, and once they are through
+    const auto [at, first] = nearest_.try_emplace(m.id, m.left);
+    if (first || m.left <= at->second - kNearer) at->second = m.left, goesOnSince_ = std::max(clock, 0.0);
+  }
+  return clock - goesOnSince_ >= kLongestRace;
+}
+
 void Keeper::Update(double now) {
   now_ = now;
   if (online::PartyRoom room = party_.Room(); room.keeper != Keeps()) {
@@ -210,11 +224,10 @@ void Keeper::Update(double now) {
     const std::optional<double> clock = party_.Clock();
     if (!party_.AllDone()) doneSince_.reset();
     else if (!doneSince_) doneSince_ = now;
-    const double longest = party_.Event().kind == EventKind::Freeride ? kLongestFreeride : kLongestRace;
-    if (!party_.RaceOn() || (doneSince_ && now - *doneSince_ >= Party::kRoomShows) || (clock && *clock >= longest)) End();
+    if (!party_.RaceOn() || (doneSince_ && now - *doneSince_ >= Party::kRoomShows) || (clock && TakesTooLong(*clock))) End();
     return;
   }
-  doneSince_.reset();
+  doneSince_.reset(), nearest_.clear(), goesOnSince_ = 0.0;
   if (later_) party_.SetEvent(*std::exchange(later_, std::nullopt)), picked_ = true;
   // During a race it waits: that goes by its own.
   if (const online::RoomWish* wish = party_.Wished(); wish && now >= nextWish_) nextWish_ = now + kWishes, Heed(*wish), party_.WishDone();

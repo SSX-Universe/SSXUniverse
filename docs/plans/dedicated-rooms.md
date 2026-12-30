@@ -36,7 +36,7 @@ comes after it. With Next map on "You pick" they choose the game and map in the 
 | Everybody is through | The race ends 20 seconds later, for all (`Party::kRoomShows`; the owner's number) |
 | Somebody comes while a race is on | They can watch it from the lobby, and ride in the next |
 | Who made the room, or an admin, presses End Event | The race is over at once, for all |
-| It takes too long | It ends at the time limit of the riders' game, else after 15 minutes, a freeride after 10 |
+| It takes too long | It ends at the time limit of the riders' game, however long. Without one, 15 minutes after anybody last got 50 m nearer to the finish; a freeride after 10 minutes |
 | Only who controls it picks (`pick`) | It waits until they have |
 | Its maps, if nothing else is said | A random one of the votes (`random`) |
 | No votes | A map by chance that everybody has, not the last one, and never a freeride |

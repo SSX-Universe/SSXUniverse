@@ -71,6 +71,8 @@ private:
   std::string ChoicesOf(const std::string& playId) const;
   void AskComputers(online::PartyEvent& event, net::PlayerId by);
 
+  bool TakesTooLong(double clock);
+
   online::Party& party_;
   std::optional<platform::NetAddress> owner_;
   std::vector<Map> maps_;
@@ -81,6 +83,8 @@ private:
   online::PartyPick won_;                       // what the last winner picked, once it is set
   double now_ = 0.0, freeSince_ = 0.0, nextWish_ = 0.0;
   std::optional<double> startsAt_, readyAt_, doneSince_;  // readyAt_: sooner, as everybody is ready
+  double goesOnSince_ = 0.0;                  // by the race's clock: when somebody last got nearer to the finish
+  std::map<net::PlayerId, float> nearest_;    // how near everybody has been in this race
   // Whose "ready" was still for the last race: those who were in it, until they were seen without it. Games up to
   // 0.0.304 go on saying it for whoever leaves a race early.
   struct Before {

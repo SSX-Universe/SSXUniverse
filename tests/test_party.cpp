@@ -795,6 +795,28 @@ SSX_TEST(RoomsRunThemselves) {
   for (Party* p : {&a, &b}) p->Loaded(0.0);
   t.Run(2.0, keep);
   CHECK(a.Racing() && host.GetStage() == Party::Stage::Racing);
+  // An event's own time limit counts, however long, and without one that somebody still gets nearer to the finish.
+  a.SetTimeLimit(1000.0);
+  t.Run(950.0, keep);
+  CHECK(a.Racing() && host.RaceOn());
+  t.Run(80.0, keep);
+  CHECK(!a.Racing() && !host.RaceOn());
+  keeper.Start();
+  t.Run(1.0, keep);
+  for (Party* p : {&a, &b}) p->Loaded(0.0);
+  const double from = t.net.now;
+  t.Run(950.0, [&](size_t i, Party& p) {
+    if (i == 1 && p.Racing() && p.Clock()) p.SendRider(SomeRider(0.0f, 0.0f), *p.Clock(), 9000.0f - static_cast<float>(std::min(t.net.now - from, 200.0)) * 20.0f);
+    keep(i, p);
+  });
+  CHECK(a.Racing() && host.RaceOn());
+  t.Run(170.0, keep);
+  CHECK(!a.Racing() && !host.RaceOn());
+  keeper.Start();
+  t.Run(1.0, keep);
+  for (Party* p : {&a, &b}) p->Loaded(0.0);
+  t.Run(2.0, keep);
+  CHECK(a.Racing() && host.GetStage() == Party::Stage::Racing);
   keeper.End();
   t.Run(1.0, keep);
   CHECK(!a.Racing() && !b.Racing() && !a.RaceOn() && a.GetStage() == Party::Stage::Lobby);
