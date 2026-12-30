@@ -249,8 +249,8 @@ Boards/Checkers/Board.png
 
 ## Outfits and boards in SSX Online
 
-- **Decided (the owner, 2026-12-28):** the Mod List has a tab for SSX Online, which lists the mods of every game that bring outfits or boards. A mod with
-  a `files` folder changes a game and is never taken there. It has switches and an order of its own (`mods.online` in the settings); the
+- **Decided (the owner, 2026-12-28):** the Mod List has a tab for SSX Online, which lists the mods of every game that bring outfits or boards, and
+  since 2026-12-31 textures. A mod that changes anything else of a game is never taken there. It has switches and an order of its own (`mods.online` in the settings); the
   mods stay in their games' folders, and are removed in their games' lists.
 - On the launcher's plain outfit screen they stand after the game's own. The screens taken from the games have a list for them as the
   games do (`Wardrobe::kMods`), opened with Square, as Circle goes back there: each is put on as it comes up, and Back takes it off again.

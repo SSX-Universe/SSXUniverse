@@ -39,7 +39,7 @@ The next time the game starts.
 
 ## SSX Online
 
-Its list shows the outfit and board mods of all your games, with its own switches and order. Mods that change a game's files can't be used there.
+Its list shows the outfit, board and texture mods of all your games, with its own switches and order. Mods that change anything else can't be used there. Textures are for your eyes only: other players of a party see their own.
 
 ## Removing a mod
 
