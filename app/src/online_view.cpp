@@ -27,6 +27,8 @@ constexpr float kLookPerPixel = 0.0025f;  // radians
 constexpr double kCountdown = 3.0;       // seconds that are counted, where the game has no display of its own
 constexpr double kGoShows = 1.0;
 constexpr double kFinishShows = 2.9;     // seconds that the games' displays have the finish up before anything else
+constexpr double kLoadingShows = 3.0;    // the loading screen, at least: what has only just been loaded makes the first pictures slow
+constexpr double kLooksAround = 1.5;     // of them, the course is drawn from all the way down it
 constexpr double kSettles = 1.0;         // that everybody in a party sees the course for before the start they know, once all have loaded
 constexpr double kBeforeStart = 60.0;    // a course's own time at the start of a party's race, the same for all of them
 
@@ -183,10 +185,13 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
 }
 
 bool OnlineView::DrawLoading(render::Canvas& canvas, Vec2 size, float dt) {
+  if (!loading_ || !loading_->Reading()) shownFor_ += std::min(dt, 0.1f);
   if (!loading_) return false;
   constexpr float kLoadParts[] = {0.0f, 0.5f, 0.6f, 0.75f, 1.0f, 1.0f};  // the course, this player, the others, all else, done
   const auto part = static_cast<size_t>(part_.load());
-  return loading_->Draw(canvas, size, dt, kLoadParts[part], kLoadParts[part + 1], Validating() ? "Validating run" : Waiting() ? "Waiting for the others" : "", look_.hud);
+  // It is full once all is ready, not before.
+  const float most = Settles() ? static_cast<float>(std::min(shownFor_ / kLoadingShows, 1.0)) : 1.0f;
+  return loading_->Draw(canvas, size, dt, std::min(kLoadParts[part], most), std::min(kLoadParts[part + 1], most), Validating() ? "Validating run" : Waiting() ? "Waiting for the others" : "", look_.hud);
 }
 
 const online::Content* OnlineView::ContentOf(std::string_view id) const {
@@ -680,7 +685,31 @@ void OnlineView::ReadyRace() {
   ShowRiders();
   readying_ = true;
   waiting_ = false;
-  drawn_ = 0;
+  drawn_ = calm_ = 0;
+  readiedFor_ = 0.0;
+  if (!rehearsing_ && seats_[0].hud) (void)HudImages(*seats_[0].hud);  // the first picture of the race would wait for them
+}
+
+// Down the course as time goes by, so that the graphics card has had all that is there before anybody rides past it.
+std::optional<online::CameraView> OnlineView::LookAround() const {
+  float whole = 0.0f;
+  for (const online::RouteLine& way : route_.ways) whole += way.along.empty() ? 0.0f : way.along.back();
+  if (!Settles() || drawn_ == 0 || readiedFor_ >= kLooksAround || whole <= 0.0f) return std::nullopt;
+  float at = whole * static_cast<float>(readiedFor_ / kLooksAround);
+  for (const online::RouteLine& way : route_.ways) {
+    if (way.along.empty() || at > way.along.back()) {
+      at -= way.along.empty() ? 0.0f : way.along.back();
+      continue;
+    }
+    const size_t next = std::clamp<size_t>(static_cast<size_t>(std::upper_bound(way.along.begin(), way.along.end(), at) - way.along.begin()), 1, way.points.size() - 1);
+    const online::Vec3 from = way.points[next - 1], ahead = way.points[next] - from;
+    online::CameraView view = View();
+    view.position = from + online::Vec3{0.0f, 0.0f, 3.0f};
+    view.yaw = std::atan2(ahead.y, ahead.x);
+    view.pitch = -0.2f, view.roll = 0.0f;
+    return view;
+  }
+  return std::nullopt;
 }
 
 // Sets them off, behind a gate that opens after the countdown.
@@ -1489,10 +1518,18 @@ OnlineView::State OnlineView::Update(float dt) {
   if (Readying()) {
     // The first pictures have been seen to take from a third of a second to several. A race that had begun meanwhile would be
     // heard and, in a party, go on without being seen. So first some are made, until one takes no longer than it should.
-    constexpr int kFewest = 2, kMost = 20;
-    constexpr float kQuick = 0.04f;  // seconds
-    if (drawn_ < kFewest || (dt > kQuick && drawn_ < kMost) || (held_ && Live())) return State::Loading;
-    readying_ = false;
+    // Where the course is new the loading screen stays a while, for all that it takes: some are made from further down the
+    // course, and then a number in a row have to be quick.
+    constexpr int kFewest = 2, kMost = 20, kInARow = 15;
+    constexpr float kQuick = 0.04f;    // seconds
+    constexpr double kLongest = 8.0;  // seconds, for a computer that is never quick
+    readiedFor_ += std::min(dt, 0.1f);
+    around_ = LookAround();
+    calm_ = dt > kQuick || around_ ? 0 : calm_ + 1;
+    const bool slow = Settles() ? shownFor_ < kLoadingShows || around_ || (calm_ < kInARow && readiedFor_ < kLongest) : dt > kQuick && drawn_ < kMost;
+    if (drawn_ < kFewest || slow || (held_ && Live())) return State::Loading;
+    if (Settles()) log::Debug("SSX Online: ready after {:.1f} s of the loading screen, {:.1f} of them for the first pictures", shownFor_, readiedFor_);
+    readying_ = settles_ = false;
     waiting_ = Live();
     if (spectates_) party_->LookOn();
     else if (Live()) party_->Loaded(style_->StartSeconds() + kSettles);
@@ -1660,6 +1697,7 @@ bool OnlineView::NextRound() {
   if (found != others_.size()) return false;
   again_ = false;
   if (loading_) loading_->Hide();  // up again, until everybody is ready
+  settles_ = true, shownFor_ = 0.0;
   ReadyRace();
   return true;
 }
@@ -2255,12 +2293,12 @@ void OnlineView::Prepare(rhi::CommandList& cl, const Rect& area, float dt) {
   const float last = riders_ && Players() == 1 && dt > 0.0f ? riders_->LastPicture() : 0.0f;
   renderer_.SetLastPicture(last > 0.0f ? std::pow(last, dt * 60.0f) : 0.0f);
   if (Players() > 1 && riders_) ShowRiders();  // the last picture ended with another player's
-  renderer_.Prepare(cl, View(), Moved(PartOf(0, Vec2(area.w, area.h)), area), time_, dt);
+  renderer_.Prepare(cl, around_ ? *around_ : View(), Moved(PartOf(0, Vec2(area.w, area.h)), area), time_, dt);
 }
 
 void OnlineView::Draw(rhi::CommandList& cl, const Rect& area) {
   const Vec2 size(area.w, area.h);
-  renderer_.Draw(cl, View(), Moved(PartOf(0, size), area));
+  renderer_.Draw(cl, around_ ? *around_ : View(), Moved(PartOf(0, size), area));
   for (size_t p = 1; p < Players() && riders_; ++p) {
     const Rect part = Moved(PartOf(p, size), area);
     ShowRiders(p);

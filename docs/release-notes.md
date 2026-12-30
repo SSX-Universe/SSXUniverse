@@ -12,6 +12,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **Better, in SSX Online**
 
+- Races begin smoothly: the loading screen stays for at least three seconds, and in that time everything the first moments need is made ready, so the start no longer hitches.
 - SSX 3's music follows the ride as in the game: in long jumps its drum loops take over from the song, on the beat, and going from one part of a course's music straight into another no longer leaves it stuck in the first. On every game's maps.
 - A replay or ghost from an older version says which one it is from.
 

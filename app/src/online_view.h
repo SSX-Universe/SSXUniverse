@@ -388,6 +388,10 @@ private:
   bool waiting_ = false;   // for the others, once ready
   bool readying_ = false;
   int drawn_ = 0;          // pictures, while readying
+  int calm_ = 0;           // those of them in a row, up to the last, that took no longer than they should
+  bool settles_ = true;    // the course has just been loaded, or a party's next race is coming: all takes its time to be ready
+  double shownFor_ = 0.0, readiedFor_ = 0.0;            // seconds: the loading screen, and since the riders were put at the start
+  std::optional<online::CameraView> around_;            // where the course is drawn from behind the loading screen
   std::vector<online::RiderSetup> setups_;  // of the race
   double startedAt_ = 0.0;  // the party's clock at the first step
   u32 place_ = 0;           // this player's at the start of a party's race
@@ -506,6 +510,8 @@ private:
   bool validating_ = false;
   std::optional<Verdict> verdict_;
   bool StepByStep() const;
+  bool Settles() const { return settles_ && !StepByStep() && !validating_; }
+  std::optional<online::CameraView> LookAround() const;
   bool LeftAndRight() const { return Players() > 2 || (Players() == 2 && look_.sideBySide); }  // the players' parts of the window
   bool flying_ = false;  // a course that nobody rides on: the camera goes anywhere
   static constexpr int kSoundRate = 48000;

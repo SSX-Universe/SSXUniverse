@@ -28,6 +28,7 @@ public:
   bool Draw(render::Canvas& canvas, Vec2 size, float dt, float reached, float next, const std::string& says, const std::vector<std::string>& look);
   // The next time it is drawn it comes up afresh.
   void Hide() { up_ = false; }
+  bool Reading() const { return !read_; }  // and so nothing is seen of it yet
 
 private:
   rhi::Device& device_;

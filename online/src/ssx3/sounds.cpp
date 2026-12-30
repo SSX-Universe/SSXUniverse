@@ -654,6 +654,10 @@ public:
     // The others', all in one bank (cSSXAudio::LoadGruntBank).
     if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/AUDIO/GRNT_AI.BNK"), bytes)) AddBank(kOthersGruntBank, bytes);
     library_.filesDir = filesDir;
+    // The game reads its lists as the race begins, which a slow disk would hold up: now they are at hand.
+    for (const platform::DirectoryEntry& e : platform::ListDirectory(platform::JoinPath(filesDir, "DATA/CONFIG"))) {
+      if (!e.isDirectory && e.size < (1u << 20) && e.name.ends_with(".INF")) (void)platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/" + e.name), bytes);
+    }
     if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
     if (!courseOnly_) library_.OpenSpeech();
     if (!courseOnly_ && library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
