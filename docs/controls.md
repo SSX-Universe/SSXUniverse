@@ -5,6 +5,7 @@
 - Riding: [SSX 3](#ssx-3), [SSX Tricky](#ssx-tricky), [SSX (2000)](#ssx-2000), [SSX Online](#ssx-online)
 - [Split screen](#split-screen)
 - [Photo mode](#photo-mode-ssx-3)
+- [Looking at a rider](#looking-at-a-rider)
 - [Painting in the Workshop](#painting-in-the-workshop)
 - [Changing the controls](#changing-the-controls)
 - [Touch screen](#touch-screen)
@@ -130,13 +131,23 @@ In a race, any player's Start opens the menu.
 
 On a keyboard, use the keys that stand for these buttons.
 
+## Looking at a rider
+
+On the outfit screen, in the studios and while making a character:
+
+| Mouse and keyboard | Controller | What it does |
+|---|---|---|
+| Drag on the picture, or A / D | Right stick, left / right | Turn |
+| Wheel, or E / Q | R1 / L1 | Closer / further away |
+| W / S | Right stick, up / down | Look higher / lower |
+
 ## Painting in the Workshop
 
 The Outfit Studio, the Board Studio and the pieces of your own characters are painted in the same way.
 
 | Mouse and keyboard | Controller | What it does |
 |---|---|---|
-| Left button, held | Cross on the picture takes the pen, the left stick or d-pad moves it, and Cross paints | Use the tool that is picked |
+| Left button, held | Cross on the picture takes the pen, the left stick or d-pad moves it, and Cross, held, paints | Use the tool that is picked |
 | Wheel | L1 / R1, with the pen | Zoom |
 | Z / Y | Square, with the pen, undoes | Undo / redo |
 | [ / ] | On the screen | A smaller / larger brush |
