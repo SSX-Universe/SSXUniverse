@@ -22,8 +22,11 @@ another way.
   its size and time, reads nothing from it but `state`, `code` and `error`, and closes when it has the answer or is cancelled.
 - **The game opens only `https://discord.com/oauth2/authorize`**, whatever the server says; in a test run one on `127.0.0.1` too. It holds no secret of
   the application's and never sees a password.
-- **The session is kept apart from the settings**, protected by Windows for this user (DPAPI), and is never logged. A portable copy
-  on another PC has to sign in again. It is sent only to our server, over HTTPS, and never after a redirect. When the
+- **The session is kept apart from the settings**, protected by Windows for this user (DPAPI), and is never logged. On Linux it is
+  encrypted with a key in a file that only this user may read, together with the machine's number: not with the desktop's keyring, which
+  isn't there in every session and may ask for a password. Unlike DPAPI this doesn't help against who has the whole disk,
+  unless that is encrypted.
+  A portable copy on another PC has to sign in again. It is sent only to our server, over HTTPS, and never after a redirect. When the
   server says that it ended, the game forgets it and says so.
 - **Profiles are ours:** a name, a favourite rider and board (content ids), their runs, and since when. No free text and no pictures from anywhere,
   so nothing has to be looked over and no player's game contacts Discord for another's.

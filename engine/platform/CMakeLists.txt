@@ -27,9 +27,9 @@ target_link_libraries(ssx_platform PUBLIC ssx_core ssx_udp PRIVATE ${SSX_SDL3_TA
 ssx_target_defaults(ssx_platform)
 # What the folders in the user's data are called.
 if(SSX_DEV_BUILD)
-  set_property(SOURCE src/file.cpp src/filesystem.cpp APPEND PROPERTY COMPILE_DEFINITIONS "SSX_DATA_NAME=\"SSX Universe Dev\"" "SSX_DATA_NAME_UNIX=\"ssx-universe-dev\"")
+  set_property(SOURCE src/file.cpp src/filesystem.cpp src/secret.cpp APPEND PROPERTY COMPILE_DEFINITIONS "SSX_DATA_NAME=\"SSX Universe Dev\"" "SSX_DATA_NAME_UNIX=\"ssx-universe-dev\"")
 else()
-  set_property(SOURCE src/file.cpp src/filesystem.cpp APPEND PROPERTY COMPILE_DEFINITIONS "SSX_DATA_NAME=\"SSX Universe\"" "SSX_DATA_NAME_UNIX=\"ssx-universe\"")
+  set_property(SOURCE src/file.cpp src/filesystem.cpp src/secret.cpp APPEND PROPERTY COMPILE_DEFINITIONS "SSX_DATA_NAME=\"SSX Universe\"" "SSX_DATA_NAME_UNIX=\"ssx-universe\"")
 endif()
 if(WIN32)
   target_link_libraries(ssx_platform PRIVATE ws2_32 advapi32 shell32 winhttp bcrypt crypt32)
