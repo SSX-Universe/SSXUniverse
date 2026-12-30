@@ -33,7 +33,7 @@ constexpr float kBackWidth = 260.0f;
 constexpr float kBackHeight = 76.0f;
 
 const char* const kDot = "  \xC2\xB7  ";
-const char* const kPageNames[] = {"Mod List", "Outfit Studio", "Board Studio", "Characters", "Music", "Levels", "Textures"};
+const char* const kPageNames[] = {"Mod List", "Outfit Studio", "Board Studio", "Characters (Beta)", "Music", "Levels", "Textures"};
 const char* const kNothing[] = {"No mods yet", "Nobody to dress here", "No boards to make here yet", "", "No music mods yet", "No level mods yet", "No texture mods yet"};
 
 // Red that can be read on this look's plates, which are light where its text is dark.

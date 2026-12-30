@@ -139,6 +139,10 @@ SSX_TEST(PiecesAreSewnTogetherWhateverTheirCorners) {
   Character made;
   std::string error;
   CHECK(MakeCharacter({}, collar, {&neck, nullptr, nullptr, nullptr, nullptr}, made, &error));
+  Character bones = neck, open;  // nothing is sewn to somebody whose game says so
+  bones.notes = {{.at = BodyPart::Neck, .sewn = false}};
+  CHECK(MakeCharacter({}, collar, {&bones, nullptr, nullptr, nullptr, nullptr}, open, &error));
+  CHECK(open.figure.indices.size() < made.figure.indices.size());
   const Figure& f = made.figure;
   for (const float z : {1.46f, 1.5f, 1.54f}) {
     for (int side = 0; side < 60; ++side) {

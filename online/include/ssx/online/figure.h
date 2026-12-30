@@ -90,6 +90,20 @@ public:
   virtual const char* GameId() const = 0;
 };
 
+// What is out of the ordinary about how a piece of a character goes together with somebody else's (MakeCharacter), as their own game knows it. Most need none:
+// a rule that suits all pieces belongs in there.
+struct PieceNote {
+  BodyPart at = BodyPart::Other;  // Neck, Hips, or a hand or a foot of either side
+  bool sewn = true;               // whether something can be sewn to it there; not to bare bones
+  bool loose = false;             // trousers that stand far off at the waist, as something of their own hung over them: they are drawn in
+  // At the hips: where a body that is all of one piece is parted, as along its belt, in m over the hips at the front and at the back. Otherwise it goes by its bones.
+  struct Cut {
+    float front = 0, back = 0;
+  };
+  std::optional<Cut> cut;
+  bool closed = true;             // whether its openings there are closed; what is seen through anyway has none
+};
+
 // A character as a game's content brings them.
 struct Character {
   std::string id;    // "<game>/rider/<name>"
@@ -102,6 +116,7 @@ struct Character {
   std::string boardType;   // how what they stand on is ridden, as at the end of a BoardType's id, for a game that has the same type; empty if theirs has no types
   std::string wears;  // what that one has on, which says more in their own game than how they look: which board they ride, and which special tricks they have
   std::string as;  // whose rider's id a game goes by for how they ride and sound; empty: their own. For one that was made: whose body they have
+  std::vector<PieceNote> notes;
   // The last part of that.
   std::string_view Key() const {
     const std::string_view who = as.empty() ? id : as;
