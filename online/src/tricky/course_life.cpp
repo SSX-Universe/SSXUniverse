@@ -420,7 +420,7 @@ private:
     const bool along = node && node->isAnimObject();
     for (const u32 solid : solids_[static_cast<size_t>(c.instance)]) {
       const CourseSolid& s = ground_.Solid(static_cast<i32>(solid));
-      ground_.Put(solid, Live(inst), along && s.piece < now.pieces.size() ? now.pieces[s.piece] : s.place);
+      ground_.Put(solid, Live(inst) || s.passes, along && s.piece < now.pieces.size() ? now.pieces[s.piece] : s.place);
     }
   }
 
@@ -463,7 +463,9 @@ private:
     return true;
   }
   float riderIn(const cBoarder& rider, tInstanceRecord* inst, tIntersectInfo* info) override {
-    const BodyOf body(rider.Balls, true);
+    // A pad is a box sunk into the snow: whoever rides over it is in it, however deep (cBoarderSphereTree::IsTriCollision).
+    BodyOf body(rider.Balls, false);
+    body.body.deep = true;
     float depth = 0.0f;
     for (const u32 solid : solids_[static_cast<size_t>(play_.indexOf(inst))]) {
       online::Touch t;

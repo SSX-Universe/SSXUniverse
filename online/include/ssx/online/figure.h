@@ -92,6 +92,7 @@ struct Character {
   std::shared_ptr<const Moves> moves;
   Anatomy anatomy;
   std::string otherBoard;  // another's that they chose to stand on, for RideOtherBoard: "<game>/<rider>/<which>"; empty for the one in the figure
+  std::string boardType;   // how what they stand on is ridden, as at the end of a BoardType's id, for a game that has the same type; empty if theirs has no types
 };
 
 // Makes a figure from a game whose white is `white` as bright as those of one whose white is `wanted` (Content::PaintWhite),

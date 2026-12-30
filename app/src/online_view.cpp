@@ -27,6 +27,7 @@ constexpr float kLookPerPixel = 0.0025f;  // radians
 constexpr double kCountdown = 3.0;       // seconds that are counted, where the game has no display of its own
 constexpr double kGoShows = 1.0;
 constexpr double kFinishShows = 2.9;     // seconds that the games' displays have the finish up before anything else
+constexpr double kSettles = 1.0;         // that everybody in a party sees the course for before the start they know, once all have loaded
 constexpr double kBeforeStart = 60.0;    // a course's own time at the start of a party's race, the same for all of them
 
 float Stick(float value) {
@@ -1482,12 +1483,12 @@ OnlineView::State OnlineView::Update(float dt) {
     readying_ = false;
     waiting_ = Live();
     if (spectates_) party_->LookOn();
-    else if (Live()) party_->Loaded(style_->StartSeconds());
+    else if (Live()) party_->Loaded(style_->StartSeconds() + kSettles);
     else StartRace();
   }
   if (state_ == State::Showing && waiting_) {
     // The wait at the start is for the one whose game has the longest; until this one's begins there is nothing to see.
-    if (const auto clock = party_->Clock(); !clock || *clock < -style_->StartSeconds()) return State::Loading;
+    if (const auto clock = party_->Clock(); !clock || *clock < -(style_->StartSeconds() + kSettles)) return State::Loading;
     waiting_ = false;
     StartRace();
   }

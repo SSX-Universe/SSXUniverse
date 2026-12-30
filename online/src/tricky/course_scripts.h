@@ -32,6 +32,7 @@ public:
     bool along = false;    // it goes along a way
     bool film = false;     // the course's film runs on it
     bool hit = false;      // it does something when it is touched
+    bool pushes = false;   // it can become something that pushes whoever is in it
     const game::tAnimObjectData* animates = nullptr;
     const game::tMakeUVScrollData* scrolls = nullptr;
     const game::tMakeTexFlipData* flips = nullptr;

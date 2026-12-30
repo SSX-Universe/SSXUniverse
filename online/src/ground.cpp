@@ -112,7 +112,7 @@ bool BodyMeetsTriangle(const Body& body, Triangle t, bool bothSides, bool frontO
   for (const Ball& ball : body.balls) {
     const float d = Dot(t.normal, ball.centre - t.a);
     const Vec3 dropped = ball.centre - t.normal * d;
-    if (!(std::abs(d) < ball.radius) || d >= least || !BallMeetsTriangle(ball, t, dropped)) continue;
+    if (!((body.deep ? d : std::abs(d)) < ball.radius) || d >= least || !BallMeetsTriangle(ball, t, dropped)) continue;
     least = d;
     touch.place = dropped;
     touch.normal = t.normal;
@@ -408,7 +408,7 @@ void Ground::TouchesSolid(const Body& body, const Vec3* floor, const Standing& s
   if (count > few.size()) many.resize(count);
   const std::span<Ball> balls = count > few.size() ? std::span(many) : std::span(few);
   for (size_t i = 0; i < count; ++i) balls[i] = {Into(solid.place, size, body.balls[i].centre), body.balls[i].radius / size};
-  const Body inside{{Into(solid.place, size, body.around.centre), body.around.radius / size}, {balls.data(), count}};
+  const Body inside{{Into(solid.place, size, body.around.centre), body.around.radius / size}, {balls.data(), count}, body.rider, body.deep};
   const Vec3 up = floor ? Vec3{Dot(*floor, solid.place.x), Dot(*floor, solid.place.y), Dot(*floor, solid.place.z)} : Vec3{};
   Touch touch;
   const auto add = [&] {

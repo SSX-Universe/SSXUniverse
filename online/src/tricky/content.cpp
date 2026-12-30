@@ -528,15 +528,17 @@ class Solids {
 public:
   Solids(const ResolvedCourse& file, Course& course) : data_(file.Data()), course_(course) {}
 
-  // `number`: which instance it is. `sets`: riders set something off by it.
-  void Add(const game::tInstanceRecord& thing, int number, bool sets, const std::vector<Spot>& spots) {
+  // `number`: which instance it is. `sets`: riders set something off by it. `pushes`: it can push whoever is in it, which the game
+  // asks of its shape alone (cControllerNode::intersectInstance).
+  void Add(const game::tInstanceRecord& thing, int number, bool sets, bool pushes, const std::vector<Spot>& spots) {
     const game::tInstanceScripts& about = *thing.Scripts;
     const int flags = static_cast<int>(static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT);
-    const bool ridden = about.SurfaceType != game::eST_Undefined;
-    if ((flags & game::INST_CAN_BE_HIT) == 0 || about.SurfaceType == game::eST_NoCollision) return;
-    const bool passes = !ridden && (flags & game::INST_SOLID) == 0;
+    const bool hits = (flags & game::INST_CAN_BE_HIT) != 0 && about.SurfaceType != game::eST_NoCollision;
+    if (!hits && !pushes) return;
+    const bool ridden = hits && about.SurfaceType != game::eST_Undefined;
+    const bool passes = !ridden && (!hits || (flags & game::INST_SOLID) == 0);
     // What nobody bumps into only matters if something comes of it, even if that is only a sound.
-    if (passes && !sets && (!thing.Audio || !thing.Audio->Data || thing.Audio->Data->CollisionTrigger == 0)) return;
+    if (passes && !sets && !pushes && (!thing.Audio || !thing.Audio->Data || thing.Audio->Data->CollisionTrigger == 0)) return;
     const game::tModelRecord& model = *thing.m_Model;
     const game::tModelMesh* mesh = model.m_Meshes;
     int which = 0;  // the shapes are those of the meshes that are drawn, one after another
@@ -1013,7 +1015,7 @@ void AddScenery(CourseFiles& files, const std::string& filmName, bool points, co
       if (driven.changes && driven.films) also(game::kLook_Movie, screen);
       if (driven.changes && driven.cheers) also(game::kLook_Crowd, driven.crowd ? people : [&crowd, number](int block) { return block < game::MAX_CROWD_BLOCKS ? std::optional(crowd.Cheering(number, static_cast<size_t>(block))) : std::nullopt; });
     }
-    solids.Add(thing, i, scripts.Of(i).hit, spots[static_cast<size_t>(i)]);
+    solids.Add(thing, i, scripts.Of(i).hit, scripts.Of(i).pushes, spots[static_cast<size_t>(i)]);
   }
 }
 

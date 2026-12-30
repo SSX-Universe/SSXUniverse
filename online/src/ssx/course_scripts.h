@@ -19,6 +19,7 @@ public:
     bool flips = false;    // its materials' pictures
     bool bends = false;    // like a fence or a flag
     bool hit = false;      // it does something when it is touched
+    bool pushes = false;   // it can become something that pushes whoever is in it
     bool cheers = false;   // people stand on it
     bool along = false, animates = false;  // it goes along a way; it is animated
     bool slides = false;   // its textures

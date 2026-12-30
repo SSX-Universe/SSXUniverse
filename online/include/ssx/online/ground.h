@@ -123,6 +123,7 @@ struct Body {
   Ball around;
   std::span<const Ball> balls;
   bool rider = false;  // see SolidShape::frontOnly
+  bool deep = false;   // its balls are in it however far behind a triangle they are, for things that push whoever is in them
 };
 
 // A course's ground and the solid things on it, made to be asked where a line or a body meets them. Safe to ask from

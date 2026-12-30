@@ -321,14 +321,16 @@ class Solids {
 public:
   Solids(const CourseFiles& files, Course& course) : files_(files), data_(files.data), course_(course) {}
 
-  // `number`: which thing it is. `sets`: riders set something off by it.
-  void Add(const game::tInstanceRecord& thing, int number, bool sets, const std::vector<Spot>& spots) {
+  // `number`: which thing it is. `sets`: riders set something off by it. `pushes`: it can push whoever is in it, which the game
+  // asks of its shape alone (cControllerNode::intersectInstance).
+  void Add(const game::tInstanceRecord& thing, int number, bool sets, bool pushes, const std::vector<Spot>& spots) {
     const u32 flags = static_cast<u32>(thing.m_iFlags) >> game::INST_START_SHIFT;
-    const bool ridden = thing.SurfaceType != game::eST_Undefined;
-    if ((flags & game::INST_CAN_BE_HIT) == 0 || thing.SurfaceType == game::eST_NoCollision) return;
-    const bool passes = !ridden && (flags & game::INST_SOLID) == 0;
+    const bool hits = (flags & game::INST_CAN_BE_HIT) != 0 && thing.SurfaceType != game::eST_NoCollision;
+    if (!hits && !pushes) return;
+    const bool ridden = hits && thing.SurfaceType != game::eST_Undefined;
+    const bool passes = !ridden && (!hits || (flags & game::INST_SOLID) == 0);
     // What nobody bumps into only matters if something comes of it, even if that is only a sound.
-    if (passes && !sets && thing.CollisionSound < 0) return;
+    if (passes && !sets && !pushes && thing.CollisionSound < 0) return;
     const game::tMdrModelFile& model = files_.ModelOf(thing);
     for (size_t i = 0; i < spots.size(); ++i) {
       const Split at(spots[i].place);
@@ -930,7 +932,7 @@ public:
       // cSplinePathNode::render has no light for what goes along a way, but as bright as it is.
       constexpr u8 kAsItIs = 128;
       if (does.changes || shown) models.Add(model, files.data.Materials, spots, does.along && !does.animates ? nullptr : &thing.LightMats, kAsItIs, false, out.world, does.flips);
-      solids.Add(thing, static_cast<int>(i), does.hit, spots);
+      solids.Add(thing, static_cast<int>(i), does.hit, does.pushes, spots);
     }
     LifeCrowds crowds = AddCrowds(files, scripts, models, out);
     AddRails(files, scripts, out);
