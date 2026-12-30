@@ -46,9 +46,4 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 ## Waiting for an in-game check
 
-| Area | Item | Notes |
-| --- | --- | --- |
-| Rendering | The course's surface (Bézier patches) with light maps | `port/game/graphics_patch.cpp`. Seen in the front end's ice cave. |
-| Rendering | Models and riders lit by the game's light rigs | `port/game/graphics_light.h`. Rigs are in the GS's units (128 is full); character select matched the owner's picture of the original. |
-| Rendering | Riders drawn natively | `port/game/graphics_char.cpp`. |
-| Launcher | Logo 25% brighter, crop takes in its shadow | Importer version 6. |
+Nothing at the moment.
