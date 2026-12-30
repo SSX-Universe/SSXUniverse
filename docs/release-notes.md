@@ -2,44 +2,41 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
-## Next
+## 0.0.5
 
 **New**
 
-- **Make your own characters** in the Workshop: pick a rider to start from, swap tops, trousers, shoes and more with those of riders from all three games, paint each piece, and ride as them in SSX Online, exactly as the rider you started from would: same size, abilities and voice. In a party, who lacks one of the games sees a stand-in, and painted pieces show between players who both have Share modded outfits on.
-- **SSX 3's DJ** is on the radio in SSX Online: he opens an event and says which song plays, on every game's maps, and talks at the lodges on the way down SSX 3's mountain in a freeride. On other games' maps he waits for their announcer. DJ speech, on SSX Online's page of the settings, turns him off.
-- **Loading screens of the games** in SSX Online: a race shows that of the game you play as, SSX (2000)'s with its tips, SSX Tricky's with its panels or SSX 3's, with every game's maps and riders on it, the maps as clean photos.
+- **Make your own characters (beta)** in the Workshop: start from a rider, swap the head, top, hands, legs and feet with those of riders from all three games, paint each piece, and ride as them in SSX Online. They ride exactly like the rider you started from. Runs with them don't go on the leaderboards, and some pieces don't meet perfectly yet.
+- **SSX 3's DJ** is on the radio in SSX Online: he opens events, says which song plays, on every game's maps, and talks at the lodges in a freeride. DJ speech, on SSX Online's page of the settings, turns him off.
+- **The games' loading screens** in SSX Online: you see that of the game you play as.
 - **Running man**, a modifier for SSX (2000) in SSX Online: everybody runs, with the board on their back.
-- **Up to 128 opponents** in Single Event. With more than 6 the run isn't kept: no ghost, replay or best run.
-- The lobbies of Single Event and parties say so at the bottom, with a small warning sign, when a run won't leave a ghost or go on the leaderboards, and why: modifiers, more than 6
-  opponents, split screen, a freeride, or a custom character, anybody's in a party.
-- **Stick sensitivity** under Settings > Controls, for every game and SSX Online: 133% is what PCSX2 has.
-- In split screen the other players open the character window with Square and the outfit screen with Triangle, on their own controllers.
-
-- **F3 twice** shows everything about each frame: how evenly they come, what the time goes on, also inside the games, and what is drawn.
+- **Up to 128 opponents** in Single Event. With more than 6 the run isn't kept.
+- The lobbies say when a run won't leave a ghost or go on the leaderboards, and why.
+- **Stick sensitivity** under Settings > Controls, for every game and SSX Online. 133% is what PCSX2 has.
+- In split screen the other players can open the character window with Square and the outfit screen with Triangle.
+- **F3 twice** shows everything about each frame: how evenly they come and what the time goes on.
 
 **Better, in SSX Online**
 
+- Races begin smoothly: the loading screen stays for at least three seconds while everything for the start is made ready.
 - After a party's vote, the wheel for the game turns first, then the one for the map.
-- Races begin smoothly: the loading screen stays for at least three seconds, and in that time everything the first moments need is made ready, so the start no longer hitches.
-- SSX 3's music follows the ride as in the game: in long jumps its drum loops take over from the song, on the beat, and going from one part of a course's music straight into another no longer leaves it stuck in the first. On every game's maps.
+- SSX 3's music follows the ride as in the game: drum loops take over in long jumps, and it no longer gets stuck in one part of a song.
+- Big races run faster, above all as SSX 3 and in split screen, and places from the tenth on fit on every race display.
 - A replay or ghost from an older version says which one it is from.
-- Places from the tenth on fit on SSX Tricky's and SSX (2000)'s race displays, and big races run faster, above all as SSX 3 and with several players on one screen.
 
-**Fixed**
+**Fixed, in SSX Online**
 
-- As SSX (2000) and SSX Tricky in SSX Online, a flip together with a spin on the d-pad in the air is the games' own again: the rider tucks, and once you let go they finish the 360 by themselves.
-- As SSX (2000) or SSX Tricky, a flip together with a spin on the stick was slower than on the PS2, so it often didn't come round, and the stick had to be closer to a corner for both to count.
+- As SSX (2000) and SSX Tricky, a flip together with a spin works as in the games: on the d-pad the rider finishes the 360 by themselves once you let go, and on the stick it is no longer slower than on the PS2.
+- The starting gate was silent as SSX Tricky or SSX (2000) on other games' maps, and forward and back were swapped in it in mirrored events.
+- In the backcountry their riders sit in the snow before the start, instead of waiting in a gate that isn't there.
+- Because of these, some best runs as those two games are marked as from an older version.
 - Replays of parties from older versions showed 0:00.00 as your finish time.
 - The pictures of SSX Tricky's characters were squashed on the leaderboards.
-- The starting gate was silent in SSX Online as SSX Tricky or SSX (2000) on SSX 3's maps, and as SSX (2000) on SSX Tricky's.
-- As SSX Tricky or SSX (2000), riders waited in the backcountry as if in a gate that isn't there. They sit in the snow and get up as the race begins, with those games' own animations.
-- In mirrored events as SSX Tricky or SSX (2000), forward and back were swapped in the starting gate.
-- Because of the last two, best runs as those two games on other games' maps, and their mirrored ones, are marked as from an older version.
 
 **Changed**
 
-- The window that offers an update scrolls, so all of what is new can be read: with up and down, the shoulder buttons, the mouse wheel or the bar.
+- The window that offers an update scrolls, so all of what is new can be read.
+- Everybody in a party needs the same version, so update together.
 
 ## 0.0.4
 
