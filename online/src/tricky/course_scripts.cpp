@@ -240,6 +240,7 @@ void CourseScripts::Follow(const game::tScriptData& first, int on, bool isLater)
             thing.changes = thing.changes || some, thing.bends = thing.bends || some, thing.flat = true;
             break;
           }
+          case game::ATYPE_BOOST: case game::ATYPE_RANDOMBOOST: case game::ATYPE_ZBOOST: thing.pushes = true; break;
           case game::ATYPE_CROWDBOX: thing.changes = thing.changes || now.later, thing.cheers = true; break;
           case game::ATYPE_MOVIE: thing.changes = thing.changes || now.later, thing.films = true; break;
           case game::ATYPE_RAIL:

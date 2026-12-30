@@ -62,6 +62,7 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
         lasts = first == game::ATYPE_DEBOUNCE ? debounce && debounce->Time < 0.0f : first != game::ATYPE_DEAD;
         switch (first) {
           case game::ATYPE_ANIMTEXFLIP: case game::ATYPE_TEXFLIP: case game::ATYPE_UVSCROLLTEXFLIP: thing.flips = thing.changes = true, thing.animates |= first == game::ATYPE_ANIMTEXFLIP, thing.slides |= first == game::ATYPE_UVSCROLLTEXFLIP; break;
+          case game::ATYPE_BOOST: case game::ATYPE_RANDOMBOOST: case game::ATYPE_ZBOOST: thing.pushes = true; break;
           case game::ATYPE_FENCE: case game::ATYPE_FLAG: thing.bends = thing.changes = true; break;
           case game::ATYPE_CROWDBOX: thing.cheers = thing.changes = true; break;
           case game::ATYPE_ANIMOBJECT: case game::ATYPE_ANIMDELTA: case game::ATYPE_ANIMCOMBO: thing.animates = thing.changes = true; break;
@@ -103,7 +104,7 @@ CourseScripts::CourseScripts(const CourseFiles& files) : things_(files.things.si
   const auto add = [&](size_t thing, int script) {
     const Thing& from = does[static_cast<size_t>(script)];
     Thing& to = things_[thing];
-    to.changes |= from.changes, to.flips |= from.flips, to.bends |= from.bends, to.cheers |= from.cheers, to.along |= from.along, to.animates |= from.animates, to.slides |= from.slides;
+    to.changes |= from.changes, to.flips |= from.flips, to.bends |= from.bends, to.cheers |= from.cheers, to.along |= from.along, to.animates |= from.animates, to.slides |= from.slides, to.pushes |= from.pushes;
   };
   for (size_t i = 0; i < things_.size(); ++i) {
     for (int kind = game::kInstanceScript_OnGainFocus; kind <= game::kInstanceScript_OnTrigger; ++kind) {
