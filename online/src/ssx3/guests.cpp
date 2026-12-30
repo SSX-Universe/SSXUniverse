@@ -169,6 +169,9 @@ bool PutOnBones(Skeleton& skeleton, online::Character& character, std::string* e
   std::array<Pose, static_cast<size_t>(BodyPart::Count)> guest;
   for (size_t i = 0; i < anatomy.size(); ++i) guest[static_cast<size_t>(anatomy[i].part)] = ToPose(character.figure.intoBones[i]).Inverse();
   const auto of = [&](BodyPart part) -> const Pose& { return guest[static_cast<size_t>(part)]; };
+  // One who was made on the body of a rider of this game rides just as that one: the bones stay as they are, to the last bit.
+  bool own = online::ContentGame(character.as) == "ssx3";
+  for (size_t p = 1; p < first.size(); ++p) own = own && online::Length(bones[static_cast<size_t>(first[p])].rest.place - guest[p].place) < 1e-3f;
   std::vector<float> along(bones.size(), 0.0f);  // how far on the way to the next part a bone is
   for (size_t i = 0; i < bones.size(); ++i) {
     Bone& b = bones[i];
@@ -188,8 +191,9 @@ bool PutOnBones(Skeleton& skeleton, online::Character& character, std::string* e
   }
   std::vector<online::Placement> into;
   for (Bone& b : bones) {
+    if (own) b.theirs = b.rest;
     into.push_back(ToPlacement(b.theirs.Inverse()));
-    if (b.parent < 0) continue;
+    if (own || b.parent < 0) continue;
     const Vec3 offset = bones[static_cast<size_t>(b.parent)].theirs.Inverse().Point(b.theirs.place) * (1.0f / kMetres);
     b.bone->mOffset[0] = offset.x, b.bone->mOffset[1] = offset.y, b.bone->mOffset[2] = offset.z;
   }
@@ -250,8 +254,10 @@ bool AdaptGuestCharacter(const std::string& filesDir, online::Character& charact
   const auto& all = games::ssx3::EventCharacters();
   const auto same = std::find_if(all.begin(), all.end(), [&](const auto& c) { return !key.empty() && key == c.artKey; });
   const bool here = same != all.end();
+  // Who was made of one of this game's riders is that one with what they chose, such as their special tricks.
+  const std::string_view wears = online::ContentGame(character.as) == "ssx3" ? std::string_view(character.wears) : std::string_view();
   RidersBones bones;
-  if (!ReadBones(filesDir, here ? key : std::string_view("mac"), bones, error) || !PutOnBones(bones.skeleton, character, error)) return false;
+  if (!ReadBones(filesDir, here ? key : std::string_view("mac"), wears, bones, error) || !PutOnBones(bones.skeleton, character, error)) return false;
   bones.build.size = character.anatomy.size;
   bones.build.goofy = character.anatomy.goofy;
   bones.build.voice = here ? same->id : kNobodysVoice;

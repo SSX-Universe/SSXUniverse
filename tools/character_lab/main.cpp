@@ -3,6 +3,7 @@
 //   character_lab <library> skeletons
 //   character_lab <library> islands <rider> [<outfit>]
 //   character_lab <library> gaps [<every nth pair>]
+//   character_lab <library> fair <game that is played> <course> [<nth of> <this many parts>]
 //   character_lab <library> picture <out.png> <recipe> [<recipe>...]
 #include "ssx/games/ssx/events.h"
 #include "ssx/games/ssx3/events.h"
@@ -11,6 +12,11 @@
 #include "ssx/online/ssx/content.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/tricky/content.h"
+#include "ssx/online/ground.h"
+#include "ssx/online/ssx/style.h"
+#include "ssx/online/ssx3/style.h"
+#include "ssx/online/style.h"
+#include "ssx/online/tricky/style.h"
 #include "ssx/platform/filesystem.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -241,6 +247,125 @@ void MeasureGaps(const std::vector<online::BoardGame>& games, const std::vector<
   }
 }
 
+// Something out of every list that a rider's game has for them, by chance.
+std::string Dressed(const online::Content& content, const std::string& id, u32 seed) {
+  const auto wardrobe = content.OpenWardrobe(id, {}, nullptr);
+  const auto pick = [&](size_t of) { return seed = seed * 1664525u + 1013904223u, static_cast<size_t>(seed >> 16) % of; };
+  for (int i = 0; wardrobe && i < 60; ++i) {
+    for (i32 list = online::Wardrobe::kTop, deep = 0; deep < 4; ++deep) {
+      const std::vector<online::Wardrobe::Entry> entries = wardrobe->List(list);
+      if (entries.empty()) break;
+      const online::Wardrobe::Entry& e = entries[pick(entries.size())];
+      if (!e.opens) {
+        if (e.allowed && !e.worn) (void)wardrobe->Press(e.id);
+        break;
+      }
+      list = e.id;
+    }
+  }
+  return wardrobe ? wardrobe->Outfit() : std::string();
+}
+
+// Rides a course as every rider on every board they have, and as somebody made of them with everything of other riders on, holding
+// the same: any step that isn't the same to the last bit is said.
+void Fair(const std::vector<online::BoardGame>& games, const std::vector<std::string>& ids, const online::Style& style, const std::string& courseId, size_t part, size_t parts) {
+  const auto content = [&](std::string_view id) {
+    for (const online::BoardGame& g : games) {
+      if (online::ContentGame(id) == g.content->GameId()) return g.content.get();
+    }
+    return static_cast<const online::Content*>(nullptr);
+  };
+  online::Course course;
+  std::string error;
+  if (!content(courseId) || !content(courseId)->LoadCourse(courseId, course, &error)) return (void)std::printf("%s: %s\n", courseId.c_str(), error.c_str());
+  if (online::ContentGame(courseId) != style.GameId()) style.AdaptCourse(course);
+  online::Ground ground(course.ground, course.solidShapes, course.solids, course.motions, course.paths, course.rails);
+  ground.SetWind(course.wind), ground.SetDetails(course.details);
+  struct Run {
+    std::vector<Vec3> way;
+    u32 points = 0;
+    size_t air = 0, rail = 0, falls = 0;
+  };
+  // A computer rider who sets off beside them, to bump into.
+  online::Character beside;
+  for (const std::string& id : ids) {
+    if (!beside.moves && online::ContentGame(id) == style.GameId()) (void)content(id)->LoadCharacter(id, {}, beside, &error);
+  }
+  const Vec3 aside = online::Normalised(online::Cross(course.startDirection, {0, 0, 1})) * 1.2f;
+  const auto ride = [&](std::shared_ptr<const online::Moves> moves) {
+    Run run;
+    const online::RiderSetup who{std::move(moves), course.start, course.startDirection, online::MovedBy::Player};
+    online::EventRules rules;
+    rules.kind = online::EventKind::Freeride, rules.seed = 5;
+    const online::RiderSetup both[] = {who, {beside.moves, course.start + aside, course.startDirection, online::MovedBy::Computer}};
+    const auto riders = style.NewRiders(ground, course.route, courseId, both, rules);
+    online::RouteFollower line(course.route.lines);
+    line.Start(who.start, who.direction);
+    const size_t steps = static_cast<size_t>(60.0 / style.StepSeconds());
+    // Along the course, jumping with a grab and a spin now and then.
+    constexpr online::PadButton kGrabs[] = {online::PadButton::LeftShoulder, online::PadButton::RightShoulder};
+    for (size_t i = 0; i < steps; ++i) {
+      const online::RiderState& me = riders->State(0);
+      online::RideInput in;
+      const size_t t = i * 60 / static_cast<size_t>(1.0 / style.StepSeconds() + 0.5), beat = t % 240, nth = t / 240;
+      const Vec3 way = line.Ahead(8.0f + online::Length(me.velocity) * 0.5f) - me.board.offset, going = online::Length(me.velocity) > 2.0f ? me.velocity : me.board.y;
+      in.left = {std::clamp(std::remainder(std::atan2(going.y, going.x) - std::atan2(way.y, way.x), 6.2831853f) * 2.5f, -1.0f, 1.0f), 1.0f};
+      if (beat >= 100 && beat < 150) in.Press(online::PadButton::South);
+      if (beat >= 125 && beat < 190) in.Press(nth % 2 ? online::PadButton::Left : online::PadButton::Right);
+      if (nth % 3 == 2 && beat >= 125 && beat < 190) in.Press(online::PadButton::Down);
+      if (beat >= 160 && beat < 200) {
+        in.Press(kGrabs[nth % 2]);
+        if (nth % 2) in.rightTrigger = 1.0f;
+        if (nth % 4 == 3) in.Press(online::PadButton::West);  // an uber, where there is enough for one
+      }
+      if (beat < 60) in.Press(online::PadButton::West);
+      ground.MoveTo(static_cast<double>(i) * style.StepSeconds(), style.StepSeconds());
+      const online::RideInput all[] = {in, {}};
+      riders->Step(all);
+      line.Step(me.board.offset, me.velocity, i % 60 == 0);
+      run.way.push_back(me.board.offset), run.way.push_back(riders->State(1).board.offset);
+      run.points = me.points, run.air += me.inAir, run.rail += me.onRail, run.falls += me.fallen;
+    }
+    return run;
+  };
+  const auto fit = [&](online::Character& c, const std::string& id) {
+    c.id = id;
+    return id.starts_with(std::string(style.GameId()) + "/") || style.AdaptCharacter(c, &error);
+  };
+  size_t n = 0, rides = 0, other = 0;
+  for (size_t i = 0; i < ids.size(); ++i) {
+    const bool boards = !ids[i].starts_with("ssx3/");
+    std::vector<std::string> outfits{""};
+    if (boards) {
+      outfits.clear();
+      for (int b = 1; b <= 12; ++b) outfits.push_back("2-" + std::to_string(b));
+    }
+    for (u32 k = 1; k <= 6; ++k) outfits.push_back(Dressed(*content(ids[i]), ids[i], static_cast<u32>(i) * 97 + k));
+    for (const std::string& outfit : outfits) {
+      if (n++ % parts != part) continue;
+      online::Recipe recipe{.base = {ids[i], outfit}, .regions = {}, .build = {.heft = 130, .head = 140}};
+      for (size_t r = 0; r < online::kRegions; ++r) recipe.regions[r] = {ids[(i * 7 + n * 5 + r * 11 + 3) % ids.size()], {}};
+      online::Character real, made;
+      if (!content(ids[i])->LoadCharacter(ids[i], outfit, real, &error) || !online::LoadMade(recipe, games, made, &error) || !fit(real, ids[i]) || !fit(made, "made/rider/1")) {
+        std::printf("%s: %s\n", ids[i].c_str(), error.c_str());
+        continue;
+      }
+      const Run a = ride(real.moves), b = ride(made.moves);
+      ++rides;
+      size_t at = 0;
+      while (at < a.way.size() && a.way[at] == b.way[at]) ++at;
+      const bool same = at == a.way.size() && a.points == b.points;
+      other += !same;
+      if (!same || rides % 40 == 1) {
+        std::printf("%s %-22s %-26s %s", style.GameId(), ids[i].c_str(), outfit.c_str(), same ? "the same" : "NOT THE SAME");
+        if (!same) std::printf(" from %.2f s, %.1f m apart at last,", static_cast<double>(at / 2) * style.StepSeconds(), static_cast<double>(online::Length(a.way[a.way.size() - 2] - b.way[b.way.size() - 2])));
+        std::printf(" %u and %u points; %zu steps in the air, %zu on rails, %zu fallen\n", a.points, b.points, a.air, a.rail, a.falls);
+      }
+    }
+  }
+  std::printf("%s on %s: %zu ridden, %zu not the same\n", style.GameId(), courseId.c_str(), rides, other);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -249,9 +374,17 @@ int main(int argc, char** argv) {
   const auto files = [&](const char* game) { return library + "/" + game + "/ps2-ntsc-u/files"; };
   std::vector<online::BoardGame> games{{"SSX (2000)", online::ssx1::MakeOnlineContent(files("ssx"))}, {"SSX Tricky", online::tricky::MakeOnlineContent(files("tricky"))},
                                        {"SSX 3", online::ssx3::MakeOnlineContent(files("ssx3"))}};
-  if (what == "skeletons" || what == "gaps") {
+  if (what == "skeletons" || what == "gaps" || what == "fair") {
     std::vector<std::string> ids = Ids("ssx", games::ssx::EventCharacters());
     for (const auto& more : {Ids("tricky", games::tricky::EventCharacters()), Ids("ssx3", games::ssx3::EventCharacters())}) ids.insert(ids.end(), more.begin(), more.end());
+    if (what == "fair") {
+      if (argc < 5) return 2;
+      const std::string played = argv[3];
+      const auto style = played == "ssx" ? online::ssx1::MakeOnlineStyle(files("ssx")) : played == "tricky" ? online::tricky::MakeOnlineStyle(files("tricky")) : online::ssx3::MakeOnlineStyle(files("ssx3"));
+      const size_t parts = argc > 6 ? static_cast<size_t>(std::max(std::atoi(argv[6]), 1)) : 1;
+      Fair(games, ids, *style, argv[4], argc > 6 ? static_cast<size_t>(std::max(std::atoi(argv[5]), 0)) % parts : 0, parts);
+      return 0;
+    }
     if (what == "skeletons") Skeletons(games, ids);
     else MeasureGaps(games, ids, static_cast<size_t>(argc > 3 ? std::max(std::atoi(argv[3]), 1) : 7));
     return 0;
