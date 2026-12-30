@@ -30,7 +30,7 @@ constexpr double kGoShows = 1.0;
 constexpr double kFinishShows = 2.9;     // seconds that the games' displays have the finish up before anything else
 constexpr double kLoadingShows = 3.0;    // the loading screen, at least: what has only just been loaded makes the first pictures slow
 constexpr double kLooksAround = 1.5;     // of them, the course is drawn from all the way down it
-constexpr double kSettles = 1.0;         // that everybody in a party sees the course for before the start they know, once all have loaded
+constexpr double kSettles = 1.0;         // that everybody sees the course for before the start they know, in a party once all have loaded
 constexpr double kBeforeStart = 60.0;    // a course's own time at the start of a party's race, the same for all of them
 
 float Stick(float value) {
@@ -737,6 +737,8 @@ std::optional<online::CameraView> OnlineView::LookAround() const {
 void OnlineView::StartRace() {
   stepsDue_ = 0.0;
   steps_ = 0;
+  // Before the first step, which is all that a ghost counts from: it is the same race with or without. A party's clock has it already.
+  settling_ = party_ || replay_ || rehearsing_ || StepByStep() || (check_ && !watching_) ? 0.0 : kSettles;
   bestNow_ = again_ = false;
   checkApart_ = 0.0f, checked_ = {}, ledOff_ = {};
   if (const online::Ghost* const by = rehearsing_ ? &rival_->run : watching_ ? check_.get() : nullptr) {
@@ -1022,7 +1024,8 @@ void OnlineView::Ride(float dt) {
     stepsDue_ = std::min((clockShown_ - RaceClock()) / step, kMostAtOnce);
     time_ = clockShown_ + kBeforeStart - dt;
   } else {
-    stepsDue_ = !StepByStep() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
+    if (settling_ > 0.0) settling_ -= std::min(dt, 0.1f), stepsDue_ = 0.0;
+    else stepsDue_ = !StepByStep() ? std::min(stepsDue_ + dt / step, kMostBehind / step) : Scripted("fast") ? 20.0 : 1.0;
     if ((check_ && !watching_) || rehearsing_) stepsDue_ = 20.0;
     // By the steps and not the clock: what moves on the course is then where it was in every other run at the same step, however
     // long the course has shown and whatever pictures took.
@@ -2266,6 +2269,7 @@ std::span<const render::CanvasImage> OnlineView::HudImages(const online::Hud& hu
 }
 
 void OnlineView::DrawHud(render::Canvas& canvas, size_t player, const Rect& part, std::vector<std::string> lines) {
+  if (settling_ > 0.0) return;  // it has seen nothing of this race yet, and would show the last one's
   Seat& seat = seats_[player];
   const HudFit fit(part);
   seat.hudWidth = fit.width;

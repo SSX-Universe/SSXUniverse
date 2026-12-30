@@ -19,6 +19,7 @@ What each version brings to players, newest first. The text of a version is also
 **Better, in SSX Online**
 
 - Races begin smoothly: the loading screen stays for at least three seconds while everything for the start is made ready.
+- Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
 - After a party's vote, the wheel for the game turns first, then the one for the map.
 - SSX 3's music follows the ride as in the game: drum loops take over in long jumps, and it no longer gets stuck in one part of a song.
 - Big races run faster, above all as SSX 3 and in split screen, and places from the tenth on fit on every race display.

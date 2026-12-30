@@ -403,6 +403,7 @@ private:
   std::optional<online::CameraView> around_;            // where the course is drawn from behind the loading screen
   std::vector<online::RiderSetup> setups_;  // of the race
   double startedAt_ = 0.0;  // the party's clock at the first step
+  double settling_ = 0.0;   // seconds until the first step, without a party
   u32 place_ = 0;           // this player's at the start of a party's race
   online::CourseRenderer renderer_;
   online::FreeCamera camera_;
