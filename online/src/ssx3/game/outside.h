@@ -871,8 +871,7 @@ public:
     std::vector<tSplash> Splashes;
     bool LensWiped[cGameViewMan::kMostViews] = {};
     // ONLINE: with several views, the part of the mountain that each rider was last on (visualfx/renderstateman.cpp); -1 for none.
-    int PaintedSection[PORT_MAX_RIDERS];
-    cSSXApp() { std::fill(std::begin(PaintedSection), std::end(PaintedSection), -1); }
+    int PaintedSection[PORT_MAX_RIDERS]; // set by Stage: a constructor here would leave all the rest of this unset
 };
 extern cSSXApp* SSXApp; // the race that is worked on
 

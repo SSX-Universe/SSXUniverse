@@ -479,6 +479,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, Vec
 Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, bool filmed, const StageRules& rules)
     : rules_(rules), set_(std::make_unique<Set>(ground)), app_(&set_->app) {
   riders = riders.first(std::min(riders.size(), kMostRiders));
+  std::fill(std::begin(app_->PaintedSection), std::end(app_->PaintedSection), -1);
   for (const StageRider& r : riders) {
     if (!moves_) moves_ = r.moves;
   }
