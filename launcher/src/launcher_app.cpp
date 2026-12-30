@@ -1067,7 +1067,7 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       modLibrary_->Refresh();
     } else if (d.what == What::Exists) {
       dialog_ = {};
-      dialogReturnFocus_ = ui.FocusedId();
+      dialogReturnFocus_ = screen_ == Screen::Creator ? CharacterCreatorScreen::PaintId(creatorScreen_.Piece()) : ui.FocusedId();
       dialog_.kind = DialogKind::ReplaceMod;
       dialog_.title = std::format("Replace {}?", d.mod.name);
       dialog_.lines = {std::format("You have {}. This is {}.", d.had.empty() ? std::string("it already") : "version " + d.had, version), "It keeps its place in the list, and stays on or off."};
@@ -1090,6 +1090,7 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       if (had == choices.end()) choices.push_back({newOutfit_.second, true});
       else had->enabled = true;  // one that got another piece
     }
+    if (std::exchange(paintsPiece_, false)) painted_ = newOutfit_.second, ui.SetFocus(CharacterCreatorScreen::PaintId(creatorScreen_.Piece())), Note("Painted", "It's on them, and in the Mod List", platform::NowSeconds());
     newOutfit_ = {};
     SaveIfChanged();
   }
@@ -1237,19 +1238,20 @@ void LauncherApp::OpenClothes(OutfitSource& clothes) {
 }
 
 void LauncherApp::OpenStudio(StudioSource& studio) {
-  if (screen_ != Screen::Workshop) return;
+  if (screen_ != Screen::Workshop && screen_ != Screen::Creator) return;
+  studioOver_ = screen_;
   studio_ = &studio;
   studioScreen_.Open();
   screen_ = Screen::Studio;
 }
 
 void LauncherApp::CloseStudio(ui::Context* ui) {
-  if (settingsFrom_ == Screen::Studio) settingsFrom_ = Screen::Workshop;
-  if (screen_ == Screen::Studio) screen_ = Screen::Workshop;
+  if (settingsFrom_ == Screen::Studio) settingsFrom_ = studioOver_;
+  if (screen_ == Screen::Studio) screen_ = studioOver_;
   studio_ = nullptr;
   painting_ = false;
   picture_.reset();
-  if (ui) ui->SetFocus(workshop_.FocusItem());
+  if (ui) ui->SetFocus(studioOver_ == Screen::Creator ? CharacterCreatorScreen::PaintId(creatorScreen_.Piece()) : workshop_.FocusItem());
 }
 
 void LauncherApp::OpenCreator(CreatorSource& creator) {
@@ -1326,12 +1328,13 @@ void LauncherApp::OnPictureRefused(int row, std::vector<std::string> why) {
   OpenMessage("This picture can't be used", std::move(why), studio_ && studio_->Sheet() ? PaintScreen::OpenId() : row == OutfitStudioScreen::kIconRow ? OutfitStudioScreen::PickIconId() : OutfitStudioScreen::RowId(row));
 }
 
-void LauncherApp::OnNoStudio(const std::string& reason) { OpenMessage(workshop_.Page() == WorkshopPage::Boards ? "Board Studio" : workshop_.Page() == WorkshopPage::Characters ? "Character Creator" : "Outfit Studio", {reason}, workshop_.FocusItem()); }
+void LauncherApp::OnNoStudio(const std::string& reason) { OpenMessage(workshop_.Page() == WorkshopPage::Boards ? "Board Studio" : workshop_.Page() == WorkshopPage::Characters ? "Character Creator" : "Outfit Studio", {reason}, screen_ == Screen::Creator ? CharacterCreatorScreen::PaintId(creatorScreen_.Piece()) : workshop_.FocusItem()); }
 
 void LauncherApp::OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id, bool replace) {
   if (path.empty() || !modLibrary_) return OpenMessage(std::format("The {} couldn't be saved", studio_ ? studio_->Thing() : "mod"), {"Is there room on the disk?"}, OutfitStudioScreen::FinalizeId());
   CloseStudio(nullptr);
-  workshop_.Open(gameId, WorkshopPage::Mods);
+  paintsPiece_ = studioOver_ == Screen::Creator;
+  if (!paintsPiece_) workshop_.Open(gameId, WorkshopPage::Mods);
   newOutfit_ = {gameId, id};
   modLibrary_->Add(path, replace);
 }
@@ -1614,6 +1617,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       using Ask = CharacterCreatorScreen::Ask;
       const CharacterCreatorScreen::Asked asked = creatorScreen_.Update(ui, canvas, *creator_, Content());
       if (asked.what == Ask::Dress) result.action = AppAction::DressPiece, result.row = asked.piece;
+      else if (asked.what == Ask::Paint) result.action = AppAction::PaintPiece, result.row = asked.piece;
       else if (asked.what == Ask::Save || std::exchange(saveCharacter_, false)) SaveCharacterAsked(result);
       else if (asked.what == Ask::Leave && creator_->Changed()) {
         OpenMessage("Save this character?", {"What you changed isn't saved yet."}, CharacterCreatorScreen::NameId());

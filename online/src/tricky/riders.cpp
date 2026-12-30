@@ -319,6 +319,11 @@ public:
     else return false;  // there is always one on
     return true;
   }
+  bool WearMod(std::string_view id) override {
+    if (!online::FindModOutfit(mods_, facts_.key, id)) return false;
+    worn_.mod = id;
+    return true;
+  }
   std::string Board() const override {
     const std::optional<Entry> ridden = more_.Ridden(worn_.other);
     return ridden ? ridden->name : facts_.boards[static_cast<size_t>(worn_.board)].name;

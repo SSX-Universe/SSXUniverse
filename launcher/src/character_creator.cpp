@@ -18,7 +18,7 @@ constexpr float kTab = 58.0f;
 constexpr float kTop = kTabsTop + kTab + 18.0f;
 constexpr float kRow = 72.0f;
 constexpr float kGap = 6.0f;
-constexpr float kSide = 130.0f;  // the button beside a row
+constexpr float kSide = 120.0f;  // a button beside a row
 constexpr float kButton = 72.0f;
 constexpr float kBottom = 74.0f;  // under the last button, for what the buttons do
 constexpr float kThumb = 60.0f;
@@ -62,6 +62,7 @@ struct CharacterCreatorScreen::Frame : detail::ScreenFrame {
 ui::WidgetId CharacterCreatorScreen::TabId(int tab) { return ui::HashId("creator_tab", tab); }
 ui::WidgetId CharacterCreatorScreen::PieceId(int piece) { return ui::HashId("creator_piece", piece); }
 ui::WidgetId CharacterCreatorScreen::DressId(int piece) { return ui::HashId("creator_dress", piece); }
+ui::WidgetId CharacterCreatorScreen::PaintId(int piece) { return ui::HashId("creator_paint", piece); }
 ui::WidgetId CharacterCreatorScreen::MeasureId(int measure) { return ui::HashId("creator_measure", measure); }
 ui::WidgetId CharacterCreatorScreen::GameId(int game) { return ui::HashId("creator_game", game); }
 ui::WidgetId CharacterCreatorScreen::RiderId(int index) { return ui::HashId("creator_rider", index); }
@@ -128,7 +129,7 @@ void CharacterCreatorScreen::DrawPieces(const Frame& f, CreatorSource& creator, 
   int open = -1;
   for (int i = 0; i < count; ++i) {
     const CreatorSource::Piece& piece = pieces[static_cast<size_t>(i)];
-    const float y = kTop + static_cast<float>(i) * (kRow + kGap), mainW = kWidth - kSide - kGap;
+    const float y = kTop + static_cast<float>(i) * (kRow + kGap), mainW = kWidth - (kSide + kGap) * 2.0f;
     const Rect rect = f.R(kMargin, y, mainW, kRow);
     const ui::Interaction ia = ui.Interact(PieceId(i), rect);
     if (ia.clicked) open = i;
@@ -138,14 +139,19 @@ void CharacterCreatorScreen::DrawPieces(const Frame& f, CreatorSource& creator, 
     DrawRow(f, y, mainW, ui.Animate(PieceId(i) ^ 0x3C3C3C3Cu, ia.focused ? 1.0f : 0.0f), false, rider.who ? rider.who->image : std::string(), piece.name, note);
     if (ia.focused && ui.UsingNav() && !theme_.FillsFocus()) f.canvas.StrokeRect(rect, theme_.accent, 2 * f.s, theme_.Round(10 * f.s));
     if (ui::Button(ui, f.canvas, theme_, DressId(i), f.R(kMargin + mainW + kGap, y, kSide, kRow), "Outfit", false)) asked = {Ask::Dress, i};
-    if (ui.FocusedId() == DressId(i)) piece_ = i;
+    if (ui::Button(ui, f.canvas, theme_, PaintId(i), f.R(kMargin + mainW + kSide + kGap * 2.0f, y, kSide, kRow), "Paint", false)) asked = {Ask::Paint, i};
+    if (ui.FocusedId() == DressId(i) || ui.FocusedId() == PaintId(i)) piece_ = i;
     ui.LinkNav(PieceId(i), ui::NavDirection::Up, i > 0 ? PieceId(i - 1) : TabId(0));
     ui.LinkNav(PieceId(i), ui::NavDirection::Down, i + 1 < count ? PieceId(i + 1) : NameId());
     ui.LinkNav(PieceId(i), ui::NavDirection::Right, DressId(i));
     ui.LinkNav(DressId(i), ui::NavDirection::Up, i > 0 ? DressId(i - 1) : TabId(1));
     ui.LinkNav(DressId(i), ui::NavDirection::Down, i + 1 < count ? DressId(i + 1) : NameId());
     ui.LinkNav(DressId(i), ui::NavDirection::Left, PieceId(i));
-    ui.LinkNav(DressId(i), ui::NavDirection::Right, CloseId());
+    ui.LinkNav(DressId(i), ui::NavDirection::Right, PaintId(i));
+    ui.LinkNav(PaintId(i), ui::NavDirection::Up, i > 0 ? PaintId(i - 1) : TabId(1));
+    ui.LinkNav(PaintId(i), ui::NavDirection::Down, i + 1 < count ? PaintId(i + 1) : NameId());
+    ui.LinkNav(PaintId(i), ui::NavDirection::Left, DressId(i));
+    ui.LinkNav(PaintId(i), ui::NavDirection::Right, CloseId());
   }
   if (open >= 0) OpenRiders(open, creator, content);
 }

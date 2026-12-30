@@ -1670,20 +1670,24 @@ int Run(Options opt) {
 
   std::unique_ptr<app::OutfitStudio> studio;  // while that screen is open
   std::unique_ptr<app::BoardPictures> boardPictures;  // once the Board Studio is
+  std::optional<online::Wardrobe::Shown> paintedShown;  // which there are to choose from, if it is for a character in the creator
   // What is painted, for who has pieces of clothing to choose from.
   const auto openClothes = [&] {
     app::OutfitParts parts{.content = contentOf(studio->GameId()), .wardrobe = {}, .characterId = studio->CharacterId(), .name = studio->Name(), .character = {}, .standing = {}, .room = {}, .withoutBoard = true};
     std::string error = "The game isn't installed, or is being installed right now.";
     if (parts.content) parts.wardrobe = parts.content->OpenClothes(parts.characterId, studio->Clothes(), &error);
     if (!parts.wardrobe) return app.OpenMessage("Choose a piece", {error});
+    if (paintedShown) parts.wardrobe->ShowOnly(*paintedShown);
     outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(parts));
     outfitRoom->SetOwnScreen(false);
     app.OpenClothes(*outfitRoom);
   };
   const std::string madeOutfits = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Made Outfits");
-  const auto openStudio = [&](const std::string& characterId, const std::string& name) {
+  int paintedPiece = -1;  // of the character in the creator that the studio is open for
+  std::string paintedName;
+  const auto openStudio = [&](const std::string& characterId, const std::string& name, const std::string& wears) {
     const std::string gameId(online::ContentGame(characterId));
-    app::OutfitStudio::Setup setup{.content = contentOf(gameId), .characterId = characterId, .name = name, .gameId = gameId, .gameName = {}, .author = app.GetSettings().online.username, .folder = {}, .madeIn = madeOutfits};
+    app::OutfitStudio::Setup setup{.content = contentOf(gameId), .characterId = characterId, .wears = wears, .name = name, .gameId = gameId, .gameName = {}, .author = app.GetSettings().online.username, .folder = {}, .madeIn = madeOutfits};
     for (const launcher::GameEntry& e : app.Main().Entries()) {
       if (e.id == gameId) setup.gameName = e.name;
     }
@@ -1739,6 +1743,31 @@ int Run(Options opt) {
     outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(parts));
     outfitRoom->SetOwnScreen(false);
     app.OpenClothes(*outfitRoom);
+  };
+  const auto paintPiece = [&](int piece) {
+    const online::Recipe::From who = maker->Dressed(piece);
+    const auto name = characterNames.find(who.id);
+    const std::unique_ptr<online::Content> content = contentOf(std::string(online::ContentGame(who.id)));
+    std::string error = "The game isn't installed, or is being installed right now.";
+    const std::unique_ptr<online::Wardrobe> wardrobe = content ? content->OpenWardrobe(who.id, who.outfit, &error) : nullptr;
+    if (!wardrobe) return app.OnNoStudio(error);
+    paintedPiece = piece, paintedShown = maker->ShownOf(piece);
+    paintedShown->board = false;
+    wardrobe->ShowOnly(*paintedShown);
+    openStudio(who.id, name == characterNames.end() ? who.id : name->second, wardrobe->Painting());
+  };
+  // What was painted for them is a mod by now, and they get it on.
+  const auto wearPainted = [&](const std::string& mod) {
+    const online::Recipe::From who = maker->Dressed(paintedPiece);
+    const std::string gameId(online::ContentGame(who.id));
+    const std::unique_ptr<online::Content> content = contentOf(gameId);
+    const std::unique_ptr<online::Wardrobe> wardrobe = content ? content->OpenWardrobe(who.id, who.outfit, nullptr) : nullptr;
+    const std::vector<online::ModOutfit> all = ownOutfits(gameId);
+    // One mod can have several.
+    const auto made = std::find_if(all.begin(), all.end(), [&](const online::ModOutfit& o) { return o.id.starts_with(mod + "/") && who.id.ends_with("/" + o.character) && o.name == paintedName; });
+    if (!wardrobe || made == all.end() || !wardrobe->WearMod(made->id)) return log::Warn("What was painted ({}) can't be put on {}", mod, who.id);
+    maker->Refresh(contentOf(online::kMadeGame));
+    maker->Wear(paintedPiece, wardrobe->Outfit());
   };
   const auto listMade = [&] {
     for (const app::MadeCharacters::Made& m : madeCharacters.All()) characterNames[m.id] = m.name;
@@ -3002,7 +3031,7 @@ int Run(Options opt) {
         input.OnEvent(e);
         if (outfitRoom && !app.InSettings()) outfitRoom->OnEvent(e);
         if (studio && !outfitRoom && !app.InSettings()) studio->OnEvent(e);
-        if (maker && !outfitRoom && !app.InSettings()) maker->OnEvent(e);
+        if (maker && !outfitRoom && !studio && !app.InSettings()) maker->OnEvent(e);
         if (lobbyRoom) lobbyRoom->OnEvent(e, static_cast<float>(pixelW), app.InLobby() && !outfitRoom && !app.InSettings());
       }
     }
@@ -3142,10 +3171,12 @@ int Run(Options opt) {
       studio->Take(image, view);
     }
     if (studio) {
+      paintedName = studio->OutfitName();
       if (const auto made = studio->TakeMade()) app.OnOutfitMade(made->path, studio->GameId(), made->id, made->replaces);
       if (!app.InStudio()) studio.reset();
     }
     if (maker && !app.InCreator()) maker.reset();
+    if (const std::string mod = app.TakePainted(); !mod.empty() && maker && paintedPiece >= 0) wearPainted(mod);
     if (capture && !posing) {
       rhi::ImageData image;
       if (!device->TakeCapturedFrame(image) || !app::WritePng(opt.screenshotPath, image)) {
@@ -3310,10 +3341,13 @@ int Run(Options opt) {
         if (sharedGhosts.Remove(result.ghost) || serverGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
-      case launcher::AppAction::OpenStudio: openStudio(result.characterId, result.name); break;
+      case launcher::AppAction::OpenStudio: paintedPiece = -1, paintedShown.reset(), openStudio(result.characterId, result.name, {}); break;
       case launcher::AppAction::MakeCharacter: openCreator(result.characterId); break;
       case launcher::AppAction::DressPiece:
         if (maker) dressPiece(result.row);
+        break;
+      case launcher::AppAction::PaintPiece:
+        if (maker) paintPiece(result.row);
         break;
       case launcher::AppAction::SaveCharacter: {
         if (!maker) break;

@@ -57,6 +57,11 @@ public:
   // All that is worn, for Content::LoadCharacter: to be kept with the settings and sent to others. At most
   // kLongestOutfit printable characters without spaces; empty for what they wear to begin with.
   virtual std::string Outfit() const = 0;
+  // For Content::OpenClothes and LoadPainted: these clothes, with the main one of those that ShowOnly has listed to be painted. Empty in a
+  // game where they are painted as a whole.
+  virtual std::string Painting() const { return {}; }
+  // Puts on what a mod has for them (ModOutfit::id). False if it isn't there.
+  virtual bool WearMod(std::string_view /*id*/) { return false; }
 };
 inline constexpr size_t kLongestOutfit = 800;
 // In the text of clothes, after them and before the number of the piece that is to be painted (Content::OpenClothes).

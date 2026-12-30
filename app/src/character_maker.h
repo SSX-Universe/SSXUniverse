@@ -40,6 +40,7 @@ public:
   // What of that rider is seen on them: the body's own is where nobody else's is.
   online::Wardrobe::Shown ShownOf(int piece) const;
   void Wear(int piece, const std::string& outfit);
+  void Refresh(std::unique_ptr<online::Content> content);  // the mods in it have changed
 
   // To be kept: their picture for the lists, and how they are made; empty if they can't be, which Doing says.
   std::string Finish(Image& picture);

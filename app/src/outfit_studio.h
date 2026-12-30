@@ -31,6 +31,7 @@ public:
   struct Setup {
     std::unique_ptr<online::Content> content;
     std::string characterId;  // or a type of board (online::BoardType)
+    std::string wears;        // those to begin with (Wardrobe::Painting), or what was painted last if empty
     bool clothes = false;     // whether a piece of what they wear is painted, which is chosen first (Content::OpenClothes)
     struct Mod {
       std::string id, name, path;

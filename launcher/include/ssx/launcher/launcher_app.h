@@ -40,10 +40,10 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, SaveCharacter, RemoveCharacter };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, PaintPiece, SaveCharacter, RemoveCharacter };
 
 // MakeCharacter: the player wants to change the character of theirs with characterId, or make a new one (empty); the app answers with
-// OpenCreator or OnNoStudio. DressPiece (AppResult::row; answered with OpenClothes) and SaveCharacter are what is asked for in there.
+// OpenCreator or OnNoStudio. DressPiece and PaintPiece (AppResult::row; answered with OpenClothes and OpenStudio) and SaveCharacter are what is asked for in there.
 
 // What the in-game menu asked for (LauncherApp::UpdateGameMenu).
 enum class GameMenuAction { None, Resume, Restart, Quit };
@@ -222,9 +222,11 @@ public:
   void SetButtons(render::ButtonImages* buttons) { memoryCards_.SetButtons(buttons); }
   bool InMemoryCards() const { return screen_ == Screen::MemoryCards; }
   void CloseOutfits();  // back in the lobby
-  // The Outfit Studio, over the Workshop. `studio` has to be there for as long as InStudio says so.
+  // The Outfit Studio, over the Workshop or the Character Creator. `studio` has to be there for as long as InStudio says so.
   void OpenStudio(StudioSource& studio);
   bool InStudio() const { return studio_ != nullptr; }
+  // What was made there for a character in the creator, once it is among the mods and switched on: the id of its mod, or empty.
+  std::string TakePainted() { return std::exchange(painted_, {}); }
   // The Character Creator, over the Workshop. `creator` has to be there for as long as InCreator says so.
   void OpenCreator(CreatorSource& creator);
   bool InCreator() const { return creator_ != nullptr; }
@@ -459,6 +461,9 @@ private:
   std::string removeCharacter_;       // likewise
   bool saveCharacter_ = false;        // likewise, and leave
   Screen clothesOver_ = Screen::Studio;
+  Screen studioOver_ = Screen::Workshop;
+  bool paintsPiece_ = false;  // newOutfit_ is for the creator
+  std::string painted_;
   int studioAsked_ = 0;  // the texture that a picture is picked for
   std::string dress_, dressName_;                 // for whom one is to be opened
   std::optional<std::pair<int, std::string>> picture_;

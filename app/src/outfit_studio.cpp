@@ -126,6 +126,7 @@ OutfitStudio::OutfitStudio(rhi::Device& device, Setup setup) : device_(device), 
     clothes_.assign(worn.begin(), worn.end());
     if (!online::ValidOutfit(clothes_) || Piece().empty()) clothes_.clear();
   }
+  if (setup_.clothes && !setup_.wears.empty()) clothes_ = setup_.wears;
   EnterFolder();
   Load();
 }

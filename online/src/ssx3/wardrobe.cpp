@@ -99,6 +99,21 @@ public:
   }
 
   void ShowOnly(const Shown& shown) override { shown_ = shown; }
+  std::string Painting() const override {
+    for (const Dresses& d : kDresses) {
+      if (!shown_ || !shown_->regions[static_cast<size_t>(d.region)]) continue;
+      for (const Piece& p : clothes_.Pieces()) {
+        const std::vector<i32> within = clothes_.ListsIn(d.list);
+        if (p.worn && p.CanBePainted() && (p.list == d.list || std::find(within.begin(), within.end(), p.list) != within.end())) return clothes_.Text() + online::kPaintedMark + std::to_string(p.id);
+      }
+    }
+    return clothes_.Text();
+  }
+  bool WearMod(std::string_view id) override {
+    const auto at = std::find_if(mods_.begin(), mods_.end(), [&](const online::ModOutfit& m) { return m.id == id; });
+    const size_t number = static_cast<size_t>(at - mods_.begin());
+    return at != mods_.end() && (std::find(looks_.begin(), looks_.end(), number) != looks_.end() || PressLook(number));
+  }
 
   bool Press(i32 id) override {
     if (online::MoreBoards::Has(id)) {

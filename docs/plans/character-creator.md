@@ -26,14 +26,20 @@ So a piece of any rider fits any other of these games almost as it is.
   together from its own installs (rule 8). A piece of a game that isn't installed is the base's.
 - `MakeCharacter` gives a figure on one bone for each `BodyPart`, without moves. Every game's `Style::AdaptCharacter` takes it in as it does another
   game's rider, so no game knows of made characters.
-- **Cutting.** What hangs together under one picture and is only about one region stays whole: a jacket keeps its collar and hem. One mesh that covers several
-  is cut between them. Both sides keep a little past the cut, tucked under the other, and a cut top reaches down to low trousers.
+- **Cutting.** What hangs together under one picture, without a step in its texture, is a garment, and goes to one region as a whole: a jacket keeps its
+  collar and hem, a glove its cuff. Only what is one garment over several regions (one-piece suits, bare hands and feet) is cut between them. Where pieces of two
+  riders meet, trousers go under a longer top, and gloves and shoes inside or over what they meet as they are made; a gap is filled with what the sleeve or trousers
+  ended in at home. `character_lab <library> islands <rider>` lists the garments.
 
 ## Where they are made
 
 - `launcher::CharacterCreatorScreen` shows a `launcher::CreatorSource`, which `app::CharacterMaker` is: it loads each change on a thread and draws them. A rider
   chosen for a piece comes in what the player dressed them in for SSX Online; the Outfit button beside a piece opens that rider's outfit screen for this
   character alone. A piece can be the body's own rider in another outfit.
+- That screen only lists what can be seen of the piece (`Wardrobe::ShowOnly`). SSX 3's clothes are sorted into styles, those of one cut, each with its textures.
+  Reset to the default outfit takes everything of theirs back to what they wear at first.
+- Paint beside a piece opens the Outfit Studio with what they have on there (`Wardrobe::Painting`): that piece of clothing in SSX 3, the whole outfit in the other
+  two games. What is finalized is a mod like any other, switched on, and put on the character (`Wardrobe::WearMod`).
 - `Content::Stand` of made ones (`MadeStanding`) has them stand as the base does in their game's menus, with their own build. The light is that game's, so whoever
   draws them by it repaints them to its `PaintWhite` first.
 - `app::MadeCharacters` keeps them in `online/characters` of the saves folder: `characters.txt` has a line for each (id, picture, recipe, name). An id is never given

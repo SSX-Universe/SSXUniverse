@@ -78,6 +78,12 @@ void CharacterMaker::Wear(int piece, const std::string& outfit) {
   List();
 }
 
+void CharacterMaker::Refresh(std::unique_ptr<online::Content> content) {
+  if (loader_.joinable()) loader_.join(), TakeLoaded();
+  setup_.content = std::move(content);
+  shown_ = {};
+}
+
 void CharacterMaker::SetMeasure(int measure, int percent) {
   if (measure < 0 || static_cast<size_t>(measure) >= std::size(online::kBuildLimits)) return;
   const online::BuildLimit& limit = online::kBuildLimits[measure];

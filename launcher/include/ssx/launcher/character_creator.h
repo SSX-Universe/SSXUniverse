@@ -44,7 +44,7 @@ public:
   void SetTheme(const ui::Theme& theme) { theme_ = theme; }
   void Open();
 
-  enum class Ask { None, Dress, Save, Leave };  // Dress: what the rider of a piece wears
+  enum class Ask { None, Dress, Paint, Save, Leave };  // Dress: what the rider of a piece wears; Paint: a texture of that
   struct Asked {
     Ask what = Ask::None;
     int piece = 0;
@@ -56,6 +56,7 @@ public:
   static ui::WidgetId TabId(int tab);  // 0 the pieces, 1 the build
   static ui::WidgetId PieceId(int piece);
   static ui::WidgetId DressId(int piece);
+  static ui::WidgetId PaintId(int piece);
   static ui::WidgetId MeasureId(int measure);
   static ui::WidgetId GameId(int game);
   static ui::WidgetId RiderId(int index);  // in the list that is open: 0 is the body's own where there is that
