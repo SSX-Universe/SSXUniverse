@@ -219,7 +219,7 @@ void DrawHeading(const ScreenFrame& f, const ui::Theme& theme, float x, float y,
   f.canvas.FillRect(Rect(lineX, centre - f.s, (x + width) * f.s - lineX, 2 * f.s), theme.Ink(0.12f));
 }
 
-void DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImages& buttons, float x, float y, float width, Color color, std::span<const ButtonHint> hints) {
+float DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImages& buttons, float x, float y, float width, Color color, std::span<const ButtonHint> hints) {
   constexpr float kPicture = 36.0f, kWide = 56.0f, kText = 26.0f, kApart = 28.0f, kLine = 44.0f;
   const auto widthOf = [](render::PromptButton b) {
     return b == render::PromptButton::Count ? 0.0f : b >= render::PromptButton::LeftShoulder && b <= render::PromptButton::RightTrigger ? kWide : kPicture;
@@ -238,6 +238,20 @@ void DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImage
     f.canvas.DrawTextBaseline(theme.fontSemiBold, kText * f.s, Vec2((at + 10.0f) * f.s, f.CapBaseline(theme.fontSemiBold, kText * f.s, y * f.s)), color, h.word);
     at += 10.0f + words + kApart;
   }
+  return at;
+}
+
+void DrawWarning(const ScreenFrame& f, const ui::Theme& theme, float x, float y, float width, std::string_view text) {
+  constexpr float kSign = 30.0f, kGap = 10.0f;
+  const Color amber = Color::Hex(0xFFB52E), mark = Color::Hex(0x1B1300);
+  const auto at = [&](float across, float down) { return Vec2((x + across) * f.s, (y + down) * f.s); };
+  f.canvas.FillTriangle({at(kSign * 0.5f, -14.0f), at(kSign, 12.0f), at(0.0f, 12.0f)}, {amber, amber, amber});
+  f.canvas.DrawLine(at(kSign * 0.5f, -4.5f), at(kSign * 0.5f, 3.5f), 3.0f * f.s, mark);
+  f.canvas.FillCircle(at(kSign * 0.5f, 8.0f), 1.8f * f.s, mark);
+  float px = 24 * f.s;
+  const float room = (width - kSign - kGap) * f.s;
+  if (const float w = f.canvas.MeasureText(theme.fontSemiBold, px, text); w > room && w > 0.0f) px *= std::max(0.0f, room) / w;
+  f.canvas.DrawTextBaseline(theme.fontSemiBold, px, Vec2((x + kSign + kGap) * f.s, f.CapBaseline(theme.fontSemiBold, px, y * f.s)), theme.textDim, text);
 }
 
 void DrawNote(const ScreenFrame& f, const ui::Theme& theme, float x, float y, std::string_view text) {

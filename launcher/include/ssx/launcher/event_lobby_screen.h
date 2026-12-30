@@ -121,6 +121,7 @@ struct LobbyGhost {
 // Event settings every SSX game shares; the others are each game's LobbyOptions.
 const char* EventTypeName(EventType type);
 inline constexpr int kMaxOpponents = 5;  // in a party
+inline constexpr int kMostOpponentsKept = 6;  // with more, players or computers, a run leaves no ghost and no best run
 struct EventSettings {
   EventType type = EventType::Race;
   int opponents = kMaxOpponents;  // computer-controlled riders; a full field by default
@@ -295,6 +296,8 @@ public:
   void SetHost(ui::InputSource source) { hostSource_ = source; }
   std::string CharacterSourceName(int seat) const;
   int PlayerCount() const;
+  // Why this player's next run leaves no ghost or doesn't go on the server's leaderboards, for them; empty if nothing is in the way.
+  std::string NotKept() const;
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).
   std::vector<ui::InputSource> GuestSources() const;
   // Whose character is being picked: a guest's controller then moves about the window as the host's does.

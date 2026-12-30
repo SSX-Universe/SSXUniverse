@@ -189,16 +189,12 @@ bool PutOnBones(Skeleton& skeleton, online::Character& character, std::string* e
       b.theirs.place = g.place + (of(b.known->towards).place - g.place) * along[i];
     }
   }
-  // One who was made on the body of a rider of this game rides just as that one: what comes out the same but for rounding stays as
-  // it is, as the last bit already makes another ride of it.
-  const float same = online::ContentGame(character.as) == "ssx3" ? 0.01f : -1.0f;  // cm
   std::vector<online::Placement> into;
   for (Bone& b : bones) {
     if (own) b.theirs = b.rest;
     into.push_back(ToPlacement(b.theirs.Inverse()));
     if (own || b.parent < 0) continue;
     const Vec3 offset = bones[static_cast<size_t>(b.parent)].theirs.Inverse().Point(b.theirs.place) * (1.0f / kMetres);
-    if (online::Length(offset - Vec3{b.bone->mOffset[0], b.bone->mOffset[1], b.bone->mOffset[2]}) <= same) continue;
     b.bone->mOffset[0] = offset.x, b.bone->mOffset[1] = offset.y, b.bone->mOffset[2] = offset.z;
   }
 

@@ -1134,6 +1134,7 @@ int Run(Options opt) {
   u32 recordsShown = ~u32{0};
   std::map<std::string, std::string> madeBy;  // Ghost::madeBy of the files of old runs
   // Somebody else's custom character, or one that is gone, has no name here.
+  static_assert(launcher::kMostOpponentsKept == static_cast<int>(online::kMostOpponentsKept));
   static_assert(std::string_view(launcher::kCustomCharacterIds).substr(0, launcher::kCustomCharacterIds.size() - 1) == online::kMadeGame);
   const auto nameOf = [&](const std::string& characterId) -> std::string {
     if (const auto name = characterNames.find(characterId); name != characterNames.end()) return name->second;

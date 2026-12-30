@@ -81,7 +81,10 @@ struct ButtonHint {
   std::string word;
   render::PromptButton second = render::PromptButton::Count;  // a second one that goes with it
 };
-void DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImages& buttons, float x, float y, float width, Color color, std::span<const ButtonHint> hints);
+// Where the next one would go on the last line, in virtual units.
+float DrawHints(const ScreenFrame& f, const ui::Theme& theme, render::ButtonImages& buttons, float x, float y, float width, Color color, std::span<const ButtonHint> hints);
+// A line with a small warning sign, centred on `y` and no wider than `width`.
+void DrawWarning(const ScreenFrame& f, const ui::Theme& theme, float x, float y, float width, std::string_view text);
 
 // A picture frame: the game's picture (a portrait or course preview), whole and as large as fits, or,
 // without one, a stand-in of faint stripes and the name's initial, large.
