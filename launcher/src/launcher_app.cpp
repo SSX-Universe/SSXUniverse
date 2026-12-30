@@ -1984,16 +1984,35 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
 
   // Layout (virtual units).
   const float panelW = std::min(1100.0f, f.W - 120.0f);
-  if (!dialog_.notes.empty()) {  // as many lines as there is room for
-    constexpr size_t kMostLines = 11;
-    std::vector<std::string> notes = WrapText(canvas, theme_.fontSemiBold, 30 * s, dialog_.notes, (panelW - 112.0f) * s);
-    const size_t room = kMostLines - lines.size() - 1;
-    if (notes.size() > room) notes.resize(room), notes.back() += " \xE2\x80\xA6";
-    lines.emplace_back();
-    lines.insert(lines.end(), notes.begin(), notes.end());
-  }
   const float lineH = 46.0f;
-  const float panelH = 70 + 64 + 24 + static_cast<float>(lines.size()) * lineH + 40 + 76 + 56;
+  // The notes, wrapped: what stands over a list is its heading, and what goes on in the next line stays clear of the dash.
+  constexpr float kDash = 26.0f, kNotesGap = 22.0f, kNotesBar = 36.0f;
+  struct NoteLine {
+    std::string text;
+    bool heading = false, first = false, listed = false;  // `first`: of a point, with its dash
+  };
+  std::vector<NoteLine> notes;
+  for (size_t at = 0; at < dialog_.notes.size();) {
+    const size_t end = std::min(dialog_.notes.find('\n', at), dialog_.notes.size());
+    std::string text = dialog_.notes.substr(at, end - at);
+    at = end + 1;
+    if (text.empty()) {
+      if (!notes.empty()) notes.emplace_back();
+      continue;
+    }
+    const bool listed = text.starts_with("- ");
+    const bool heading = !listed && std::string_view(dialog_.notes).substr(std::min(at, dialog_.notes.size())).starts_with("- ");
+    if (listed) text.erase(0, 2);
+    bool first = listed;
+    for (std::string& part : WrapText(canvas, theme_.fontSemiBold, 30 * s, text, (panelW - 112.0f - kNotesBar - (listed ? kDash : 0.0f)) * s)) {
+      notes.push_back({std::move(part), heading, std::exchange(first, false), listed});
+    }
+  }
+  const float notesH = static_cast<float>(notes.size()) * lineH;
+  const float bareH = 70 + 64 + 24 + static_cast<float>(lines.size()) * lineH + 40 + 76 + 56;
+  // As much of them as there is room for; the rest scrolls.
+  const float notesView = notes.empty() ? 0.0f : std::min(notesH, std::max(3.0f, std::floor((f.H - 200.0f - bareH - kNotesGap) / lineH)) * lineH);
+  const float panelH = bareH + (notes.empty() ? 0.0f : kNotesGap + notesView);
   const float panelX = (f.W - panelW) * 0.5f;
   const float panelY = (f.H - panelH) * 0.5f;
 
@@ -2013,6 +2032,30 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((panelX + pad) * s, f.CapBaseline(theme_.fontSemiBold, px, (y + lineH * 0.5f) * s)),
                             theme_.textDim, fitted);
     y += lineH;
+  }
+  const int notesMost = static_cast<int>(std::ceil(notesH - notesView));
+  if (!notes.empty()) {
+    y += kNotesGap;
+    const Rect view = f.R(panelX + pad, y, panelW - 2 * pad, notesView);
+    const ui::InputFrame& in = ui.Input();
+    // Up and down have nowhere to go from the buttons, so they turn the text; the shoulder buttons a page of it.
+    const float page = std::max(lineH, notesView - lineH);
+    const float turn = (in.navDown ? 2 * lineH : 0.0f) - (in.navUp ? 2 * lineH : 0.0f) + (in.navNextTab ? page : 0.0f) - (in.navPrevTab ? page : 0.0f) - in.wheel * 2 * lineH;
+    dialog_.scroll = std::clamp(dialog_.scroll + static_cast<int>(std::lround(turn)), 0, notesMost);
+    const ui::WidgetId bar = ui::HashId("dialog_scroll");
+    ui::ScrollBar(ui, canvas, theme_, bar, f.R(panelX + panelW - pad - 8, y, 8, notesView), dialog_.scroll, static_cast<int>(notesView), static_cast<int>(notesView) + notesMost);
+    const float shown = ui.Animate(ui::HashId("dialog_scrolled"), static_cast<float>(dialog_.scroll), ui.IsDragging(bar) ? 60.0f : 18.0f);
+    canvas.PushClip(view);
+    for (size_t i = 0; i < notes.size(); ++i) {
+      const float lineY = y - shown + static_cast<float>(i) * lineH;
+      if (lineY + lineH < y || lineY > y + notesView) continue;
+      const float px = 30 * s;
+      const float base = f.CapBaseline(theme_.fontSemiBold, px, (lineY + lineH * 0.5f) * s);
+      const Color color = notes[i].heading ? theme_.textPrimary : theme_.textDim;
+      if (notes[i].first) canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((panelX + pad) * s, base), color, "-");
+      canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((panelX + pad + (notes[i].listed ? kDash : 0.0f)) * s, base), color, notes[i].text);
+    }
+    canvas.PopClip();
   }
 
   // Buttons, right-aligned along the bottom.
@@ -2035,7 +2078,8 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     bx -= buttonW + gap;
   }
   if (hintButtons_) {
-    const detail::ButtonHint hints[] = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, buttons.size() > 1 ? "Cancel" : "Close"}};
+    std::vector<detail::ButtonHint> hints = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, buttons.size() > 1 ? "Cancel" : "Close"}};
+    if (notesMost > 0) hints.push_back({render::PromptButton::Up, "Scroll", render::PromptButton::Down});
     detail::DrawHints(f, theme_, *hintButtons_, panelX + 8.0f, panelY + panelH + 36.0f, panelW, Color(1, 1, 1, 0.9f), hints);
   }
   if (ui.Input().navCancel && pressed < 0) pressed = dialog_.kind == DialogKind::JoinDirect ? 24 : 0;  // Back always closes without doing anything

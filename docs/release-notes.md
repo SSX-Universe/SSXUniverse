@@ -2,6 +2,12 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+**Changed**
+
+- The window that offers an update scrolls, so all of what is new can be read: with up and down, the shoulder buttons, the mouse wheel or the bar.
+
 ## 0.0.4
 
 **New**

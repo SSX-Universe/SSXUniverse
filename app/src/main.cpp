@@ -2290,6 +2290,8 @@ int Run(Options opt) {
       keys[static_cast<size_t>(render::PromptButton::South)] = platform::KeyLabel(controls.KeyFor(launcher::MenuAction::Confirm));
       keys[static_cast<size_t>(render::PromptButton::East)] = platform::KeyLabel(controls.KeyFor(launcher::MenuAction::Back));
       keys[static_cast<size_t>(render::PromptButton::LeftShoulder)] = platform::KeyLabel(platform::Key::PageUp);
+      keys[static_cast<size_t>(render::PromptButton::Up)] = platform::KeyLabel(platform::Key::Up);
+      keys[static_cast<size_t>(render::PromptButton::Down)] = platform::KeyLabel(platform::Key::Down);
       keys[static_cast<size_t>(render::PromptButton::RightShoulder)] = platform::KeyLabel(platform::Key::PageDown);
       keys[static_cast<size_t>(render::PromptButton::West)] = platform::KeyLabel(platform::Key::M);
       // The launcher has no buttons of its own: with Original it shows the PS2's, or the keys to whoever uses those.

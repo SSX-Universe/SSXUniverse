@@ -336,7 +336,8 @@ private:
     DialogKind kind = DialogKind::None;
     std::string title;
     std::vector<std::string> lines;
-    std::string notes;  // wrapped under the lines
+    std::string notes;  // wrapped under the lines, and scrolled when they are long
+    int scroll = 0;     // how far, in units of the layout
     std::string copy;   // Message: what its button copies
     bool copied = false;
     std::string gameId;
