@@ -2,6 +2,12 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+**Better, in SSX Online**
+
+- Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
+
 ## 0.0.5
 
 **New**

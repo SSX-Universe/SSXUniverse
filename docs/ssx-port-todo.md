@@ -2,8 +2,8 @@
 
 A working list for the project owner and the agent: what is left to bring SSX (2000) up in the launcher, natively from
 its decomp (ADR 0009, [plans/ssx-port.md](plans/ssx-port.md)), and where each item stands. Open work is at the top. Once
-an item is done it moves to "Waiting for an in-game check", and once checked in the game it moves to "Done" at the
-bottom. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-todo.md).
+an item is done it moves to "Waiting for an in-game check", and once checked in the game it is taken out: what
+was done, and how, is in the commits. The others' lists: [SSX Tricky](tricky-port-todo.md), [SSX 3](ssx3-port-todo.md).
 
 ## Open
 
@@ -116,9 +116,3 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Settings | Mirror mode | The course, the steering and the stereo sound, not the HUD, and not in lessons. The sound has not been listened to. |
 | Cheats | The game's own codes in F1 > Cheats | Unlock everything, full rider attributes, the hidden board, Running man (the owner's name for it) and all loading tips. They count from the next menu or event. |
 | Cheats | Unlimited boost, uncapped speed | For players only. Kept with replays, as are the two settings for the computer riders; a replay goes exactly as the race did. |
-
-## Done
-
-| Area | Item | Notes |
-| --- | --- | --- |
-| Menus | As dim as the original's | Unless the option for it is on. |
