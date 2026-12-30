@@ -49,7 +49,7 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 
 | Item | Notes |
 | --- | --- |
-| Switching online play on | The server is live, with online play switched off by the owner. 0.0.5 has another party number, so it needs its own room program there. Once it is on: open one race and one showoff room, and see that both keep to it. |
+| Rooms on the live server | Online play has been on since 31 December, with rooms for 0.0.4 and 0.0.5. To try with 0.0.5: one race and one showoff room, that both keep to their kind of event, and a run that reaches the leaderboard. |
 | Left out of the server's side | A new code for a party, other players' profiles, signing in on Android, and official mods. A server nearer to the players would do more against the delay than anything in the game. |
 | Punches taken on trust | To review; the owner left it as it is (28 December). The puncher's machine says that it hit, and that of the one who was hit decides what comes of it. Each game turns down hits from too far off, too hard or too many, but none asks whether the other one was punching at all, which a changed game could make up. SSX 3's is told who punches (`ElsewherePunches`), so it could. |
 | Runs beside riders of a missing game | How large and how strong somebody else is counts when they touch, and a machine without their game can't know it. A party run from there comes out "not valid" on one that has all the games. Before the server checks such runs, the race file has to say who was only a stand-in, or players tell each other those numbers. |
