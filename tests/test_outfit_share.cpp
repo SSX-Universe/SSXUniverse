@@ -63,6 +63,12 @@ SSX_TEST(OnlyWhatWasPaintedIsSent) {
     std::map<std::string, Image> got;
     CHECK(UnpackOutfit(packed, own, got) && got.size() == 1 && got["Suit"].rgba == painted.at("Suit").rgba);
   }
+  // Of somebody who was made of several games' pieces, one of which isn't here: the rest is.
+  std::vector<OutfitTexture> some = own;
+  some[1].picture = {};
+  std::map<std::string, Image> both = Painted(), here;
+  both["Boots"] = Noise(32, 16, 9);
+  CHECK(UnpackOutfit(PackOutfit(own, both), some, here) && here.size() == 1 && here.contains("Suit"));
   CHECK(PackOutfit(own, {{"Suit", own[0].picture}, {"Nothing of theirs", Noise(8, 8, 3)}}).empty());
   std::map<std::string, Image> got;
   const std::vector<u8> large = PackOutfit(own, {{"Suit", Noise(2048, 1024, 4)}});  // made smaller

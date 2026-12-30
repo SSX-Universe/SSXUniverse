@@ -163,7 +163,8 @@ bool UnpackOutfit(std::span<const u8> packed, std::span<const OutfitTexture> own
   if (!Read(packed, limits, sent, hash)) return false;
   std::map<std::string, Image> read;
   for (const Sent& s : sent) {
-    if (s.number >= own.size() || own[s.number].picture.Empty()) return false;
+    if (s.number >= own.size()) return false;
+    if (own[s.number].picture.Empty()) continue;  // of a game that isn't here, on somebody who was made of several
     const size_t pixels = size_t{s.width} * s.height;
     Image picture = Scaled(own[s.number].picture, s.width, s.height);
     for (size_t i = 0; i < pixels; ++i) {

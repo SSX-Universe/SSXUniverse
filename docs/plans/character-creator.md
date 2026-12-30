@@ -23,13 +23,16 @@ So a piece of any rider fits any other of these games almost as it is.
   `base=tricky/rider/brodi;head=ssx3/rider/allegra;legs=tricky/rider/eddie;height=108`.
 - They are content of a game of their own, `made` (`MakeMadeContent`): the id is `made/rider/<which>` and the recipe takes the place of the outfit. So
   what keeps, sends and records outfits already has room for one, and nothing of a game ever leaves the player's machine: each puts the character
-  together from its own installs (rule 8). A piece of a game that isn't installed is the base's.
+  together from its own installs (rule 8). A piece of a game that isn't installed is the base's. Where the body's own game is missing, a stand-in has whatever
+  there is of the pieces: the body is then of whoever gives the first piece that is here, or of somebody of any game that is.
 - `MakeCharacter` gives a figure on one bone for each `BodyPart`, without moves. Every game's `Style::AdaptCharacter` takes it in as it does another
   game's rider, so no game knows of made characters.
 - **Cutting.** What hangs together under one picture, without a step in its texture, is a garment, and goes to one region as a whole: a jacket keeps its
   collar and hem, a glove its cuff. Only what is one garment over several regions (one-piece suits, bare hands and feet) is cut between them. Where pieces of two
-  riders meet, trousers go under a longer top, and gloves and shoes inside or over what they meet as they are made; a gap is filled with what the sleeve or trousers
-  ended in at home. `character_lab <library> islands <rider>` lists the garments.
+  riders meet, they are pulled to each other (`Meeting`): a sleeve or trouser leg reaches down to the glove or shoe, and that comes the rest; trousers come up to the
+  hem of the top and get as wide as it is, or go under it; the neck goes down into the collar. What is still open is filled with what the sleeve or trousers
+  ended in at home. `character_lab <library> gaps [<every nth pair>]` says between which riders pieces are apart, and how far; its ankles
+  include thin legs in wide shoes, which only look open to it. `character_lab <library> islands <rider>` lists the garments.
 
 ## Where they are made
 
@@ -44,6 +47,9 @@ So a piece of any rider fits any other of these games almost as it is.
   draws them by it repaints them to its `PaintWhite` first.
 - `app::MadeCharacters` keeps them in `online/characters` of the saves folder: `characters.txt` has a line for each (id, picture, recipe, name). An id is never given
   to another one. Their recipe is what `outfitOf` says they wear, which is all that goes to a party or into a ghost.
+- **Painted pieces are shared** in a party like any painted outfit (ADR 0010, `OutfitSharing`), if both players share: all of them go as one, with 42 numbers for the
+  pictures of each rider the pieces are from. It is named after the first of those riders, a name that the official server takes as it is. Whoever lacks one of
+  the games sees the painted pieces of the others.
 - Their runs stay on this machine (`bestRuns`): the server knows none of them.
 
 ## What was tried
@@ -54,8 +60,7 @@ rules; a party of two, each with one of their own and seen by the other; the wai
 ## What is left
 
 1. The party version (`kPartyVersion`) has to go up when this is merged: a version without made characters can't show them.
-2. Outfits from mods inside a recipe need `OutfitSharing` to look into it: others see the game's own in their place. Five SSX 3 outfits could be longer than `kLongestOutfit`,
-   which the creator says.
+2. Five SSX 3 outfits could be longer than `kLongestOutfit`, which the creator says.
 3. Voices: they are silent now, as each game knows its own riders by id. The base's could be used.
 4. Colours of each piece; hair, hats, glasses and backpacks apart from the head and top. SSX 3 has those as pieces already.
 

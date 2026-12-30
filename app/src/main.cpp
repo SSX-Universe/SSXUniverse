@@ -1630,7 +1630,7 @@ int Run(Options opt) {
   // Also what others in the party wear and sent, for where they are seen: never on the outfit screen, as those aren't this player's.
   app::OutfitSharing outfitSharing(contentOf, ownOutfits, ownBoards);
   std::optional<bool> sharesHere;  // what the player said for this party
-  const auto withOthers = [&](std::unique_ptr<online::Content> content) {
+  const auto addOthers = [&](std::unique_ptr<online::Content> content) {
     if (!content) return content;
     std::vector<online::ModOutfit> all = ownOutfits(content->GameId());
     for (online::ModOutfit& o : outfitSharing.Of(content->GameId())) all.push_back(std::move(o));
@@ -1640,6 +1640,14 @@ int Run(Options opt) {
     content->SetModBoards(std::move(boards));
     content->SetBoardGames(boardGames(&outfitSharing));
     return content;
+  };
+  const auto withOthers = [&](std::unique_ptr<online::Content> content) {
+    if (!content || std::string_view(content->GameId()) != online::kMadeGame) return addOthers(std::move(content));
+    std::vector<online::BoardGame> games;  // pieces of those that were made are of any game
+    for (const OnlineGame& g : kOnlineGames) {
+      if (std::unique_ptr<online::Content> its = addOthers(contentOf(g.id))) games.push_back({g.id, std::move(its)});
+    }
+    return online::MakeMadeContent(std::move(games));
   };
   // Whether a character is dressed on their own game's screen (Settings > Games > SSX Online).
   const auto ownOutfitScreen = [&](std::string_view characterId) {
