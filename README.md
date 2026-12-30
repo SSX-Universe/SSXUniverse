@@ -11,7 +11,7 @@
 SSX Universe plays the PlayStation 2 SSX games natively on your PC, from your own discs. Pick a game, press Play, and it starts in the same window, with sharp graphics, wide screens and high frame rates. **SSX Online** brings their courses and riders together in one place, to race alone or with others.
 
 > [!NOTE]
-> **Early in development, on Windows only so far.** There is no release yet: for now you build it yourself. No game content is included. You need your own copy of each game.
+> **Early in development, on Windows only so far.** [Download the latest version](https://github.com/SSX-Universe/SSXUniverse/releases/latest) and unpack it; from then on the launcher offers updates itself. No game content is included. You need your own copy of each game.
 
 ![The launcher in the look of SSX 3, with three games installed](docs/images/launcher.png)
 
@@ -41,12 +41,13 @@ They aren't emulated: each runs as native code built from a decompilation of the
 
 Take a rider from one game down a course from another: riders bring their own game's way of riding, tricks and scoring with them. You can use everything from the games you have installed.
 
-- **Race, Slopestyle or Freeride**, against up to five computer riders.
+- **Race, Slopestyle or Freeride**, against up to 128 computer riders.
 - **Up to four players on one screen.**
 - **Direct Connect** to host a party or join one by address. It has mostly been tried on one PC, so tell us how it goes over the internet.
-- **Leaderboards of your best runs**, with ghosts to race against and share.
+- **Online Play** on the official server: find a party, create your own, or join a friend's by its code. Finding and creating parties needs you to sign in with Discord.
+- **Leaderboards**, with ghosts to race against and share. Your best runs go on the server's only if you say so.
 
-**Online Play** isn't open yet: it is in the menu, and says that the official server is offline. What is left to do is in [the to-do list](docs/online-todo.md).
+Everybody in a party needs the same version. What is left to do is in [the to-do list](docs/online-todo.md).
 
 ![A party of five in the lobby, with riders from all three games](docs/images/party-lobby.png)
 
@@ -57,7 +58,7 @@ The **Workshop** adds mods to your games without changing the installed files, s
 - **Mod List:** add mods, switch them on and put them in order. Mods made for SSX Mod Manager work too.
 - **Outfit Studio:** paint outfits for the riders of SSX (2000) and SSX Tricky, and single pieces of clothing for SSX 3's, which are for SSX Online.
 - **Board Studio:** paint boards for all three games, down to SSX 3's surfboards and skateboard decks. SSX 3's are for SSX Online.
-- **Characters:** make your own rider for SSX Online from pieces of the riders of all your games, and choose how tall and wide they are.
+- **Characters (beta):** make your own rider for SSX Online from pieces of the riders of all your games, and choose how tall and wide they are.
 
 ![A board made in the Board Studio](docs/mods/images/board-studio.png)
 
