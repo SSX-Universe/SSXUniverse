@@ -2,6 +2,7 @@
 #include "fake_network.h"
 #include "test_framework.h"
 
+#include "ssx/core/packed_image.h"
 #include "ssx/net/wire.h"
 #include "ssx/online/outfit_share.h"
 #include "ssx/vfs/deflate.h"
@@ -55,13 +56,14 @@ struct Two {
 }  // namespace
 
 SSX_TEST(OnlyWhatWasPaintedIsSent) {
-  const std::vector<OutfitTexture> own = Own();
+  std::vector<OutfitTexture> own = Own();
+  own[0].picture.detail = std::make_shared<DetailedPicture>();  // this player has a texture pack, which mustn't hide it
   for (const u32 times : {1u, 2u}) {
     const std::map<std::string, Image> painted = Painted(times);
     const std::vector<u8> packed = PackOutfit(own, painted);
     CHECK(!packed.empty() && packed.size() < 1000);  // of 16 KB or more of noise, which packs to nothing smaller
     std::map<std::string, Image> got;
-    CHECK(UnpackOutfit(packed, own, got) && got.size() == 1 && got["Suit"].rgba == painted.at("Suit").rgba);
+    CHECK(UnpackOutfit(packed, own, got) && got.size() == 1 && got["Suit"].rgba == painted.at("Suit").rgba && !got["Suit"].detail);
   }
   // Of somebody who was made of several games' pieces, one of which isn't here: the rest is.
   std::vector<OutfitTexture> some = own;
