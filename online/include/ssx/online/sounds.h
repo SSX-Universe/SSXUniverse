@@ -78,6 +78,8 @@ public:
   // How many play at this window, told before the first race: with several there is one mix of all they hear, as the games
   // have it with a split screen, with each one's own board and voice, everybody else from the nearest camera, and one music.
   virtual void SetPlayers(size_t players) { (void)players; }
+  // What the player chose of the game's look options, as Hud::SetLook has it: some are of sounds.
+  virtual void SetLook(std::span<const std::string> chosen) { (void)chosen; }
   // A race is about to begin, or begins again: what still plays from the last one is its own to stop.
   virtual void Begin(audio::Stage& stage) = 0;
   virtual void Step(const SoundMoment& now, audio::Stage& stage) = 0;

@@ -27,6 +27,7 @@ struct SongEntry {
   std::string title, artist, album;
   std::string map, pieces, loops;  // its files in the archive; the last may be left out
   bool ducks = true;               // gives way to its loops in a long jump
+  int dj = -1;                     // its number for the DJ to say what it is (SEDVALUE); -1 for one he doesn't know
   bool secondArchive = false;      // MUSIC2.BIG rather than MUSIC.BIG
   float level = 1.0f;
   std::vector<int> kinds;          // of event it suits (cSSXAudio::GetSongGroup)

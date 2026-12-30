@@ -66,6 +66,7 @@ std::vector<SongEntry> ReadSongs(std::string_view text) {
     else if (Same(key, "PATHDATA")) song.map = value;
     else if (Same(key, "MUSDATA")) song.pieces = value;
     else if (Same(key, "LOOPDATA")) song.loops = value;
+    else if (Same(key, "SEDVALUE")) song.dj = (number >= 0 && number < 32) || (number >= 100 && number < 132) || number == 999 ? number : -1;  // two sets of bits
     else if (Same(key, "DUCKTOLOOPS")) song.ducks = number != 0;
     else if (Same(key, "PATHLEVEL")) song.level = static_cast<float>(std::clamp(number, 0, 127)) * 0.01f;
     else if (Same(key, "CATEGORY")) song.kinds.push_back(number);

@@ -19,6 +19,7 @@ struct tSong {
     bool Groups[5] = {}; // the events it suits
     int mPathLevel = 100;
     int mDuckToLoops = 1;
+    int mSEDValue = -1; // which it is to the DJ: -1 for one he doesn't know
 };
 
 // The song that plays.
@@ -69,6 +70,7 @@ public:
     void SetStreamVolume(int value);
     int MUSIC_GetState();
     int MUSIC_GetDuckToLoops();
+    int MUSIC_GetSongSEDValue();
     int MUSIC_StartLoopBank();
     bool IsActive(int song) const { return PlayedSongs.count(song) != 0; }
 

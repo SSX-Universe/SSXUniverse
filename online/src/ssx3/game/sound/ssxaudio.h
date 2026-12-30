@@ -251,6 +251,7 @@ public:
     void SPEECH_SetUnknown8C4(int index, int value);
     void SPEECH_SetPriority(int index, int value);
     int SPEECH_IsPlaying(int index);
+    void SPEECH_Purge(int index);
     int SPEECH_GetStreamHandle(int index);
     void SPEECH_Choose(int index);
     void SPEECH_ClearEntries();
@@ -261,7 +262,7 @@ public:
     int PlayPositional(int stream, const char* name, int offset, t4Vector* position, int priority, void* ptr, float radius, int pan, int side);
     int GetSpeechVolumeIdentifier(int channel, char* name);
     float* UpdateSpeechVolume(int channel, int identifier, int unknown2);
-    void UpdateQueuedSpeech() {} // ONLINE: the DJ's, who isn't here
+    void UpdateQueuedSpeech();
     // cStreamSys's, for the one stream speech has: the library's (soundworld.h).
     void STREAM_Create(int, float* volume, int, int) { mStreamVolume = volume; }
     void STREAM_Destroy(int) {} // what is said ends with the library
@@ -293,6 +294,40 @@ public:
     void UpdateLandedUber();
     void LandedMonsterCombo(cSoundRider* rider);
     void PlayIconSound(int type, cSoundRider* rider, float multiplier);
+    // What the DJ says, and what gets quieter while he does.
+    int IsDJSpeechOn();
+    int IsSpeechPlaying(int value);
+    void PlayDJHubWeather();
+    void PlayDJHubMtnHistory();
+    void PlayDJHubCharStories();
+    void PlayDJHubGoingOns();
+    void PlayDJHubLocalStories();
+    void PlayDJHubTerrainInfo(int location);
+    void PlayDJEventIntro(int value);
+    void PlayDJRadioBigIntro(int arg1, int arg2);
+    void PlayDJRadioBigOutro();
+    void PlayDJArtistIntro(int index);
+    void PlayDJBanter();
+    void StartGateDropSpeech();
+    void ApplyDuck(int control, float level);
+    void DuckVolume(unsigned int duck, float finalLevel, float time);
+    void UpdateDuck();
+    void DuckToStream(int stream, float duckTime, float duckScale);
+    int StartRandomSong(int unknown);
+    int TryStartRandomSong(cMonitorInstance* instance);
+    int MusicRequestCallback(cMonitorInstance* instance);
+    int DJIntroCallback(cMonitorInstance* instance);
+    void ReactToRadioEvent(int value);
+    int mPlayDJArtistIntro = 0, mArtistIntroSEDValue = -1;
+    int mPlayDJBanter = 0, mPlayDJZoneBanter = 0, mPlayDJEventIntro = 0, mDJEventIntroCode = 0, mPlayDJRadioBigOutro = 0;
+    int mDJBanterPlayedMask = 0;
+    int mMusicState = 18; // ONLINE: a ride starts on a course, with its song: the gates' own call for one (18) comes after a lodge
+    int mRadioReady = 1; // Unknown6270: the last trigger was left
+    bool mDucking = false, mStreamIsDucked = false, mDuckedStreamHasStarted = false;
+    int mDuckStream = 3;
+    unsigned int mCurDuck = 0;
+    float mDuckCurValue = 1.0f, mDuckFinalValue = 1.0f, mDuckStep = 0.0f, mDuckScale = 1.0f;
+    float mDuckLevel[keVolumeControl_Num] = {};
     // What riders say.
     int IsCharacterSpeechOn();
     int GetRiderRelationship(cSoundRider* rider, cSoundRider* other);
@@ -435,7 +470,7 @@ public:
     char mBigFiles[5][20] = {};
     float* mStreamVolume = 0; // cStreamSys's volume control
     float Unknown5730 = 0.0f; // the DJ's in the front end
-    int Unknown5738 = 4;      // what the speech that plays is (GetSpeechVolumeIdentifier)
+    int mSpeechVolumeID = 4;      // what the speech that plays is (GetSpeechVolumeIdentifier)
     int mLastUberView = 0, mLastUberState = 0;
 };
 

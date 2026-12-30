@@ -755,4 +755,226 @@ bool cSSXAudio::IsBackcountryLocation(int location)
     return location >= 14 && location <= 16;
 }
 
+// ---- The radio's DJ
+
+int cSSXAudio::IsDJSpeechOn()
+{
+    if (!SoundWorld->DJ || GetCurrSetVolume(keVolumeControl_DJ) == 0.0f) { // ONLINE: the player's setting
+        return 0;
+    }
+    return 1;
+}
+
+int cSSXAudio::IsSpeechPlaying(int value)
+{
+    // ONLINE: only ever asked for the DJ's entries (10), by the kind of what was said last.
+    return value == 10 && mSpeechVolumeID == 2 && (STREAM_Playing(0) || STREAM_Requests(0) > 0);
+}
+
+void cSSXAudio::PlayDJHubWeather()
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20C8, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int location = SoundWorld->Location;
+            int place = GetLocationPeak(location);
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20C8), 2, speaker, place);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJHubMtnHistory()
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20C9, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int location = SoundWorld->Location;
+            int place = GetLocationPeak(location);
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20C9), 2, speaker, place);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJHubCharStories()
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20CA, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int rider = GetRiderSubjectBit(SoundWorld->getRider(0));
+            int location = SoundWorld->Location;
+            int place = GetLocationPeak(location);
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20CA), 3, speaker, rider, place);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJHubGoingOns()
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20E7, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int location = SoundWorld->Location;
+            int place = GetLocationPeak(location);
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20E7), 2, speaker, place);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJHubLocalStories()
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20E8, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int location = SoundWorld->Location;
+            int place = GetLocationPeak(location);
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20E8), 2, speaker, place);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJHubTerrainInfo(int location)
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20E9, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int place = location == -1 ? GetLocationPeak(SoundWorld->Location)
+                                       : GetLocationPeak(location);
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20E9), 2, speaker, place);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJEventIntro(int value)
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20CC, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int location = SoundWorld->Location;
+            int place = GetLocationBit(location, value);
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20CC), 3, speaker, place, 3);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJRadioBigIntro(int arg1, int arg2)
+{
+    if (IsDJSpeechOn()) {
+        GetSpeechSys()->SPEECH_Purge(0);
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20E5, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int first = arg1 ? 1 : 2;
+            int second = !arg2 ? 1 : 2;
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20E5), 3, speaker, first, second);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJRadioBigOutro()
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20E6, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20E6), 1, speaker);
+        }
+    }
+}
+
+void cSSXAudio::PlayDJArtistIntro(int index)
+{
+    if (IsDJSpeechOn()) {
+        if (GetSpeechSys()->SPEECH_AddEntry(0, 0x20CF, 0, 10, 0.0f, 0, false)) {
+            int speaker = GetSpeechLanguageMask();
+            int lowBit = 0;
+            int highBit = 0;
+            if (index >= 0 && index != 999) {
+                if (index < 100) {
+                    lowBit = 1 << index;
+                } else {
+                    index -= 100;
+                    highBit = 1 << index;
+                }
+            }
+            gSPCH_AddEvent(SPCH_MakeEventSpec(1, 0, 0x20CF), 4, speaker, 3, lowBit, highBit);
+        }
+    }
+}
+
+// Says something of the current rotation that wasn't said yet.
+// ONLINE: without the results of a career's events, the peak's rival (3) and the messages on the player's phone (4).
+void cSSXAudio::PlayDJBanter()
+{
+    const int kNone = 1 << 3 | 1 << 4;
+    int choice = 0;
+    int count = 8;
+    mDJBanterPlayedMask |= kNone;
+    int left = 0;
+    for (int i = 0; i < count; i++) {
+        left += ((mDJBanterPlayedMask >> i) ^ 1) & 1;
+    }
+    if (!left) {
+        mDJBanterPlayedMask = kNone;
+        left = count - 2;
+    }
+    int pick = (GetStreamSys()->SndRand() & 0x7FFF) * left / 0x7FFFu + 1;
+    pick = pick > left ? left : pick; // ONLINE: the game's can be one too many
+    int found = 0;
+    while (found < pick) {
+        found += ((mDJBanterPlayedMask >> choice) ^ 1) & 1;
+        if (found < pick) {
+            choice++;
+        }
+    }
+    mDJBanterPlayedMask |= 1 << choice;
+    switch (choice) {
+    case 0:
+        PlayDJHubCharStories();
+        break;
+    case 1:
+        PlayDJHubTerrainInfo(-1);
+        break;
+    case 2:
+        PlayDJHubWeather();
+        break;
+    case 5:
+        PlayDJHubGoingOns();
+        break;
+    case 6:
+        PlayDJHubLocalStories();
+        break;
+    case 7:
+        PlayDJHubMtnHistory();
+        break;
+    }
+    GetSpeechSys()->SPEECH_Choose(0);
+}
+
+void cSSXAudio::StartGateDropSpeech()
+{
+    PlayDJRadioBigIntro(0, 0);
+    GetSpeechSys()->SPEECH_Choose(0);
+    mPlayDJArtistIntro = 1;
+    mArtistIntroSEDValue = GetMusicSys()->MUSIC_GetSongSEDValue();
+}
+
+// ONLINE: without what only a career has.
+void cSSXAudio::UpdateQueuedSpeech()
+{
+    if (mPlayDJArtistIntro) {
+        PlayDJArtistIntro(mArtistIntroSEDValue);
+        mPlayDJArtistIntro = 0;
+    } else if (mPlayDJBanter) {
+        PlayDJBanter();
+        mPlayDJBanter = 0;
+    } else if (mPlayDJZoneBanter) {
+        PlayDJBanter();
+        mPlayDJZoneBanter = 0;
+    } else if (mPlayDJEventIntro) {
+        PlayDJEventIntro(mDJEventIntroCode);
+        mPlayDJEventIntro = 0;
+    } else if (mPlayDJRadioBigOutro) {
+        PlayDJRadioBigOutro();
+        mPlayDJRadioBigOutro = 0;
+    }
+}
+
 } // namespace ssx::online::ssx3::game

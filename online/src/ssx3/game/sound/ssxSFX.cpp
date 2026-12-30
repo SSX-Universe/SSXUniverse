@@ -1605,7 +1605,7 @@ void cSSXAudio::CountdownBeep(int count)
     }
 }
 
-// The start gate drops: plays the gate sounds, starts the event's music.
+// The start gate drops: plays the gate sounds, starts the event's music and has the DJ open it.
 void cSSXAudio::CountdownGateDrop()
 {
     MUSIC_Resume();
@@ -1616,6 +1616,9 @@ void cSSXAudio::CountdownGateDrop()
     SFX_End();
     if (Unknown627C) {
         GetMusicSys()->MUSIC_EventIfChanged(0);
+    }
+    if (!PlayHistoryExists(0, 0)) { // there is one once the race was begun again
+        StartGateDropSpeech();
     }
 }
 
@@ -1840,16 +1843,16 @@ int cSSXAudio::GetSpeechVolumeIdentifier(int channel, char* name)
 {
     if (channel == 0) {
         if (name[0] == 'D' && name[1] == 'J' && name[2] == '_') {
-            Unknown5738 = 2; // ONLINE: in a race
+            mSpeechVolumeID = 2; // ONLINE: in a race
         } else if (name[0] == 'P' && name[1] == 'A' && name[2] == '_') {
-            Unknown5738 = 3;
+            mSpeechVolumeID = 3;
         } else if (name[0] == 'A' && name[1] == 'r' && name[2] == 'c' && name[3] == 'a' && name[4] == 'd' &&
                    name[5] == 'e') {
-            Unknown5738 = 10;
+            mSpeechVolumeID = 10;
         } else {
-            Unknown5738 = 4;
+            mSpeechVolumeID = 4;
         }
-        return Unknown5738;
+        return mSpeechVolumeID;
     }
     return -1;
 }
@@ -1859,6 +1862,9 @@ int cSSXAudio::GetSpeechVolumeIdentifier(int channel, char* name)
 float* cSSXAudio::UpdateSpeechVolume(int channel, int identifier, int unknown2)
 {
     if (!channel) {
+        if (identifier == 2) {
+            DuckToStream(0, 0.99990249f, 0.64999938f); // cfm_sav's Audio_Speech_kDJDuckMusicTime and Level
+        }
         if (identifier == 11) {
             return &Unknown5730;
         }

@@ -73,6 +73,9 @@ int cSSXAudio::Call(eSoundCallback callback, cMonitorInstance* instance)
     case kCB_Play2DCallback: return Play2DCallback(instance);
     case kCB_Play2DCallbackWithPitchMult: return Play2DCallbackWithPitchMult(instance);
     case kCB_TurboUseCheck: return TurboUseCheck(instance);
+    case kCB_TryStartRandomSong: return TryStartRandomSong(instance);
+    case kCB_MusicRequestCallback: return MusicRequestCallback(instance);
+    case kCB_DJIntroCallback: return DJIntroCallback(instance);
     default: return 1;
     }
 }

@@ -436,9 +436,10 @@ SSX_TEST(SoundsComeFromWhereTheyAre) {
 }
 
 SSX_TEST(Ssx3SongListIsRead) {
-  const auto songs = online::ssx3::ReadSongs("# a comment\r\n[One]\r\n  TITLE = \"A Song\"\r\n PATHDATA = a.mpf\r\n MUSDATA=a.mus\r\n Pathlevel = 80\r\n CATEGORY = 1\r\n CATEGORY = 3\r\n SONGBIG = 2\r\n ADDTOFE = 1\r\n"
-                                             "[Two]\nPATHDATA = b.mpf\nMUSDATA = b.mus\nADDTOFE = 0\n[Three]\nADDTOFE = 1\n");
-  CHECK_EQ(songs.size(), size_t{1});
+  const auto songs = online::ssx3::ReadSongs("# a comment\r\n[One]\r\n  TITLE = \"A Song\"\r\n PATHDATA = a.mpf\r\n MUSDATA=a.mus\r\n Pathlevel = 80\r\n CATEGORY = 1\r\n CATEGORY = 3\r\n SONGBIG = 2\r\n SEDVALUE = 103\r\n ADDTOFE = 1\r\n"
+                                             "[Two]\nPATHDATA = b.mpf\nMUSDATA = b.mus\nADDTOFE = 0\n[Three]\nADDTOFE = 1\n[Four]\nPATHDATA = c.mpf\nMUSDATA = c.mus\nADDTOFE = 1\nSEDVALUE = 70\n");
+  CHECK_EQ(songs.size(), size_t{2});
+  CHECK(songs[0].dj == 103 && songs[1].dj == -1);  // there is no bit for the other one's number
   CHECK(songs[0].title == "A Song" && songs[0].map == "a.mpf" && songs[0].pieces == "a.mus" && songs[0].secondArchive && songs[0].level > 0.79f && songs[0].level < 0.81f);
   CHECK(songs[0].kinds == std::vector<int>({1, 3}));
 }

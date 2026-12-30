@@ -536,6 +536,7 @@ void OnlineView::SetLook(const Look& look) {
     if (seat.map) seat.map->SetLook(look.hud);
   }
   if (riders_) riders_->SetRenderDistance(look_.renderDistance);
+  if (sounds_ && state_ == State::Showing) sounds_->SetLook(look.hud);
 }
 
 std::vector<i32> OnlineView::AddFigures(const online::Character& character) {
@@ -703,7 +704,7 @@ void OnlineView::StartRace() {
   clockSeen_ = clockShown_ = startedAt_;
   pace_ = {};
   if (!rehearsing_) {
-    if (sounds_) sounds_->Begin(stage_);
+    if (sounds_) sounds_->SetLook(look_.hud), sounds_->Begin(stage_);
     if (courseSounds_) courseSounds_->Begin(stage_);
     for (const auto& voices : voices_) voices->Begin(stage_);
     for (Seat& seat : seats_) {

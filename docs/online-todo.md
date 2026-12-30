@@ -88,7 +88,6 @@ An item whose cause isn't known yet stands under "Every game" until it is found 
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| The DJ's music | open | Found by the owner: the music doesn't follow the ride as SSX 3's DJ system does. The zones that a course paints for it are followed, and the drum loops take over the song in long jumps (30 December, to be checked by ear against the game); still missing is the DJ himself, who talks between songs. |
 | The last ten seconds | open | In events with a time limit the game ticks them away; SSX Online doesn't yet. |
 
 ### SSX Tricky
@@ -184,6 +183,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 
 | Item | Notes |
 | --- | --- |
+| The DJ and his music | Found by the owner. The zones that a course paints for the music are followed, the drum loops take over the song in long jumps, and the DJ opens an event and says which song plays, on every game's maps (30 December). On SSX 3's own mountain in a freeride he also talks at the lodges, announces the events ahead, and plays a new song at the next course's gate. The music dips while he speaks. Settings > Games > SSX Online has DJ speech to turn him off. Left out is what only a career has: his talk of rivals, results and messages, and the peaks' own songs at the lodges. To be checked by ear against the game. |
 | SSX 3's boost trails in a jump | Found by the owner: jump out of a boost and spin. The trail on the snow went on under the board and went out and came back, and those of the hands changed hands. The decomp is right, the game does this on the PS2 too, so ours differs from it here (`speedboostfx.cpp`, marked ONLINE). |
 | SSX 3's board trail on the other games' courses | Found by the owner. It was a stand-in of ours, thinner and paler than the game's and starting behind the board. It is the game's own now, from the board on, in the colour of the snow it lies in, and so is the snow that boards throw up there; what is scraped off ice is paler than the ice. |
 | Streamers over the whole screen in spins | Found by the owner. They hang in the air where the rider was, and the camera flew right through them. They fade away close to the camera now, in every game. |

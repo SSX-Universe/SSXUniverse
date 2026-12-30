@@ -4,6 +4,10 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**New**
+
+- **SSX 3's DJ** is on the radio in SSX Online: he opens an event and says which song plays, on every game's maps, and talks at the lodges on the way down SSX 3's mountain in a freeride. DJ speech, on SSX Online's page of the settings, turns him off.
+
 **Better, in SSX Online**
 
 - SSX 3's music follows the ride as in the game: in long jumps its drum loops take over from the song, on the beat, and going from one part of a course's music straight into another no longer leaves it stuck in the first. On every game's maps.
