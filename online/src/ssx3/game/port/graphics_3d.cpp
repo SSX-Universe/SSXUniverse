@@ -335,7 +335,7 @@ namespace {
 
 // Gives a vertex at p, of a ribbon's lines a and b at i (next: the slice beside it), the depth of what is `over` above
 // the ribbon in the same place on the screen.
-void nearer(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, int i, int next, const t4Vector& eye, float over,
+void nearer(const port::gfx::ClipMap& cm, const tBxVertex* a, const tBxVertex* b, int i, int next, const t4Vector& eye, float over,
             const t4Vector& p, port::gfx::Vertex& v)
 {
     const float ax = b[i].p.x - a[i].p.x, ay = b[i].p.y - a[i].p.y, az = b[i].p.z - a[i].p.z;
@@ -349,7 +349,7 @@ void nearer(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, int i, 
     t4Vector q = p;
     q.x += ex * part, q.y += ey * part, q.z += ez * part;
     port::gfx::Vertex to;
-    port::gfx::clip_vertex(gm, q, to);
+    port::gfx::clip_apply(cm, q, to); // ONLINE: one map for all of them, as clip_vertex makes it each time
     if (v.w > 0.0f && to.w > 0.0f && to.z < to.w) {
         v.z = to.z / to.w * v.w;
     }
@@ -359,17 +359,11 @@ void nearer(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, int i, 
 // position): count vertices from start (wrapping at ringSize), as a textured triangle strip, each pair's alpha
 // scaled by alphaScale + k * alphaStep (clamped to 0 and maxScale). A mark writes the full alpha instead, untextured.
 // Its depth is taken `over` cm above the ribbon, measured square to it, while it stays where it is on the screen.
-void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, int start, int count, int ringSize,
+void draw_ribbon(cPS2GraphicsMan* gm, const port::gfx::ClipMap& cm, const t4Vector& eye, const tBxVertex* a, const tBxVertex* b, int start, int count, int ringSize,
                  float alphaScale, float alphaStep, float maxScale, bool far = false, bool mark = false,
                  float over = 0.0f)
 {
     if (count < 2) return;
-    t4Vector eye;
-    if (over > 0.0f) {
-        t4Matrix camera = gm->GetView();
-        camera.transposeInverse();
-        eye = camera.getOffset();
-    }
     port::gfx::Vertex* v = port::gfx::queue_draw(gm, port::gfx::kTriangleStrip, !mark, count * 2);
     for (int k = 0; k < count; k++) {
         int i = (start + k) % ringSize;
@@ -378,9 +372,9 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
         const tBxVertex* line[2] = {&a[i], &b[i]};
         for (int e = 0; e < 2; e++) {
             port::gfx::Vertex& o = v[k * 2 + e];
-            port::gfx::clip_vertex(gm, line[e]->p, o);
+            port::gfx::clip_apply(cm, line[e]->p, o);
             if (over > 0.0f) {
-                nearer(gm, a, b, i, (i + (k + 1 < count ? 1 : ringSize - 1)) % ringSize, eye, over, line[e]->p, o);
+                nearer(cm, a, b, i, (i + (k + 1 < count ? 1 : ringSize - 1)) % ringSize, eye, over, line[e]->p, o);
             }
             if (far) {
                 // Retail's flattened screen scale (z 0, the far end of the z buffer), just inside the far plane.
@@ -395,6 +389,22 @@ void draw_ribbon(cPS2GraphicsMan* gm, const tBxVertex* a, const tBxVertex* b, in
             o.a = mark || alpha > 255.0f ? 255.0f : alpha;
         }
     }
+}
+
+// ONLINE: whether a whole trail is past the same side of the picture, or behind the eye. Many riders are at once.
+bool out_of_sight(const port::gfx::ClipMap& cm, const BoardTrailInfoT& trail)
+{
+    unsigned sides = 31;
+    for (int line = 0; line < 6; line++) {
+        for (int k = 0; k < trail.stripLength; k++) {
+            port::gfx::Vertex v;
+            port::gfx::clip_apply(cm, trail.verts[line][(trail.startIndex + k) % 54].p, v);
+            sides &= (v.x > v.w ? 1u : 0u) | (v.x < -v.w ? 2u : 0u) | (v.y > v.w ? 4u : 0u) | (v.y < -v.w ? 8u : 0u) |
+                (v.w <= 0.0f ? 16u : 0u);
+            if (sides == 0) return false;
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -432,6 +442,14 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
     // that is drawn can be a little over the trail's crests, which are 8 cm high, and would hide a piece of the trail.
     const float kSnowOver = 15.0f;
     enum { kClear, kMark, kHole, kGroove, kGrooveMark, kFixup, kPasses };
+    const port::gfx::ClipMap cm = port::gfx::clip_map(this);
+    t4Matrix camera = GetView();
+    camera.transposeInverse();
+    const t4Vector eye = camera.getOffset();
+    port::sys_vector<const BoardTrailInfoT*> seen;
+    for (int t = 0; t < count; t++) {
+        if (trails[t].stripLength >= 2 && !out_of_sight(cm, trails[t])) seen.push_back(&trails[t]);
+    }
     for (int pass = 0; pass < kPasses; pass++) {
         if (pass == kGrooveMark && !fixup) {
             break;
@@ -445,19 +463,18 @@ void cPS2GraphicsMan::RenderMultipleBoardTrails(BoardTrailInfoT* trails, int cou
         CurrentDrawState()->depthTestMode(pass == kClear || pass == kHole ? 2 : 1);
         CurrentDrawState()->depthMaskMode(pass == kClear || mark ? 1 : 0);
         port::gfx::dest_alpha_next = pass == kHole ? 1 : pass == kFixup ? 2 : 0;
-        for (int t = 0; t < count; t++) {
-            const BoardTrailInfoT& trail = trails[t];
-            if (trail.stripLength < 2) continue;
+        for (const BoardTrailInfoT* one : seen) {
+            const BoardTrailInfoT& trail = *one;
             if (pass <= kHole) {
-                draw_ribbon(this, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54, 0.0f, 0.0f,
+                draw_ribbon(this, cm, eye, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54, 0.0f, 0.0f,
                             1.0f, pass == kHole, mark, mark ? kSnowOver : 0.0f);
             } else if (walls) {
                 for (int w = 0; w < 5; w++) {
-                    draw_ribbon(this, trail.verts[kWalls[w][0]], trail.verts[kWalls[w][1]], trail.startIndex,
+                    draw_ribbon(this, cm, eye, trail.verts[kWalls[w][0]], trail.verts[kWalls[w][1]], trail.startIndex,
                                 trail.stripLength, 54, trail.alphaMultiplier, trail.alphaDelta, 1.0f, false, mark);
                 }
             } else {
-                draw_ribbon(this, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54,
+                draw_ribbon(this, cm, eye, trail.verts[0], trail.verts[1], trail.startIndex, trail.stripLength, 54,
                             trail.alphaMultiplier, trail.alphaDelta, 1.0f);
             }
         }
@@ -481,8 +498,9 @@ void cPS2GraphicsMan::RenderBoardWake(tBoardWakeVertex** verts, int numSegs, int
     if (NetMatrixValid == 0) {
         ComputeNetMatrix();
     }
+    const port::gfx::ClipMap cm = port::gfx::clip_map(this);
     for (int i = 0; i < numSegs - 1; i++) {
-        draw_ribbon(this, reinterpret_cast<const tBxVertex*>(verts[i]), reinterpret_cast<const tBxVertex*>(verts[i + 1]),
+        draw_ribbon(this, cm, t4Vector(), reinterpret_cast<const tBxVertex*>(verts[i]), reinterpret_cast<const tBxVertex*>(verts[i + 1]),
                     currentLine, numLines, maxLines, taperStart, taperStep, 1.0f);
     }
     CurrentDrawState()->Unknown0[0] &= ~0x3C0;

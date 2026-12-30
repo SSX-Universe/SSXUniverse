@@ -148,6 +148,8 @@ public:
     return options;
   }
 
+  bool TakesWholeStick() const override { return true; }  // cInput::readAxis
+
   bool Do(std::string_view what, RideInput& in) const override {
     using enum PadButton;
     if (what == "grab2") in.leftTrigger = 1.0f;

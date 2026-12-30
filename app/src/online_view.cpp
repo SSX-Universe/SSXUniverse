@@ -37,6 +37,15 @@ float Stick(float value) {
   return size < kDeadZone ? 0.0f : std::copysign((size - kDeadZone) / (1.0f - kDeadZone), value);
 }
 
+// The stick of today's controllers goes round in a circle, so that both of its directions are at 0.7 in a corner. The PS2's got
+// nearly to 1 there, which its games count on: with less, a flip together with a spin is too slow to come round.
+Vec2 WholeStick(float x, float y) {
+  const float most = std::max(std::abs(x), std::abs(y));
+  if (most <= 0.0f) return {};
+  const float longer = std::hypot(x, y) / most;
+  return {std::clamp(x * longer, -1.0f, 1.0f), std::clamp(y * longer, -1.0f, 1.0f)};
+}
+
 // A little off is still the same run. More comes of riding that has changed since, and would soon have a replay lost.
 constexpr float kStillTheirs = 0.5f;  // m
 
@@ -512,8 +521,13 @@ online::RideInput OnlineView::ReadRiding(const Driver& by) const {
     return in;
   }
   const SsxPadState pad = by.controls.Together();
-  in.left = {Stick(pad.left_x), -Stick(pad.left_y)};
-  in.right = {Stick(pad.right_x), -Stick(pad.right_y)};
+  if (style_ && style_->TakesWholeStick()) {
+    in.left = WholeStick(pad.left_x, -pad.left_y);
+    in.right = WholeStick(pad.right_x, -pad.right_y);
+  } else {
+    in.left = {Stick(pad.left_x), -Stick(pad.left_y)};
+    in.right = {Stick(pad.right_x), -Stick(pad.right_y)};
+  }
   in.leftTrigger = pad.left_trigger, in.rightTrigger = pad.right_trigger;
   constexpr std::pair<u32, PadButton> kButtons[] = {
       {SSX_PAD_SOUTH, PadButton::South}, {SSX_PAD_EAST, PadButton::East}, {SSX_PAD_WEST, PadButton::West}, {SSX_PAD_NORTH, PadButton::North},
@@ -1256,11 +1270,21 @@ void OnlineView::ShowRiders(size_t player) {
     const online::RiderLit* there = life_ ? life_->Lit(rider) : nullptr;
     return there ? *there : online::RiderLit{r.sun, r.inside};
   };
+  // Whether they may be in the picture, which is never wider than this for its height. What the snow covers of a rider takes a
+  // while to find out, and there can be a hundred of them.
+  const online::Vec3 ahead = eye.Forward(), right = eye.Right(), over = online::Cross(right, ahead);
+  const float high = std::tan(eye.fieldOfView * 0.5f), wide = high * (Players() > 1 ? 8.0f : 4.0f);
+  const auto inPicture = [&](const online::RiderState& r) {
+    constexpr float kAround = 3.0f;  // m
+    const online::Vec3 to = r.board.offset - eye.position;
+    const float away = online::Dot(to, ahead);
+    return around_ || (away > -kAround && std::abs(online::Dot(to, right)) < (away + kAround) * wide + kAround * 2.0f && std::abs(online::Dot(to, over)) < (away + kAround) * high + kAround * 2.0f);
+  };
   const auto looks = [&](const std::vector<i32>& figures, const online::RiderState& r, size_t rider) {
     const online::RiderLit light = lit(rider, r);
     const size_t detail = look_.fullRiderDetail ? 0 : riders_->Detail(r.board.offset, eye);
     const i32 figure = figures.empty() ? -1 : figures[std::min(detail, figures.size() - 1)];
-    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = light.sun, .inside = light.inside, .seen = r.seen, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .board = r.board, .covered = !r.onRail ? ground_.Covers(r.board) : std::nullopt};
+    return online::CourseFigure{.figure = figure, .bones = r.bones, .shapes = r.shapes, .sun = light.sun, .inside = light.inside, .seen = r.seen, .boardShadow = r.boardShadow.value_or(r.inAir ? 1.0f : 0.0f), .board = r.board, .covered = !r.onRail && inPicture(r) ? ground_.Covers(r.board) : std::nullopt};
   };
   // What riders throw up is worked out here for everybody, also for those whom another machine moves.
   const float back = !StepByStep() ? 1.0f - static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0)) : 0.0f;

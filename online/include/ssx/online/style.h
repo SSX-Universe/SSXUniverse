@@ -229,6 +229,9 @@ public:
   // Holds the controller as it takes to do something the game has a word for, such as "jump" (scripted test runs). False
   // if it knows no such word.
   virtual bool Do(std::string_view what, RideInput& input) const = 0;
+  // Whether its game leaves out small moves of a stick itself, and was made for a stick that gets nearly into the corners. It
+  // then gets the sticks as they are, with their way out to a corner as long as it was there (OnlineView::ReadRiding).
+  virtual bool TakesWholeStick() const { return false; }
 };
 
 // Whether a camera at `eye` is so close to them, or in them, that the picture would show little else. Riders often start one

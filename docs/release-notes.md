@@ -18,10 +18,11 @@ What each version brings to players, newest first. The text of a version is also
 - Races begin smoothly: the loading screen stays for at least three seconds, and in that time everything the first moments need is made ready, so the start no longer hitches.
 - SSX 3's music follows the ride as in the game: in long jumps its drum loops take over from the song, on the beat, and going from one part of a course's music straight into another no longer leaves it stuck in the first. On every game's maps.
 - A replay or ghost from an older version says which one it is from.
-- Places from the tenth on fit on SSX Tricky's and SSX (2000)'s race displays, and big races run faster, above all as SSX 3.
+- Places from the tenth on fit on SSX Tricky's and SSX (2000)'s race displays, and big races run faster, above all as SSX 3 and with several players on one screen.
 
 **Fixed**
 
+- As SSX (2000) or SSX Tricky, a flip together with a spin on the stick was slower than on the PS2, so it often didn't come round, and the stick had to be closer to a corner for both to count.
 - Replays of parties from older versions showed 0:00.00 as your finish time.
 - The pictures of SSX Tricky's characters were squashed on the leaderboards.
 - The starting gate was silent in SSX Online as SSX Tricky or SSX (2000) on SSX 3's maps, and as SSX (2000) on SSX Tricky's.
