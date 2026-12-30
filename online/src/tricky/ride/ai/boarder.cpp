@@ -284,6 +284,9 @@ void cBoarder::update()
                     limit = 2932.43f;
                 }
             }
+            if (port_rule_speed(this) && limit < speed) {
+                limit = speed; // PORT: Uncapped speed; without it they slow down again by the game's 3.47 a frame
+            }
             float slower = TerminalVelocity - tickStep(3.472222f);
             if (limit < slower) {
                 TerminalVelocity = slower;
@@ -1086,6 +1089,9 @@ void cBoarder::flagEventBoostPowerUp(float power)
 {
     float amount = power * scaleAbility(Entry->Stats[kAbility_Trick], 0.35966223f, 0.9787758f);
     setTrickScore(amount);
+    if (noBoost()) {
+        return; // ONLINE
+    }
     if (BoostPowerBar < 0.85f && BoostPowerBar + amount >= 1.0f) {
         gpBXAudio->StartTurboUseCheck(this);
     }
@@ -1114,7 +1120,10 @@ void cBoarder::updateBoost()
             UberStateSec = 0.0f;
         }
     }
-    if (hasAllUberTricks()) {
+    if (noBoost()) { // ONLINE
+        BoostPowerBar = 0.0f;
+        UberStateSec = 0.0f;
+    } else if (hasAllUberTricks() || port_rule_boost(this)) { // PORT: Unlimited boost is what the game gives for all uber tricks
         BoostPowerBar = 1.0f;
         UberStateSec = 1.0f;
     } else if (FinishTime < 0 && BoostPowerBar != 0.0f) {
@@ -1533,7 +1542,7 @@ void cBoarder::updateTimeWarp(float warp)
 void cBoarder::setupBoostWarp(bool isHeld, bool isPressed)
 {
     float strength;
-    if (isHeld && BoostPowerBar > 0.0f) {
+    if (isHeld && BoostPowerBar > 0.0f && !noBoost()) { // ONLINE
         if (BoostWarp == 0.0f) {
             cReplay* replay = cAppMan::TheAppMan->Game->Replay;
             if (!replay || !replay->isPlayback()) {
@@ -1556,7 +1565,7 @@ void cBoarder::setupBoostWarp(bool isHeld, bool isPressed)
             BoostWarp = 0.2500284f;
             strength = 0.6500709f;
         }
-        if (!hasAllUberTricks()) {
+        if (!hasAllUberTricks() && !port_rule_boost(this)) {
             BoostPowerBar -= tickStep(0.0007501507f);
         }
         // The pulse holds its full strength for a moment, then it dies away.
@@ -1857,7 +1866,7 @@ void cBoarder::awardKnockdown()
 
 float cBoarder::getStartGateKneeOffset()
 {
-    return Entry->Scale * -100.0f + 75.0f;
+    return Entry->Scale / cRace::Now->Rules.Size * -100.0f + 75.0f; // ONLINE: it is taken times their size again
 }
 
 float cBoarder::getStartGateHorizOffset()

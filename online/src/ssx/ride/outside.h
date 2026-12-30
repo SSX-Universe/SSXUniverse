@@ -256,8 +256,11 @@ struct cRace {
     struct {
         int Difficulty = 0; // 0 the event's own, 1 easy, 2 medium, 3 hard
         bool NoCatchUp = false; // computer riders neither catch up with the others nor wait for them
-        bool Boost = false; // a full boost bar for every player at all times
-        bool Speed = false; // no top speed for players
+        // ONLINE: for everybody in the race.
+        int Boost = 0; // 1 always full, 2 never any
+        bool Speed = false; // no top speed
+        float AirGravity = 1.0f; // times the game's, for riders in the air
+        float Size = 1.0f; // times the riders' own
     } Rules;
     int MedalPoints[3] = { 0, 0, 0 }; // what gold, silver and bronze take in a showoff on this course
     cRandom Random, AIRandom; // of its own, as the course's things have theirs
@@ -287,6 +290,8 @@ inline int port_rule_difficulty() { return cRace::Now->Rules.Difficulty; }
 inline bool port_rule_no_catch_up() { return cRace::Now->Rules.NoCatchUp; }
 bool port_rule_boost(const cBoarder* rider);
 bool port_rule_speed(const cBoarder* rider);
+inline float airGravity() { return cRace::Now->Rules.AirGravity; } // ONLINE
+inline bool noBoost() { return cRace::Now->Rules.Boost == 2; } // ONLINE
 
 #define gApplication (cRace::Now->AppMan)
 #define gpBXAudio (&cRace::Now->Audio)

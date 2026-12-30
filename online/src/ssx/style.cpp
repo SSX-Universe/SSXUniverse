@@ -142,8 +142,10 @@ public:
   float Abilities(const EventChoices& choices, std::string_view) const override { return RulesFrom({.choices = choices}).abilities; }
 
   std::vector<EventOption> Options() const override {
-    return {{.key = "abilities", .name = "Rider abilities", .choices = {{"0", "As the game begins"}, {"50", "Halfway"}, {"100", "The most they can be"}}, .standard = "100"},
+    std::vector<EventOption> options = {{.key = "abilities", .name = "Rider abilities", .choices = {{"0", "As the game begins"}, {"50", "Halfway"}, {"100", "The most they can be"}}, .standard = "100"},
             {.key = "difficulty", .name = "Difficulty", .choices = {{"0", "Semi pro"}, {"1", "Pro"}, {"2", "Super pro"}}, .standard = "1", .forOpponents = true}};
+    ea::AddModifiers(options, "SSX");
+    return options;
   }
 
   bool Do(std::string_view what, RideInput& in) const override {
@@ -255,7 +257,7 @@ private:
       if (found != rules.choices.end()) (void)std::from_chars(found->second.data(), found->second.data() + found->second.size(), n);
       return n >= low && n <= high ? n : standard;
     };
-    return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1), .seed = rules.seed, .mirrored = rules.mirrored};
+    return {.kind = rules.kind, .abilities = static_cast<float>(number("abilities", 0, 100, 0)) / 100.0f, .difficulty = number("difficulty", 0, 2, 1), .seed = rules.seed, .mirrored = rules.mirrored, .modifiers = ea::ChosenModifiers(rules.choices)};
   }
 
   // The game's views: of the course if it is one of its own, and those for every course.

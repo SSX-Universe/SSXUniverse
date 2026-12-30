@@ -20,6 +20,7 @@ std::vector<Map> AllMaps();
 const std::vector<std::string>& AllGames();  // PartyEvent::playId
 // The game's options as the lobby starts with them (EventOption::standard): this program has no style to ask.
 std::string StandardChoices(std::string_view playId);
+bool IsModifier(std::string_view key);  // EventOption::modifier
 
 // Events by the names that the server and the room program use for them.
 struct EventType {
@@ -39,6 +40,7 @@ public:
   void Update(double now);  // after the party's
   // What an admin says. False if there is no such thing; what they pick is next, once the race that is on is over.
   bool Pick(std::string_view courseId, std::string_view event);
+  bool KeepTo(std::string_view event);  // from the next one on. False if there is no such kind of event
   void Start();  // now, with everybody who is able
   void End();    // the race, for everybody
   // Whose room it is, as the server says: their machine moves the computer riders, as many and as whom it offers.
@@ -59,7 +61,7 @@ public:
 private:
   void Begin(online::Party::Who who);
   void SeeWhoIsReady();
-  void Set(const Map& map, bool mirrored);
+  void Set(std::string_view courseId, EventType type);
   std::optional<Map> AnyMap(std::string_view notThis);
   bool Busy() const;
 
@@ -68,7 +70,7 @@ private:
   net::PlayerId Keeps() const;  // the same, also while their connection is lost
   void Heed(const online::RoomWish& wish);
   bool Fits(std::string_view courseId, online::EventKind kind) const;
-  std::string ChoicesOf(const std::string& playId) const;
+  std::string ChoicesOf(const std::string& playId) const;  // without modifiers, unless somebody picks for all
   void AskComputers(online::PartyEvent& event, net::PlayerId by);
 
   bool TakesTooLong(double clock);
@@ -79,7 +81,8 @@ private:
   std::mt19937 chance_;
   int most_ = 6;  // what the room can be set to
   std::map<std::string, std::string> choices_;  // by game: the owner's
-  bool mirrored_ = false;                       // so is that, for whatever is voted for
+  // What the room holds on every map, whichever its game has that for: as it was started, or as the owner set it.
+  EventType keeps_;
   online::PartyPick won_;                       // what the last winner picked, once it is set
   double now_ = 0.0, freeSince_ = 0.0, nextWish_ = 0.0;
   std::optional<double> startsAt_, readyAt_, doneSince_;  // readyAt_: sooner, as everybody is ready

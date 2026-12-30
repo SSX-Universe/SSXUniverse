@@ -398,6 +398,7 @@ public:
 struct RaceStage::Set {
   struct Riding {
     StageRider setup;
+    float size = 1.0f;  // times what their bones are given in
     std::unique_ptr<ride::cBoarderHandler> rider;
     Told* player = nullptr;  // the same, for one who has a controller
     ride::cInput input;
@@ -456,6 +457,7 @@ struct RaceStage::Set {
     }
     race.FXRandom.seed(rules.seed);
     race.Mirrored = rules.mirrored;
+    race.Rules = {static_cast<int>(rules.modifiers.boost), rules.modifiers.noTopSpeed, rules.modifiers.airGravity, rules.modifiers.size};
     const int laps = made ? route.laps.rounds : own->venue == ride::kVenueTokyoMegaplex ? 3 : 0;
     marks = MarksOf(*race.Paths, std::max(laps, 1));
     race.Banks = &banks;
@@ -481,7 +483,7 @@ struct RaceStage::Set {
       race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain, rules.levelBoards);
       roster.Entries[i].BoardKind = static_cast<ride::tBoardKind>(who[i].joints->kind);  // which can be of another rider's board, or a mod's
       if (who[i].joints->cheat) race.GameData.setupCheatCharacter(static_cast<int>(i));
-      roster.Entries[i].Scale = who[i].joints->size;  // another game's rider is as large as they are, whoever they ride as
+      roster.Entries[i].Scale = me.size = who[i].joints->size * rules.modifiers.size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();
       } else {
@@ -536,7 +538,7 @@ struct RaceStage::Set {
       me.parts.push_back(i);
     }
     me.bones.assign(ride::kMaxBones, t4Matrix::Identity);
-    me.rider->Model.load(parts.data(), static_cast<int>(parts.size()), me.bones.data(), from.size);
+    me.rider->Model.load(parts.data(), static_cast<int>(parts.size()), me.bones.data(), me.size);
     me.rider->initAnimation();
   }
 
@@ -875,7 +877,7 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
     for (size_t j = 0; j < part.joints.size(); ++j) {
       const Placement& from = state->bones[part.firstBone + j];
       t4Matrix& to = r.Model.Parts[part.id]->Matrices[j];
-      const float back = 1.0f / joints.size;
+      const float back = 1.0f / me.size;
       to.Rows[0] = Way4(from.x, back), to.Rows[1] = Way4(from.y, back), to.Rows[2] = Way4(from.z, back), to.Rows[3] = Place4(from.offset);
     }
   }
@@ -957,7 +959,7 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   s.race.enter();
   Set::Riding& me = *s.riders[rider];
   ride::cBoarder& r = *me.rider;
-  const float size = me.setup.joints->size;
+  const float size = me.size;
   if (s.Mine(me)) r.Model.poseOtherParts();  // hair and the like, as cBoarderHandler::render does first
   const auto axes = [](const t4Matrix& m) { return Placement{ToVec3(m.Rows[0]), ToVec3(m.Rows[1]), ToVec3(m.Rows[2]), ToVec3(m.Rows[3]) * kMetres}; };
   // The board lies along x with its top up along y; the engine wants its front along y and its top along z.

@@ -21,7 +21,7 @@ namespace ssx::online {
 
 // Of what a party sends (party.cpp, rider_wire.cpp): raise it when that changes, as only the same play together. What is new at the
 // end of a message, or a message of its own, is left alone by those who don't know it, and only needs that where they have to.
-inline constexpr int kPartyVersion = 43;
+inline constexpr int kPartyVersion = 44;
 std::string PartyCompatibility();  // what a session is told of it
 
 // What a party is going to play, as its host chose it: content ids, which only name what everybody has to have themselves.

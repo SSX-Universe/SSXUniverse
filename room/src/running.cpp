@@ -27,6 +27,10 @@ std::string ReadSetup(std::span<const std::string> args, Setup& setup) {
       else if (value == "random") setup.next = online::NextPick::VoteRandom;
       else if (value == "pick") setup.next = online::NextPick::Host;
       else return "--next is vote, random or pick";
+    } else if (name == "--event") {
+      const std::optional<EventType> event = EventNamed(value);
+      if (!event) return "--event is race, slopestyle, mirror-race, mirror-slopestyle or freeride";
+      setup.event = *event;
     } else if (name == "--port") {
       int port = 0;
       const auto [at, error] = std::from_chars(value.data(), value.data() + value.size(), port);
@@ -98,6 +102,7 @@ bool Room::Order(std::string_view line) {
   std::string what, course, event;
   in >> what >> course >> event;
   if (what == "pick") return keeper_.Pick(course, event);
+  if (what == "event") return keeper_.KeepTo(course);
   if (what == "start") return keeper_.Start(), true;
   if (what == "end") return keeper_.End(), true;
   if (what == "owner") {

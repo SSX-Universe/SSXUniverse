@@ -264,6 +264,13 @@ struct cRace {
     };
     std::vector<tBlow> Blows;
     bool Mirrored = false; // the port's mirror_mode, as the event has it
+    // What players can choose about a race (the event's modifiers), for everybody in it.
+    struct {
+        int Boost = 0; // 1 always full, 2 never any
+        bool Speed = false; // no top speed
+        float AirGravity = 1.0f; // times the game's, for riders in the air
+        float Size = 1.0f; // times the riders' own
+    } Rules;
     cRandom Random, AIRandom; // of its own, as the course's things have theirs
     // What riders throw up. It has random numbers of its own: nothing of it may change how anybody rides.
     cGraphicsMan Graphics;
@@ -274,6 +281,8 @@ struct cRace {
 };
 
 // The race's random numbers, not the course's things' (bx/bxutil.h).
+bool port_rule_boost(const cBoarder* rider);
+bool port_rule_speed(const cBoarder* rider);
 inline unsigned int BXrand() { return cRace::Now->Random.random(); }
 inline unsigned int _AIrand() { return cRace::Now->AIRandom.random(); }
 float AIfrand(float lo, float hi);

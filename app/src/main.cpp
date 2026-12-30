@@ -214,7 +214,7 @@ void PrintUsage() {
       "  --no-validation         disable the Vulkan validation layer\n"
       "  --settings-file=PATH    read and write settings here instead of the user data folder\n"
       "  --no-save               never write the settings file\n"
-      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--port N] [--private]\n"
+      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--event KIND] [--port N] [--private]\n"
       "                          hold a room for others on the official server, without a window, until Ctrl+C\n"
       "  --export-text=PATH      write the installed games' texts to a folder as CSV files, for mods, and stop\n"
       "  --export-textures=PATH  the same for their textures, as PNG files\n"
@@ -469,7 +469,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.room = true;
     } else if (opt.room && arg == "--private") {
       opt.roomArgs.push_back(arg);
-    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next" || arg == "--port")) {
+    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next" || arg == "--event" || arg == "--port")) {
       opt.roomArgs.push_back(arg), roomValue = true;
     } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
       opt.workshop = true;

@@ -359,6 +359,8 @@ private:
   void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
   void EndSettings(Frame& f, ui::WidgetId first, int row, const std::string& about);
   const std::string& Chosen(const LobbyOption& o) const;  // of its choices
+  // Modifiers are for rooms whose host picks what is played. Who only follows is shown what the host has.
+  bool MayModify() const { return kind_ != LobbyKind::Online || Follows() || room_.next == NextEvent::Host; }
   std::string ModifierSummary() const;                    // empty for none
   void DrawMapPicker(Frame& f);
   void DrawCharacterPicker(Frame& f);

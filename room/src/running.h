@@ -21,9 +21,10 @@ struct Setup {
   std::string game = "ssx3";  // PartyEvent::playId, at first
   int most = 6;               // players, without the room itself
   online::NextPick next = online::NextPick::VoteRandom;
+  EventType event;            // what it keeps to, on every map
   u16 port = net::kDefaultPort;  // of a room that is reached at this machine
 };
-// "--game ssx3", "--most 6" and "--next vote", in any order. Says what is wrong; empty: nothing is.
+// "--game ssx3", "--most 6", "--next vote" and "--event slopestyle", in any order. Says what is wrong; empty: nothing is.
 std::string ReadSetup(std::span<const std::string> args, Setup& setup);
 
 // A party that nobody hosts, from its ticket until it is over.
@@ -40,7 +41,7 @@ public:
   bool Update();
   const std::string& Why() const { return why_; }
   bool Ready() const { return !line_ || line_->Answered(); }  // the relay has answered
-  // "pick <course> <event>", "start" or "end". False if it is none of them, or names what there isn't.
+  // "pick <course> <event>", "event <event>", which the room keeps to from then on, "start" or "end". False if it is none of them, or names what there isn't.
   bool Order(std::string_view line);
   std::string About() const { return keeper_.About(); }
   Keeper::Listing HowListed() const { return keeper_.HowListed(); }
