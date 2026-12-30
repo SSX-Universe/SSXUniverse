@@ -1,6 +1,7 @@
 // For working on the character creator (docs/plans/character-creator.md): how alike the games' skeletons are, and pictures of made
 // characters, without a window or a GPU. It reads installs that are there already and writes only the picture asked for.
 //   character_lab <library> skeletons
+//   character_lab <library> islands <rider> [<outfit>]
 //   character_lab <library> picture <out.png> <recipe> [<recipe>...]
 #include "ssx/games/ssx/events.h"
 #include "ssx/games/ssx3/events.h"
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -165,6 +167,48 @@ int main(int argc, char** argv) {
       std::printf("texture %2d %5u triangles %6.2f to %6.2f m:", p.texture, p.indexCount / 3, low, high);
       for (size_t k = 0; k < kParts; ++k) if (on[k] >= 1.0f) std::printf(" %s %.0f", kPartNames[k], on[k]);
       std::printf("%s%s\n", p.seeThrough ? " see-through" : "", p.underfoot ? " board" : "");
+    }
+    return 0;
+  }
+  if (what == "islands" && argc > 3) {
+    // What hangs together of a rider as their game has them, with no step in its texture.
+    online::Character c;
+    std::string error;
+    for (const online::BoardGame& g : games) {
+      if (std::string_view(argv[3]).starts_with(std::string(g.content->GameId()) + "/") && !g.content->LoadCharacter(argv[3], argc > 4 ? argv[4] : "", c, &error)) return std::printf("%s\n", error.c_str()), 1;
+    }
+    const online::Figure& f = c.figure;
+    std::vector<u32> with(f.vertices.size());
+    for (u32 i = 0; i < with.size(); ++i) with[i] = i;
+    const auto of = [&](u32 i) { while (with[i] != i) i = with[i] = with[with[i]]; return i; };
+    std::map<std::array<long long, 6>, u32> same;
+    for (const online::FigurePart& p : f.parts) {
+      for (u32 i = 0; i < p.indexCount; ++i) {
+        const u32 v = f.indices[p.firstIndex + i];
+        const online::FigureVertex& at = f.vertices[v];
+        with[of(v)] = of(f.indices[p.firstIndex + i / 3 * 3]);
+        with[of(v)] = of(same.try_emplace({std::llround(at.position.x * 2000), std::llround(at.position.y * 2000), std::llround(at.position.z * 2000), std::llround(at.uv.x * 1000), std::llround(at.uv.y * 1000), p.texture}, v).first->second);
+      }
+    }
+    struct Island { i32 texture = 0; u32 triangles = 0; float area = 0, low = 9, high = -9; std::array<float, kParts> on{}; };
+    std::map<u32, Island> islands;
+    for (const online::FigurePart& p : f.parts) {
+      for (u32 i = 0; i + 2 < p.indexCount && !p.underfoot; i += 3) {
+        const u32* k = &f.indices[p.firstIndex + i];
+        Island& n = islands[of(k[0])];
+        const float area = online::Length(online::Cross(f.vertices[k[1]].position - f.vertices[k[0]].position, f.vertices[k[2]].position - f.vertices[k[0]].position)) * 5000.0f;
+        n.texture = p.texture, ++n.triangles, n.area += area;
+        for (size_t a = 0; a < 3; ++a) {
+          const online::FigureVertex& v = f.vertices[k[a]];
+          n.low = std::min(n.low, v.position.z), n.high = std::max(n.high, v.position.z);
+          for (size_t b = 0; b < 3; ++b) n.on[static_cast<size_t>(c.anatomy.bones[v.bones[b]].part)] += v.shares[b] * area / 3.0f;
+        }
+      }
+    }
+    for (const auto& [first, n] : islands) {
+      std::printf("texture %2d %4u triangles %6.0f cm2 %5.2f to %5.2f m:", n.texture, n.triangles, n.area, n.low, n.high);
+      for (size_t k = 0; k < kParts; ++k) if (n.on[k] >= n.area * 0.01f) std::printf(" %s %.0f", kPartNames[k], n.on[k] / n.area * 100.0f);
+      std::printf("\n");
     }
     return 0;
   }

@@ -65,6 +65,12 @@ void CharacterMaker::SetPiece(int piece, const std::string& riderId) {
   List();
 }
 
+online::Wardrobe::Shown CharacterMaker::ShownOf(int piece) const {
+  online::Wardrobe::Shown out{.board = piece == 0};
+  for (size_t r = 0; r < online::kRegions; ++r) out.regions[r] = piece == 0 ? recipe_.regions[r].id.empty() : r == static_cast<size_t>(piece - 1);
+  return out;
+}
+
 void CharacterMaker::Wear(int piece, const std::string& outfit) {
   if (piece < 0 || static_cast<size_t>(piece) >= pieces_.size() || Dressed(piece).outfit == outfit) return;
   const online::Recipe::From from{Dressed(piece).id, outfit};

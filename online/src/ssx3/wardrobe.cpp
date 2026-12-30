@@ -33,6 +33,8 @@ namespace {
 
 // After all the table's numbers: the list of grabs, then each grab's list, then the ubers in those, a hundred apart.
 constexpr i32 kUbers = 1 << 16, kGrabs = kUbers + 1, kInGrabs = kUbers + 1000, kApart = 100;
+// Where only some of them is seen (Wardrobe::ShowOnly): each region's list, and in those the shapes that a list's clothes come in.
+constexpr i32 kRegionLists = 1 << 17, kStyles = kRegionLists + 100, kStylesApart = 100;
 constexpr i32 kModPieces = 150000;  // the mods', up to online::kMoreBoards
 struct UberEntry {
   int grab = -1, variant = -1;
@@ -67,6 +69,9 @@ public:
   // cFEStateCharEquip::buildItemList
   std::vector<Entry> List(i32 id) const override {
     if (online::MoreBoards::Has(id)) return more_.List(id, 0, other_);
+    if (shown_ && id == kTop) return ListShown();
+    if (id >= kStyles) return ListStyle((id - kStyles) / kStylesApart, static_cast<size_t>((id - kStyles) % kStylesApart));
+    if (id >= kRegionLists) return ListRegion(static_cast<size_t>(id - kRegionLists));
     if (id >= kUbers) return ListUbers(id);
     std::vector<const Piece*> found;
     for (const Piece& p : clothes_.Pieces()) {
@@ -82,21 +87,8 @@ public:
         e.name = lists_.at(p->id);
         continue;
       }
-      e.name = p->name;
-      const auto painted = std::find_if(looks_.begin(), looks_.end(), [&](size_t i) { return mods_[i].piece == p->id; });
-      e.under = p->worn && ((p->IsBoard() && !other_.None()) || painted != looks_.end());
-      e.worn = p->worn && !e.under;
-      Clothes then = clothes_;  // cFEStateCharEquip::drawEquipRow tries it on as well
-      e.allowed = then.Wear(p->id, !p->worn) || e.under;
-      if (const auto icon = icons_.find(p->icon); icon != icons_.end()) e.picture = icon->second;
-      if (onlyClothes_) e.worn = p->id == painted_, e.under = false, e.allowed |= p->worn;
-      // What mods have painted over it comes after it.
-      const Entry own = e;
-      for (size_t i = 0; i < mods_.size(); ++i) {
-        if (mods_[i].piece != p->id) continue;
-        const auto icon = icons_.find(kModIcon + mods_[i].id);
-        entries.push_back({.id = kModPieces + static_cast<i32>(i), .name = mods_[i].name, .picture = icon != icons_.end() ? icon->second : own.picture, .worn = painted != looks_.end() && *painted == i, .allowed = p->worn || own.allowed});
-      }
+      entries.pop_back();
+      AddPiece(*p, entries);
     }
     if (id == kBoards && more_.Any()) {
       if (std::optional<Entry> ridden = more_.Ridden(other_)) entries.push_back(std::move(*ridden));
@@ -105,6 +97,8 @@ public:
     if (id == kTop && !onlyClothes_) entries.push_back({.id = kUbers, .name = "Ubers", .opens = true});
     return entries;
   }
+
+  void ShowOnly(const Shown& shown) override { shown_ = shown; }
 
   bool Press(i32 id) override {
     if (online::MoreBoards::Has(id)) {
@@ -137,6 +131,116 @@ public:
   std::string Outfit() const override { return onlyClothes_ ? clothes_.Text() + (painted_ >= 0 ? online::kPaintedMark + std::to_string(painted_) : std::string()) : clothes_.Text() + UbersText(ubers_) + online::OtherBoardText(other_, {}) + LooksText(looks_); }
 
 private:
+  void AddPiece(const Piece& p, std::vector<Entry>& entries) const {
+    Entry& e = entries.emplace_back();
+    e.id = p.id;
+    e.name = p.name;
+    const auto painted = std::find_if(looks_.begin(), looks_.end(), [&](size_t i) { return mods_[i].piece == p.id; });
+    e.under = p.worn && ((p.IsBoard() && !other_.None()) || painted != looks_.end());
+    e.worn = p.worn && !e.under;
+    Clothes then = clothes_;  // cFEStateCharEquip::drawEquipRow tries it on as well
+    e.allowed = then.Wear(p.id, !p.worn) || e.under;
+    if (const auto icon = icons_.find(p.icon); icon != icons_.end()) e.picture = icon->second;
+    if (onlyClothes_) e.worn = p.id == painted_, e.under = false, e.allowed |= p.worn;
+    // What mods have painted over it comes after it.
+    const Entry own = e;
+    for (size_t i = 0; i < mods_.size(); ++i) {
+      if (mods_[i].piece != p.id) continue;
+      const auto icon = icons_.find(kModIcon + mods_[i].id);
+      entries.push_back({.id = kModPieces + static_cast<i32>(i), .name = mods_[i].name, .picture = icon != icons_.end() ? icon->second : own.picture, .worn = painted != looks_.end() && *painted == i, .allowed = p.worn || own.allowed});
+    }
+  }
+
+  // The table's lists that dress a region, which are the same for all riders. `styles`: clothes, that come in a few shapes with some
+  // textures for each, which the game lists all in one.
+  struct Dresses {
+    online::Region region;
+    i32 list;
+    bool styles;
+  };
+  static constexpr Dresses kDresses[] = {{online::Region::Head, 0, false}, {online::Region::Top, 22, true}, {online::Region::Top, 24, false}, {online::Region::Hands, 23, true},
+                                         {online::Region::Legs, 26, true}, {online::Region::Legs, 28, false}, {online::Region::Feet, 27, true}};
+
+  // What is seen of them, without lists of only one thing.
+  std::vector<Entry> ListShown() const {
+    constexpr const char* kNames[online::kRegions] = {"Head", "Top", "Hands", "Legs", "Feet"};
+    std::vector<Entry> entries;
+    size_t only = 0;
+    for (size_t r = 0; r < online::kRegions; ++r) {
+      if (shown_->regions[r] && !ListRegion(r).empty()) entries.push_back({.id = kRegionLists + static_cast<i32>(r), .name = kNames[r], .opens = true}), only = r;
+    }
+    const std::vector<Entry> boards = shown_->board ? List(kBoards) : std::vector<Entry>();
+    if (entries.empty()) return boards;
+    if (entries.size() == 1 && boards.empty()) return ListRegion(only);
+    if (!boards.empty()) entries.push_back({.id = kBoards, .name = lists_.contains(kBoards) ? lists_.at(kBoards) : "Boards", .opens = true});
+    return entries;
+  }
+
+  std::vector<Entry> ListRegion(size_t region) const {
+    std::vector<Entry> entries;
+    for (const Dresses& d : kDresses) {
+      if (static_cast<size_t>(d.region) != region) continue;
+      if (!d.styles) {
+        std::vector<Entry> rest = List(d.list);
+        if (d.region != online::Region::Head && !rest.empty()) entries.push_back({.id = d.list, .name = lists_.at(d.list), .opens = true});
+        else std::move(rest.begin(), rest.end(), std::back_inserter(entries));
+        continue;
+      }
+      const std::vector<std::vector<const Piece*>> styles = Styles(d.list);
+      for (size_t i = 0; i < styles.size(); ++i) {
+        if (styles.size() == 1 || styles[i].size() == 1) {
+          for (const Piece* p : styles[i]) AddPiece(*p, entries);
+          continue;
+        }
+        const auto worn = std::find_if(styles[i].begin(), styles[i].end(), [](const Piece* p) { return p->worn; });
+        Entry& e = entries.emplace_back();
+        e.id = kStyles + d.list * kStylesApart + static_cast<i32>(i);
+        e.opens = true;
+        e.name = "Style " + std::to_string(i + 1) + (worn != styles[i].end() ? ": " + (*worn)->name : std::string());
+        e.note = std::to_string(styles[i].size()) + " textures";
+        if (const auto icon = icons_.find((worn != styles[i].end() ? *worn : styles[i].front())->icon); icon != icons_.end()) e.picture = icon->second;
+      }
+    }
+    return entries;
+  }
+
+  std::vector<Entry> ListStyle(i32 list, size_t number) const {
+    std::vector<Entry> entries;
+    const std::vector<std::vector<const Piece*>> styles = Styles(list);
+    for (size_t i = 0; number < styles.size() && i < styles[number].size(); ++i) AddPiece(*styles[number][i], entries);
+    return entries;
+  }
+
+  // A list's clothes by the shape they are for: their textures' names are the same but for a number at the end, "mac_Suit_B02_$$$".
+  std::vector<std::vector<const Piece*>> Styles(i32 list) const {
+    std::vector<const Piece*> found;
+    for (const Piece& p : clothes_.Pieces()) {
+      if (p.list == list && !p.IsList() && Listed(p)) found.push_back(&p);
+    }
+    std::stable_sort(found.begin(), found.end(), [](const Piece* a, const Piece* b) { return a->order < b->order; });
+    const auto shape = [](const Piece& p) {
+      std::string name = p.texture.substr(0, p.texture.rfind('.'));
+      size_t end = name.size();
+      while (end > 0 && (name[end - 1] == '$' || name[end - 1] == '_')) --end;
+      size_t from = end;
+      while (from > 0 && name[from - 1] >= '0' && name[from - 1] <= '9') --from;
+      return name.erase(from, end - from);
+    };
+    std::vector<std::vector<const Piece*>> styles;
+    std::vector<std::string> shapes;
+    for (const Piece* p : found) {
+      std::string of = shape(*p);
+      if (p->texture.empty()) {  // bare skin, which goes with the others of its kind
+        const auto like = std::find_if(found.begin(), found.end(), [&](const Piece* o) { return o->parent == p->parent && !o->texture.empty(); });
+        if (like != found.end()) of = shape(**like);
+      }
+      const size_t at = static_cast<size_t>(std::find(shapes.begin(), shapes.end(), of) - shapes.begin());
+      if (at == shapes.size()) shapes.push_back(of), styles.emplace_back();
+      styles[at].push_back(p);
+    }
+    return styles;
+  }
+
   std::string LooksText(const std::vector<size_t>& looks) const {
     std::string text;
     for (const size_t i : looks) text += online::kModOutfitMark + mods_[i].id;
@@ -212,6 +316,7 @@ private:
   online::OtherBoard other_;  // over the one of theirs that is worn
   std::vector<online::ModOutfit> mods_;  // theirs
   std::vector<size_t> looks_;            // of those, what is on
+  std::optional<Shown> shown_;
   bool onlyClothes_ = false;             // to paint one of them:
   i32 painted_ = -1;
 };

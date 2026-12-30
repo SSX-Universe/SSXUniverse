@@ -2,6 +2,7 @@
 
 #include "ssx/online/content.h"
 #include "ssx/online/figure.h"
+#include "ssx/online/outfit.h"
 
 #include <array>
 #include <memory>
@@ -13,9 +14,6 @@
 // pieces, and how the body is built. Every machine puts them together from its own installs, so nothing of a game is ever sent.
 namespace ssx::online {
 
-// What of somebody can be chosen apart from the rest.
-enum class Region : u8 { Head, Top, Hands, Legs, Feet, Count };
-inline constexpr size_t kRegions = static_cast<size_t>(Region::Count);
 inline constexpr std::array<const char*, kRegions> kRegionKeys{"head", "top", "hands", "legs", "feet"};
 
 struct Recipe {

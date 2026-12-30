@@ -37,6 +37,8 @@ public:
 
   // What the rider of a piece wears, to be chosen on their outfit screen, and what was.
   const online::Recipe::From& Dressed(int piece) const { return piece > 0 ? recipe_.Of(static_cast<online::Region>(piece - 1)) : recipe_.base; }
+  // What of that rider is seen on them: the body's own is where nobody else's is.
+  online::Wardrobe::Shown ShownOf(int piece) const;
   void Wear(int piece, const std::string& outfit);
 
   // To be kept: their picture for the lists, and how they are made; empty if they can't be, which Doing says.

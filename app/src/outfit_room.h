@@ -24,6 +24,7 @@ struct OutfitParts {
   online::Character character;  // in the wardrobe's outfit, with `standing`
   std::unique_ptr<online::Standing> standing;
   std::unique_ptr<online::DressingRoom> room;
+  std::optional<online::Wardrobe::Shown> shown = {};  // only what is on these is to be chosen, and what isn't can't be seen
   bool withoutBoard = false;  // to choose what is painted: one piece, and boards aren't part of an outfit
 };
 
@@ -80,6 +81,8 @@ public:
   const std::string& Name() const override { return name_; }
   const std::vector<Row>& List(int id) override;
   bool Press(int id) override;
+  bool CanReset() const override { return !withoutBoard_ || shownOnly_; }
+  void Reset() override;
   const render::CanvasImage* Picture(Vec2 screen, const Rect& area, int openList, int row) override;
   bool Chosen() const override { return chosen_; }
   bool Changing() const override { return worn_ != shown_ && !failed_; }
@@ -100,6 +103,7 @@ private:
   std::unique_ptr<online::Wardrobe> wardrobe_;
   std::string characterId_, name_;
   std::vector<render::CanvasImage> pictures_;
+  std::optional<online::Wardrobe::Shown> shownOnly_;
   std::vector<Row> rows_;
   int listed_ = 0;
   bool listedOnce_ = false;

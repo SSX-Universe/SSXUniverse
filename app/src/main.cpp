@@ -1731,6 +1731,7 @@ int Run(Options opt) {
     const auto name = characterNames.find(who.id);
     // Only the body brings a board.
     app::OutfitParts parts{.content = contentOf(std::string(online::ContentGame(who.id))), .wardrobe = {}, .characterId = who.id, .name = name == characterNames.end() ? who.id : name->second, .character = {}, .standing = {}, .room = {}, .withoutBoard = piece > 0};
+    parts.shown = maker->ShownOf(piece);
     std::string error = "The game isn't installed, or is being installed right now.";
     if (parts.content) parts.wardrobe = parts.content->OpenWardrobe(who.id, who.outfit, &error);
     if (!parts.wardrobe) return app.OpenMessage("Outfits unavailable", {error}, launcher::CharacterCreatorScreen::DressId(piece));

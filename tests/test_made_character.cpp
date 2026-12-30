@@ -71,6 +71,29 @@ SSX_TEST(MadeCharactersArePutTogether) {
   CHECK(std::abs(lowest - 0.1f) < 1e-3f);  // longer legs, on the same ground
   CHECK(highest > 1.68f);
 
+  // A glove goes whole to the hands, with its cuff on the forearm, and what hangs together with the sleeve stays on that.
+  const auto withGlove = [](Character c, float u) {
+    const u8 hand = 0, arm = 1;
+    std::array<u8, 2> bones{};
+    for (size_t i = 0; i < c.anatomy.bones.size(); ++i) {
+      if (c.anatomy.bones[i].part == BodyPart::LeftHand) bones[hand] = static_cast<u8>(i);
+      if (c.anatomy.bones[i].part == BodyPart::LeftForearm) bones[arm] = static_cast<u8>(i);
+    }
+    const Vec3 wrist = c.figure.intoBones[bones[hand]].offset * -1.0f;
+    c.figure.parts.push_back({.firstIndex = static_cast<u32>(c.figure.indices.size()), .indexCount = 6});
+    const u32 first = static_cast<u32>(c.figure.vertices.size());
+    for (const u32 i : {0u, 1u, 2u, 2u, 1u, 3u}) c.figure.indices.push_back(first + i);
+    for (const auto& [by, on] : {std::pair{Vec3{0, 0, -0.05f}, bones[hand]}, {Vec3{0.05f, 0, 0}, bones[hand]}, {Vec3{-0.05f, 0, 0}, bones[hand]}, {Vec3{0, 0, 0.05f}, bones[arm]}})
+      c.figure.vertices.push_back({.position = wrist + by, .normal = {0, -1, 0}, .uv = {u, 0.5f}, .bones = {on, 0, 0}});
+    return c;
+  };
+  CHECK(MakeCharacter({}, withGlove(base, 0.25f), {}, made, &error));
+  const size_t whole = made.figure.vertices.size();
+  const Character gloved = withGlove(other, 0.75f);
+  CHECK(MakeCharacter({}, withGlove(base, 0.25f), {nullptr, nullptr, &gloved, nullptr, nullptr}, made, &error));
+  CHECK_EQ(made.figure.vertices.size(), whole);
+  for (const FigureVertex& v : made.figure.vertices) CHECK(v.uv.y < 0.25f || v.uv.x > 0.5f);
+
   Character broken = other;
   broken.figure.indices[0] = 5000;
   CHECK(!MakeCharacter({}, base, {&broken, nullptr, nullptr, nullptr, nullptr}, made, &error));
