@@ -40,6 +40,7 @@
 #include "ssx/games/ssx3/module.h"
 #include "ssx/games/tricky/module.h"
 #include "ssx/online/ghost.h"
+#include "ssx/online/made_character.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx/content.h"
@@ -1609,6 +1610,7 @@ int Run(Options opt) {
     return content;
   };
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
+    if (gameId == online::kMadeGame) return online::MakeMadeContent(boardGames(nullptr));
     const OnlineGame* game = FindOnlineGame(gameId);
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     return installed ? makeContent(*game, install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;

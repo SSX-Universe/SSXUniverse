@@ -47,6 +47,11 @@ add_subdirectory(launcher)
 # CMake works for the app in app-build/, so app/ holds only the program and its modules (app/CMakeLists.txt).
 add_subdirectory(app app-build)
 
+option(SSX_CHARACTER_LAB "Build tools/character_lab, for working on made characters" OFF)
+if(SSX_CHARACTER_LAB)
+  add_subdirectory(tools/character_lab)
+endif()
+
 if(SSX_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
