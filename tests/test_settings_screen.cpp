@@ -1278,6 +1278,13 @@ SSX_TEST(PartiesVoteForWhatEverybodyHas) {
   reveal.Show(vote, lobby.Content(), {{.gameId = "ssx3"}}, lobby.VoteMaps(), {});
   CHECK(reveal.Running() && reveal.Reels().size() == 2);  // though nobody voted for a game
   CHECK(reveal.Reels()[1].items.size() == 2 && reveal.Reels()[1].items[reveal.Reels()[1].won].name == "Two");
+  // The game's wheel stops first, then the map's, and only then the race may go on.
+  std::vector<float> stops;
+  for (float t = 0.05f; reveal.Turning() && t < 60.0f; t += 0.05f) {
+    reveal.Update(0.05f);
+    if (reveal.TakeHeard().what == VoteReveal::Heard::What::Stops) stops.push_back(t);
+  }
+  CHECK(stops.size() == 2 && stops[1] - stops[0] > 1.0f && reveal.Running());
   reveal.Show({}, lobby.Content(), {}, {}, {});
   CHECK(!reveal.Shown());
 
