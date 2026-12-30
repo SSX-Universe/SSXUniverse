@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
+#include <iterator>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -169,6 +172,13 @@ bool AdaptGuestCharacter(const std::string& filesDir, online::Character& charact
   online::Character host;
   if (!LoadRider(filesDir, as, {}, host, error)) return false;
   auto joints = std::make_shared<RiderParts>(static_cast<const RiderParts&>(*host.moves));
+  // On a board of the type that they brought, as good as the best of it that this game's rider has.
+  const auto type = std::find_if(std::begin(kBoardTypes), std::end(kBoardTypes), [&](const auto& t) { return character.boardType == t.first; });
+  if (const std::optional<RiderFacts> facts = type != std::end(kBoardTypes) ? FactsOf(filesDir, as) : std::nullopt) {
+    const int number = static_cast<int>(type - std::begin(kBoardTypes));
+    joints->rides = online::BoardLike(BoardsOf(*facts), number), joints->kind = static_cast<BoardKind>(number);
+  }
+  log::Debug("SSX (2000): {} rides like {}, {}", character.name, host.name, type != std::end(kBoardTypes) ? std::format("on their own type of board, {}, as good as board {}", type->second, joints->rides + 1) : "on that rider's first board");
   if (!PutOnJoints(host, *joints, character, error)) return false;
   character.moves = std::move(joints);
   return true;

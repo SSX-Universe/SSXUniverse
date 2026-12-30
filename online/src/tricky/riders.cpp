@@ -187,6 +187,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
   out.otherBoard = outfit.other.guest;
+  out.boardType = kBoardTypes[static_cast<size_t>(rides.type)].first;
 
   Archive models, boards, pictures;
   if (!models.Open(filesDir, "MDLPS2.BIG") || !boards.Open(filesDir, "BRDPS2.BIG") || !pictures.Open(filesDir, "TEXPS2.BIG")) return fail("the riders' files can't be read");

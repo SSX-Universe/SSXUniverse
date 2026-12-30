@@ -10,6 +10,7 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX Online:** once the server trusts you with it, what you painted shows to the others within about half a minute, without another race.
 - **SSX Online:** SSX 3's riders can do handplants on SSX Tricky's and SSX (2000)'s maps, on every rail that can be ridden.
 - **SSX Online:** the boost pads on Tokyo Megaplex work, on SSX Tricky's and SSX (2000)'s maps, whichever game you play them as.
+- **SSX Online:** riders of SSX (2000) and SSX Tricky keep their type of board (BX, Freestyle or Alpine) when you play them in the other game, extra riders included.
 
 ## 0.0.3
 

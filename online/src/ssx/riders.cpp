@@ -193,6 +193,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
   out.otherBoard = outfit.other.guest;
+  out.boardType = kBoardTypes[static_cast<size_t>(rides.type)].first;
 
   // The first are those of the menus, bare-headed; the others race, in their hats and helmets (setForFrontEnd, setForRace).
   Archive near, far, pictures;
