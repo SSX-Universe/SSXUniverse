@@ -4,6 +4,7 @@
 
 #include "ssx/core/log.h"
 #include "ssx/core/sound.h"
+#include "ssx/online/made_character.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/time.h"
@@ -167,13 +168,14 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       }
       const double soundStart = platform::NowSeconds();
       if (style_) pictures_ = style_->LoadPictures();
-      sounds_ = style_ ? style_->LoadSounds(courseId_, hasCharacter_ ? character_.id : characterId_, course_.details.get(), &why) : nullptr;
+      const std::string voice = online::VoiceOf(hasCharacter_ ? character_.id : characterId_, outfit_);
+      sounds_ = style_ ? style_->LoadSounds(courseId_, voice, course_.details.get(), &why) : nullptr;
       if (sounds_) log::Info("SSX Online: sounds read in {:.0f} ms", (platform::NowSeconds() - soundStart) * 1000.0);
       else log::Warn("SSX Online: a silent race: {}", why);
       if (sounds_) {
         sounds_->SetPlayers(guests_ + 1);
-        std::vector<std::string> riders{hasCharacter_ ? character_.id : characterId_};
-        for (const Other& other : others_) riders.push_back(other.characterId);
+        std::vector<std::string> riders{voice};
+        for (const Other& other : others_) riders.push_back(online::VoiceOf(other.characterId, other.outfit));
         std::vector<bool> voiced(riders.size());
         for (const auto& content : contents_) {
           if (std::string_view(content->GameId()) == style_->GameId()) continue;
@@ -1534,7 +1536,7 @@ OnlineView::State OnlineView::Update(float dt) {
       if (error_.empty()) error_ = "The course can't be drawn.";
       log::Error("SSX Online: {}", error_);
     }
-    courseName_ = course_.name, myName_ = character_.name;
+    courseName_ = course_.name, myName_ = !calledHere_.empty() ? calledHere_ : character_.name;
     if (hasCharacter_) characterId_ = character_.id;  // whom the event's game had for none
     course_ = {};  // the graphics card has it now
     character_ = {};

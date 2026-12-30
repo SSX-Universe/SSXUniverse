@@ -181,7 +181,7 @@ bool PutOnJoints(const online::Character& host, RiderJoints& joints, online::Cha
 }
 
 bool AdaptGuestCharacter(const std::string& filesDir, online::Character& character, std::string* error) {
-  const std::string_view key = std::string_view(character.id).substr(std::min(character.id.rfind('/') + 1, character.id.size()));
+  const std::string_view key = character.Key();
   // Whom somebody rides and sounds like who isn't in this game.
   constexpr std::pair<std::string_view, std::string_view> kAlike[] = {
       {"allegra", "marisol"}, {"griff", "eddie"}, {"nate", "brodi"}, {"viggo", "jp"}, {"svelteluther", "luther"}, {"marty", "eddie"}, {"hiro", "moby"}, {"jurgen", "jp"}, {"bunnysan", "kaori"},

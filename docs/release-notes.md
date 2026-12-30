@@ -6,7 +6,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **New**
 
-- **Make your own characters** in the Workshop: pick a rider to start from, swap tops, trousers, shoes and more with those of riders from all three games, paint each piece, and ride as them in SSX Online. In a party, who lacks one of the games sees a stand-in, and painted pieces show between players who both have Share modded outfits on.
+- **Make your own characters** in the Workshop: pick a rider to start from, swap tops, trousers, shoes and more with those of riders from all three games, paint each piece, and ride as them in SSX Online, with the abilities and voice of the rider you started from. In a party, who lacks one of the games sees a stand-in, and painted pieces show between players who both have Share modded outfits on.
 - **SSX 3's DJ** is on the radio in SSX Online: he opens an event and says which song plays, on every game's maps, and talks at the lodges on the way down SSX 3's mountain in a freeride. On other games' maps he waits for their announcer. DJ speech, on SSX Online's page of the settings, turns him off.
 - **Loading screens of the games** in SSX Online: a race shows that of the game you play as, SSX (2000)'s with its tips, SSX Tricky's with its panels or SSX 3's, with every game's maps and riders on it, the maps as clean photos.
 - **Running man**, a modifier for SSX (2000) in SSX Online: everybody runs, with the board on their back.

@@ -55,6 +55,7 @@ SSX_TEST(RecipesAreReadAsTheyWereWritten) {
   const std::string text = WriteRecipe(recipe);
   Recipe back;
   CHECK(ValidOutfit(text) && ReadRecipe(text, back) && back == recipe);
+  CHECK(VoiceOf("made/rider/1", text) == "ssx3/rider/mac" && VoiceOf("made/rider/1", "x") == "made/rider/1" && VoiceOf("ssx3/rider/zoe", text) == "ssx3/rider/zoe");
   recipe.base.outfit.assign(kLongestOutfit, 'x');
   CHECK(WriteRecipe(recipe).empty());
 
@@ -121,6 +122,7 @@ SSX_TEST(SomebodyIsSeenWhereAGameIsMissing) {
     Character made;
     CHECK(ReadRecipe(recipe, r) && LoadMade(r, here, made, &error));
     CHECK(!made.figure.vertices.empty() && made.figure.vertices[0].uv.x == 0.75f);
+    CHECK(made.id.empty() && made.Key() == "x");  // they ride like whom they were made of, whoever lends the body
   }
   Character none;
   CHECK(!LoadMade({.base = {"a/rider/x", {}}}, {}, none, &error));

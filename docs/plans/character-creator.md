@@ -51,6 +51,9 @@ So a piece of any rider fits any other of these games almost as it is.
   pictures of each rider the pieces are from. It is named after the first of those riders, a name that the official server takes as it is. Whoever lacks one of
   the games sees the painted pieces of the others.
 - Their runs stay on this machine (`bestRuns`): the server knows none of them.
+- In every game they ride like, and with the abilities of, whose body they have (`Character::as`), as that rider would there.
+- They have the voice of whose body they have (`VoiceOf`), and in lists and results the name that the player gave them. Nobody else is told of that name:
+  others see "Custom character" where it isn't the player's own name that is shown.
 
 ## What was tried
 
@@ -59,10 +62,9 @@ rules; a party of two, each with one of their own and seen by the other; the wai
 
 ## What is left
 
-1. The party version (`kPartyVersion`) has to go up when this is merged: a version without made characters can't show them.
+1. The live server refuses the runs of others in a party with one of them, as it doesn't know that rider. Its next version takes them.
 2. Five SSX 3 outfits could be longer than `kLongestOutfit`, which the creator says.
-3. Voices: they are silent now, as each game knows its own riders by id. The base's could be used.
-4. Colours of each piece; hair, hats, glasses and backpacks apart from the head and top. SSX 3 has those as pieces already.
+3. Colours of each piece; hair, hats, glasses and backpacks apart from the head and top. SSX 3 has those as pieces already.
 
 ## Known limits
 

@@ -26,6 +26,7 @@ public:
   std::string Keep(Made made, const Image& picture);
   bool Remove(const std::string& id);
   std::vector<launcher::LobbyCharacter> ForLists() const;
+  std::string PictureOf(const Made& made) const;  // the file's whole path; empty for none
 
 private:
   bool Write() const;

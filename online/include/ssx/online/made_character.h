@@ -48,6 +48,9 @@ std::string WriteRecipe(const Recipe& recipe);
 // From such a text, which can come from anybody. False if it isn't one; a build beyond the limits is brought within them.
 bool ReadRecipe(std::string_view text, Recipe& out);
 
+// Whose voice somebody has: their own, or for one that was made (`outfit` is then their recipe) that of whose body they have.
+std::string VoiceOf(const std::string& characterId, std::string_view outfit);
+
 // Puts one together. `base` and `from` are the characters of the recipe, as their games load them; one of `from` may be null for the
 // base's. `out` has a bone for each BodyPart and no moves: every game takes it in as another game's character (Style::AdaptCharacter).
 bool MakeCharacter(const Recipe& recipe, const Character& base, const std::array<const Character*, kRegions>& from, Character& out, std::string* error);

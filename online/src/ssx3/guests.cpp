@@ -246,7 +246,7 @@ bool PutOnBones(Skeleton& skeleton, online::Character& character, std::string* e
 }
 
 bool AdaptGuestCharacter(const std::string& filesDir, online::Character& character, std::string* error) {
-  const std::string_view key = std::string_view(character.id).substr(std::min(character.id.rfind('/') + 1, character.id.size()));
+  const std::string_view key = character.Key();
   const auto& all = games::ssx3::EventCharacters();
   const auto same = std::find_if(all.begin(), all.end(), [&](const auto& c) { return !key.empty() && key == c.artKey; });
   const bool here = same != all.end();
