@@ -1,5 +1,6 @@
 #pragma once
 
+#include "loading_view.h"
 #include "pad_owners.h"
 #include "pad_tracker.h"
 #include "wire_check.h"
@@ -75,6 +76,9 @@ public:
   // Loaded, but Update says Loading while the first pictures are made, which takes a graphics card much longer than any after
   // them. They are to be drawn, under whatever hides them.
   bool Shows() const { return state_ == State::Showing && !readying_; }
+  // The played game's own loading screen, to be shown while Update says Loading. False if there is none.
+  void SetLoading(std::unique_ptr<LoadingView> loading) { loading_ = std::move(loading); }
+  bool DrawLoading(render::Canvas& canvas, Vec2 size, float dt);
   bool Readying() const { return state_ == State::Showing && readying_; }
   // While something is shown that everybody should see before the race: with a party it waits, ready as it is. `moves`: and
   // that moves, so what would hold the pictures up, giving the course to the graphics card, waits too.
@@ -402,11 +406,13 @@ private:
   std::string error_;
   bool ok_ = false;
   std::atomic<bool> loaded_{false};
+  std::atomic<int> part_{0};  // of kLoadParts, the one it is at
   std::thread loader_;
 
   std::vector<i32> figures_;              // the rider's, in the renderer, from the finest down; none for the plain one
   std::vector<i32> AddFigures(const online::Character& character);
   Look look_;
+  std::unique_ptr<LoadingView> loading_;
   float dt_ = 0.0f;  // of this frame
   online::CourseRoute route_;
   online::Vec3 start_, startDirection_;

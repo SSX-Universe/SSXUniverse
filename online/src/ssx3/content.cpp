@@ -18,6 +18,7 @@
 #include "at_once.h"
 #include "bytes.h"
 #include "effect_textures.h"
+#include "loading.h"
 #include "riders.h"
 #include "scripts.h"
 #include "solids.h"
@@ -1549,6 +1550,7 @@ public:
   const char* GameId() const override { return "ssx3"; }
   size_t Players() const override { return online::kMostPlayersHere; }  // the world is loaded around each (Stage)
 
+  online::CourseFacts Facts(std::string_view id) const override { return id.starts_with(kCoursePrefix) ? FactsOf(filesDir_, id.substr(kCoursePrefix.size())) : online::CourseFacts{}; }
   bool LoadCourse(std::string_view id, Course& out, std::string* error) const override {
     const std::string_view code = id.starts_with(kCoursePrefix) ? id.substr(kCoursePrefix.size()) : std::string_view{};
     for (int peak = 1; peak <= 3; ++peak) {

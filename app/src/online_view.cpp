@@ -105,6 +105,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
                 (platform::NowSeconds() - start) * 1000.0, course_.materials.size(), course_.textures.size(), course_.lightMaps.size(),
                 course_.ground.size(), course_.solids.size(), ground_.Moving());
     }
+    part_ = 1;
     // What the course sounds like takes about as long as all that follows, and has nothing to do with it.
     std::thread courseSounds;
     if (ok_ && style_ && course_.details && !StyleRunsCourse(*style_, course_.details.get())) {
@@ -125,6 +126,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
     } else if (ok_) {
       log::Warn("SSX Online: riding without a figure: {}", why);
     }
+    part_ = 2;
     std::vector<std::pair<std::string, std::string>> wanted;
     for (const Other& other : others_) wanted.emplace_back(other.characterId, other.outfit);
     if (rival_) {
@@ -138,6 +140,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       log::Warn("SSX Online: {} rides without a figure: {}", who.first, why);
       character = {};
     }
+    part_ = 3;
     if (ok_) {
       for (size_t p = 0; p <= guests_ && style_; ++p) {
         if (seats_[p].hud = style_->LoadHud(&why); !seats_[p].hud) break;
@@ -174,8 +177,16 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
       }
     }
     if (courseSounds.joinable()) courseSounds.join();
+    part_ = 4;
     loaded_ = true;
   });
+}
+
+bool OnlineView::DrawLoading(render::Canvas& canvas, Vec2 size, float dt) {
+  if (!loading_) return false;
+  constexpr float kLoadParts[] = {0.0f, 0.5f, 0.6f, 0.75f, 1.0f, 1.0f};  // the course, this player, the others, all else, done
+  const auto part = static_cast<size_t>(part_.load());
+  return loading_->Draw(canvas, size, dt, kLoadParts[part], kLoadParts[part + 1], Validating() ? "Validating run" : Waiting() ? "Waiting for the others" : "", look_.hud);
 }
 
 const online::Content* OnlineView::ContentOf(std::string_view id) const {
@@ -1648,6 +1659,7 @@ bool OnlineView::NextRound() {
   }
   if (found != others_.size()) return false;
   again_ = false;
+  if (loading_) loading_->Hide();  // up again, until everybody is ready
   ReadyRace();
   return true;
 }

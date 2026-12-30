@@ -7,6 +7,7 @@
 #include "ssx/online/course.h"
 #include "ssx/online/dressing_room.h"
 #include "ssx/online/figure.h"
+#include "ssx/online/loading.h"
 #include "ssx/online/options.h"
 #include "ssx/online/outfit.h"
 #include "ssx/online/sounds.h"
@@ -141,6 +142,8 @@ public:
   // Reads a course by its id. False (with `error`) if the game has no such course or its files can't be read. Slow;
   // safe to call from any thread, one call at a time.
   virtual bool LoadCourse(std::string_view id, Course& out, std::string* error) const = 0;
+  // What there is to tell about a course before it is there, for loading screens. Safe to call from any thread, like LoadCourse.
+  virtual CourseFacts Facts(std::string_view /*id*/) const { return {}; }
   // How many players of one machine its courses can be ridden by, each with a camera of their own.
   virtual size_t Players() const { return 1; }
   // The same for one kind of event: a course can have parts that only some events go through, which the others needn't

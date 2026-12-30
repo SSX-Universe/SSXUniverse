@@ -252,7 +252,7 @@ struct cHUDAppMan {
     float Margin = 0.0f; // how much further than 640 the picture reaches on each side
     unsigned Pressed = 0; // of the pad's buttons
 
-    static cHUDAppMan* TheAppMan;
+    static thread_local cHUDAppMan* TheAppMan; // a loading screen is up while the race display is being read
 };
 
 // The copies' names for these.

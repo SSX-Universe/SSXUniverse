@@ -6,6 +6,7 @@
 #include "ssx/online/tricky/content.h"
 
 #include "effect_pictures.h"
+#include "../ea/letters.h"
 #include "course_files.h"
 #include "course_life.h"
 #include "course_scripts.h"
@@ -1033,6 +1034,25 @@ public:
     return {};
   }
   size_t Players() const override { return online::kMostPlayersHere; }  // the whole course is there, wherever they are
+  online::CourseFacts Facts(std::string_view id) const override {
+    // By their numbers in the decomp's main/textids.h.
+    struct Texts {
+      const char* code;
+      u32 location, difficulty, drop, length;
+    };
+    constexpr Texts kTexts[] = {{"gari", 0xF2, 0xEF, 0xF3, 0xF1}, {"snow", 0x20F, 0x20C, 0x210, 0x20E}, {"elysium", 0x2E, 0x2B, 0x2F, 0x2D}, {"mesa", 0x144, 0x141, 0x145, 0x143},
+                                  {"merquer", 0x13E, 0x13B, 0x13F, 0x13D}, {"megaple", 0x227, 0x224, 0x228, 0x226}, {"aloha", 0x10, 0xD, 0x11, 0xF}, {"pipe", 0x1F4, 0x1F1, 0x1F5, 0x1F3},
+                                  {"untrack", 0x244, 0x241, 0x245, 0x243}, {"alaska", 0xC98, 0xC96, 0xC97, 0xC94}};
+    std::vector<u8> language;
+    online::CourseFacts out;
+    for (const Texts& t : kTexts) {
+      if (!id.starts_with(kCoursePrefix) || id.substr(kCoursePrefix.size()) != t.code || !platform::ReadFile(platform::JoinPath(filesDir_, "DATA/LANG/AMERICAN.LOC"), language)) continue;
+      const auto text = [&](u32 number) { return online::ea::Narrow(online::ea::LanguageText(language, number)); };
+      out = {text(t.location), text(t.difficulty), text(t.drop), text(t.length)};
+      out.level = online::ea::LevelOf(out.difficulty);
+    }
+    return out;
+  }
   bool LoadCourse(std::string_view id, Course& out, std::string* error) const override { return LoadCourseFor(id, online::EventKind::Race, out, error); }
 
   // The game's own races and showoffs differ in their paths, and in some of the ground.

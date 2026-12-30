@@ -72,9 +72,34 @@ std::u16string LanguageText(std::span<const u8> file, u32 id) {
   const size_t list = d.U32(0x10);
   std::u16string out;
   if (!d.Has(list, 16) || id >= d.U32(list + 12) || !d.Has(list + 16 + size_t{id} * 4, 4)) return out;
-  constexpr size_t kLongest = 200;
-  for (size_t at = list + d.U32(list + 16 + size_t{id} * 4); out.size() < kLongest && d.Has(at, 2) && d.U16(at) != 0; at += 2) out.push_back(static_cast<char16_t>(d.U16(at)));
+  for (size_t at = list + d.U32(list + 16 + size_t{id} * 4); out.size() < kLongestText && d.Has(at, 2) && d.U16(at) != 0; at += 2) out.push_back(static_cast<char16_t>(d.U16(at)));
   return out;
+}
+
+std::u16string Wide(std::string_view text) {
+  std::u16string out;
+  for (size_t i = 0; i < text.size();) {
+    const u8 c = static_cast<u8>(text[i++]);
+    u32 code = c < 0x80 ? c : c < 0xE0 ? c & 0x1F : c < 0xF0 ? c & 0x0F : c & 0x07;
+    for (int more = c < 0xC0 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; more > 0 && i < text.size(); --more) code = code << 6 | (static_cast<u8>(text[i++]) & 0x3F);
+    if (code != 0 && code < 0x10000) out.push_back(static_cast<char16_t>(code));
+  }
+  return out;
+}
+
+std::string Narrow(std::u16string_view text) {
+  while (!text.empty() && text.back() == u' ') text.remove_suffix(1);
+  std::string out;
+  for (const char16_t c : text) {
+    if (c < 0x80) out += static_cast<char>(c);
+    else if (c < 0x800) out += static_cast<char>(0xC0 | c >> 6), out += static_cast<char>(0x80 | (c & 0x3F));
+    else out += static_cast<char>(0xE0 | c >> 12), out += static_cast<char>(0x80 | (c >> 6 & 0x3F)), out += static_cast<char>(0x80 | (c & 0x3F));
+  }
+  return out;
+}
+
+int LevelOf(std::string_view difficulty) {
+  return difficulty == "Easy" ? 0 : difficulty == "Intermediate" ? 1 : difficulty.ends_with("Expert") ? 2 : -1;
 }
 
 }  // namespace ssx::online::ea

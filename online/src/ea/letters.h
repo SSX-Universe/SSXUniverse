@@ -45,7 +45,14 @@ private:
   i32 picture_;
 };
 
+inline constexpr size_t kLongestText = 240;  // of LanguageText
 // A text of the game's (DATA/LANG/*.LOC) by its number, empty for one that isn't in there.
 std::u16string LanguageText(std::span<const u8> file, u32 id);
+// UTF-8 as such a text, without what no font of theirs could have.
+std::u16string Wide(std::string_view text);
+// And the other way round, without spaces at its end.
+std::string Narrow(std::u16string_view text);
+// How hard a course is by the word that the games' texts have for it (CourseFacts::level).
+int LevelOf(std::string_view difficulty);
 
 }  // namespace ssx::online::ea

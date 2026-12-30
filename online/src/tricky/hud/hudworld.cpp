@@ -2,7 +2,7 @@
 
 namespace ssx::online::tricky::hud {
 
-cHUDAppMan* cHUDAppMan::TheAppMan = nullptr;
+thread_local cHUDAppMan* cHUDAppMan::TheAppMan = nullptr;
 
 namespace {
 

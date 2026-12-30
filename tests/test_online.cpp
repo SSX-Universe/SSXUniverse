@@ -2202,6 +2202,8 @@ SSX_TEST(Ssx3RacesShowTheirOwnHud) {
   const auto style = online::ssx3::MakeOnlineStyle(install.dir.string());
   std::string error;
   CHECK(!style->LoadHud(&error) && !error.empty());  // not all of its files are there
+  error.clear();
+  CHECK(!style->LoadLoadingScreen({.courseId = "ssx3/course/AA", .course = "AA"}, &error) && !error.empty());
   install.Write("DATA/UI/OV.LUI", TestLayout(99));
   install.Write("DATA/UI/OV_1.SSH", TestSheet());
   install.Write("DATA/FONTS/HUDFONT.SFN", TestFont());

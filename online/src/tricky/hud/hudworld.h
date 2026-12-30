@@ -267,7 +267,7 @@ struct cHUDAppMan {
     cFont* MenuFont = &Menu;
     int Language = kLanguageEnglish;
 
-    static cHUDAppMan* TheAppMan;
+    static thread_local cHUDAppMan* TheAppMan; // a loading screen is up while the race display is being read
 };
 
 // The copies' names for these.

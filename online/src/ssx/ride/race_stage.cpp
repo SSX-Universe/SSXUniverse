@@ -527,6 +527,7 @@ struct RaceStage::Set {
       entry.BoardKind = static_cast<ride::tBoardKind>(parts.kind);  // which every rider here has chosen, the computer's too
       entry.HeadModelId = parts.rider <= ride::kRiderElise ? parts.rider : -1;  // only for whose hair moves by itself
       entry.Scale = me.size = parts.size * rules.modifiers.size;  // another game's rider is as large as they are, whoever they ride as
+      entry.WalksWithoutBoard = rules.running ? ride::kTrue : ride::kFalse;
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();
       } else {
@@ -916,7 +917,12 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
     const float back = 1.0f / me.size;
     to.Rows[0] = Way4(from.x, back), to.Rows[1] = Way4(from.y, back), to.Rows[2] = Way4(from.z, back), to.Rows[3] = Place4(from.offset);
   }
-  if (posed) r.BoardMatrix = r.DefaultBones[parts.board], r.updateCollideInfo();  // for whoever runs into them or shoves them
+  if (posed && r.Entry->WalksWithoutBoard) {  // who carries it: where it would lie under them
+    r.BoardMatrix.Rows[0] = Way4(state->board.y), r.BoardMatrix.Rows[1] = Way4(state->board.z), r.BoardMatrix.Rows[2] = Way4(state->board.x), r.BoardMatrix.Rows[3] = at;
+  } else if (posed) {
+    r.BoardMatrix = r.DefaultBones[parts.board];
+  }
+  if (posed) r.updateCollideInfo();  // for whoever runs into them or shoves them
   r.updateBoardCorners();
   r.Heading = std::atan2(-state->board.y.x, state->board.y.y);
   r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
@@ -997,7 +1003,8 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   if (s.Mine(me)) me.rider->poseModel();  // the board, the head, hair and the like, as cBoarderHandler::renderEffects does first
   const auto axes = [](const t4Matrix& m) { return Placement{ToVec3(m.Rows[0]), ToVec3(m.Rows[1]), ToVec3(m.Rows[2]), ToVec3(m.Rows[3]) * kMetres}; };
   // The board lies along x with its top up along y; the engine wants its front along y and its top along z.
-  const Placement lies = axes(r.DefaultBones[parts.board]);
+  // Who runs carries it, and is still where it would be.
+  const Placement lies = axes(r.Entry->WalksWithoutBoard ? r.BoardMatrix : r.DefaultBones[parts.board]);
   const Vec3 front = Dot(lies.x, ToVec3(r.Forward)) < 0.0f ? lies.x * -1.0f : lies.x;
   state.board = {Cross(front, lies.y), front, lies.y, lies.offset};
   state.bones.resize(parts.bones);
