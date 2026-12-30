@@ -10,6 +10,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **Changed**
 
+- **A new icon** for the program.
 - **SSX Online:** modifiers are for rooms where the host picks the next map.
 - **SSX Online:** a room on the server keeps to its kind of event on every map: one for races stays with races, one for slopestyle with slopestyle. Whoever made the room can change it in Event settings.
 - **SSX Online:** only players with this version can play together.
