@@ -23,6 +23,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **Fixed**
 
+- As SSX (2000) and SSX Tricky in SSX Online, a flip together with a spin on the d-pad in the air is the games' own again: the rider tucks, and once you let go they finish the 360 by themselves.
 - As SSX (2000) or SSX Tricky, a flip together with a spin on the stick was slower than on the PS2, so it often didn't come round, and the stick had to be closer to a corner for both to count.
 - Replays of parties from older versions showed 0:00.00 as your finish time.
 - The pictures of SSX Tricky's characters were squashed on the leaderboards.
