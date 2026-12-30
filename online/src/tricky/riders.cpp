@@ -186,6 +186,7 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
   out.name = facts->name;
   out.anatomy.size = facts->size;
   out.anatomy.goofy = facts->goofy;
+  if (facts->key == std::string_view("jp")) out.notes.push_back({.at = online::BodyPart::Hips, .loose = true});
   out.otherBoard = outfit.other.guest;
   out.boardType = kBoardTypes[static_cast<size_t>(rides.type)].first;
 
@@ -284,8 +285,12 @@ public:
     if (!online::FindModOutfit(mods_, facts_.key, worn_.mod)) worn_.mod.clear();
   }
 
+  // They are dressed as a whole, so any part of them shows the outfit.
+  void ShowOnly(const Shown& shown) override { outfits_ = std::find(shown.regions.begin(), shown.regions.end(), true) != shown.regions.end(), boards_ = shown.board; }
+
   std::vector<Entry> List(i32 id) const override {
     if (online::MoreBoards::Has(id)) return more_.List(id, worn_.board, worn_.other);
+    if (id == kTop && outfits_ != boards_) id = outfits_ ? kSuitList : kBoardList;
     std::vector<Entry> list;
     if (id == kTop) {
       list.push_back({.id = kSuitList, .name = "Outfits", .opens = true});
@@ -315,6 +320,11 @@ public:
     else return false;  // there is always one on
     return true;
   }
+  bool WearMod(std::string_view id) override {
+    if (!online::FindModOutfit(mods_, facts_.key, id)) return false;
+    worn_.mod = id;
+    return true;
+  }
   std::string Board() const override {
     const std::optional<Entry> ridden = more_.Ridden(worn_.other);
     return ridden ? ridden->name : facts_.boards[static_cast<size_t>(worn_.board)].name;
@@ -330,6 +340,7 @@ private:
   tricky::Outfit worn_;
   std::vector<online::ModOutfit> mods_;  // theirs
   online::MoreBoards more_;
+  bool outfits_ = true, boards_ = true;  // which of them are listed
   std::vector<Image> none_;
 };
 

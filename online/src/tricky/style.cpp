@@ -4,6 +4,7 @@
 #include "effect_pictures.h"
 #include "guest_riders.h"
 #include "hud/hud.h"
+#include "hud/loadscreen.h"
 #include "racesound/race_sounds.h"
 #include "own_course.h"
 #include "ride/party_wire.h"
@@ -147,6 +148,8 @@ public:
     return options;
   }
 
+  bool TakesWholeStick() const override { return true; }  // cInput::readAxis
+
   bool Do(std::string_view what, RideInput& in) const override {
     using enum PadButton;
     if (what == "grab2") in.leftTrigger = 1.0f;
@@ -218,6 +221,7 @@ public:
   }
   std::vector<LookOption> LookOptions() const override { return {ea::FontsOption()}; }
   std::unique_ptr<Hud> LoadHud(std::string* error) const override { return MakeHud(filesDir_, error); }
+  std::unique_ptr<LoadingScreen> LoadLoadingScreen(const LoadingEvent& event, std::string* error) const override { return MakeLoadingScreen(filesDir_, event, error); }
   std::unique_ptr<RideSounds> LoadSounds(std::string_view courseId, std::string_view, const CourseDetails*, std::string* error) const override {
     // The game's sound lists go by the names of its course files. SSX (2000) has most of this game's places too, under nearly the same
     // codes; any other course sounds like one that races are held on, always the same.

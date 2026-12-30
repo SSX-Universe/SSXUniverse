@@ -2,6 +2,7 @@
 #include "ssx/games/common/ea_shape.h"
 
 #include "ssx/games/common/ea_refpack.h"
+#include "ssx/games/common/shown_pictures.h"
 
 #include <algorithm>
 #include <cstring>
@@ -96,24 +97,31 @@ std::vector<u8> UnswizzlePalette(std::span<const u8> pal, u32 colourCount) {
   return out;
 }
 
-// Pixels of an indexed format (kFourBit or kEightBit) through an RGBA palette in plain order.
-bool DecodeIndexed(u8 format, u32 w, u32 h, bool swizzled, std::span<const u8> data, std::span<const u8> palette, Image& img,
-                   std::string& error) {
+// The pixels of an indexed format (kFourBit or kEightBit) in plain order. False if there are too few.
+bool Indices(u8 format, u32 w, u32 h, bool swizzled, std::span<const u8> data, std::vector<u8>& indices) {
   const size_t pixels = static_cast<size_t>(w) * h;
-  const size_t colours = palette.size() / 4;
   const size_t bytes = format == kEightBit ? pixels : pixels / 2;
-  if (data.size() < bytes) {
-    error = "truncated image";
-    return false;
-  }
+  if (data.size() < bytes) return false;
   const std::vector<u8> stored(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(bytes));
-  std::vector<u8> indices;
   if (format == kEightBit) {
     indices = swizzled ? Unswizzle8(data, w, h) : stored;
   } else {  // 4-bit, two pixels per byte, low nibble first
     const std::vector<u8> packed = swizzled ? Unswizzle4bpp(data, w, h) : stored;
-    indices.resize(pixels);
+    indices.assign(pixels, 0);
     for (size_t i = 0; i / 2 < packed.size() && i < pixels; ++i) indices[i] = (i & 1) ? (packed[i >> 1] >> 4) : (packed[i >> 1] & 0xF);
+  }
+  return true;
+}
+
+// Those through an RGBA palette in plain order.
+bool DecodeIndexed(u8 format, u32 w, u32 h, bool swizzled, std::span<const u8> data, std::span<const u8> palette, Image& img,
+                   std::string& error) {
+  const size_t pixels = static_cast<size_t>(w) * h;
+  const size_t colours = palette.size() / 4;
+  std::vector<u8> indices;
+  if (!Indices(format, w, h, swizzled, data, indices)) {
+    error = "truncated image";
+    return false;
   }
   img.width = w;
   img.height = h;
@@ -202,6 +210,24 @@ void DecodeShape(const std::vector<Record>& records, ShapeImage& shape) {
 
   std::string error;
   if (!DecodeIndexed(matrix->type, w, h, swizzled, matrix->data, palette, img, error)) shape.error = std::move(error);
+}
+
+// The same as it is stored, for ReadRawShapes. `unpacked` holds what had to be unpacked for it.
+bool RawFrom(const std::vector<Record>& records, RawShape& shape, std::vector<u8>& unpacked) {
+  for (const Record& r : records) {
+    const u8 kind = r.type & 0x7F;
+    if (kind != kFourBit && kind != kEightBit && kind != kFullColor) continue;
+    shape = {.format = kind, .width = r.width, .height = r.height, .swizzled = (r.flags & kSwizzledFlag) != 0, .pixels = r.data, .palette = {}};
+    if (r.type != kind) {
+      if (!RefPackDecompress(r.data, unpacked)) return false;
+      shape.pixels = unpacked;
+    }
+    const Record* const palette = FindRecord(records, kPalette);
+    if (kind != kFullColor && !palette) return false;
+    if (palette) shape.palette = palette->data, shape.paletteSwizzled = (palette->flags & kSwizzledFlag) != 0;
+    return shape.width > 0 && shape.height > 0 && shape.width <= 4096 && shape.height <= 4096;
+  }
+  return false;
 }
 
 u32 ReadU32BE(std::span<const u8> d, size_t at) {
@@ -333,7 +359,28 @@ bool ReadNewShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::
   return true;
 }
 
+using WithRaw = std::function<void(size_t, const RawShape&)>;
+
+bool ReadShapes(std::span<const u8> d, std::vector<ShapeImage>& out, std::string* error, const std::set<size_t>* wanted, const WithRaw* raw);
+
 }  // namespace
+
+bool RawIndices(const RawShape& shape, std::vector<u8>& indices, std::vector<u8>& palette) {
+  if ((shape.format != kFourBit && shape.format != kEightBit) || shape.width == 0 || shape.height == 0 || shape.width > 4096 || shape.height > 4096) return false;
+  const size_t colours = std::min<size_t>(shape.palette.size() / 4, shape.format == kEightBit ? 256 : 16);
+  palette.assign(shape.palette.begin(), shape.palette.begin() + static_cast<std::ptrdiff_t>(colours * 4));
+  if (shape.paletteSwizzled) palette = UnswizzlePalette(palette, static_cast<u32>(colours));
+  return Indices(shape.format, shape.width, shape.height, shape.swizzled, shape.pixels, indices);
+}
+
+void ReadRawShapes(std::span<const u8> data, const WithRaw& with) {
+  std::vector<ShapeImage> none;
+  if (data.size() >= 4 && std::memcmp(data.data(), "SHPS", 4) == 0) ReadShapes(data, none, nullptr, nullptr, &with);
+}
+
+bool ReadShapeFile(std::span<const u8> data, std::vector<ShapeImage>& out, std::string* error, const std::set<size_t>* wanted) {
+  return ReadShapes(data, out, error, wanted, nullptr);
+}
 
 bool DecodeRawShape(const RawShape& shape, Image& out, std::string* error) {
   const auto fail = [&](std::string why) {
@@ -359,7 +406,9 @@ bool DecodeRawShape(const RawShape& shape, Image& out, std::string* error) {
   return DecodeIndexed(shape.format, shape.width, shape.height, shape.swizzled, shape.pixels, palette, out, why) || fail(std::move(why));
 }
 
-bool ReadShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::string* error, const std::set<size_t>* wanted) {
+namespace {
+
+bool ReadShapes(std::span<const u8> d, std::vector<ShapeImage>& out, std::string* error, const std::set<size_t>* wanted, const WithRaw* raw) {
   out.clear();
   auto fail = [&](const char* msg) {
     if (error) *error = msg;
@@ -440,12 +489,21 @@ bool ReadShapeFile(std::span<const u8> d, std::vector<ShapeImage>& out, std::str
       if (r.size == 0) break;
       pos += r.size;
     }
+    if (raw) {
+      RawShape stored;
+      std::vector<u8> unpacked;
+      if (RawFrom(records, stored, unpacked)) (*raw)(i, stored);
+      continue;
+    }
     if (broken && records.empty()) shape.error = "unreadable records";
     else DecodeShape(records, shape);
+    if (!shape.image.Empty()) ShowDetail(shape.image, shape.storedAlpha);
     out.push_back(std::move(shape));
   }
   return true;
 }
+
+}  // namespace
 
 const ShapeImage* FindShape(const std::vector<ShapeImage>& shapes, std::string_view name) {
   for (const ShapeImage& s : shapes) {

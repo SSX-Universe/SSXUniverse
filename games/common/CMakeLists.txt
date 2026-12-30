@@ -7,6 +7,10 @@ add_library(ssx_game_common STATIC
   src/ea_font.cpp
   src/ea_refpack.cpp
   src/ea_shape.cpp
+  src/shown_pictures.cpp
+  src/texture_index.cpp
+  src/texture_name.cpp
+  src/texture_pack.cpp
   src/ea_microtalk.cpp
   src/ea_sound.cpp
   src/letter_trace.cpp

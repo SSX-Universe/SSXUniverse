@@ -15,6 +15,7 @@
 
 namespace ssx::online {
 
+class DetailRoom;
 class FigureMeshes;
 class Marks;
 class Picture;
@@ -161,6 +162,8 @@ private:
   std::unique_ptr<Marks> marks_;
   std::unique_ptr<FigureMeshes> figureMeshes_;
 
+  Texture MakePicture(const Image& image, const char* name);  // in as much detail as there is
+  std::unique_ptr<DetailRoom> detailRoom_;
   std::vector<Texture> textures_;
   std::vector<rhi::TextureHandle> lightMaps_;
   std::vector<CourseMaterial> materials_;

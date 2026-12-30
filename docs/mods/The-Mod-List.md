@@ -13,6 +13,12 @@ It goes to the list of its game and is **off** until you switch it on. If a mod 
 
 Older mods made for SSX Mod Manager, with a `ModInfo.json`, are converted as they are added. The original file stays as it is. Parts that are only for the PCSX2 emulator are left out.
 
+## Texture packs made for PCSX2
+
+A texture pack for the emulator can be added as it is: the `.7z`, a zip, or the unpacked folder. It has to be for the PS2 versions that SSX Universe plays (SLUS-20095, SLUS-20326 or SLUS-20772). Adding a large one takes up to a minute, and it needs as much room again as its pictures.
+
+Switch it on in its game's list, and in **SSX Online**'s for the textures there. Pictures for the emulator's own things, such as films, aren't used.
+
 ## Filters
 
 The buttons over the list show only one kind of mod: outfits, boards, music, levels, textures or other, for each kind the game has. **On** and **Off** show only the mods that are switched on or off; press it again to see both. The numbers are still each mod's place in the whole order.
@@ -33,7 +39,7 @@ The next time the game starts.
 
 ## SSX Online
 
-Its list shows the outfit and board mods of all your games, with its own switches and order. Mods that change a game's files can't be used there.
+Its list shows the outfit, board and texture mods of all your games, with its own switches and order. Mods that change anything else can't be used there. Textures are for your eyes only: other players of a party see their own.
 
 ## Removing a mod
 

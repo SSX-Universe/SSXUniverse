@@ -1,5 +1,6 @@
 #pragma once
 
+#include "loading_view.h"
 #include "pad_owners.h"
 #include "pad_tracker.h"
 #include "wire_check.h"
@@ -75,6 +76,10 @@ public:
   // Loaded, but Update says Loading while the first pictures are made, which takes a graphics card much longer than any after
   // them. They are to be drawn, under whatever hides them.
   bool Shows() const { return state_ == State::Showing && !readying_; }
+  // The played game's own loading screen, to be shown while Update says Loading. False if there is none.
+  void SetLoading(std::unique_ptr<LoadingView> loading) { loading_ = std::move(loading); }
+  void SetCharacterName(std::string name) { calledHere_ = std::move(name); }  // of one that the player made, before it is loaded
+  bool DrawLoading(render::Canvas& canvas, Vec2 size, float dt);
   bool Readying() const { return state_ == State::Showing && readying_; }
   // While something is shown that everybody should see before the race: with a party it waits, ready as it is. `moves`: and
   // that moves, so what would hold the pictures up, giving the course to the graphics card, waits too.
@@ -148,6 +153,13 @@ public:
       if (other.guest) other.guest->controls.SetPadBindings(0, played);  // as the first player has them
     }
     controls_.SetPadBindings(0, std::move(played));
+  }
+  // As PadTracker takes it, for everybody at this window.
+  void SetStickSensitivity(float sensitivity) {
+    controls_.SetStickSensitivity(sensitivity);
+    for (Other& other : others_) {
+      if (other.guest) other.guest->controls.SetStickSensitivity(sensitivity);
+    }
   }
   // Keeps what there is to hear, step by step, and writes it to a WAV file at the end (test runs).
   void RecordSound(const std::string& path) { recordTo_ = path; }
@@ -377,6 +389,7 @@ private:
   online::Checkpoints checkpoints_;  // none without a limit
   std::vector<Other> others_;
   std::vector<const online::RiderState*> othersHeard_;  // the others, for the sounds
+  bool announcerTalks_ = false, djTalks_ = false;  // as last logged
   std::vector<online::SoundMoment::Player> playersHeard_;  // likewise the guests
   std::vector<online::CameraView> ears_;                   // and where all players hear from
   std::map<std::pair<std::string, std::string>, online::Character> otherCharacters_;  // by who and in what; the loader's
@@ -384,8 +397,13 @@ private:
   bool waiting_ = false;   // for the others, once ready
   bool readying_ = false;
   int drawn_ = 0;          // pictures, while readying
+  int calm_ = 0;           // those of them in a row, up to the last, that took no longer than they should
+  bool settles_ = true;    // the course has just been loaded, or a party's next race is coming: all takes its time to be ready
+  double shownFor_ = 0.0, readiedFor_ = 0.0;            // seconds: the loading screen, and since the riders were put at the start
+  std::optional<online::CameraView> around_;            // where the course is drawn from behind the loading screen
   std::vector<online::RiderSetup> setups_;  // of the race
   double startedAt_ = 0.0;  // the party's clock at the first step
+  double settling_ = 0.0;   // seconds until the first step, without a party
   u32 place_ = 0;           // this player's at the start of a party's race
   online::CourseRenderer renderer_;
   online::FreeCamera camera_;
@@ -396,17 +414,20 @@ private:
   // The loader's until `loaded_`, then the view's.
   online::Course course_;
   std::string courseName_, myName_;  // this player's, as the results have them
+  std::string calledHere_;            // what the player calls their character, if they made them
   online::Ground ground_;
   online::Character character_;
   bool hasCharacter_ = false;
   std::string error_;
   bool ok_ = false;
   std::atomic<bool> loaded_{false};
+  std::atomic<int> part_{0};  // of kLoadParts, the one it is at
   std::thread loader_;
 
   std::vector<i32> figures_;              // the rider's, in the renderer, from the finest down; none for the plain one
   std::vector<i32> AddFigures(const online::Character& character);
   Look look_;
+  std::unique_ptr<LoadingView> loading_;
   float dt_ = 0.0f;  // of this frame
   online::CourseRoute route_;
   online::Vec3 start_, startDirection_;
@@ -500,6 +521,8 @@ private:
   bool validating_ = false;
   std::optional<Verdict> verdict_;
   bool StepByStep() const;
+  bool Settles() const { return settles_ && !StepByStep() && !validating_; }
+  std::optional<online::CameraView> LookAround() const;
   bool LeftAndRight() const { return Players() > 2 || (Players() == 2 && look_.sideBySide); }  // the players' parts of the window
   bool flying_ = false;  // a course that nobody rides on: the camera goes anywhere
   static constexpr int kSoundRate = 48000;

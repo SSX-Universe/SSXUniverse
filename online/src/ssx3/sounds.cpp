@@ -654,6 +654,10 @@ public:
     // The others', all in one bank (cSSXAudio::LoadGruntBank).
     if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/AUDIO/GRNT_AI.BNK"), bytes)) AddBank(kOthersGruntBank, bytes);
     library_.filesDir = filesDir;
+    // The game reads its lists as the race begins, which a slow disk would hold up: now they are at hand.
+    for (const platform::DirectoryEntry& e : platform::ListDirectory(platform::JoinPath(filesDir, "DATA/CONFIG"))) {
+      if (!e.isDirectory && e.size < (1u << 20) && e.name.ends_with(".INF")) (void)platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/" + e.name), bytes);
+    }
     if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
     if (!courseOnly_) library_.OpenSpeech();
     if (!courseOnly_ && library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
@@ -674,17 +678,25 @@ public:
   }
 
   bool Announces() const override { return location_ >= 0; }  // he calls the places by their names
+  bool Talks() const override { return talks_; }
+
+  void SetLook(std::span<const std::string> chosen) override {
+    dj_ = std::find(chosen.begin(), chosen.end(), kDjSpeech) != chosen.end();
+    if (world_) world_->DJ = dj_;
+  }
 
   // cSSXAudio::InGameInit, as it is for a single event.
   void Begin(Stage& stage) override {
     library_.Reach(stage);
     library_.Forget();
     const int lastSong = audio_ ? audio_->Unknown62A4 : -1;
+    const bool again = audio_ != nullptr;
     audio_.reset();
     world_ = std::make_unique<game::cSoundWorld>();
     world_->Library = &library_;
     world_->SongGroup = group_;
     world_->Location = location_;
+    world_->DJ = dj_ && !courseOnly_;
     world_->Rider.Identity = identity_;
     world_->NumViews = static_cast<int>(players_);
     game::SoundWorld = world_.get();
@@ -710,7 +722,7 @@ public:
     for (const u32 id : attached_) audio_->AttachAudioBank(id);
     audio_->Unknown62A4 = lastSong;
     for (const SongEntry& s : library_.songs) {
-      game::tSong song{.mPathLevel = static_cast<int>(std::lround(s.level * 100.0f)), .mDuckToLoops = s.ducks ? 1 : 0};
+      game::tSong song{.mPathLevel = static_cast<int>(std::lround(s.level * 100.0f)), .mDuckToLoops = s.ducks ? 1 : 0, .mSEDValue = s.dj};
       for (const int kind : s.kinds) {
         if (kind >= 0 && kind < 5) song.Groups[kind] = true;
       }
@@ -718,7 +730,8 @@ public:
       audio_->mNumFESongs = audio_->mNumSongs = static_cast<int>(audio_->mSongs.size());
       audio_->MUSIC_AddActiveSong(audio_->mNumSongs - 1);
     }
-    began_ = false;
+    if (again) audio_->PlayHistoryAdd(0, 0, -1, 0, 0);  // RestartEvent's: the DJ opened it before
+    began_ = false, talks_ = false;
     done_.clear();
     painted_.reset();
     remarks_.clear();
@@ -754,6 +767,8 @@ public:
     Enter(stage);
     library_.clock += now.step;
     world_->Race = now.event == online::EventKind::Race;
+    world_->TalkedOver = now.talkedOver;
+    world_->Freeride = now.event == online::EventKind::Freeride && location_ >= 0;
     world_->Rider.RaceRanking = now.standing - 1;
     Look(now, show);
     Others(now);
@@ -774,6 +789,7 @@ public:
       audio_->ReactToWPMusicEvent(audio_->GetFocusRider(-1), painted_->type, painted_->value);
       audio_->ReactToWPMixEvent(painted_->mix);
     }
+    talks_ = audio_->IsDJTalking() != 0;
     Finish(now.step);
   }
 
@@ -792,6 +808,10 @@ public:
     world_->NumViews = static_cast<int>(std::min<size_t>(ears.size(), game::kMostViews));
     for (int v = 1; v < world_->NumViews; ++v) LookFrom(ears[static_cast<size_t>(v)], v);
     HearCourse();
+    if (still.noise.gateDrops) {
+      audio_->GateDropSFX();
+      log::Detail("SSX 3: the starting gate drops for another game's riders");
+    }
     for (const RideNoise::Call& call : still.noise.calls) {
       switch (static_cast<game::eSoundCall>(call.what)) {
         case game::kSC_WorldSound: case game::kSC_AttachSound: case game::kSC_MoveAttached: case game::kSC_DetachSound: case game::kSC_CollisionSound:
@@ -984,6 +1004,7 @@ private:
       if (before < 0.0 && now.clock >= 0.0) audio_->CountdownGateDrop();
     } else if (!began_) {
       audio_->MUSIC_EventIfChanged(0);
+      if (world_->Freeride) audio_->MONITOR_Create(0, game::kCB_DJIntroCallback, nullptr, 4, audio_->MUSIC_GetSongSEDValue(), 0, 0);  // InGameInit's StartDJIntro
     }
     done_.resize(now.players.size() + 1);
     for (size_t p = 0; p < done_.size(); ++p) {
@@ -1135,6 +1156,8 @@ private:
       case game::kSC_UnAttachAudioBank: a.UnAttachAudioBank(c.id), attached_.erase(c.id); break;
       case game::kSC_Section:
         rider.PatchSection = static_cast<int>(c.id), rider.SectionID = c.b;
+        // On the way down the mountain the first rider's section is the place: the sections of courses and lodges have their numbers.
+        if (world_->Freeride && c.b >= 0 && c.b < game::kLOCATION_DEBUG) world_->Location = c.b;
         for (const u32 bank : attached_) {
           if (static_cast<int>(game::tResourceID(bank).m_Section) == rider.PatchSection) a.AttachAudioBank(bank);
         }
@@ -1167,6 +1190,8 @@ private:
   };
   std::vector<bool> voiced_;              // riders with a voice of their own game's
   std::vector<online::Remark> remarks_;
+  bool dj_ = true;  // whether the player wants to hear him
+  bool talks_ = false;  // the DJ does
   std::optional<Painted> painted_;  // what the course asks for where this player is
   size_t players_ = 1;       // at this window
   bool began_ = false;

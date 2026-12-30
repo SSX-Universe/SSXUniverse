@@ -447,7 +447,7 @@ bool SoundLibrary::Open(std::string* error) {
   }
   // The game reads its lists, a song's map and what the courses' own archives have as the race begins, which a slow disk
   // would hold up: now they are at hand. The banks are in AUDIO.BIG.
-  constexpr u64 kSmall = 16u << 20;
+  constexpr u64 kSmall = 32u << 20;  // AUDIO.BIG has up to 18 MB
   std::vector<u8> bytes;
   for (const char* folder : {"DATA/CONFIG", "DATA/AUDIO"}) {
     for (const platform::DirectoryEntry& e : platform::ListDirectory(platform::JoinPath(in_->filesDir, folder))) {

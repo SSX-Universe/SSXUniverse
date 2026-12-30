@@ -136,6 +136,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   (`SsxGfxDraw::rgb_from_alpha` 2): what is over goes into the colour, pixel by pixel, as a picture's own alpha can be over too;
   0 and 1 are as before. In SDL_GPU the fragment shader does it, before the blending; a CPU rasteriser multiplies the same way,
   or blends with the whole alpha.
+- Since version 27 a game that times itself can say what each frame took (`timings_wanted`, `frame_timings`), for the full view
+  of F3, which shows it beside the launcher's own times. A game that doesn't leaves them alone.
 - Since version 25 a light that fades by how much of it is in view (`SsxGfxDraw::visible_rect`) can say how many pixels in view are
   nothing of it and how many all (`visible_none`, `visible_full`), and get smaller instead of fainter (`visible_shrinks`,
   `visible_centre`), as SSX (2000)'s lights and sun do; all 0 is as before. In SDL_GPU the vertex shader that counts the pixels

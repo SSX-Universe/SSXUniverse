@@ -18,6 +18,17 @@
 namespace ssx::launcher {
 namespace {
 
+// A texture pack for PCSX2 that isn't in a file: one of the folders "SLUS-20772" and "replacements" is it, or is in it.
+bool IsPackFolder(const std::string& path, int depth = 0) {
+  std::string name = platform::FileName(path);
+  for (char& c : name) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+  if (name == "replacements") return true;
+  for (const platform::DirectoryEntry& e : depth < 3 ? platform::ListDirectory(path) : std::vector<platform::DirectoryEntry>{}) {
+    if (e.isDirectory && IsPackFolder(platform::JoinPath(path, e.name), depth + 1)) return true;
+  }
+  return false;
+}
+
 std::string Lower(std::string text) {
   for (char& c : text) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
   return text;
@@ -62,6 +73,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       replays_(theme),
       workshop_(theme),
       studioScreen_(theme),
+      creatorScreen_(theme),
       paintScreen_(theme),
       settings_(settings),
       saved_(settings),
@@ -136,7 +148,7 @@ std::string LauncherApp::WantedStyle() const {
     return std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == id && !s.name.empty(); });
   };
   const Screen on = Under();
-  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop && on != Screen::Studio && on != Screen::Clothes) {
+  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop && on != Screen::Studio && on != Screen::Creator && on != Screen::Clothes) {
     if (std::string game = lobby_.ThisEvent().game; has(game)) return game;
   }
   if (settings_.launcherStyle != kLastGameStyle) return settings_.launcherStyle;
@@ -240,6 +252,7 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
   replays_.SetTheme(theme_);
   workshop_.SetTheme(theme_);
   studioScreen_.SetTheme(theme_);
+  creatorScreen_.SetTheme(theme_);
   paintScreen_.SetTheme(theme_);
   serverScreen_.SetTheme(theme_);
 }
@@ -279,6 +292,11 @@ RaceInfo LauncherApp::Named(RaceInfo race) const {
         if (r.character.empty() && !c.contentId.empty() && c.contentId == r.characterId) r.character = c.name;
       }
     }
+  }
+  for (RaceInfo::Rider& r : race.riders) {
+    if (!r.character.empty() || !r.characterId.starts_with(kCustomCharacterIds)) continue;
+    const auto mine = std::find_if(made_.begin(), made_.end(), [&](const LobbyCharacter& c) { return c.contentId == r.characterId; });
+    r.character = mine != made_.end() ? mine->name : kCustomCharacter;
   }
   return race;
 }
@@ -383,7 +401,7 @@ void LauncherApp::DrawSettingsHints(ui::Context& ui, render::Canvas& canvas) {
                                       {render::PromptButton::LeftShoulder, onPage && settingsScreen_.PageHasTabs() ? "Switch tab" : "Switch page", render::PromptButton::RightShoulder}};
   if (settingsScreen_.WindowOpen()) {
     const Vec2 at = settingsScreen_.WindowHints();
-    return detail::DrawHints(f, theme_, *hintButtons_, at.x, at.y, f.W - at.x, Color(1, 1, 1, 0.9f), std::span(hints).first(2));
+    return (void)detail::DrawHints(f, theme_, *hintButtons_, at.x, at.y, f.W - at.x, Color(1, 1, 1, 0.9f), std::span(hints).first(2));
   }
   if (settingsScreen_.ListBottom() > f.H - 130.0f) return;  // the list needs the room
   detail::DrawHints(f, theme_, *hintButtons_, kSideBarHintX, f.H - 106.0f, detail::kBarWidth - kSideBarHintX, theme_.barText, hints);
@@ -414,7 +432,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
     detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, theme_.textPrimary, hints);
     return;
   }
-  const bool letters = (screen_ == Screen::Join && join_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen()) || (screen_ == Screen::Server && serverScreen_.KeyboardOpen());
+  const bool letters = (screen_ == Screen::Join && join_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen()) || (screen_ == Screen::Creator && creatorScreen_.KeyboardOpen()) || (screen_ == Screen::Server && serverScreen_.KeyboardOpen());
   if (screen_ == Screen::Outfit && outfits_ && outfits_->OwnScreen() != OutfitSource::Own::None) return;  // the game's own, with its own
   const bool carrying = screen_ == Screen::Workshop && workshop_.Carrying();
   if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : screen_ == Screen::Workshop ? workshop_.AcceptName(ui) : screen_ == Screen::Studio ? studioScreen_.AcceptName(ui) : "Select"});
@@ -426,7 +444,9 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   if (screen_ == Screen::Workshop && !carrying) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying && workshop_.OnMod(ui)) hints.push_back({PromptButton::West, "Move"});
   if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
-  detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, letters ? Color(1, 1, 1, 0.9f) : theme_.textPrimary, hints);
+  const float end = detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, letters ? Color(1, 1, 1, 0.9f) : theme_.textPrimary, hints);
+  if (screen_ != Screen::Lobby || letters || lobby_.PickerOpen()) return;
+  if (const std::string why = lobby_.NotKept(); !why.empty()) detail::DrawWarning(f, theme_, end + 12.0f, f.H - 30.0f, f.W - end - 12.0f - kPageHintX, why);
 }
 
 GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas) {
@@ -660,7 +680,7 @@ void LauncherApp::OnRunUnavailable(const std::string& reason) {
 
 void LauncherApp::OnGhostAdded(const LeaderboardRun* run, const std::string& error) {
   if (!run) return OpenMessage("Can't add this ghost", {"This file is of no use: " + error + "."});
-  const LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);
+  const LobbyContent content = Content();
   std::string map, game;
   for (const LobbyGame& g : content.games) {
     if (g.id == run->gameId) game = g.name;
@@ -691,7 +711,7 @@ void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetLastEvent(settings_.online.last);
   lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .listed = settings_.online.roomPublic, .toFinish = settings_.online.roomFinish, .next = settings_.online.roomNext, .name = settings_.online.roomName});
-  lobby_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  lobby_.SetContent(Content());
 }
 
 void LauncherApp::OpenOnline() {
@@ -1006,7 +1026,7 @@ void LauncherApp::OpenMemoryCards() {
 
 void LauncherApp::OpenWorkshop(WorkshopPage page) {
   if (installer_) installer_->Update(main_.MutableEntries());  // opened at once (--workshop) it comes before any Update
-  workshop_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  workshop_.SetContent(Content());
   workshop_.Open(settings_.lastGame, page);
   if (modLibrary_) modLibrary_->Refresh();
   screen_ = Screen::Workshop;
@@ -1027,7 +1047,7 @@ void LauncherApp::ListMods() {
     const auto it = settings_.mods.find(game);
     ArrangeMods(mods, game, it == settings_.mods.end() ? std::vector<ModChoice>{} : it->second);
   }
-  // SSX Online's list is of the outfit and board mods in the others.
+  // SSX Online's list is of those in the others that change nothing but what is seen.
   std::vector<WorkshopMod> online;
   for (const WorkshopMod& m : mods) {
     const auto& shown = workshop_.Content().games;
@@ -1065,7 +1085,7 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       modLibrary_->Refresh();
     } else if (d.what == What::Exists) {
       dialog_ = {};
-      dialogReturnFocus_ = ui.FocusedId();
+      dialogReturnFocus_ = screen_ == Screen::Creator ? CharacterCreatorScreen::PaintId(creatorScreen_.Piece()) : ui.FocusedId();
       dialog_.kind = DialogKind::ReplaceMod;
       dialog_.title = std::format("Replace {}?", d.mod.name);
       dialog_.lines = {std::format("You have {}. This is {}.", d.had.empty() ? std::string("it already") : "version " + d.had, version), "It keeps its place in the list, and stays on or off."};
@@ -1088,6 +1108,7 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       if (had == choices.end()) choices.push_back({newOutfit_.second, true});
       else had->enabled = true;  // one that got another piece
     }
+    if (std::exchange(paintsPiece_, false)) painted_ = newOutfit_.second, ui.SetFocus(CharacterCreatorScreen::PaintId(creatorScreen_.Piece())), Note("Painted", "It's on them, and in the Mod List", platform::NowSeconds());
     newOutfit_ = {};
     SaveIfChanged();
   }
@@ -1100,11 +1121,16 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       if (std::none_of(games.begin(), games.end(), [&](const LobbyGame& g) { return g.id == game; })) {
         OpenMessage("Mod added", {"Its game isn't installed here, so it will be in the list once that is."}, ui.FocusedId());
       } else if (screen_ == Screen::Workshop) {
-        workshop_.Show(workshop_.GameId() == kOnlineMods && workshop_.Page() == WorkshopPage::Mods ? kOnlineMods : game, id);
+        const auto added = std::find_if(foundMods_.begin(), foundMods_.end(), [&](const WorkshopMod& m) { return m.gameId == game && m.id == id; });
+        const bool online = workshop_.GameId() == kOnlineMods && workshop_.Page() == WorkshopPage::Mods;
+        const bool fits = added != foundMods_.end() && added->onlyLooks;
+        if (online && !fits) Note("Added to its game's list", "It changes more than looks", platform::NowSeconds());
+        workshop_.Show(online && fits ? kOnlineMods : game, id);
       }
     }
   }
-  workshop_.SetNote(modLibrary_->Busy() ? "Adding the mod..." : "");
+  const int far = static_cast<int>(modLibrary_->Converted() * 100.0f);
+  workshop_.SetNote(!modLibrary_->Busy() ? "" : far > 0 ? std::format("Adding the mod... {}%", far) : "Adding the mod...");
 }
 
 void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
@@ -1118,6 +1144,10 @@ void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
     SaveIfChanged();
   } else if (asked.what == Ask::Remove && modLibrary_ && !asked.file.empty()) {
     modLibrary_->Remove(asked.gameId, asked.file);
+  } else if (asked.what == Ask::MakeCharacter) {
+    make_ = asked.id;
+  } else if (asked.what == Ask::RemoveCharacter) {
+    removeCharacter_ = asked.id;
   } else if (asked.what == Ask::Dress) {
     dress_ = asked.id;
     for (const LobbyGame& g : workshop_.Content().games) {
@@ -1137,7 +1167,7 @@ void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
 
 void LauncherApp::OpenLeaderboards() {
   boardsOverLobby_ = screen_ == Screen::Lobby;
-  leaderboards_.SetContent(BuildLobbyContent(main_.Entries(), eventLists_));
+  leaderboards_.SetContent(Content());
   leaderboards_.Show(LeaderboardScreen::Whose::All);
   if (boardsOverLobby_) leaderboards_.OpenAt(lobby_.MapContentId(), lobby_.Settings().type, lobby_.CurrentGame() ? lobby_.CurrentGame()->id : std::string());
   else leaderboards_.Open();
@@ -1203,6 +1233,7 @@ std::vector<ui::InputSource> LauncherApp::ClaimedSources() const {
   if (Under() != Screen::Lobby && Under() != Screen::Outfit) return {};
   std::vector<ui::InputSource> guests = lobby_.GuestSources();
   if (Under() == Screen::Outfit && outfitSeat_ > 0) std::erase(guests, lobby_.Seat(outfitSeat_).source);
+  if (Under() == Screen::Lobby && lobby_.PickerSeat() > 0) std::erase(guests, lobby_.Seat(lobby_.PickerSeat()).source);
   return guests;
 }
 
@@ -1215,34 +1246,73 @@ void LauncherApp::OpenOutfits(OutfitSource& outfits, int seat) {
 }
 
 void LauncherApp::CloseOutfits() {
-  if (screen_ == Screen::Clothes) screen_ = Screen::Studio;
-  if (settingsFrom_ == Screen::Clothes) settingsFrom_ = Screen::Studio;
+  if (screen_ == Screen::Clothes) screen_ = clothesOver_;
+  if (settingsFrom_ == Screen::Clothes) settingsFrom_ = clothesOver_;
   if (screen_ == Screen::Outfit) screen_ = Screen::Lobby;
   if (settingsFrom_ == Screen::Outfit) settingsFrom_ = Screen::Lobby;
   outfits_ = nullptr;
 }
 
 void LauncherApp::OpenClothes(OutfitSource& clothes) {
-  if (screen_ != Screen::Studio) return;
+  if (screen_ != Screen::Studio && screen_ != Screen::Creator) return;
+  clothesOver_ = screen_;
   outfits_ = &clothes;
   outfit_.Open();
   screen_ = Screen::Clothes;
 }
 
 void LauncherApp::OpenStudio(StudioSource& studio) {
-  if (screen_ != Screen::Workshop) return;
+  if (screen_ != Screen::Workshop && screen_ != Screen::Creator) return;
+  studioOver_ = screen_;
   studio_ = &studio;
   studioScreen_.Open();
   screen_ = Screen::Studio;
 }
 
 void LauncherApp::CloseStudio(ui::Context* ui) {
-  if (settingsFrom_ == Screen::Studio) settingsFrom_ = Screen::Workshop;
-  if (screen_ == Screen::Studio) screen_ = Screen::Workshop;
+  if (settingsFrom_ == Screen::Studio) settingsFrom_ = studioOver_;
+  if (screen_ == Screen::Studio) screen_ = studioOver_;
   studio_ = nullptr;
   painting_ = false;
   picture_.reset();
+  if (ui) ui->SetFocus(studioOver_ == Screen::Creator ? CharacterCreatorScreen::PaintId(creatorScreen_.Piece()) : workshop_.FocusItem());
+}
+
+void LauncherApp::OpenCreator(CreatorSource& creator) {
+  if (screen_ != Screen::Workshop) return;
+  creator_ = &creator;
+  creatorScreen_.Open();
+  screen_ = Screen::Creator;
+}
+
+void LauncherApp::CloseCreator(ui::Context* ui) {
+  if (settingsFrom_ == Screen::Creator) settingsFrom_ = Screen::Workshop;
+  if (screen_ == Screen::Creator) screen_ = Screen::Workshop;
+  creator_ = nullptr;
   if (ui) ui->SetFocus(workshop_.FocusItem());
+}
+
+void LauncherApp::SaveCharacterAsked(AppResult& result) {
+  if (creator_->CharacterName().find_first_not_of(' ') == std::string::npos) return OpenMessage("They have no name yet", {"Give them one, so you can find them in SSX Online."}, CharacterCreatorScreen::NameId());
+  result.action = AppAction::SaveCharacter;
+}
+
+void LauncherApp::OnCharacterSaved(const std::string& characterId) {
+  if (characterId.empty()) return OpenMessage("They couldn't be saved", {creator_ && !creator_->Doing().empty() ? creator_->Doing() : std::string("Is there room on the disk?")}, CharacterCreatorScreen::SaveId());
+  if (creator_) Note("Character saved", creator_->CharacterName(), platform::NowSeconds());
+  CloseCreator(nullptr);
+  workshop_.ShowCharacter(characterId);
+}
+
+void LauncherApp::SetMadeCharacters(std::vector<LobbyCharacter> made) {
+  made_ = std::move(made);
+  if (Under() == Screen::Workshop || Under() == Screen::Creator) workshop_.SetContent(Content());
+}
+
+LobbyContent LauncherApp::Content() const {
+  LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);
+  if (!content.games.empty()) content.customCharacters = made_;
+  return content;
 }
 
 void LauncherApp::FinalizeAsked(AppResult& result) {
@@ -1282,12 +1352,13 @@ void LauncherApp::OnPictureRefused(int row, std::vector<std::string> why) {
   OpenMessage("This picture can't be used", std::move(why), studio_ && studio_->Sheet() ? PaintScreen::OpenId() : row == OutfitStudioScreen::kIconRow ? OutfitStudioScreen::PickIconId() : OutfitStudioScreen::RowId(row));
 }
 
-void LauncherApp::OnNoStudio(const std::string& reason) { OpenMessage(workshop_.Page() == WorkshopPage::Boards ? "Board Studio" : "Outfit Studio", {reason}, workshop_.FocusItem()); }
+void LauncherApp::OnNoStudio(const std::string& reason) { OpenMessage(workshop_.Page() == WorkshopPage::Boards ? "Board Studio" : workshop_.Page() == WorkshopPage::Characters ? "Character Creator" : "Outfit Studio", {reason}, screen_ == Screen::Creator ? CharacterCreatorScreen::PaintId(creatorScreen_.Piece()) : workshop_.FocusItem()); }
 
 void LauncherApp::OnOutfitMade(const std::string& path, const std::string& gameId, const std::string& id, bool replace) {
   if (path.empty() || !modLibrary_) return OpenMessage(std::format("The {} couldn't be saved", studio_ ? studio_->Thing() : "mod"), {"Is there room on the disk?"}, OutfitStudioScreen::FinalizeId());
   CloseStudio(nullptr);
-  workshop_.Open(gameId, WorkshopPage::Mods);
+  paintsPiece_ = studioOver_ == Screen::Creator;
+  if (!paintsPiece_) workshop_.Open(gameId, WorkshopPage::Mods);
   newOutfit_ = {gameId, id};
   modLibrary_->Add(path, replace);
 }
@@ -1324,10 +1395,11 @@ void LauncherApp::OnEventFailed(const std::string& reason) {
   OpenMessage("The event couldn't start", {reason}, EventLobbyScreen::StartId());
 }
 
-// SSX Online's list takes outfits and boards alone; any other list takes whatever mod there is, for its own game's.
+// SSX Online's list takes what changes looks alone; any other list takes whatever mod there is, for its own game's. Packs for PCSX2
+// have nothing else: what is converted from one is looked at again in ListMods.
 void LauncherApp::AddMod(const std::string& path) {
-  if (screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Mods && workshop_.GameId() == kOnlineMods && !ReadMod(path).onlyLooks) {
-    return OpenMessage("SSX Online only takes outfit and board mods", {"A mod with a files folder changes a game, so it can only be added to that game's own list.", std::format("File: {}", platform::FileName(path))},
+  if (screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Mods && workshop_.GameId() == kOnlineMods) {
+    if (const WorkshopMod m = ReadMod(path); m.fault.empty() && !m.onlyLooks) return OpenMessage("SSX Online only takes textures, outfits and boards", {"This mod changes more than that, so it can only be added to its game's own list.", std::format("File: {}", platform::FileName(path))},
                        WorkshopScreen::ImportId());
   }
   modLibrary_->Add(path, false);
@@ -1340,8 +1412,8 @@ void LauncherApp::OnFileChosen(const std::string& path) {
     // A folder can't be picked there, but the file with its mod's details can.
     const std::string name = Lower(platform::FileName(path));
     const bool details = name == "mod.json" || name == "modinfo.json";
-    if (details || name.ends_with(".zip")) AddMod(details ? path.substr(0, path.find_last_of("/\\")) : path);
-    else OpenMessage("This isn't a mod", {"Mods are .zip files, or folders with a mod.json or ModInfo.json.", std::format("File: {}", platform::FileName(path))}, WorkshopScreen::ImportId());
+    if (details || name.ends_with(".zip") || name.ends_with(".7z")) AddMod(details ? path.substr(0, path.find_last_of("/\\")) : path);
+    else OpenMessage("This isn't a mod", {"Mods are .zip files, or folders with a mod.json or ModInfo.json. Texture packs for PCSX2 can be .7z files too.", std::format("File: {}", platform::FileName(path))}, WorkshopScreen::ImportId());
     return;
   }
   OnFileDropped(path);
@@ -1358,7 +1430,7 @@ void LauncherApp::OnFileDropped(const std::string& path) {
     if (!DialogOpen()) picture_ = {studioScreen_.PictureRow(), path};
     return;
   }
-  if (modLibrary_ && (Lower(path).ends_with(".zip") || (platform::IsDirectory(path) && (platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
+  if (modLibrary_ && (Lower(path).ends_with(".zip") || Lower(path).ends_with(".7z") || (platform::IsDirectory(path) && (IsPackFolder(path) || platform::PathExists(platform::JoinPath(path, "mod.json")) || platform::PathExists(platform::JoinPath(path, "ModInfo.json")))))) {
     if ((screen_ != Screen::Main && screen_ != Screen::Workshop) || DialogOpen()) return;
     if (screen_ == Screen::Main) OpenWorkshop();
     AddMod(path);
@@ -1433,7 +1505,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   }
   if (updateOffer_ && dialog_.kind == DialogKind::None && screen_ == Screen::Main && !(installer_ && installer_->Busy())) OpenUpdate();
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
-  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio && screen_ != Screen::Clothes) {
+  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio && screen_ != Screen::Creator && screen_ != Screen::Clothes) {
     const auto& entries = main_.Entries();
     if (std::none_of(entries.begin(), entries.end(), [](const GameEntry& e) { return e.kind == EntryKind::Game && e.state == InstallState::Installed; })) LeaveOnlineWithoutGames();
   }
@@ -1501,7 +1573,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         focusOnEnter_ = false;
       }
       // Games can finish installing or be uninstalled while the lobby is open.
-      LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);
+      LobbyContent content = Content();
       const auto ids = [](const LobbyContent& c) {
         std::vector<std::string> v;
         for (const LobbyGame& g : c.games) v.push_back(g.id);
@@ -1545,12 +1617,14 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         return result;
       }
     } else if (screen_ == Screen::Workshop) {
-      LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);  // games can finish installing meanwhile
+      LobbyContent content = Content();  // games can finish installing meanwhile
       const auto same = [](const LobbyGame& a, const LobbyGame& b) { return a.id == b.id; };
       if (const auto& had = workshop_.Content().games; !std::equal(content.games.begin(), content.games.end(), had.begin(), had.end(), same)) workshop_.SetContent(std::move(content));
       const bool stays = workshop_.Update(ui, canvas);
       OnWorkshopAsked(workshop_.TakeAsked());
       if (!dress_.empty()) result.action = AppAction::OpenStudio, result.characterId = std::exchange(dress_, {}), result.name = dressName_;
+      if (make_) result.action = AppAction::MakeCharacter, result.characterId = *std::exchange(make_, std::nullopt);
+      if (!removeCharacter_.empty()) result.action = AppAction::RemoveCharacter, result.characterId = std::exchange(removeCharacter_, {});
       if (!stays) {
         screen_ = Screen::Main;
         ui.SetFocus(LauncherScreen::RowId(main_.Selected()));
@@ -1560,8 +1634,21 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       if (!outfit_.Update(ui, canvas, *outfits_) || outfits_->Chosen()) {
         const bool chosen = outfits_->Chosen();
         CloseOutfits();
+        if (screen_ == Screen::Creator) return ui.SetFocus(CharacterCreatorScreen::DressId(creatorScreen_.Piece())), ui.SetInteractionEnabled(true), result;
         if (chosen) studioScreen_.Open();
         ui.SetFocus(OutfitStudioScreen::ClothesId());
+      }
+    } else if (screen_ == Screen::Creator) {
+      using Ask = CharacterCreatorScreen::Ask;
+      const CharacterCreatorScreen::Asked asked = creatorScreen_.Update(ui, canvas, *creator_, Content());
+      if (asked.what == Ask::Dress) result.action = AppAction::DressPiece, result.row = asked.piece;
+      else if (asked.what == Ask::Paint) result.action = AppAction::PaintPiece, result.row = asked.piece;
+      else if (asked.what == Ask::Save || std::exchange(saveCharacter_, false)) SaveCharacterAsked(result);
+      else if (asked.what == Ask::Leave && creator_->Changed()) {
+        OpenMessage("Save this character?", {"What you changed isn't saved yet."}, CharacterCreatorScreen::NameId());
+        dialog_.kind = DialogKind::LeaveCreator;
+      } else if (asked.what == Ask::Leave) {
+        CloseCreator(&ui);
       }
     } else if (screen_ == Screen::Studio) {
       using Ask = OutfitStudioScreen::Ask;
@@ -1580,7 +1667,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       else if (asked.what == Ask::Finalize) FinalizeAsked(result);
     } else if (screen_ == Screen::Leaderboards) {
       if (boardsOverLobby_ && lobby_.Kind() == LobbyKind::Online) lobby_.SetParty(party_);  // the event can change meanwhile
-      const LobbyContent content = BuildLobbyContent(main_.Entries(), eventLists_);  // games can be installed or uninstalled meanwhile
+      const LobbyContent content = Content();  // games can be installed or uninstalled meanwhile
       const auto same = [](const LobbyGame& a, const LobbyGame& b) { return a.id == b.id; };
       if (!std::equal(content.games.begin(), content.games.end(), leaderboards_.Content().games.begin(), leaderboards_.Content().games.end(), same)) leaderboards_.SetContent(content);
       leaderboards_.SetCanRace(!boardsOverLobby_ || lobby_.Kind() == LobbyKind::SingleEvent);
@@ -1596,7 +1683,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         return result;
       }
     } else if (screen_ == Screen::Replays) {
-      const bool stays = replays_.Update(ui, canvas, BuildLobbyContent(main_.Entries(), eventLists_));
+      const bool stays = replays_.Update(ui, canvas, Content());
       using Ask = ReplayScreen::Ask;
       if (const ReplayScreen::Asked asked = replays_.TakeAsked(); asked.what != Ask::None) {
         result.action = asked.what == Ask::Watch ? AppAction::WatchReplay : asked.what == Ask::Keep ? AppAction::KeepReplay : AppAction::RemoveReplay;
@@ -1613,7 +1700,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         ui.SetFocus(settings_.online.username.empty() ? JoinScreen::UsernameId() : JoinScreen::HostId());
         focusOnEnter_ = false;
       }
-      join = join_.Update(ui, canvas, settings_.online, party_, rooms_, BuildLobbyContent(main_.Entries(), eventLists_));
+      join = join_.Update(ui, canvas, settings_.online, party_, rooms_, Content());
     } else if (screen_ == Screen::Server) {
       if (focusOnEnter_) {
         const bool signedIn = server_.account.state == ServerAccount::State::SignedIn;
@@ -1629,7 +1716,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       if (server_.account.state == ServerAccount::State::SignedIn && !server_.account.busy && !server_.preview && !modal && settings_.online.sendRuns == OnlineSettings::kShareAsk) {
         OpenSendRuns(server_.hasParties ? ServerScreen::QuickMatchId() : ServerScreen::DirectId());
       }
-      server = serverScreen_.Update(ui, canvas, server_, BuildLobbyContent(main_.Entries(), eventLists_), settings_.online.username);
+      server = serverScreen_.Update(ui, canvas, server_, Content(), settings_.online.username);
     } else {
       if (focusOnEnter_) {
         ui.SetFocus(OnlineScreen::ModeId(OnlineMode::OnlinePlay));  // the top option
@@ -1966,6 +2053,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
       break;
     case DialogKind::LeavePaint:
+    case DialogKind::LeaveCreator:
       buttons = {{"Save", true, 8}, {"Don't save", false, 9}, {"Cancel", false, 0}};
       break;
     case DialogKind::Question: {
@@ -2140,6 +2228,13 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case 8:
     case 9:
+      if (dialog_.kind == DialogKind::LeaveCreator) {
+        CloseDialog();
+        dialogReturnFocus_ = ui::kNoWidget;
+        if (pressed == 8) saveCharacter_ = true;
+        else CloseCreator(&ui);
+        break;
+      }
       CloseDialog();
       dialogReturnFocus_ = ui::kNoWidget;
       LeavePaint(pressed == 8);

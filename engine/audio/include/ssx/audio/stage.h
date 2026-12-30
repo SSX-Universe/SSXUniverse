@@ -5,6 +5,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <vector>
 
 namespace ssx::audio {
@@ -112,7 +113,8 @@ private:
   const int rate_;
   mutable std::mutex lock_;
   std::atomic<bool> waits_ = false, mirrored_ = false;
-  std::vector<Voice> voices_;
+  std::span<Voice> Of(Id id);  // its voices, one for each layer; with the lock held
+  std::vector<Voice> voices_;  // by their ids, as those only go up
   Id last_ = 0;
   u32 chance_ = 0x2545F491u;
   float musicVolume_ = 1.0f, effectsVolume_ = 1.0f, voiceVolume_ = 1.0f;

@@ -15,6 +15,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/types.h"
 
+#include <functional>
 #include <set>
 #include <span>
 #include <string>
@@ -33,6 +34,7 @@ struct ShapeImage {
 
 // Reads every shape. False only if the container itself is unreadable; individual shapes in
 // an unsupported format come back with an empty image and an error.
+// Each picture has the one that SSX Online shows in its place with it, if there is one (shown_pictures.h).
 // `wanted`, if given: the numbers of those that are needed; the others stay empty, which saves the time of decoding them.
 bool ReadShapeFile(std::span<const u8> data, std::vector<ShapeImage>& out, std::string* error = nullptr, const std::set<size_t>* wanted = nullptr);
 
@@ -50,6 +52,12 @@ struct RawShape {
 // Decodes it with the console's alpha as stored, where 128 is opaque. False (with `error`) for an unknown format, a
 // bad size or too little data.
 bool DecodeRawShape(const RawShape& shape, Image& out, std::string* error = nullptr);
+
+// Its pixels as indices, one byte each and in rows, and its colours in the order of those; for the indexed formats.
+bool RawIndices(const RawShape& shape, std::vector<u8>& indices, std::vector<u8>& palette);
+
+// Calls `with` for every picture of a SHPS file as it is stored, by its number. Those that can't be read are left out.
+void ReadRawShapes(std::span<const u8> data, const std::function<void(size_t number, const RawShape& shape)>& with);
 
 // Finds a shape by short or long name (exact match).
 const ShapeImage* FindShape(const std::vector<ShapeImage>& shapes, std::string_view name);

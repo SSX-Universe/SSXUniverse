@@ -578,6 +578,7 @@ public:
   }
   std::optional<double> TimeLimit(std::string_view courseId, EventKind kind) const override { return EventSeconds(courseId, kind); }
   std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }
+  bool GateSounds() const override { return true; }  // what its gates do as they open
 
   // The course's parts by the numbers its content gave the ground of them (`known`).
   OwnCourse Own(const Ground& ground) const {

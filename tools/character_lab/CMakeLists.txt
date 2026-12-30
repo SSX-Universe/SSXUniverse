@@ -1,0 +1,3 @@
+add_executable(character_lab main.cpp)
+target_link_libraries(character_lab PRIVATE ssx_online_ssx ssx_online_tricky ssx_online_ssx3 ssx_online ssx_game_ssx ssx_game_tricky ssx_game_ssx3 ssx_game_common ssx_platform ssx_stb)
+ssx_target_defaults(character_lab)

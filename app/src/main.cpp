@@ -11,8 +11,12 @@
 #include "frame_times.h"
 #include "board_pictures.h"
 #include "lobby_room.h"
+#include "frame_debug.h"
 #include "outfit_room.h"
+#include "ssx/core/image.h"
 #include "outfit_sharing.h"
+#include "character_maker.h"
+#include "made_characters.h"
 #include "outfit_studio.h"
 #include "memory_cards.h"
 #include "mod_files.h"
@@ -40,6 +44,7 @@
 #include "ssx/games/ssx3/module.h"
 #include "ssx/games/tricky/module.h"
 #include "ssx/online/ghost.h"
+#include "ssx/online/made_character.h"
 #include "ssx/online/records.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/online/ssx/content.h"
@@ -198,6 +203,7 @@ struct Options {
   bool allGames = false;       // list the games whose work hasn't begun too (U toggles it)
   bool label = false;          // the picture says what is running, to tell screenshots apart (testing)
   bool showFps = false;        // the frame-rate counter starts shown (F3 toggles it; testing)
+  bool showDebug = false;      // and all of the frame (F3 twice)
   std::vector<std::pair<std::string, std::string>> gameOptions;  // passed to the game as its options (testing)
   std::string updateFrom;      // look for updates of SSX Universe at this address (testing)
   std::string updateKey;       // signed with the key in this file (testing)
@@ -276,6 +282,7 @@ void PrintUsage() {
       "  --workshop              start in the Workshop; --workshop-preview=N on its page N, with made-up mods\n"
       "  --all-games             list the games that aren't started yet (U toggles it)\n"
       "  --fps                   show the frame-rate counter (F3 toggles it)\n"
+      "  --fps=full              and where each frame's time goes (F3 twice)\n"
       "  --label                 write on the picture what is running: the game itself, SSX Online or the launcher\n"
 #ifndef SSX_RELEASE_BUILD
       "  --discord-pipe=NAME     tells what is played to a pretend Discord on that pipe (testing)\n"
@@ -391,7 +398,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (StartsWith(arg, "--online-options=", v)) {
       opt.onlineChoices = online::ReadChoices(v);
     } else if (StartsWith(arg, "--online-opponents=", v)) {
-      opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, static_cast<int>(online::Party::kMostRiders) - 1);
+      opt.onlineOpponents = std::clamp(std::atoi(v.c_str()), 0, launcher::kMostOpponents);
     } else if (StartsWith(arg, "--online-game=", v)) {
       opt.onlineGame = v;
     } else if (StartsWith(arg, "--online-rider=", v)) {
@@ -452,6 +459,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.label = true;
     } else if (arg == "--fps") {
       opt.showFps = true;
+    } else if (arg == "--fps=full") {
+      opt.showFps = opt.showDebug = true;
     } else if (arg == "--leaderboards") {
       opt.leaderboards = true;
     } else if (arg == "--server-preview" || arg == "--server-preview=signed-in") {
@@ -590,6 +599,8 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
     else if (rest == "-down") mapper.InjectGuest(app::NavAction::Down, guest);
     else if (rest == "-accept") mapper.InjectGuest(app::NavAction::Accept, guest);
     else if (rest == "-back") mapper.InjectGuest(app::NavAction::Cancel, guest);
+    else if (rest == "-character") mapper.InjectGuest(app::NavAction::PickUp, guest);
+    else if (rest == "-outfit") mapper.InjectGuest(app::NavAction::Extra, guest);
     else return false;
   }
   else if (key == "wheel-up") mapper.InjectWheel(1.0f);
@@ -682,8 +693,9 @@ struct OnlineGame {
   // One goes up with every change to its riding, the other with every change to its courses, that has earlier runs go another way
   // (online::RideVersions): those are then marked as of an old version, and shown from where their rider was. --online-check-ghost
   // says whether they do. A change to its riding alone leaves the runs of other games on its courses as they are.
-  // The third is for changes to its riding that only show on other games' courses.
-  u32 riding, courses, abroad;
+  // The third is for changes to its riding that only show on other games' courses, the fourth for those that only show in
+  // mirrored events.
+  u32 riding, courses, abroad, mirrored;
   std::unique_ptr<online::Content> (*content)(std::string filesDir);
   std::unique_ptr<online::Style> (*style)(std::string filesDir);  // null for a game that can't be played yet
   // --online-check-ride: with the player's files, rider and what they wear, on a course.
@@ -693,23 +705,23 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", 1, 2, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 2, 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
-    {"ssx3", 1, 1, 1, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
+    {"ssx", 2, 2, 2, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 3, 2, 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx3", 1, 1, 1, 0, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
 
 // How runs of an event are ridden now, and what a leaderboard says of one that isn't.
-online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId) {
+online::RideVersions RidingOf(std::string_view gameId, std::string_view courseId, bool mirrored) {
   const auto of = [](std::string_view id, u32 OnlineGame::* number) {
     const auto at = std::find_if(std::begin(kOnlineGames), std::end(kOnlineGames), [&](const OnlineGame& g) { return id == g.id; });
     return at == std::end(kOnlineGames) ? 1u : (*at).*number;
   };
   const std::string_view home = online::ContentGame(courseId);
-  return {of(gameId, &OnlineGame::riding) + (home == gameId ? 0u : of(gameId, &OnlineGame::abroad)), of(home, &OnlineGame::courses)};
+  return {of(gameId, &OnlineGame::riding) + (home == gameId ? 0u : of(gameId, &OnlineGame::abroad)) + (mirrored ? of(gameId, &OnlineGame::mirrored) : 0u), of(home, &OnlineGame::courses)};
 }
-std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId, std::string_view madeBy = {}) {
-  const online::RideVersions now = RidingOf(gameId, courseId);
+std::string OtherVersion(online::RideVersions run, std::string_view gameId, std::string_view courseId, bool mirrored, std::string_view madeBy = {}) {
+  const online::RideVersions now = RidingOf(gameId, courseId, mirrored);
   if (const std::string number = online::VersionNumber(madeBy); run != now && !number.empty()) return "Version " + number;
   return run == now ? "" : run.game > now.game || run.course > now.course ? "Newer version" : "Old version";
 }
@@ -1038,6 +1050,7 @@ int Run(Options opt) {
 
   render::Canvas canvas(*device, fonts);
   // Settings > Controls > Button prompts, for the launcher's menus and for SSX Online's races.
+  render::ButtonImages guestButtons(*device, {kFontBold, kFontBoldSize});
   render::ButtonImages menuButtons(*device, {kFontBold, kFontBoldSize}), outfitButtons(*device, {kFontBold, kFontBoldSize}), raceButtons(*device, {kFontBold, kFontBoldSize}),
       padButtons(*device, {kFontBold, kFontBoldSize});
   if (!canvas.Init()) return CantStart(opt, "The graphics card doesn't take the launcher's shaders.");
@@ -1086,7 +1099,8 @@ int Run(Options opt) {
   std::vector<launcher::GameOptionList> onlineLooks;      // and what each lets players choose about its look in SSX Online
   std::vector<launcher::GameOptionList> onlineControls;  // and what there is to do there, with the button and the key for it
   std::map<std::string, std::vector<std::string>> onlineRiders;  // by game: the content ids of whom a computer can ride as
-  std::map<std::string, std::string> characterNames;              // by content id
+  std::map<std::string, std::string> characterNames, characterPictures;  // by content id; the pictures in their game's art folder
+  std::vector<launcher::LobbyMap> onlineMaps;                     // of every game
   // This player's best runs in SSX Online, with the saves (--saves keeps a test run's apart).
   const auto readGhost = [](const std::string& path) {
     std::optional<online::Ghost> ghost;
@@ -1110,6 +1124,7 @@ int Run(Options opt) {
   online::Records records("ssx3");  // the only game there was to play when runs didn't say
   const std::string onlineSaves = platform::JoinPath(opt.savesPath.empty() ? platform::JoinPath(platform::GetUserDataPath(), "Saves") : opt.savesPath, "online");
   const std::string ghostFolder = platform::JoinPath(onlineSaves, "ghosts");
+  app::MadeCharacters madeCharacters(platform::JoinPath(onlineSaves, "characters"));
   records.Load(platform::JoinPath(onlineSaves, "records.txt"));
   app::Replays replays(platform::JoinPath(onlineSaves, "replays"));
   app::SharedGhosts sharedGhosts(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Ghosts"));
@@ -1118,27 +1133,32 @@ int Run(Options opt) {
   launcher::LeaderboardRun fetching;  // the run whose ghost comes from there next
   u32 recordsShown = ~u32{0};
   std::map<std::string, std::string> madeBy;  // Ghost::madeBy of the files of old runs
+  // Somebody else's custom character, or one that is gone, has no name here.
+  static_assert(launcher::kMostOpponentsKept == static_cast<int>(online::kMostOpponentsKept));
+  static_assert(std::string_view(launcher::kCustomCharacterIds).substr(0, launcher::kCustomCharacterIds.size() - 1) == online::kMadeGame);
+  const auto nameOf = [&](const std::string& characterId) -> std::string {
+    if (const auto name = characterNames.find(characterId); name != characterNames.end()) return name->second;
+    return characterId.starts_with(launcher::kCustomCharacterIds) ? launcher::kCustomCharacter : characterId;
+  };
   const auto sharedRun = [&](const app::SharedGhosts::Entry& e) {
-    const auto name = characterNames.find(e.run.characterId);
-    return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, name != characterNames.end() ? name->second : e.run.characterId,
-                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId, e.run.madeBy)};
+    return launcher::LeaderboardRun{e.run.courseId, e.run.gameId, app::TypeOf(e.run.rules.kind, e.run.rules.mirrored), e.run.characterId, nameOf(e.run.characterId),
+                                    e.run.time, e.run.points, e.run.when, e.path, true, e.player, OtherVersion(e.run.riding, e.run.gameId, e.run.courseId, e.run.rules.mirrored, e.run.madeBy)};
   };
   const auto showRecords = [&] {
     if (records.Changes() == recordsShown) return;
     recordsShown = records.Changes();
     std::vector<launcher::LeaderboardRun> runs;
     for (const online::BestRun& run : records.All()) {
-      const auto name = characterNames.find(run.characterId);
-      runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, name != characterNames.end() ? name->second : run.characterId, run.time, run.points, run.when});
+      runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, nameOf(run.characterId), run.time, run.points, run.when});
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
-      runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId);
+      runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, run.mirrored);
       if (const std::string& file = runs.back().ghost; !runs.back().version.empty() && !file.empty()) {  // which, its ghost knows
         auto [at, isNew] = madeBy.try_emplace(file);
         if (platform::FileReader in; isNew && in.Open(file)) {
           std::vector<u8> start(static_cast<size_t>(std::min<u64>(in.Size(), online::kGhostStart)));
           if (in.ReadAt(0, start.data(), start.size())) at->second = online::GhostMadeBy(start);
         }
-        runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, at->second);
+        runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, run.mirrored, at->second);
       }
     }
     for (const app::SharedGhosts::Entry& e : sharedGhosts.All()) runs.push_back(sharedRun(e));
@@ -1186,6 +1206,10 @@ int Run(Options opt) {
         if (c.cheat && !c.contentId.empty()) characterNames[c.contentId] = c.name;
         else if (!c.contentId.empty()) onlineRiders[lists.gameId].push_back(c.contentId), characterNames[c.contentId] = c.name;
       }
+    }
+    for (const launcher::GameEventLists& lists : eventLists) {
+      for (const launcher::LobbyMap& m : lists.maps) if (!m.contentId.empty()) onlineMaps.push_back(m);
+      for (const launcher::LobbyCharacter& c : lists.characters) if (!c.contentId.empty()) characterPictures[c.contentId] = c.image;
     }
     for (launcher::GameEventLists& lists : eventLists) {
       const OnlineGame* game = FindOnlineGame(lists.gameId);
@@ -1288,11 +1312,31 @@ int Run(Options opt) {
   // Display > Show FPS counter, which F3 also switches. --fps shows it for this run without touching the setting.
   bool forceFps = opt.showFps;
   fps.shown = forceFps || settings.graphics.showFps;
+  // F3 again: all there is to say of a frame. That is for looking into something, so the settings don't keep it.
+  app::FrameDebug frameDebug;
+  bool debugShown = opt.showDebug;
   const auto toggleFps = [&] {
-    const bool show = !fps.shown;
+    const bool more = fps.shown && !debugShown, show = !fps.shown || more;
+    if (more) frameDebug.Clear();
+    debugShown = more;
     forceFps = false;
     app.SetShowFps(show);
     fps.shown = show;
+  };
+  g_console.AddCommand({"fps", "as F3: the frame rate, then all there is to say of a frame, then nothing", [&](const auto&) { toggleFps(); }});
+  // Over the picture, with the counter; `lines` are what there is to say first.
+  const auto drawFrameDebug = [&](Vec2 size, std::vector<std::string> lines) {
+    if (!fps.shown || !debugShown) return;
+    u32 w = 0, h = 0;
+    device->GetBackbufferSize(w, h);
+    const rhi::FrameStats& drawn = device->GetFrameStats();
+    lines.push_back(std::format("Drawn: {} draws in {} passes, {:.0f} thousand vertices, {:.1f} MB sent", drawn.draws, drawn.passes, static_cast<double>(drawn.vertices) / 1000.0,
+                                static_cast<double>(drawn.uploadedBytes) / 1048576.0));
+    lines.push_back(std::format("Window: {} x {}, VSync {}", w, h, device->GetVSync() ? "on" : "off"));
+    lines.push_back(std::format("{}, {}", device->GetAdapterName(), device->GetDriverName()));
+    if (const unsigned long long used = platform::UsedMemory()) lines.push_back(std::format("Memory in use: {} MB", used >> 20));
+    const float s = size.y / 1080.0f;
+    frameDebug.Draw(canvas, theme.fontSemiBold, s, 54.0f * s, size.y, lines);
   };
   // F12: what is on the screen as a picture.
   app::PictureSaver pictures;
@@ -1444,6 +1488,9 @@ int Run(Options opt) {
   bool lobbyTurned = false;                      // as --lobby-camera says
   app::FrameTimes onlineTimes;
   app::SlowPictures slowPictures;
+  struct {
+    double last = 0.0, card = 0.0, limit = 0.0;  // when the launcher's last picture was begun, and how long that waited; seconds
+  } menuPicture;
   // The controller of who rides in SSX Online. Said again now and then, as one only shakes for as long as it was told to.
   struct Shaking {
     online::Riders::Motors now;
@@ -1562,7 +1609,9 @@ int Run(Options opt) {
   }
 
   // What somebody wears in SSX Online, as chosen on the outfit screen.
+  // A character the player made is told of in the same way: by how they are made.
   const auto outfitOf = [&](const std::string& characterId) -> std::string {
+    if (const app::MadeCharacters::Made* made = madeCharacters.Find(characterId); made && opt.onlineOutfit.empty() && !ghost) return made->recipe;
     if (!opt.onlineOutfit.empty() || ghost) return opt.onlineOutfit;
     const auto& outfits = app.GetSettings().online.outfits;
     const auto found = outfits.find(characterId);
@@ -1572,6 +1621,16 @@ int Run(Options opt) {
   app::OutfitsAhead outfitsAhead;
   int outfitSeat = 0;  // whose they are, in the lobby
   app::OnlineOutfits onlineOutfits(platform::JoinPath(dataFolder, "Mods"), platform::JoinPath(cacheFolder, launcher::kOnlineMods));
+  app::OnlinePictures onlinePictures(platform::JoinPath(dataFolder, "Mods"), platform::JoinPath(cacheFolder, "online-pictures"), device->SupportsFormat(rhi::Format::BC7_Unorm));
+  // What texture packs show in it: looked at again whenever a game's content is made, which is before anything of it is read.
+  const auto lookForPictures = [&] {
+    std::vector<app::OnlinePictures::Install> installs;
+    for (const OnlineGame& g : kOnlineGames) {
+      if (const install::Manifest* installed = !installer.Working(g.id) ? installer.InstalledVersion(g.id) : nullptr) installs.push_back({g.id, install::InstallPaths::For(installer.LibraryRoot(), g.id, installed->versionId).files});
+    }
+    const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
+    onlinePictures.Look(mods == app.GetSettings().mods.end() ? std::vector<launcher::ModChoice>{} : mods->second, installs);
+  };
   // A game's content, with the outfits and boards that mods have for it.
   const auto ownOutfits = [&](const std::string& gameId) {
     const auto mods = app.GetSettings().mods.find(launcher::kOnlineMods);
@@ -1601,6 +1660,7 @@ int Run(Options opt) {
     return boards;
   };
   const auto makeContent = [&](const OnlineGame& of, const std::string& files) {
+    lookForPictures();
     std::unique_ptr<online::Content> content = of.content(files);
     if (!content) return content;
     content->SetModOutfits(ownOutfits(of.id));
@@ -1609,6 +1669,14 @@ int Run(Options opt) {
     return content;
   };
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
+    if (gameId == online::kMadeGame) {  // of every game that is here, with what mods have for it
+      std::vector<online::BoardGame> games;
+      for (const OnlineGame& g : kOnlineGames) {
+        const install::Manifest* installed = !installer.Working(g.id) ? installer.InstalledVersion(g.id) : nullptr;
+        if (installed) games.push_back({g.id, makeContent(g, install::InstallPaths::For(installer.LibraryRoot(), g.id, installed->versionId).files)});
+      }
+      return online::MakeMadeContent(std::move(games));
+    }
     const OnlineGame* game = FindOnlineGame(gameId);
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
     return installed ? makeContent(*game, install::InstallPaths::For(installer.LibraryRoot(), game->id, installed->versionId).files) : nullptr;
@@ -1616,7 +1684,7 @@ int Run(Options opt) {
   // Also what others in the party wear and sent, for where they are seen: never on the outfit screen, as those aren't this player's.
   app::OutfitSharing outfitSharing(contentOf, ownOutfits, ownBoards);
   std::optional<bool> sharesHere;  // what the player said for this party
-  const auto withOthers = [&](std::unique_ptr<online::Content> content) {
+  const auto addOthers = [&](std::unique_ptr<online::Content> content) {
     if (!content) return content;
     std::vector<online::ModOutfit> all = ownOutfits(content->GameId());
     for (online::ModOutfit& o : outfitSharing.Of(content->GameId())) all.push_back(std::move(o));
@@ -1627,11 +1695,20 @@ int Run(Options opt) {
     content->SetBoardGames(boardGames(&outfitSharing));
     return content;
   };
+  const auto withOthers = [&](std::unique_ptr<online::Content> content) {
+    if (!content || std::string_view(content->GameId()) != online::kMadeGame) return addOthers(std::move(content));
+    std::vector<online::BoardGame> games;  // pieces of those that were made are of any game
+    for (const OnlineGame& g : kOnlineGames) {
+      if (std::unique_ptr<online::Content> its = addOthers(contentOf(g.id))) games.push_back({g.id, std::move(its)});
+    }
+    return online::MakeMadeContent(std::move(games));
+  };
   // Whether a character is dressed on their own game's screen (Settings > Games > SSX Online).
   const auto ownOutfitScreen = [&](std::string_view characterId) {
     return launcher::GameOptionText(app.GetSettings().gameOptions, std::string(online::ContentGame(characterId)), launcher::SettingsScreen::OnlineLookKey(kOutfitScreen), "original") != "generic";
   };
   const auto openOutfits = [&](const std::string& characterId, int seat) {
+    if (online::ContentGame(characterId) == online::kMadeGame) return app.OnNoOutfits("You made this one: change them in the Workshop, under Characters.");
     const std::string outfit = app.LobbyUi().GuestOutfit(seat, characterId).value_or(outfitOf(characterId));
     const OnlineGame* game = FindOnlineGame(std::string(online::ContentGame(characterId)));
     const install::Manifest* installed = game && !installer.Working(game->id) ? installer.InstalledVersion(game->id) : nullptr;
@@ -1655,20 +1732,24 @@ int Run(Options opt) {
 
   std::unique_ptr<app::OutfitStudio> studio;  // while that screen is open
   std::unique_ptr<app::BoardPictures> boardPictures;  // once the Board Studio is
+  std::optional<online::Wardrobe::Shown> paintedShown;  // which there are to choose from, if it is for a character in the creator
   // What is painted, for who has pieces of clothing to choose from.
   const auto openClothes = [&] {
     app::OutfitParts parts{.content = contentOf(studio->GameId()), .wardrobe = {}, .characterId = studio->CharacterId(), .name = studio->Name(), .character = {}, .standing = {}, .room = {}, .withoutBoard = true};
     std::string error = "The game isn't installed, or is being installed right now.";
     if (parts.content) parts.wardrobe = parts.content->OpenClothes(parts.characterId, studio->Clothes(), &error);
     if (!parts.wardrobe) return app.OpenMessage("Choose a piece", {error});
+    if (paintedShown) parts.wardrobe->ShowOnly(*paintedShown);
     outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(parts));
     outfitRoom->SetOwnScreen(false);
     app.OpenClothes(*outfitRoom);
   };
   const std::string madeOutfits = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Made Outfits");
-  const auto openStudio = [&](const std::string& characterId, const std::string& name) {
+  int paintedPiece = -1;  // of the character in the creator that the studio is open for
+  std::string paintedName;
+  const auto openStudio = [&](const std::string& characterId, const std::string& name, const std::string& wears) {
     const std::string gameId(online::ContentGame(characterId));
-    app::OutfitStudio::Setup setup{.content = contentOf(gameId), .characterId = characterId, .name = name, .gameId = gameId, .gameName = {}, .author = app.GetSettings().online.username, .folder = {}, .madeIn = madeOutfits};
+    app::OutfitStudio::Setup setup{.content = contentOf(gameId), .characterId = characterId, .wears = wears, .name = name, .gameId = gameId, .gameName = {}, .author = app.GetSettings().online.username, .folder = {}, .madeIn = madeOutfits};
     for (const launcher::GameEntry& e : app.Main().Entries()) {
       if (e.id == gameId) setup.gameName = e.name;
     }
@@ -1687,6 +1768,75 @@ int Run(Options opt) {
     app.OpenStudio(*studio);
     if (studio->HasClothes() && !studio->HasPiece()) openClothes();
   };
+
+  std::unique_ptr<app::CharacterMaker> maker;  // while the Character Creator is open
+  int dressedPiece = 0;                        // whose clothes are chosen there
+  const auto openCreator = [&](const std::string& id) {
+    app::CharacterMaker::Setup setup{.content = contentOf(online::kMadeGame), .id = id, .name = {}, .recipe = {}, .outfitOf = outfitOf,
+                                     .whiteOf = [](const std::string& who) { const OnlineGame* g = FindOnlineGame(std::string(online::ContentGame(who))); return g ? g->content({})->PaintWhite() : online::kMadeWhite; }};
+    if (const app::MadeCharacters::Made* made = madeCharacters.Find(id)) {
+      setup.name = made->name;
+      if (!online::ReadRecipe(made->recipe, setup.recipe)) return app.OnNoStudio("This character can't be read.");
+    } else {
+      // Begins as whom the player rode as last, or as the first there is.
+      std::string first;
+      const std::string& last = app.GetSettings().online.character;
+      for (const launcher::LobbyGame& g : app.WorkshopUi().Content().games) {
+        for (const launcher::LobbyCharacter& c : g.characters) {
+          if (!c.contentId.empty() && (first.empty() || c.contentId == last)) first = c.contentId;
+        }
+      }
+      if (first.empty()) return app.OnNoStudio("Install one of the games first: they are made of their riders.");
+      setup.recipe.base = {first, outfitOf(first)}, setup.id.clear();
+    }
+    maker = std::make_unique<app::CharacterMaker>(*device, std::move(setup));
+    app.OpenCreator(*maker);
+  };
+  const auto dressPiece = [&](int piece) {
+    const online::Recipe::From who = maker->Dressed(piece);
+    const auto name = characterNames.find(who.id);
+    // Only the body brings a board.
+    app::OutfitParts parts{.content = contentOf(std::string(online::ContentGame(who.id))), .wardrobe = {}, .characterId = who.id, .name = name == characterNames.end() ? who.id : name->second, .character = {}, .standing = {}, .room = {}, .withoutBoard = piece > 0};
+    parts.shown = maker->ShownOf(piece);
+    std::string error = "The game isn't installed, or is being installed right now.";
+    if (parts.content) parts.wardrobe = parts.content->OpenWardrobe(who.id, who.outfit, &error);
+    if (!parts.wardrobe) return app.OpenMessage("Outfits unavailable", {error}, launcher::CharacterCreatorScreen::DressId(piece));
+    dressedPiece = piece;
+    outfitRoom = std::make_unique<app::OutfitRoom>(*device, std::move(parts));
+    outfitRoom->SetOwnScreen(false);
+    app.OpenClothes(*outfitRoom);
+  };
+  const auto paintPiece = [&](int piece) {
+    const online::Recipe::From who = maker->Dressed(piece);
+    const auto name = characterNames.find(who.id);
+    const std::unique_ptr<online::Content> content = contentOf(std::string(online::ContentGame(who.id)));
+    std::string error = "The game isn't installed, or is being installed right now.";
+    const std::unique_ptr<online::Wardrobe> wardrobe = content ? content->OpenWardrobe(who.id, who.outfit, &error) : nullptr;
+    if (!wardrobe) return app.OnNoStudio(error);
+    paintedPiece = piece, paintedShown = maker->ShownOf(piece);
+    paintedShown->board = false;
+    wardrobe->ShowOnly(*paintedShown);
+    openStudio(who.id, name == characterNames.end() ? who.id : name->second, wardrobe->Painting());
+  };
+  // What was painted for them is a mod by now, and they get it on.
+  const auto wearPainted = [&](const std::string& mod) {
+    const online::Recipe::From who = maker->Dressed(paintedPiece);
+    const std::string gameId(online::ContentGame(who.id));
+    const std::unique_ptr<online::Content> content = contentOf(gameId);
+    const std::unique_ptr<online::Wardrobe> wardrobe = content ? content->OpenWardrobe(who.id, who.outfit, nullptr) : nullptr;
+    const std::vector<online::ModOutfit> all = ownOutfits(gameId);
+    // One mod can have several.
+    const auto made = std::find_if(all.begin(), all.end(), [&](const online::ModOutfit& o) { return o.id.starts_with(mod + "/") && who.id.ends_with("/" + o.character) && o.name == paintedName; });
+    if (!wardrobe || made == all.end() || !wardrobe->WearMod(made->id)) return log::Warn("What was painted ({}) can't be put on {}", mod, who.id);
+    maker->Refresh(contentOf(online::kMadeGame));
+    maker->Wear(paintedPiece, wardrobe->Outfit());
+  };
+  const auto listMade = [&] {
+    for (const app::MadeCharacters::Made& m : madeCharacters.All()) characterNames[m.id] = m.name;
+    app.SetMadeCharacters(madeCharacters.ForLists());
+    recordsShown = ~u32{0}, showRecords();  // they have their names there
+  };
+  listMade();
 
   std::string startProblem;  // why the last event couldn't, if it isn't that a game is missing
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
@@ -1741,11 +1891,16 @@ int Run(Options opt) {
     }
     if (play != game) contents.push_back(withOthers(makeContent(*play, files[1])));  // for its riders
     // The players' characters may be from other games again: whose isn't here is one that can't be shown.
-    std::vector<std::string> characters{characterId};
-    for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) characters.push_back(m.characterId);
-    for (const online::Tape::Rider& r : replay ? replay->tape.riders : std::vector<online::Tape::Rider>{}) characters.push_back(r.characterId);
+    std::vector<std::string> characters;
+    const auto rides = [&](const std::string& id, const std::string& outfit) {
+      characters.push_back(id);
+      if (std::string voice = online::VoiceOf(id, outfit); voice != id) characters.push_back(std::move(voice));
+    };
+    rides(characterId, run ? run->outfit : outfitOf(characterId));
+    for (const online::PartyMember& m : party ? party->Members() : std::vector<online::PartyMember>{}) rides(m.characterId, m.shown);
+    for (const online::Tape::Rider& r : replay ? replay->tape.riders : std::vector<online::Tape::Rider>{}) rides(r.characterId, r.outfit);
     if (against) characters.push_back(against->characterId), characters.insert(characters.end(), against->opponents.begin(), against->opponents.end());
-    for (const app::OnlineView::GuestSetup& g : guests) characters.push_back(g.characterId);
+    for (const app::OnlineView::GuestSetup& g : guests) rides(g.characterId, g.outfit);
     if (run) characters.insert(characters.end(), run->opponents.begin(), run->opponents.end());
     for (const std::string& id : characters) {
       const std::string_view of = online::ContentGame(id);
@@ -1765,7 +1920,33 @@ int Run(Options opt) {
     if (!party && !run) rules.seed = opt.onlineSeed;
     if (run) computers = watch && !run->party ? run->opponents : std::vector<std::string>{};
     if (ghost) computers = ghost->party ? std::vector<std::string>{} : ghost->opponents, rules.seed = ghost->rules.seed;
+    // The loading screen of the game that is played, which is read while the race is.
+    online::LoadingEvent loads{.courseId = courseId, .course = courseId.substr(courseId.rfind('/') + 1), .riderId = characterId, .rider = {}, .kind = rules.kind, .facts = {}, .riderPicture = {}};
+    const auto artOf = [&](const std::string& contentId, const std::string& image) -> std::string {
+      const std::string of(online::ContentGame(contentId));
+      const install::Manifest* installed = image.empty() ? nullptr : installer.InstalledVersion(of);
+      return installed ? platform::JoinPath(install::InstallPaths::For(installer.LibraryRoot(), of, installed->versionId).art, image) : std::string();
+    };
+    std::string riderPicture;
+    if (const auto name = characterNames.find(characterId); name != characterNames.end()) loads.rider = name->second, riderPicture = artOf(characterId, characterPictures[characterId]);
+    const app::MadeCharacters::Made* const made = madeCharacters.Find(characterId);
+    if (made) riderPicture = madeCharacters.PictureOf(*made);
+    const launcher::EventType type = rules.kind == online::EventKind::Slopestyle ? launcher::EventType::Slopestyle : launcher::EventType::Race;
+    const launcher::LobbyMap* map = nullptr;  // a peak has one for its race and one for its showoff
+    for (const launcher::LobbyMap& m : onlineMaps) {
+      if (m.contentId == courseId && (!map || m.event == type)) map = &m;
+    }
+    if (map) loads.course = map->name;
+    auto loading = std::make_unique<app::LoadingView>(*device, [loads, riderPicture, content = std::shared_ptr<const online::Content>(game->content(files[0])), of = std::shared_ptr<const online::Style>(play->style(files[1]))](std::string* why) mutable {
+      loads.facts = content->Facts(loads.courseId);
+      std::vector<u8> bytes;
+      if (!riderPicture.empty() && (!platform::ReadFile(riderPicture, bytes) || !DecodeTga(bytes, loads.riderPicture))) loads.riderPicture = {};
+      return of->LoadLoadingScreen(loads, why);
+    });
+    const online::RideVersions riding = RidingOf(playId, courseId, run ? run->rules.mirrored : rules.mirrored);
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests), replay);
+    onlineView->SetLoading(std::move(loading));
+    if (made) onlineView->SetCharacterName(made->name);
     if (!run) {
       onlineView->KeepReplays([&](online::Replay kept) { replays.Add(kept); });
       onlineView->SetRecords(&records);
@@ -1775,7 +1956,7 @@ int Run(Options opt) {
     } else {
       onlineView->Validate();
     }
-    onlineView->SetRiding(RidingOf(playId, courseId));
+    onlineView->SetRiding(riding);
     onlineView->SetButtons(&raceButtons);
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     for (size_t i = 0; i < opt.onlineGuestRides.size(); ++i) {
@@ -1826,7 +2007,7 @@ int Run(Options opt) {
     std::vector<launcher::ReplayEntry> list;
     for (const app::Replays::Entry& e : replays.All()) {
       launcher::ReplayEntry& entry = list.emplace_back();
-      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = OtherVersion(e.info.riding, e.info.gameId, e.info.courseId, e.info.madeBy), .riders = {}};
+      entry = {.file = e.path, .courseId = e.info.courseId, .gameId = e.info.gameId, .type = app::TypeOf(e.info.kind, e.info.mirrored), .when = e.info.when, .kept = e.kept, .oldVersion = OtherVersion(e.info.riding, e.info.gameId, e.info.courseId, e.info.mirrored, e.info.madeBy), .riders = {}};
       for (const online::ReplayResult& r : e.info.results) {
         entry.riders.push_back({launcher::SanitizeRoomName(r.name) /* a computer rider's can be longer than a player's */, r.characterId, r.left ? "Left" : r.out ? "DNF" : e.info.kind == online::EventKind::Slopestyle ? launcher::PointsText(r.points) + " points" : r.time ? launcher::RunTimeText(*r.time) : "Still riding", r.me});
       }
@@ -1908,6 +2089,7 @@ int Run(Options opt) {
     const launcher::Settings& current = app.GetSettings();
     if (current == applied) return;
     fps.shown = forceFps || current.graphics.showFps;
+    debugShown = debugShown && fps.shown;
     if (current.debugLog != applied.debugLog && !opt.log) current.debugLog ? StartLogFile(opt) : StopLogFile(opt);
     if (!(current.display == applied.display)) {
       window->SetWindowMode(current.display.mode, current.display.width, current.display.height);
@@ -2101,11 +2283,14 @@ int Run(Options opt) {
   }
   const std::string kRaceEnd = online::RaceFileName({});
   const auto sentLine = [&](const std::string& name) { return serverAddress + " " + name; };
+  std::set<std::string> besideMade;  // runs with a custom character among the others, by the name of the ghost: the lobby says that they don't count
   const auto bestRuns = [&] {
     std::set<std::string> boards, names;
     for (const online::BestRun& r : records.All()) {  // each board's best first
+      if (besideMade.contains(online::GhostFileName(r))) continue;
       if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(r.kind), r.mirrored, r.gameId, r.characterId)).second) continue;
-      if (!OtherVersion(r.riding, r.gameId, r.courseId).empty()) continue;
+      if (!OtherVersion(r.riding, r.gameId, r.courseId, r.mirrored).empty()) continue;
+      if (online::ContentGame(r.characterId) == online::kMadeGame) continue;  // the server doesn't know them, and how they are built may change the ride
       if (std::string name = online::GhostFileName(r); platform::PathExists(platform::JoinPath(ghostFolder, name))) names.insert(std::move(name));
     }
     return names;
@@ -2140,6 +2325,11 @@ int Run(Options opt) {
         sentRuns.insert(sentLine(name));  // of no use to the server either
         continue;
       }
+      if (std::any_of(run.opponents.begin(), run.opponents.end(), [](const std::string& id) { return online::ContentGame(id) == online::kMadeGame; })) {
+        besideMade.insert(name);
+        bests = bestRuns();  // the next best there goes in its place
+        return;
+      }
       if (!run.player.empty()) run.player.clear(), file = online::WriteGhost(run);  // the server knows whose it is
       if (std::vector<u8> race; platform::ReadFile(online::RaceFileName(platform::JoinPath(ghostFolder, name)), race) && !race.empty()) file = std::move(race);  // has the ghost in it
       return account->Send(name, std::move(file));
@@ -2149,8 +2339,7 @@ int Run(Options opt) {
   const auto boardsOf = [&](const launcher::BoardAsk& ask) {
     launcher::OnlineBoards boards = account->LookAt(ask);
     const auto finish = [&](launcher::LeaderboardRun& run) {
-      const auto name = characterNames.find(run.characterId);
-      run.character = name != characterNames.end() ? name->second : run.characterId;
+      run.character = nameOf(run.characterId);
       if (std::string file = platform::JoinPath(serverGhosts.Folder(), run.onServer + ".ghost"); !run.onServer.empty() && serverGhosts.Has(file)) run.ghost = std::move(file);
       if (run.shared) return;
       for (const online::BestRun& r : records.All()) {
@@ -2174,6 +2363,7 @@ int Run(Options opt) {
   log::Debug("Startup: the first picture");
   bool shown = false;
   app.SetButtons(&menuButtons);
+  app.SetGuestButtons(&guestButtons);
   // What the player's profile on Discord says. Test runs tell it nothing.
   std::optional<app::DiscordStatus> discord;
   if (!opt.discordPipe.empty()) {  // a pretend one (testing)
@@ -2231,7 +2421,7 @@ int Run(Options opt) {
     }
     if (app.DialogOpen()) return;
     if (!joinCode.empty()) {
-      if (app.InStudio() || app.InOutfits()) {
+      if (app.InStudio() || app.InCreator() || app.InOutfits()) {
         if (!std::exchange(joinSaid, true)) app.Note("The party waits for you", "Close this screen to join it", now);
         return;
       }
@@ -2309,6 +2499,7 @@ int Run(Options opt) {
       app.SetHintButtons(lastUsed == LastUsed::Touch ? nullptr : &menuButtons);
       const auto padSet = set == render::ButtonSet::Original || set == render::ButtonSet::Keyboard ? render::ButtonSet::PlayStation : set;
       padButtons.Set(padSet, {});
+      guestButtons.Set(padSet, {}, controls.swapConfirmBack);
       app.SettingsUi().SetPadPictures(&padButtons, padSet);
       if (lastUsed == LastUsed::Touch) app.SettingsUi().SetTouchScreen();
       outfitButtons.Set(set, keys, controls.swapConfirmBack);  // a game's own screen, so its own with Original
@@ -2341,11 +2532,16 @@ int Run(Options opt) {
     followDiscord(!game && !onlineView);
 
     // Not in the launcher's menus: buttons pressed for another program would start things here.
+    const float sensitivity = static_cast<float>(app.GetSettings().controls.stickSensitivity) / 100.0f;
+    pads.SetStickSensitivity(sensitivity);
+    if (onlineView) onlineView->SetStickSensitivity(sensitivity);
     platform::SetBackgroundControllers((game || onlineView) && app.GetSettings().controls.inBackground);
     if ((game || onlineView) && !menuOpen) input.Release();
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
       slowPictures.EndFrame();
+      game->SetTimingsWanted(debugShown);
+      if (debugShown) frameDebug.Picture(app::SlowPictures::kNames, slowPictures.Last());
       const int scriptFrame = gameFrames + menuFrames;  // scripted runs: game frames, and frames with the menu open
       bool toggleMenu = menuAsked(scriptFrame);
       consoleScripted(scriptFrame);
@@ -2452,6 +2648,7 @@ int Run(Options opt) {
       const double playStart = platform::NowSeconds();
       slowPictures.Spent(app::SlowPictures::Display);
       if (game->Update(*cl)) {
+        if (debugShown) frameDebug.Game(game->TakeTimings());
         ++gameFrames;
         ++rateFrames;
         if (rateLast >= rateStart) rateLongest = std::max(rateLongest, frameStart - rateLast);
@@ -2515,6 +2712,11 @@ int Run(Options opt) {
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         g_console.Draw(canvas, theme.fontSemiBold, Vec2(picture.w, picture.h));
         if (fps.shown) fps.Draw(canvas, theme.fontSemiBold, picture.h / 1080.0f);
+        if (debugShown) {
+          int w = 0, h = 0;
+          gamePlayer->FrameSize(w, h);
+          drawFrameDebug(Vec2(picture.w, picture.h), {std::format("The game: {} x {}, drawn {} times that, {} updates a second asked for{}", w, h, renderScale(), wantedRate(), unlimited() ? ", unlimited" : "")});
+        }
         if (!pictureAsked) app.DrawNotices(canvas, Vec2(picture.w, picture.h), platform::NowSeconds());
         if (opt.label) {
           const auto& entries = app.Main().Entries();
@@ -2560,12 +2762,14 @@ int Run(Options opt) {
       // it waits here to hand its next frame over, and leaves frames out without slowing down.
       // Match display sets no limit: the game updates at that rate itself.
       const int limit = app.GetSettings().graphics.frameLimit;
+      slowPictures.Spent(app::SlowPictures::Rest);
       if (menuOpen) LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : wantedRate());
       else if (limit > 0) {
         // On a fixed beat, so that a limit equal to the game's own rate leaves nothing out.
         limitBeat = std::max(limitBeat + 1.0 / limit, platform::NowSeconds() - 1.0 / limit);
         LimitFrameRate(limitBeat - 1.0 / limit, limit);
       }
+      slowPictures.Spent(app::SlowPictures::Limit);
       continue;
     }
 
@@ -2813,7 +3017,7 @@ int Run(Options opt) {
         if (!menuOpen) touch.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
         if (menuOpen) app.SetRaceInfo(onlineView->Info());
         else if (onlineView->InfoAsked()) app.DrawRace(canvas, Vec2(view.w, view.h), onlineView->Info(), platform::NowSeconds());
-      } else {
+      } else if (app.VoteRunning() || !onlineView->DrawLoading(canvas, Vec2(view.w, view.h), dt)) {
         waitingUi.BeginFrame({}, {view.w, view.h}, view.h / 1080.0f, dt);
         app.DrawLoading(waitingUi, canvas, onlineView->Validating() ? "Validating run" : onlineView->Waiting() ? "Waiting for the others" : "Loading course");
         waitingUi.EndFrame();
@@ -2823,6 +3027,7 @@ int Run(Options opt) {
       fps.CountFrame(frameStart);
       g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
       fps.Draw(canvas, theme.fontSemiBold, view.h / 1080.0f);
+      drawFrameDebug(Vec2(view.w, view.h), {});
       if (!pictureAsked) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
       showIdle(Vec2(view.w, view.h));
       if (opt.label) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "SSX ONLINE");
@@ -2854,6 +3059,7 @@ int Run(Options opt) {
       }
       if (showing) ++frame, onlineTimes.EndFrame();
       else onlineTimes.Pause();
+      if (showing && debugShown) frameDebug.Picture(app::FrameTimes::kNames, onlineTimes.Last());
       applySettings();
       auto rowsPressed = menuAction == launcher::GameMenuAction::Resume ? app.TakeCheatChanges() : std::vector<std::pair<std::string, int>>{};
       const bool joins = std::erase_if(rowsPressed, [&](const auto& row) { return row.first == kJoinRow; }) > 0;
@@ -2904,7 +3110,9 @@ int Run(Options opt) {
         // On a fixed beat, as a running game: a rate that falls a little short of a multiple of the display's shows
         // every now and then a picture that is older than the others.
         limitBeat = std::max(limitBeat + 1.0 / rate, platform::NowSeconds() - 1.0 / rate);
+        if (showing) onlineTimes.Spent(app::FrameTimes::Rest);
         LimitFrameRate(limitBeat - 1.0 / rate, rate);
+        if (showing) onlineTimes.Spent(app::FrameTimes::Limit);
       }
       continue;
     }
@@ -2943,6 +3151,7 @@ int Run(Options opt) {
         input.OnEvent(e);
         if (outfitRoom && !app.InSettings()) outfitRoom->OnEvent(e);
         if (studio && !outfitRoom && !app.InSettings()) studio->OnEvent(e);
+        if (maker && !outfitRoom && !studio && !app.InSettings()) maker->OnEvent(e);
         if (lobbyRoom) lobbyRoom->OnEvent(e, static_cast<float>(pixelW), app.InLobby() && !outfitRoom && !app.InSettings());
       }
     }
@@ -2952,14 +3161,16 @@ int Run(Options opt) {
       }
       studio->Update(dt);
     }
+    if (maker) maker->Update(dt);
     if (outfitRoom) {
-      outfitRoom->SetOwnScreen(!studio && ownOutfitScreen(outfitRoom->CharacterId()));
+      outfitRoom->SetOwnScreen(!studio && !maker && ownOutfitScreen(outfitRoom->CharacterId()));
       if (const launcher::LobbyGame* plays = app.LobbyUi().CurrentGame()) {
         if (const OnlineGame* rides = FindOnlineGame(plays->id)) outfitRoom->SetAbilities(rides->style({})->Abilities(app.LobbyUi().Choices(), app.LobbyUi().MapContentId()));
       }
       outfitRoom->Update(dt);
     } else if (app.InLobby() && !onlineView) {
-      const std::string character = app.LobbyUi().CharacterContentId(0);
+      std::string character = app.LobbyUi().CharacterContentId(0);
+      if (online::ContentGame(character) == online::kMadeGame) character.clear();  // they have no outfits
       outfitsAhead.Update(character, outfitOf(character), ownOutfitScreen(character), contentOf, dt);
     } else if (!app.LobbyOpen() || onlineView) {
       outfitsAhead.Clear();
@@ -2968,7 +3179,9 @@ int Run(Options opt) {
     // one this player's character is from where that one has none.
     const online::Party* waiting = app.LobbyOpen() && app.LobbyUi().Kind() == launcher::LobbyKind::Online && !app.LobbyUi().ListsPlayers() ? partyLink.Get() : nullptr;
     const online::PartyMember* waits = waiting ? waiting->Find(waiting->Me()) : nullptr;
-    if (const std::string game(waits ? online::ContentGame(waits->characterId) : std::string_view()); game.empty()) {
+    online::Recipe waitsAs;  // a character that was made waits where the one whose body they have would
+    const bool madeWaits = waits && online::ContentGame(waits->characterId) == online::kMadeGame && online::ReadRecipe(outfitOf(waits->characterId), waitsAs);
+    if (const std::string game(waits ? online::ContentGame(madeWaits ? waitsAs.base.id : waits->characterId) : std::string_view()); game.empty()) {
       lobbyRoom.reset();  // nor for somebody of a game that has nothing to show yet
     } else {
       std::vector<std::string> games{game};
@@ -3013,6 +3226,15 @@ int Run(Options opt) {
     window->GetPixelSize(pixelW, pixelH);
     device->Resize(static_cast<u32>(pixelW), static_cast<u32>(pixelH));
 
+    // The launcher's own pictures, for F3's full view: what passed since the last one, and how much of it was waiting.
+    static constexpr const char* kMenuParts[] = {"Working on it", "Waiting for the graphics card", "Waiting for the frame rate"};
+    const double beforeCard = platform::NowSeconds();
+    if (debugShown && menuPicture.last > 0.0) {
+      const double rest = std::max(beforeCard - menuPicture.last - menuPicture.card - menuPicture.limit, 0.0);
+      frameDebug.Picture(kMenuParts, std::array{rest, menuPicture.card, menuPicture.limit});
+    }
+    menuPicture = {beforeCard, 0.0, 0.0};
+
     // Ask before BeginFrame: a backend may need to render the captured frame differently.
     const bool capture = !opt.screenshotPath.empty() && frame == opt.screenshotFrame;
     const bool posing = studio && studio->Posing() && !app.InSettings();  // for an outfit's own picture
@@ -3023,6 +3245,7 @@ int Run(Options opt) {
       std::this_thread::sleep_for(std::chrono::milliseconds(16));  // minimised or rebuilding the swapchain
       continue;
     }
+    menuPicture.card = platform::NowSeconds() - beforeCard;
 
     u32 bw = 0, bh = 0;
     device->GetBackbufferSize(bw, bh);
@@ -3052,6 +3275,7 @@ int Run(Options opt) {
     fps.CountFrame(frameStart);
     if (!posing) g_console.Draw(canvas, theme.fontSemiBold, Vec2(view.w, view.h));
     if (!posing) fps.Draw(canvas, theme.fontSemiBold, scale);
+    if (!posing) drawFrameDebug(Vec2(view.w, view.h), {});
     if (!pictureAsked && !posing) app.DrawNotices(canvas, Vec2(view.w, view.h), platform::NowSeconds());
     if (!posing) showIdle(Vec2(view.w, view.h));
     if (opt.label && !posing) DrawLabel(canvas, theme.fontSemiBold, Vec2(view.w, view.h), "LAUNCHER");
@@ -3061,6 +3285,7 @@ int Run(Options opt) {
     canvas.Upload(*cl);  // uploads must come before the render pass
     if (outfitRoom) outfitRoom->Draw(*cl, view);
     if (studio) studio->Draw(*cl);
+    if (maker) maker->Draw(*cl);
     if (boardPictures) boardPictures->Draw(*cl);
     if (lobbyShown) lobbyRoom->Draw(*cl, view, dt);
     rhi::RenderPassDesc pass;
@@ -3078,9 +3303,12 @@ int Run(Options opt) {
       studio->Take(image, view);
     }
     if (studio) {
+      paintedName = studio->OutfitName();
       if (const auto made = studio->TakeMade()) app.OnOutfitMade(made->path, studio->GameId(), made->id, made->replaces);
       if (!app.InStudio()) studio.reset();
     }
+    if (maker && !app.InCreator()) maker.reset();
+    if (const std::string mod = app.TakePainted(); !mod.empty() && maker && paintedPiece >= 0) wearPainted(mod);
     if (capture && !posing) {
       rhi::ImageData image;
       if (!device->TakeCapturedFrame(image) || !app::WritePng(opt.screenshotPath, image)) {
@@ -3096,6 +3324,8 @@ int Run(Options opt) {
 
     if (outfitRoom && studio) {  // for what is painted there, and nothing that they wear in a race
       if (!app.InOutfits()) studio->Wear(outfitRoom->Outfit()), outfitRoom.reset();
+    } else if (outfitRoom && maker) {
+      if (!app.InOutfits()) maker->Wear(dressedPiece, outfitRoom->Outfit()), outfitRoom.reset();
     } else if (outfitRoom) {
       auto& outfits = app.MutableSettings().online.outfits;
       if (const std::string outfit = outfitRoom->Outfit(); outfitSeat > 0) app.LobbyUi().SetGuestOutfit(outfitSeat, outfitRoom->CharacterId(), outfit);  // the host's stay
@@ -3243,7 +3473,27 @@ int Run(Options opt) {
         if (sharedGhosts.Remove(result.ghost) || serverGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
-      case launcher::AppAction::OpenStudio: openStudio(result.characterId, result.name); break;
+      case launcher::AppAction::OpenStudio: paintedPiece = -1, paintedShown.reset(), openStudio(result.characterId, result.name, {}); break;
+      case launcher::AppAction::MakeCharacter: openCreator(result.characterId); break;
+      case launcher::AppAction::DressPiece:
+        if (maker) dressPiece(result.row);
+        break;
+      case launcher::AppAction::PaintPiece:
+        if (maker) paintPiece(result.row);
+        break;
+      case launcher::AppAction::SaveCharacter: {
+        if (!maker) break;
+        Image picture;
+        const std::string recipe = maker->Finish(picture);
+        const std::string id = recipe.empty() ? std::string() : madeCharacters.Keep({maker->Id(), recipe, maker->CharacterName(), {}}, picture);
+        if (!id.empty()) listMade();
+        app.OnCharacterSaved(id);
+        break;
+      }
+      case launcher::AppAction::RemoveCharacter:
+        if (madeCharacters.Remove(result.characterId)) listMade();
+        else app.OpenMessage("They couldn't be deleted", {"The list of your characters can't be written."});
+        break;
       case launcher::AppAction::BrowseForPicture:
         if (opt.background) log::Info("Would ask for a picture");
         else if (!window->ShowOpenFileDialog({{"Pictures (.png)", "png"}})) app.OnFilePickerUnavailable();
@@ -3314,7 +3564,7 @@ int Run(Options opt) {
         break;
       case launcher::AppAction::BrowseForMods:
         if (opt.background) log::Info("Would ask for mods");  // test runs only say so
-        else if (!window->ShowOpenFileDialog({{"Mods (.zip, or the .json in a mod's folder)", "zip;json"}, {"All files", "*"}}, true)) app.OnFilePickerUnavailable();
+        else if (!window->ShowOpenFileDialog({{"Mods (.zip, .7z, or the .json in a mod's folder)", "zip;7z;json"}, {"All files", "*"}}, true)) app.OnFilePickerUnavailable();
         break;
       case launcher::AppAction::CheckForUpdate:
         if (updater) updateAsked = true, updater->Check();
@@ -3417,7 +3667,9 @@ int Run(Options opt) {
     ++frame;
     // VSync already holds Match display; a limit as well would beat against it.
     const bool displayPaces = current.graphics.frameLimit == 0 && current.graphics.vsync && !opt.background;
+    const double beforeLimit = platform::NowSeconds();
     LimitFrameRate(frameStart, opt.backend == rhi::Backend::Null ? 60 : displayPaces ? 0 : wantedRate());
+    menuPicture.limit = platform::NowSeconds() - beforeLimit;
   }
 
   app.SaveIfChanged();

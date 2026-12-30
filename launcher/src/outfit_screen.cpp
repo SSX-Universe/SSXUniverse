@@ -28,6 +28,7 @@ std::string Upper(std::string s) {
 
 ui::WidgetId OutfitScreen::RowId(int id) { return ui::HashId("outfit_row", id); }
 ui::WidgetId OutfitScreen::CloseId() { return ui::HashId("outfit_close"); }
+ui::WidgetId OutfitScreen::ResetId() { return ui::HashId("outfit_reset"); }
 ui::WidgetId OutfitScreen::OneId() { return ui::HashId("outfit_one"); }
 
 void OutfitScreen::Open() {
@@ -38,6 +39,7 @@ void OutfitScreen::Open() {
   lastFocus_ = ui::kNoWidget;
   focusedRow_ = chosenRow_ = wornBefore_ = underneath_ = OutfitSource::kTop;
   over_ = 0;
+  sure_ = false;
 }
 
 void OutfitScreen::OpenList(const OutfitSource::Row& row) {
@@ -229,7 +231,8 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
 
   // The list.
   const std::vector<OutfitSource::Row>& rows = outfits.List(open_.back().id);
-  const float listH = f.H - kListTop - kBottom;
+  const bool canReset = outfits.CanReset();
+  const float listH = f.H - kListTop - kBottom - (canReset ? kRow + 18.0f : 0.0f);
   const auto topOf = [](size_t i) { return static_cast<float>(i) * (kRow + kGap); };
   if (focusFirst_ || focusNext_ != ui::kNoWidget) {
     ui.SetFocus(focusNext_ != ui::kNoWidget ? focusNext_ : rows.empty() ? CloseId() : RowId(rows.front().id));
@@ -253,6 +256,7 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
                 static_cast<int>(listH) + most);
 
   int pressed = -1;
+  bool reset = false;
   focusedRow_ = OutfitSource::kTop;
   canvas.PushClip(view);
   ui.SetPointerArea(view);
@@ -292,6 +296,17 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
   ui.ClearPointerArea();
   canvas.PopClip();
 
+  if (canReset) {
+    if (ui.FocusedId() != ResetId()) sure_ = false;
+    if (ui::Button(ui, canvas, theme_, ResetId(), f.R(kMargin, f.H - kBottom - kRow, kListWidth, kRow), sure_ ? "Press again to reset" : "Reset to the default outfit", false)) {
+      if (sure_) reset = true;
+      sure_ = !sure_;
+    }
+    for (size_t i = 0; i < rows.size(); ++i) ui.LinkNav(RowId(rows[i].id), ui::NavDirection::Down, i + 1 < rows.size() ? RowId(rows[i + 1].id) : ResetId());
+    ui.LinkNav(ResetId(), ui::NavDirection::Up, rows.empty() ? CloseId() : RowId(rows.back().id));
+    ui.LinkNav(ResetId(), ui::NavDirection::Down, ResetId());
+  }
+
   text(theme_.fontRegular, 26, left, f.H - 48.0f, theme_.textDim, "Right stick or A and D: turn    Shoulder buttons or Q and E: closer", f.W - left - kMargin);
   if (outfits.Changing()) text(theme_.fontSemiBold, 28, left, f.H - 92.0f, theme_.textDim, "Changing\xE2\x80\xA6", 300.0f);
 
@@ -313,6 +328,8 @@ bool OutfitScreen::Update(ui::Context& ui, render::Canvas& canvas, OutfitSource&
     } else if (row.allowed) {
       outfits.Press(row.id);
     }
+  } else if (reset) {
+    outfits.Reset();
   }
   return true;
 }

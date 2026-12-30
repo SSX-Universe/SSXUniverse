@@ -13,6 +13,15 @@ namespace ssx::rhi {
 //
 // Lifetime: Destroy* calls are safe at any time; the backend delays the real release until
 // the GPU has finished with the resource.
+// What a frame asked of the graphics card, counted as it is recorded (SDL_GPU has no timers of the card's own to add). A CPU
+// rasteriser counts the same calls.
+struct FrameStats {
+  u32 passes = 0;
+  u32 draws = 0;
+  u64 vertices = 0;       // that the draws go through: indices, where there are any
+  u64 uploadedBytes = 0;  // to buffers and textures
+};
+
 class Device {
 public:
   virtual ~Device() = default;
@@ -64,6 +73,8 @@ public:
   virtual CommandList* BeginFrame() = 0;
   // Submits the recorded work and presents.
   virtual void EndFrame() = 0;
+  // Of the last frame that ended, with what was uploaded to textures since the one before.
+  virtual const FrameStats& GetFrameStats() const = 0;
 
   // Asks for a CPU copy of the next frame. Call it before that frame's BeginFrame (a backend may
   // render a captured frame differently). Retrieve it with TakeCapturedFrame after its EndFrame. Used for screenshots and,

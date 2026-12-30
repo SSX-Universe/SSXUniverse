@@ -57,6 +57,16 @@ void cSSXAudio::Update(float elapsed)
     SPEECH_Update();
     BANKMONITOR_Update(elapsed);
     MUSIC_Update();
+    if (mDuckStream != 3) {
+        if (!mDuckedStreamHasStarted) {
+            if (GetStreamSys()->STREAM_Playing(mDuckStream)) {
+                mDuckedStreamHasStarted = true;
+            }
+        } else if (!GetStreamSys()->STREAM_Playing(mDuckStream)) {
+            DuckToStream(3, 0.5f, 1.0f);
+        }
+    }
+    UpdateDuck();
     UpdateMix();
     UpdateMusic();
     if (!mAudioPaused) {
@@ -629,6 +639,129 @@ void cSSXAudio::UpdateMix()
 void cSSXAudio::ReactToWPMixEvent(int preset)
 {
     MixVolume(preset);
+}
+
+// ---- What the DJ makes quieter while he speaks. ONLINE: without the riders' voices, which nothing does here.
+
+static int StreamToDuckVolumeControl(int stream)
+{
+    int volumeControl = 0;
+    if (stream == 0) {
+        volumeControl = 0x173; // the volume control id; no name known
+    }
+    return volumeControl;
+}
+
+void cSSXAudio::ApplyDuck(int control, float level)
+{
+    tSoundVolume& info = mSoundVolume[control];
+    mDuckLevel[control] = level;
+    info.duckedVolume = info.curVolume * level;
+    info.appliedVolume = info.duckedVolume * mMixLevel[control];
+}
+
+void cSSXAudio::DuckVolume(unsigned int duck, float finalLevel, float time)
+{
+    if (time == 0.0f) {
+        if (duck & 0x1) {
+            ApplyDuck(keVolumeControl_Music, finalLevel);
+        }
+        if (duck & 0x2) {
+            ApplyDuck(keVolumeControl_SFX, finalLevel);
+        }
+        if (duck & 0x8) {
+            ApplyDuck(keVolumeControl_DJ, finalLevel);
+        }
+        if (duck & 0x80) {
+            ApplyDuck(keVolumeControl_PA, finalLevel);
+        }
+        if (duck & 0x20) {
+            ApplyDuck(keVolumeControl_Board, finalLevel);
+        }
+        if (duck & 0x40) {
+            ApplyDuck(keVolumeControl_Collision, finalLevel);
+        }
+        if (duck & 0x10) {
+            ApplyDuck(keVolumeControl_Ambient, finalLevel);
+        }
+        if (duck & 0x100) {
+            ApplyDuck(keVolumeControl_ArcadeSFX, finalLevel);
+        }
+        if (duck & 0x200) {
+            ApplyDuck(keVolumeControl_ArcadeSpeech, finalLevel);
+        }
+    } else {
+        mCurDuck = duck;
+        mDuckFinalValue = finalLevel;
+        mDuckStep = (finalLevel - mDuckCurValue) / time * (1.0f / 60.0f);
+        if (mDuckStep != 0.0f) {
+            mDucking = true;
+        }
+    }
+}
+
+void cSSXAudio::UpdateDuck()
+{
+    if (mDucking) {
+        mDuckCurValue += mDuckStep;
+        if (mDuckStep < 0.0f) {
+            if (mDuckCurValue < mDuckFinalValue) {
+                mDuckCurValue = mDuckFinalValue;
+                mDucking = false;
+            }
+        } else {
+            if (mDuckFinalValue < mDuckCurValue) {
+                mDuckCurValue = mDuckFinalValue;
+                mDucking = false;
+            }
+        }
+        if (mCurDuck & 0x1) {
+            ApplyDuck(keVolumeControl_Music, mDuckCurValue);
+        }
+        if (mCurDuck & 0x2) {
+            ApplyDuck(keVolumeControl_SFX, mDuckCurValue);
+        }
+        if (mCurDuck & 0x8) {
+            ApplyDuck(keVolumeControl_DJ, mDuckCurValue);
+        }
+        if (mCurDuck & 0x80) {
+            ApplyDuck(keVolumeControl_PA, mDuckCurValue);
+        }
+        if (mCurDuck & 0x20) {
+            ApplyDuck(keVolumeControl_Board, mDuckCurValue);
+        }
+        if (mCurDuck & 0x40) {
+            ApplyDuck(keVolumeControl_Collision, mDuckCurValue);
+        }
+        if (mCurDuck & 0x10) {
+            ApplyDuck(keVolumeControl_Ambient, mDuckCurValue);
+        }
+        if (mCurDuck & 0x100) {
+            ApplyDuck(keVolumeControl_ArcadeSFX, mDuckCurValue);
+        }
+        if (mCurDuck & 0x200) {
+            ApplyDuck(keVolumeControl_ArcadeSpeech, mDuckCurValue);
+        }
+    }
+}
+
+// Ducks the other volumes under a stream, or (stream 3, none) brings them back up.
+void cSSXAudio::DuckToStream(int stream, float duckTime, float duckScale)
+{
+    if (stream == 3) {
+        if (mStreamIsDucked) {
+            DuckVolume(StreamToDuckVolumeControl(mDuckStream), 1.0f, duckTime);
+            mDuckScale = duckScale;
+            mDuckStream = stream;
+            mStreamIsDucked = false;
+        }
+    } else if (!mStreamIsDucked) {
+        DuckVolume(StreamToDuckVolumeControl(stream), duckScale, duckTime);
+        mDuckStream = stream;
+        mStreamIsDucked = true;
+        mDuckScale = duckScale;
+        mDuckedStreamHasStarted = false;
+    }
 }
 
 } // namespace ssx::online::ssx3::game

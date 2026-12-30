@@ -220,6 +220,7 @@ private:
 
 // Which of the game's courses it is (eBELocationID), as the game's code knows it.
 game::eBELocationID LocationOf(std::string_view courseId);
+bool HasGate(game::eBELocationID at);  // CourseRoute::gate
 // The level of ability that riders have on the peak of that place, as cComputer::setAttributeLevels has it.
 int AbilityOnPeak(game::eBELocationID location);
 

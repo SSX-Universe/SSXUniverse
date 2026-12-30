@@ -4,6 +4,7 @@
 #include "ssx/launcher/join_screen.h"
 #include "ssx/launcher/text_keyboard.h"
 #include "ssx/launcher/settings.h"
+#include "ssx/render/button_images.h"
 #include "ssx/render/canvas.h"
 #include "ssx/ui/context.h"
 #include "ssx/ui/theme.h"
@@ -48,6 +49,9 @@ struct LobbyCharacter {
   bool extra = false;          // nobody that a player of the game itself can choose without a cheat: no outfits are made for them
   bool operator==(const LobbyCharacter&) const = default;
 };
+// Characters that players made have ids that begin like this. Only who made one knows its name.
+inline constexpr std::string_view kCustomCharacterIds = "made/";
+inline constexpr const char* kCustomCharacter = "Custom character";
 
 // Something to choose about events that are played as a game, which only that game knows the meaning of.
 struct LobbyOption {
@@ -116,7 +120,8 @@ struct LobbyGhost {
 
 // Event settings every SSX game shares; the others are each game's LobbyOptions.
 const char* EventTypeName(EventType type);
-inline constexpr int kMaxOpponents = 5;
+inline constexpr int kMaxOpponents = 5;  // in a party
+inline constexpr int kMostOpponentsKept = 6;  // with more, players or computers, a run leaves no ghost and no best run
 struct EventSettings {
   EventType type = EventType::Race;
   int opponents = kMaxOpponents;  // computer-controlled riders; a full field by default
@@ -291,8 +296,13 @@ public:
   void SetHost(ui::InputSource source) { hostSource_ = source; }
   std::string CharacterSourceName(int seat) const;
   int PlayerCount() const;
+  // Why this player's next run leaves no ghost or doesn't go on the server's leaderboards, for them; empty if nothing is in the way.
+  std::string NotKept() const;
   // Devices the app should claim for guests (InputMapper::SetClaimedSources).
   std::vector<ui::InputSource> GuestSources() const;
+  // Whose character is being picked: a guest's controller then moves about the window as the host's does.
+  int PickerSeat() const { return pickerSeat_; }
+  void SetGuestButtons(render::ButtonImages* buttons) { guestButtons_ = buttons; }  // for what guests can press
   const EventSettings& Settings() const { return settings_; }
   int Opponents() const { return settings_.type == EventType::Freeride ? 0 : settings_.opponents; }
   // Goes to the same map listed for that kind, if there is one (MapFor).
@@ -340,7 +350,7 @@ public:
 private:
   enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, Staff, Hide, MapPicker, CharacterPicker };
   struct Frame;
-  void HandleSeats(const ui::InputFrame& in, bool enabled, LobbyResult& result);
+  void HandleSeats(const ui::InputFrame& in, bool enabled, ui::WidgetId focus, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
   void DrawModifiers(Frame& f);
@@ -445,6 +455,9 @@ private:
   ui::WidgetId editing_ = ui::kNoWidget;
   bool focusPanel_ = false;          // just opened: put focus inside it
   int pickerTab_ = 0;
+  int pickerSeat_ = 0;                         // who the character window is for
+  ui::WidgetId focusBefore_ = ui::kNoWidget;  // where the host was when a guest opened it
+  render::ButtonImages* guestButtons_ = nullptr;
   int pickerScroll_ = 0;  // first visible map, or first visible row of characters
   // Focus seen last frame in the open picker: the list follows focus only when it moves, so
   // scrolling with the wheel or the scroll bar is not undone.

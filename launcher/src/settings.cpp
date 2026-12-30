@@ -169,6 +169,7 @@ void Sanitize(Settings& s) {
   s.graphics.renderScale = Nearest(kRenderScales, s.graphics.renderScale);
 
   s.display.width = std::clamp(s.display.width, 640, 16384);
+  s.controls.stickSensitivity = Nearest(kStickSensitivities, s.controls.stickSensitivity);
   s.controls.buttonPrompts = kButtonPrompts[static_cast<size_t>(ButtonPromptIndex(s.controls.buttonPrompts))].id;
   if (std::none_of(kAspectRatios.begin(), kAspectRatios.end(), [&](const AspectRatioPreset& p) { return s.display.aspectRatio == p.id; })) {
     s.display.aspectRatio = "fill";
@@ -182,7 +183,7 @@ void Sanitize(Settings& s) {
   s.online.joinAddress = SanitizeAddress(s.online.joinAddress);
   if (!IsCharacterId(s.online.character)) s.online.character.clear();
   if (OnlineSettings::LastEvent& last = s.online.last; !IsGameOptionKey(last.game) || !IsCharacterId(last.course) || !IsGameOptionKey(last.event)) last = {};
-  s.online.last.opponents = std::clamp(s.online.last.opponents, 0, 5);
+  s.online.last.opponents = std::clamp(s.online.last.opponents, 0, kMostOpponents);
   s.online.renderDistance = Nearest(kRenderDistances, s.online.renderDistance);
   s.online.roomPlayers = std::clamp(s.online.roomPlayers, kFewestRoomPlayers, kMostRoomPlayers);
   s.online.roomFinish = Nearest(kFinishTimes, s.online.roomFinish);
@@ -256,6 +257,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("audio.mute_in_background = {}\n\n", s.audio.muteInBackground);
 
   out += std::format("controls.stick_deadzone = {}\n", s.controls.stickDeadzone);
+  out += std::format("controls.stick_sensitivity = {}\n", s.controls.stickSensitivity);
   out += std::format("controls.swap_confirm_back = {}\n", s.controls.swapConfirmBack);
   out += std::format("controls.button_prompts = {}\n", s.controls.buttonPrompts);
   out += std::format("controls.in_background = {}\n", s.controls.inBackground);
@@ -370,6 +372,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "audio.mute_lobby") ok = ParseBool(value, s.audio.muteLobby);
     else if (key == "audio.mute_in_background") ok = ParseBool(value, s.audio.muteInBackground);
     else if (key == "controls.stick_deadzone") ok = ParseInt(value, s.controls.stickDeadzone);
+    else if (key == "controls.stick_sensitivity") ok = ParseInt(value, s.controls.stickSensitivity);
     else if (key == "controls.swap_confirm_back") ok = ParseBool(value, s.controls.swapConfirmBack);
     else if (key == "controls.button_prompts") {
       s.controls.buttonPrompts = std::string(value);

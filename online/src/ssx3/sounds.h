@@ -3,8 +3,6 @@
 // What a race in SSX 3 sounds like, from the player's install: the board on whatever is under it, wind, crashes, boost,
 // what points and ubers sound like, the rider's grunts and the songs. What is played when, and how loud, is the game's own
 // code (game/sound); this reads its recordings, tells it of the ride and plays what it asks for.
-//
-// Not here yet: the loops that take over the song in long jumps.
 #include "ssx/audio/stage.h"
 #include "ssx/online/sounds.h"
 
@@ -19,6 +17,9 @@
 namespace ssx::online::ssx3 {
 
 class SceneThings;
+
+// The look option for the radio's DJ.
+inline constexpr std::string_view kDjSpeech = "dj_speech";
 
 // A thing on the course with sounds of its own: places around it that sound, sounds for being hit, or both.
 struct SoundingThing {

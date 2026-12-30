@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ssx/games/common/ea_shape.h"
 #include "ssx/online/content.h"
 
 #include <functional>
@@ -26,5 +27,7 @@ std::unique_ptr<online::Content> MakeOnlineContent(std::string filesDir);
 
 // All textures of the mountain by their numbers, for who makes mods; alpha 255 is solid. Nothing where there is no mountain.
 void WorldTextures(const std::string& filesDir, const std::function<void(u32 number, Image image)>& with);
+// The same as they are stored.
+void StoredWorldTextures(const std::string& filesDir, const std::function<void(u32 number, const games::common::RawShape& shape)>& with);
 
 }  // namespace ssx::online::ssx3

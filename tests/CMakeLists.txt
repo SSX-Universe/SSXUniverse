@@ -5,6 +5,7 @@ set_target_properties(ssx_test_ssx3_files PROPERTIES CXX_STANDARD 17)
 target_compile_definitions(ssx_test_ssx3_files PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_executable(ssx_tests
+  test_made_character.cpp
   test_main.cpp
   test_account.cpp
   test_ui_context.cpp

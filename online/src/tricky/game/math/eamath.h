@@ -9,8 +9,55 @@ namespace EA {
 namespace Math {
 
 static const float kPi = 3.1415927f;
-inline float fASin(float x) { return asinf(x > 1.0f ? 1.0f : x < -1.0f ? -1.0f : x); } // ONLINE: the C library's
-inline float fATan(float x) { return atanf(x); } // ONLINE: the C library's
+// ONLINE: the game's own arc sine and tangent (bx/math3d.cpp), not the C library's: what is compared with an angle goes by
+// how far off they are. A flip and a spin at once are 0.7853855 here, just under the 0.7853982 that parts one trick from another.
+inline float fSqrt(float x);
+static const float kASinCoeff[4] = { 0.167702273f, 0.0676585063f, 0.0520050302f, 0.0549847297f };
+
+// The polynomial for the arc sine, asin(x) / x - 1 with t = x * x (SSX Tricky's asinSeries).
+inline float asinSeries(float t)
+{
+    return t * (kASinCoeff[0] + t * (kASinCoeff[1] + t * (kASinCoeff[2] + t * kASinCoeff[3])));
+}
+
+inline float fASin(float x)
+{
+    if (x < -0.70710677f) {
+        float t = 1.0f - x * x;
+        x = fSqrt(t);
+        return x * (asinSeries(t) + 1.0f) + -kPi / 2.0f;
+    }
+    if (x > 0.70710677f) {
+        float t = 1.0f - x * x;
+        x = fSqrt(t);
+        return kPi / 2.0f - x * (asinSeries(t) + 1.0f);
+    }
+    float t = x * x;
+    return asinSeries(t) * x + x;
+}
+
+inline float fATan(float x)
+{
+    if (x < -1.0f) {
+        float t = 1.0f / (x * x + 1.0f);
+        x = fSqrt(t);
+        return x * (asinSeries(t) + 1.0f) + -kPi / 2.0f;
+    }
+    if (x > 1.0f) {
+        float t = 1.0f / (x * x + 1.0f);
+        x = fSqrt(t);
+        return kPi / 2.0f - x * (asinSeries(t) + 1.0f);
+    }
+    float xSq = x * x;
+    float t = xSq / (xSq + 1.0f);
+    float root = fSqrt(t);
+    float result = root * (asinSeries(t) + 1.0f);
+    if (x < 0.0f) {
+        result = -result;
+    }
+    return result;
+}
+
 // The arc cosine, as pi/2 less the arc sine.
 inline float fACos(float x) { return kPi / 2.0f - fASin(x); }
 

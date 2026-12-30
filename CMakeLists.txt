@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SSXUniverse VERSION 0.0.4 LANGUAGES C CXX)
+project(SSXUniverse VERSION 0.0.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,6 +46,11 @@ add_subdirectory(room)
 add_subdirectory(launcher)
 # CMake works for the app in app-build/, so app/ holds only the program and its modules (app/CMakeLists.txt).
 add_subdirectory(app app-build)
+
+option(SSX_CHARACTER_LAB "Build tools/character_lab, for working on made characters" OFF)
+if(SSX_CHARACTER_LAB)
+  add_subdirectory(tools/character_lab)
+endif()
 
 if(SSX_BUILD_TESTS)
   enable_testing()

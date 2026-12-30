@@ -11,6 +11,8 @@ std::vector<std::string> DescribeSystem();
 
 // The memory of its own that a graphics card has, in bytes, by its name as the driver gives it. 0 where that isn't known.
 unsigned long long GraphicsMemory(const std::string& card);
+// The memory that this program has taken for itself, in bytes. 0 where that isn't known.
+unsigned long long UsedMemory();
 
 // From now on a crash is logged with its place in the program and what called it, before the system deals with it as usual.
 // With a `message`, a box says that and where it was, too.

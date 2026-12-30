@@ -173,6 +173,13 @@ SSX_TEST(AControllersButtonsCanBeMoved) {
   axis(GamepadAxis::LeftTrigger, 0.0f);
   axis(GamepadAxis::LeftX, -0.9f);
   CHECK_EQ(state().buttons, static_cast<u32>(SSX_PAD_LEFT));
+  pads.SetStickSensitivity(2.0f);
+  axis(GamepadAxis::LeftY, -0.25f);
+  CHECK(state().left_y == -0.5f && pads.Together().left_y == -0.5f);
+  axis(GamepadAxis::LeftY, -0.75f);
+  CHECK_EQ(state().left_y, -1.0f);
+  axis(GamepadAxis::LeftY, 0.0f);
+  pads.SetStickSensitivity(1.0f);
   CHECK_EQ(state().left_x, 0.0f);
   axis(GamepadAxis::LeftX, 0.3f);  // as far as it is pushed
   CHECK_EQ(state().left_x, 0.3f);

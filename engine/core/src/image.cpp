@@ -95,6 +95,7 @@ bool LayOver(Image& under, const Image& over, bool whole, u8 solid) {
   if (under.Empty() || over.Empty()) return false;
   const u32 width = std::max(under.width, over.width), height = std::max(under.height, over.height);
   under = Scaled(under, width, height);
+  under.detail.reset();
   const Image scaled = over.width != width || over.height != height ? Scaled(over, width, height) : Image{};
   const std::vector<u8>& from = scaled.Empty() ? over.rgba : scaled.rgba;
   bool clear = false;  // anywhere

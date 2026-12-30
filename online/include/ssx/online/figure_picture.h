@@ -41,7 +41,7 @@ private:
     bool needsMipmaps = false;
   };
   void Release();
-  Texture MakeTexture(const Image& image, const char* name);
+  Texture MakeTexture(const Image& image, const char* name, bool solid = false);
   void PlaceSpray(const Standing::State& state);
 
   rhi::Device& device_;

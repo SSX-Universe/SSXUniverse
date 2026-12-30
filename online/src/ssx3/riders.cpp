@@ -485,6 +485,19 @@ bool LoadRider(const std::string& filesDir, std::string_view key, std::string_vi
     else log::Warn("SSX 3: {} wears an effect the game hasn't ({}, {} {})", who->name, e.kind, e.places[0], e.places[1]);
   }
   out.anatomy = AnatomyOf(model.skeleton, build);
+  // Gutless is bare bones, and Churchill's legs are a machine: there is nothing to sew cloth to.
+  using enum online::BodyPart;
+  if (std::string_view(who->artKey) == "gutless") {
+    for (const online::BodyPart at : {Neck, Hips, LeftHand, RightHand, LeftFoot, RightFoot}) out.notes.push_back({.at = at, .sewn = false, .closed = false});
+  } else if (std::string_view(who->artKey) == "jp") {
+    out.notes.push_back({.at = Hips, .loose = true});
+  } else if (std::string_view(who->artKey) == "bunnysan") {
+    out.notes.push_back({.at = Hips, .sewn = false, .cut = online::PieceNote::Cut{.front = -0.17f, .back = 0.05f}});  // under his belly, and under his belt at the back
+  } else if (std::string_view(who->artKey) == "cudmore") {
+    out.notes.push_back({.at = Hips, .cut = online::PieceNote::Cut{.front = 0.04f, .back = 0.04f}});  // her hide is one piece from neck to hoof
+  } else if (std::string_view(who->artKey) == "churchill") {
+    out.notes.push_back({.at = Hips, .sewn = false});
+  }
   out.moves = MovesFor(filesDir, std::move(model.skeleton), build, error);
   return out.moves && online::ValidFigure(out.figure, error);
 }
@@ -502,15 +515,19 @@ std::shared_ptr<const RiderMoves> MovesFor(const std::string& filesDir, Skeleton
   return moves;
 }
 
-bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& out, std::string* error) {
+bool ReadBones(const std::string& filesDir, std::string_view key, std::string_view wear, RidersBones& out, std::string* error) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return false;
   };
   const games::ssx3::EventCharacter* who = Find(key);
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
+  (void)online::CutModOutfit(wear, online::kModOutfitMark);
+  (void)TakePainted(wear);
+  (void)online::CutOtherBoard(wear, {});
+  const UberChoices ubers = TakeUbers(wear);
   std::optional<Clothes> clothes;
-  if (!ReadClothes(filesDir, who->id, {}, clothes)) return fail("the riders' outfits can't be read");
+  if (!ReadClothes(filesDir, who->id, wear, clothes)) return fail("the riders' outfits can't be read");
   Archives archives(filesDir);
   std::vector<ModelFile> models;
   for (const OutfitFiles::Model& model : clothes->Files().models) {
@@ -523,6 +540,7 @@ bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& o
   std::erase_if(out.skeleton.parts, [](const SkeletonPart& p) { return p.id != kBodyPart && p.id != kBoardPart; });
   for (SkeletonPart& p : out.skeleton.parts) p.shapes.clear();
   out.build = BuildOf(filesDir, who->id);
+  out.build.ubers = ubers;
   return MendSkeleton(out.skeleton, error);
 }
 

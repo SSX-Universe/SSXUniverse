@@ -68,8 +68,8 @@ void HearAll(const SoundMoment& now, cSoundGame& race) {
 
 class RaceSounds final : public RideSounds, SystemUser {
 public:
-  RaceSounds(const std::string& filesDir, std::string track, int venue, int announcer)
-      : library_(filesDir, kLibrary), track_(std::move(track)), venue_(venue), announcer_(announcer) {}
+  RaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, bool gate)
+      : library_(filesDir, kLibrary), track_(std::move(track)), venue_(venue), announcer_(announcer), gate_(gate) {}
   ~RaceSounds() override {
     if (Has()) GiveUp();
   }
@@ -204,6 +204,7 @@ private:
     if (!started_ && now.clock >= 0.0) {
       started_ = true;
       gpBXAudio->StartEvent();
+      if (gate_ && now.starts) gpBXAudio->GateOpens();
     }
   }
 
@@ -282,6 +283,7 @@ private:
   tSoundEntry entries_[kMaxSoundRiders];
   const std::string track_;
   const int venue_, announcer_;
+  const bool gate_;
   bool begins_ = false, paused_ = false;
   bool counting_ = false, started_ = false;  // whether the countdown and the race have been begun
 };
@@ -311,6 +313,7 @@ public:
   bool Open(std::string* error) { return library_.Open(error); }
   bool Anybody() const { return !announcer_.track.empty() || std::find(speaks_.begin(), speaks_.end(), true) != speaks_.end(); }
   bool Speaks(size_t rider) const override { return rider < speaks_.size() && speaks_[rider]; }
+  bool Talks() const override { return talks_; }
 
   void Begin(audio::Stage& stage) override {
     if (Has()) TearDown();  // what they still said of the race before
@@ -331,10 +334,12 @@ public:
     for (const Remark& r : remarks) {
       if (Speaks(r.rider) && r.rider < static_cast<size_t>(app_.AI.NumberOfRiders)) Say(r);
     }
-    if (!announcer_.track.empty() && now.event != EventKind::Freeride) Announce(now);
+    const bool announces = !announcer_.track.empty() && now.event != EventKind::Freeride;
+    if (announces) Announce(now);
     gpBXAudio->Update(now.step);
     library_.Advance(now.step);
     library_.Flush();
+    talks_ = announces && (now.clock < 1.0 || gpBXAudio->IntroWait > 0 || !gpBXAudio->SPEECH_IsReady(SPEECH_NARRATOR));
   }
 
   void Pause(bool paused, audio::Stage& stage) override {
@@ -384,9 +389,9 @@ private:
     if (!started_ && now.clock >= 0.0) started_ = true, audio.SayEventStart();
     if (audio.IntroWait > 0 && ++audio.IntroWait > 10 && audio.SPEECH_IsReady(SPEECH_NARRATOR)) audio.IntroWait = 0, audio.SayEventIntro();
     const bool fallen = now.rider.fallen && now.phase == RidePhase::Riding;
-    if (fallen && !fell_) audio.SayWipeout(me);
+    if (fallen && !fell_ && !now.talkedOver) audio.SayWipeout(me);
     fell_ = fallen;
-    if (now.event != EventKind::Race) return;
+    if (now.event != EventKind::Race || now.talkedOver) return;
     if (!halfway_ && now.phase == RidePhase::Riding && now.done >= 0.5f) halfway_ = true, audio.SayPathRemark(game::PE_StandingRemark);
     if (!finished_ && now.phase == RidePhase::Finished) finished_ = true, audio.SayPathRemark(game::PE_FinishLine);
   }
@@ -427,6 +432,7 @@ private:
   std::vector<bool> speaks_;
   const Announcer announcer_;
   bool started_ = false, halfway_ = false, finished_ = false, fell_ = false;  // what he has spoken of
+  bool talks_ = false;   // he opens the event, or says something
   bool paused_ = false;
 };
 
@@ -445,8 +451,8 @@ std::unique_ptr<RiderVoices> LoadRiderVoices(const std::string& filesDir, std::s
   return voices;
 }
 
-std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, std::string* error) {
-  auto sounds = std::make_unique<RaceSounds>(filesDir, std::move(track), venue, announcer);
+std::unique_ptr<RideSounds> LoadRaceSounds(const std::string& filesDir, std::string track, int venue, int announcer, bool gate, std::string* error) {
+  auto sounds = std::make_unique<RaceSounds>(filesDir, std::move(track), venue, announcer, gate);
   if (!sounds->Open(error)) return nullptr;
   return sounds;
 }

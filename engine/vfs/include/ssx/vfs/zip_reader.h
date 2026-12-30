@@ -19,6 +19,7 @@ public:
     u64 packed = 0;
     u64 header = 0;  // where its own header is
     bool deflated = false;
+    u64 place = 0;  // of its bytes, if the list alone says it; Place() finds it for any
   };
 
   // False with what is wrong with it, in words for the player.
@@ -26,6 +27,8 @@ public:
   const std::vector<Entry>& Entries() const { return entries_; }  // the files; folders are left out
   // Unpacks an entry. False if it is bigger than `most` bytes, damaged, or not as big as the zip says.
   bool Read(const Entry& entry, u64 most, std::vector<u8>& out);
+  // Where an entry's bytes are in the zip, if they are there as they are: then they can be read in place. Not checked against its CRC.
+  bool Place(const Entry& entry, u64& at);
 
 private:
   platform::FileReader file_;

@@ -6,10 +6,12 @@
 #include "ssx/online/board.h"
 #include "ssx/online/ssx/content.h"
 
+#include "../ea/letters.h"
 #include "course_files.h"
 #include "course_life.h"
 #include "effect_pictures.h"
 #include "course_scripts.h"
+#include "hud/loadscreen.h"
 #include "course_sounds.h"
 #include "course_split.h"
 #include "intersect/bxtree.h"
@@ -895,6 +897,25 @@ public:
   const char* GameId() const override { return "ssx"; }
 
   size_t Players() const override { return online::kMostPlayersHere; }  // the whole course is there, wherever they are
+  online::CourseFacts Facts(std::string_view id) const override {
+    // Where the game's texts have them.
+    struct Texts {
+      const char* code;
+      u32 location, difficulty, drop, length;
+    };
+    constexpr Texts kTexts[] = {{"snow", 319, 320, 321, 322}, {"elysium", 325, 326, 327, 328}, {"mesa", 331, 332, 333, 334}, {"merquery", 337, 338, 339, 340},
+                                  {"megaplex", 343, 344, 345, 346}, {"aloha", 349, 350, 351, 352}, {"pipe", 355, 356, 357, 358}, {"untrack", 361, 362, 363, 364}};
+    std::vector<u8> language;
+    online::CourseFacts out;
+    for (const Texts& t : kTexts) {
+      if (!id.starts_with(kCoursePrefix) || id.substr(kCoursePrefix.size()) != t.code || !platform::ReadFile(platform::JoinPath(filesDir_, "DATA/LANG/AMERICAN.LOC"), language)) continue;
+      const auto text = [&](u32 number) { return online::ea::Narrow(online::ea::LanguageText(language, number)); };
+      out = {text(t.location), text(t.difficulty), text(t.drop), text(t.length)};
+      out.level = online::ea::LevelOf(out.difficulty);
+      out.photo = PhotoOf(filesDir_, t.code);
+    }
+    return out;
+  }
   bool LoadCourse(std::string_view id, Course& out, std::string* error) const override { return LoadCourseFor(id, online::EventKind::Race, out, error); }
 
   // The game's showoffs have some things that its races do without: what gives riders points.

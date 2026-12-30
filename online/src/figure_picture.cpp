@@ -1,5 +1,7 @@
 #include "ssx/online/figure_picture.h"
 
+#include "detail_texture.h"
+
 #include "course_uniforms.h"
 #include "ssx/core/log.h"
 #include "ssx/rhi/embedded_shader.h"
@@ -100,17 +102,22 @@ bool FigurePicture::Init() {
 
 // The same light, with its brightness in the alpha: a menu shows the picture by its alpha, so black has to be clear.
 static Image AsLight(Image image) {
-  for (size_t i = 0; i + 3 < image.rgba.size(); i += 4) {
-    const int bright = std::max({image.rgba[i], image.rgba[i + 1], image.rgba[i + 2]});
-    for (size_t c = 0; c < 3; ++c) image.rgba[i + c] = bright ? static_cast<u8>(image.rgba[i + c] * 255 / bright) : u8{0};
-    image.rgba[i + 3] = static_cast<u8>(image.rgba[i + 3] * bright / 255);
-  }
+  const auto change = [](std::span<u8> rgba) {
+    for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
+      const int bright = std::max({rgba[i], rgba[i + 1], rgba[i + 2]});
+      for (size_t c = 0; c < 3; ++c) rgba[i + c] = bright ? static_cast<u8>(rgba[i + c] * 255 / bright) : u8{0};
+      rgba[i + 3] = static_cast<u8>(rgba[i + 3] * bright / 255);
+    }
+  };
+  change(image.rgba);
+  ChangeDetail(image, change);
   return image;
 }
 
-FigurePicture::Texture FigurePicture::MakeTexture(const Image& image, const char* name) {
+FigurePicture::Texture FigurePicture::MakeTexture(const Image& image, const char* name, bool solid) {
   const u32 levels = static_cast<u32>(std::bit_width(std::max(image.width, image.height)));
   Texture t;
+  if (image.detail && (t.handle = DetailRoom(device_).Make(image, solid, name, t.needsMipmaps))) return t;
   t.handle = device_.CreateTexture({.width = image.width, .height = image.height, .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget,
                                     .mipLevels = levels, .debugName = name});
   if (!t.handle) return t;
@@ -133,8 +140,9 @@ bool FigurePicture::SetFigure(const Figure& figure, std::span<const Image> pictu
     if (part.texture < 0) continue;
     Image image = figure.textures[static_cast<size_t>(part.texture)];
     // What a solid part's texture keeps there isn't opacity, but may be how much it shines.
-    for (size_t i = 3; !part.seeThrough && !(shines && part.shinesByAlpha) && i < image.rgba.size(); i += 4) image.rgba[i] = 255;
-    to = MakeTexture(image, "figure picture texture");
+    const bool solid = !part.seeThrough && !(shines && part.shinesByAlpha);
+    for (size_t i = 3; solid && i < image.rgba.size(); i += 4) image.rgba[i] = 255;
+    to = MakeTexture(image, "figure picture texture", solid);
   }
   for (const Image& image : pictures) {
     pictures_.push_back(image.Empty() ? Texture{} : MakeTexture(image, "figure picture spray"));

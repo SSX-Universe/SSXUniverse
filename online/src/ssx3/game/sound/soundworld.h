@@ -105,6 +105,9 @@ enum eSoundCallback {
     kCB_TurboUseCheck,
     kCB_HandleAvalanche,
     kCB_UpdateSwellCallback,
+    kCB_TryStartRandomSong,
+    kCB_MusicRequestCallback,
+    kCB_DJIntroCallback,
 };
 
 // The avalanches near who is listened to, as the ride has them (visualfx/avalanche.h's tAvalanchePositionalData).
@@ -237,8 +240,11 @@ struct cSoundWorld {
     int State = 0;     // of the game: 4 for riding (kGFSM_Riding)
     int SongGroup = 0; // of the event (cSSXAudio::GetSongGroup)
     int Location = -1; // of the course (eBELocationID), for the announcer
-    bool Race = true;
-    int RaceTicks = 0; // sixtieths of a second since the gate  // a race, not an event that goes by points
+    bool Race = true;     // a race, not an event that goes by points
+    bool Freeride = false; // one on this game's own mountain, where the radio is on
+    bool DJ = true;       // whether its DJ speaks (mUseDJSpeech)
+    bool TalkedOver = false; // the announcer of the course's own game is speaking, so the DJ waits
+    int RaceTicks = 0; // sixtieths of a second since the gate
     SNDMIDISTATE Midi = {};       // the MIDI player's (sndms)
     struct tCamera { // its view matrix, from its axes
         t3Vector Right, Up, Forward, P;

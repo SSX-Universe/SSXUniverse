@@ -24,7 +24,7 @@ struct RidersBones {
   Skeleton skeleton;
   Build build;
 };
-bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& out, std::string* error);
+bool ReadBones(const std::string& filesDir, std::string_view key, std::string_view wear, RidersBones& out, std::string* error);
 std::shared_ptr<const RiderMoves> MovesFor(const std::string& filesDir, Skeleton skeleton, const Build& build, std::string* error);
 
 // The pictures of what they can wear, with the names the game has for them, or kModIcon and the id of a mod's piece that has one, in the order of Wardrobe::Pictures. None if they

@@ -149,6 +149,7 @@ the row's. Only runs that the server has checked are on a board, and nobody gets
   somebody had finished, as it isn't sent before.
 
 - Without the others, a ghost of a run in a party does only roughly the same tricks from where somebody got in its way.
+- Single Event takes up to 128 computer riders (`launcher::kMostOpponents`), mostly to see how fast it all is.
 - A run against more than 6 others is no ghost and not on the leaderboard, in a party as well (`kMostOpponentsKept`, the owner's
   decision, 29 December); a file with more is refused.
 - Only races and slopestyles are recorded; no split screen, no freerides, none that ran out of time.

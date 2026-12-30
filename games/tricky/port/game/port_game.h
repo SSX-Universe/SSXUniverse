@@ -5,6 +5,8 @@
 
 #include <string>
 
+struct SsxTiming; // ssx/host/host_api.h
+
 namespace port {
 
 // The game itself: the boot sequence, then the game's main loop (game/boot_native.cpp).
@@ -44,6 +46,10 @@ int test_seed();
 // --game-option=frame_rate=<n> and uncapped=true go before it.
 int frame_rate();
 bool frame_rate_unlimited();
+// Whether the launcher wants to know what each frame's time goes on, and what the last one's went on (the host API's
+// timings_wanted and frame_timings); from game/profile.cpp.
+bool timings_wanted();
+void frame_timings(const SsxTiming* timings, uint32_t count);
 // How often the timer thread ticks now (game/tick.cpp).
 int tick_clock_hz();
 

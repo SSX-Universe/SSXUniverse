@@ -3,7 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/core/log.h"
 #include "ssx/core/packed_image.h"
-#include "ssx/platform/file.h"
+#include "ssx/platform/file_part.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/png.h"
 
@@ -80,6 +80,7 @@ bool PictureLoader::Take(LoadedPicture& out) {
 }
 
 void PictureLoader::Work() {
+  platform::PartReader file;  // often of the same zip as the last one
   std::unique_lock lock(mutex_);
   for (;;) {
     work_.wait(lock, [&] { return stop_ || (!asked_.empty() && waiting_ < kMostWaiting); });
@@ -90,11 +91,16 @@ void PictureLoader::Work() {
     lock.unlock();
     LoadedPicture picture;
     picture.ticket = request.ticket;
-    if (!Read(request, picture)) {
+    if (!Read(file, request, picture)) {
       log::Warn("A mod's picture can't be read: {}", request.path);
       picture = {request.ticket, 0, 0, 0, {}};
     }
     lock.lock();
+    if (asked_.empty()) {  // the player may replace or remove the mod meanwhile
+      lock.unlock();
+      file.Close();
+      lock.lock();
+    }
     busy_.erase(request.ticket);
     if (dropped_.erase(request.ticket) > 0) {
       left_ += picture.Memory();
@@ -106,11 +112,10 @@ void PictureLoader::Work() {
   }
 }
 
-bool PictureLoader::Read(const PictureRequest& request, LoadedPicture& out) {
+bool PictureLoader::Read(platform::PartReader& file, const PictureRequest& request, LoadedPicture& out) {
   Image image;
   std::vector<u8> bytes;
   float solid = request.alpha;
-  platform::FileReader file;
   PackedInfo info;
   if (!file.Open(request.path)) return false;
   bytes.resize(static_cast<size_t>(std::min<u64>(file.Size(), kPackedHeader)));
@@ -125,7 +130,7 @@ bool PictureLoader::Read(const PictureRequest& request, LoadedPicture& out) {
       if (whole) left_ -= std::min(Bytes(info.width >> level, info.height >> level, true), left_);
     }
     const u64 from = PackedOffset(info, level);
-    bytes.resize(static_cast<size_t>((whole ? file.Size() : PackedOffset(info, level + 1)) - from));
+    bytes.resize(static_cast<size_t>(PackedOffset(info, whole ? info.levels : level + 1) - from));
     out.width = info.width >> level;
     out.height = info.height >> level;
     if (whole) out.packedLevels = info.levels - level;

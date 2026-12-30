@@ -23,6 +23,13 @@ struct tHUDMeterPart {
 };
 
 // Descriptive names (header inlines of the original, inferred).
+// ONLINE: how far the place's suffix and the number of riders move aside for a place of more than the game's one digit,
+// which would go off the picture's left side otherwise.
+static float roomForPlace(int place)
+{
+    return place > 99 ? 60.0f : place > 9 ? 26.0f : 0.0f;
+}
+
 static inline int slideTo(int current, int target, int rate)
 {
     if (target + rate < current) {
@@ -523,15 +530,16 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
         } else {
             // only first place bounces
             if (place > 9) { // ONLINE: more ride than the game's six
-                drawNumber(this, 0, place, entry.Flags, left + entry.X, top + entry.Y, entry.ScaleX, entry.ScaleX, 0.0f);
+                drawNumber(this, 0, place, entry.Flags, left + entry.X + roomForPlace(place), top + entry.Y, entry.ScaleX, entry.ScaleX, 0.0f);
             } else {
                 drawPicture(this, boarder->RaceRanking + PICTURE_ALT_DIGIT_1, left + entry.X, top + entry.Y, entry.Flags,
                             entry.ScaleX, entry.ScaleX);
             }
+            const float aside = roomForPlace(place); // ONLINE
             if (place >= 4) {
                 place = 4;
             }
-            drawPicture(this, place + PICTURE_ALT_ND - 2, left + suffix.X, top + suffix.Y, suffix.Flags, suffix.ScaleX,
+            drawPicture(this, place + PICTURE_ALT_ND - 2, left + suffix.X + aside, top + suffix.Y, suffix.Flags, suffix.ScaleX,
                         suffix.ScaleX);
         }
     }
@@ -891,7 +899,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float 
         sprintf(count, "/%d", gApplication.getGame()->AI->NumberOfRidersAllocated);
         const tHUDEntry entry = hudEntry(HUD_AT_NUM_RIDERS);
         gShapeRenderer.setColour(alpha, 1.0f, 1.0f, 1.0f);
-        font->textShadowed(entry.ScaleX, left + entry.X, top + entry.Y, count);
+        font->textShadowed(entry.ScaleX, left + entry.X + roomForPlace(boarder->RaceRanking + 1), top + entry.Y, count);
     }
     if (ShownParts & HUD_LAPS_LEFT) {
         for (int i = 0; i < 10; i++) {

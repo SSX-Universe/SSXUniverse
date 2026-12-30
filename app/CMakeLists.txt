@@ -3,6 +3,7 @@ set(ssx_app_sources
   src/account_link.cpp
   src/button_prompts.cpp
   src/console.cpp
+  src/frame_debug.cpp
   src/input_mapper.cpp
   src/launcher_sound.cpp
   src/reel_sounds.cpp
@@ -13,10 +14,13 @@ set(ssx_app_sources
   src/memory_cards.cpp
   src/mod_files.cpp
   src/look_controls.cpp
+  src/loading_view.cpp
   src/online_view.cpp
   src/wire_check.cpp
   src/outfit_room.cpp
   src/outfit_sharing.cpp
+  src/character_maker.cpp
+  src/made_characters.cpp
   src/outfit_studio.cpp
   src/piece_icon.cpp
   src/board_pictures.cpp

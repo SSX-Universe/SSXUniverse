@@ -271,7 +271,7 @@ bool cSSXAudio::ReleaseMusicZone(cSoundRider* rider)
     return released;
 }
 
-// ONLINE: without what is for the mountain's radio (11 and 13 to 18), which does nothing in an event.
+// ONLINE: what is for the mountain's radio (11 and 13 to 18) does nothing in an event.
 void cSSXAudio::ReactToWPMusicEvent(cSoundRider* rider, int type, int value)
 {
     int update = 1;
@@ -280,6 +280,7 @@ void cSSXAudio::ReactToWPMusicEvent(cSoundRider* rider, int type, int value)
         if (mLastWPMusicType == 1 || mLastWPMusicType == 2) {
             update = ReleaseMusicZone(rider);
         }
+        mRadioReady = 1;
         break;
     case 0:
         if (value == 0) {
@@ -289,7 +290,9 @@ void cSSXAudio::ReactToWPMusicEvent(cSoundRider* rider, int type, int value)
                 GetMusicSys()->MUSIC_EventIfChanged(value);
             }
         } else if (value == 11 || (value >= 13 && value <= 18)) {
-            break;
+            if (SoundWorld->Freeride) {
+                ReactToRadioEvent(value);
+            }
         } else if (value == 42) {
             if (mLastWPMusicType != type || mLastWPMusicValue != value) {
                 GetMusicSys()->MUSIC_Event(42);
@@ -308,6 +311,96 @@ void cSSXAudio::ReactToWPMusicEvent(cSoundRider* rider, int type, int value)
     if (update) {
         mLastWPMusicType = type;
         mLastWPMusicValue = value;
+    }
+}
+
+// ---- The mountain's radio
+
+int cSSXAudio::StartRandomSong(int unknown)
+{
+    int result = 0;
+    if (!IsSpeechPlaying(10)) {
+        if (!SoundWorld->DJ) {
+            GetMusicSys()->MUSIC_FadeOut(2.0f);
+        }
+        GetMusicSys()->MUSIC_EventIfChanged(0x12);
+        result = 1;
+        PickRandomSong();
+        GetStreamSys()->MONITOR_Create(0x7D0, kCB_MusicRequestCallback, 0, 1, 1, 0, 0);
+        GetStreamSys()->MONITOR_Create(0x5DC, kCB_DJIntroCallback, 0, 3, GetMusicSys()->MUSIC_GetSongSEDValue(), 0, 0);
+    } else if (unknown == 0) {
+        GetStreamSys()->MONITOR_Create(0x64, kCB_TryStartRandomSong, 0, 0, 0, 0, 0);
+    }
+    return result;
+}
+
+int cSSXAudio::TryStartRandomSong(cMonitorInstance*)
+{
+    return StartRandomSong(1) != 0;
+}
+
+// ONLINE: UpdateMusicRequest's part, at once.
+int cSSXAudio::MusicRequestCallback(cMonitorInstance*)
+{
+    StartEventMusic(0);
+    return 1;
+}
+
+// ONLINE: without what only a career has (0, 7 and the first visits to a track).
+int cSSXAudio::DJIntroCallback(cMonitorInstance* instance)
+{
+    if (instance->mData1 == 1 || instance->mData1 == 2) {
+        GetSpeechSys()->SPEECH_Purge(0);
+        if (instance->mData1 == 2) {
+            PlayDJRadioBigIntro(0, 1);
+        } else {
+            PlayDJRadioBigIntro(1, 1);
+        }
+        GetSpeechSys()->SPEECH_Choose(0);
+        mPlayDJBanter = 1;
+    } else if (instance->mData1 == 3 || instance->mData1 == 4) {
+        if (instance->mData2 != -1) {
+            GetSpeechSys()->SPEECH_Purge(0);
+            if (instance->mData1 == 4) {
+                PlayDJRadioBigIntro(0, 0);
+            } else {
+                PlayDJRadioBigIntro(1, 0);
+            }
+            GetSpeechSys()->SPEECH_Choose(0);
+            mPlayDJArtistIntro = 1;
+            mArtistIntroSEDValue = instance->mData2;
+        }
+    }
+    return 1;
+}
+
+// ONLINE: ReactToWPMusicEvent's 11 and 13 to 18. The peaks' own songs aren't here, so at 11 the song goes on.
+void cSSXAudio::ReactToRadioEvent(int value)
+{
+    const bool again = mLastWPMusicType == 0 && mLastWPMusicValue == value;
+    if (mMusicState == value) { // SetMusicState
+        return;
+    }
+    if ((value == 11 || value == 18) && !mRadioReady) {
+        return;
+    }
+    mMusicState = value;
+    if (value == 11 || value == 18) {
+        mRadioReady = 0;
+    }
+    if (again) {
+        return;
+    }
+    if (value == 11) {
+        GetStreamSys()->MONITOR_Create(0x5DC, kCB_DJIntroCallback, 0, 1, 0, 0, 0);
+    } else if (value == 13) {
+        mPlayDJZoneBanter = 1;
+    } else if (value >= 14 && value <= 17) {
+        mDJEventIntroCode = value;
+        mPlayDJEventIntro = 1;
+        mPlayDJRadioBigOutro = 1;
+    } else if (value == 18) {
+        StartRandomSong(0);
     }
 }
 

@@ -6,6 +6,7 @@
 #include "picture.h"
 #include "sprites.h"
 #include "ssx/core/log.h"
+#include "detail_texture.h"
 #include "ssx/rhi/embedded_shader.h"
 
 #include <algorithm>
@@ -111,6 +112,7 @@ void CourseRenderer::Release() {
   for (const Texture& t : textures_) device_.DestroyTexture(t.handle);
   for (const rhi::TextureHandle t : lightMaps_) device_.DestroyTexture(t);
   textures_.clear();
+  detailRoom_.reset();
   lightMaps_.clear();
   for (Mesh* mesh : {&world_, &sky_}) {
     if (mesh->vertices) device_.DestroyBuffer(mesh->vertices);
@@ -211,6 +213,15 @@ rhi::TextureHandle CourseRenderer::MakeTexture(const Image& image, bool mipmaps,
   const rhi::TextureHandle texture = device_.CreateTexture(desc);
   if (texture) device_.UpdateTexture(texture, {0, 0, image.width, image.height}, image.rgba.data(), image.rgba.size());
   return texture;
+}
+
+CourseRenderer::Texture CourseRenderer::MakePicture(const Image& image, const char* name) {
+  Texture t;
+  if (image.detail) {
+    if (!detailRoom_) detailRoom_ = std::make_unique<DetailRoom>(device_);
+    if ((t.handle = detailRoom_->Make(image, false, name, t.needsMipmaps))) return t;
+  }
+  return {MakeTexture(image, true, name), MipLevels(image) > 1};
 }
 
 // Joins the solid parts by material and by squares of the course, so that each needs one draw and can be left out when
@@ -322,7 +333,7 @@ bool CourseRenderer::SetCourse(const Course& course) {
   look_ = course.look;
   gusts_ = course.gusts;
   for (const Image& image : course.textures) {
-    textures_.push_back({MakeTexture(image, true, "course texture"), MipLevels(image) > 1});
+    textures_.push_back(MakePicture(image, "course texture"));
   }
   for (const Image& image : course.lightMaps) lightMaps_.push_back(MakeTexture(image, false, "course light map"));
   BuildMesh(course.world, false, "course world", world_);
@@ -350,7 +361,7 @@ void CourseRenderer::SetSprayPictures(std::span<const Image> pictures) {
     // One that is missing is there but not to be seen.
     const Image none{.width = 1, .height = 1, .rgba = {0, 0, 0, 0}};
     const Image& one = image.Empty() ? none : image;
-    textures_.push_back({MakeTexture(one, true, "rider spray"), MipLevels(one) > 1});
+    textures_.push_back(MakePicture(one, "rider spray"));
     textureHandles_.push_back(textures_.back().handle);
   }
 }
@@ -363,7 +374,7 @@ i32 CourseRenderer::AddFigure(const Figure& figure) {
   }
   const i32 firstTexture = static_cast<i32>(textures_.size());
   for (const Image& image : figure.textures) {
-    textures_.push_back({MakeTexture(image, true, "rider texture"), MipLevels(image) > 1});
+    textures_.push_back(MakePicture(image, "rider texture"));
     textureHandles_.push_back(textures_.back().handle);
   }
   Looks looks{figureMeshes_->Add(figure), figure.parts, {}, {}};

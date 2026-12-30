@@ -200,9 +200,13 @@ public:
   u32 GroundOf(u32 solid) const { return solids_[solid].ground; }  // for Patch
 
 private:
+  struct Box {
+    Vec3 low, high;
+  };
   struct Cell {
     GroundPatch from;
     Vec3 low, high;
+    std::array<Box, kPoints - 1> rows;  // around the squares between two rows of points
     std::array<Vec3, kPoints * kPoints> points;
   };
   struct Standing {
@@ -223,6 +227,7 @@ private:
   template <typename Use> void ForSolids(Vec3 low, Vec3 high, bool ridden, Use&& use) const;
 
   std::vector<Cell> patches_;
+  std::vector<Box> boxes_;  // around each patch, close together: most of those that a line comes by are only looked at here
   Squares squares_;
   std::vector<SolidShape> shapes_;
   std::vector<Standing> solids_;  // those that move first

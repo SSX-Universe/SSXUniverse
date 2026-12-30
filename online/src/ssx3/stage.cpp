@@ -374,6 +374,11 @@ game::eBELocationID LocationOf(std::string_view courseId) {
   return online::ContentGame(courseId) == "ssx3" && at != kCodes.end() ? static_cast<game::eBELocationID>(at - kCodes.begin()) : game::kLOCATION_ARA1;
 }
 
+// The backcountry has no starting gate, and neither has an event down a whole peak, which starts there.
+bool HasGate(game::eBELocationID at) {
+  return at != game::kLOCATION_ABC1 && at != game::kLOCATION_DBC2 && at != game::kLOCATION_EBC3;
+}
+
 int AbilityOnPeak(game::eBELocationID location) {
   const game::eBEPeakID peak = game::PeakOfLocation(location);
   return peak == game::kPEAK_3 ? 7 : peak == game::kPEAK_2 ? 4 : 1;
@@ -474,6 +479,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, Vec
 Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std::string_view courseId, std::span<const StageRider> riders, const std::string& controls, bool filmed, const StageRules& rules)
     : rules_(rules), set_(std::make_unique<Set>(ground)), app_(&set_->app) {
   riders = riders.first(std::min(riders.size(), kMostRiders));
+  std::fill(std::begin(app_->PaintedSection), std::end(app_->PaintedSection), -1);
   for (const StageRider& r : riders) {
     if (!moves_) moves_ = r.moves;
   }
@@ -702,9 +708,9 @@ void Stage::Add(const StageRider& setup, bool filmed) {
     r->setControlState(game::CS_Gate);
     r->Velocity = game::t4Vector(0.0f, 0.0f, 0.0f, 0.0f);
   }
-  // The backcountry has no starting gate, and neither has a race down a whole peak, which starts there: they sit on the snow
-  // until it begins, as the game has it for who waits there for a mission (cRider::initForMission).
-  if (app_->Location == game::kLOCATION_ABC1 || app_->Location == game::kLOCATION_DBC2 || app_->Location == game::kLOCATION_EBC3) {
+  // Where there is no gate they sit on the snow until it begins, as the game has it for who waits there for a mission
+  // (cRider::initForMission).
+  if (!HasGate(app_->Location)) {
     r->setControlState(game::CS_Void);
     r->RiderHandler->setIsSitting();
     r->setControlState(game::CS_Gate);

@@ -40,6 +40,7 @@ public:
   // For a race by another game's rules (course_life.cpp).
   std::unique_ptr<online::CourseLife> NewLife(online::Ground& ground, const online::LifeRace& race) const override;
   std::unique_ptr<online::CourseSounds> LoadSounds(std::string* error) const override;
+  bool GateSounds() const override { return true; }
   std::optional<double> TimeLimit(std::string_view courseId, online::EventKind kind) const override { return EventSeconds(filesDir_, courseId, kind); }
 
   // The install's files, their DATA/WORLDS/BAM.BIG, and the location (eBELocationID) a race on it starts in.

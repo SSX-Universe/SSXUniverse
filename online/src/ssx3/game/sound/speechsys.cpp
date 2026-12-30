@@ -326,6 +326,7 @@ int cSpeechInstance::FindBank(const void* unknown)
         int lang = GetLanguageFromName(mBanks[bank]->mName);
         snprintf(path, sizeof(path), "%s%s%s.dat", "data/", gpSpeechSys->mBigFiles[lang], mBanks[bank]->mName);
         int identifier = gpSpeechSys->GetSpeechVolumeIdentifier(mIndex, mBanks[bank]->mBaseName);
+        log::Detail("SSX 3: {} at {} is said", mBanks[bank]->mBaseName, request->sampleOffset); // ONLINE
         // ONLINE: the stream plays its requests one after another by itself, each as loud as its kind is when it is asked
         // for: the game's monitors set that as each one starts.
         float* volume = gpSpeechSys->UpdateSpeechVolume(mIndex, identifier, mPtr);
@@ -462,6 +463,12 @@ void cSSXAudio::SPEECH_SetPriority(int index, int value)
 {
     if (mSpeechInstance[index])
         mSpeechInstance[index]->SetPriority(value);
+}
+
+void cSSXAudio::SPEECH_Purge(int index)
+{
+    if (mSpeechInstance[index])
+        mSpeechInstance[index]->Purge();
 }
 
 int cSSXAudio::SPEECH_IsPlaying(int index)

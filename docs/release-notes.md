@@ -4,19 +4,50 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**New**
+
+- **Texture packs made for PCSX2** can be added in the Workshop, as the `.7z` they come in, a zip or a folder, and are used by SSX (2000), SSX Tricky and SSX 3.
+- **Textures in SSX Online**: mods that change nothing but textures can be switched on in SSX Online's mod list. Only you see them.
+
 **Better, in SSX Online**
 
-- SSX 3's music follows the ride as in the game: in long jumps its drum loops take over from the song, on the beat, and going from one part of a course's music straight into another no longer leaves it stuck in the first. On every game's maps.
+- Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
+
+## 0.0.5
+
+**New**
+
+- **Make your own characters (beta)** in the Workshop: start from a rider, swap the head, top, hands, legs and feet with those of riders from all three games, paint each piece, and ride as them in SSX Online. They ride exactly like the rider you started from. Runs with them don't go on the leaderboards, and some pieces don't meet perfectly yet.
+- **SSX 3's DJ** is on the radio in SSX Online: he opens events, says which song plays, on every game's maps, and talks at the lodges in a freeride. DJ speech, on SSX Online's page of the settings, turns him off.
+- **The games' loading screens** in SSX Online: you see that of the game you play as.
+- **Running man**, a modifier for SSX (2000) in SSX Online: everybody runs, with the board on their back.
+- **Up to 128 opponents** in Single Event. With more than 6 the run isn't kept.
+- The lobbies say when a run won't leave a ghost or go on the leaderboards, and why.
+- **Stick sensitivity** under Settings > Controls, for every game and SSX Online. 133% is what PCSX2 has.
+- In split screen the other players can open the character window with Square and the outfit screen with Triangle.
+- **F3 twice** shows everything about each frame: how evenly they come and what the time goes on.
+
+**Better, in SSX Online**
+
+- Races begin smoothly: the loading screen stays for at least three seconds while everything for the start is made ready.
+- After a party's vote, the wheel for the game turns first, then the one for the map.
+- SSX 3's music follows the ride as in the game: drum loops take over in long jumps, and it no longer gets stuck in one part of a song.
+- Big races run faster, above all as SSX 3 and in split screen, and places from the tenth on fit on every race display.
 - A replay or ghost from an older version says which one it is from.
 
-**Fixed**
+**Fixed, in SSX Online**
 
+- As SSX (2000) and SSX Tricky, a flip together with a spin works as in the games: on the d-pad the rider finishes the 360 by themselves once you let go, and on the stick it is no longer slower than on the PS2.
+- The starting gate was silent as SSX Tricky or SSX (2000) on other games' maps, and forward and back were swapped in it in mirrored events.
+- In the backcountry their riders sit in the snow before the start, instead of waiting in a gate that isn't there.
+- Because of these, some best runs as those two games are marked as from an older version.
 - Replays of parties from older versions showed 0:00.00 as your finish time.
 - The pictures of SSX Tricky's characters were squashed on the leaderboards.
 
 **Changed**
 
-- The window that offers an update scrolls, so all of what is new can be read: with up and down, the shoulder buttons, the mouse wheel or the bar.
+- The window that offers an update scrolls, so all of what is new can be read.
+- Everybody in a party needs the same version, so update together.
 
 ## 0.0.4
 

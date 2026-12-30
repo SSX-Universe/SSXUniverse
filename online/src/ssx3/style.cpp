@@ -7,6 +7,7 @@
 #include "guests.h"
 #include "heard.h"
 #include "hud.h"
+#include "loading.h"
 #include "program.h"
 #include "riders.h"
 #include "rider_shade.h"
@@ -357,7 +358,10 @@ public:
         {"pivot_right", "Turn a press right", In::RightStickRight, Key::J},
         {"reset", "Back on the track", In::Back, Key::R}};
   }
-  std::vector<LookOption> LookOptions() const override { return {ea::FontsOption()}; }
+  std::vector<LookOption> LookOptions() const override {
+    return {ea::FontsOption(), {std::string(kDjSpeech), "DJ speech", "The radio DJ opens the event, says which song plays and talks on the way down the mountain.", true}};
+  }
+  std::unique_ptr<online::LoadingScreen> LoadLoadingScreen(const online::LoadingEvent& event, std::string* error) const override { return MakeLoadingScreen(filesDir_, event, error); }
   std::unique_ptr<online::Hud> LoadHud(std::string* error) const override {
     std::array<std::vector<u8>, 5> files;
     constexpr std::array<const char*, 5> kPaths{"DATA/UI/OV.LUI", "DATA/UI/OV_1.SSH", "DATA/FONTS/HUDFONT.SFN", "DATA/FONTS/FEFONT.SFN", kProgram};

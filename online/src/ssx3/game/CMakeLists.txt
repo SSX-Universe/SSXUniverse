@@ -160,6 +160,7 @@ add_library(ssx_online_ssx3_game STATIC
   render/beziercache.cpp
   render/bezierman.cpp
   main/gamerender.cpp
+  main/gameloadstate.cpp
   port/graphics_man.cpp
   port/graphics_record.cpp
   port/between_steps.cpp
@@ -274,7 +275,7 @@ add_library(ssx_online_ssx3_game STATIC
   outside.cpp
   tables.cpp
 )
-target_link_libraries(ssx_online_ssx3_game PRIVATE ssx_core ssx_platform ssx_online_ssx3_spch)
+target_link_libraries(ssx_online_ssx3_game PRIVATE ssx_core ssx_platform ssx_game_common ssx_online_ssx3_spch)
 # The port's frame of draws (SsxGfxFrame), which the engine's player draws.
 target_include_directories(ssx_online_ssx3_game PRIVATE ${CMAKE_SOURCE_DIR}/host/include)
 target_include_directories(ssx_online_ssx3_game SYSTEM INTERFACE .)

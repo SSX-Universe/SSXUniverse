@@ -6,6 +6,7 @@
 #include "ssx/rhi/handle_pool.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace ssx::rhi {
 namespace {
@@ -33,6 +34,7 @@ public:
   void GenerateMipmaps(TextureHandle texture) override;
   void BeginRenderingBackbuffer(const ClearColor&) override {
     SSX_ASSERT_MSG(!inPass_, "render pass already open");
+    ++stats.passes;
     inPass_ = true;
   }
   void BeginRendering(const RenderPassDesc& pass) override;
@@ -53,12 +55,18 @@ public:
   void PushFragmentUniforms(u32, const void*, u32) override {}
   void SetVertexBuffer(BufferHandle, u64) override {}
   void SetIndexBuffer(BufferHandle, u64, IndexType) override {}
-  void DrawIndexed(u32, u32, i32) override {
+  void DrawIndexed(u32 indexCount, u32, i32) override {
     SSX_ASSERT_MSG(inPass_, "draw outside a render pass");
+    ++stats.draws;
+    stats.vertices += indexCount;
   }
-  void Draw(u32, u32) override {
+  void Draw(u32 vertexCount, u32) override {
     SSX_ASSERT_MSG(inPass_, "draw outside a render pass");
+    ++stats.draws;
+    stats.vertices += vertexCount;
   }
+
+  FrameStats stats;  // of the frame being recorded
 
 private:
   NullDevice& device_;
@@ -85,10 +93,11 @@ public:
     return textures_.Create(NullTexture{desc.width, desc.height, desc.usage, std::max(desc.mipLevels, 1u)});
   }
   void DestroyTexture(TextureHandle h) override { textures_.Destroy(h); }
-  void UpdateTexture(TextureHandle h, const TextureRegion& r, const void*, size_t) override {
+  void UpdateTexture(TextureHandle h, const TextureRegion& r, const void*, size_t size) override {
     const NullTexture* t = textures_.Get(h);
     SSX_ASSERT(t != nullptr);
     SSX_ASSERT(r.level < t->mipLevels && r.x + r.width <= std::max(t->width >> r.level, 1u) && r.y + r.height <= std::max(t->height >> r.level, 1u));
+    cmd_.stats.uploadedBytes += size;
   }
 
   SamplerHandle CreateSampler(const SamplerDesc&) override { return samplers_.Create(Dummy{}); }
@@ -118,7 +127,8 @@ public:
     if (width_ == 0 || height_ == 0) return nullptr;
     return &cmd_;
   }
-  void EndFrame() override {}
+  void EndFrame() override { stats_ = std::exchange(cmd_.stats, {}); }
+  const FrameStats& GetFrameStats() const override { return stats_; }
 
   void CaptureNextFrame() override {}
   bool TakeCapturedFrame(ImageData&) override { return false; }  // nothing is ever rendered
@@ -130,6 +140,7 @@ private:
   u32 width_;
   u32 height_;
   bool vsync_ = true;
+  FrameStats stats_;
   NullCommandList cmd_;
   HandlePool<NullBuffer, BufferHandle> buffers_;
   HandlePool<NullTexture, TextureHandle> textures_;
@@ -146,6 +157,7 @@ void NullCommandList::GenerateMipmaps(TextureHandle texture) {
 }
 
 void NullCommandList::BeginRendering(const RenderPassDesc& pass) {
+  ++stats.passes;
   SSX_ASSERT_MSG(!inPass_, "render pass already open");
   if (pass.color) {
     const NullTexture* c = device_.Texture(pass.color);
@@ -172,6 +184,7 @@ void NullCommandList::UploadBuffer(BufferHandle buffer, u64 offset, const void*,
   const NullBuffer* b = device_.Buffer(buffer);
   SSX_ASSERT(b != nullptr);
   SSX_ASSERT(offset + size <= b->size);
+  stats.uploadedBytes += size;
 }
 
 }  // namespace
