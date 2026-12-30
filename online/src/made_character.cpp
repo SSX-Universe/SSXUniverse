@@ -893,6 +893,7 @@ bool LoadMade(const Recipe& recipe, const std::vector<BoardGame>& games, Charact
   std::array<const Character*, kRegions> from{};
   for (size_t i = 0; i < kRegions; ++i) from[i] = load(recipe.Of(static_cast<Region>(i)), nullptr);
   if (!MakeCharacter(recipe, *base, from, out, error)) return false;
+  out.wears = recipe.base.outfit;
   out.as = recipe.base.id;  // also where a stand-in lends the body, so that they ride and sound the same everywhere
   const auto of = std::find_if(games.begin(), games.end(), [&](const BoardGame& g) { return g.content && ContentGame(body.id) == g.content->GameId(); });
   out.moves = std::make_shared<MadeMoves>(of->content, loaded.front().second);

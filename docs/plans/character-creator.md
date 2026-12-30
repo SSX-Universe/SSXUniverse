@@ -72,9 +72,12 @@ rules; a party of two, each with one of their own and seen by the other; the wai
 
 - Guests' faces don't move, and hair and what dangles goes along stiffly, as with any rider in another game.
 - Some of SSX 3's trousers have the hem of a shirt modelled on them (Moby's).
-- Their runs aren't sent to the server's leaderboards yet, though they ride as their base does: the server would have to take a recipe for a rider.
+- Their runs aren't sent to the server's leaderboards, though they ride as their base does (the owner's decision, for now), nor is a run that anybody else had with
+  one of them in the race. The lobbies say so (`EventLobbyScreen::NotKept`).
 
 ## Working on it
 
 Configure with `-DSSX_CHARACTER_LAB=ON`, then `character_lab <library> picture out.png "<recipe>" ...` draws them without a GPU or a window, and `parts` lists what a
-figure consists of. To ride one: `--online-course=ssx3/course/ARA1 --online-game=tricky --online-rider=made/rider/1 "--online-outfit=<recipe>"`.
+figure consists of. `character_lab <library> fair <game> <course> [<nth> <of so many parts>]`
+rides a minute as every rider, on their boards and in outfits by chance, and as somebody made of them, and says who came out otherwise: run it after a change
+to how they are put together. To ride one: `--online-course=ssx3/course/ARA1 --online-game=tricky --online-rider=made/rider/1 "--online-outfit=<recipe>"`.

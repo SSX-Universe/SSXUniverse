@@ -1309,8 +1309,15 @@ SSX_TEST(ModifiersStayInTheirOwnKindOfLobby) {
   lobby.Reset(LobbyKind::Online);
   lobby.SetParty(party);  // somebody else's
   CHECK_EQ(lobby.Choices().at("boost"), "endless");
+  CHECK(lobby.NotKept().find("modifiers") != std::string::npos);  // no ghost of that, and they are told
+  party.choices.clear();
+  lobby.SetParty(party);
+  CHECK(lobby.NotKept().empty());
+  party.players[0].characterId = "made/rider/1";  // somebody else's custom character is in the way as well
+  lobby.SetParty(party);
+  CHECK(lobby.NotKept().find("Mac") != std::string::npos);
   lobby.Reset(LobbyKind::SingleEvent);
-  CHECK(lobby.Choices().empty());
+  CHECK(lobby.Choices().empty() && lobby.NotKept().empty());
   lobby.Reset(LobbyKind::Online);
   CHECK(lobby.Choices().empty());  // nor are they on in one of their own afterwards
   lobby.Reset(LobbyKind::SingleEvent);

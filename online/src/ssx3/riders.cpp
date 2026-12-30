@@ -502,15 +502,19 @@ std::shared_ptr<const RiderMoves> MovesFor(const std::string& filesDir, Skeleton
   return moves;
 }
 
-bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& out, std::string* error) {
+bool ReadBones(const std::string& filesDir, std::string_view key, std::string_view wear, RidersBones& out, std::string* error) {
   const auto fail = [&](std::string why) {
     if (error) *error = std::move(why);
     return false;
   };
   const games::ssx3::EventCharacter* who = Find(key);
   if (!who) return fail(std::format("SSX 3 has no rider {}", key));
+  (void)online::CutModOutfit(wear, online::kModOutfitMark);
+  (void)TakePainted(wear);
+  (void)online::CutOtherBoard(wear, {});
+  const UberChoices ubers = TakeUbers(wear);
   std::optional<Clothes> clothes;
-  if (!ReadClothes(filesDir, who->id, {}, clothes)) return fail("the riders' outfits can't be read");
+  if (!ReadClothes(filesDir, who->id, wear, clothes)) return fail("the riders' outfits can't be read");
   Archives archives(filesDir);
   std::vector<ModelFile> models;
   for (const OutfitFiles::Model& model : clothes->Files().models) {
@@ -523,6 +527,7 @@ bool ReadBones(const std::string& filesDir, std::string_view key, RidersBones& o
   std::erase_if(out.skeleton.parts, [](const SkeletonPart& p) { return p.id != kBodyPart && p.id != kBoardPart; });
   for (SkeletonPart& p : out.skeleton.parts) p.shapes.clear();
   out.build = BuildOf(filesDir, who->id);
+  out.build.ubers = ubers;
   return MendSkeleton(out.skeleton, error);
 }
 

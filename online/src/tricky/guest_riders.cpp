@@ -72,16 +72,24 @@ bool PutOnJoints(const online::Character& host, RiderJoints& joints, online::Cha
   const Places ours = PlacesOf(host), theirs = PlacesOf(guest);
   const auto at = [](const Places& p, BodyPart part) -> const Placement& { return p[static_cast<size_t>(part)]; };
 
+  // One who was made on the body of a rider of this game rides just as that one: nothing is fitted, and what comes out the same
+  // but for rounding stays as it is, as the last bit already makes another ride of it.
+  bool own = online::ContentGame(guest.as) == "tricky";
+  for (size_t i = 1; i < kParts; ++i) own = own && online::Length(ours[i].offset - theirs[i].offset) < 1e-4f;
+  const float same = own ? 0.01f : -1.0f;  // cm
+
   // Where this game's joints are on them, as they are modelled.
   Places on = ours;
   for (size_t i = 0; i < kParts; ++i) on[i].offset = theirs[i].offset;
   for (const auto& [part, next] : kLimbs) {
+    if (own) break;
     const Placement& rest = at(ours, part);
     // A bone lies along its first axis, which is how the game bends legs (solveTwoBoneIK).
     const Vec3 way = Unit(at(ours, next).offset - rest.offset), axis = online::Dot(way, rest.x) > 0.9f ? rest.x : way;
     on[static_cast<size_t>(part)] = Swung(on[static_cast<size_t>(part)], axis, Unit(at(theirs, next).offset - at(theirs, part).offset));
   }
   for (const auto& [hand, arm, wrist] : {std::array{BodyPart::LeftHand, BodyPart::LeftForearm, BodyPart::LeftHand}, std::array{BodyPart::RightHand, BodyPart::RightForearm, BodyPart::RightHand}}) {
+    if (own) break;
     // Hands go on as the arm goes.
     on[static_cast<size_t>(hand)] = Swung(on[static_cast<size_t>(hand)], Unit(at(ours, wrist).offset - at(ours, arm).offset), Unit(at(theirs, wrist).offset - at(theirs, arm).offset));
   }
@@ -90,10 +98,7 @@ bool PutOnJoints(const online::Character& host, RiderJoints& joints, online::Cha
   // the hips' joint as much lower in the body, and whose ankles are higher over the soles stands as much higher, as does who
   // brought a board that is higher over its joint.
   constexpr float kMostOff = 0.3f;  // m
-  // One who was made on the body of a rider of this game rides just as that one: what comes out the same but for rounding stays as
-  // it is, as the last bit already makes another ride of it.
-  const float same = online::ContentGame(guest.as) == "tricky" ? 0.01f : -1.0f;  // cm
-  const online::Anatomy::Stance stance = online::StanceOf(host), wanted = online::StanceOf(guest);
+  const online::Anatomy::Stance stance = online::StanceOf(host), wanted = own ? stance : online::StanceOf(guest);  // in their own game no boots change it
   const float ourSole = stance.sole, theirSole = wanted.sole, ankles = (at(theirs, BodyPart::LeftFoot).offset.z - theirSole) - (at(ours, BodyPart::LeftFoot).offset.z - ourSole);
   const float legs = (at(theirs, BodyPart::Hips).offset.z - theirSole) - (at(ours, BodyPart::Hips).offset.z - ourSole);
   on[static_cast<size_t>(BodyPart::Hips)].offset.z -= std::clamp(legs, -kMostOff, kMostOff);
@@ -174,11 +179,13 @@ bool AdaptGuestCharacter(const std::string& filesDir, online::Character& charact
   for (const auto& [who, like] : kAlike) as = key == who ? like : as;
   for (const games::tricky::EventCharacter& c : games::tricky::EventCharacters()) as = key == c.artKey ? std::string_view(c.artKey) : as;
   online::Character host;
-  if (!LoadRider(filesDir, as, {}, host, error)) return false;
+  // Who was made of one of this game's riders is that one on the board that they chose, better or worse.
+  const bool own = online::ContentGame(character.as) == "tricky";
+  if (!LoadRider(filesDir, as, own ? std::string_view(character.wears) : std::string_view(), host, error)) return false;
   auto joints = std::make_shared<RiderJoints>(static_cast<const RiderJoints&>(*host.moves));
   // On a board of the type that they brought, as good as the best of it that this game's rider has.
   const auto type = std::find_if(std::begin(kBoardTypes), std::end(kBoardTypes), [&](const auto& t) { return character.boardType == t.first; });
-  if (const std::optional<RiderFacts> facts = type != std::end(kBoardTypes) ? FactsOf(filesDir, as) : std::nullopt) {
+  if (const std::optional<RiderFacts> facts = !own && type != std::end(kBoardTypes) ? FactsOf(filesDir, as) : std::nullopt) {
     const int number = static_cast<int>(type - std::begin(kBoardTypes));
     joints->rides = online::BoardLike(BoardsOf(*facts), number), joints->kind = number;
   }

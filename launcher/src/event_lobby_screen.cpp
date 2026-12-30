@@ -601,6 +601,21 @@ int EventLobbyScreen::PlayerCount() const {
   return static_cast<int>(std::count_if(seats_.begin(), seats_.end(), [](const LobbySeat& s) { return s.taken; }));
 }
 
+std::string EventLobbyScreen::NotKept() const {
+  const bool online = kind_ == LobbyKind::Online;
+  if (settings_.type == EventType::Freeride) return "No ghost or leaderboard in a freeride";
+  if (Modified()) return "No ghost or leaderboard with modifiers on";
+  if (Opponents() + (online ? static_cast<int>(party_.players.size()) - 1 : 0) > kMostOpponentsKept) return std::format("No ghost or leaderboard with more than {} opponents", kMostOpponentsKept);
+  if (!online && PlayerCount() > 1) return "No ghost or online leaderboard in split screen";
+  if (CharacterContentId(0).starts_with(kCustomCharacterIds)) return "No online leaderboard with a custom character";
+  if (online) {
+    for (const PartyPlayer& p : party_.players) {
+      if (!p.me && p.characterId.starts_with(kCustomCharacterIds)) return std::format("No online leaderboard: {} has a custom character", p.name);
+    }
+  }
+  return {};
+}
+
 std::vector<ui::InputSource> EventLobbyScreen::GuestSources() const {
   std::vector<ui::InputSource> out;
   for (size_t i = 1; i < seats_.size(); ++i) {

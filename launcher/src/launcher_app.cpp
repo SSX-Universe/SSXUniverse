@@ -390,7 +390,7 @@ void LauncherApp::DrawSettingsHints(ui::Context& ui, render::Canvas& canvas) {
                                       {render::PromptButton::LeftShoulder, onPage && settingsScreen_.PageHasTabs() ? "Switch tab" : "Switch page", render::PromptButton::RightShoulder}};
   if (settingsScreen_.WindowOpen()) {
     const Vec2 at = settingsScreen_.WindowHints();
-    return detail::DrawHints(f, theme_, *hintButtons_, at.x, at.y, f.W - at.x, Color(1, 1, 1, 0.9f), std::span(hints).first(2));
+    return (void)detail::DrawHints(f, theme_, *hintButtons_, at.x, at.y, f.W - at.x, Color(1, 1, 1, 0.9f), std::span(hints).first(2));
   }
   if (settingsScreen_.ListBottom() > f.H - 130.0f) return;  // the list needs the room
   detail::DrawHints(f, theme_, *hintButtons_, kSideBarHintX, f.H - 106.0f, detail::kBarWidth - kSideBarHintX, theme_.barText, hints);
@@ -433,7 +433,9 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   if (screen_ == Screen::Workshop && !carrying) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying && workshop_.OnMod(ui)) hints.push_back({PromptButton::West, "Move"});
   if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
-  detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, letters ? Color(1, 1, 1, 0.9f) : theme_.textPrimary, hints);
+  const float end = detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, letters ? Color(1, 1, 1, 0.9f) : theme_.textPrimary, hints);
+  if (screen_ != Screen::Lobby || letters || lobby_.PickerOpen()) return;
+  if (const std::string why = lobby_.NotKept(); !why.empty()) detail::DrawWarning(f, theme_, end + 12.0f, f.H - 30.0f, f.W - end - 12.0f - kPageHintX, why);
 }
 
 GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas) {

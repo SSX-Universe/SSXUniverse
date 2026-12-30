@@ -100,6 +100,7 @@ struct Character {
   Anatomy anatomy;
   std::string otherBoard;  // another's that they chose to stand on, for RideOtherBoard: "<game>/<rider>/<which>"; empty for the one in the figure
   std::string boardType;   // how what they stand on is ridden, as at the end of a BoardType's id, for a game that has the same type; empty if theirs has no types
+  std::string wears;  // what that one has on, which says more in their own game than how they look: which board they ride, and which special tricks they have
   std::string as;  // whose rider's id a game goes by for how they ride and sound; empty: their own. For one that was made: whose body they have
   // The last part of that.
   std::string_view Key() const {

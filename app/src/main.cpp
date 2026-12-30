@@ -1134,6 +1134,7 @@ int Run(Options opt) {
   u32 recordsShown = ~u32{0};
   std::map<std::string, std::string> madeBy;  // Ghost::madeBy of the files of old runs
   // Somebody else's custom character, or one that is gone, has no name here.
+  static_assert(launcher::kMostOpponentsKept == static_cast<int>(online::kMostOpponentsKept));
   static_assert(std::string_view(launcher::kCustomCharacterIds).substr(0, launcher::kCustomCharacterIds.size() - 1) == online::kMadeGame);
   const auto nameOf = [&](const std::string& characterId) -> std::string {
     if (const auto name = characterNames.find(characterId); name != characterNames.end()) return name->second;
@@ -2271,9 +2272,11 @@ int Run(Options opt) {
   }
   const std::string kRaceEnd = online::RaceFileName({});
   const auto sentLine = [&](const std::string& name) { return serverAddress + " " + name; };
+  std::set<std::string> besideMade;  // runs with a custom character among the others, by the name of the ghost: the lobby says that they don't count
   const auto bestRuns = [&] {
     std::set<std::string> boards, names;
     for (const online::BestRun& r : records.All()) {  // each board's best first
+      if (besideMade.contains(online::GhostFileName(r))) continue;
       if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(r.kind), r.mirrored, r.gameId, r.characterId)).second) continue;
       if (!OtherVersion(r.riding, r.gameId, r.courseId, r.mirrored).empty()) continue;
       if (online::ContentGame(r.characterId) == online::kMadeGame) continue;  // the server doesn't know them, and how they are built may change the ride
@@ -2310,6 +2313,11 @@ int Run(Options opt) {
       if (!platform::ReadFile(platform::JoinPath(ghostFolder, name), file) || !online::ReadGhost(file, run, nullptr)) {
         sentRuns.insert(sentLine(name));  // of no use to the server either
         continue;
+      }
+      if (std::any_of(run.opponents.begin(), run.opponents.end(), [](const std::string& id) { return online::ContentGame(id) == online::kMadeGame; })) {
+        besideMade.insert(name);
+        bests = bestRuns();  // the next best there goes in its place
+        return;
       }
       if (!run.player.empty()) run.player.clear(), file = online::WriteGhost(run);  // the server knows whose it is
       if (std::vector<u8> race; platform::ReadFile(online::RaceFileName(platform::JoinPath(ghostFolder, name)), race) && !race.empty()) file = std::move(race);  // has the ghost in it
