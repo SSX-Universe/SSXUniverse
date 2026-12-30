@@ -44,6 +44,29 @@ public:
   bool isActive() override { return false; }
 };
 
+constexpr float kPictureWide = 1.17f;  // the course's place on the screen, whose pictures are square
+
+// The game's picture of a course, whose name is at the top of it. `bare`: without that.
+Image OwnPicture(const std::string& filesDir, std::string_view code, bool bare) {
+  games::common::EaArchive archive;
+  if (!archive.Open(platform::JoinPath(filesDir, "DATA/UI/COURSPIC.BIG"))) return {};
+  // A whole peak has no picture, so it is that of its race track, and always bare.
+  const int peak = PeakOf(code);
+  const bool known = Known(code) != nullptr;
+  const std::string_view of = known ? code : peak == 2 ? "CRA3" : peak == 3 ? "ERA5" : "ARA1";
+  std::vector<u8> bytes;
+  std::vector<games::common::ShapeImage> shapes;
+  const auto* const file = archive.Find(std::format("{}.ssh", of));
+  if (!file || !archive.Read(*file, bytes) || !games::common::ReadShapeFile(bytes, shapes) || shapes.empty() || shapes.front().image.Empty()) return {};
+  Image picture = std::move(shapes.front().image);
+  if (shapes.front().storedAlpha) Widen(picture);
+  if (!known || bare) {
+    const u32 top = picture.height / 5, high = picture.height * 3 / 4, wide = picture.width * 9 / 10;
+    picture = Scaled(Crop(picture, picture.width / 20, top, wide, high), picture.width, picture.height);
+  }
+  return picture;
+}
+
 class Loading final : public online::LoadingScreen {
 public:
   ~Loading() override { Close(); }
@@ -108,7 +131,7 @@ public:
     if (!shown_->mpScreen) return fail("the game has another loading screen");
     Close();
     KeepUsed(w.UI.mTextureBank, sheets, pictures_);
-    Image picture = own ? OwnPicture(filesDir, code) : Square(event.coursePicture);
+    Image picture = own ? OwnPicture(filesDir, code, false) : CutTo(event.facts.photo, kPictureWide);  // another game's fills the place
     if (!picture.Empty()) load_.Picture = static_cast<int>(pictures_.size()), pictures_.push_back(std::move(picture));
     locale_.Done();
     return true;
@@ -166,45 +189,6 @@ private:
     shown_ = nullptr;
   }
 
-  // As that has it: other games' lists show wide pictures, which then lie over themselves, large and dark, rather than be stretched.
-  static Image Square(const Image& from) {
-    constexpr float kWide = 1.17f;  // the place it has on the screen
-    constexpr u32 kSize = 512;
-    if (from.Empty()) return {};
-    const auto cut = std::clamp(static_cast<u32>(static_cast<float>(from.height) * kWide), 1u, from.width);
-    if (from.width < from.height * 2) return Scaled(Crop(from, (from.width - cut) / 2, 0, cut, from.height), kSize, kSize);
-    Image out = Scaled(Crop(from, from.width / 32, from.height / 16, from.height * 27 / 32, from.height * 27 / 32), kSize, kSize);  // its emblem, at the left
-    for (size_t i = 0; i < out.rgba.size(); ++i) out.rgba[i] = i % 4 == 3 ? 255 : static_cast<u8>(out.rgba[i] * 3 / 10);
-    const auto high = std::min(static_cast<u32>(static_cast<float>(kSize) * kWide * static_cast<float>(from.height) / static_cast<float>(from.width)), kSize);
-    const Image whole = Scaled(from, kSize, high);
-    const size_t top = size_t{(kSize - high) / 2} * kSize * 4;
-    for (size_t i = 0; i < whole.rgba.size(); i += 4) {
-      const u32 alpha = whole.rgba[i + 3];
-      for (size_t c = 0; c < 3; ++c) out.rgba[top + i + c] = static_cast<u8>((whole.rgba[i + c] * alpha + out.rgba[top + i + c] * (255 - alpha)) / 255);
-    }
-    return out;
-  }
-
-  static Image OwnPicture(const std::string& filesDir, std::string_view code) {
-    games::common::EaArchive archive;
-    if (!archive.Open(platform::JoinPath(filesDir, "DATA/UI/COURSPIC.BIG"))) return {};
-    // A whole peak has no picture, so it is that of its race track, without the name at the top.
-    const int peak = PeakOf(code);
-    const bool known = Known(code) != nullptr;
-    const std::string_view of = known ? code : peak == 2 ? "CRA3" : peak == 3 ? "ERA5" : "ARA1";
-    std::vector<u8> bytes;
-    std::vector<games::common::ShapeImage> shapes;
-    const auto* const file = archive.Find(std::format("{}.ssh", of));
-    if (!file || !archive.Read(*file, bytes) || !games::common::ReadShapeFile(bytes, shapes) || shapes.empty() || shapes.front().image.Empty()) return {};
-    Image picture = std::move(shapes.front().image);
-    if (shapes.front().storedAlpha) Widen(picture);
-    if (!known) {
-      const u32 top = picture.height / 5, high = picture.height * 3 / 4, wide = picture.width * 9 / 10;
-      picture = Scaled(Crop(picture, picture.width / 20, top, wide, high), picture.width, picture.height);
-    }
-    return picture;
-  }
-
   std::vector<Image> pictures_;
   std::vector<u8> hudFont_, textFont_;
   ea::Fonts letters_ = ea::Fonts::Vectorized;
@@ -229,6 +213,7 @@ std::unique_ptr<online::LoadingScreen> MakeLoadingScreen(const std::string& file
 online::CourseFacts FactsOf(const std::string& filesDir, std::string_view code) {
   const Words words(filesDir);
   online::CourseFacts out;
+  if (const Image picture = OwnPicture(filesDir, code, true); !picture.Empty()) out.photo = Scaled(picture, static_cast<u32>(static_cast<float>(picture.height) * kPictureWide), picture.height);
   const game::tBELocationDB* const location = Known(code);
   const int peak = location ? static_cast<int>(location->segmentID) - static_cast<int>(game::kPEAK_1) + 1 : PeakOf(code);
   if (peak >= 1 && peak <= 3) out.location = words.Find(std::format("kT_Peak{}name", peak));

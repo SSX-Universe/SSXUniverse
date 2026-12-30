@@ -1051,7 +1051,24 @@ public:
       out = {text(t.location), text(t.difficulty), text(t.drop), text(t.length)};
       out.level = online::ea::LevelOf(out.difficulty);
     }
+    out.photo = PhotoOf(id);
     return out;
+  }
+  // The game has no picture of a course that isn't its emblem, but a film of each to choose it by, which begins with that. So it is
+  // one of the film's, picked by eye.
+  Image PhotoOf(std::string_view id) const {
+    struct Film {
+      const char *code, *name;
+      size_t picture;
+    };
+    constexpr Film kFilms[] = {{"gari", "GARI", 108},      {"snow", "SNOW", 84},      {"elysium", "ELYSIUM", 168}, {"mesa", "MESA", 60},       {"merquer", "MERQUER", 48},
+                               {"megaple", "MEGAPLE", 48}, {"aloha", "ALOHA", 96}, {"pipe", "PIPE", 48},        {"untrack", "UNTRACK", 84}, {"alaska", "ALASKA", 36}};
+    for (const Film& f : kFilms) {
+      if (!id.starts_with(kCoursePrefix) || id.substr(kCoursePrefix.size()) != f.code) continue;
+      const std::vector<Image> film = ReadFilm(filesDir_, f.name);
+      if (f.picture < film.size()) return Scaled(film[f.picture], film[f.picture].height * 4 / 3, film[f.picture].height);  // as the screen it fills
+    }
+    return {};
   }
   bool LoadCourse(std::string_view id, Course& out, std::string* error) const override { return LoadCourseFor(id, online::EventKind::Race, out, error); }
 

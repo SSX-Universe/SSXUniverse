@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <numbers>
 #include <random>
 
 namespace ssx::online::ssx1::hud {
@@ -113,27 +114,57 @@ namespace {
 constexpr u16 kTips[] = {491, 507, 514, 502, 511, 518, 519, 520, 521, 522, 523, 524, 525, 527, 528, 531, 532, 533, 534, 509, 506, 535, 543, 501, 536, 538,
                          539, 540, 544, 505, 510, 513, 516, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 556, 557, 558, 559, 492, 493, 494, 495, 496, 497, 537, 499};
 
-// The game's own pictures are a photo behind a round frame, with the course's name on it. This makes one for a course that has none.
-Image Framed(const std::vector<Image>& own, const Image& whole) {
+// A picture of the game's (DATA/TEXTURES): the first of a file, or the one called `name`.
+Image ReadPicture(const std::string& filesDir, std::string_view file, const char* name = nullptr) {
+  std::vector<u8> bytes;
+  std::vector<games::common::ShapeImage> shapes;
+  if (!platform::ReadFile(platform::JoinPath(filesDir, std::format("DATA/TEXTURES/{}.SSH", file)), bytes) || !games::common::ReadShapeFile(bytes, shapes) || shapes.empty()) return {};
+  const games::common::ShapeImage* const shape = name ? games::common::FindShape(shapes, name) : &shapes.front();
+  if (!shape || shape->image.Empty()) return {};
+  Image image = shape->image;
+  if (shape->storedAlpha) WidenAlpha(image);
+  return image;
+}
+
+// The pictures of the courses, by their codes, which SSX Tricky has nearly the same of.
+const char* PictureOf(std::string_view code) {
+  struct Place {
+    const char *code, *picture;
+  };
+  constexpr Place kPlaces[] = {{"snow", "SNOW"}, {"elysium", "ELYS"}, {"megaple", "MEGA"}, {"mesa", "MESA"}, {"aloha", "ICEJ"}, {"merquer", "MERQ"}, {"pipe", "PIPE"}, {"untrack", "UNTR"}};
+  for (const Place& p : kPlaces) {
+    if (code.starts_with(p.code)) return p.picture;
+  }
+  return nullptr;
+}
+
+// They are a photo behind a round frame, darkened by 60 lines down the screen, the same ones in all of them (measured there):
+// how much of the photo's light is left at `down` (0 to 1).
+float LineLight(float down) { return (1.0f + 0.29f * std::cos(2.0f * std::numbers::pi_v<float> * (down * 60.0f - 5.49f / (512.0f / 60.0f)))) / 1.29f; }
+
+// Such a picture for a course that has none.
+Image Framed(const std::vector<Image>& own, const Image& photo) {
   Image out = own.front();
   const u32 w = out.width, h = out.height;
   for (const Image& other : own) {  // the darkest of all is the frame, with next to nothing of the photos and names
     if (other.width != w || other.height != h) continue;
     for (size_t i = 0; i < out.rgba.size(); ++i) out.rgba[i] = std::min(out.rgba[i], other.rgba[i]);
   }
-  // Without the name that SSX 3's have at the top; and of SSX Tricky's, which are wide, the emblem at the left.
-  const Image photo = whole.width == whole.height       ? Crop(whole, 0, whole.height / 5, whole.width, whole.height)
-                      : whole.width > whole.height * 2 ? Crop(whole, whole.width / 32, whole.height / 16, whole.height * 27 / 32, whole.height * 27 / 32)
-                                                       : whole;
-  const u32 side = std::min(photo.width, photo.height);
-  const Image fitted = Scaled(Crop(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side), w, h);
-  if (fitted.width != w || fitted.height != h) return out;
+  // The photo goes where it can be seen, right of the dark.
+  constexpr float kFrom = 0.25f;
+  const u32 left = static_cast<u32>(static_cast<float>(w) * kFrom);
+  const Image fitted = Scaled(CutTo(photo, (1.0f - kFrom) * 4.0f / 3.0f), w - left, h);
+  if (fitted.width != w - left || fitted.height != h) return out;
+  // Theirs are darker than most, and what the tip is read on.
+  u64 light = 0;
+  for (size_t i = 0; i < fitted.rgba.size(); ++i) light += i % 4 == 3 ? 0 : fitted.rgba[i];
+  const float mean = static_cast<float>(light) / (static_cast<float>(fitted.rgba.size()) * 0.75f), gain = std::clamp(115.0f / std::max(mean, 1.0f), 0.55f, 1.3f);
   const Image frame = out;
   const auto at = [&](u32 x, u32 y) { return (size_t{y} * w + x) * 4; };
   for (u32 y = 0; y < h; ++y) {
-    const float down = static_cast<float>(y) / static_cast<float>(h);
+    const float down = (static_cast<float>(y) + 0.5f) / static_cast<float>(h);
     // Where the photo comes out of the dark on the left, and the bright rim that ends it on the right.
-    const float from = 0.27f + 0.05f * down + 0.42f * down * down;
+    const float from = 0.25f + 0.05f * down + 0.36f * down * down * down, lines = LineLight(static_cast<float>(y) / static_cast<float>(h)) * gain;
     u32 rim = w;
     for (u32 x = w * 3 / 4; x < w && down < 0.32f && rim == w; ++x) {
       if (frame.rgba[at(x, y)] > 90 && frame.rgba[at(x, y) + 1] > 90) rim = x;
@@ -141,11 +172,12 @@ Image Framed(const std::vector<Image>& own, const Image& whole) {
     const size_t plain = at(w / 10, std::clamp(y + h / 6, h / 4, h * 2 / 3));  // of the dark, away from the names
     for (u32 x = 0; x < rim; ++x) {
       const float in = std::clamp((static_cast<float>(x) / static_cast<float>(w) - from) / 0.14f, 0.0f, 1.0f);
-      const float shown = in * in * (3.0f - 2.0f * in) * (y / 4 % 2 == 0 ? 0.85f : 0.6f);
+      const float shown = in * in * (3.0f - 2.0f * in);
       const bool named = down > 0.08f && down < 0.26f && x > w / 10;
+      const u8* const pixel = x >= left ? &fitted.rgba[(size_t{y} * (w - left) + x - left) * 4] : nullptr;
       for (size_t c = 0; c < 3; ++c) {
         const float dark = named || in > 0.0f ? frame.rgba[plain + c] : frame.rgba[at(x, y) + c];
-        out.rgba[at(x, y) + c] = static_cast<u8>(std::clamp(dark * (1.0f - shown) + static_cast<float>(fitted.rgba[at(x, y) + c]) * shown, 0.0f, 255.0f));
+        out.rgba[at(x, y) + c] = static_cast<u8>(std::clamp(dark * (1.0f - shown) + (pixel ? static_cast<float>(pixel[c]) * lines * shown : 0.0f), 0.0f, 255.0f));
       }
     }
   }
@@ -164,39 +196,21 @@ public:
     };
     if (!title_.Good()) return fail("DATA/FONTS/HEMI.SFN");
     if (!menu_.Good()) return fail("DATA/FONTS/LOCALE.SFN");
-    const auto sheet = [&](const std::string& path, const char* name) -> Image {
-      std::vector<u8> bytes;
-      std::vector<games::common::ShapeImage> shapes;
-      if (!platform::ReadFile(platform::JoinPath(filesDir, path), bytes) || !games::common::ReadShapeFile(bytes, shapes) || shapes.empty()) return {};
-      const games::common::ShapeImage* const shape = name ? games::common::FindShape(shapes, name) : &shapes.front();
-      if (!shape || shape->image.Empty()) return {};
-      Image image = shape->image;
-      if (shape->storedAlpha) WidenAlpha(image);
-      return image;
-    };
-    Image turning = sheet("DATA/TEXTURES/HUD.SSH", "blay");
+    Image turning = ReadPicture(filesDir, "HUD", "blay");
     if (turning.Empty()) return fail("DATA/TEXTURES/HUD.SSH");
 
-    // SSX Tricky has most of this game's places too, under nearly the same codes.
-    struct Place {
-      const char *code, *picture;
-    };
-    constexpr Place kPlaces[] = {{"snow", "SNOW"}, {"elysium", "ELYS"}, {"megaple", "MEGA"}, {"mesa", "MESA"}, {"aloha", "ICEJ"}, {"merquer", "MERQ"}, {"pipe", "PIPE"}, {"untrack", "UNTR"}};
     const std::string_view game = ContentGame(event.courseId), code = std::string_view(event.courseId).substr(event.courseId.rfind('/') + 1);
-    const auto path = [](std::string_view picture) { return std::format("DATA/TEXTURES/{}.SSH", picture); };
-    Image background;
-    for (const Place& p : kPlaces) {
-      if ((game == "ssx" || game == "tricky") && code.starts_with(p.code)) background = sheet(path(p.picture), nullptr);
-    }
+    const char* const known = game == "ssx" || game == "tricky" ? PictureOf(code) : nullptr;
+    Image background = known ? ReadPicture(filesDir, known) : Image{};
     const bool own = !background.Empty();
-    if (!own && !event.coursePicture.Empty()) {
+    if (!own && !event.facts.photo.Empty()) {
       std::vector<Image> all;
       for (const char* name : {"SNOW", "ELYS", "PIPE", "ICEJ", "CIRC"}) {
-        if (Image image = sheet(path(name), nullptr); !image.Empty()) all.push_back(std::move(image));
+        if (Image image = ReadPicture(filesDir, name); !image.Empty()) all.push_back(std::move(image));
       }
-      if (all.size() > 2) background = Framed(all, event.coursePicture);
+      if (all.size() > 2) background = Framed(all, event.facts.photo);
     }
-    if (background.Empty()) background = sheet(path("LOAD"), nullptr);
+    if (background.Empty()) background = ReadPicture(filesDir, "LOAD");
     if (background.Empty()) return fail("DATA/TEXTURES/LOAD.SSH");
     for (size_t i = 3; i < background.rgba.size(); i += 4) background.rgba[i] = 255;
 
@@ -273,6 +287,25 @@ private:
 };
 
 }  // namespace
+
+Image PhotoOf(const std::string& filesDir, std::string_view code) {
+  const char* const name = PictureOf(code);
+  const Image picture = name ? ReadPicture(filesDir, name) : Image{};
+  if (picture.Empty()) return {};
+  // What of it is clear of the name, the frame and most of the dark, with the lines taken out and as light as the photo was.
+  const auto part = [](u32 of, float share) { return static_cast<u32>(static_cast<float>(of) * share); };
+  const u32 top = part(picture.height, 0.22f);
+  Image out = Crop(picture, part(picture.width, 0.44f), top, part(picture.width, 0.51f), part(picture.height, 0.6f));
+  for (u32 y = 0; y < out.height; ++y) {
+    const float gain = 1.25f / LineLight((static_cast<float>(top + y)) / static_cast<float>(picture.height));
+    for (u32 x = 0; x < out.width; ++x) {
+      u8* const pixel = &out.rgba[(size_t{y} * out.width + x) * 4];
+      for (size_t c = 0; c < 3; ++c) pixel[c] = static_cast<u8>(std::min(static_cast<float>(pixel[c]) * gain, 255.0f));
+      pixel[3] = 255;
+    }
+  }
+  return Scaled(out, out.width * 4 / 3 * picture.height / picture.width, out.height);  // it filled a screen
+}
 
 std::unique_ptr<LoadingScreen> MakeLoadingScreen(const std::string& filesDir, const LoadingEvent& event, std::string* error) {
   auto screen = std::make_unique<Loading>(filesDir);

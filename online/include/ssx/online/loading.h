@@ -3,6 +3,7 @@
 #include "ssx/core/image.h"
 #include "ssx/online/options.h"
 
+#include <algorithm>
 #include <span>
 #include <string>
 #include <vector>
@@ -15,6 +16,7 @@ struct HudQuad;  // hud.h
 struct CourseFacts {
   std::string location, difficulty, drop, length;
   int level = -1;  // how hard it is, 0 to 2; below 0 for unknown
+  Image photo;     // of the course, with neither its name nor a frame nor any effect of that game's screens on it
 };
 
 // What is being loaded, for a screen that says so. The course and the rider may be another game's than the one that is played.
@@ -23,8 +25,16 @@ struct LoadingEvent {
   std::string riderId, rider;
   EventKind kind = EventKind::Race;
   CourseFacts facts;
-  Image coursePicture, riderPicture;  // as lists show them; may be empty
+  Image riderPicture;  // as lists show it; may be empty
 };
+
+// The middle of a picture, cut to a shape that is `wide` times as wide as it is high.
+inline Image CutTo(const Image& from, float wide) {
+  if (from.Empty() || wide <= 0.0f) return {};
+  const u32 w = std::clamp(static_cast<u32>(static_cast<float>(from.height) * wide), 1u, from.width);
+  const u32 h = std::clamp(static_cast<u32>(static_cast<float>(from.width) / wide), 1u, from.height);
+  return Crop(from, (from.width - w) / 2, (from.height - h) / 2, w, h);
+}
 
 // What a game shows while a race of its is loaded. Like a race display it reads its pictures from the player's install and
 // lays them out, and the engine only draws them, over black. It is made on one thread and used on another afterwards.

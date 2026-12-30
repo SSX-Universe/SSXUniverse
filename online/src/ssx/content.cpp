@@ -11,6 +11,7 @@
 #include "course_life.h"
 #include "effect_pictures.h"
 #include "course_scripts.h"
+#include "hud/loadscreen.h"
 #include "course_sounds.h"
 #include "course_split.h"
 #include "intersect/bxtree.h"
@@ -911,6 +912,7 @@ public:
       const auto text = [&](u32 number) { return online::ea::Narrow(online::ea::LanguageText(language, number)); };
       out = {text(t.location), text(t.difficulty), text(t.drop), text(t.length)};
       out.level = online::ea::LevelOf(out.difficulty);
+      out.photo = PhotoOf(filesDir_, t.code);
     }
     return out;
   }

@@ -755,7 +755,7 @@ public:
         to.Texture = Add({.image = InFrame(frames, photo, from)}), to.OwnName = false;
       }
     };
-    show(1, track, event.coursePicture, 0.6f);
+    show(1, track, event.facts.photo, 0.6f);
     show(2, rider, event.riderPicture, 0.2f);
     if (mode) screen_->Pictures[0].Texture = Add(std::move(*mode));
     return true;

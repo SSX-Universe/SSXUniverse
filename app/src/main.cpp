@@ -1772,30 +1772,24 @@ int Run(Options opt) {
     if (run) computers = watch && !run->party ? run->opponents : std::vector<std::string>{};
     if (ghost) computers = ghost->party ? std::vector<std::string>{} : ghost->opponents, rules.seed = ghost->rules.seed;
     // The loading screen of the game that is played, which is read while the race is.
-    online::LoadingEvent loads{.courseId = courseId, .course = courseId.substr(courseId.rfind('/') + 1), .riderId = characterId, .rider = {}, .kind = rules.kind, .facts = {}, .coursePicture = {}, .riderPicture = {}};
+    online::LoadingEvent loads{.courseId = courseId, .course = courseId.substr(courseId.rfind('/') + 1), .riderId = characterId, .rider = {}, .kind = rules.kind, .facts = {}, .riderPicture = {}};
     const auto artOf = [&](const std::string& contentId, const std::string& image) -> std::string {
       const std::string of(online::ContentGame(contentId));
       const install::Manifest* installed = image.empty() ? nullptr : installer.InstalledVersion(of);
       return installed ? platform::JoinPath(install::InstallPaths::For(installer.LibraryRoot(), of, installed->versionId).art, image) : std::string();
     };
-    std::string mapPicture, riderPicture;
+    std::string riderPicture;
     if (const auto name = characterNames.find(characterId); name != characterNames.end()) loads.rider = name->second, riderPicture = artOf(characterId, characterPictures[characterId]);
     const launcher::EventType type = rules.kind == online::EventKind::Slopestyle ? launcher::EventType::Slopestyle : launcher::EventType::Race;
     const launcher::LobbyMap* map = nullptr;  // a peak has one for its race and one for its showoff
     for (const launcher::LobbyMap& m : onlineMaps) {
       if (m.contentId == courseId && (!map || m.event == type)) map = &m;
     }
-    if (map) loads.course = map->name, mapPicture = artOf(courseId, map->image);
-    // A whole peak has no picture, so it is that of its race track, as SSX 3's own screen for it has.
-    for (const auto& [peak, code] : {std::pair{1, "ARA1"}, std::pair{2, "CRA3"}, std::pair{3, "ERA5"}}) {
-      if (mapPicture.empty() && (courseId == online::ssx3::OnlinePeakCourseId(peak) || courseId == online::ssx3::OnlineMountainCourseId())) mapPicture = artOf(courseId, std::format("{}/{}.tga", install::kArtCoursesDir, code));
-    }
-    auto loading = std::make_unique<app::LoadingView>(*device, [loads, mapPicture, riderPicture, content = std::shared_ptr<const online::Content>(game->content(files[0])), of = std::shared_ptr<const online::Style>(play->style(files[1]))](std::string* why) mutable {
+    if (map) loads.course = map->name;
+    auto loading = std::make_unique<app::LoadingView>(*device, [loads, riderPicture, content = std::shared_ptr<const online::Content>(game->content(files[0])), of = std::shared_ptr<const online::Style>(play->style(files[1]))](std::string* why) mutable {
       loads.facts = content->Facts(loads.courseId);
-      for (const auto& [path, to] : {std::pair{&mapPicture, &loads.coursePicture}, std::pair{&riderPicture, &loads.riderPicture}}) {
-        std::vector<u8> bytes;
-        if (!path->empty() && (!platform::ReadFile(*path, bytes) || !DecodeTga(bytes, *to))) *to = {};
-      }
+      std::vector<u8> bytes;
+      if (!riderPicture.empty() && (!platform::ReadFile(riderPicture, bytes) || !DecodeTga(bytes, loads.riderPicture))) loads.riderPicture = {};
       return of->LoadLoadingScreen(loads, why);
     });
     onlineView = std::make_unique<app::OnlineView>(*device, std::move(contents), std::move(style), courseId, characterId, run ? run->outfit : outfitOf(characterId), std::move(computers), party, std::move(rules), std::move(against), std::move(guests), replay);
