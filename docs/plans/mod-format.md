@@ -60,11 +60,12 @@ If a zip and a folder have the same id, the folder is used.
 | `type` | no | `outfit`, `board`, `music`, `level`, `texture` or `other` (the default): the word in the list, and later its page in the Workshop |
 | `tags` | no | What it does, in words of its maker's own: up to 8, each up to 20 letters. Shown beside the list |
 | `description` | no | Plain text |
+| `requires` | no | The ids of other mods that it doesn't work without, such as `["powderhound.sky"]`: up to 16. The list says when one is missing or off |
 | `gameVersions` | no | Such as `["ps2-ntsc-u"]`: the discs it was made for. Without it, all |
 
 What isn't known is ignored, so a later version can add to this. A comma after the last item does no harm. How many files a mod changes is counted, not written down.
 
-This replaces the longer list in ROADMAP Phase 13 for now. Left out until something needs them: `requires`, `conflicts`, `data` and
+This replaces the longer list in ROADMAP Phase 13 for now. Left out until something needs them: `conflicts` (the list finds those by itself, below), `data` and
 scripts. `priority` goes, as players drag mods into order, and the 13 categories become the six types.
 
 ## files/
@@ -132,6 +133,12 @@ as they come in, by their numbers (`portWorldTexture`). The host reads the pictu
   `ModInfo.json`): each is checked, copied to the folder of its game, put at the end of the list, and is off until it is switched on.
   One with an id that is there already asks whether to replace it, and keeps its place and its switch.
 - Square (West; M on a keyboard) picks up the mod that has the focus, up and down move it, Confirm or Square puts it down, Back puts it back.
+- **Mods that change the same things** (the owner, 2026-12-31) are marked while they are on: **Overlaps**, or **Overridden** if others win in all that one changes.
+  Beside the list stands which ones, in how many things, and who wins; for a mod that is off, how it would be. It is compared as finely as mods can be used
+  together, by the names in them (`launcher/mod_overlap.h`): files, those of an archive, single pictures, texts and songs. A texture pack's
+  pictures are looked up in the game first (`PlacesOf`), while the list is shown already. Not found: a file that lies beside the archives that have
+  it, against the same one in such an archive. It never stops anybody from switching both on.
+- **Needs a mod**: one that it `requires` is off or isn't there.
 - Zips put into the folder by hand are found while the Workshop is open.
 - Remove deletes the zip from the folder.
 - The order and which are on are saved in the settings file (`mods.ssx3 = +id, -id`, `+` for on). A mod that isn't there any more is left out.
@@ -148,7 +155,8 @@ their SHA-256 and get their proper names; any other has that of its file.
 Which texture of the game each is for is worked out as it is used: `IndexTextures` reads every texture of the install once (a second to
 ten, kept in `Mod Cache/<game>.textures`) and works out what PCSX2 would call it (`texture_name.h`). One that has the right pixels under other
 colours, as the emulator sees a texture while it is tinted or faded, is taken if its mean colour is near. What is for the emulator's own
-films and screens fits nothing and is left alone.
+films and screens fits nothing and is left alone. Nor does a pack cover what other mods bring: a texture file that one before it has changed
+is left as that has it (`Builder::Untouched`), as it would be in the emulator, which goes by what is in a texture.
 
 In SSX Online a mod is in the list only if everything in it is outfits, boards or textures (`WorkshopMod::onlyLooks`, worked out from its
 files, never from what it says of itself). Its pictures come as `Image::detail` beside the game's own, by what the game's picture looks like

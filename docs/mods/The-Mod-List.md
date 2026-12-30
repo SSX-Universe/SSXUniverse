@@ -33,6 +33,14 @@ To move one, drag it by the dots, or press **Square** (**M** on a keyboard), mov
 
 ![A mod being moved](images/moving.png)
 
+The list tells you when mods that are on change the same things:
+
+- **Overlaps**: another mod changes some of the same things. That is often fine. Select the mod to see which one it is, in how many things, and which of them wins.
+- **Overridden**: other mods win in everything this one changes, so you won't see anything of it. Move it further down, or switch it off.
+- **Needs a mod**: it doesn't work without another mod that is off or that you don't have. Select it to see which.
+
+Put a texture pack made for PCSX2 last: it only covers the game's own textures and leaves those of other mods alone.
+
 ## When changes take effect
 
 The next time the game starts.

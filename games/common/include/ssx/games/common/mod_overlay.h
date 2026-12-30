@@ -12,7 +12,7 @@
 //   PNG to show instead, at whatever size that has.
 //
 // - A mod can also bring pictures for textures by their place in the install (ModPicture), as packs for PCSX2 come to be
-//   (texture_index.h). They go over what the mod's files do.
+//   (texture_index.h). They go over what the mod's files do, but only where the texture file is still the game's own.
 //
 // Whole files and folders can come together: the folder's go into the whole one.
 //

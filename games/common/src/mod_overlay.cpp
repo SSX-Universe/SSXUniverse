@@ -375,8 +375,43 @@ struct Builder {
       if (archives.empty()) pictures[{"", Lower(texture)}][number] = {part.path, name};
       for (const std::string& archive : archives) pictures[{archive, InArchive(archive, Lower(member)).first}][number] = {part.path, name};
     }
-    for (const ModPicture& p : mod.pictures) pictures[{p.archive, p.file}][p.number] = {p.place, ""};
+    std::map<std::pair<std::string, std::string>, bool> own;
+    for (const ModPicture& p : mod.pictures) {
+      const auto [it, fresh] = own.try_emplace({p.archive, p.file});
+      if (fresh) it->second = Untouched(p.archive, p.file);
+      if (it->second) pictures[{p.archive, p.file}][p.number] = {p.place, ""};
+    }
   }
+
+  // Whether a texture file is still what the install has. Such pictures are for the game's own textures, which a mod's file has
+  // others in the place of: another course, say.
+  bool Untouched(const std::string& archive, const std::string& file) {
+    constexpr std::string_view kStream = "/textures.ssh";  // of SSX 3's courses: no file, but in the archive (Streamed)
+    const bool stream = archive.empty() && file.ends_with(kStream) && !Whole(file);
+    if (stream) {
+      const std::string from = file.substr(0, file.size() - kStream.size()) + ".big";
+      return !files.contains(from) && !members.contains(from);
+    }
+    const auto of = members.find(archive);
+    if (archive.empty() ? !files.contains(file) : !files.contains(archive) && (of == members.end() || !of->second.contains(file))) return true;
+    Part first;
+    if (const auto it = installed.find(archive.empty() ? file : archive); it != installed.end()) first = it->second;
+    else return false;
+    std::optional<Part> now;
+    if (archive.empty()) {
+      now = files.at(file);
+    } else {
+      const auto [t, fresh] = installedTables.try_emplace(archive);
+      if (fresh && !ReadTable(first, t->second)) t->second = {};
+      const auto had = std::find_if(t->second.entries.begin(), t->second.entries.end(), [&](const Table::Entry& e) { return e.name == file; });
+      if (had == t->second.entries.end() || had->offset + had->size > first.size) return false;
+      first = {first.path, first.offset + had->offset, had->size};
+      if (const auto member = Member(archive, file)) now = member->first;
+    }
+    Bytes a, b;
+    return now && now->size == first.size && first.size <= kMostMade && ReadPart(first, a) && ReadPart(*now, b) && a == b;
+  }
+  std::map<std::string, Table> installedTables;  // of archives that a mod has whole
 
   std::optional<Part> Make(const Bytes& bytes) {
     if (madePath.empty()) {

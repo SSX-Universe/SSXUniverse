@@ -99,6 +99,7 @@ void WorkshopScreen::SetMods(std::vector<WorkshopMod> mods) {
   const int mod = item_ < static_cast<int>(before.size()) ? before[static_cast<size_t>(item_)].mod : -1;
   const std::string shown = mod >= 0 ? mods_[static_cast<size_t>(mod)].id : std::string();
   mods_ = std::move(mods);
+  Relate();
   if (shown.empty()) return;
   const std::vector<Item> now = Items();
   for (size_t i = 0; i < now.size(); ++i) {
@@ -189,6 +190,7 @@ void WorkshopScreen::Toggle(int mod) {
   WorkshopMod& m = mods_[static_cast<size_t>(mod)];
   if (!m.fault.empty()) return;
   m.enabled = !m.enabled;
+  Relate();
   if (on_ && std::find(kept_.begin(), kept_.end(), m.id) == kept_.end()) kept_.push_back(m.id);
   asked_ = {Ask::Changed, m.id, m.gameId};
 }
@@ -201,6 +203,7 @@ void WorkshopScreen::MoveTo(const std::vector<Item>& items, int from, int to) {
   for (; from < to; ++from) std::swap(at(from), at(from + 1));
   for (; from > to; --from) std::swap(at(from), at(from - 1));
   item_ = to;
+  Relate();
 }
 
 bool WorkshopScreen::OnGrip(const ui::Context& ui) const {
@@ -599,7 +602,10 @@ void WorkshopScreen::DrawList(const WorkshopFrame& f, const std::vector<Item>& i
     f.Say(theme_.fontSemiBold, 31, textX, usable && ByLine(m).empty() ? middle : middle - 15, room, theme_.OnRow(m.enabled || hot > 0.5f ? theme_.textPrimary : Color::Lerp(theme_.textDim, theme_.textPrimary, 0.3f), hot), m.name);
     if (usable) f.Say(theme_.fontRegular, 24, textX, middle + 18, room, theme_.OnRow(theme_.textDim, hot), ByLine(m));
     else f.Say(theme_.fontSemiBold, 24, textX, middle + 18, room, theme_.OnRow(FaultColor(theme_), hot), "Can't be used");
-    if (usable) f.Say(theme_.fontSemiBold, 24, right - 64 - 24, middle, 150, theme_.OnRow(theme_.textDim, hot), ModKindName(m.kind), WorkshopFrame::Side::Right);
+    const ModRelations& with = relations_[static_cast<size_t>(mod)];
+    const char* const note = !usable || !m.enabled ? "" : !with.needs.empty() ? "Needs a mod" : with.hidden ? "Overridden" : !with.others.empty() ? "Overlaps" : "";
+    if (usable) f.Say(theme_.fontSemiBold, 24, right - 64 - 24, *note ? middle - 15 : middle, 150, theme_.OnRow(theme_.textDim, hot), ModKindName(m.kind), WorkshopFrame::Side::Right);
+    if (*note) f.Say(theme_.fontSemiBold, 22, right - 64 - 24, middle + 18, 150, theme_.OnRow(with.needs.empty() ? theme_.accent : FaultColor(theme_), hot), note, WorkshopFrame::Side::Right);
     if (usable && (DrawSwitch(f, right, middle, m.enabled, i, ui::HashId("workshop_slide_" + m.gameId + m.id), hot) || (ia.clicked && ui.AcceptedByNav(ItemId(i)))) && held < 0) Toggle(mod), item_ = i;
     const bool carrying = !carried_.empty();
     const bool usableNext = i + 1 < count && mods_[static_cast<size_t>(items[static_cast<size_t>(i + 1)].mod)].fault.empty();
@@ -697,7 +703,31 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     else actions.push_back({folder ? "Open its folder" : sure_ ? "Press again to remove it" : "Remove"});
   }
   const float rows = static_cast<float>(actions.size());
-  const float top = f.pageBottom - kPad - rows * kButtonHeight - (rows - 1.0f) * kGap;
+  // --- How it goes with others: over the buttons ---
+  struct Told {
+    std::string text;
+    Color color;
+  };
+  std::vector<Told> told;
+  if (item.mod >= 0) {
+    const ModRelations& with = relations_[static_cast<size_t>(item.mod)];
+    const bool on = mods_[static_cast<size_t>(item.mod)].enabled;
+    for (const std::string& need : with.needs) told.push_back({"Needs " + need, FaultColor(theme_)});
+    if (with.hidden) told.push_back({on ? "Others change all that it does, and win" : "Others would win in all that it changes", theme_.accent});
+    for (const ModRelations::Other& o : with.others) {
+      const std::string things = o.count == 1 ? std::string("1 thing") : std::format("{} things", o.count);
+      told.push_back({o.wins ? std::format("{} {} in {}", o.name, on ? "wins" : "would win", things) : std::format("{} over {} in {}", on ? "Wins" : "Would win", o.name, things), theme_.textDim});
+    }
+    constexpr size_t kMost = 4;
+    if (told.size() > kMost) {
+      const size_t left_ = told.size() - kMost + 1;
+      told.resize(kMost - 1);
+      told.push_back({std::format("And {} more like that", left_), theme_.textDim});
+    }
+  }
+  const float buttons = f.pageBottom - kPad - rows * kButtonHeight - (rows - 1.0f) * kGap;
+  const float top = buttons - (told.empty() ? 0.0f : 32.0f * static_cast<float>(told.size()) + 14.0f);
+  for (size_t i = 0; i < told.size(); ++i) f.Say(theme_.fontSemiBold, 23, left, top + 14 + 32.0f * static_cast<float>(i), inner, told[i].color, told[i].text);
 
   // --- What it is ---
   const float art = std::min(inner * 0.56f, (top - kPageTop) * (item.mod < 0 || mods_[static_cast<size_t>(item.mod)].tags.empty() ? 0.5f : 0.42f));
@@ -736,7 +766,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
   if (m && m->files > 0 && y + 6 < top - 20) f.Say(theme_.fontSemiBold, 24, left, y + 6, inner, theme_.accent, m->files == 1 ? std::string("Changes 1 file") : std::format("Changes {} files", m->files));
 
   // --- What can be done with it ---
-  y = top;
+  y = buttons;
   int pressed = -1;
   for (int i = 0; i < static_cast<int>(actions.size()); ++i) {
     const Action& a = actions[static_cast<size_t>(i)];

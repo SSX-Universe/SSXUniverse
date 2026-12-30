@@ -219,6 +219,42 @@ SSX_TEST(ThePlayersOrderOfModsHolds) {
   CHECK(s.mods.size() == 1 && s.mods.at("ssx3") == (std::vector<ModChoice>{{"a.b", true}, {"e", false}}));
 }
 
+SSX_TEST(ModsThatChangeTheSameAreFound) {
+  using namespace launcher;
+  // However a mod has it, it is the same place.
+  CHECK_EQ(ChangedPlace("DATA/CHAR/MACTXP.BIG"), std::string("data/char/mactxp"));
+  CHECK_EQ(ChangedPlace("Data/Char/MACTXP/board01.ssh/0002.png"), ChangedPlace("data/char/mactxp.big/board01/2.png"));
+  CHECK_EQ(ChangedPlace("DATA/MODELS/SNOW/data/models/snow.ssh"), ChangedPlace("DATA/MODELS/SNOW.BIG/snow.ssh"));
+  CHECK_EQ(ChangedPlace("DATA/MODELS/SNOW/data/models/snow/0001.png"), ChangedPlace("DATA/MODELS/SNOW/snow/0001.png"));
+  // Texts and songs are told apart; a text may have lines of its own.
+  const ModChanges texts = ChangedWithin("DATA/LOCALE/A.csv", "\xEF\xBB\xBFindex,hash,text\r\n1,,\"two\n3,,lines\"\r\n4,00AB,x\r\n");
+  CHECK(texts == ModChanges({"data/locale/a.loc/1", "data/locale/a.loc/#00ab"}));
+  CHECK(ChangedWithin("d/MUSIC.add.inf", " [Song]\nx=1\n[b]") == ModChanges({"d/music.inf/song", "d/music.inf/b"}));
+
+  const auto mod = [](const char* id, ModChanges changes, bool on = true) {
+    WorkshopMod m;
+    m.id = m.name = id, m.gameId = "ssx3", m.enabled = on;
+    m.changes = std::make_shared<const ModChanges>(std::move(changes));
+    return m;
+  };
+  std::vector<WorkshopMod> mods = {mod("a.piece", {"x/arc/1", "x/arc/2"}), mod("b.whole", {"x/arc"}), mod("c.apart", {"x/arc2"}), mod("d.off", {"x/arc/1"}, false)};
+  mods[2].requires_ = {"d.off", "e.gone"};
+  ModRelating relating;
+  std::vector<ModRelations> all = relating.Of(mods);
+  CHECK(all[0].others.size() == 1 && all[0].others[0].wins && all[0].others[0].count == 2 && all[0].hidden);
+  CHECK(all[1].others.size() == 1 && !all[1].others[0].wins && !all[1].hidden);
+  CHECK(all[2].others.empty() && all[2].needs.size() == 2);
+  CHECK(all[3].others.size() == 2 && !all[3].hidden);  // it would win
+  std::swap(mods[0], mods[1]);
+  all = relating.Of(mods);
+  CHECK(!all[0].hidden && all[0].others[0].wins && !all[1].hidden);  // of the whole archive only a part is taken
+  mods[1].pack = true;  // which goes with an archive that comes before it, but not with one that comes after
+  all = relating.Of(mods);
+  CHECK(all[0].others.empty() && all[1].others.empty());
+  std::swap(mods[0], mods[1]);
+  CHECK(relating.Of(mods)[0].hidden);
+}
+
 SSX_TEST(ModsAreAddedReplacedAndRemoved) {
   using What = ModLibrary::Done::What;
   const std::string folder = Folder("library"), from = platform::JoinPath(folder, "from");
@@ -756,6 +792,20 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
   const std::string place = platform::NameOfPart(ours, at, entry->size);
   const std::vector<ReplacedTexture> replaced = MatchReplacements(textures, {{*ReadReplacementName(name), place, true}});
   CHECK(!replaced.empty() && replaced[0].texture == 0);
+
+  // Over a mod that has a file of its own there it isn't shown, unless that is the game's again.
+  ModFiles pack(std::string{});
+  pack.pictures.push_back({"", "data/tex.ssh", t.number, place});
+  for (const bool same : {true, false}) {
+    const std::string other = platform::JoinPath(folder, same ? "same" : "other"), out = other + "_out";
+    platform::CreateDirectories(platform::JoinPath(other, "DATA"));
+    platform::CreateDirectories(out);
+    std::string file = shapes;
+    if (!same) file.back() ^= 1;
+    platform::WriteFile(platform::JoinPath(other, "DATA/TEX.SSH"), file);
+    ModOverlay made;
+    CHECK(BuildModOverlay(install, {ModFiles(other), pack}, out, made, error) && made.pictures == (same ? 1 : 0));
+  }
 
   // What reads the texture gets the game's pixels as ever, and the other picture beside them.
   std::promise<std::shared_ptr<const ShownPictures>> shown;

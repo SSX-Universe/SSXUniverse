@@ -228,6 +228,21 @@ launcher::Conversion ConvertOtherMods(const std::string& path, const std::string
   return made == ManagerMod::NotOne ? launcher::Conversion::NotOne : made == ManagerMod::Refused ? launcher::Conversion::Refused : launcher::Conversion::Converted;
 }
 
+std::vector<std::string> PlacesOf(const std::string& cache, const std::string& gameId, const std::string& files, const std::vector<std::string>& names, const std::atomic<bool>& stop) {
+  std::vector<games::common::Replacement> pack;
+  for (const std::string& name : names) {
+    if (const auto its = games::common::ReadReplacementName(Lower(name))) pack.push_back({*its, name});
+  }
+  platform::CreateDirectories(cache);
+  const std::vector<games::common::IndexedTexture> textures = TexturesOf(gameId, files, platform::JoinPath(cache, gameId + ".textures"), stop);
+  std::vector<std::string> places;
+  for (const games::common::ReplacedTexture& r : games::common::MatchReplacements(textures, pack)) {
+    const games::common::IndexedTexture& t = textures[r.texture];
+    places.push_back((t.archive.empty() ? "" : t.archive + "/") + t.file + std::format("/{}.png", t.number));
+  }
+  return places;
+}
+
 int ExportTexts(const std::string& files, const std::string& to) {
   int count = 0;
   vfs::WalkFolder(files, [&](const std::string& name, const platform::DirectoryEntry&) {
@@ -390,7 +405,7 @@ void ModsAhead::Work() {
     if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/3")), place.folder});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + (pack_ ? "\n10 packed\n" : "\n10\n");  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n11 packed\n" : "\n11\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);

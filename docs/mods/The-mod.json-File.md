@@ -27,6 +27,7 @@ Every mod needs a `mod.json`. It is the only file a mod must have.
 | `type` | No | `outfit`, `board`, `music`, `level`, `texture` or `other` |
 | `tags` | No | Up to 8 short words, each up to 20 letters |
 | `description` | No | A sentence or two |
+| `requires` | No | The ids of other mods it doesn't work without, such as `["powderhound.sky"]`. The Mod List says when one is missing or off |
 | `gameVersions` | No | Which discs it was made for, such as `["ps2-ntsc-u"]`. Leave it out for all |
 
 This is how it looks in the list:

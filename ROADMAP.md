@@ -231,7 +231,7 @@ Goal: modding the SSX games is easier here than anywhere else, without the proje
 - [ ] Painted pieces of clothing in SSX 3 itself
 - [ ] Models as glTF, and sound as OGG Vorbis and WAV, loaded beside the games' own formats, and exported in them
 - [ ] New outfits, characters and courses as mods, added to a game's own instead of replacing them. In SSX 3, saved outfits have to stay the same when mods add pieces
-- [ ] What a mod needs, and which don't go together
+- [x] What a mod needs, and which mods change the same things
 - [ ] Profiles, to switch whole setups
 - [ ] A warning about files in a mod that are the original game's
 

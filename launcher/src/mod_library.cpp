@@ -19,7 +19,8 @@ namespace {
 constexpr double kFormat = 1;                  // of mod.json
 constexpr u64 kMostJson = 64 * 1024;
 constexpr u64 kMostPicture = 8 * 1024 * 1024;  // of a PNG as it is in the zip
-constexpr size_t kMostTags = 8, kMostTag = 20;
+constexpr size_t kMostTags = 8, kMostTag = 20, kMostNeeds = 16;
+constexpr u64 kMostTable = 16 * 1024 * 1024;  // of texts or songs
 const char* const kGames[] = {"ssx", "tricky", "ssx3", "ontour", "blur", "ssx2012"};
 
 std::string Lower(std::string_view s) {
@@ -59,6 +60,12 @@ bool IsTexture(const std::string& name) {
   return digits > 0 && digits <= 6 && file.substr(std::min(digits, file.size())) == ".png" && std::count(name.begin(), name.end(), '/') > 1;
 }
 
+std::shared_ptr<const ModChanges> Sorted(ModChanges changes) {
+  std::sort(changes.begin(), changes.end());
+  changes.erase(std::unique(changes.begin(), changes.end()), changes.end());
+  return std::make_shared<const ModChanges>(std::move(changes));
+}
+
 constexpr const char* kAdding = "adding.part";  // what is being copied into a mods folder
 
 // What of mod.json there is goes into `m`; false with m.fault if it is of no use.
@@ -91,6 +98,11 @@ bool ReadDetails(std::string_view text, WorkshopMod& m) {
       const std::string word = tag.type == JsonValue::Type::String ? Clean(tag.text, kMostTag) : std::string();
       const auto same = [&](const std::string& t) { return Lower(t) == Lower(word); };
       if (!word.empty() && m.tags.size() < kMostTags && std::none_of(m.tags.begin(), m.tags.end(), same)) m.tags.push_back(word);
+    }
+  }
+  if (const JsonValue* needs = json.Find("requires")) {
+    for (const JsonValue& n : needs->items) {
+      if (n.type == JsonValue::Type::String && IsModId(n.text) && n.text != m.id && m.requires_.size() < kMostNeeds) m.requires_.push_back(n.text);
     }
   }
   if (const JsonValue* versions = json.Find("gameVersions")) {
@@ -295,22 +307,33 @@ WorkshopMod ReadMod(const std::string& path) {
   m.iconPng = picture("icon.png");
   m.picturePng = picture("picture.png");
   m.onlyLooks = true;
+  ModChanges changes;
+  std::vector<std::string> pictures;
   for (const auto& e : zip.Entries()) {
     const std::string name = Lower(e.name);
     if (!name.starts_with(Lower(top))) continue;
     const std::string within = name.substr(top.size()), kind = within.substr(0, within.find('/') + 1);
     if (kind != "files/" && kind != "outfits/" && kind != "boards/" && kind != "replacements/") continue;
     m.files += IsModProgram(name) ? 0 : 1;
+    if (kind == "replacements/") pictures.push_back(within.substr(within.rfind('/') + 1));
+    if (kind == "files/" && !IsModProgram(name)) {
+      const std::string file = within.substr(kind.size());
+      if (!file.ends_with(".csv") && !file.ends_with(".add.inf")) changes.push_back(ChangedPlace(file));
+      else if (zip.Read(e, kMostTable, bytes)) std::ranges::copy(ChangedWithin(file, {reinterpret_cast<const char*>(bytes.data()), bytes.size()}), std::back_inserter(changes));
+    }
     if (kind == "outfits/" || kind == "boards/") m.wears = true;
     else if (IsTexture(within)) m.textures = true;
     else if (kind == "files/") m.onlyLooks = false;
   }
   m.onlyLooks = m.onlyLooks && (m.wears || m.textures);
+  m.changes = Sorted(std::move(changes));
+  m.pack = !pictures.empty();
+  if (m.pack) m.unplaced = std::make_shared<const std::vector<std::string>>(std::move(pictures));
   return m;
 }
 
-ModLibrary::ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert)
-    : root_(std::move(root)), gameIds_(std::move(gameIds)), convert_(std::move(convert)) {
+ModLibrary::ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert, PlacePictures place)
+    : root_(std::move(root)), gameIds_(std::move(gameIds)), convert_(std::move(convert)), place_(std::move(place)) {
   thread_ = std::thread([this] { Work(); });
 }
 
@@ -331,6 +354,11 @@ void ModLibrary::Ask(Job job) {
     jobs_.push_back(std::move(job));
   }
   wake_.notify_all();
+}
+
+void ModLibrary::SetInstalls(std::map<std::string, std::string> files) {
+  const std::lock_guard lock(mutex_);
+  installs_ = std::move(files);
 }
 
 void ModLibrary::Refresh() {
@@ -374,8 +402,17 @@ void ModLibrary::Work() {
       done.what = !platform::IsDirectory(path) && platform::RemovePath(path) ? Done::What::Removed : Done::What::NotRemoved;
       done.why = "The file couldn't be deleted. Another program may have it open.";
     }
+    const std::vector<WorkshopMod> listed = job.what == Job::What::Refresh ? done.mods : std::vector<WorkshopMod>{};
     lock.lock();
     done_.push_back(std::move(done));
+    lock.unlock();
+    if (Done more; Place(listed)) {  // the list is shown meanwhile
+      more.mods = List();
+      lock.lock();
+      done_.push_back(std::move(more));
+      lock.unlock();
+    }
+    lock.lock();
   }
 }
 
@@ -402,6 +439,28 @@ std::vector<WorkshopMod> ModLibrary::List() {
   }
   read_ = std::move(now);
   return mods;
+}
+
+bool ModLibrary::Place(const std::vector<WorkshopMod>& mods) {
+  bool any = false;
+  for (const WorkshopMod& m : mods) {
+    const auto compares = [&](const WorkshopMod& o) { return o.gameId == m.gameId && o.file != m.file && o.textures && o.fault.empty(); };
+    if (!place_ || stop_ || !m.unplaced || !m.fault.empty() || std::none_of(mods.begin(), mods.end(), compares)) continue;
+    std::string files;
+    {
+      const std::lock_guard lock(mutex_);
+      if (const auto it = installs_.find(m.gameId); it != installs_.end()) files = it->second;
+    }
+    const auto own = read_.find(platform::JoinPath(FolderOf(m.gameId), m.file));
+    if (files.empty() || own == read_.end()) continue;
+    ModChanges changes = own->second.changes ? *own->second.changes : ModChanges{};
+    for (const std::string& path : place_(m.gameId, files, *m.unplaced, stop_)) changes.push_back(ChangedPlace(path));
+    if (stop_) break;
+    own->second.changes = Sorted(std::move(changes));
+    own->second.unplaced = nullptr;
+    any = true;
+  }
+  return any && !stop_;
 }
 
 bool ModLibrary::Copy(const std::string& from, const std::string& to) {

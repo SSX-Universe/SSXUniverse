@@ -17,6 +17,10 @@ namespace ssx::app {
 // For launcher::ModLibrary: turns mods made for SSX Mod Manager, and texture packs made for PCSX2, into ours.
 launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say);
 
+// For launcher::ModLibrary: the places of a texture pack's pictures among an installed game's textures. `cache` is the folder that
+// ModsAhead has one of its own in.
+std::vector<std::string> PlacesOf(const std::string& cache, const std::string& gameId, const std::string& files, const std::vector<std::string>& names, const std::atomic<bool>& stop);
+
 // Writes the texts of an installed game (its .LOC files) as tables that a mod can have, by the same paths. Returns how many.
 int ExportTexts(const std::string& files, const std::string& to);
 

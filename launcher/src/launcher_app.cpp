@@ -1028,7 +1028,15 @@ void LauncherApp::OpenWorkshop(WorkshopPage page) {
   if (installer_) installer_->Update(main_.MutableEntries());  // opened at once (--workshop) it comes before any Update
   workshop_.SetContent(Content());
   workshop_.Open(settings_.lastGame, page);
-  if (modLibrary_) modLibrary_->Refresh();
+  if (modLibrary_) {
+    std::map<std::string, std::string> installs;
+    for (const LobbyGame& g : workshop_.Content().games) {
+      const install::Manifest* const installed = installer_ && !installer_->Working(g.id) ? installer_->InstalledVersion(g.id) : nullptr;
+      if (installed) installs[g.id] = install::InstallPaths::For(installer_->LibraryRoot(), g.id, installed->versionId).files;
+    }
+    modLibrary_->SetInstalls(std::move(installs));
+    modLibrary_->Refresh();
+  }
   screen_ = Screen::Workshop;
 }
 
