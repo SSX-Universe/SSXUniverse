@@ -15,6 +15,7 @@ add_executable(ssx_tests
   test_shelf_packer.cpp
   test_canvas.cpp
   test_game_session.cpp
+  test_http.cpp
   test_gfx_player.cpp
   test_launcher.cpp
   test_memory_cards.cpp

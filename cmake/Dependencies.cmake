@@ -28,6 +28,13 @@ endif()
 # Rendering goes through SDL_GPU (part of SDL3 above); no separate graphics SDK is linked.
 # The Vulkan SDK is still needed at build time for dxc (cmake/Shaders.cmake).
 
+# --- Linux: the system's own https client and cryptography, as WinHTTP and BCrypt are on Windows (engine/platform/src/http.cpp). ---
+# Its libraries and not copies of ours, so that they are kept safe with the system and know its certificates.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(CURL 7.88 REQUIRED)
+  find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
+endif()
+
 # --- stb single-header libraries, vendored. ---
 add_library(ssx_stb INTERFACE)
 target_include_directories(ssx_stb INTERFACE "${CMAKE_SOURCE_DIR}/third_party/stb")
