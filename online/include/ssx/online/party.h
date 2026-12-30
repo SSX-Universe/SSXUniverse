@@ -280,6 +280,7 @@ public:
   // When the race is over for those still in it, by Clock: PartyRoom::toFinish after the first finish. Nothing before that, nor in an
   // event for points with a limit, which counts down to its end anyway.
   std::optional<double> EndsAt() const;
+  const std::optional<double>& TimeLimit() const { return limit_; }  // SetTimeLimit's; a room's is the longest that a player has told it
   bool Out(const PartyMember& m) const;  // didn't finish in time, or within the time limit
   // Who is in front: those who finished by their times, then the others by how far they have to go. Who left comes last.
   std::vector<const PartyMember*> Standings() const;
