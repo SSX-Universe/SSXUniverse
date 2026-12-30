@@ -46,17 +46,16 @@ Taken from SSX 3's list, where they were asked for or done there; each to be don
 
 ## Waiting for an in-game check
 
+Nothing at the moment.
+
+## Done
+
 | Area | Item | Notes |
 | --- | --- | --- |
 | Rendering | The course's surface (Bézier patches) with light maps | `port/game/graphics_patch.cpp`. Seen in the front end's ice cave. |
 | Rendering | Models and riders lit by the game's light rigs | `port/game/graphics_light.h`. Rigs are in the GS's units (128 is full); character select matched the owner's picture of the original. |
 | Rendering | Riders drawn natively | `port/game/graphics_char.cpp`. |
 | Launcher | Logo 25% brighter, crop takes in its shadow | Importer version 6. |
-
-## Done
-
-| Area | Item | Notes |
-| --- | --- | --- |
 | Rendering | Distant surfaces flickering through each other | Depth was kept as 1 less the GS's, where a float has its coarsest steps far away: about 15 cm at 500 m and over 2 m at 2 km. It now runs from 1 near to 0 far (`depth_reversed` in the host API) and comes from the distance alone (`set_depth_range` in `graphics_record.cpp`). No flickering spot was caught in a picture before and after. |
 | Rendering | Riders without clothes in a second race | A texture id that was a rider's shadow picture in the race before was taken for one still, so the clothes that got the id weren't sent. All is sent again when the game lays out its textures (`textures_replaced`). Seen without and with it in a second race. |
 | Rendering | Light that still looks wrong in places | Nothing more found. The lights stored with the course's objects point the same way as those the game works out at their places, and the light maps of adjoining patches agree except at the shadows and corners in the game's own data (Garibaldi, Snowdream, Elysium and, for the snow, Alaska; objects on Merqury too). Needs the course and place where it shows. |
