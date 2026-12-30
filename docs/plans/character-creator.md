@@ -30,8 +30,12 @@ So a piece of any rider fits any other of these games almost as it is.
 - **Cutting.** What hangs together under one picture, without a step in its texture, is a garment, and goes to one region as a whole: a jacket keeps its
   collar and hem, a glove its cuff. Only what is one garment over several regions (one-piece suits, bare hands and feet) is cut between them. Where pieces of two
   riders meet, they are pulled to each other (`Meeting`): a sleeve or trouser leg reaches down to the glove or shoe, and that comes the rest; trousers come up to the
-  hem of the top and get as wide as it is, or go under it; the neck goes down into the collar. What is still open is filled with what the sleeve or trousers
-  ended in at home. `character_lab <library> gaps [<every nth pair>]` says between which riders pieces are apart, and how far; its ankles
+  hem of the top and get as wide as it is, or go under it. What is still open is filled with what the sleeve or trousers ended in at home. What is worn under
+  something is kept inside it (`Cover`), and trousers well up under a top aren't drawn. Overalls are of the top as far as the bib, and who has no hands, feet or
+  head of their own to give (Churchill) leaves those that were there.
+- **Sewing.** `Seams` keeps the edges where each piece was cut, or ends by itself, and sews those that don't reach each other together at the neck, the waist, the
+  wrists and the ankles, from each corner of one to the edge of the other on that side. The new corners go with the bones of the piece they are sewn to, so a
+  seam stays closed as the rider moves. `character_lab <library> gaps [<every nth pair>]` says between which riders pieces are apart, and how far; its ankles
   include thin legs in wide shoes, which only look open to it. `character_lab <library> islands <rider>` lists the garments.
 
 ## Where they are made

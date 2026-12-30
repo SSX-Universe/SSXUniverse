@@ -163,7 +163,8 @@ using Shares = std::array<float, kRegions>;
 // Which region each vertex is of. The games' riders are made of garments: a jacket, a glove or a boot is what hangs together without a
 // step in its texture. Each goes whole to one region, so that pieces end where they do in their game. Only what covers several, such
 // as a suit from the neck to the ankles or an arm with its bare hand, is cut, by how much its joints are of each.
-std::vector<Shares> RegionsOf(const Figure& figure, const std::vector<BodyPart>& parts) {
+// `chest`: how high that joint is.
+std::vector<Shares> RegionsOf(const Figure& figure, const std::vector<BodyPart>& parts, float chest) {
   using Area = std::array<float, kParts>;
   const u32 count = static_cast<u32>(figure.vertices.size());
   Pieces garments(count);
@@ -188,10 +189,13 @@ std::vector<Shares> RegionsOf(const Figure& figure, const std::vector<BodyPart>&
     }
   });
   std::map<u32, Area> areas;  // of each garment, by the joints it goes along with
+  std::map<u32, float> tops;  // and how high it goes
   corners([&](const FigurePart&, const u32* corner) {
     const Vec3 a = figure.vertices[corner[0]].position;
     const float size = Length(Cross(figure.vertices[corner[1]].position - a, figure.vertices[corner[2]].position - a));
     Area& area = areas[garments.Of(corner[0])];
+    float& high = tops.try_emplace(garments.Of(corner[0]), a.z).first->second;
+    for (size_t c = 0; c < 3; ++c) high = std::max(high, figure.vertices[corner[c]].position.z);
     for (size_t c = 0; c < 3; ++c) {
       for (size_t b = 0; b < 3; ++b) area[At(parts[figure.vertices[corner[c]].bones[b]])] += figure.vertices[corner[c]].shares[b] * size;
     }
@@ -223,7 +227,8 @@ std::vector<Shares> RegionsOf(const Figure& figure, const std::vector<BodyPart>&
     Garment& g = known[garment];
     g.hands = hands, g.feet = feet;
     if (head > 0.5f) g.covers = only(Region::Head);
-    else if (top > 0.1f && calves > 0.1f) g.covers = only(Region::Top), (*g.covers)[static_cast<size_t>(Region::Legs)] = true;
+    // Overalls are trousers with a bib, which nothing is under.
+    else if (calves > 0.1f && (top > 0.1f || (top > 0.02f && tops[garment] > chest))) g.covers = only(Region::Top), (*g.covers)[static_cast<size_t>(Region::Legs)] = true;
     else if (hands > 0.25f && arms < 0.05f && top < 0.1f) g.covers = only(Region::Hands), gloves = true;
     else if (feet > 0.25f && thighs < 0.05f) g.covers = only(Region::Feet), shoes = true;
     else if (top > 0.1f) g.covers = only(Region::Top);
@@ -349,6 +354,7 @@ public:
   float Along(Vec3 p) const { return Dot(p - middle_, along_); }
   Vec3 Off(Vec3 p) const { return p - middle_ - along_ * Along(p); }
   Vec3 Way() const { return along_; }
+  float Turned(Vec3 p) const { return std::atan2(Dot(p - middle_, y_), Dot(p - middle_, x_)) / 6.2831853f + 0.5f; }  // 0 to 1
   void Least(Vec3 at, float value) { values_[Side(at)] = std::min(values_[Side(at)], value); }
   void Most(Vec3 at, float value) { values_[Side(at)] = std::max(values_[Side(at)], value); }
   bool None() const {
@@ -378,13 +384,55 @@ public:
 
 private:
   static constexpr size_t kSides = 8;
-  float Turn(Vec3 p) const { return (std::atan2(Dot(p - middle_, y_), Dot(p - middle_, x_)) / 6.2831853f + 0.5f) * static_cast<float>(kSides); }
+  float Turn(Vec3 p) const { return Turned(p) * static_cast<float>(kSides); }
   size_t Side(Vec3 p) const { return std::min(static_cast<size_t>(std::max(Turn(p), 0.0f)), kSides - 1); }
   Vec3 middle_, along_, x_, y_;
   float none_;
   std::array<float, kSides> values_{};
 };
 constexpr float kNever = 100.0f;  // m
+
+// How far out something goes around a limb or the trunk, all along it: what is worn under it has to stay inside.
+class Cover {
+public:
+  explicit Cover(const Ring& around) : around_(around) {}
+  void Add(Vec3 a, Vec3 b, Vec3 c) {
+    const int n = std::clamp(static_cast<int>(std::max({Length(b - a), Length(c - a), Length(c - b)}) / (kStep * 0.5f)) + 1, 1, 60);
+    for (int i = 0; i <= n; ++i) {
+      for (int j = 0; i + j <= n; ++j) {
+        const float p = static_cast<float>(i) / static_cast<float>(n), q = static_cast<float>(j) / static_cast<float>(n);
+        const Vec3 at = a * (1.0f - p - q) + b * p + c * q;
+        float& far = far_[Key(at, 0, 0)];
+        far = std::max(far, Length(around_.Off(at)));
+      }
+    }
+  }
+  // Whether it is all over that place.
+  bool Over(Vec3 p) const { return far_.contains(Key(p, 0, -1)) && far_.contains(Key(p, 0, 0)) && far_.contains(Key(p, 0, 1)); }
+  // `p` brought inside, where there is something over it. What is much further out isn't under it at all.
+  Vec3 Inside(Vec3 p, float mostOut) const {
+    constexpr float kRoom = 0.006f, kLeast = 0.6f;  // m to what is over it, and the least of what that leaves
+    if (!far_.contains(Key(p, 0, 0))) return p;
+    float far = kNever;
+    for (int along = -1; along <= 1; ++along) {
+      for (int side = -1; side <= 1; ++side) {
+        if (const auto at = far_.find(Key(p, along, side)); at != far_.end()) far = std::min(far, at->second);
+      }
+    }
+    const Vec3 off = around_.Off(p);
+    const float wide = Length(off), most = std::max(far - kRoom, far * kLeast);
+    return wide > most && wide < far + mostOut ? p - off * (1.0f - most / wide) : p;
+  }
+
+private:
+  static constexpr float kStep = 0.015f;  // m
+  static constexpr int kSides = 24;
+  std::pair<int, int> Key(Vec3 p, int along, int side) const {
+    return {static_cast<int>(std::floor(around_.Along(p) / kStep)) + along, (static_cast<int>(around_.Turned(p) * static_cast<float>(kSides)) + side + kSides) % kSides};
+  }
+  Ring around_;
+  std::map<std::pair<int, int>, float> far_;
+};
 
 // Where gloves and sleeves meet, and shoes and trousers: how far each goes along the arm or the leg, from the elbow or the knee on.
 // Those of two riders may overlap, and then the sleeve is outside, or leave a gap. A small one is closed by making both a little longer.
@@ -396,6 +444,7 @@ struct Cuff {
   float least = kNever, most = -kNever;  // of those
   float joint = 0.0f;                    // how far the wrist or the ankle is
   float filler = kNever;                 // where what could fill a gap begins
+  Cover sleeves = Cover(begins);         // the sleeve, over what goes into it
   static constexpr float kMeet = 0.01f, kSmall = 0.06f;
   bool Meets() const { return least < kNever && most > -kNever; }
   bool Fills() const { return Meets() && least > most + kSmall && filler < most + kSmall; }
@@ -408,7 +457,7 @@ constexpr struct { Region end, sleeve; BodyPart above, from, to; } kCuffs[] = {{
 // One rider's figure, fitted to who is made.
 struct Fitted {
   Fitted(const Giver& giver, const Figure& figure, const Places& made, const Recipe::Build& build, float ankles)
-      : giver(giver), from(figure), fits(FitTo(PlacesOf(*giver.who), made, build, ankles)), parts(PartsOf(giver.who->anatomy)), regions(RegionsOf(figure, parts)) {
+      : giver(giver), from(figure), fits(FitTo(PlacesOf(*giver.who), made, build, ankles)), parts(PartsOf(giver.who->anatomy)), regions(RegionsOf(figure, parts, PlacesOf(*giver.who)[online::At(BodyPart::Chest)].offset.z)) {
     for (const FigureVertex& v : from.vertices) {
       at.push_back(At(v));
       std::array<float, kParts> share{};
@@ -426,6 +475,12 @@ struct Fitted {
     return to;
   }
   bool Is(u32 vertex, Region region) const { return regions[vertex][static_cast<size_t>(region)] > 0.5f; }
+  // Whether they have anything of it: a robot's hands can be part of its arms.
+  bool Has(Region region) const {
+    return std::any_of(from.parts.begin(), from.parts.end(), [&](const FigurePart& p) {
+      return !p.underfoot && std::any_of(from.indices.begin() + p.firstIndex, from.indices.begin() + p.firstIndex + p.indexCount, [&](u32 v) { return Is(v, region); });
+    });
+  }
   // Also what is about the cut of a suit.
   bool About(u32 vertex, Region region) const { return regions[vertex][static_cast<size_t>(region)] > kStays; }
 
@@ -442,8 +497,8 @@ struct Fitted {
 class Meeting {
 public:
   explicit Meeting(const Places& made)
-      : hips_(made[At(BodyPart::Hips)].offset), chest_(made[At(BodyPart::Chest)].offset), skull_(made[At(BodyPart::Head)].offset), hem_(hips_, {0, 0, 1}, kNever), hemWide_(hem_),
-        trousers_(hips_, {0, 0, 1}, -kNever), trousersWide_(trousers_), collar_(made[At(BodyPart::Neck)].offset, {0, 0, 1}, -kNever), collarWide_(collar_), neck_(made[At(BodyPart::Neck)].offset, {0, 0, 1}, kNever), neckWide_(neck_) {
+      : hips_(made[At(BodyPart::Hips)].offset), hem_(hips_, {0, 0, 1}, kNever), hemWide_(hem_),
+        trousers_(hips_, {0, 0, 1}, -kNever), trousersWide_(trousers_) {
     for (const auto& c : kCuffs) {
       const Vec3 joint = made[At(c.from)].offset, along = Unit(made[At(c.to)].offset - joint);
       cuffs_.push_back({c.end, c.sleeve, c.above, c.from, c.to, Ring(joint, along, kNever), Ring(joint, along, -kNever)});
@@ -463,13 +518,11 @@ public:
         }
         if (f.giver.Gives(Region::Top) && f.Is(v, Region::Top) && !Arm(f.on[v]) && p.z < hips_.z + kWaist) hem_.Least(p, hem_.Along(p));
         if (f.giver.Gives(Region::Legs) && f.About(v, Region::Legs)) trousers_.Most(p, trousers_.Along(p));
-        if (f.giver.Gives(Region::Top) && f.Is(v, Region::Top) && NearNeck(p)) collar_.Most(p, collar_.Along(p));
-        if (f.giver.Gives(Region::Head) && f.Is(v, Region::Head) && NearNeck(p)) neck_.Least(p, neck_.Along(p));
       });
     }
     constexpr float kSlant = 0.05f, kLow = 0.15f;  // m from one side of a cuff to the other; a shoe can be higher at the heel
     for (Cuff& c : cuffs_) c.begins.Within(c.least, std::max(c.least + kSlant, std::min(c.least + kLow, c.joint))), c.sleeveEnds.Within(c.most - kSlant, c.most), c.begins.Close(), c.sleeveEnds.Close();
-    for (Ring* r : {&hem_, &trousers_, &collar_, &neck_}) r->Close();
+    for (Ring* r : {&hem_, &trousers_}) r->Close();
     // And how wide they are there.
     for (const Fitted& f : all) {
       Each(f, [&](u32 v) {
@@ -479,11 +532,30 @@ public:
         const auto there = [&](const Ring& at) { return std::abs(at.Along(p) - at.At(p)) < kThere; };
         if (f.giver.Gives(Region::Top) && f.Is(v, Region::Top) && !Arm(f.on[v]) && there(hem_)) hemWide_.Least(p, wide(hem_));
         if (f.giver.Gives(Region::Legs) && f.About(v, Region::Legs) && there(trousers_)) trousersWide_.Most(p, wide(trousers_));
-        if (f.giver.Gives(Region::Top) && f.Is(v, Region::Top) && NearNeck(p) && there(collar_)) collarWide_.Most(p, wide(collar_));
-        if (f.giver.Gives(Region::Head) && f.Is(v, Region::Head) && NearNeck(p) && there(neck_)) neckWide_.Least(p, wide(neck_));
       });
     }
-    for (Ring* r : {&hemWide_, &trousersWide_, &collarWide_, &neckWide_}) r->Close();
+    for (Ring* r : {&hemWide_, &trousersWide_}) r->Close();
+    // And where they are over somebody else's, as they are placed.
+    for (const Fitted& f : all) {
+      for (const FigurePart& part : f.from.parts) {
+        for (u32 i = 0; i + 2 < part.indexCount && !part.underfoot && !part.seeThrough; i += 3) {
+          const u32* corner = &f.from.indices[part.firstIndex + i];
+          const auto each = [&](auto is) { return std::all_of(corner, corner + 3, is); };
+          const auto add = [&](Cover& to) { to.Add(Place(f, corner[0], f.at[corner[0]]), Place(f, corner[1], f.at[corner[1]]), Place(f, corner[2], f.at[corner[2]])); };
+          if (Cuff* c = CuffOf(f.on[corner[0]]); c && f.giver.Gives(c->sleeve) && each([&](u32 v) { return CuffOf(f.on[v]) == c && f.Is(v, c->sleeve); })) add(c->sleeves);
+          // Of a suit also what is about its cut, which goes closer to the bone (AddPieces).
+          const auto share = [&](u32 v) { return f.regions[v][static_cast<size_t>(Region::Top)]; };
+          if (f.giver.Gives(Region::Top) && each([&](u32 v) { return !Arm(f.on[v]); }) && share(corner[0]) + share(corner[1]) + share(corner[2]) >= kStays * 3.0f) {
+            std::array<Vec3, 3> at;
+            for (size_t c = 0; c < 3; ++c) {
+              const float past = 1.0f - f.regions[corner[c]][static_cast<size_t>(Region::Top)] - (f.giver.Gives(Region::Head) ? f.regions[corner[c]][static_cast<size_t>(Region::Head)] : 0.0f);
+              at[c] = past > 0.01f ? f.At(f.from.vertices[corner[c]], 1.0f - kUnder * past) : f.at[corner[c]];
+            }
+            coat_.Add(at[0], at[1], at[2]);
+          }
+        }
+      }
+    }
   }
 
   // Where something of somebody's goes for the pieces to meet.
@@ -494,8 +566,25 @@ public:
       if (g.Gives(c->end) && !g.Gives(c->sleeve) && f.Is(v, c->end)) return Upward(*c, p);
     }
     if (g.Gives(Region::Legs) && !g.Gives(Region::Top) && !Arm(f.on[v]) && !f.Is(v, Region::Head) && !f.Is(v, Region::Feet)) return Tucked(p);
-    if (g.Gives(Region::Head) && !g.Gives(Region::Top) && f.Is(v, Region::Head)) return IntoCollar(p);
     return p;
+  }
+  // And brought inside what somebody else has over it, so that nothing comes through.
+  Vec3 Inside(const Fitted& f, u32 v, Vec3 p) const {
+    const Giver& g = f.giver;
+    if (const Cuff* c = CuffOf(f.on[v]); c && f.Is(v, c->end) && g.Gives(c->end) && !g.Gives(c->sleeve)) {
+      constexpr float kEdge = 0.005f, kFree = 0.02f, kMostOut = 0.08f;  // m; toes and fingers stay as they are
+      return c->begins.Along(p) < std::min(c->sleeveEnds.At(p) - kEdge, c->joint - kFree) ? c->sleeves.Inside(p, kMostOut) : p;
+    }
+    return g.Gives(Region::Legs) && !g.Gives(Region::Top) && !Arm(f.on[v]) && !f.Is(v, Region::Head) && !f.Is(v, Region::Feet) ? coat_.Inside(p, kNever) : p;
+  }
+  // Whether a triangle of somebody's trousers is well up under a top, so that it needn't be drawn.
+  bool Hidden(const Fitted& f, const u32* corner) const {
+    constexpr float kDeep = 0.04f;  // m that it still goes on under the hem
+    if (!f.giver.Gives(Region::Legs) || f.giver.Gives(Region::Top)) return false;
+    return std::all_of(corner, corner + 3, [&](u32 v) {
+      const Vec3 p = Place(f, v, f.at[v]);
+      return !Arm(f.on[v]) && !f.Is(v, Region::Head) && !f.Is(v, Region::Feet) && p.z > hips_.z - 0.15f && coat_.Over(p) && coat_.Over(p - Vec3{0, 0, kDeep});
+    });
   }
   // How far (0 to 1) a glove or a shoe is under what somebody else gives.
   float Under(const Fitted& f, u32 v) const {
@@ -521,12 +610,10 @@ private:
   static constexpr float kWaist = 0.25f;    // m over the hips that a hem can be
   static constexpr float kInside = 0.03f;   // how far one goes on inside the other
   static constexpr float kPulled = 0.16f;   // the most that trousers are pulled up
-  static constexpr float kNeck = 0.13f;     // how wide one is
 
   static bool Arm(BodyPart on) {
     return on == BodyPart::LeftUpperArm || on == BodyPart::RightUpperArm || on == BodyPart::LeftForearm || on == BodyPart::RightForearm || on == BodyPart::LeftHand || on == BodyPart::RightHand;
   }
-  bool NearNeck(Vec3 p) const { return Length(collar_.Off(p)) < kNeck && p.z > chest_.z && p.z < skull_.z; }
   template <class Do>
   static void Each(const Fitted& f, Do each) {
     for (const FigurePart& part : f.from.parts) {
@@ -568,10 +655,9 @@ private:
     constexpr float kBefore = 0.08f, kRoom = 0.94f, kLoose = 0.85f, kWider = 1.3f;  // before the hem, of its width, and of their own
     const float high = trousers_.At(p), hem = hem_.At(p), from = std::min(high - 0.15f, -0.12f);  // what is below that stays
     if (const float by = std::clamp(hem + kInside - high, 0.0f, kPulled); by > 0.0f) p.z += by * std::clamp((trousers_.Along(p) - from) / (high - from), 0.0f, 1.0f);
-    // What goes further up than that would only show through the top.
-    constexpr float kFlat = 0.15f;
-    if (const float over = trousers_.Along(p) - hem - kInside; over > 0.0f) p.z -= over * (1.0f - kFlat);
-    const float in = std::clamp((trousers_.Along(p) - hem + kBefore) / kBefore, 0.0f, 1.0f);
+    // Further up under a long top they are as they were (Inside).
+    const float over = trousers_.Along(p) - hem;
+    const float in = std::clamp((over + kBefore) / kBefore, 0.0f, 1.0f) * std::clamp(1.0f - (over - kInside) / kBefore, 0.0f, 1.0f);
     if (in <= 0.0f || hemWide_.None()) return p;
     const Vec3 off = trousers_.Off(p);
     const float wide = Length(off), most = std::max(hemWide_.At(p) * kRoom, 0.03f);
@@ -579,26 +665,145 @@ private:
     const float wider = trousersWide_.None() ? 1.0f : std::clamp(hemWide_.At(p) * kLoose / std::max(trousersWide_.At(p), 0.03f), 1.0f, kWider);
     return p + off * ((wider - 1.0f) * in);
   }
-  // A neck goes down into a collar, and gets as wide as that.
-  Vec3 IntoCollar(Vec3 p) const {
-    if (collar_.None() || neck_.None() || !NearNeck(p)) return p;
-    constexpr float kMost = 0.1f;
-    const float low = neck_.At(p), skull = skull_.z - 0.02f - (p.z - neck_.Along(p));
-    const float by = std::clamp(low - collar_.At(p) + kInside, 0.0f, kMost), down = skull > low ? std::clamp((skull - neck_.Along(p)) / (skull - low), 0.0f, 1.0f) : 0.0f;
-    p.z -= by * down;
-    if (collarWide_.None() || neckWide_.None()) return p;
-    const Vec3 off = neck_.Off(p);
-    const float wide = Length(off), most = collarWide_.At(p) - 0.008f;
-    const float wider = std::min(std::clamp(most - neckWide_.At(p), 0.0f, 0.05f), std::max(most - wide, 0.0f));
-    return wide > 0.01f ? p + off * (wider * down * down / wide) : p;
-  }
-
   std::vector<Cuff> cuffs_;
-  Vec3 hips_, chest_, skull_;
-  Ring hem_, hemWide_, trousers_, trousersWide_, collar_, collarWide_, neck_, neckWide_;
+  Vec3 hips_;
+  Cover coat_ = Cover(Ring(hips_, {0, 0, 1}, 0.0f));
+  Ring hem_, hemWide_, trousers_, trousersWide_;
 };
 
-void AddPieces(const Fitted& f, const Meeting& meeting, Waist& waist, Figure& out) {
+// The edges where each rider's pieces were cut, or end by themselves, and how those of two riders are sewn together at a neck, a waist, a wrist or an ankle.
+// It is by the edges themselves, wherever the pieces didn't come to lie over each other, and what is sewn in goes with the bones of both.
+class Seams {
+public:
+  explicit Seams(const Places& made) {
+    const auto at = [&](BodyPart p) { return made[At(p)].offset; };
+    const Vec3 up{0, 0, 1};
+    // From what goes in (the first) towards what it goes into.
+    seams_.push_back({Region::Head, Region::Top, Ring(at(BodyPart::Neck), up * -1.0f, 0.0f), {BodyPart::Neck, BodyPart::Chest, BodyPart::Head, BodyPart::LeftCollar, BodyPart::RightCollar}, -Length(at(BodyPart::Head) - at(BodyPart::Neck)) - 0.02f, 0.2f, 0.22f, 0.25f});
+    seams_.push_back({Region::Legs, Region::Top, Ring(at(BodyPart::Hips), up, 0.0f), {BodyPart::Hips, BodyPart::LowerBack, BodyPart::Chest}, -0.12f, 0.3f, 0.35f, 0.2f});
+    for (const auto& c : kCuffs) {
+      const float limb = Length(at(c.to) - at(c.from));
+      seams_.push_back({c.end, c.sleeve, Ring(at(c.to), Unit(at(c.from) - at(c.to)), 0.0f), {c.from, c.to}, -0.06f, limb * 0.8f, 0.16f, 0.12f});
+    }
+  }
+
+  // Every edge that only one of the triangles drawn has.
+  void Record(const Giver& giver, const Figure& out, const std::vector<size_t>& parts) {
+    using Spot = std::array<i64, 3>;
+    const auto spot = [&](u32 v) {
+      const Vec3 p = out.vertices[v].position * 2000.0f;  // half a millimetre
+      return Spot{std::llround(p.x), std::llround(p.y), std::llround(p.z)};
+    };
+    std::map<std::pair<Spot, Spot>, std::pair<int, Edge>> sides;
+    for (const size_t part : parts) {
+      const FigurePart& p = out.parts[part];
+      for (u32 i = p.firstIndex; i < p.firstIndex + p.indexCount; ++i) {
+        const u32 a = out.indices[i], b = out.indices[(i - p.firstIndex) % 3 == 2 ? i - 2 : i + 1];
+        const Spot at = spot(a), to = spot(b);
+        if (at == to) continue;
+        auto& side = sides[at < to ? std::pair(at, to) : std::pair(to, at)];
+        ++side.first, side.second = {a, b, part};
+      }
+    }
+    for (const auto& [at, side] : sides) {
+      if (side.first != 1) continue;
+      for (Seam& s : seams_) {
+        const bool in = giver.Gives(s.in) && !giver.Gives(s.into), into = giver.Gives(s.into) && !giver.Gives(s.in);
+        if ((in || into) && Near(s, out, side.second.a) && Near(s, out, side.second.b)) (in ? s.ins : s.intos).push_back(side.second);
+      }
+    }
+  }
+
+  void Stitch(Figure& out) const {
+    for (const Seam& s : seams_) {
+      std::map<size_t, std::vector<u32>> sewn;  // by the part that it goes on from
+      std::map<u32, std::optional<u32>> ends;
+      const auto end = [&](u32 v) {
+        const auto [found, added] = ends.try_emplace(v);
+        if (added) found->second = End(s, out, v);
+        return found->second;
+      };
+      for (const Edge& e : s.ins) {
+        const std::optional<u32> a = end(e.a), b = a ? end(e.b) : std::nullopt;
+        if (!a || !b) continue;
+        for (const u32 v : {e.b, e.a, *a, e.b, *a, *b}) sewn[e.part].push_back(v);
+      }
+      for (const auto& [part, indices] : sewn) {
+        FigurePart to = out.parts[part];
+        to.firstIndex = static_cast<u32>(out.indices.size()), to.indexCount = static_cast<u32>(indices.size());
+        out.indices.insert(out.indices.end(), indices.begin(), indices.end());
+        out.parts.push_back(to);
+      }
+    }
+  }
+
+private:
+  struct Edge {
+    u32 a = 0, b = 0;
+    size_t part = 0;
+  };
+  struct Seam {
+    Region in, into;
+    Ring around;
+    std::vector<BodyPart> on;
+    float least, most;  // m along it that edges count
+    float wide;         // and around it
+    float longest;      // m of a gap that is closed
+    std::vector<Edge> ins{}, intos{};
+  };
+  static bool Near(const Seam& s, const Figure& out, u32 v) {
+    const FigureVertex& skin = out.vertices[v];
+    const float along = s.around.Along(skin.position);
+    if (along < s.least || along > s.most || Length(s.around.Off(skin.position)) > s.wide) return false;
+    float share = 0.0f;
+    for (size_t b = 0; b < 3; ++b) share += std::find(s.on.begin(), s.on.end(), kJoints[skin.bones[b]].part) != s.on.end() ? skin.shares[b] : 0.0f;
+    return share > 0.5f;
+  }
+  // Where the edges are on one side, the furthest one towards (1) or away from (-1) what it goes into.
+  static std::optional<std::pair<Edge, float>> There(const Seam& s, const Figure& out, const std::vector<Edge>& edges, Vec3 way, float towards) {
+    std::optional<std::pair<Edge, float>> best;
+    float furthest = -kNever;
+    const Vec3 across = Cross(s.around.Way(), way);
+    for (const Edge& e : edges) {
+      const Vec3 a = out.vertices[e.a].position, b = out.vertices[e.b].position;
+      const float p = Dot(s.around.Off(a), across), q = Dot(s.around.Off(b), across);
+      if ((p > 0.0f) == (q > 0.0f)) continue;
+      const float part = p / (p - q);
+      const Vec3 at = a + (b - a) * part;
+      if (Dot(s.around.Off(at), way) <= 0.0f) continue;
+      if (const float along = s.around.Along(at) * towards; along > furthest) furthest = along, best = {e, part};
+    }
+    return best;
+  }
+  // The new corner that the edge at `v` is sewn to, if there is a gap.
+  static std::optional<u32> End(const Seam& s, Figure& out, u32 v) {
+    constexpr float kLast = 0.02f, kUnderIt = 0.004f;  // m from the last edge there, and how far inside it is sewn on
+    const FigureVertex from = out.vertices[v];
+    const Vec3 off = s.around.Off(from.position);
+    if (Length(off) < 0.005f) return std::nullopt;
+    const Vec3 way = Unit(off);
+    const auto where = [&](const std::pair<Edge, float>& at) { return out.vertices[at.first.a].position + (out.vertices[at.first.b].position - out.vertices[at.first.a].position) * at.second; };
+    const auto last = There(s, out, s.ins, way, 1.0f);
+    auto first = There(s, out, s.intos, way, -1.0f);
+    // An edge can have a break in it, such as a coat's front: then what is nearest beside that.
+    for (const float turn : {0.2f, -0.2f, 0.45f, -0.45f}) {
+      if (!first) first = There(s, out, s.intos, Unit(way + Cross(s.around.Way(), way) * turn), -1.0f);
+    }
+    const float along = s.around.Along(from.position);
+    if (!first || (last && s.around.Along(where(*last)) > along + kLast)) return std::nullopt;
+    const Vec3 to = where(*first);
+    if (s.around.Along(to) <= along || Length(to - from.position) > s.longest) return std::nullopt;
+    FigureVertex skin = out.vertices[first->second < 0.5f ? first->first.a : first->first.b];
+    skin.position = to - way * kUnderIt + s.around.Way() * kUnderIt;
+    skin.uv = from.uv, skin.normal = from.normal;
+    out.vertices.push_back(skin);
+    return static_cast<u32>(out.vertices.size() - 1);
+  }
+  std::vector<Seam> seams_;
+};
+
+void AddPieces(const Fitted& f, const Meeting& meeting, Waist& waist, Figure& out, Seams& seams) {
+  std::vector<size_t> drawn;  // parts of `out`
   const Giver& giver = f.giver;
   const Figure& from = f.from;
   std::vector<float> share(from.vertices.size());
@@ -622,6 +827,7 @@ void AddPieces(const Fitted& f, const Meeting& meeting, Waist& waist, Figure& ou
       const u32* corner = &from.indices[part.firstIndex + i];
       const bool reaches = hangs && std::any_of(corner, corner + 3, [&](u32 c) { return share[c] + f.regions[c][static_cast<size_t>(Region::Legs)] > 0.9f && waist.Over(f.at[c], 0.03f) && meeting.Bare(f.at[c]); });
       if (!part.underfoot && share[corner[0]] + share[corner[1]] + share[corner[2]] < kStays * 3.0f && !reaches && !meeting.Fills(f, corner)) continue;
+      if (!part.underfoot && meeting.Hidden(f, corner)) continue;
       for (size_t c = 0; c < 3; ++c) {
         i64& at = moved[corner[c]];
         if (at < 0) {
@@ -639,7 +845,7 @@ void AddPieces(const Fitted& f, const Meeting& meeting, Waist& waist, Figure& ou
             // What is past a cut goes under the other piece, unless that one doesn't come up to there.
             const float past = meeting.IsFiller(f, corner[c]) || (hangs && waist.Over(skin.position, 0.0f)) ? 0.0f : 1.0f - share[corner[c]];
             if (const float under = std::max(past, meeting.Under(f, corner[c])); under > 0.01f) skin.position = f.At(v, 1.0f - kUnder * under);
-            skin.position = meeting.Place(f, corner[c], skin.position);
+            skin.position = meeting.Inside(f, corner[c], meeting.Place(f, corner[c], skin.position));
             if (giver.Gives(Region::Legs) && f.Is(corner[c], Region::Legs)) waist.Add(skin.position);
           }
           skin.normal = Unit(skin.normal);
@@ -652,7 +858,9 @@ void AddPieces(const Fitted& f, const Meeting& meeting, Waist& waist, Figure& ou
     if (to.indexCount == 0) continue;
     to.texture = texture(part.texture), to.shine = texture(part.shine);
     out.parts.push_back(to);
+    if (!part.underfoot) drawn.push_back(out.parts.size() - 1);
   }
+  seams.Record(giver, out, drawn);
 }
 
 constexpr char kBetween = ';', kIs = '=', kWears = ',', kEscape = '%';
@@ -773,8 +981,16 @@ bool MakeCharacter(const Recipe& recipe, const Character& base, const std::array
       const std::vector<Figure>& simpler = g.who->simpler;
       fitted.emplace_back(g, level == 0 || simpler.empty() ? g.who->figure : simpler[std::min(level, simpler.size()) - 1], made, recipe.build, Ratio(ankles(base), ankles(*g.who)));
     }
+    // Whose head, hands or feet are part of what they are on, such as a robot's, has none to give: then those stay with that.
+    for (const auto& [end, with] : {std::pair{Region::Head, Region::Top}, std::pair{Region::Hands, Region::Top}, std::pair{Region::Feet, Region::Legs}}) {
+      const auto gives = [&](Region r) { return static_cast<size_t>(std::find_if(givers.begin(), givers.end(), [&](const Giver& g) { return g.Gives(r); }) - givers.begin()); };
+      const size_t whose = gives(end), other = gives(with);
+      if (level == 0 && whose != other && !fitted[whose].Has(end)) givers[whose].gives[static_cast<size_t>(end)] = false, givers[other].gives[static_cast<size_t>(end)] = true;
+    }
     meeting.Measure(fitted);
-    for (const Fitted& f : fitted) AddPieces(f, meeting, waist, figure);
+    Seams seams(made);
+    for (const Fitted& f : fitted) AddPieces(f, meeting, waist, figure, seams);
+    seams.Stitch(figure);
     if (!ValidFigure(figure, error)) return false;
   }
   return ValidAnatomy(out.anatomy, out.figure, error);
