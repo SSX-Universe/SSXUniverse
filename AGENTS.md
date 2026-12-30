@@ -70,7 +70,7 @@ docs/              architecture notes, ADRs; images/ has the README's pictures: 
 
 ## Commands
 
-Windows, from an x64 Native Tools / Developer prompt (Visual Studio with C++, plus the Vulkan SDK, which provides `dxc` and the validation layer). These were run successfully; nothing else has been verified (no macOS, no CI, no lint). On Linux only the launcher has been built, and it has no preset yet (state: `docs/architecture.md`).
+Windows, from an x64 Native Tools / Developer prompt (Visual Studio with C++, plus the Vulkan SDK, which provides `dxc` and the validation layer). These were run successfully; nothing else has been verified (no macOS, no CI, no lint). Linux is below.
 
 ```powershell
 cmake --preset windows-msvc-debug
@@ -78,6 +78,15 @@ cmake --build --preset windows-msvc-debug
 build\windows-msvc-debug\tests\ssx_tests.exe          # all tests; pass a name fragment to filter, or --part=1/6 for a share of them, to run them side by side
 & "build\windows-msvc-debug\app\SSX Universe.exe"          # run the launcher
 & "build\windows-msvc-debug\app\SSX Universe.exe" --screenshot=out.png --size=1920x1080 --select=2 --keys=right,down
+```
+
+On Linux (run with GCC 15.2 on Nobara 43, an x64 Fedora; the launcher, SSX Online and the tests, not the game modules; state: `docs/architecture.md`), with CMake, Ninja, `dxc` on the PATH or in `SSX_DXC`, and the headers of libcurl, OpenSSL and [what SDL needs](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies). There is no preset yet:
+
+```sh
+cmake -G Ninja -B build/linux -DCMAKE_BUILD_TYPE=Release -DSSX_BUILD_TESTS=ON
+ninja -C build/linux
+build/linux/tests/ssx_tests
+"build/linux/app/SSX Universe"
 ```
 
 To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`) and install LLVM (clang 23 is the version checked against the game). Configuring finds it by itself: `SSX_LLVM_DIR` (a CMake or environment variable) when set, else clang++ on the PATH, else Visual Studio's own clang (its installer's "C++ Clang tools for Windows"), else `C:\Program Files\LLVM\bin`. An older clang gets a warning. To pick one:

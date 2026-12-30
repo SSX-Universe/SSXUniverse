@@ -25,7 +25,7 @@ another way.
 - **The session is kept apart from the settings**, protected by Windows for this user (DPAPI), and is never logged. On Linux it is
   encrypted with a key in a file that only this user may read, together with the machine's number: not with the desktop's keyring, which
   isn't there in every session and may ask for a password. Unlike DPAPI this doesn't help against who has the whole disk,
-  unless that is encrypted.
+  unless that is encrypted. The key is always in the user's own data folder, also a portable copy's: that may be on a stick that knows no users.
   A portable copy on another PC has to sign in again. It is sent only to our server, over HTTPS, and never after a redirect. When the
   server says that it ended, the game forgets it and says so.
 - **Profiles are ours:** a name, a favourite rider and board (content ids), their runs, and since when. No free text and no pictures from anywhere,
@@ -41,6 +41,7 @@ another way.
   person's sign-in, so everybody has to compare codes. It also needs pages on the website, which the owner doesn't want for this.
 - **Discord's Social SDK:** closed code beside a GPL program, and far more than is needed.
 - **Accounts with passwords:** what we don't want to look after.
+- **The desktop's keyring for the session on Linux:** it would protect it on a stolen disk as well, but see above, and it would be one more dependency.
 
 ## Consequences
 

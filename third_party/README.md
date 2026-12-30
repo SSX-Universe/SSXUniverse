@@ -1,6 +1,6 @@
 # Third-party components
 
-Every dependency is pinned. Add new ones only with a stated reason and a licence check (see AGENTS.md).
+Every dependency is pinned, but for the system's own libraries on Linux (below). Add new ones only with a stated reason and a licence check (see AGENTS.md).
 
 | Component | Version | Licence | How it is brought in | Used for |
 |-----------|---------|---------|----------------------|----------|
