@@ -273,6 +273,23 @@ Boards/Checkers/Board.png
   rider's own board, which they ride again while a mod is off, or when they pick one of their own.
 - SSX Online has them too, with the boards of every game: [online-boards.md](online-boards.md).
 
+## Courses of their own
+
+In SSX Tricky, a level mod is a course beside the game's instead of in place of one (the owner, 2026-12-31).
+
+- **Which mods**: those that have the ground (`.pbd`) of exactly one course, in any of the ways a file can be given
+  (`launcher::OwnCourse`). Nothing has to be said in the `mod.json`, and mods that were added before need nothing done to them. One that
+  changes several courses still replaces them.
+- **In the game**: Select Venue has a second wheel, which a button swaps to (the owner's design), so that it goes round however many there
+  are, and so has the list of the next venues after a race. The World Circuit has only the game's own, as its medals open the game's courses. Mods' courses are always open.
+- **The files** (`games/common/src/mod_overlay.cpp`): what the mod has for the course's archive goes into a copy of it, listed as `course`
+  (`games/common/port/mod_files.h`), and the port reads that copy in place of the archive while the course is ridden. Mods that change the
+  game's own course are in the copy too. What else is in the mod is used everywhere.
+- **Pictures**: the mod's `picture.png`, else its icon, cut to the shape of the wheel's screens and of the loading screen's.
+- **Records** are in `mod_courses.txt` of the game's saves, by the mod's id. The memory card hears nothing of these courses, so a replay
+  saved to it from one plays on the game's course that it was made from.
+- **Not yet**: SSX Online (Single Event first, then parties, where everybody needs the mod; never on the leaderboards), and the other games.
+
 ## Outfits and boards in SSX Online
 
 - **Decided (the owner, 2026-12-28):** the Mod List has a tab for SSX Online, which lists the mods of every game that bring outfits or boards, and

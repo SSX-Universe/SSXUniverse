@@ -30,6 +30,7 @@ int render_scale();
 // The course a test run wants (--game-option=test_course=<n>, a tVenue: 0 Garibaldi, 1 Snowdream, 2 Elysium Alps,
 // 3 Mesablanca, 4 Merqury City, 5 Aloha Ice Jam, 6 Pipedream, 7 Untracked, 8 Tokyo Megaplex, 11 Alaska), whichever the
 // menu chose and whether it is open yet; -1 for the menu's.
+// From 100 on it is one of the courses that mods bring (ps2/mod_courses.h), by its place on their wheel.
 int test_course();
 // How many times as fast a test run plays (--game-option=test_speed=<n>, 1 to 16; vsync has to be off in its settings).
 // The same updates, only sooner; the sound is not sped up.

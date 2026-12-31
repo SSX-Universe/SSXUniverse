@@ -253,6 +253,14 @@ SSX_TEST(ModsThatChangeTheSameAreFound) {
   CHECK(all[0].others.empty() && all[1].others.empty());
   std::swap(mods[0], mods[1]);
   CHECK(relating.Of(mods)[0].hidden);
+
+  // A mod with the ground of one course, however it has it, brings a course of its own; one with more of them, or none, doesn't.
+  const CourseFiles game{{"data/models/snow", "data/models/gari"}, ".pbd"};
+  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/snow.pbd"), "data/models/snow_sky.pbd", "data/x"}, game), std::string("data/models/snow"));
+  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/SNOW/snow.pbd")}, game), std::string("data/models/snow"));
+  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/SNOW.BIG")}, game), std::string("data/models/snow"));
+  CHECK(OwnCourse({"data/models/snow.pbd", "data/models/gari.pbd"}, game).empty() && OwnCourse({"data/models/snow_sky.pbd"}, game).empty());
+  CHECK(Besides({"data/models/snow.pbd", "data/x"}, "data/models/snow") == ModChanges({"data/x"}));
 }
 
 SSX_TEST(ModsAreAddedReplacedAndRemoved) {
@@ -831,4 +839,37 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
     CHECK(pixels.width == 64 && std::abs(int{pixels.rgba[0]} - 255) <= 2 && pixels.rgba[3] >= 254);  // solid, as it is shown
   }
   platform::RemovePath(folder);
+}
+
+// Two mods with a course each for the same one of the game's, and one that changes that itself.
+SSX_TEST(ModsBringCoursesOfTheirOwn) {
+  const std::string folder = Folder("courses");
+  const auto put = [&](const std::string& path, std::string_view bytes) {
+    const std::string file = platform::JoinPath(folder, path);
+    platform::CreateDirectories(file.substr(0, file.find_last_of("/\\")));
+    CHECK(platform::WriteFile(file, bytes));
+  };
+  put("install/DATA/MODELS/GARI.BIG", Big({{"data/models/gari.pbd", "ground"}, {"data/models/gari.ssf", "things"}, {"data/models/gari.adl", "sounds"}}, true));
+  put("all/DATA/MODELS/gari.adl", "other sounds");
+  put("one/DATA/MODELS/gari.pbd", "the first's");
+  put("one/DATA/new.txt", "for the whole game");
+  put("two/DATA/MODELS/GARI.BIG", Big({{"data/models/gari.pbd", "whole"}, {"data/models/gari.ssf", "whole too"}}, true));
+  put("two/DATA/MODELS/GARI/gari.pbd", "the second's");
+  put("out/x", "");
+  const auto at = [&](const char* name) { return platform::JoinPath(folder, name); };
+  games::common::ModFiles one(at("one")), two(at("two"));
+  one.course = {"data/models/gari.big", "a.one", "One\xC3\xA9", "About it"}, two.course = {"data/models/gari.big", "a.two", "Two"};
+  games::common::ModOverlay result;
+  std::string error;
+  CHECK(games::common::BuildModOverlay(at("install"), {one, two, at("all")}, at("out"), result, error) && result.courses == 2 && result.notes.empty());
+  const std::string list = platform::JoinPath(at("out"), "files.txt");
+  std::vector<u8> listed;
+  port::ModList mods;
+  CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
+  CHECK(mods.courses.size() == 2 && mods.courses[0].archive == "data/models/gari.big" && mods.courses[0].id == "a.one" && mods.courses[0].name == "One?" && mods.courses[0].about == "About it");
+  const std::string game = Overlaid(list, "data/models/gari.big"), first = Overlaid(list, mods.courses[0].file), second = Overlaid(list, mods.courses[1].file);
+  CHECK(InBig(game, "data/models/gari.pbd") == "ground" && InBig(game, "data/models/gari.adl") == "other sounds");
+  CHECK(InBig(first, "data/models/gari.pbd") == "the first's" && InBig(first, "data/models/gari.adl") == "other sounds" && InBig(first, "data/models/gari.ssf") == "things");
+  CHECK(InBig(second, "data/models/gari.pbd") == "the second's" && InBig(second, "data/models/gari.ssf") == "whole too");
+  CHECK_EQ(Overlaid(list, "data/new.txt"), std::string("for the whole game"));
 }

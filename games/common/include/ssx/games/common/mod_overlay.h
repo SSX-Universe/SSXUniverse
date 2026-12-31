@@ -19,6 +19,10 @@
 // Outfits are new ones that a game lists beside its own: in a folder of a mod's outfits, one folder for each, with an
 // "outfit.json" and a PNG for each texture. Each becomes new files in the riders' archive, copies of the game's with such marks,
 // and the list says whose they are. Boards are the same, with a "board.json" and one "Board.png".
+//
+// A mod can bring a course of its own (ModFiles::Course): what it has for the archive of one of the game's courses then changes
+// a copy of that, which the list has beside the game's, for its port to ride in place of it. The mods that change the game's
+// own course are in the copy too, under this one.
 #include "ssx/core/types.h"
 
 #include <map>
@@ -33,6 +37,7 @@ struct ModOverlay {
   int pictures = 0;
   int outfits = 0;
   int boards = 0;
+  int courses = 0;
   std::vector<std::string> notes;  // what of the mods had to be left out, and why
 };
 
@@ -88,6 +93,12 @@ struct ModFiles {
   ModFiles(const char* folder) : files(folder) {}
   std::string files;  // may not be there
   std::vector<ModPicture> pictures = {};
+  struct Course {
+    std::string archive = {};  // of the game's that it is made from ("data/models/gari.big"); empty for a mod without one
+    std::string id = {}, name = {}, about = {};  // the mod's, for the player
+    std::string screen = {}, banner = {};        // PNGs to show it by, a square one and a wide one, or empty
+  };
+  Course course = {};
 };
 
 // `mods`: the folders of the mods' files, in the order they are used in, a later one over the ones before. `out` is a folder for

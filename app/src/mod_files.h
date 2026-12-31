@@ -21,6 +21,9 @@ launcher::Conversion ConvertOtherMods(const std::string& path, const std::string
 // ModsAhead has one of its own in.
 std::vector<std::string> PlacesOf(const std::string& cache, const std::string& gameId, const std::string& files, const std::vector<std::string>& names, const std::atomic<bool>& stop);
 
+// Where a game keeps the courses that a mod can bring one beside; none for a game whose port doesn't list those.
+launcher::CourseFiles CourseFilesOf(const std::string& gameId);
+
 // Writes the texts of an installed game (its .LOC files) as tables that a mod can have, by the same paths. Returns how many.
 int ExportTexts(const std::string& files, const std::string& to);
 

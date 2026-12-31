@@ -59,6 +59,24 @@ std::string ChangedPlace(std::string_view path) {
   return place;
 }
 
+std::string OwnCourse(const ModChanges& changes, const CourseFiles& game) {
+  std::string found;
+  for (const std::string& place : game.places) {
+    const std::string ground = place.substr(place.rfind('/') + 1) + game.ground;
+    const bool own = std::any_of(changes.begin(), changes.end(), [&](const std::string& c) { return c == place || c == place + game.ground || c == place + "/" + ground; });
+    if (own && !found.empty()) return {};
+    if (own) found = place;
+  }
+  return found;
+}
+
+ModChanges Besides(const ModChanges& changes, const std::string& course) {
+  ModChanges rest = changes;
+  // Some of a course's files have names that are cut short, but none is anywhere else.
+  std::erase_if(rest, [&](const std::string& c) { return c.starts_with(course.substr(0, course.rfind('/') + 1)); });
+  return rest;
+}
+
 ModChanges ChangedWithin(std::string_view path, std::string_view text) {
   std::string file = Lower(path);
   ModChanges changes;

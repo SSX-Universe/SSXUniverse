@@ -763,7 +763,7 @@ void WorkshopScreen::DrawDetails(const WorkshopFrame& f, const std::vector<Item>
     else say(false), line = word;
   }
   if (!line.empty()) say(true);
-  if (m && m->files > 0 && y + 6 < top - 20) f.Say(theme_.fontSemiBold, 24, left, y + 6, inner, theme_.accent, m->files == 1 ? std::string("Changes 1 file") : std::format("Changes {} files", m->files));
+  if (m && m->files > 0 && y + 6 < top - 20) f.Say(theme_.fontSemiBold, 24, left, y + 6, inner, theme_.accent, m->addsCourse ? std::string("Adds a course: Mod courses, on Select Venue") : m->files == 1 ? std::string("Changes 1 file") : std::format("Changes {} files", m->files));
 
   // --- What can be done with it ---
   y = buttons;

@@ -46,6 +46,7 @@ struct WorkshopMod {
   std::vector<std::string> gameVersions = {};  // the discs it was made for; empty for all
   std::vector<std::string> requires_ = {};     // the ids of other mods that it needs ("requires")
   std::shared_ptr<const ModChanges> changes = nullptr;  // what it changes, to compare with others (mod_overlap.h)
+  bool addsCourse = false;                    // it brings a course of its own (OwnCourse), which isn't in `changes`
   bool pack = false;                          // it has pictures of a texture pack for PCSX2
   // The names of its pictures in a texture pack for PCSX2, which only the game's textures tell the places of. Null once they are in `changes`.
   std::shared_ptr<const std::vector<std::string>> unplaced = nullptr;
@@ -118,7 +119,7 @@ using PlacePictures = std::function<std::vector<std::string>(const std::string& 
 class ModLibrary {
 public:
   // `convert`: for mods made for another program, tried on what is added.
-  ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert = {}, PlacePictures place = {});
+  ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert = {}, PlacePictures place = {}, std::map<std::string, CourseFiles> courses = {});
   ~ModLibrary();  // a copy under way is given up
   ModLibrary(const ModLibrary&) = delete;
   ModLibrary& operator=(const ModLibrary&) = delete;
@@ -163,6 +164,7 @@ private:
   const std::vector<std::string> gameIds_;
   const ConvertMod convert_;
   const PlacePictures place_;
+  const std::map<std::string, CourseFiles> courses_;  // by game: of those whose mods can bring courses of their own
   std::map<std::string, WorkshopMod> read_;  // by path, with their stamps; the thread's
   int adding_ = 0;                            // the caller's
   bool refreshing_ = false;

@@ -32,6 +32,7 @@ constexpr u64 kMostMade = 64 * 1024 * 1024;  // a texture file; the discs' large
 constexpr u32 kLongestSide = 4096;         // of a picture, as platform::DecodePng is asked for
 constexpr u64 kMostDetails = 64 * 1024;    // an outfit.json or a board.json
 constexpr size_t kLongestName = 32;        // of an outfit or a board, in letters
+constexpr size_t kLongestCourse = 48, kLongestAbout = 120;
 constexpr int kMostPiece = 0x7FFF;         // the game's numbers for pieces are 16 bits
 constexpr int kTries = 4;                // somebody waits for thousands of these
 
@@ -198,6 +199,16 @@ std::optional<u32> PictureNumber(const std::string& name) {
   return n;
 }
 
+// A name for a game to write, a letter with each byte.
+std::string GameText(std::string_view given, size_t longest) {
+  std::string name;
+  for (const char c : given) {
+    if ((static_cast<u8>(c) & 0xC0) == 0x80) continue;  // of one that was written already
+    if (name.size() < longest) name += c >= 0x20 && c < 0x7F ? c : '?';
+  }
+  return name;
+}
+
 // What the game calls somebody's texture, without its ending.
 std::string OutfitFile(const std::string& character, const OutfitRules::Texture& t) { return character + (t.perOutfit ? "1_" : "_") + t.part; }
 
@@ -338,7 +349,9 @@ struct Builder {
     return {folder + name, folder};
   }
 
-  void Add(const ModFiles& mod) {
+  // `copy`: the name of the copy of its course's archive that its files for that go into. Without one those are left out.
+  void Add(const ModFiles& mod, const std::string& copy = {}) {
+    const auto own = [&](const std::vector<std::string>& archives) { return !mod.course.archive.empty() && archives == std::vector{mod.course.archive}; };
     std::vector<std::pair<std::string, Part>> all;
     List(mod.files, "", all, nullptr);
     std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -347,18 +360,24 @@ struct Builder {
     std::stable_partition(all.begin(), all.end(), [](const auto& f) { return Lower(f.first).ends_with(".big"); });
     std::vector<std::pair<std::string, Part>> pngs;
     for (const auto& [name, part] : all) {
-      const std::string key = Lower(name);
+      std::string key = Lower(name);
+      if (own({key})) {
+        if (copy.empty()) continue;
+        key = copy;
+      }
       if (PictureNumber(key.substr(key.rfind('/') + 1)) && key.find('/') != std::string::npos) {
         pngs.push_back({name, part});
       } else if (const std::string changed = Changed(key); !changed.empty()) {
-        changes[changed].push_back({part, name});
-      } else if (const auto [archives, member] = Archives(name); !archives.empty()) {
+        if (copy.empty()) changes[changed].push_back({part, name});
+      } else if (auto [archives, member] = key == copy ? std::pair{std::vector<std::string>{}, std::string()} : Archives(name); !archives.empty()) {
+        if (own(archives) == copy.empty()) continue;
+        if (!copy.empty()) archives = {copy};
         for (const std::string& archive : archives) {
           const auto [memberKey, folder] = InArchive(archive, Lower(member));
           members[archive][memberKey] = {part, folder + member};
           pictures.erase({archive, memberKey});
         }
-      } else {
+      } else if (copy.empty() || key == copy) {
         files[key] = part;
         members.erase(key);
         tables.erase(key);
@@ -370,14 +389,16 @@ struct Builder {
       const size_t slash = name.rfind('/');
       std::string texture = name.substr(0, slash);
       if (!Lower(texture).ends_with(".ssh")) texture += ".ssh";
-      const auto [archives, member] = Archives(texture);
+      auto [archives, member] = Archives(texture);
+      if (own(archives) == copy.empty()) continue;
+      if (!copy.empty()) archives = {copy};
       const u32 number = *PictureNumber(Lower(name.substr(slash + 1)));
       if (archives.empty()) pictures[{"", Lower(texture)}][number] = {part.path, name};
       for (const std::string& archive : archives) pictures[{archive, InArchive(archive, Lower(member)).first}][number] = {part.path, name};
     }
-    std::map<std::pair<std::string, std::string>, bool> own;
-    for (const ModPicture& p : mod.pictures) {
-      const auto [it, fresh] = own.try_emplace({p.archive, p.file});
+    std::map<std::pair<std::string, std::string>, bool> untouched;
+    for (const ModPicture& p : copy.empty() ? mod.pictures : std::vector<ModPicture>{}) {
+      const auto [it, fresh] = untouched.try_emplace({p.archive, p.file});
       if (fresh) it->second = Untouched(p.archive, p.file);
       if (it->second) pictures[{p.archive, p.file}][p.number] = {p.place, ""};
     }
@@ -651,6 +672,27 @@ struct Builder {
     List(install, "", all, &folders);
     for (auto& [name, part] : all) installed[Lower(name)] = std::move(part);
     for (const ModFiles& mod : mods) Add(mod);
+    std::vector<std::pair<const ModFiles::Course*, std::string>> courses;  // with their copies
+    for (const ModFiles& mod : mods) {
+      const std::string& from = mod.course.archive;
+      if (from.empty()) continue;
+      if (!installed.contains(from)) {
+        result.notes.push_back(std::format("{}: the game has no such course", from));
+        continue;
+      }
+      // Its name isn't an archive's for anything that looks for those.
+      const std::string copy = std::format("{}#{}", from, courses.size());
+      installed[copy] = installed.at(from);
+      if (const auto it = files.find(from); it != files.end()) files[copy] = Part(it->second);
+      if (const auto it = members.find(from); it != members.end()) members[copy] = std::map(it->second);
+      std::vector<std::pair<std::string, std::map<u32, Png>>> also;
+      for (const auto& [texture, pngs] : pictures) {
+        if (texture.first == from) also.emplace_back(texture.second, pngs);
+      }
+      for (auto& [name, pngs] : also) pictures[{copy, name}] = std::move(pngs);
+      Add(mod, copy);
+      courses.emplace_back(&mod.course, copy);
+    }
 
     struct Job {
       std::string archive, name, written;
@@ -762,6 +804,16 @@ struct Builder {
       files[key] = *part;
     }
 
+    std::string added;
+    for (const auto& [course, copy] : courses) {
+      const auto own = members.find(copy);
+      if (!files.contains(copy) && (own == members.end() || own->second.empty())) continue;  // nothing in it can be used
+      const auto picture = [&](const std::string& png) { return png.empty() ? 0u : AddPicture({png, platform::FileName(png)}); };
+      const u32 screen = picture(course->screen), banner = picture(course->banner);
+      added += std::format("course {}\t{}\t{}\t{}\t{}\t{}\t{}\n", course->archive, copy, screen, banner, course->id, GameText(course->name, kLongestCourse), GameText(course->about, kLongestAbout));
+      ++result.courses;
+    }
+
     std::string list = "ssxmods 1\n";
     const auto put = [&](const std::string& key, const std::vector<Piece>& pieces) {
       list += std::format("file {} {}\n", pieces.back().at + pieces.back().part.size, key);
@@ -781,7 +833,7 @@ struct Builder {
     }
     for (size_t i = 0; i < marked.size(); ++i) list += std::format("picture {} {} {} {}\n", i + 1, marked[i].width, marked[i].height, marked[i].path);
     for (const Numbered& n : numbered) list += std::format("numbered {} {} 0 {}\n", n.number, n.id, n.archive);
-    list += worn;
+    list += worn + added;
     result.pictures = static_cast<int>(marked.size());
     if (Stopped()) return error = "it was called off", false;
     if (!madePath.empty() && !made.Close()) return error = "a file can't be written", false;
@@ -821,12 +873,8 @@ std::vector<Described> FindDescribed(const ModOutfits::Folder& from, const char*
       notes.push_back(std::format("{}/{}: its {} can't be read{}", kind, dir.name, details, wrong.empty() ? "" : ", " + wrong));
       continue;
     }
-    // The games write a letter with each byte.
     const std::string* const given = d.json.Text("name");
-    for (const char c : given && !given->empty() ? *given : dir.name) {
-      if ((static_cast<u8>(c) & 0xC0) == 0x80) continue;  // of one that was written already
-      if (d.name.size() < kLongestName) d.name += c >= 0x20 && c < 0x7F ? c : '?';
-    }
+    d.name = GameText(given && !given->empty() ? *given : dir.name, kLongestName);
     std::erase_if(d.id, [](char c) { return static_cast<u8>(c) < 0x20; });
     found.push_back(std::move(d));
   }

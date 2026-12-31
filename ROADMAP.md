@@ -231,6 +231,8 @@ Goal: modding the SSX games is easier here than anywhere else, without the proje
 - [x] Texture packs in SSX Online: only mods that change nothing but textures
 - [ ] Pieces of clothing with models of their own in SSX 3, each described by a JSON file
 - [ ] Models as glTF, and sound as OGG Vorbis and WAV, loaded beside the games' own formats, and exported in them
+- [x] SSX Tricky's level mods as courses of their own, on a second wheel in Select Venue
+- [ ] Those in SSX Online too: Single Event, then parties
 - [ ] New outfits, characters and courses as mods, added to a game's own instead of replacing them. In SSX 3, saved outfits have to stay the same when mods add pieces
 - [x] What a mod needs, and which mods change the same things
 - [ ] Profiles, to switch whole setups

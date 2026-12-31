@@ -15,6 +15,10 @@
 //                                              over its texture, and "icon", the one for the lists. A port leaves out what it
 //                                              doesn't know, so that there can be more of these
 //   board <type>\t<id>\t<name>\t<path>        a board of one of the game's types, by its number, and its texture's file
+//   course <archive>\t<file>\t<screen>\t<banner>\t<id>\t<name>\t<about>
+//                                              a course of a mod's own: while it is ridden, <file> is read in place of the
+//                                              archive of the game's course that it is made from. A square and a wide picture
+//                                              of it by their ids, or 0; the mod's id and name, and a line about it
 #pragma once
 
 #include <stdint.h>
@@ -74,6 +78,11 @@ struct ModItem {
     }
 };
 
+struct ModCourse {
+    std::string archive, file, id, name, about;
+    uint32_t screen = 0, banner = 0;
+};
+
 struct ModList {
     std::vector<ModFile> files;
     std::vector<ModPicture> pictures; // by id, from 1
@@ -81,6 +90,7 @@ struct ModList {
     std::vector<ModOutfit> outfits;
     std::vector<ModItem> items;
     std::vector<ModBoard> boards;
+    std::vector<ModCourse> courses;
 };
 
 inline bool read_mod_list(const std::string& text, ModList& out)
@@ -96,11 +106,18 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         const size_t space = line.find(' ');
         if (space == std::string::npos) continue;
         const std::string kind = line.substr(0, space);
-        if (kind == "board" || kind == "item" || kind == "has") {
+        if (kind == "board" || kind == "item" || kind == "has" || kind == "course") {
             std::vector<std::string> parts(1);
             for (const char c : line.substr(space + 1)) {
                 if (c == '\t') parts.emplace_back();
                 else parts.back() += c;
+            }
+            if (kind == "course") {
+                if (parts.size() != 7) return false;
+                const uint32_t screen = (uint32_t)strtoul(parts[2].c_str(), nullptr, 10), banner = (uint32_t)strtoul(parts[3].c_str(), nullptr, 10);
+                if (screen > out.pictures.size() || banner > out.pictures.size()) return false;
+                out.courses.push_back({ parts[0], parts[1], parts[4], parts[5], parts[6], screen, banner });
+                continue;
             }
             if (kind == "has") {
                 if (parts.size() != 2 || out.items.empty()) return false;
