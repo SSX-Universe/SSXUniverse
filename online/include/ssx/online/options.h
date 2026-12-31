@@ -71,6 +71,8 @@ struct Knocks {
 // Whether an event goes by the riders' points and not their times, and what those are worth: the more the better.
 constexpr bool GoesByPoints(EventKind kind) { return kind == EventKind::Slopestyle || kind == EventKind::Knockdown; }
 i64 WorthOf(EventKind kind, u32 points);
+// Whether everybody's points stand when the time is up; else who hasn't finished by then is out.
+constexpr bool TimeUpCounts(EventKind kind) { return kind == EventKind::Knockdown; }
 std::string PointsText(EventKind kind, u32 points);  // such as "3 hits, 1 fall"
 
 // What is played: the kind of event and the game's own options.

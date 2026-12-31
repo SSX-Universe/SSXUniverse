@@ -620,7 +620,9 @@ SSX_TEST(PartiesHaveComputerRiders) {
   CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->points == 5000);
   a.SetTimeLimit(*a.Clock()), host.SetTimeLimit(*host.Clock());
   CHECK(host.Out(*host.Find(a.Me())) && host.Standings()[0]->id == host.Me() && a.Standings()[0]->id == host.Me());
-  // A knockdown goes by hits less falls, which can be below nothing.
+  // In a knockdown they only stop then, and what they have counts.
+  CHECK(TimeUpCounts(EventKind::Knockdown) && !TimeUpCounts(EventKind::Slopestyle));
+  // It goes by hits less falls, which can be below nothing.
   const auto worth = [](u16 hits, u16 falls) { return WorthOf(EventKind::Knockdown, Knocks{hits, falls}.Points()); };
   CHECK(worth(3, 1) == 2 && worth(0, 4) == -4 && worth(9, 9) == worth(0, 0) && Knocks::Of(Knocks{7, 300}.Points()).falls == 300);
 }

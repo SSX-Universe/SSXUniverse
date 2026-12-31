@@ -1125,7 +1125,7 @@ bool Party::AllDone() const {
 }
 
 std::optional<double> Party::EndsAt() const {
-  if (event_.kind == EventKind::Slopestyle && limit_) return std::nullopt;
+  if (GoesByPoints(event_.kind) && limit_) return std::nullopt;
   std::optional<double> first;
   for (const PartyMember& m : members_) {
     if (m.races && m.time && (!first || *m.time < *first)) first = m.time;
@@ -1151,8 +1151,8 @@ std::vector<const PartyMember*> Party::Standings() const {
   std::stable_sort(out.begin(), out.end(), [this, points](const PartyMember* a, const PartyMember* b) {
     if (points) {  // who has left is out of it, and before them come those who ran out of time, whatever they scored
       if (a->here != b->here) return a->here;
-      const bool late = Out(*a);
-      if (late != Out(*b)) return !late;
+      const bool late = Out(*a) && !TimeUpCounts(event_.kind);
+      if (late != (Out(*b) && !TimeUpCounts(event_.kind))) return !late;
       const i64 worth = WorthOf(event_.kind, a->points), other = WorthOf(event_.kind, b->points);
       if (worth != other || event_.kind == EventKind::Slopestyle) return worth > other;  // in a knockdown many have the same: then as a race
     }

@@ -206,11 +206,11 @@ private:
   // What the game's code finds out about the race and the riders.
   void Tell(const HudView& v) {
     hud::cHUDAppMan& a = *app_;
-    const bool showoff = v.event == online::EventKind::Slopestyle, finished = v.phase == RidePhase::Finished && !v.watching;
+    const bool showoff = v.event == online::EventKind::Slopestyle, down = online::GoesByPoints(v.event), finished = v.phase == RidePhase::Finished && !v.watching;
     const RideShow* show = ShowOf(v.details);
     const double left = std::max(v.limit - v.clock, 0.0);
     a.AI.CurrentAIState = v.starts && v.clock < 0.0 ? ride::AIS_Countdown : ride::AIS_Race;
-    a.AI.EventTimer = static_cast<float>(v.clock < 0.0 ? (v.starts ? std::max(v.clock, -1e4) * 120.0 : 0.0) : showoff ? (v.limit >= 0.0 ? left : v.clock) : v.time);
+    a.AI.EventTimer = static_cast<float>(v.clock < 0.0 ? (v.starts ? std::max(v.clock, -1e4) * 120.0 : 0.0) : down ? (v.limit >= 0.0 ? left : v.clock) : v.time);
     a.AI.NumberOfRidersAllocated = static_cast<int>(std::min(v.others.size() + 1, static_cast<size_t>(hud::kMaxHUDRiders)));
     a.GameData.IsMetric = v.metric, a.GameData.IsNewRecord = v.bestNow;
     hud::tHUDRoster& roster = a.GameData.Roster;
@@ -227,7 +227,7 @@ private:
     me.TotalPathDistance = show ? show->whole : metres(v.length);
     me.Speed = metres(v.speed);
     me.RaceRanking = std::clamp(v.place, 1, hud::kMaxHUDRiders) - 1;
-    me.RaceTime = Hundredths(v.clock < 0.0 ? 0.0 : showoff && v.limit >= 0.0 ? left : v.time);
+    me.RaceTime = Hundredths(v.clock < 0.0 ? (v.event == online::EventKind::Knockdown ? std::max(v.limit, 0.0) : 0.0) : down && v.limit >= 0.0 ? left : v.time);
     me.FinishTime = -1;
     if (finished) {
       const auto mine = std::find_if(v.standings.begin(), v.standings.end(), [](const HudPlaced& p) { return p.me; });
@@ -235,6 +235,7 @@ private:
     } else if (v.watching && v.through) {
       me.FinishTime = std::max(Hundredths(v.time), 1);
     }
+    if (v.event == online::EventKind::Knockdown && v.limit >= 0.0 && me.FinishTime > 0) me.FinishTime = std::max(Hundredths(v.limit - v.time), 1);  // what was left stands
     if (show) {
       me.RiderMetrix = show->score;
       me.Stats = StatsOf(show->score);
@@ -426,15 +427,39 @@ private:
     Centred(1.0f, 60.0f, text);
   }
 
-  // The game counts them, but shows them only with the results.
+  // The game counts the hits and falls, but shows them only with the results: this player, who is before them and who is after.
   void Knocked(const HudView& v) {
-    const RideShow* const show = ShowOf(v.details);
-    if (v.event != online::EventKind::Knockdown || !show) return;
-    unsigned short text[hud::kTextSize];
-    Write(std::format("Hits {}   Falls {}", show->score.NumFrags, show->score.NumDeaths), text);
-    app_->Graphics.SetDrawLayer(19);
-    app_->Shapes.setColour(hud::kWhite);
-    Centred(1.0f, 42.0f, text);
+    if (v.event != online::EventKind::Knockdown || v.standings.empty()) return;
+    hud::cHUDAppMan& a = *app_;
+    constexpr float kRight = 560.0f, kTop = 18.0f, kRow = 17.0f, kWidth = 230.0f, kSize = 0.8f, kNumber = 38.0f;
+    constexpr size_t kMostRows = 3;
+    const float right = kRight + a.Margin, left = right - kWidth;
+    const size_t rows = std::min(v.standings.size(), kMostRows);
+    const size_t mine = static_cast<size_t>(std::find_if(v.standings.begin(), v.standings.end(), [](const HudPlaced& p) { return p.me; }) - v.standings.begin());
+    const size_t first = std::min(mine > 0 ? mine - 1 : 0, v.standings.size() - rows);
+    const auto line = [&](std::string_view text, float x, float y, float room, bool ends, const hud::tARGB& colour) {
+      unsigned short wide[hud::kTextSize];
+      Write(text, wide, hud::kLongestText);
+      const float width = static_cast<float>(a.Menu.textExtent(wide, nullptr, kSize)), size = width > room ? kSize * room / width : kSize;
+      a.Shapes.setColour(colour);
+      a.Menu.textShadowed(size, ends ? x - std::min(width, room) : x, y, wide);
+    };
+    a.Graphics.SetDrawLayer(hud::HUD_LAYER_PICTURES);
+    a.Shapes.setColour(0.45f, 0.1f, 0.1f, 0.1f);
+    a.Shapes.drawRect(left - 8.0f, kTop - 5.0f, kWidth + 16.0f, kRow * static_cast<float>(rows + 1) + 8.0f);
+    a.Graphics.SetDrawLayer(hud::HUD_LAYER_TEXT + 1);
+    line("Hits", right - kNumber - 8.0f, kTop, kNumber, true, hud::kWhite);
+    line("Falls", right, kTop, kNumber, true, hud::kWhite);
+    for (size_t i = 0; i < rows; ++i) {
+      const HudPlaced& p = v.standings[first + i];
+      const float y = kTop + kRow * static_cast<float>(i + 1);
+      const hud::tARGB colour = p.me ? hud::kYellow : hud::kWhite;
+      const online::Knocks knocks = online::Knocks::Of(p.points);
+      line(std::to_string(first + i + 1), left, y, 20.0f, false, colour);
+      line(p.name, left + 24.0f, y, kWidth - 24.0f - 2.0f * kNumber - 16.0f, false, colour);
+      line(p.here ? std::to_string(knocks.hits) : "Left", right - kNumber - 8.0f, y, kNumber, true, colour);
+      if (p.here) line(std::to_string(knocks.falls), right, y, kNumber, true, colour);
+    }
   }
 
   void Centred(float scale, float y, const unsigned short* text) { app_->Menu.textShadowed(scale, 320.0f - static_cast<float>(app_->Menu.textExtent(text, nullptr, scale)) * 0.5f, y, text); }

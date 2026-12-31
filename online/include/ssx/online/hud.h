@@ -88,7 +88,7 @@ struct HudView {
   std::shared_ptr<const RideDetails> own;      // and to this machine's own player, whoever is watched; may be null
   std::shared_ptr<const SongPlaying> song;  // what can be heard of music, if anything
   std::string course;                    // its name; UTF-8
-  // From this player's finish on, for a display that shows the results (in a slopestyle event all along):
+  // From this player's finish on, for a display that shows the results (in an event that goes by points all along):
   std::vector<HudPlaced> standings;  // of those who race against each other, the first first
   bool party = false;                // whether they are people, on machines of their own
   bool offersAgain = true;           // whether racing again is up to this player,

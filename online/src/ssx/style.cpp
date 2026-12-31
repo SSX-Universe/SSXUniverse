@@ -138,7 +138,13 @@ public:
   std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
   bool AdaptCharacter(Character& character, std::string* error) const override { return AdaptGuestCharacter(filesDir_, character, error); }
 
-  std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const override { return EventSeconds(courseId, rules.kind); }
+  std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules, float metres) const override {
+    if (rules.kind != EventKind::Knockdown) return EventSeconds(courseId, rules.kind);
+    // The game has no time for one. Its riders race at about 17 m/s, so there is some to turn round and hit somebody in.
+    constexpr float kPace = 13.0f, kTens = 10.0f;
+    if (!(metres > 0.0f)) return std::nullopt;
+    return std::max(std::ceil(metres / kPace / kTens), 6.0f) * kTens;
+  }
 
   float Abilities(const EventChoices& choices, std::string_view) const override { return RulesFrom({.choices = choices}).abilities; }
 

@@ -418,7 +418,7 @@ public:
     return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::move(controls), RulesFrom(rules));
   }
 
-  std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules) const override { return EventSeconds(filesDir_, courseId, rules.kind); }
+  std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules, float) const override { return EventSeconds(filesDir_, courseId, rules.kind); }
 
   bool ComputersTakeCheckpoints() const override { return false; }  // cRiderMetrix::evCheckpoint
 

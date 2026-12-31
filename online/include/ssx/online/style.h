@@ -168,9 +168,10 @@ public:
   // How long riders wait at the start of a race before they may go.
   virtual double StartSeconds() const = 0;
   // How long an event on a course may last, in seconds from the start, if the game has a limit: who hasn't finished by then
-  // is out, and its display can count down. The same on every machine, so it isn't sent.
-  virtual std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const {
-    (void)courseId, (void)rules;
+  // is out (but see TimeUpCounts), and its display can count down. `metres`: how long the course is, 0 if that isn't known.
+  // The same on every machine, so it isn't sent.
+  virtual std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules, float metres) const {
+    (void)courseId, (void)rules, (void)metres;
     return std::nullopt;
   }
   // Whether a computer rider who is the first at a checkpoint has its seconds, too, or only players (Checkpoints).
