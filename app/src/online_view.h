@@ -310,6 +310,7 @@ private:
     online::RiderState before, now, shown;
     bool known = false;
     online::RemoteRider ahead;  // in a replay: told what is still to come, for how they really stood
+    std::optional<online::RiderState> stood;  // that, for this step, to be drawn alone
     online::ShownLeft left;  // on the race display
     bool hosted = false;  // a party's computer rider, moved here as this machine hosts it
     // Another player at this window; they come before everybody else.
