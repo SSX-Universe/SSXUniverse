@@ -60,7 +60,7 @@ inline constexpr std::array<AspectRatioPreset, 8> kAspectRatios = {{
 float AspectRatioValue(std::string_view id);
 
 struct DisplaySettings {
-  platform::WindowMode mode = platform::WindowMode::Windowed;
+  platform::WindowMode mode = platform::WindowMode::Borderless;
   std::string aspectRatio = "fill";  // one of kAspectRatios[].id
   int width = 1600;  // windowed size, or the exclusive fullscreen resolution
   int height = 900;

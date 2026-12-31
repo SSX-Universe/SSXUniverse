@@ -19,7 +19,7 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.graphics.showFps = true;
   s.debugLog = true;
   s.graphics.anisotropy = 8;
-  s.display.mode = platform::WindowMode::Borderless;
+  s.display.mode = platform::WindowMode::Fullscreen;
   s.display.width = 2560;
   s.display.height = 1440;
   s.display.aspectRatio = "4:3";
