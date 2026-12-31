@@ -431,9 +431,9 @@ private:
   void Knocked(const HudView& v) {
     if (v.event != online::EventKind::Knockdown || v.standings.empty()) return;
     hud::cHUDAppMan& a = *app_;
-    constexpr float kRight = 560.0f, kTop = 18.0f, kRow = 17.0f, kWidth = 230.0f, kSize = 0.8f, kNumber = 38.0f;
+    constexpr float kLeft = 122.0f, kTop = 24.0f, kRow = 17.0f, kWidth = 230.0f, kSize = 0.8f, kNumber = 38.0f;
     constexpr size_t kMostRows = 3;
-    const float right = kRight + a.Margin, left = right - kWidth;
+    const float left = kLeft - a.Margin, right = left + kWidth;  // where it is while watching somebody
     const size_t rows = std::min(v.standings.size(), kMostRows);
     const size_t mine = static_cast<size_t>(std::find_if(v.standings.begin(), v.standings.end(), [](const HudPlaced& p) { return p.me; }) - v.standings.begin());
     const size_t first = std::min(mine > 0 ? mine - 1 : 0, v.standings.size() - rows);

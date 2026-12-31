@@ -192,6 +192,15 @@ bool HasMapForEach(const std::vector<LobbyMap>& maps, int index) {
   return !map.contentId.empty() && std::any_of(maps.begin(), maps.end(), [&](const LobbyMap& m) { return m.contentId == map.contentId && m.event != map.event; });
 }
 
+// Of a map that is listed for a race and for points, picking one also picks the event, but not in place of a game's own kind,
+// which goes by the race's.
+bool MapSetsEvent(const std::vector<LobbyMap>& maps, int index, EventType type) {
+  return EveryGameHas(type) && HasMapForEach(maps, index) && MapEvent(type) != maps[static_cast<size_t>(index)].event;
+}
+bool ListedFor(const std::vector<LobbyMap>& maps, int index, EventType type) {
+  return EveryGameHas(type) || !HasMapForEach(maps, index) || maps[static_cast<size_t>(index)].event == MapEvent(type);
+}
+
 // As the settings file has them.
 constexpr const char* kEventIds[] = {"race", "slopestyle", "mirror_race", "mirror_slopestyle", "freeride", "knockdown"};
 static_assert(std::size(kEventIds) == static_cast<size_t>(EventType::Count));
@@ -272,7 +281,8 @@ void EventLobbyScreen::TakePick(const PartyPick& pick) {
   PickGame(pick.gameId);
   map_ = *FindMap(pick);
   mapChosen_ = true;
-  if (HasMapForEach(*TabMaps(map_.tab), map_.index) && MapEvent(settings_.type) != pick.event) settings_.type = pick.event;
+  if (MapSetsEvent(*TabMaps(map_.tab), map_.index, settings_.type)) settings_.type = pick.event;
+  map_.index = MapFor(*TabMaps(map_.tab), map_.index, settings_.type);
 }
 
 const LobbyMap* EventLobbyScreen::MapOf(const PartyPick& pick) const {
@@ -1369,7 +1379,8 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
   std::vector<int> listed;
   if (votes) listed.push_back(kNoVote);
   for (int i = 0; i < static_cast<int>(maps.size()); ++i) {
-    if (!maps[static_cast<size_t>(i)].onlyFreeride || (staff_ ? staffKind_ == 2 : settings_.type == EventType::Freeride)) listed.push_back(i);
+    if (maps[static_cast<size_t>(i)].onlyFreeride && !(staff_ ? staffKind_ == 2 : settings_.type == EventType::Freeride)) continue;
+    if (staff_ || ListedFor(maps, i, settings_.type)) listed.push_back(i);
   }
   if (votes) listed.push_back(kAny);
   const int count = static_cast<int>(listed.size());
@@ -1472,7 +1483,7 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     } else if (ia.clicked) {
       map_ = {pickerTab_, index};
       mapChosen_ = true;
-      if (HasMapForEach(maps, index) && MapEvent(settings_.type) != map.event) settings_.type = map.event;
+      if (MapSetsEvent(maps, index, settings_.type)) settings_.type = map.event;
       ClosePanel();
     }
     if (i == pickerScroll_) ui.LinkNav(id, ui::NavDirection::Up, i == 0 ? MapTabId(pickerTab_) : MapEntryId(i - 1));
