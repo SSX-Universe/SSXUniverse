@@ -260,9 +260,15 @@ public:
   u32 songsStarted = 0;
 
   void Reach(Stage& stage) { stage_ = &stage; }
-  // While the race still loads: finding the thousands of speech files takes a slow disk a while.
-  void OpenSpeech() {
+  // While the race still loads: finding the thousands of speech files takes a slow disk a while, and so does reading what the
+  // game asks for in the race's first step: where each thing that is said is, and what the crowd does.
+  void ReadAhead() {
+    size_t size = 0;
     for (const char* name : kSpeechArchives) (void)SpeechArchive(name);
+    for (const char* name : {"|data\\speech\\char\\headers.big", "|data\\speech\\char\\langhead.big"}) (void)FILE_loadz(name, &size);
+    for (const games::common::EaArchive::File& f : audio.Files()) {
+      if (Fold(f.path).ends_with(".eam")) (void)FILE_load(("|" + f.path).c_str(), &size);
+    }
   }
   double clock = 0.0;  // seconds the library has been going (TIMER_gettick)
 
@@ -363,7 +369,8 @@ public:
     const bool archived = !path.empty() && path[0] == '|';
     if (archived) path.erase(0, 1);
     std::replace(path.begin(), path.end(), '\\', '/');
-    if (!archived) std::transform(path.begin(), path.end(), path.begin(), [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
+    if (archived) path = Fold(path);
+    else std::transform(path.begin(), path.end(), path.begin(), [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
     auto it = files_.find(path);
     if (it == files_.end()) {
       constexpr u32 kMost = 1u << 20;
@@ -507,6 +514,10 @@ public:
 
 private:
   static constexpr float kFull = 127.0f;
+  static std::string Fold(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+    return text;
+  }
   struct Sound {
     std::shared_ptr<const audio::Patch> patch;  // until it plays
     Stage::Id id = 0;
@@ -659,7 +670,7 @@ public:
       if (!e.isDirectory && e.size < (1u << 20) && e.name.ends_with(".INF")) (void)platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/" + e.name), bytes);
     }
     if (!courseOnly_ && platform::ReadFile(platform::JoinPath(filesDir, "DATA/CONFIG/MUSIC.INF"), bytes)) library_.songs = ReadSongs({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
-    if (!courseOnly_) library_.OpenSpeech();
+    library_.ReadAhead();
     if (!courseOnly_ && library_.songs.empty()) log::Warn("SSX 3: no songs for this race");
     group_ = GroupOf(courseId);
     location_ = online::ContentGame(courseId) == "ssx3" ? static_cast<int>(LocationOf(courseId)) : -1;  // another game's has no announcement

@@ -188,6 +188,28 @@ struct Files {
   EaArchive archives[3];
   std::map<std::string, EaArchive> others;  // of a course's own, by their paths
   std::set<std::string> unreadable;         // said once
+  std::map<const EaArchive::File*, std::vector<u8>> atHand;  // ReadAhead's
+
+  // The small files that a race asks for all at once as it begins: where each thing that is said is, what the crowd does and
+  // the songs' maps. SSX (2000) has over a hundred, all over its largest archive, and a hard disk took more than a second
+  // over them in the race's first picture. All of them together take less than half a megabyte.
+  void ReadAhead() {
+    constexpr u32 kSmall = 256u << 10;
+    for (EaArchive& a : archives) {
+      if (!a.IsOpen()) continue;
+      std::vector<const EaArchive::File*> wanted;
+      for (const EaArchive::File& f : a.Files()) {
+        const std::string name = Lower(f.path);
+        const auto ends = [&](std::string_view with) { return name.ends_with(with); };
+        if (f.size <= kSmall && (ends(".hdr") || ends("event.dat") || ends("headers.big") || ends(".eam") || ends(".mpf"))) wanted.push_back(&f);
+      }
+      std::sort(wanted.begin(), wanted.end(), [](const EaArchive::File* x, const EaArchive::File* y) { return x->offset < y->offset; });  // as they lie on the disk
+      std::vector<u8> bytes;
+      for (const EaArchive::File* f : wanted) {
+        if (a.Read(*f, bytes)) atHand.emplace(f, bytes);
+      }
+    }
+  }
 
   EaArchive* Whole(const std::string& path) {
     const auto [it, added] = others.try_emplace(path);
@@ -205,6 +227,7 @@ struct Files {
   bool ReadWhole(const std::string& name, u32 most, std::vector<u8>& out) {
     EaArchive* in = nullptr;
     const EaArchive::File* f = FindFile(name, in);
+    if (const auto read = atHand.find(f); f && read != atHand.end() && read->second.size() <= most) return out = read->second, true;
     const bool ok = f ? f->size <= most && in->Read(*f, out) : name.empty() || name[0] == '|' ? false : platform::ReadFile(platform::JoinPath(filesDir, OnDisk(name)), out);
     if ((!ok || out.size() > most) && unreadable.insert(name).second) log::Warn("{}: the sound file {} can't be read", game, name);
     return ok && out.size() <= most;
@@ -447,6 +470,7 @@ bool SoundLibrary::Open(std::string* error) {
   }
   // The game reads its lists, a song's map and what the courses' own archives have as the race begins, which a slow disk
   // would hold up: now they are at hand. The banks are in AUDIO.BIG.
+  in_->files.ReadAhead();
   constexpr u64 kSmall = 32u << 20;  // AUDIO.BIG has up to 18 MB
   std::vector<u8> bytes;
   for (const char* folder : {"DATA/CONFIG", "DATA/AUDIO"}) {
