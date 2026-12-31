@@ -13,6 +13,10 @@
 #include <windows.h>
 // After windows.h, which it needs.
 #include <psapi.h>
+#elif defined(__linux__) && !defined(__ANDROID__)
+#include <dlfcn.h>
+#include <execinfo.h>
+#include <signal.h>
 #endif
 
 namespace ssx::platform {
@@ -111,6 +115,38 @@ LONG WINAPI OnCrash(EXCEPTION_POINTERS* info) {
   return g_before ? g_before(info) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+#elif defined(__linux__) && !defined(__ANDROID__)
+
+// "SSX Universe+0x1234", which the build's symbols turn into a function.
+std::string PlaceOf(void* address) {
+  Dl_info module{};
+  if (dladdr(address, &module) == 0 || !module.dli_fname) return std::format("{}", address);
+  const std::string name = module.dli_fname;
+  return std::format("{}+0x{:X}", name.substr(name.find_last_of('/') + 1), reinterpret_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(module.dli_fbase));
+}
+
+void OnCrash(int signal, siginfo_t* info, void*) {
+  // Handled once (SA_RESETHAND): after this the signal ends the program as it would have, and what goes wrong in here too.
+  log::WriteFromCrash(std::format("Crashed: signal {} ({}), address 0x{:X}", signal, sigabbrev_np(signal) ? sigabbrev_np(signal) : "?", reinterpret_cast<uintptr_t>(info->si_addr)));
+  void* calls[40];
+  const int count = backtrace(calls, 40);
+  for (int i = 0; i < count; ++i) log::WriteFromCrash("  " + PlaceOf(calls[i]));
+  raise(signal);
+}
+
+void WatchSignals() {
+  void* first[1];
+  backtrace(first, 1);  // loads what it needs now, not in a crash
+  static char stack[1 << 16];  // a crash from too deep a stack has none of its own left
+  stack_t own{};
+  own.ss_sp = stack, own.ss_size = sizeof(stack);
+  sigaltstack(&own, nullptr);
+  struct sigaction action {};
+  action.sa_sigaction = OnCrash;
+  action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
+  for (const int signal : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) sigaction(signal, &action, nullptr);
+}
+
 #endif
 
 }  // namespace
@@ -141,6 +177,8 @@ void LogCrashes(const std::string& message) {
 #if defined(_WIN32)
   g_message = message;
   g_before = SetUnhandledExceptionFilter(OnCrash);
+#elif defined(__linux__) && !defined(__ANDROID__)
+  WatchSignals();
 #endif
   (void)message;
   std::set_terminate([] {
