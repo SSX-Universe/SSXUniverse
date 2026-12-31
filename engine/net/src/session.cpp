@@ -97,6 +97,11 @@ Character ReadCharacter(std::string_view text, size_t at) {
 }  // namespace
 
 std::string CleanPlayerName(std::string_view name) {
+  std::string out = CleanText(name, kMaxNameBytes);
+  return out.empty() ? "Player" : out;
+}
+
+std::string CleanText(std::string_view name, size_t mostBytes) {
   std::string out;
   for (size_t i = 0; i < name.size();) {
     const Character c = ReadCharacter(name, i);
@@ -105,13 +110,13 @@ std::string CleanPlayerName(std::string_view name) {
       continue;
     }
     if (CanShow(c.code) && !(out.empty() && c.code == ' ')) {
-      if (out.size() + c.length > kMaxNameBytes) break;
+      if (out.size() + c.length > mostBytes) break;
       out.append(name.substr(i, c.length));
     }
     i += c.length;
   }
   while (!out.empty() && out.back() == ' ') out.pop_back();
-  return out.empty() ? "Player" : out;
+  return out;
 }
 
 Session::Session(std::unique_ptr<Transport> transport, SessionConfig config, bool host)

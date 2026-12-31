@@ -82,9 +82,11 @@ public:
   struct Seat {
     int slot = 0;
     std::string name, tag;
+    std::string account;  // only to report what they write (ReportChat); never shown
     bool operator==(const Seat&) const = default;
   };
   std::vector<Seat> Seats(const Ticket& party);
+  double SeatsAge() const;  // seconds since the server was asked for those
   // For those with powers (ServerAccount::powers) and for whose room it is; the server checks that. "remove" or "hide" somebody, or
   // "close" the party.
   void Staff(const Ticket& party, const std::string& what, int slot, const std::string& name);
@@ -102,6 +104,8 @@ public:
   std::optional<Looks> TakeLooks();  // once
   // Has the server's owner look at what `name` painted: `what` and `packed` as they came. The player is told how it went.
   void Report(const Ticket& party, const std::string& what, std::vector<u8> packed, const std::string& name);
+  // Likewise what somebody wrote in the lobby, with what they had written before that. Only to who is signed in.
+  void ReportChat(const Ticket& party, const std::string& whose, const std::string& text, const std::vector<std::string>& before, const std::string& name);
   launcher::ServerView View() const;
   std::optional<Said> TakeSaid();
   // The leaderboard the player looks at: call it every frame then. Without a session nothing is asked. The runs have no names of

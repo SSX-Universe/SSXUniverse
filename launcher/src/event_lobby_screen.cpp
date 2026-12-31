@@ -126,11 +126,15 @@ ui::WidgetId EventLobbyScreen::StartId() { return ui::HashId("lobby_start"); }
 ui::WidgetId EventLobbyScreen::WatchId() { return ui::HashId("lobby_watch"); }
 ui::WidgetId EventLobbyScreen::CloseId() { return ui::HashId("lobby_close"); }
 ui::WidgetId EventLobbyScreen::SettingsDoneId() { return ui::HashId("lobby_settings_done"); }
+ui::WidgetId EventLobbyScreen::ChatId() { return ui::HashId("lobby_chat"); }
+ui::WidgetId EventLobbyScreen::MuteId() { return ui::HashId("lobby_mute"); }
+ui::WidgetId EventLobbyScreen::MutePlayerId(std::string_view name) { return ui::HashId("lobby_mute:" + std::string(name)); }
 ui::WidgetId EventLobbyScreen::RoomNameId() { return ui::HashId("lobby_room_name"); }
 ui::WidgetId EventLobbyScreen::RemoveId() { return ui::HashId("lobby_remove"); }
 ui::WidgetId EventLobbyScreen::StaffId() { return ui::HashId("lobby_staff"); }
 ui::WidgetId EventLobbyScreen::StaffRowId(int row) { return ui::HashId("lobby_staff_row", row); }
 ui::WidgetId EventLobbyScreen::ReportId() { return ui::HashId("lobby_report"); }
+ui::WidgetId EventLobbyScreen::ReportChatId(int number) { return ui::HashId("lobby_report_chat", number); }
 ui::WidgetId EventLobbyScreen::ReportPictureId(int number) { return ui::HashId("lobby_report_picture", number); }
 ui::WidgetId EventLobbyScreen::RemovePlayerId(int slot) { return ui::HashId("lobby_remove_player", slot); }
 ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
@@ -153,7 +157,8 @@ void EventLobbyScreen::Reset(LobbyKind kind) {
   kind_ = kind;
   party_ = {};
   pick_ = taken_ = {};
-  keyboard_ = {};
+  keyboard_ = chatKeyboard_ = {};
+  draft_.clear(), said_.clear();
   ready_ = false;
   const CharacterChoice mine = seats_[0].character;
   seats_ = {};
@@ -383,6 +388,8 @@ int EventLobbyScreen::ShownGame() const {
 }
 
 void EventLobbyScreen::StopTyping(ui::Context& ui) {
+  chatKeyboard_ = {};
+  if (std::exchange(chatEditing_, ui::kNoWidget) != ui::kNoWidget) ui.SetKeyCapture(false), ui.SetTextInput(false);
   if (std::exchange(editing_, ui::kNoWidget) == ui::kNoWidget) return;
   ui.SetKeyCapture(false);
   ui.SetTextInput(false);
@@ -699,12 +706,12 @@ void EventLobbyScreen::ClosePanel() {
   if (staff_ && panel_ != Panel::Staff) return OpenPanel(Panel::Staff);
   staff_ = false;
   if (panel_ == Panel::Staff) {
-    fromPage_ = true, fromReport_ = false;
+    fromPage_ = true, fromReport_ = fromMute_ = false;
     return OpenPanel(Panel::Room);
   }
-  if (panel_ == Panel::Modifiers || panel_ == Panel::Remove || panel_ == Panel::Report) {  // back to the page it is part of
-    fromPage_ = true, fromReport_ = panel_ == Panel::Report;
-    OpenPanel(panel_ == Panel::Remove || panel_ == Panel::Report ? Panel::Room : Panel::EventSettings);
+  if (panel_ == Panel::Modifiers || panel_ == Panel::Remove || panel_ == Panel::Report || panel_ == Panel::Mute) {  // back to the page it is part of
+    fromPage_ = true, fromReport_ = panel_ == Panel::Report, fromMute_ = panel_ == Panel::Mute;
+    OpenPanel(panel_ == Panel::Remove || panel_ == Panel::Report || panel_ == Panel::Mute ? Panel::Room : Panel::EventSettings);
     return;
   }
   closedPanel_ = panel_;
@@ -811,17 +818,36 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // A panel opened this frame is drawn from the next one, so the press that opened it
   // can't also activate whatever it puts focus on.
   const Panel panel = panel_;
-  const bool page = panel == Panel::Give || panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove || panel == Panel::Report || panel == Panel::Staff || panel == Panel::Hide;
-  if (kind_ == LobbyKind::Online && !page) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
+  const bool page = panel == Panel::Give || panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove || panel == Panel::Report || panel == Panel::Mute || panel == Panel::Staff || panel == Panel::Hide;
+  chat_ = online.chat;
+  if (kind_ == LobbyKind::Online && (!page || panel == Panel::Room || panel == Panel::Mute || panel == Panel::Report)) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
   const bool reachable = ui.InteractionEnabled();
-  if (panel != Panel::Room || Guest()) StopTyping(ui), keyboard_ = {};
-  else if (reachable && editing_ == ui::kNoWidget && !keyboard_.IsOpen() && ui.AcceptedByNav(RoomNameId()) && ui.RawInput().keyPressed == platform::Key::Unknown) {
+  if (!CanChat() && (chatEditing_ != ui::kNoWidget || chatKeyboard_.IsOpen())) StopTyping(ui), chatKeyboard_ = {};
+  const bool noRoomName = panel != Panel::Room || Guest();
+  if (noRoomName) {
+    if (editing_ != ui::kNoWidget) StopTyping(ui);
+    keyboard_ = {};
+  }
+  const bool nothingTyped = reachable && editing_ == ui::kNoWidget && chatEditing_ == ui::kNoWidget && !KeyboardOpen();
+  if (const bool wants = in.navPickUp && panel != Panel::MapPicker && panel != Panel::CharacterPicker && !pickingEvent_ && !pickingGame_; nothingTyped && CanChat() && (wants || ui.AcceptedByNav(ChatId()))) {
+    if (ui.RawInput().keyPressed == platform::Key::Unknown) {
+      focusBefore_ = ui.FocusedId();
+      chatKeyboard_.Open(draft_, true);
+      keyboardNew_ = true;
+    } else if (wants) {  // Enter on the box opens it by itself
+      chatEditing_ = ChatId();
+      ui.SetKeyCapture(true), ui.SetTextInput(true);
+    }
+    ui.AddCue(ui::Cue::Accept);
+  }
+  if (noRoomName) {
+  } else if (reachable && editing_ == ui::kNoWidget && !KeyboardOpen() && ui.AcceptedByNav(RoomNameId()) && ui.RawInput().keyPressed == platform::Key::Unknown) {
     keyboard_.Open(room_.name);
     ui.AddCue(ui::Cue::Accept);
     keyboardNew_ = true;  // from the next frame, so that this press doesn't type
   }
-  const bool typing = keyboard_.IsOpen();
+  const bool typing = KeyboardOpen();
   if (typing) ui.SetInteractionEnabled(false);
 
   HandleSeats(in, ui.InteractionEnabled(), ui.FocusedId(), result);
@@ -879,12 +905,15 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   else if (panel == Panel::Room) DrawRoom(f);
   else if (panel == Panel::Remove) DrawRemove(f, result);
   else if (panel == Panel::Report) DrawReport(f, result);
+  else if (panel == Panel::Mute) DrawMute(f);
   else if (panel == Panel::Staff) DrawStaff(f, result);
   else if (panel == Panel::Hide) DrawHide(f, result);
   else if (panel == Panel::Give) DrawGive(f, result);
   else DrawMenu(f, result);
   if (!page) DrawPreviews(f);  // their pages need the room
   if (kind_ == LobbyKind::Online) DrawParty(f);
+  chatEnd_ = 0.0f;
+  if (CanChat()) DrawChat(f);
   else DrawLobby(f, online);
   const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
   if (Guest()) {
@@ -925,6 +954,11 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
     ui.SetInteractionEnabled(reachable);
     if (keyboardNew_) {
       keyboardNew_ = false;
+    } else if (chatKeyboard_.IsOpen()) {
+      if (reachable && !chatKeyboard_.Update(ui, canvas, theme_, party_.canSay ? "Say to everybody here" : "Wait a moment before you say more", draft_, kChatMaxChars)) {
+        ui.SetFocus(std::exchange(focusBefore_, ui::kNoWidget));
+        if (chatKeyboard_.Sent()) Say();
+      }
     } else if (reachable && !keyboard_.Update(ui, canvas, theme_, "Room name", room_.name, kRoomNameMaxChars)) {
       room_.name = SanitizeRoomName(room_.name);
       ui.SetFocus(RoomNameId());
@@ -1126,7 +1160,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   const ui::WidgetId most = ui::HashId("lobby_room_most"), open = ui::HashId("lobby_room_open"), finish = ui::HashId("lobby_room_finish"),
                      next = ui::HashId("lobby_room_next"), listed = ui::HashId("lobby_room_listed"), first = RoomNameId();
   if (focusPanel_) {
-    ui.SetFocus(!fromPage_ ? first : fromReport_ && CanReport() ? ReportId() : !fromReport_ && party_.powers.Any() ? StaffId() : !fromReport_ && CanRemove() ? RemoveId() : first);
+    ui.SetFocus(!fromPage_ ? first : fromMute_ && CanMute() ? MuteId() : fromReport_ && CanReport() ? ReportId() : !fromReport_ && party_.powers.Any() ? StaffId() : !fromReport_ && CanRemove() ? RemoveId() : first);
     focusPanel_ = fromPage_ = false;
   }
   ui.SetDefaultFocus(first);
@@ -1167,10 +1201,11 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     if (CanRemove() && ui::ButtonRow(ui, c, theme_, RemoveId(), f.Row(row++), "Remove a player")) OpenPanel(Panel::Remove);
     room_ = room;
   }
-  if (CanReport() && ui::ButtonRow(ui, c, theme_, ReportId(), f.Row(row++), "Report a picture")) OpenPanel(Panel::Report);
+  if (CanReport() && ui::ButtonRow(ui, c, theme_, ReportId(), f.Row(row++), "Report a player")) OpenPanel(Panel::Report);
+  if (CanMute() && ui::ButtonRow(ui, c, theme_, MuteId(), f.Row(row++), "Mute a player")) OpenPanel(Panel::Mute);
   if (party_.powers.Any() && ui::ButtonRow(ui, c, theme_, StaffId(), f.Row(row++), "Look after this party")) staff_ = true, OpenPanel(Panel::Staff);
   const ui::WidgetId on = ui.FocusedId();
-  EndSettings(f, first, row, on == ReportId() ? "Tell whoever runs the server about an outfit or a board that somebody here painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when it was made." : "What the others see over the lobby.")
+  EndSettings(f, first, row, on == MuteId() ? "What they write here is no longer shown to you. They aren't told." : on == ReportId() ? "Tell whoever runs the server what somebody here wrote or painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when it was made." : "What the others see over the lobby.")
                              : on == next ? (room.next == NextEvent::Winner ? party_.sets ? "Whoever won the last race picks the next game and map. You do for the first one, and after a freeride." : "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. At the start the one with the most votes wins, or one is drawn from all the votes."
                                              : room.next == NextEvent::VoteRandom ? "Everybody votes on the next game and map. At the start one is drawn from all the votes, so more votes only make it likelier."
@@ -1307,26 +1342,143 @@ void EventLobbyScreen::DrawRemove(Frame& f, LobbyResult& result) {
 }
 
 bool EventLobbyScreen::CanReport() const {
-  return kind_ == LobbyKind::Online && !party_.painted.empty();
+  return kind_ == LobbyKind::Online && (!party_.painted.empty() || !party_.reportable.empty());
 }
 
-// What was seen here of what others painted, likewise: as many of the latest as there is room for.
+// Whose words this player doesn't want to see: whoever said something last comes first, as there may be more than fit.
+void EventLobbyScreen::DrawMute(Frame& f) {
+  if (!CanMute()) return ClosePanel();
+  const float px = 24 * f.s;
+  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "MUTE A PLAYER");
+  constexpr size_t kMost = 10;
+  std::vector<std::string> names;
+  const auto add = [&](const std::string& name) {
+    const bool here = std::any_of(party_.players.begin(), party_.players.end(), [&](const PartyPlayer& p) { return !p.me && p.name == name; });
+    if (here && names.size() < kMost && std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+  };
+  for (auto l = party_.chat.rbegin(); l != party_.chat.rend(); ++l) add(l->name);
+  for (const PartyPlayer& p : party_.players) add(p.name);
+  // In the order of the party, so that no row moves while somebody writes, unless they don't all fit.
+  if (party_.players.size() <= kMost + 1) {
+    names.clear();
+    for (const PartyPlayer& p : party_.players) add(p.name);
+  }
+  if (names.empty()) return ClosePanel();
+  int row = 0;
+  for (const std::string& name : names) {
+    const bool muted = muted_.contains(name);
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, MutePlayerId(name), f.Row(row++), name.c_str(), muted ? "Muted" : "")) {
+      if (muted) muted_.erase(name);
+      else muted_.insert(name);
+    }
+    f.ui.LinkNav(MutePlayerId(name), ui::NavDirection::Right, StartId());
+  }
+  const ui::WidgetId first = MutePlayerId(names[0]);
+  if (std::exchange(focusPanel_, false)) f.ui.SetFocus(first);
+  f.ui.SetDefaultFocus(first);
+  EndSettings(f, first, row, "You don't see what they write, until you close SSX Universe.");
+}
+
+void EventLobbyScreen::Say() {
+  if (!party_.canSay || draft_.find_first_not_of(' ') == std::string::npos) return;
+  said_.push_back(std::exchange(draft_, {}));
+}
+
+// What is said, top right, where neither the list of players nor the names over their heads begin yet: the latest, over the box to
+// write in.
+void EventLobbyScreen::DrawChat(Frame& f) {
+  render::Canvas& c = f.canvas;
+  const float s = f.s;
+  constexpr float kTop = 92.0f, kBox = 46.0f, kLine = 29.0f, kPad = 12.0f;
+  const size_t most = HasScene() ? 6 : 3;
+  const float width = std::min(kLobbyWidth, f.W * 0.38f - kMargin), x = f.W - kMargin - width;
+  const float px = 24 * s, room = (width - 2 * kPad) * s;
+  struct Line {
+    std::string name, text;  // the name only on the first one of what somebody says
+    bool me = false;
+  };
+  std::vector<Line> lines;
+  for (const PartyView::Line& said : party_.chat) {
+    if (!said.me && muted_.contains(said.name)) continue;
+    lines.push_back({detail::FitText(c, theme_.fontBold, px, said.name, room * 0.45f) + ":", {}, said.me});
+    float left = room - c.MeasureText(theme_.fontBold, px, lines.back().name + " ");
+    const auto next = [&] { lines.push_back({{}, {}, said.me}), left = room; };
+    for (size_t at = 0; at < said.text.size();) {
+      const size_t end = std::min(said.text.find(' ', at), said.text.size());
+      const std::string word = said.text.substr(at, end - at);
+      at = end + 1;
+      std::string& text = lines.back().text;
+      if (c.MeasureText(theme_.fontSemiBold, px, text + (text.empty() ? "" : " ") + word) <= left) {
+        text += (text.empty() ? "" : " ") + word;
+        continue;
+      }
+      if (!text.empty() || !lines.back().name.empty()) next();
+      for (size_t i = 0; i < word.size();) {  // one that is too long for any line goes on in the next
+        size_t to = i + 1;
+        while (to < word.size() && (static_cast<unsigned char>(word[to]) & 0xC0) == 0x80) ++to;
+        const std::string letter = word.substr(i, to - i);
+        if (!lines.back().text.empty() && c.MeasureText(theme_.fontSemiBold, px, lines.back().text + letter) > left) next();
+        lines.back().text += letter;
+        i = to;
+      }
+    }
+  }
+  if (lines.size() > most) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(most));
+  const float high = lines.empty() ? 0.0f : static_cast<float>(lines.size()) * kLine + 10.0f;
+  chatEnd_ = kTop + high + kBox + 8.0f;
+  if (HasScene()) c.FillRect(f.R(x, kTop, width, high + kBox), theme_.panel.WithAlpha(0.80f), theme_.Round(12 * s));
+  else if (!lines.empty()) c.FillRect(f.R(x, kTop, width, high + kBox), theme_.Ink(0.05f), theme_.Round(12 * s));
+  for (size_t i = 0; i < lines.size(); ++i) {
+    const float y = f.CapBaseline(theme_.fontSemiBold, px, (kTop + 5.0f + (static_cast<float>(i) + 0.5f) * kLine) * s);
+    float at = (x + kPad) * s;
+    if (!lines[i].name.empty()) c.DrawTextBaseline(theme_.fontBold, px, Vec2(at, y), lines[i].me ? theme_.accent : theme_.textPrimary, lines[i].name), at += c.MeasureText(theme_.fontBold, px, lines[i].name + " ");
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(at, y), theme_.textPrimary, lines[i].text);
+  }
+  const bool was = chatEditing_ != ui::kNoWidget;
+  const Rect box = f.R(x, kTop + high, width, kBox);
+  ui::TextField(f.ui, c, theme_, ChatId(), box, draft_, "Say something", kChatMaxChars, chatEditing_);
+  f.ui.LinkNav(ChatId(), ui::NavDirection::Down, StartId());
+  f.ui.LinkNav(ChatId(), ui::NavDirection::Left, panel_ == Panel::None ? ItemId(Item::Character) : SettingsDoneId());
+  if (was && chatEditing_ == ui::kNoWidget) {
+    // Enter sends, and they can go on; without anything to send it ends that, like Esc and a press elsewhere.
+    if (f.ui.RawInput().keyPressed == platform::Key::Enter && draft_.find_first_not_of(' ') != std::string::npos) Say(), chatEditing_ = ChatId();
+    if (chatEditing_ != ui::kNoWidget || editing_ != ui::kNoWidget) f.ui.SetKeyCapture(true), f.ui.SetTextInput(true);
+  }
+  if (was && !party_.canSay) {
+    const char* const wait = "Wait a moment";
+    const float small = 20 * s, w = c.MeasureText(theme_.fontSemiBold, small, wait);
+    c.DrawTextBaseline(theme_.fontSemiBold, small, Vec2(box.x + box.w - w - 4 * s, box.y + box.h + 22 * s), theme_.textDim, wait);
+  }
+}
+
+// What others wrote here and what was seen of what they painted: as many of the latest as there is room for.
 void EventLobbyScreen::DrawReport(Frame& f, LobbyResult& result) {
   if (!CanReport()) return ClosePanel();
   const float px = 24 * f.s;
-  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "REPORT A PICTURE");
+  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "REPORT A PLAYER");
+  if (focusPanel_) reportFrom_ = party_.reportable.empty() ? 0 : party_.reportable.back().number;
   ui::WidgetId first = ui::kNoWidget;
   int row = 0;
-  for (const PartyView::Painted& p : party_.painted) {
-    if (row == 8) break;
-    const ui::WidgetId id = ReportPictureId(p.number);
+  constexpr int kMost = 10;
+  const int pictures = std::min(static_cast<int>(party_.painted.size()), 3);
+  for (auto l = party_.reportable.rbegin(); l != party_.reportable.rend() && row < kMost - pictures; ++l) {
+    if (l->number > reportFrom_) continue;
+    const ui::WidgetId id = ReportChatId(l->number);
     if (first == ui::kNoWidget) first = id;
-    if (ui::ButtonRow(f.ui, f.canvas, theme_, id, f.Row(row++), p.name.c_str(), NameOfCharacter(p.characterId))) result.action = LobbyAction::ReportPicture, result.slot = p.number;
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, id, f.Row(row++), l->name.c_str(), l->text)) result.action = LobbyAction::ReportChat, result.slot = l->number;
     f.ui.LinkNav(id, ui::NavDirection::Right, StartId());
   }
+  for (const PartyView::Painted& p : party_.painted) {
+    if (row == kMost) break;
+    const ui::WidgetId id = ReportPictureId(p.number);
+    if (first == ui::kNoWidget) first = id;
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, id, f.Row(row++), p.name.c_str(), "Painted: " + NameOfCharacter(p.characterId))) result.action = LobbyAction::ReportPicture, result.slot = p.number;
+    f.ui.LinkNav(id, ui::NavDirection::Right, StartId());
+  }
+  if (first == ui::kNoWidget) return ClosePanel();  // those that were listed are too long ago by now
   if (std::exchange(focusPanel_, false)) f.ui.SetFocus(first);
   f.ui.SetDefaultFocus(first);
-  EndSettings(f, first, row, "Whose outfit or board shows something it shouldn't?");
+  EndSettings(f, first, row, "What did somebody write, or paint on their outfit or board, that has no place here?");
 }
 
 std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {
@@ -2044,7 +2196,7 @@ void EventLobbyScreen::DrawNames(Frame& f) {
       break;
     }
   }
-  const std::vector<Rect> places = PlaceNameTags(tags, {rowsEnd, 0.0f, std::max(screen.x - rowsEnd, 0.0f), screen.y}, kGap * s);
+  const std::vector<Rect> places = PlaceNameTags(tags, {rowsEnd, chatEnd_ * s, std::max(screen.x - rowsEnd, 0.0f), screen.y - chatEnd_ * s}, kGap * s);
   // They glide to another place when somebody moves or comes.
   std::vector<Rect> boxes = places;
   for (size_t k = 0; k < boxes.size(); ++k) {

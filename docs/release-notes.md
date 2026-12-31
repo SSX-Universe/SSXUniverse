@@ -11,6 +11,7 @@ What each version brings to players, newest first. The text of a version is also
 - **Painted clothes in SSX 3 itself.** What you paint in the Outfit Studio is now in Equip Gear too, right after the piece it was made from. You need to own that piece. Boards from the Board Studio are there as well, for every rider, after the game's boards of the same shape.
 - **SSX Tricky's level mods are courses of their own.** They no longer replace the game's: press Circle on Select Venue for a wheel with all of them. Each keeps its own best times and scores. A mod can bring several, each in a folder of its own with a small text file for its name, location, length, picture, loading screen icon, sounds, cameras and more.
 - **Textures in SSX Online**: mods that change nothing but textures can be switched on in SSX Online's mod list. Only you see them.
+- **Chat in the lobby** of Online Play and Direct Connect: press M (Square or X on a controller) or click the box at the top right. Swearing, links, addresses and phone numbers are starred out for everybody. Room settings > Mute a player hides what somebody writes. In Online Play, Room settings > Report a player sends it to whoever runs the server. Settings > Games > SSX Online turns the chat off.
 - **Knockdown (SSX OG)**, a new kind of event in SSX Online: SSX (2000) has all of it but no menu that leads to it. Shove the others off their boards on the way down; whoever has the most hits, less their own falls, wins. The computer riders go for everybody, and shoves are harder. A clock counts down to its end, when everybody's hits count wherever they are, and a table shows who is just before and after you. It is played as SSX (2000), on any map, with no ghosts or leaderboards.
 - **The launcher's own style has menu sounds**, as the games' styles do. They follow Settings > Audio > Sound effects.
 
@@ -19,8 +20,8 @@ What each version brings to players, newest first. The text of a version is also
 - SSX (2000) draws 15 to 20% more frames a second, and about a third more with 64 riders.
 - In mirrored races of SSX (2000), forward and back are no longer swapped in the starting gate.
 - Texture filtering no longer crashes games on Windows 10.
-- SSX (2000)'s fences no longer come apart when you ride into them.
-- Restart in SSX (2000)'s World Circuit starts the heat you are in again, from the pause menu too. It went back to the quarter final.
+- SSX (2000)'s fences no longer come apart where riders hit them.
+- World Circuit in SSX (2000) has Restart in the pause menu, and there as on the results it starts the same heat again, no longer the quarter final.
 
 **Better, in SSX Online**
 
