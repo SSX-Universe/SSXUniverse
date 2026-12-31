@@ -136,6 +136,13 @@ struct PartyView {
     bool me = false;
   };
   std::vector<Line> chat;
+  // What can be reported to the server of it, the latest last, with what goes along: what they wrote before.
+  struct Reportable {
+    int number = 0;
+    std::string name, text;
+    std::vector<std::string> before;
+  };
+  std::vector<Reportable> reportable;
   bool canSay = false;  // this player can say something: not too much at once
   StaffPowers powers;  // this player's here
   // Who is in it besides this player by the server's word, for those with powers.

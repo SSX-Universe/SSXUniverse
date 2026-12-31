@@ -134,6 +134,7 @@ ui::WidgetId EventLobbyScreen::RemoveId() { return ui::HashId("lobby_remove"); }
 ui::WidgetId EventLobbyScreen::StaffId() { return ui::HashId("lobby_staff"); }
 ui::WidgetId EventLobbyScreen::StaffRowId(int row) { return ui::HashId("lobby_staff_row", row); }
 ui::WidgetId EventLobbyScreen::ReportId() { return ui::HashId("lobby_report"); }
+ui::WidgetId EventLobbyScreen::ReportChatId(int number) { return ui::HashId("lobby_report_chat", number); }
 ui::WidgetId EventLobbyScreen::ReportPictureId(int number) { return ui::HashId("lobby_report_picture", number); }
 ui::WidgetId EventLobbyScreen::RemovePlayerId(int slot) { return ui::HashId("lobby_remove_player", slot); }
 ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
@@ -819,7 +820,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const Panel panel = panel_;
   const bool page = panel == Panel::Give || panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove || panel == Panel::Report || panel == Panel::Mute || panel == Panel::Staff || panel == Panel::Hide;
   chat_ = online.chat;
-  if (kind_ == LobbyKind::Online && (!page || panel == Panel::Room || panel == Panel::Mute)) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
+  if (kind_ == LobbyKind::Online && (!page || panel == Panel::Room || panel == Panel::Mute || panel == Panel::Report)) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
   const bool reachable = ui.InteractionEnabled();
   if (!CanChat() && (chatEditing_ != ui::kNoWidget || chatKeyboard_.IsOpen())) StopTyping(ui), chatKeyboard_ = {};
@@ -1200,11 +1201,11 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     if (CanRemove() && ui::ButtonRow(ui, c, theme_, RemoveId(), f.Row(row++), "Remove a player")) OpenPanel(Panel::Remove);
     room_ = room;
   }
-  if (CanReport() && ui::ButtonRow(ui, c, theme_, ReportId(), f.Row(row++), "Report a picture")) OpenPanel(Panel::Report);
+  if (CanReport() && ui::ButtonRow(ui, c, theme_, ReportId(), f.Row(row++), "Report a player")) OpenPanel(Panel::Report);
   if (CanMute() && ui::ButtonRow(ui, c, theme_, MuteId(), f.Row(row++), "Mute a player")) OpenPanel(Panel::Mute);
   if (party_.powers.Any() && ui::ButtonRow(ui, c, theme_, StaffId(), f.Row(row++), "Look after this party")) staff_ = true, OpenPanel(Panel::Staff);
   const ui::WidgetId on = ui.FocusedId();
-  EndSettings(f, first, row, on == MuteId() ? "What they write here is no longer shown to you. They aren't told." : on == ReportId() ? "Tell whoever runs the server about an outfit or a board that somebody here painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when it was made." : "What the others see over the lobby.")
+  EndSettings(f, first, row, on == MuteId() ? "What they write here is no longer shown to you. They aren't told." : on == ReportId() ? "Tell whoever runs the server what somebody here wrote or painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when it was made." : "What the others see over the lobby.")
                              : on == next ? (room.next == NextEvent::Winner ? party_.sets ? "Whoever won the last race picks the next game and map. You do for the first one, and after a freeride." : "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. At the start the one with the most votes wins, or one is drawn from all the votes."
                                              : room.next == NextEvent::VoteRandom ? "Everybody votes on the next game and map. At the start one is drawn from all the votes, so more votes only make it likelier."
@@ -1341,7 +1342,7 @@ void EventLobbyScreen::DrawRemove(Frame& f, LobbyResult& result) {
 }
 
 bool EventLobbyScreen::CanReport() const {
-  return kind_ == LobbyKind::Online && !party_.painted.empty();
+  return kind_ == LobbyKind::Online && (!party_.painted.empty() || !party_.reportable.empty());
 }
 
 // Whose words this player doesn't want to see: whoever said something last comes first, as there may be more than fit.
@@ -1450,23 +1451,34 @@ void EventLobbyScreen::DrawChat(Frame& f) {
   }
 }
 
-// What was seen here of what others painted, likewise: as many of the latest as there is room for.
+// What others wrote here and what was seen of what they painted: as many of the latest as there is room for.
 void EventLobbyScreen::DrawReport(Frame& f, LobbyResult& result) {
   if (!CanReport()) return ClosePanel();
   const float px = 24 * f.s;
-  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "REPORT A PICTURE");
+  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "REPORT A PLAYER");
+  if (focusPanel_) reportFrom_ = party_.reportable.empty() ? 0 : party_.reportable.back().number;
   ui::WidgetId first = ui::kNoWidget;
   int row = 0;
-  for (const PartyView::Painted& p : party_.painted) {
-    if (row == 8) break;
-    const ui::WidgetId id = ReportPictureId(p.number);
+  constexpr int kMost = 10;
+  const int pictures = std::min(static_cast<int>(party_.painted.size()), 3);
+  for (auto l = party_.reportable.rbegin(); l != party_.reportable.rend() && row < kMost - pictures; ++l) {
+    if (l->number > reportFrom_) continue;
+    const ui::WidgetId id = ReportChatId(l->number);
     if (first == ui::kNoWidget) first = id;
-    if (ui::ButtonRow(f.ui, f.canvas, theme_, id, f.Row(row++), p.name.c_str(), NameOfCharacter(p.characterId))) result.action = LobbyAction::ReportPicture, result.slot = p.number;
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, id, f.Row(row++), l->name.c_str(), l->text)) result.action = LobbyAction::ReportChat, result.slot = l->number;
     f.ui.LinkNav(id, ui::NavDirection::Right, StartId());
   }
+  for (const PartyView::Painted& p : party_.painted) {
+    if (row == kMost) break;
+    const ui::WidgetId id = ReportPictureId(p.number);
+    if (first == ui::kNoWidget) first = id;
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, id, f.Row(row++), p.name.c_str(), "Painted: " + NameOfCharacter(p.characterId))) result.action = LobbyAction::ReportPicture, result.slot = p.number;
+    f.ui.LinkNav(id, ui::NavDirection::Right, StartId());
+  }
+  if (first == ui::kNoWidget) return ClosePanel();  // those that were listed are too long ago by now
   if (std::exchange(focusPanel_, false)) f.ui.SetFocus(first);
   f.ui.SetDefaultFocus(first);
-  EndSettings(f, first, row, "Whose outfit or board shows something it shouldn't?");
+  EndSettings(f, first, row, "What did somebody write, or paint on their outfit or board, that has no place here?");
 }
 
 std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {

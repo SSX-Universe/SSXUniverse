@@ -160,13 +160,13 @@ struct LobbySeat {
 };
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
-enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, HidePicture, Order, CloseParty, Watch };
+enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, ReportChat, HidePicture, Order, CloseParty, Watch };
 // Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end",
 // and who has control of it: "take", "give" (to whom is in `slot`) or "release".
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
   int seat = 0;  // Outfits: whose
-  int slot = 0;  // RemovePlayer, HidePicture: whom, by PartyPlayer::slot; ReportPicture: which, by PartyView::Painted::number
+  int slot = 0;  // RemovePlayer, HidePicture: whom, by PartyPlayer::slot; ReportPicture, ReportChat: which, by its number in the PartyView
   std::string order, courseId;
   EventType eventType = EventType::Race;
 };
@@ -255,6 +255,7 @@ public:
   void StopTyping(ui::Context& ui);
   // What this player said to the party since, to be sent, and whether they can: with the West button or M, from anywhere here.
   std::vector<std::string> TakeSaid() { return std::exchange(said_, {}); }
+  void Mute(const std::string& name) { muted_.insert(name); }  // hides what they write
   bool CanChat() const { return kind_ == LobbyKind::Online && chat_ && party_.state == PartyView::State::Open; }
   bool KeyboardOpen() const { return keyboard_.IsOpen() || chatKeyboard_.IsOpen(); }
   bool SaysWithKeyboard() const { return chatKeyboard_.IsOpen(); }
@@ -357,7 +358,8 @@ public:
   static ui::WidgetId ChatId();
   static ui::WidgetId MuteId();    // the row of the room settings that opens the list of whom to mute
   static ui::WidgetId MutePlayerId(std::string_view name);
-  static ui::WidgetId ReportId();  // and the one to report what somebody painted, for everybody there
+  static ui::WidgetId ReportId();  // and the one to report what somebody wrote or painted, for everybody there
+  static ui::WidgetId ReportChatId(int number);
   static ui::WidgetId ReportPictureId(int number);
   static ui::WidgetId GhostId();
   static ui::WidgetId OptionId(const std::string& key);
@@ -484,6 +486,7 @@ private:
   bool couldWatch_ = false;
   ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
+  int reportFrom_ = 0;  // the latest line as the page to report opened: no newer ones come in between while somebody picks
   bool fromReport_ = false, fromMute_ = false;
   bool chat_ = false;  // the setting
   float chatEnd_ = 0.0f;  // how far down it goes, for the names to stay under it

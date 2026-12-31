@@ -98,7 +98,7 @@ as the owner thinks that most of it is sorted; the list as it was is in the comm
 | Parties, what is left | More than two PCs work (the owner, 31 December). Not known yet: a party of machines that have different games, and going on after the host leaves, with the new host behind a router. |
 | Painted outfits and boards, directly | They work through the live server (the owner, 31 December). Not known yet: over a direct connection between two computers. |
 | Rooms on one's own computer | The list of public rooms between two PCs on one network, and a room's port through a real router. |
-| Chat | Between two real PCs, and what people get past the filter. There is no way to report what somebody wrote, only to mute or remove them. |
+| Chat | Between two real PCs, and what people get past the filter. Reports of it (Room settings > Report a player) worked against a server on this machine, not yet with the live one, which needs its new version first. |
 | Split screen | Three and four players with real controllers, and on a slower machine. |
 | Sound, by ear | Held against the games by their logs and levels only: the DJ, the announcers on other games' courses, other riders in a party, SSX (2000)'s and Tricky's courses. |
 | Vibration | Checked by the numbers sent, not with a controller in hand. |

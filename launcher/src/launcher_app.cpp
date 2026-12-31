@@ -1878,6 +1878,23 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             focusDialog_ = true;
           }
           break;
+        case LobbyAction::ReportChat:
+          for (const PartyView::Reportable& p : party_.reportable) {
+            if (p.number != lobby.slot) continue;
+            dialog_ = {};
+            dialog_.kind = DialogKind::ReportChat;
+            dialog_.title = std::format("Report what {} wrote?", p.name);
+            dialog_.lines = {"This goes to whoever runs the server, with your name.", std::format("{} isn't told.", p.name)};
+            dialog_.notes = "- " + p.text;
+            if (!p.before.empty()) {
+              dialog_.notes += "\n\nWhat they wrote before that goes along:";
+              for (const std::string& text : p.before) dialog_.notes += "\n- " + text;
+            }
+            dialog_.slot = p.number, dialog_.sourceName = p.name;
+            dialogReturnFocus_ = EventLobbyScreen::ReportChatId(p.number);
+            focusDialog_ = true;
+          }
+          break;
         case LobbyAction::Outfits:
           if (lobby_.CharacterContentId(lobby.seat).empty()) {
             OnNoOutfits(std::format("{} has no outfits to choose from yet.", lobby_.CharacterName(lobby.seat)));
@@ -1976,6 +1993,9 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   if (const std::optional<int> number = std::exchange(report_, std::nullopt); number && result.action == AppAction::None) {
     result.action = AppAction::ReportPicture, result.slot = *number, result.name = removeName_;
   }
+  if (const std::optional<int> number = std::exchange(reportChat_, std::nullopt); number && result.action == AppAction::None) {
+    result.action = AppAction::ReportChat, result.slot = *number, result.name = removeName_;
+  }
   if (leaveParty_) {
     leaveParty_ = false;
     party_ = {};
@@ -2039,6 +2059,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case DialogKind::ReportPicture:
       buttons = {{"Cancel", true, 0}, {"Report", false, 20}};
+      break;
+    case DialogKind::ReportChat:
+      buttons = {{"Cancel", true, 0}, {"Report", false, 26}, {"Report and mute", false, 27}};
       break;
     case DialogKind::LeaveParty:
       buttons = {{"Stay", true, 0}, {"Leave", false, 6}};
@@ -2301,7 +2324,11 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     case 18:
     case 20:
-      if (pressed == 20) report_ = dialog_.slot;
+    case 26:
+    case 27:
+      if (pressed == 27) lobby_.Mute(dialog_.sourceName);
+      if (pressed >= 26) reportChat_ = dialog_.slot;
+      else if (pressed == 20) report_ = dialog_.slot;
       else removePlayer_ = dialog_.slot;
       removeName_ = dialog_.sourceName;
       CloseDialog();

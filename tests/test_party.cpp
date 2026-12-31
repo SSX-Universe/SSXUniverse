@@ -60,12 +60,12 @@ struct Together {
   std::vector<std::unique_ptr<Party>> all;
   std::vector<double> ahead{100.0, 1234.5, 23.0};
 
-  explicit Together(size_t count) {
+  explicit Together(size_t count, u32 ip = 1) {
     ahead.resize(std::max(ahead.size(), count), 55.0);
     net.delay = 0.04, net.jitter = 0.03, net.lossPercent = 10, net.doublePercent = 5;
-    all.push_back(Party::Host(std::make_unique<FakeTransport>(net, u16{100}), "Host", "v1"));
+    all.push_back(Party::Host(std::make_unique<FakeTransport>(net, u16{100}, ip), "Host", "v1"));
     for (size_t i = 1; i < count; ++i) {
-      all.push_back(Party::Join(std::make_unique<FakeTransport>(net, static_cast<u16>(100 + i)), {1, 100}, "Guest", "v1"));
+      all.push_back(Party::Join(std::make_unique<FakeTransport>(net, static_cast<u16>(100 + i), ip), {ip, 100}, "Guest", "v1"));
     }
   }
   template <class Each>
@@ -1140,4 +1140,10 @@ SSX_TEST(PartiesChat) {
   CHECK(went == 5 && !t.all[2]->CanSay());
   t.Run(11.0);
   CHECK(t.all[2]->Say("and on") && t.all[0]->Chat().size() == 7);
+
+  // Through the server's relay the others hear of each one's slot there, to report what they wrote. Never of an address.
+  Together relay(3, 0);
+  relay.Run(4.0);
+  CHECK(relay.all[1]->Find(relay.all[2]->Me())->slot == 101 && relay.all[2]->Find(relay.all[1]->Me())->slot == 100);
+  CHECK(t.all[1]->Find(t.all[2]->Me())->slot == -1 && t.all[0]->Find(t.all[2]->Me())->slot == -1);
 }
