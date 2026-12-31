@@ -294,32 +294,54 @@ bool DropDownButton(const ScreenFrame& f, const ui::Theme& theme, ui::WidgetId i
 }
 
 DropDownPick DropDownList(const ScreenFrame& f, const ui::Theme& theme, const Rect& button, std::span<const std::string> names, int chosen, ui::WidgetId (*entryId)(int)) {
+  int first = 0;
+  return LongDropDownList(f, theme, button, -1.0f, names, chosen, entryId, first);
+}
+
+DropDownPick LongDropDownList(const ScreenFrame& f, const ui::Theme& theme, const Rect& button, float top, std::span<const std::string> names, int chosen, ui::WidgetId (*entryId)(int), int& scroll) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   const float s = f.s;
   const int count = static_cast<int>(names.size());
-  constexpr float kInset = 8.0f, kEntryGap = 4.0f;
-  const float x = button.x, y = button.y + button.h + 6.0f, width = button.w;
-  const float entryH = std::min(56.0f, (f.H - 24.0f - y - 2 * kInset) / static_cast<float>(std::max(count, 1)) - kEntryGap);
-  const float height = static_cast<float>(count) * (entryH + kEntryGap) - kEntryGap + 2 * kInset;
+  constexpr float kInset = 8.0f, kEntryGap = 4.0f, kEntry = 56.0f, kBar = 16.0f;
+  const float x = button.x, width = button.w, under = button.y + button.h + 6.0f, bottom = f.H - 24.0f;
+  const bool scrolls = top >= 0.0f;
+  const auto heightOf = [&](int entries, float each) { return static_cast<float>(entries) * (each + kEntryGap) - kEntryGap + 2 * kInset; };
+  const int visible = scrolls ? std::clamp(static_cast<int>((bottom - top - 2 * kInset + kEntryGap) / (kEntry + kEntryGap)), 1, std::max(count, 1)) : count;
+  const float entryH = scrolls ? kEntry : std::min(kEntry, (bottom - under - 2 * kInset) / static_cast<float>(std::max(count, 1)) - kEntryGap);
+  const float height = heightOf(visible, entryH);
+  const float y = scrolls ? std::min(under, bottom - height) : under;
   const Rect box = f.R(x, y, width, height);
   c.FillRect(f.R(x - 6, y - 2, width + 12, height + 14), Color(0, 0, 0, 0.35f), theme.Round(16 * s));  // shadow
   c.FillRect(box, theme.panel.WithAlpha(1.0f), theme.Round(12 * s));
   c.StrokeRect(box, theme.Ink(0.16f), 1.5f * s, theme.Round(12 * s));
 
   DropDownPick pick{.close = ui.Input().navCancel || (ui.Input().mousePressed && !box.Contains(ui.Input().mousePos))};
+  // With a controller the list goes with the focus, with the mouse by the wheel and the bar.
+  if (ui.UsingNav()) {
+    for (int i = 0; i < count; ++i) {
+      if (ui.FocusedId() == entryId(i)) scroll = std::clamp(scroll, i - visible + 1, i);
+    }
+  } else if (ui.Input().wheel != 0.0f && box.Contains(ui.Input().mousePos)) {
+    scroll -= static_cast<int>(std::lround(ui.Input().wheel));
+  }
+  scroll = std::clamp(scroll, 0, count - visible);
+  const float barW = visible < count ? kBar : 0.0f;
+  if (visible < count) ui::ScrollBar(ui, c, theme, ui::HashId("drop_down_scroll"), f.R(x + width - kInset - 8, y + kInset, 8, height - 2 * kInset), scroll, visible, count);
   for (int i = 0; i < count; ++i) {
-    const Rect r = f.R(x + kInset, y + kInset + static_cast<float>(i) * (entryH + kEntryGap), width - 2 * kInset, entryH);
+    const Rect r = f.R(x + kInset, y + kInset + static_cast<float>(i - scroll) * (entryH + kEntryGap), width - 2 * kInset - barW, entryH);
     const ui::WidgetId id = entryId(i);
-    const ui::Interaction ia = ui.Interact(id, r);
+    const bool shown = i >= scroll && i < scroll + visible;
+    const ui::Interaction ia = ui.Interact(id, r, shown ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
     const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
+    ui.LinkNav(id, ui::NavDirection::Up, i > 0 ? entryId(i - 1) : id);
+    ui.LinkNav(id, ui::NavDirection::Down, i + 1 < count ? entryId(i + 1) : id);
+    if (ia.clicked) pick = {.close = true, .entry = i};
+    if (!shown) continue;
     c.FillRect(r, theme.RowFill(theme.Ink(0.03f + 0.10f * hot), hot), theme.Round(8 * s));
     if (i == chosen) c.FillRect(Rect(r.x, r.y + 12 * s, 5 * s, r.h - 24 * s), theme.accent, 2.5f * s);
     if (ia.focused && ui.UsingNav()) c.StrokeRect(r, theme.accent, 2 * s, theme.Round(8 * s));
     Fitted(f, theme.fontSemiBold, 28, r.x / s + 20, r.Center().y / s - 1, r.w / s - 32, theme.OnRow(i == chosen || hot > 0.5f ? theme.textPrimary : theme.textDim, hot), names[static_cast<size_t>(i)], false);
-    ui.LinkNav(id, ui::NavDirection::Up, i > 0 ? entryId(i - 1) : id);
-    ui.LinkNav(id, ui::NavDirection::Down, i + 1 < count ? entryId(i + 1) : id);
-    if (ia.clicked) pick = {.close = true, .entry = i};
   }
   return pick;
 }

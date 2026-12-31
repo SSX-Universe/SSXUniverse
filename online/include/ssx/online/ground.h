@@ -89,6 +89,7 @@ struct CourseRail {
   bool slippery = false;  // harder to keep in the middle of
   i32 known = -1;         // what the course's own game calls it (CourseLife)
   bool on = true;         // there until something changes it (Ground::SetRail)
+  float reach = 0.0f;     // how far from any part of a board it may be for its game to put them on it, in metres; 0: not said
 };
 
 struct RailHit {
@@ -178,6 +179,8 @@ public:
   void SetRail(u32 index, bool on) {
     if (index < rails_.size()) rails_[index].on = on;
   }
+  // Where a rail is now that is fixed to something that moves: from where it was at first.
+  void PutRail(u32 index, const Placement& moved);
 
   // Adds what of the ground the body is in to `touches`, but for what faces within about 37 degrees of `floor`: that is
   // ridden on, not run into.
@@ -240,11 +243,14 @@ private:
   std::vector<Placement> places_, nextPlaces_;
   struct RailPiece {
     u32 rail = 0;
-    std::array<Vec3, 4> c;  // as CoursePath::Piece has them
+    std::array<Vec3, 4> first;  // as CoursePath::Piece has them
+    std::array<Vec3, 4> c;      // and as they are now
     Vec3 low, high;
   };
   std::vector<CourseRail> rails_;
+  void Reach(u32 piece);  // its box, and the squares that is over
   std::vector<RailPiece> railPieces_;
+  std::unordered_map<u32, Placement> movedRails_;
   Squares railSquares_;
   CourseAreas<CourseWind> wind_;
   std::shared_ptr<const CourseDetails> details_;

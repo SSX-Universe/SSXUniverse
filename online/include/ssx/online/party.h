@@ -203,6 +203,10 @@ public:
   };
   bool Say(std::string_view text);  // false if nothing went out: there is nothing in it, or it is too soon (CanSay)
   bool CanSay() const;
+  // The host's: off, it passes on nothing that anybody says, whatever their game is, and what was said meanwhile is gone.
+  // Nobody is told.
+  void SetChatPasses(bool on) { chatPasses_ = on; }
+  bool ChatPasses() const { return chatPasses_; }
   const std::vector<Line>& Chat() const { return chat_; }
   // What happened that players should hear of: somebody's connection got lost or came back, or there is another host.
   struct News {
@@ -349,6 +353,7 @@ private:
   PartyVote vote_;
   std::vector<u8> toldSlots_;  // the last kSlots that went out
   std::vector<Line> chat_;
+  bool chatPasses_ = true;
   u32 lines_ = 0;  // so far
   std::map<net::PlayerId, std::vector<double>> said_;  // when each did lately
   u32 turn_ = 0;

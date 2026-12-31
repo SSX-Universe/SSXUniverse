@@ -66,6 +66,9 @@ void cRailSlideMotion::resolve()
         float maxSide = scale * 150.0f + (1.0f - scale) * 80.0f;
         float maxFront = scale * 50.0f + (1.0f - scale) * 50.0f;
         float maxUp = scale * 50.0f + (1.0f - scale) * 30.0f;
+        if (info.Reach > 0.0f && RailTime < 0.6f) { // ONLINE: they may have come onto it with either end of the board (reachesRail)
+            maxFront = maxUp = maxSide;
+        }
         if (EA::Math::fAbs(sideDistance) < maxSide && EA::Math::fAbs(frontDistance) < maxFront &&
             EA::Math::fAbs(upDistance) < maxUp) {
             float sideOffset = Side * offset;

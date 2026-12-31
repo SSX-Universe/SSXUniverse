@@ -59,7 +59,7 @@ std::string PointsText(u32 points);       // 1234567 as "1,234,567"
 //   top      drop-downs: the game the runs were played as, whose runs, and which rider's; everybody is on one board
 //   right    the map that has the focus: its picture and its runs, everybody's, this player's or those in files from others,
 //            as many as there are; a button (InputFrame::navPickUp) goes to this player's best. One with a
-//            ghost can be raced against, watched, checked, handed on as a file or, if it is somebody else's, removed
+//            ghost can be raced against, watched, checked, handed on as a file, or removed: somebody else's run, or the ghost of one's own
 //   bottom   Back
 // Everybody's runs are the official server's while it can be reached, and otherwise the runs of this machine with those in files.
 class LeaderboardScreen {

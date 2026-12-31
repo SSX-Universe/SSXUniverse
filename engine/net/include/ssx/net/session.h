@@ -81,6 +81,9 @@ public:
   // them, for state that they can do with less of.
   using Filter = std::function<bool(PlayerId to, std::span<const u8> data)>;
   void SetFilter(Filter filter) { filter_ = std::move(filter); }
+  // The host's: asked about every message that somebody else sends, to all or to one. False drops it for everybody, for good.
+  using Gate = std::function<bool(PlayerId from, std::span<const u8> data)>;
+  void SetGate(Gate gate) { gate_ = std::move(gate); }
   // The host's: somebody is gone, as whatever carries the packets knows. Nobody waits for them any more.
   void Drop(const platform::NetAddress& address);
   std::optional<platform::NetAddress> AddressOf(PlayerId id) const;  // the host's, of another's
@@ -178,6 +181,7 @@ private:
   double nextHello_ = 0.0;
   std::vector<SessionPlayer> players_;
   Filter filter_;
+  Gate gate_;
   std::vector<Peer> peers_;  // the host's: everybody else; otherwise the host
   std::deque<SessionEvent> events_;
   u32 latestSequence_ = 0;

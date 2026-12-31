@@ -709,8 +709,8 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", 2, 2, 2, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 3, 2, 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx", 2, 2, 3, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 3, 2, 3, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
     {"ssx3", 1, 1, 1, 0, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
@@ -1991,6 +1991,15 @@ int Run(Options opt) {
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) return file;
     }
     return {};
+  };
+  // Of one of this player's runs. What it came to stays among their best. Nothing goes to the server in its place (bestRuns).
+  const auto deleteOwnGhost = [&](const std::string& file) {
+    const auto& all = records.All();
+    if (std::none_of(all.begin(), all.end(), [&](const online::BestRun& r) { return platform::JoinPath(ghostFolder, online::GhostFileName(r)) == file; })) return;
+    if (!platform::RemovePath(file)) return app.Note("The ghost couldn't be deleted", "Another program may be using its file.", platform::NowSeconds());
+    if (const std::string race = online::RaceFileName(file); platform::PathExists(race)) platform::RemovePath(race);  // has it in it
+    log::Info("SSX Online: {} was deleted", file);
+    recordsShown = ~u32{0}, showRecords();
   };
   // Watch replay and Validate run, on the leaderboards.
   const auto rideRun = [&](const std::string& file, bool watch) -> bool {
@@ -3525,6 +3534,7 @@ int Run(Options opt) {
       case launcher::AppAction::ExportGhost: app.OnGhostExported(sharedGhosts.Export(result.ghost, result.name, app.GetSettings().online.username)); break;
       case launcher::AppAction::RemoveGhost:
         if (sharedGhosts.Remove(result.ghost) || serverGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
+        else deleteOwnGhost(result.ghost);
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
       case launcher::AppAction::OpenStudio: paintedPiece = -1, paintedShown.reset(), openStudio(result.characterId, result.name, {}); break;

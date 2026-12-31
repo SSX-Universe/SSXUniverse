@@ -211,10 +211,9 @@ void GlideNameTags(std::span<Rect> shown, std::span<const Rect> places, float pa
 // game plus Custom. Event settings swap the left list for their own rows. Back closes
 // whichever is open, then leaves.
 //
-// Guests' controllers are claimed (InputFrame::claimedNav): Left/Right on theirs steps
-// through the characters of the game their character is from, Up/Down goes to another game's,
-// their accept button opens their character's outfits, and their back button gives
-// up the seat. They never move the host's menu focus.
+// Guests' controllers are claimed (InputFrame::claimedNav): their West button opens the
+// characters for them, North or accept their character's outfits, and back gives up the
+// seat. Directions do nothing. They never move the host's menu focus.
 class EventLobbyScreen {
 public:
   EventLobbyScreen(ui::Theme theme, LobbyKind kind);
@@ -362,6 +361,7 @@ public:
   static ui::WidgetId ReportChatId(int number);
   static ui::WidgetId ReportPictureId(int number);
   static ui::WidgetId GhostId();
+  static ui::WidgetId GhostEntryId(int index);  // off, the best, and each run
   static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
   static ui::WidgetId MapEntryId(int index);
@@ -407,6 +407,7 @@ private:
   bool Orders() const { return party_.roomHosts && party_.powers.rooms; }
   std::vector<PartyView::Seat> Removable() const;
   void DrawGhost(Frame& f, int row, std::string& about);
+  void DrawGhostList(Frame& f);
   std::vector<const LobbyGhost*> Ghosts() const;  // of what is chosen now
   void DrawChosen(Frame& f, ui::WidgetId id, int row, std::string_view label, std::string_view value);
   void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
@@ -507,6 +508,8 @@ private:
   bool focusPanel_ = false;          // just opened: put focus inside it
   bool pickingGame_ = false;         // the same of the games
   bool pickingEvent_ = false;        // the kinds of event are listed under their row
+  bool pickingGhost_ = false;        // the same of the ghosts
+  int ghostRow_ = 0, ghostScroll_ = 0;
   bool focusList_ = false;           // and have only just been
   int pickerTab_ = 0;
   int pickerSeat_ = 0;                         // who the character window is for

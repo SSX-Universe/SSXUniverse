@@ -106,5 +106,8 @@ struct DropDownPick {
   int entry = -1;  // -1 if it was left as it was
 };
 DropDownPick DropDownList(const ScreenFrame& f, const ui::Theme& theme, const Rect& button, std::span<const std::string> names, int chosen, ui::WidgetId (*entryId)(int));
+// The same for a list that can be long: as many entries as there is room for from `top` down (units of the layout), over the
+// button if need be, and the others by scrolling. `scroll` is the first that is shown.
+DropDownPick LongDropDownList(const ScreenFrame& f, const ui::Theme& theme, const Rect& button, float top, std::span<const std::string> names, int chosen, ui::WidgetId (*entryId)(int), int& scroll);
 
 }  // namespace ssx::launcher::detail

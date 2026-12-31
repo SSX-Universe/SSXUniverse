@@ -142,6 +142,7 @@ ui::WidgetId EventLobbyScreen::EventTypeId() { return ui::HashId("lobby_event_ty
 ui::WidgetId EventLobbyScreen::GameEntryId(int index) { return ui::HashId("lobby_game_entry", index); }
 ui::WidgetId EventLobbyScreen::EventEntryId(int index) { return ui::HashId("lobby_event_entry", index); }
 ui::WidgetId EventLobbyScreen::GhostId() { return ui::HashId("lobby_ghost"); }
+ui::WidgetId EventLobbyScreen::GhostEntryId(int index) { return ui::HashId("lobby_ghost_entry", index); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
 ui::WidgetId EventLobbyScreen::MapTabId(int tab) { return ui::HashId("lobby_map_tab", tab); }
 ui::WidgetId EventLobbyScreen::MapEntryId(int index) { return ui::HashId("lobby_map_entry", index); }
@@ -694,7 +695,7 @@ std::vector<ui::InputSource> EventLobbyScreen::GuestSources() const {
 void EventLobbyScreen::OpenPanel(Panel panel) {
   panel_ = panel;
   focusPanel_ = true;
-  pickingEvent_ = pickingGame_ = false;
+  pickingEvent_ = pickingGame_ = pickingGhost_ = false;
   // Pickers open on the tab of what is selected now.
   if (panel == Panel::MapPicker) pickerTab_ = std::clamp(Votes() ? AnyGameOf(pick_).value_or(ShownMap().tab) : ShownMap().tab, 0, CustomTab());
   if (panel == Panel::CharacterPicker) pickerTab_ = std::clamp(seats_[static_cast<size_t>(pickerSeat_)].character.tab, 0, CustomTab());
@@ -721,8 +722,8 @@ void EventLobbyScreen::ClosePanel() {
 
 // ---------------------------------------------------------------------------
 // Splitscreen seats. Start on a controller that isn't the host's takes a free seat, and the
-// app then claims that controller: its Left/Right change the guest's character, and its
-// back button (or unplugging it) gives the seat up.
+// app then claims that controller: its buttons open the characters and the outfits for the
+// guest, and its back button (or unplugging it) gives the seat up.
 // ---------------------------------------------------------------------------
 std::optional<std::string> EventLobbyScreen::GuestOutfit(int seat, const std::string& characterId) const {
   const LobbySeat& s = seats_[static_cast<size_t>(seat)];
@@ -761,23 +762,12 @@ void EventLobbyScreen::HandleSeats(const ui::InputFrame& in, bool enabled, ui::W
   for (const ui::NavPress& press : in.claimedNav) {
     LobbySeat* seat = guestWith(press.source);
     if (!seat) continue;
-    const std::vector<LobbyCharacter>* names = TabCharacters(seat->character.tab);
-    const int count = names ? static_cast<int>(names->size()) : 0;
     switch (press.button) {
-      case ui::NavButton::Left: seat->character.index = Wrap(seat->character.index - 1, count); break;
-      case ui::NavButton::Right: seat->character.index = Wrap(seat->character.index + 1, count); break;
+      // Only the buttons shown under the seats do anything: a stick is too easily touched (the owner's decision).
+      case ui::NavButton::Left:
+      case ui::NavButton::Right:
       case ui::NavButton::Up:
-      case ui::NavButton::Down: {
-        const int way = press.button == ui::NavButton::Up ? -1 : 1;
-        for (int tab = seat->character.tab, i = 1; i < TabCount(); ++i) {
-          tab = Wrap(tab + way, TabCount());
-          if (const std::vector<LobbyCharacter>* there = TabCharacters(tab); there && !there->empty()) {
-            seat->character = {tab, 0};
-            break;
-          }
-        }
-        break;
-      }
+      case ui::NavButton::Down: break;
       // Neither of these while the host is in the middle of something, which they would cover.
       case ui::NavButton::PickUp:
         if (!enabled || panel_ != Panel::None || result.action != LobbyAction::None) break;
@@ -896,9 +886,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // Everything behind a picker is inert while it is open.
   const bool enabled = ui.InteractionEnabled();
   const bool picker = panel == Panel::MapPicker || panel == Panel::CharacterPicker;
-  if (panel != Panel::EventSettings || Follows()) pickingEvent_ = false;
+  if (panel != Panel::EventSettings || Follows()) pickingEvent_ = pickingGhost_ = false;
   if (panel != Panel::None || !GameChoices().can) pickingGame_ = false;
-  const bool listing = pickingEvent_ || pickingGame_;  // one opened this frame is drawn from the next one, too
+  const bool listing = pickingEvent_ || pickingGame_ || pickingGhost_;  // one opened this frame is drawn from the next one, too
   if (picker || listing) ui.SetInteractionEnabled(false);
   if (panel == Panel::EventSettings) DrawEventSettings(f);
   else if (panel == Panel::Modifiers) DrawModifiers(f);
@@ -941,6 +931,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   ui.SetInteractionEnabled(enabled);
   if (panel == Panel::MapPicker) DrawMapPicker(f);
   if (listing && pickingEvent_) DrawEventList(f);
+  else if (listing && pickingGhost_) DrawGhostList(f);
   else if (listing) DrawGameList(f);
   if (order_) result = *std::exchange(order_, std::nullopt);
   if (panel == Panel::CharacterPicker) DrawCharacterPicker(f);
@@ -1506,22 +1497,39 @@ std::string EventLobbyScreen::GhostFile() const {
 
 void EventLobbyScreen::DrawGhost(Frame& f, int row, std::string& about) {
   const auto all = Ghosts();
-  std::vector<std::string> names{"Off", "My best"};
   const std::string picked = PickedGhost();
-  int index = raceGhost_ ? 1 : 0;
-  for (const LobbyGhost* g : all) {
-    if (raceGhost_ && g->file == picked) index = static_cast<int>(names.size());
-    names.push_back(g->name);
-  }
-  if (ui::OptionRow(f.ui, f.canvas, theme_, GhostId(), f.Row(row), "Ghost", index, names)) {
-    raceGhost_ = index > 0;
-    pickedGhost_ = index > 1 ? all[static_cast<size_t>(index) - 2]->file : std::string();
+  const auto at = std::find_if(all.begin(), all.end(), [&](const LobbyGhost* g) { return g->file == picked; });
+  const int index = !raceGhost_ ? 0 : at == all.end() ? 1 : 2 + static_cast<int>(at - all.begin());
+  ghostRow_ = row;
+  if (ui::DropDownRow(f.ui, f.canvas, theme_, GhostId(), f.Row(row), "Ghost", index == 0 ? "Off" : index == 1 ? "My best" : (*at)->name, pickingGhost_)) {
+    pickingGhost_ = focusList_ = true;
   }
   if (f.ui.FocusedId() != GhostId()) return;
   about = index == 0      ? "Race without a ghost of an earlier run."
           : index > 1     ? std::string("Race against this run") + (all[static_cast<size_t>(index) - 2]->shared ? "." : " of yours.") + " It stays the ghost, whatever you do in the event."
           : !all.empty() && !all[0]->shared ? "Race against your best run here: " + all[0]->name + "."
                           : "You have no ghost here yet. A run that makes your ten best is the ghost of the next race.";
+}
+
+// What there is to race against.
+void EventLobbyScreen::DrawGhostList(Frame& f) {
+  const std::vector<const LobbyGhost*> all = Ghosts();
+  std::vector<std::string> names{"Off", "My best"};
+  int now = raceGhost_ ? 1 : 0;
+  const std::string picked = PickedGhost();
+  for (const LobbyGhost* g : all) {
+    if (raceGhost_ && g->file == picked) now = static_cast<int>(names.size());
+    names.push_back(g->name);
+  }
+  if (std::exchange(focusList_, false)) f.ui.SetFocus(GhostEntryId(now)), ghostScroll_ = std::max(now - 5, 0);
+  const detail::DropDownPick pick = detail::LongDropDownList(f, theme_, Rect(kMargin, f.RowTop(ghostRow_), kListWidth, f.rowHeight), kListTop, names, now, &GhostEntryId, ghostScroll_);
+  if (pick.entry >= 0) {
+    raceGhost_ = pick.entry > 0;
+    pickedGhost_ = pick.entry > 1 ? all[static_cast<size_t>(pick.entry) - 2]->file : std::string();
+  }
+  if (!pick.close) return;
+  pickingGhost_ = false;
+  f.ui.SetFocus(GhostId());
 }
 
 // The game's modifiers, a page of the event settings.
@@ -1789,8 +1797,7 @@ void EventLobbyScreen::DrawTabs(Frame& f, float x, float y, float width, ui::Wid
 }
 
 // The character popup: tabs for each installed game plus Custom, and a grid of portraits
-// with the name under each. Accept picks the character of whoever opened it and closes. Guests
-// can also go through them with Left/Right without it.
+// with the name under each. Accept picks the character of whoever opened it and closes.
 void EventLobbyScreen::DrawCharacterPicker(Frame& f) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
@@ -1960,13 +1967,6 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
   c.DrawTextBaseline(theme_.fontSemiBold, headPx,
                      Vec2((x + width) * s - cw, f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s)), theme_.textDim, count);
 
-  auto chevron = [&](Vec2 centre, bool right, Color color) {
-    const float d = 6 * s;
-    const float dir = right ? 1.0f : -1.0f;
-    c.DrawLine(centre + Vec2(-d * dir * 0.5f, -d), centre + Vec2(d * dir * 0.5f, 0), 2.5f * s, color);
-    c.DrawLine(centre + Vec2(d * dir * 0.5f, 0), centre + Vec2(-d * dir * 0.5f, d), 2.5f * s, color);
-  };
-
   bool asksToJoin = true;  // the first that is free
   for (int i = 0; i < kMaxLocalPlayers; ++i) {
     const LobbySeat& seat = seats_[static_cast<size_t>(i)];
@@ -2008,15 +2008,10 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
     if (i == 0) {
       c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 106) * s, subY), theme_.textDim, character + kDot + "Host");
     } else {
-      // A guest picks with Left/Right on their own controller: show the arrows round the name.
-      const float cx = (x + 106) * s;
-      const float capMid = subY - c.Fonts().CapHeight(theme_.fontSemiBold, subPx) * 0.5f;
-      chevron(Vec2(cx + 5 * s, capMid), false, theme_.accent);
-      const float tx = cx + 20 * s;
+      const float tx = (x + 106) * s;
       const float tw = c.MeasureText(theme_.fontSemiBold, subPx, character);
       c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(tx, subY), theme_.textPrimary, character);
-      chevron(Vec2(tx + tw + 15 * s, capMid), true, theme_.accent);
-      c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(tx + tw + 30 * s, subY), theme_.textDim, kDot + CharacterSourceName(i));
+      c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2(tx + tw, subY), theme_.textDim, kDot + CharacterSourceName(i));
     }
 
     // Blank until the host's first press shows which device they are on.

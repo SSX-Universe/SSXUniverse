@@ -843,6 +843,7 @@ public:
     tBEBAGTData UberChoices[PORT_MAX_RIDERS];
     tBERelationDB Aggression[PORT_MAX_RIDERS][PORT_MAX_RIDERS]; // how the second feels about the first
     std::vector<tSoundCall> Heard[PORT_MAX_RIDERS];             // in this step
+    std::vector<cRailModifier*> MovedRails; // ONLINE: those there are, for riders of other games (../course_life.cpp)
     struct tWind {
         bool Known;
         float Speed, Rotation;

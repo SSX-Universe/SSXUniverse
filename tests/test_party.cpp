@@ -5,6 +5,7 @@
 #include "fake_network.h"
 #include "running.h"
 #include "ssx/core/sha1.h"
+#include "ssx/net/wire.h"
 #include "ssx/online/content_id.h"
 #include "ssx/online/ssx/content.h"
 #include "ssx/online/ssx/style.h"
@@ -762,6 +763,7 @@ SSX_TEST(RoomsRunThemselves) {
   Together t(4);
   Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2], &c = *t.all[3];
   room::Keeper keeper(host, {.game = "tricky", .most = 5}, 5);
+  host.SetChatPasses(false);  // which changes nothing of what follows
   const auto keep = [&](size_t i, Party&) { if (i == 0) keeper.Update(t.net.now + t.ahead[0]); };
   t.Run(2.0, keep);
   // Only the players are there for anybody, and the room has none of the places.
@@ -1141,6 +1143,38 @@ SSX_TEST(PartiesChat) {
   CHECK(went == 5 && !t.all[2]->CanSay());
   t.Run(11.0);
   CHECK(t.all[2]->Say("and on") && t.all[0]->Chat().size() == 7);
+
+  // A host that has it off passes on nothing, not even to one player alone (which only a changed game does), and not later.
+  // Everything else goes on.
+  Together off(3);
+  net::Session changed = net::Session::Join(std::make_unique<FakeTransport>(off.net, u16{120}), {1, 100}, {"Changed", "v1"});
+  const auto withIt = [&](size_t i, Party&) {
+    if (i == 0) changed.Update(off.net.now);
+    for (net::SessionEvent event; i == 0 && changed.Poll(event);) {}
+  };
+  const auto whisper = [&](std::string_view text) {
+    std::vector<u8> out;
+    net::Writer w(out);
+    w.U8(19);  // kChat
+    w.Text(text);
+    CHECK(changed.Send(off.all[2]->Me(), out, net::Session::Delivery::Reliable) && changed.Send(off.all[2]->Me(), out, net::Session::Delivery::Latest));
+  };
+  off.Run(4.0, withIt);
+  whisper("one");
+  off.Run(2.0, withIt);
+  CHECK(off.all[2]->Chat().size() >= 1 && off.all[1]->Chat().empty());
+  const size_t before = off.all[2]->Chat().size();
+  off.all[0]->SetChatPasses(false);
+  CHECK(off.all[1]->Say("two") && !off.all[0]->Say("three"));
+  whisper("four");
+  off.all[1]->SendNote(off.all[2]->Me(), std::array<u8, 2>{1, 2});
+  off.Run(2.0, withIt);
+  CHECK(off.all[2]->Chat().size() == before && off.all[0]->Chat().empty() && off.all[2]->TakeNotes().size() == 1);
+  off.all[0]->SetChatPasses(true);
+  off.Run(2.0, withIt);
+  CHECK(off.all[2]->Chat().size() == before && off.all[1]->Say("five"));
+  off.Run(2.0, withIt);
+  CHECK(off.all[2]->Chat().size() == before + 1 && off.all[2]->Chat().back().text == "five" && off.all[0]->Chat().size() == 1);
 
   // Through the server's relay the others hear of each one's slot there, to report what they wrote. Never of an address.
   Together relay(3, 0);
