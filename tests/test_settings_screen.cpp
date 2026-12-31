@@ -1249,7 +1249,7 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   h.Frame();
   CHECK(lobby.InEventSettings() && h.ctx.FocusedId() == EventLobbyScreen::EventTypeId() && lobby.Settings().type == EventType::Slopestyle);
 
-  // An event that only one game has is played as that game: picking it brings the game along, and another game goes back to a race.
+  // An event that only one game has is played as that game: picking it brings the game along, and no other can be picked with it.
   for (launcher::GameEntry& e : h.app->Main().MutableEntries()) {
     if (e.id == "ssx3" || e.id == "ssx") e.state = launcher::InstallState::Installed;
   }
@@ -1261,7 +1261,9 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   CHECK(lobby.PickGame("ssx3") && lobby.PickMap("p"));
   lobby.SetEventType(EventType::Knockdown);
   CHECK(lobby.Settings().type == EventType::Knockdown && lobby.CurrentGame()->id == "ssx" && lobby.MapName() == "Peak Race" && !lobby.NotKept().empty());
-  CHECK(lobby.PickGame("ssx3") && lobby.Settings().type == EventType::Race);
+  CHECK(!lobby.PickGame("ssx3") && lobby.CurrentGame()->id == "ssx" && lobby.Settings().type == EventType::Knockdown);
+  lobby.SetEventType(EventType::Race);
+  CHECK(lobby.PickGame("ssx3") && lobby.CurrentGame()->id == "ssx3");
 }
 
 SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {

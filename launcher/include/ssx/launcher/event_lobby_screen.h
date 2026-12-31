@@ -366,7 +366,7 @@ private:
   // Those there are to pick, with their names: a game's own only where everybody has that game.
   std::vector<LobbyEvent> Events() const;
   bool GameHas(int game, EventType type) const;
-  void KeepEventToGame();  // a race instead, once the game is one that doesn't have the event
+  void KeepEventToGame();  // a race instead, where the game that has the event is gone
   void DrawModifiers(Frame& f);
   void DrawRoom(Frame& f);
   void DrawRemove(Frame& f, LobbyResult& result);

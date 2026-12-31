@@ -171,7 +171,7 @@ static const char* AboutEvent(EventType type) {
     case EventType::MirrorRace: return "A race on the course turned round, left for right. It has a leaderboard of its own.";
     case EventType::MirrorSlopestyle: return "Tricks for points on the course turned round, left for right. It has a leaderboard of its own.";
     case EventType::Freeride: return "Ride for as long as you like, with no clock, no finish and no leaderboard.";
-    case EventType::Knockdown: return "Shove the others off their boards on the way down. Whoever has the most hits, less their own falls, wins.";
+    case EventType::Knockdown: return "Shove the others off their boards on the way down. Whoever has the most hits, less their own falls, wins. Always played as the game it is from.";
     default: return "";
   }
 }
@@ -251,6 +251,7 @@ void EventLobbyScreen::SetEventType(EventType type) {
 bool EventLobbyScreen::PickGame(const std::string& id) {
   for (int i = 0; i < CustomTab(); ++i) {
     if (content_.games[static_cast<size_t>(i)].id != id) continue;
+    if (!GameHas(i, settings_.type)) return false;  // the event has to be changed first
     game_ = i;
     gameChosen_ = true;
     KeepEventToGame();
@@ -299,7 +300,7 @@ bool EventLobbyScreen::EverybodyHas(int tab) const {
 std::vector<std::string> EventLobbyScreen::VoteGames() const {
   std::vector<std::string> ids;
   for (int i = 0; i < CustomTab(); ++i) {
-    if (const LobbyGame& g = content_.games[static_cast<size_t>(i)]; !g.listedOnly && EverybodyHas(i)) ids.push_back(g.id);
+    if (const LobbyGame& g = content_.games[static_cast<size_t>(i)]; !g.listedOnly && EverybodyHas(i) && GameHas(i, settings_.type)) ids.push_back(g.id);
   }
   return ids;
 }
@@ -926,7 +927,8 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
     closedPanel_ = Panel::None;
   }
   const bool chooses = Direct() || Proposes();
-  const Item top = chooses ? Item::Game : Item::Character;  // the first row that can be changed
+  const bool ownGame = !EveryGameHas(settings_.type);  // the event is only played as one game
+  const Item top = !chooses ? Item::Character : ownGame ? Item::Map : Item::Game;  // the first row that can be changed
   ui.SetDefaultFocus(ItemId(top));
 
   const bool haveGame = CurrentGame() != nullptr;
@@ -942,15 +944,14 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
     names.push_back("Random");
     const auto at = std::find(ids.begin(), ids.end(), pick_.gameId);
     int choice = pick_.gameId == kAnyPick ? static_cast<int>(names.size()) - 1 : at != ids.end() ? static_cast<int>(at - ids.begin()) + 1 : 0;
-    if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Vote: game", choice, names, !ids.empty())) {
+    if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Vote: game", choice, names, !ids.empty() && !ownGame)) {
       pick_.gameId = choice == 0 ? std::string() : choice <= static_cast<int>(ids.size()) ? ids[static_cast<size_t>(choice - 1)] : kAnyPick;
     }
   } else if (int game = ShownGame(); Proposes()) {
     const PartyPick now = pick_.Empty() ? PartyPick{{}, MapContentId(), OwnEvent()} : pick_;
-    if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game, games, haveGame)) pick_ = {content_.games[static_cast<size_t>(game)].id, now.courseId, now.event};
-  } else if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame && chooses)) {
+    if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game, games, haveGame && !ownGame)) pick_ = {content_.games[static_cast<size_t>(game)].id, now.courseId, now.event};
+  } else if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame && chooses && !ownGame)) {
     gameChosen_ = true;
-    KeepEventToGame();
   }
 
   const MapChoice shown = ShownMap();
