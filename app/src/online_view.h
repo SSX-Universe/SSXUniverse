@@ -186,6 +186,16 @@ public:
   void CheckGhost(online::Ghost ghost) { check_ = std::make_unique<online::Ghost>(std::move(ghost)); }
   // For test runs: also logs how this rider would look to somebody over such a connection.
   void CheckWire(const net::Trouble& trouble) { wire_ = std::make_unique<WireCheck>(trouble); }
+  // A run of this player's that has just become their best here, of all or with that character.
+  struct NewBest {
+    std::string ghost;  // what it is kept as (online::GhostFileName)
+    std::string characterId;
+    bool ofAll = false;
+    online::EventKind kind = online::EventKind::Race;
+    double time = 0.0;
+    u32 points = 0;
+  };
+  std::optional<NewBest> TakeNewBest() { return std::exchange(newBest_, std::nullopt); }
   // What is raced and how everybody is doing, and whether a player asks for it now by holding Tab or the right stick in.
   launcher::RaceInfo Info() const;
   bool InfoAsked() const;
@@ -432,6 +442,7 @@ private:
   online::CourseRoute route_;
   online::Vec3 start_, startDirection_;
   std::vector<online::Course::Start> starts_;
+  bool startsAhead_ = false;  // Course::startsAhead
   std::shared_ptr<const online::Moves> moves_;
   std::unique_ptr<online::Race> race_;        // none on a course without a route
   std::unique_ptr<online::RouteFollower> line_;  // for a script that steers along the course
@@ -439,6 +450,7 @@ private:
   double best_ = 0.0;                         // the best time on the course, in seconds; 0 for none
   online::Records* records_ = nullptr;
   bool bestNow_ = false;                      // and whether this race beat an earlier one
+  std::optional<NewBest> newBest_;
   bool counted_ = false;                      // it began with a countdown
   bool again_ = false;                        // asked to race again
   bool quiet_ = false;

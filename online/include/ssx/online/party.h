@@ -21,7 +21,7 @@ namespace ssx::online {
 
 // Of what a party sends (party.cpp, rider_wire.cpp): raise it when that changes, as only the same play together. What is new at the
 // end of a message, or a message of its own, is left alone by those who don't know it, and only needs that where they have to.
-inline constexpr int kPartyVersion = 45;
+inline constexpr int kPartyVersion = 46;
 std::string PartyCompatibility();  // what a session is told of it
 
 // What a party is going to play, as its host chose it: content ids, which only name what everybody has to have themselves.
@@ -49,7 +49,7 @@ struct PartyRoom {
   NextPick next = NextPick::Host;
   std::string name;     // as net::CleanPlayerName has it; empty for none
   bool server = false;  // the host is a room of the server: it only holds the party, and is neither a rider nor among its members
-  // Of such a room: the player who made it, while they are there (Party::Keeps), and whether others find it in the server's list,
+  // Of such a room: who made it, or was given control of it, while they are there (Party::Keeps), and whether others find it in the server's list,
   // which it only knows once that player said so.
   net::PlayerId keeper = net::kNobody;
   Listed listed = Listed::Unknown;
@@ -57,7 +57,7 @@ struct PartyRoom {
   bool operator==(const PartyRoom&) const = default;
 };
 
-// What the player who made a room would have there: either may be left out. PartyEvent::opponents, and of PartyRoom the name and
+// What the player who has control of a room would have there: either may be left out. PartyEvent::opponents, and of PartyRoom the name and
 // what says whose it is, are the room's own business.
 struct RoomWish {
   std::optional<PartyEvent> event;
@@ -66,6 +66,8 @@ struct RoomWish {
 
 // In place of either in a vote: any that everybody has, whichever chance picks.
 inline constexpr const char* kAnyPick = "*";
+// Or, for a course, any of one game's: "ssx3/*".
+inline bool AnyCourse(std::string_view courseId) { return courseId == kAnyPick || courseId.ends_with("/*"); }
 
 // What one of the players would play next.
 struct PartyPick {
@@ -79,7 +81,7 @@ struct PartyPick {
 // always with NextPick::VoteRandom, every vote is a lot, and one is drawn.
 struct PartyVote {
   struct Choice {
-    std::string id;  // PartyEvent::playId or courseId, or kAnyPick
+    std::string id;  // PartyEvent::playId or courseId, or what AnyCourse knows
     EventKind kind = EventKind::Race;  // of a course
     u8 votes = 0;
     bool operator==(const Choice&) const = default;
@@ -134,8 +136,8 @@ public:
   enum class Stage { Connecting, Lobby, Loading, Racing, Closed };
   // The owner's choice, and as many riders as the games' own code has been given room for. The host sends everybody to
   // everybody: up to 1.5 Mbit/s with 6, and 6 with 16, of whom each hears of those further off less often (Goes).
-  static constexpr int kMostPlayers = 16;
-  static constexpr size_t kMostRiders = 16;  // in a race, with the computer riders
+  static constexpr int kMostPlayers = 32;  // in rooms whose server lets them have so many
+  static constexpr size_t kMostRiders = 32;  // in a race, with the computer riders; those only take what PartyRoom::most leaves free
   static constexpr double kToFinish = 60.0;  // seconds for the others once somebody has finished, unless the host says otherwise (PartyRoom)
 
   // `compatibility`: two play together only when theirs are the same.

@@ -73,6 +73,11 @@ struct LobbyBoard {
   bool operator==(const LobbyBoard&) const = default;
 };
 
+// A kind of event that the game has and others don't (EveryGameHas), with the name to list it by.
+struct LobbyEvent {
+  EventType type;
+  std::string name;
+};
 struct LobbyGame {
   std::string id;    // game id, e.g. "ssx3"
   std::string name;  // shown to the player
@@ -80,6 +85,7 @@ struct LobbyGame {
   std::vector<LobbyCharacter> characters;
   std::vector<LobbyOption> options;
   std::vector<LobbyBoard> boards = {};
+  std::vector<LobbyEvent> ownEvents = {};
   // Lists that are numbered stand-ins (the game gave none); the screen says so.
   bool listedOnly = false;  // SSX Online can't play as this game yet
   bool placeholderMaps = false;
@@ -100,6 +106,7 @@ struct GameEventLists {
   std::vector<LobbyCharacter> characters;
   std::vector<LobbyOption> options = {};
   std::vector<LobbyBoard> boards = {};
+  std::vector<LobbyEvent> ownEvents = {};
   bool listedOnly = false;  // SSX Online can't play as this game yet
 };
 
@@ -153,7 +160,8 @@ struct LobbySeat {
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
 enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, HidePicture, Order, CloseParty, Watch };
-// Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end".
+// Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end",
+// and who has control of it: "take", "give" (to whom is in `slot`) or "release".
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
   int seat = 0;  // Outfits: whose
@@ -304,7 +312,9 @@ public:
   int PickerSeat() const { return pickerSeat_; }
   void SetGuestButtons(render::ButtonImages* buttons) { guestButtons_ = buttons; }  // for what guests can press
   const EventSettings& Settings() const { return settings_; }
-  int Opponents() const { return settings_.type == EventType::Freeride ? 0 : settings_.opponents; }
+  int Opponents() const { return settings_.type == EventType::Freeride ? 0 : std::min(settings_.opponents, Free()); }
+  int Free() const;  // places for computer riders: in a party, those that the players leave
+  int MostPlayers() const;  // that this player may set
   // Goes to the same map listed for that kind, if there is one (MapFor).
   void SetEventType(EventType type);
   // What was chosen of the current game's options; nothing for those that are as the game has them.
@@ -330,11 +340,14 @@ public:
   static ui::WidgetId CloseId();
   static ui::WidgetId SettingsDoneId();  // of the modifiers, too
   static ui::WidgetId ModifiersId();
+  static ui::WidgetId EventTypeId();  // the row that opens the drop-down of the kinds of event
+  static ui::WidgetId EventEntryId(int index);
+  static ui::WidgetId GameEntryId(int index);
   static ui::WidgetId RoomNameId();
   static ui::WidgetId RemoveId();  // the page to remove somebody on, for the host of a party on the server
   static ui::WidgetId RemovePlayerId(int slot);
   static ui::WidgetId StaffId();   // the page for those whom the server lets look after parties, and for whose room it is
-  static ui::WidgetId StaffRowId(int row);  // map, kind of event, start or end, remove, hide, close
+  static ui::WidgetId StaffRowId(int row);  // map, kind of event, start or end, remove, hide, close, take or give back, give
   static ui::WidgetId ReportId();  // and the one to report what somebody painted, for everybody there
   static ui::WidgetId ReportPictureId(int number);
   static ui::WidgetId GhostId();
@@ -348,11 +361,25 @@ public:
   int PickerScroll() const { return pickerScroll_; }
 
 private:
-  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, Staff, Hide, MapPicker, CharacterPicker };
+  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, Staff, Hide, Give, MapPicker, CharacterPicker };
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, ui::WidgetId focus, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
+  void DrawEventList(Frame& f);
+  struct GameRow {
+    std::string label = "Game";
+    std::vector<std::string> names, ids;
+    int now = 0;
+    bool can = false;  // be changed
+  };
+  GameRow GameChoices() const;
+  void DrawGameList(Frame& f);
+  std::optional<int> AnyGameOf(const PartyPick& pick) const;
+  // Those there are to pick, with their names: a game's own only where everybody has that game.
+  std::vector<LobbyEvent> Events() const;
+  bool GameHas(int game, EventType type) const;
+  void KeepEventToGame();  // a race instead, where the game that has the event is gone
   void DrawModifiers(Frame& f);
   void DrawRoom(Frame& f);
   void DrawRemove(Frame& f, LobbyResult& result);
@@ -360,6 +387,7 @@ private:
   void DrawReport(Frame& f, LobbyResult& result);
   bool CanReport() const;
   void DrawStaff(Frame& f, LobbyResult& result);
+  void DrawGive(Frame& f, LobbyResult& result);
   void DrawHide(Frame& f, LobbyResult& result);
   bool Orders() const { return party_.roomHosts && party_.powers.rooms; }
   std::vector<PartyView::Seat> Removable() const;
@@ -454,6 +482,9 @@ private:
   bool keyboardNew_ = false;
   ui::WidgetId editing_ = ui::kNoWidget;
   bool focusPanel_ = false;          // just opened: put focus inside it
+  bool pickingGame_ = false;         // the same of the games
+  bool pickingEvent_ = false;        // the kinds of event are listed under their row
+  bool focusList_ = false;           // and have only just been
   int pickerTab_ = 0;
   int pickerSeat_ = 0;                         // who the character window is for
   ui::WidgetId focusBefore_ = ui::kNoWidget;  // where the host was when a guest opened it

@@ -60,11 +60,12 @@ If a zip and a folder have the same id, the folder is used.
 | `type` | no | `outfit`, `board`, `music`, `level`, `texture` or `other` (the default): the word in the list, and later its page in the Workshop |
 | `tags` | no | What it does, in words of its maker's own: up to 8, each up to 20 letters. Shown beside the list |
 | `description` | no | Plain text |
+| `requires` | no | The ids of other mods that it doesn't work without, such as `["powderhound.sky"]`: up to 16. The list says when one is missing or off |
 | `gameVersions` | no | Such as `["ps2-ntsc-u"]`: the discs it was made for. Without it, all |
 
 What isn't known is ignored, so a later version can add to this. A comma after the last item does no harm. How many files a mod changes is counted, not written down.
 
-This replaces the longer list in ROADMAP Phase 13 for now. Left out until something needs them: `requires`, `conflicts`, `data` and
+This replaces the longer list in ROADMAP Phase 13 for now. Left out until something needs them: `conflicts` (the list finds those by itself, below), `data` and
 scripts. `priority` goes, as players drag mods into order, and the 13 categories become the six types.
 
 ## files/
@@ -132,6 +133,12 @@ as they come in, by their numbers (`portWorldTexture`). The host reads the pictu
   `ModInfo.json`): each is checked, copied to the folder of its game, put at the end of the list, and is off until it is switched on.
   One with an id that is there already asks whether to replace it, and keeps its place and its switch.
 - Square (West; M on a keyboard) picks up the mod that has the focus, up and down move it, Confirm or Square puts it down, Back puts it back.
+- **Mods that change the same things** (the owner, 2026-12-31) are marked while they are on: **Overlaps**, or **Overridden** if others win in all that one changes.
+  Beside the list stands which ones, in how many things, and who wins; for a mod that is off, how it would be. It is compared as finely as mods can be used
+  together, by the names in them (`launcher/mod_overlap.h`): files, those of an archive, single pictures, texts and songs. A texture pack's
+  pictures are looked up in the game first (`PlacesOf`), while the list is shown already. Not found: a file that lies beside the archives that have
+  it, against the same one in such an archive. It never stops anybody from switching both on.
+- **Needs a mod**: one that it `requires` is off or isn't there.
 - Zips put into the folder by hand are found while the Workshop is open.
 - Remove deletes the zip from the folder.
 - The order and which are on are saved in the settings file (`mods.ssx3 = +id, -id`, `+` for on). A mod that isn't there any more is left out.
@@ -142,13 +149,22 @@ as they come in, by their numbers (`portWorldTexture`). The host reads the pictu
 `games::common::ConvertTexturePack` (`games/common/src/texture_pack.cpp`) makes a mod of a `.7z`, zip or folder with
 `<serial>/replacements/<hashes>.dds` or `.png` in it, for the serials of the versions we know. The pictures keep PCSX2's names
 (XXH3 of the texture's indices and of its palette, then its format and size) and lie in our zip undeflated under `replacements/`, so
-that they are read where they are and never unpacked. A mod can have such a folder without coming from a pack. Three packs are known by
+that they are read where they are and never unpacked. That folder is only read of a mod with the tag `PCSX2 Texture Pack`, which converting gives it: it is not a
+part of the mod format (the owner, 2026-12-31), whose textures go by their place in the game. Three packs are known by
 their SHA-256 and get their proper names; any other has that of its file.
+
+Which of the game's textures they are for takes looking into each of them, so it is worked out once, in the background as soon as
+the launcher sees the pack (`ModLibrary::Place`, `PlacePack` in `app/src/mod_files.cpp`), and kept in the mod cache as
+`<game id>.<hash>.pack`: a line for each texture with its archive, file and number, and where in the zip its picture is. SSX Online
+reads a course's pictures while the race goes on (`games::common::DetailLater`), and waits for them on its loading screen for 5
+seconds at most. What has to be known of each picture for it, its size and colour, is in the zip as `replacements.txt`, which converting writes:
+without that list the pictures themselves are read, which can take minutes.
 
 Which texture of the game each is for is worked out as it is used: `IndexTextures` reads every texture of the install once (a second to
 ten, kept in `Mod Cache/<game>.textures`) and works out what PCSX2 would call it (`texture_name.h`). One that has the right pixels under other
 colours, as the emulator sees a texture while it is tinted or faded, is taken if its mean colour is near. What is for the emulator's own
-films and screens fits nothing and is left alone.
+films and screens fits nothing and is left alone. Nor does a pack cover what other mods bring: a texture file that one before it has changed
+is left as that has it (`Builder::Untouched`), as it would be in the emulator, which goes by what is in a texture.
 
 In SSX Online a mod is in the list only if everything in it is outfits, boards or textures (`WorkshopMod::onlyLooks`, worked out from its
 files, never from what it says of itself). Its pictures come as `Image::detail` beside the game's own, by what the game's picture looks like
@@ -210,7 +226,12 @@ Outfits/Star/Suit.png       and what else is changed
 Its riders choose each of hundreds of pieces, so an outfit is one of those, painted (the owner, 2026-12-29: whole outfits were tried and taken out).
 `outfit.json` has `piece`, the game's number for the one it goes over (`BoltID`), and there is one picture, `Piece.png`.
 
-- **For SSX Online alone.** How SSX 3 itself is to have them is still to be decided (the owner, 2026-12-29), so `BuildModOverlay` leaves them out.
+- **In SSX 3 itself** they are in the lists of Equip Gear, each after the piece it goes over (the owner's choice, 2026-12-31). Who doesn't own that
+  piece doesn't see them, and the shop is as it was. Only the two players wear them, each their own, never computer riders. What each has on is kept
+  in `mod_items.txt` of the game's saves (player, rider * 100000 + piece, id); the game's own saves only know the piece, which the rider has on
+  without the mod. No file of the game changes: `BuildModOverlay` writes `item` lines into its list, the port puts copies of the
+  piece's record into the list (`games/ssx3/port/game/mod_items.cpp`), and the host lays the paint over the texture, or over a texture
+  pack's picture for it (`SsxGfxTextureCommand::layers`).
 - **What shares a texture.** Tops and bottoms are on one sheet, and gloves and boots on another, one file for each pair. Where one ends isn't
   in the files, so `PlacesOf` (`online/src/ssx3/riders.cpp`) works it out from up to 6x6 of those: what is the piece's changes with it, the rest
   with the other. Checked by eye for all ten riders. The Studio cuts the picture to that, and it is laid over the sheet as far as it is opaque.
@@ -221,9 +242,22 @@ Its riders choose each of hundreds of pieces, so an outfit is one of those, pain
 - The piece itself is put on by the game's rules, so who hasn't the mod sees that. One painted piece can be over each at a time.
 - An outfit's text ends with `^<mod>/<folder>` for each that is worn.
 
+**Pieces with more of their own (planned, asked for by the owner on 2026-12-31).** Models of their own, described by a JSON file as the game's
+bolt table (`BOLTPS2.DAT`) describes its pieces. What is there now is made for it:
+
+- An item is a whole record of that table (`tCharBolt`: models, texture, icon, weight, effect, name), copied from a piece of the game's with what
+  the mod has of its own put in. So far that is the name; the JSON's other fields go in at the same place (`port_add_mod_items`).
+- In the list, an `item` line is followed by any number of `has <what>` lines, now `paint` and `icon`. A port ignores what it doesn't know.
+- Such a piece still names one of the game's: that one's rules (what goes with what), place in the menus and ownership hold for it, and the saves
+  and those without the mod have that one. A save has room for the 525 pieces of each rider and no more, so ones that stand for themselves
+  would need `mod_items.txt` to keep whether they are owned and on as well.
+- Left to do: the places that read a worn piece's record from the table have to ask for the item's (`cRider::getEquippedBolts`,
+  `cFERider::loadModels`, `updateModelsLoad` and `loadTextures`), models as mods bring them have to be turned into the game's MPF files, and SSX Online
+  (`Clothes` in `online/src/ssx3/outfit.cpp`) has to do the same.
+
 ## Boards
 
-A board for SSX (2000) or SSX Tricky, each in a folder of its own like an outfit (the names in any case):
+A board, each in a folder of its own like an outfit (the names in any case):
 
 ```
 Boards/Checkers/board.json    { "name": "Checkers", "type": "Freestyle" }
@@ -234,7 +268,7 @@ Boards/Checkers/Board.png
   left half, the top on the right, with the bindings where the type has them. So a board belongs to a type and not to a rider.
 - For SSX 3 a type is one of the models its boards have: `Snowboard`, `Skateboard Deck`, `Surfs Up`, `No Allowance`, `Snowskate`, `SSX 3000`,
   or that of a cheat character with one of their own: `Cudmore the Cow`, `Bunny San`, `Churchill`, `Gutless`, `Snow Balls`, `Canhuck` or `Far East Myth`
-  (`kBoardModels`), each with a layout of its own. Those are for SSX Online: SSX 3 itself has no menu to choose them from. How much a place
+  (`kBoardModels`), each with a layout of its own. How much a place
   shines is in the opacity of its pictures; a `Board.png` without any gets the game's.
 - `Board.png` can be of any size up to 4096 pixels a side (the games' own are 128 x 128), with the colours in the game's own range as
   in any mod.
@@ -245,7 +279,33 @@ Boards/Checkers/Board.png
   are worked out as they are needed, so they get better as the rider wins boards.
 - What a player chose is kept per rider in `boards.txt` of the game's saves, by name, and never in the game's own save: that keeps the
   rider's own board, which they ride again while a mod is off, or when they pick one of their own.
+- SSX 3 itself has them in the lists of Equip Gear like painted pieces of clothing (`port/game/mod_items.cpp`), every rider the same ones: after
+  the last board of that model that the player owns, as a version of the one it is worn over, or of the first. Those of cheat characters are for
+  SSX Online alone, as they can't be dressed. The small picture in the lists is an `Icon.png` in the folder, or drawn from the board
+  (`OutfitRules::drawIcon`, `DrawBoardIcon`).
 - SSX Online has them too, with the boards of every game: [online-boards.md](online-boards.md).
+
+## Courses of their own
+
+In SSX Tricky, a level mod is a course beside the game's instead of in place of one (the owner, 2026-12-31).
+
+- **Which mods**: those that have the ground (`.pbd`) of exactly one course, in any of the ways a file can be given
+  (`launcher::OwnCourse`). Nothing has to be said in the `mod.json`, and mods that were added before need nothing done to them. One that
+  changes several courses still replaces them.
+- **The `Levels` folder** (the owner, 2026-12-31; `docs/mods/Levels.md` describes it for players): a folder for each course with its files
+  by any name and a `level.json`. Whatever that leaves out is the base course's (the owner's rule). `FindLevels` reads them by what the
+  game can have (`LevelRules`, from `LevelRulesOf` in `app/src/mod_files.cpp`), and a `course` in the list then has `detail` lines, and
+  `swap` lines for the sound banks that are its own while it is ridden. Mods for SSX Mod Manager are converted to it. Bank lists and
+  camera files are checked before the game gets them (`games/tricky/src/levels.cpp`); the course's own files are not.
+- **In the game**: Select Venue has a second wheel, which a button swaps to (the owner's design), so that it goes round however many there
+  are, and so has the list of the next venues after a race. The World Circuit has only the game's own, as its medals open the game's courses. Mods' courses are always open.
+- **The files** (`games/common/src/mod_overlay.cpp`): what the mod has for the course's archive goes into a copy of it, listed as `course`
+  (`games/common/port/mod_files.h`), and the port reads that copy in place of the archive while the course is ridden. Mods that change the
+  game's own course are in the copy too. What else is in the mod is used everywhere.
+- **Pictures**: the mod's `picture.png`, else its icon, cut to the shape of the wheel's screens and of the loading screen's.
+- **Records** are in `mod_courses.txt` of the game's saves, by the mod's id, and the level's folder where a mod has several. The memory card hears nothing of these courses, so a replay
+  saved to it from one plays on the game's course that it was made from.
+- **Not yet**: SSX Online (Single Event first, then parties, where everybody needs the mod; never on the leaderboards), and the other games.
 
 ## Outfits and boards in SSX Online
 

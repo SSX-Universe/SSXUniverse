@@ -21,7 +21,7 @@ std::string ReadSetup(std::span<const std::string> args, Setup& setup) {
       setup.game = value;
     } else if (name == "--most") {
       const auto [at, error] = std::from_chars(value.data(), value.data() + value.size(), setup.most);
-      if (error != std::errc() || at != value.data() + value.size() || setup.most < 2 || setup.most > online::Party::kMostPlayers - 1) return "--most is out of range";
+      if (error != std::errc() || at != value.data() + value.size() || setup.most < 2 || setup.most > online::Party::kMostPlayers) return "--most is out of range";
     } else if (name == "--next") {
       if (value == "vote") setup.next = online::NextPick::Vote;
       else if (value == "random") setup.next = online::NextPick::VoteRandom;
@@ -90,7 +90,7 @@ bool Room::Update() {
   if (line_) line_->Update(now);
   else door_->Update(now);
   party_->Update(now);
-  for (const u8 slot : line_ ? line_->TakeGone() : door_->TakeGone()) party_->Drop(net::RelayAddress(slot));
+  for (const u8 slot : line_ ? line_->TakeGone() : door_->TakeGone()) party_->Drop(net::RelayAddress(slot)), keeper_.Gone(net::RelayAddress(slot));
   if (line_ && line_->Ended() != net::RelayLine::End::None) return why_ = "the relay ended it", false;
   if (party_->GetStage() == online::Party::Stage::Closed) return why_ = "the party closed", false;
   keeper_.Update(now);
@@ -105,11 +105,18 @@ bool Room::Order(std::string_view line) {
   if (what == "event") return keeper_.KeepTo(course);
   if (what == "start") return keeper_.Start(), true;
   if (what == "end") return keeper_.End(), true;
-  if (what == "owner") {
-    int slot = 0;
-    const auto [at, error] = std::from_chars(course.data(), course.data() + course.size(), slot);
-    if (error != std::errc() || at != course.data() + course.size() || slot < 1 || slot > 254) return false;
-    return keeper_.SetOwner(net::RelayAddress(static_cast<u8>(slot))), true;
+  if (what == "owner" || what == "keeper") {
+    const auto number = [](const std::string& text, int least, int most) -> std::optional<int> {
+      int n = 0;
+      const auto [at, error] = std::from_chars(text.data(), text.data() + text.size(), n);
+      return error == std::errc() && at == text.data() + text.size() && n >= least && n <= most ? std::optional(n) : std::nullopt;
+    };
+    const std::optional<int> slot = number(course, what == "keeper" ? 0 : 1, 254);
+    const std::optional<int> size = event.empty() ? kMostOnServer : number(event, 2, online::Party::kMostPlayers);
+    if (!slot || !size) return false;
+    if (*slot == 0) return keeper_.TakeControl(std::nullopt, 0), true;
+    const platform::NetAddress whose = net::RelayAddress(static_cast<u8>(*slot));
+    return what == "owner" ? keeper_.SetOwner(whose, *size) : keeper_.TakeControl(whose, *size), true;
   }
   return false;
 }

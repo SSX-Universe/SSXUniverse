@@ -5,6 +5,7 @@
 // large they are: each may have a part of what is left, and one that is larger is halved until it fits.
 //
 // It takes a PNG, or one that was packed ahead (ssx/core/packed_image.h): that needs a quarter of the memory and hardly any work.
+#include "ssx/core/image.h"
 #include "ssx/core/types.h"
 #include "ssx/platform/file_part.h"
 
@@ -18,12 +19,19 @@
 
 namespace ssx::host {
 
+struct PictureLayer {
+  std::string path;
+  bool whole = false;  // LayOver's
+};
+
 struct PictureRequest {
   u64 ticket = 0;             // names it from then on
-  std::string path;
+  std::string path;            // empty: `own` instead
   float across = 1, down = 1;  // the part of the texture that it covers, from the top left; the rest repeats its edge
   float alpha = 1;            // what is solid becomes this
   u32 least = 0;              // the longer side of the game's own: it never gets smaller than that for want of memory
+  std::vector<PictureLayer> layers = {};  // PNGs over it
+  Image own = {};                         // the game's own, with the alpha as it is to be; only the part it covers
 };
 
 struct LoadedPicture {
@@ -53,7 +61,7 @@ public:
 
 private:
   void Work();
-  bool Read(platform::PartReader& file, const PictureRequest& request, LoadedPicture& out);
+  bool Read(platform::PartReader& file, PictureRequest& request, LoadedPicture& out);
 
   static constexpr size_t kMostWaiting = size_t{256} << 20;  // of those read and not yet taken, in main memory
 

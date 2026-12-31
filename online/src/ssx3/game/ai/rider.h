@@ -636,6 +636,11 @@ public:
     // ONLINE: at the next reset they are put here, where they set off, in place of the nearest path (cResetControl::update).
     bool StartsOver = false;
     t4Vector StartsAt, StartsAlong;
+    // ONLINE: whom the game puts back again soon after is put further on each time, out of any place that they can't get
+    // away from by themself (riderpath.cpp). What they do with the reset button has no part in it.
+    void putFurtherOn();
+    float SincePutBackSec = 1.0e9f; // by the game
+    float PutBackLeft = 0.0f; // how far from the finish that was
     void doObjectCollision(tInstanceRecord* instance, const tCollideInfo& collide, const tIntersectInfo& info,
                            float unknown);
     bool checkRailBodyCollisions();

@@ -1,6 +1,6 @@
 #include "launcher_sound.h"
 
-#include "reel_sounds.h"
+#include "made_sounds.h"
 
 #include "ssx/core/log.h"
 #include "ssx/platform/filesystem.h"
@@ -42,6 +42,14 @@ LauncherSound::Sounds LauncherSound::Read(const std::string& dir, u64 stamp) {
   return sounds;
 }
 
+LauncherSound::Sounds LauncherSound::MakeOwn() {
+  Sounds sounds;
+  for (int i = 0; i < static_cast<int>(ui::Cue::Count); ++i) {
+    if (Sound made = MakeMenuSound(static_cast<ui::Cue>(i)); made.Frames() > 0) sounds.cues[i] = {std::make_shared<Sound>(std::move(made)), 1.0f};
+  }
+  return sounds;
+}
+
 // Takes in what was read, and starts on what is needed next: the style in use first.
 void LauncherSound::Collect(const State& state) {
   if (reader_.valid()) {
@@ -70,7 +78,7 @@ void LauncherSound::Collect(const State& state) {
 void LauncherSound::Update(const State& state, ui::Cue cue) {
   Collect(state);
   const auto found = read_.find(state.styleDir);
-  const Sounds* sounds = found == read_.end() ? nullptr : &found->second;
+  const Sounds* sounds = state.styleDir.empty() ? &own_ : found == read_.end() ? nullptr : &found->second;
   if (state.styleDir != heard_ || (sounds && sounds->stamp != heardStamp_)) {
     // Not read yet: the old music goes already, and the new comes as soon as it is there.
     mixer_.SetMusic(sounds ? sounds->music.sound : nullptr, sounds ? sounds->music.gain : 1.0f);

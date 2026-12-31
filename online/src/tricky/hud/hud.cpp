@@ -363,6 +363,7 @@ private:
       a.Shapes.setColour(colour);
       a.Menu.textShadowed(size, right ? x - std::min(width, room) : x, y, wide);
     };
+    if (!v.through) TimeLeft(v, a.Margin >= 60.0f ? 60.0f : kTop + kRow * static_cast<float>(rows + 1) + 14.0f);  // below the table where it reaches the middle
     a.Graphics.SetDrawLayer(hud::HUD_LAYER_PICTURES);
     a.Shapes.setColour(0.45f, 0.1f, 0.1f, 0.1f);
     a.Shapes.drawRect(left - 8.0f, kTop - 5.0f, kWidth + 16.0f, kRow * static_cast<float>(rows + 1) + 10.0f);
@@ -394,7 +395,7 @@ private:
 
   // Somebody is through: how long the others have. The game waits for everybody, so it has nothing for this; the last ten
   // seconds are counted as a showoff's are.
-  void TimeLeft(const HudView& v) {
+  void TimeLeft(const HudView& v, float y = 60.0f) {
     if (v.endsIn < 0.0 || !std::isfinite(v.endsIn)) return;
     const int seconds = static_cast<int>(std::floor(std::min(v.endsIn, 3599.0)));
     unsigned short text[hud::kTextSize];

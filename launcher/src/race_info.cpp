@@ -45,7 +45,7 @@ float DrawRaceInfo(render::Canvas& canvas, const ui::Theme& theme, const RaceInf
   const float nameX = left + inset + placeW, room = pointsX - pointsW - nameX, nameW = room * 0.58f, characterX = nameX + nameW + 16.0f * s, characterW = room - nameW - 28.0f * s;
   text(theme.fontRegular, headPx, nameX, y, 0.0f, "Rider", theme.textDim, nameW);
   text(theme.fontRegular, headPx, characterX, y, 0.0f, "Character", theme.textDim, characterW);
-  text(theme.fontRegular, headPx, pointsX, y, 1.0f, "Points", theme.textDim, pointsW);
+  text(theme.fontRegular, headPx, pointsX, y, 1.0f, race.pointsName, theme.textDim, pointsW);
   if (race.ranked) text(theme.fontRegular, headPx, resultX, y, 1.0f, "Time", theme.textDim, resultW);
   y += 14.0f * s;
   // Everybody in a party fits. More than that ride only against computer riders.

@@ -72,6 +72,11 @@ bool LeadRound(RouteLine& line, Vec3 from, Vec3 to, std::span<const Vec3> around
 bool ValidRoute(const CourseRoute& route);
 
 float LengthOf(const RouteLine& line);
+
+// Where a mark ends in a game's own units, of which a metre is `metre`: for one up to the very end of its line, exactly where
+// the game has that, which is `length` as it adds it up. Rounding would have who is past the end just past the mark as well,
+// and put back at the end of the line instead of where the mark says, over and over if there is nothing to stand on.
+float MarkEnd(const RouteLine& line, const RouteMark& mark, float metre, float length);
 Vec3 PlaceAlong(const RouteLine& line, float along);  // past its end, its last point
 Vec3 HeadingAlong(const RouteLine& line, float along);
 

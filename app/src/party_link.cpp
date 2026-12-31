@@ -189,7 +189,7 @@ launcher::VoteResult VoteOf(const online::Party& party) {
     return out;
   };
   const online::PartyEvent& event = party.Event();
-  return {.games = count(party.Vote().plays, true), .maps = count(party.Vote().courses, false), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .seed = party.Seed(), .held = party.Room().Votes(), .drawn = party.Room().next == online::NextPick::VoteRandom};
+  return {.games = count(party.Vote().plays, true), .maps = count(party.Vote().courses, false), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .event = TypeOf(event.kind, event.mirrored), .seed = party.Seed(), .held = party.Room().Votes(), .drawn = party.Room().next == online::NextPick::VoteRandom};
 }
 
 std::vector<std::pair<std::string, std::string>> PartyLink::TakeNews() {
@@ -230,6 +230,7 @@ launcher::PartyView PartyLink::View() const {
   view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish, .next = static_cast<launcher::NextEvent>(party_->Room().next), .name = party_->Room().name};
   view.room.listed = party_->Room().listed == online::Listed::Yes;
   view.sets = party_->Keeps();
+  if (const online::PartyMember* m = party_->Find(party_->Room().keeper); m && !view.sets) view.keeper = m->name;
   view.settling = party_->Wishes();
   view.turn = party_->Turn();
   const net::PlayerId picker = party_->Picker();

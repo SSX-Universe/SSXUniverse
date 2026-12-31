@@ -125,6 +125,40 @@ void UpdateRankingPlacement(cAI& ai)
         for (i = 1; i < ai.NumberOfRidersAllocated; i++) {
             ai.Boarders[order[i]]->CheckID = order[i - 1];
         }
+        // ONLINE: the next one by hits can be anywhere on the course, and the game was never finished for more than two. So
+        // everybody goes for somebody near, a player rather than a computer rider, and not all for the same one.
+        for (i = 0; i < ai.NumberOfRidersAllocated; i++) {
+            cBoarder* rider = ai.Boarders[i];
+            if (rider->Driver != kDriver_Computer) {
+                continue;
+            }
+            float best = 1e10f;
+            int quarry = -1;
+            for (int j = 0; j < ai.NumberOfRidersAllocated; j++) {
+                const cBoarder* other = ai.Boarders[j];
+                if (j == i || other->FinishTime >= 0) {
+                    continue;
+                }
+                float far = fabsf(rider->DistanceLeft - other->DistanceLeft) + 500.0f;
+                for (int k = 0; k < i; k++) {
+                    if (ai.Boarders[k]->Driver == kDriver_Computer && ai.Boarders[k]->CheckID == j) {
+                        far += 1000.0f;
+                    }
+                }
+                if (other->Driver != kDriver_Computer) {
+                    far *= 0.4f;
+                }
+                if (j == rider->Quarry) {
+                    far *= 0.6f;
+                }
+                if (far < best) {
+                    best = far;
+                    quarry = j;
+                }
+            }
+            rider->Quarry = quarry;
+            rider->CheckID = quarry;
+        }
         break;
     }
     case kGameModePracticeRace:

@@ -112,6 +112,7 @@ void CourseRenderer::Release() {
   for (const Texture& t : textures_) device_.DestroyTexture(t.handle);
   for (const rhi::TextureHandle t : lightMaps_) device_.DestroyTexture(t);
   textures_.clear();
+  detailAhead_.reset();
   detailRoom_.reset();
   lightMaps_.clear();
   for (Mesh* mesh : {&world_, &sky_}) {
@@ -218,10 +219,34 @@ rhi::TextureHandle CourseRenderer::MakeTexture(const Image& image, bool mipmaps,
 CourseRenderer::Texture CourseRenderer::MakePicture(const Image& image, const char* name) {
   Texture t;
   if (image.detail) {
+    const u32 own = std::max(image.width, image.height);
     if (!detailRoom_) detailRoom_ = std::make_unique<DetailRoom>(device_);
-    if ((t.handle = detailRoom_->Make(image, false, name, t.needsMipmaps))) return t;
+    if (image.detail->later) {
+      if (!detailAhead_) detailAhead_ = std::make_unique<DetailAhead>();
+      detailAhead_->Ask({textures_.size(), own, name, image.detail});
+    } else if ((t.handle = detailRoom_->Make(*image.detail, own, false, name, t.needsMipmaps))) {
+      return t;
+    }
   }
   return {MakeTexture(image, true, name), MipLevels(image) > 1};
+}
+
+bool CourseRenderer::HasAllDetail() const { return !detailAhead_ || detailAhead_->Done(); }
+
+// A few at a time, so that no picture has to wait for many.
+void CourseRenderer::TakeDetail() {
+  if (!detailAhead_) return;
+  constexpr size_t kAtOnce = size_t{8} << 20;
+  DetailAhead::Picture picture;
+  for (size_t bytes = 0; bytes < kAtOnce && detailAhead_->Take(picture);) {
+    if (!picture.detail || picture.texture >= textures_.size()) continue;
+    bytes += picture.detail->bytes.size();
+    Texture t;
+    if (!(t.handle = detailRoom_->Make(*picture.detail, picture.own, false, picture.name, t.needsMipmaps))) continue;
+    device_.DestroyTexture(textures_[picture.texture].handle);
+    textures_[picture.texture] = t;
+    if (picture.texture < textureHandles_.size()) textureHandles_[picture.texture] = t.handle;
+  }
 }
 
 // Joins the solid parts by material and by squares of the course, so that each needs one draw and can be left out when
@@ -415,6 +440,7 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     mesh->vertexData = {};
     mesh->indexData = {};
   }
+  if (number == 0) TakeDetail();
   for (Texture& t : textures_) {
     if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
     t.needsMipmaps = false;

@@ -251,7 +251,7 @@ void PrintUsage() {
       "  --online-outfit=TEXT    in this outfit, as the settings file has it, instead of the one chosen\n"
       "  --online-opponents=N    with this many computer riders\n"
       "  --online-options=LIST   with these of its game's event options (abilities=11;difficulty=2)\n"
-      "  --online-event=KIND     race (the usual), slopestyle, mirror-race, mirror-slopestyle or freeride\n"
+      "  --online-event=KIND     race (the usual), slopestyle, mirror-race, mirror-slopestyle, freeride or knockdown\n"
       "  --online-rider2=ID      with another player as this rider, in a part of the window; 3 and 4 likewise\n"
       "  --online-ride2=LIST     and how that one rides\n"
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
@@ -391,10 +391,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
     } else if (StartsWith(arg, "--online-event=", v)) {
       using launcher::EventType;
       const std::pair<std::string_view, EventType> kEvents[] = {{"race", EventType::Race}, {"slopestyle", EventType::Slopestyle}, {"mirror-race", EventType::MirrorRace},
-                                                                {"mirror-slopestyle", EventType::MirrorSlopestyle}, {"freeride", EventType::Freeride}};
+                                                                {"mirror-slopestyle", EventType::MirrorSlopestyle}, {"freeride", EventType::Freeride}, {"knockdown", EventType::Knockdown}};
       const auto event = std::find_if(std::begin(kEvents), std::end(kEvents), [&](const auto& e) { return e.first == v; });
       if (event != std::end(kEvents)) opt.onlineEvent = event->second;
-      else log::Warn("--online-event is race, slopestyle, mirror-race, mirror-slopestyle or freeride, not {}", v);
+      else log::Warn("--online-event is race, slopestyle, mirror-race, mirror-slopestyle, freeride or knockdown, not {}", v);
     } else if (StartsWith(arg, "--online-options=", v)) {
       opt.onlineChoices = online::ReadChoices(v);
     } else if (StartsWith(arg, "--online-opponents=", v)) {
@@ -1216,6 +1216,7 @@ int Run(Options opt) {
       const bool plays = game && game->style;
       lists.listedOnly = !plays;
       for (const online::BoardType& b : game ? game->content({})->BoardTypes() : std::vector<online::BoardType>{}) lists.boards.push_back({b.name, b.id});
+      for (online::Style::OwnEvent& e : plays ? game->style({})->OwnEvents() : std::vector<online::Style::OwnEvent>{}) lists.ownEvents.push_back({app::TypeOf(e.kind, false), std::move(e.name)});
       for (online::EventOption& o : plays ? game->style({})->Options() : std::vector<online::EventOption>{}) {
         launcher::LobbyOption& option = lists.options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents, o.modifier});
         for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
@@ -1278,7 +1279,9 @@ int Run(Options opt) {
     for (const launcher::GameEntry& e : app.Main().Entries()) {
       if (e.kind == launcher::EntryKind::Game) games.push_back(e.id);
     }
-    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods));
+    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods,
+        [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); },
+        std::map<std::string, launcher::CourseFiles>{{"tricky", app::CourseFilesOf("tricky")}}));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
@@ -1294,6 +1297,9 @@ int Run(Options opt) {
   if (opt.settingsPage) app.OpenSettings(*opt.settingsPage);
   if (opt.openOnline || opt.leaderboards || opt.serverPreview) app.OpenOnline();
   if (opt.leaderboards) app.OpenLeaderboards();
+  const auto& chosenMods = app.GetSettings().mods;
+  if (opt.play.empty() && std::any_of(chosenMods.begin(), chosenMods.end(), [](const auto& of) { return std::any_of(of.second.begin(), of.second.end(), [](const launcher::ModChoice& m) { return m.enabled; }); }))
+    app.LookAtMods();  // so that neither a game nor SSX Online has to wait for it
   if (opt.workshop) {
     app.OpenWorkshop(static_cast<launcher::WorkshopPage>(opt.workshopPage));
     if (opt.workshopPreview) app.WorkshopUi().SetMods(PreviewMods(app.WorkshopUi().Content()));
@@ -1866,6 +1872,8 @@ int Run(Options opt) {
     std::vector<std::unique_ptr<online::Content>> contents;
     contents.push_back(withOthers(makeContent(*game, files[0])));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
+    const auto own = style->OwnEvents();
+    if (!online::EveryGameHas(rules.kind) && std::none_of(own.begin(), own.end(), [&](const auto& e) { return e.kind == rules.kind; })) rules.kind = online::EventKind::Race;
     if (const size_t players = guests.size() + 1, there = std::min(contents[0]->Players(), style->Players()); players > there) {
       startProblem = there < 2 ? std::format("Split screen isn't ready yet for {}. Pick another, or have the guests leave with their back button.",
                                              style->Players() < 2 ? "the game you play as" : "this map's game")
@@ -1973,7 +1981,7 @@ int Run(Options opt) {
   };
   // The best run of this player that has its ghost; empty without one.
   const auto bestGhost = [&](const std::string& courseId, online::EventKind kind, const std::string& playId, bool mirrored) -> std::string {
-    if (kind == online::EventKind::Freeride) return {};
+    if (!online::KeepsRuns(kind)) return {};
     for (const online::BestRun& run : records.Best(courseId, kind, playId, mirrored)) {
       if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) return file;
     }
@@ -2271,6 +2279,7 @@ int Run(Options opt) {
     return due > std::exchange(idleSaid, due) ? ui::Cue::Accept : cue;
   };
   bool onServer = false;  // the player is looking at Online Play
+  std::string controlOf;  // the room that this player was given control of
   int toldPing = -1;  // ms, of this player's party there
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
   // This player's best run with each rider on each leaderboard, by the name of its ghost: what the server's leaderboards take.
@@ -2297,7 +2306,9 @@ int Run(Options opt) {
   };
   std::set<std::string> bests = bestRuns();
   u32 bestsOf = records.Changes();
-  const auto sendRuns = [&] {
+  std::map<std::string, std::string> newBests;  // those ridden since the program started that aren't on the server yet, with their results
+  // Those of `newBests` alone during a race, where the others would only keep the disk busy.
+  const auto sendRuns = [&](bool racing) {
     if (records.Changes() != bestsOf) {
       bestsOf = records.Changes();
       std::set<std::string> now = bestRuns();
@@ -2309,7 +2320,13 @@ int Run(Options opt) {
       }
       if (better && account->SignedIn() && app.GetSettings().online.sendRuns == launcher::OnlineSettings::kShareAsk) app.AskSendRuns();
     }
-    if (const std::string done = account->TakeSent(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
+    const std::optional<app::AccountLink::Sent> sent = account->TakeSent();
+    if (sent) {
+      const auto ridden = newBests.find(sent->name);
+      if (ridden != newBests.end() && sent->taken) app.Note("Uploaded to the leaderboards", ridden->second, platform::NowSeconds());
+      if (ridden != newBests.end()) newBests.erase(ridden);
+    }
+    if (const std::string done = sent ? sent->name : std::string(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
       std::string text;
       for (const std::string& line : sentRuns) text += line + "\n";
       platform::CreateDirectories(onlineSaves);
@@ -2318,14 +2335,16 @@ int Run(Options opt) {
     }
     if (app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOn || !account->CanSend()) return;
     for (const std::string& name : bests) {
-      if (sentRuns.contains(sentLine(name))) continue;
+      if (sentRuns.contains(sentLine(name)) || (racing && !newBests.contains(name))) continue;
       std::vector<u8> file;
       online::Ghost run;
       if (!platform::ReadFile(platform::JoinPath(ghostFolder, name), file) || !online::ReadGhost(file, run, nullptr)) {
         sentRuns.insert(sentLine(name));  // of no use to the server either
         continue;
       }
-      if (std::any_of(run.opponents.begin(), run.opponents.end(), [](const std::string& id) { return online::ContentGame(id) == online::kMadeGame; })) {
+      // Nor a party's with more riders than the server takes: what was heard of them makes the file too long.
+      const bool crowded = run.party && run.opponents.size() + 1 > static_cast<size_t>(launcher::kMostServerPlayers);
+      if (crowded || std::any_of(run.opponents.begin(), run.opponents.end(), [](const std::string& id) { return online::ContentGame(id) == online::kMadeGame; })) {
         besideMade.insert(name);
         bests = bestRuns();  // the next best there goes in its place
         return;
@@ -2866,7 +2885,17 @@ int Run(Options opt) {
       if (partyView.roomHosts && !serverParty.title.empty()) partyView.room.name = serverParty.title;
       if (partyView.sets && partyLink.Get()->Room().listed == online::Listed::Unknown) partyView.room.listed = serverParty.listed;
       if (partyView.roomHosts && (serverParty.mine || (!me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)))) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
-      partyView.ridesComputers = partyView.roomHosts && serverParty.rides;
+      partyView.mine = serverParty.mine;
+      partyView.large = partyView.roomHosts && partyView.powers.control && !serverParty.direct;
+      // Whoever has control of a room has the computer riders in it, as its owner does at first.
+      partyView.ridesComputers = partyView.roomHosts && partyView.keeper.empty() && (serverParty.rides || (partyView.sets && !serverParty.direct));
+      // Admins give others control of a room, or take it.
+      if (partyView.roomHosts && partyView.sets) partyView.powers.rooms = true;
+      if (static std::pair<std::string, bool> hadControl; !partyView.settling && std::exchange(hadControl, std::pair(serverParty.party, partyView.sets && !partyView.mine)) != hadControl) {
+        if (hadControl.second) app.Note("You have control of the room", "Set the event and the room like a host", platform::NowSeconds());
+        else if (controlOf == serverParty.party) app.Note("The room is somebody else's again", "You had control of it", platform::NowSeconds());
+        controlOf = hadControl.second ? serverParty.party : std::string();
+      }
       if (partyView.powers.Any()) {
         for (const app::AccountLink::Seat& s : seats) {
           if (s.slot != serverParty.relay.slot && s.slot > 0) partyView.seats.push_back({s.slot, s.name});
@@ -2962,6 +2991,12 @@ int Run(Options opt) {
       const app::OnlineView::State state = onlineView->Update(dt);
       onlineTimes.Spent(app::FrameTimes::Race);
       showRecords();
+      if (const auto best = onlineView->TakeNewBest()) {
+        std::string result = best->kind == online::EventKind::Slopestyle ? launcher::PointsText(best->points) + " points" : launcher::RunTimeText(best->time);
+        app.Note(best->ofAll ? "New best run" : "New best run as " + nameOf(best->characterId), result, platform::NowSeconds());
+        newBests[best->ghost] = std::move(result);
+      }
+      if (account && !newBests.empty()) sendRuns(true);
       if (const auto verdict = onlineView->TakeVerdict()) {
         const online::Ghost& run = verdict->run;
         const bool points = run.rules.kind == online::EventKind::Slopestyle || (verdict->time && verdict->points != run.points);
@@ -3361,7 +3396,7 @@ int Run(Options opt) {
         app.OnGhostFetched(file, problem);
       }
       if (app.InLeaderboards()) app.LeaderboardsUi().SetOnline(boardsOf(app.LeaderboardsUi().Wanted()));
-      sendRuns();
+      sendRuns(false);
       if (const std::string link = account->TakeLink(); !link.empty()) openLink(link);
       if (!app.DialogOpen()) {
         if (auto said = account->TakeSaid()) {
@@ -3537,7 +3572,7 @@ int Run(Options opt) {
         if (account && partyLink.OnServer()) account->Staff(serverParty, "close", 0, {});
         break;
       case launcher::AppAction::OrderParty:
-        if (account && partyLink.OnServer()) account->Order(serverParty, result.order, result.courseId, result.eventType);
+        if (account && partyLink.OnServer()) account->Order(serverParty, result.order, result.courseId, result.eventType, result.slot);
         break;
       case launcher::AppAction::ReportPicture:
         if (app::OutfitSharing::Seen seen = outfitSharing.Report(result.slot); seen.number != 0 && account && partyLink.OnServer()) account->Report(serverParty, seen.what, std::move(seen.packed), seen.name);
@@ -3623,7 +3658,7 @@ int Run(Options opt) {
         if (wish.event || wish.room) party->Wish(std::move(wish));
       }
       const online::EventRules rules = app::RulesOf(lobby.Settings().type, {});
-      const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
+      const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Opponents();
       const online::PartyEvent event{lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
                                      rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored};
       if (!startAsked) party->SetEvent(event);

@@ -755,7 +755,14 @@ void AddRoute(game::cPathSys& paths, Course& course) {
     if (!path) continue;
     const Vec3 heading = ToVec3(path->getPathHeading(0.0f)), level{heading.x, heading.y, 0.0f};
     if (!Finite(level) || !(online::Length(level) > 0.01f)) continue;
-    course.starts.push_back({ToVec3(path->getStart()) * kMetres, online::Normalised(level)});
+    // Pipedream's gate is for two, all that the game has there: its other six are further down and face back up. What is
+    // behind the gate is solid.
+    const Vec3 direction = online::Normalised(level);
+    if (!course.starts.empty() && Dot(direction, course.starts[0].direction) < 0.0f) {
+      course.startsAhead = true;
+      continue;
+    }
+    course.starts.push_back({ToVec3(path->getStart()) * kMetres, direction});
   }
   if (online::ValidRoute(route)) course.route = std::move(route);
   else log::Warn("SSX (2000): {} has a broken way down", course.id);

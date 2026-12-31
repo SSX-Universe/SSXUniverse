@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <format>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -420,7 +422,7 @@ struct GameTexture {
   bool mipmaps = false;
   // A mod's picture that is shown in place of the game's pixels, or will be.
   u64 ticket = 0;       // 0: none
-  std::string picture;
+  std::string picture;  // Wanted of the command
   float across = 1, down = 1;
   u64 pictureMemory = 0;  // once it is there
 };
@@ -679,6 +681,14 @@ void GfxPlayer::Impl::DropTexture(GameTexture& t) {
   t = {};
 }
 
+// What a command has the host show in place of its pixels, to tell it from another: empty for nothing.
+std::string Wanted(const SsxGfxTextureCommand& c) {
+  std::string wanted = c.picture ? c.picture : "";
+  for (u32 i = 0; i < c.layer_count; ++i) wanted += std::format("\n{}{}", c.layers[i].whole ? '=' : '+', c.layers[i].picture);
+  if (!c.picture && c.layer_count > 0) wanted += std::format("\n{:x}", std::hash<std::string_view>{}({reinterpret_cast<const char*>(c.pixels), static_cast<size_t>(c.width) * static_cast<size_t>(c.height) * 4}));
+  return wanted;
+}
+
 void GfxPlayer::Impl::AskForPicture(i32 id, GameTexture& t, const SsxGfxTextureCommand& c) {
   if (!pictures) {
     // Half of the graphics memory: the rest is the screen's, the course's and other programs'.
@@ -687,12 +697,20 @@ void GfxPlayer::Impl::AskForPicture(i32 id, GameTexture& t, const SsxGfxTextureC
     log::Info("Mods: their pictures can take {} MB of the graphics memory{}", (memory > 0 ? memory : kUnknownMemory) >> 21, memory > 0 ? "" : ", whose size isn't known");
   }
   t.ticket = ++lastTicket;
-  t.picture = c.picture;
+  t.picture = Wanted(c);
   t.across = c.picture_across;
   t.down = c.picture_down;
   pictureOf[t.ticket] = id;
-  pictures->Ask({t.ticket, t.picture, t.across, t.down, c.picture_alpha, static_cast<u32>(std::max(c.width, c.height))});
-  if (const u64 size = platform::PartReader::SizeOf(t.picture); size > 0 && size <= kSmallPicture) smallPictures = true;
+  PictureRequest request{t.ticket, c.picture ? c.picture : "", t.across, t.down, c.picture_alpha, static_cast<u32>(std::max(c.width, c.height))};
+  for (u32 i = 0; i < c.layer_count; ++i) request.layers.push_back({c.layers[i].picture, c.layers[i].whole != 0});
+  if (!c.picture) {
+    const auto part = [](i32 of, float share) { return std::clamp(static_cast<u32>(std::lround(static_cast<float>(of) * share)), 1u, static_cast<u32>(of)); };
+    const size_t bytes = static_cast<size_t>(c.width) * static_cast<size_t>(c.height) * 4;
+    request.own = Crop({static_cast<u32>(c.width), static_cast<u32>(c.height), {c.pixels, c.pixels + bytes}}, 0, 0, part(c.width, t.across), part(c.height, t.down));
+  }
+  const std::string first = c.picture ? c.picture : c.layers[0].picture;
+  pictures->Ask(std::move(request));
+  if (const u64 size = platform::PartReader::SizeOf(first); size > 0 && size <= kSmallPicture) smallPictures = true;
 }
 
 // Puts what has been read by now in place of the games' own.
@@ -771,7 +789,8 @@ void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFra
       }
       case SSX_GFX_TEXTURE_UPLOAD:
         if (t.handle && t.scale == 1 && c.pixels && c.width == t.width && c.height == t.height) {
-          if (c.picture && t.ticket != 0 && t.picture == c.picture && t.across == c.picture_across && t.down == c.picture_down) break;  // it has it
+          const bool shown = c.picture || c.layer_count > 0;
+          if (shown && t.ticket != 0 && t.picture == Wanted(c) && t.across == c.picture_across && t.down == c.picture_down) break;  // it has it
           if (t.ticket != 0) {
             const GameTexture before = t;
             DropTexture(t);
@@ -788,7 +807,7 @@ void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFra
           const size_t bytes = static_cast<size_t>(c.width) * static_cast<size_t>(c.height) * 4;
           device.UpdateTexture(t.handle, {0, 0, static_cast<u32>(c.width), static_cast<u32>(c.height)}, c.pixels, bytes);
           if (t.mipmaps) mips.push_back(t.handle);
-          if (c.picture) AskForPicture(c.id, t, c);
+          if (shown) AskForPicture(c.id, t, c);
         }
         break;
       case SSX_GFX_TEXTURE_DESTROY:

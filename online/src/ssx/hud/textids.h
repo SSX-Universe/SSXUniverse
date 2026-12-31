@@ -8,10 +8,13 @@ enum tTextId {
     kOvNotApplicable = 0x1,
     kOvShowoffResults = 0xC,
     kOvSingleEventResults = 0xF,
+    kOvKnockdownResults = 0x10, // descriptive name
     kOvTitleRank = 0x11,
     kOvTitleName = 0x12,
     kOvTitleTime = 0x14,
     kOvTitlePoints = 0x15,
+    kOvTitleHits = 0x17,  // descriptive name
+    kOvTitleFalls = 0x18, // descriptive name
     kResultsStylePoints = 0x2C,
     kResultBiggestAir = 0x2D,
     kResult180s = 0x2E,

@@ -25,8 +25,6 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 
 | Item | Notes |
 | --- | --- |
-| Single pictures that take 0.2 to 0.9 s in a race | Measured on 31 December with an install on a hard disk, with and without texture packs: 882 ms on ARA1 12 s in, 518 ms on Garibaldi 13 s in, all of it in "race". Perhaps a file that is read as the race goes on; not looked into. |
-| Put back for ever on Gravitude | Found by the owner (29 December, 0.0.301): riding as SSX 3 in a party, at 58 % of Gravitude (about 1,490 m left, 3,850 m up), "Off limits" came again and again at the same place for at least 16 s. Not found: put back from 633 places on, beside and under every line of that stretch, no rider was put back twice within 15 m. Still to be known: what they pressed, and how they got there. |
 | The camera leaves a pipe | Seen on Tokyo Megaplex ridden as SSX 3, and again on 31 December: high on a pipe's side the game's camera ends up outside it for a moment, and the rider can't be seen. `--online-course=tricky/course/megaple --online-game=ssx3 --online-rider=ssx3/rider/mac --online-opponents=5 --online-ride=race@0-1,follow@0-60000,up@0-60000 --frames=2000` shows it. |
 | Outfit screens and swapped buttons | With "Swap confirm and back buttons" on and Button prompts on Original, the games' own outfit screens still show cross for select and circle for back, as those pictures are the games'. With any other choice of prompts they are right. |
 | Into the snow at a gate | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins (seen again on 31 December). |

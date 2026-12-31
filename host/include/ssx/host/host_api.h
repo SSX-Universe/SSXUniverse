@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 27u
+#define SSX_HOST_API_VERSION 28u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -82,6 +82,12 @@ typedef enum SsxGfxTextureOp {
     SSX_GFX_TEXTURE_DESTROY = 2
 } SsxGfxTextureOp;
 
+/* A PNG (a path in UTF-8) laid over a texture. */
+typedef struct SsxGfxPictureLayer {
+    const char* picture;
+    int32_t whole; /* 1: all of it, and its alpha too if any of it isn't solid; 0: as much as it is solid, and the alpha stays */
+} SsxGfxPictureLayer;
+
 typedef struct SsxGfxTextureCommand {
     uint32_t op;        /* SsxGfxTextureOp */
     int32_t id;
@@ -95,6 +101,11 @@ typedef struct SsxGfxTextureCommand {
     const char* picture;
     float picture_across, picture_down; /* the part of the texture it covers, 0..1 from the top left; the rest repeats its edge */
     float picture_alpha;                /* what alpha its solid parts get, 0..1 */
+
+    /* What the host lays over that picture, or over these pixels where there is none, one after the other. The three above
+     * hold for them too. */
+    const SsxGfxPictureLayer* layers;
+    uint32_t layer_count;
 } SsxGfxTextureCommand;
 
 /* A mesh: triangles that stay with the host from frame to frame, moved by bones (SsxGfxSkin). The module names meshes

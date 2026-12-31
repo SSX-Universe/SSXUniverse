@@ -185,6 +185,19 @@ bool OptionRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
   return index != old;
 }
 
+bool DropDownRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id, const Rect& row, std::string_view label,
+                 std::string_view value, bool open) {
+  const RowState st = RowBegin(ctx, c, theme, id, row, label, InteractFlags::None, true);
+  const float s = ctx.Scale();
+  if (open) c.StrokeRect(row, theme.accent, 2 * s, theme.Round(10 * s));
+  const Vec2 tip(row.Right() - (kPad + 10) * s, row.Center().y + 5 * s);
+  const Color line = theme.OnRow(Color::Lerp(theme.textDim, theme.accent, open ? 1.0f : st.hot), st.hot);
+  c.DrawLine(tip + Vec2(-9 * s, -9 * s), tip, 3 * s, line);
+  c.DrawLine(tip, tip + Vec2(9 * s, -9 * s), 3 * s, line);
+  DrawTextRight(c, theme.fontSemiBold, kValuePx * s, tip.x - 28 * s, row.Center().y, theme.OnRow(theme.textPrimary, st.hot), value);
+  return st.ia.clicked;
+}
+
 void DrawSignal(render::Canvas& c, Vec2 at, float px, int left, const Color& empty, float alpha) {
   const float bar = px * 0.16f;
   const Color lit = left >= 3 ? Color(0.35f, 0.85f, 0.45f, 1.0f) : left == 1 ? Color(1.0f, 0.25f, 0.2f, 1.0f) : Color(1.0f, 0.75f, 0.1f, 1.0f);

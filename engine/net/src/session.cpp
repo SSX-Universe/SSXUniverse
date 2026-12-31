@@ -238,6 +238,11 @@ void Session::Update(double now) {
     }
     DropPeer(i);
   }
+  // To many at once, word that comes in from one after the other goes on together, or it would be a packet each time.
+  constexpr size_t kMany = 8;
+  constexpr double kTogether = 0.015;
+  if (peers_.size() > kMany && now_ >= flushed_ && now_ - flushed_ < kTogether) return;
+  flushed_ = now_;
   for (Peer& p : peers_) FlushPeer(p);
 }
 

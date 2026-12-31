@@ -377,7 +377,7 @@ bool ServerScreen::DrawFilters(const Frame& f, const LobbyContent& content, ui::
 void ServerScreen::DrawFilterList(const Frame& f, const LobbyContent& content) {
   const bool events = filter_ == Filter::Event;
   std::vector<std::string> names = {"All"}, ids = {""};
-  for (int i = 0; events && i < static_cast<int>(EventType::Count); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
+  for (int i = 0; events && EveryGameHas(static_cast<EventType>(i)); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
   for (const LobbyGame& g : content.games) {
     if (!events && !g.listedOnly) names.push_back(g.name), ids.push_back(g.id);
   }
@@ -528,11 +528,7 @@ void ServerScreen::DrawCreate(const Frame& f, const ServerAccount& account, cons
   y += kButton + kGap;
   ui::OptionRow(ui, c, theme_, ListedId(), f.R(x, y, room, kButton), "Who can join", listed_, {"Anybody", "With the code"});
   y += kButton + kGap;
-  std::vector<std::string> counts;
-  for (int i = kFewestPlayers; i <= kMostPlayers; ++i) counts.push_back(std::to_string(i));
-  int most = most_ - kFewestPlayers;
-  ui::OptionRow(ui, c, theme_, MostId(), f.R(x, y, room, kButton), "Most players", most, counts);
-  most_ = most + kFewestPlayers;
+  ui::SliderRow(ui, c, theme_, MostId(), f.R(x, y, room, kButton), "Most players", most_, kFewestPlayers, account.powers.control ? kMostAdminPlayers : kMostPlayers, 1, "");
   y += kButton + kGap;
   std::vector<std::string> games;
   for (const LobbyGame& g : content.games) games.push_back(g.name);

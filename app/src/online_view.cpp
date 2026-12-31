@@ -30,6 +30,7 @@ constexpr double kCountdown = 3.0;       // seconds that are counted, where the 
 constexpr double kGoShows = 1.0;
 constexpr double kFinishShows = 2.9;     // seconds that the games' displays have the finish up before anything else
 constexpr double kLoadingShows = 3.0;    // the loading screen, at least: what has only just been loaded makes the first pictures slow
+constexpr double kDetailWaits = 5.0;     // and with what a texture pack has for the course on its way, up to this
 constexpr double kLooksAround = 1.5;     // of them, the course is drawn from all the way down it
 constexpr double kSettles = 1.0;         // that everybody sees the course for before the start they know, in a party once all have loaded
 constexpr double kBeforeStart = 60.0;    // a course's own time at the start of a party's race, the same for all of them
@@ -105,11 +106,14 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
     return;
   }
   loader_ = std::thread([this] {
-    games::common::WaitForShownPictures();
+    games::common::WaitForShownPictures(3.0);  // the first time with a pack can take a minute: then they come during the race
     const double start = platform::NowSeconds();
     const online::Content* own = ContentOf(courseId_);
     if (!own) error_ = "The course's game isn't there.";
-    ok_ = own && own->LoadCourseFor(courseId_, rules_.kind, course_, &error_);
+    {
+      const games::common::DetailLater later;  // a whole course's take a while: they show as they come
+      ok_ = own && own->LoadCourseFor(courseId_, rules_.kind, course_, &error_);
+    }
     if (ok_ && style_ && online::ContentGame(courseId_) != style_->GameId()) style_->AdaptCourse(course_);
     if (ok_ && online::ValidCourse(course_, &error_)) {
       ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths, course_.rails);
@@ -393,7 +397,8 @@ bool OnlineView::InfoAsked() const {
 
 launcher::RaceInfo OnlineView::Info() const {
   launcher::RaceInfo info{.gameId = style_->GameId(), .courseId = courseId_, .game = {}, .map = {}, .event = {}, .more = {}, .ranked = !Freeride(), .riders = {}};
-  info.event = std::string(rules_.mirrored ? "Mirror " : "") + (Freeride() ? "Freeride" : rules_.kind == online::EventKind::Slopestyle ? "Slopestyle" : "Race");
+  info.event = std::string(rules_.mirrored ? "Mirror " : "") + online::EventKindName(rules_.kind);
+  if (rules_.kind == online::EventKind::Knockdown) info.pointsName = "Hits / falls";
   if (watching_) info.more.push_back("Replay");
   for (const online::EventOption& o : style_->Options()) {
     if (!o.modifier) continue;
@@ -405,7 +410,7 @@ launcher::RaceInfo OnlineView::Info() const {
   if (Freeride()) std::sort(all.begin(), all.end(), [](const Placed& a, const Placed& b) { return a.rider < b.rider; });
   for (const Placed& p : all) {
     launcher::RaceInfo::Rider r{.name = p.name, .characterId = p.me ? characterId_ : p.rider > 0 && p.rider <= others_.size() ? others_[p.rider - 1].characterId : std::string{}, .character = {},
-                                .points = std::to_string(p.points), .result = {}, .mine = p.me || (guests_ && p.rider <= guests_), .gone = !p.here || p.out};
+                                .points = rules_.kind == online::EventKind::Knockdown ? std::format("{} / {}", online::Knocks::Of(p.points).hits, online::Knocks::Of(p.points).falls) : std::to_string(p.points), .result = {}, .mine = p.me || (guests_ && p.rider <= guests_), .gone = !p.here || p.out};
     r.result = !p.here ? "Left" : p.out ? "DNF" : p.time ? TimeText(*p.time) : std::format("{:.0f} m to go", p.left);
     if (const online::PartyMember* m = party_ && !watching_ && p.here && (p.me || (p.rider > 0 && p.rider <= others_.size())) ? party_->Find(p.me ? party_->Me() : others_[p.rider - 1].id) : nullptr; m && !m->computer) {
       r.online = true, r.signal = static_cast<launcher::PartyPlayer::Signal>(m->signal), r.ping = m->ping < 0.0f ? -1 : static_cast<int>(m->ping * 1000.0f + 0.5f);
@@ -688,7 +693,13 @@ void OnlineView::ReadyRace() {
   riders_->SetControlLayout(layout_);
   riders_->Meet(life_.get());
   riders_->SetRenderDistance(look_.renderDistance);
-  limit_ = style_->TimeLimit(courseId_, rules_);
+  float metres = 0.0f;  // from the course's own start, whose place is the same on every machine
+  if (route_.Known()) {
+    online::Race way(route_, style_->StepSeconds());
+    way.Start(start_, startDirection_, 0.0);
+    metres = way.Whole();
+  }
+  limit_ = style_->TimeLimit(courseId_, rules_, metres);
   if (const online::CourseDetails* details = ground_.Details(); !limit_ && details && !StyleRunsCourse(*style_, details)) limit_ = details->TimeLimit(courseId_, rules_.kind);
   if (Freeride()) limit_.reset();
   if (party_) party_->SetTimeLimit(limit_);
@@ -752,7 +763,7 @@ void OnlineView::StartRace() {
   if (coming_ && coming_->ridden) rival_ = std::move(coming_);
   coming_.reset();
   run_.reset();
-  if ((!party_ || Live()) && !spectates_ && !guests_ && !Freeride() && !from_ && counted_ && !rehearsing_ && !watching_ && others_.size() <= online::kMostOpponentsKept) {
+  if ((!party_ || Live()) && !spectates_ && !guests_ && online::KeepsRuns(rules_.kind) && !from_ && counted_ && !rehearsing_ && !watching_ && others_.size() <= online::kMostOpponentsKept) {
     run_ = std::make_unique<online::Ghost>();
     run_->gameId = style_->GameId(), run_->courseId = courseId_, run_->characterId = characterId_, run_->outfit = outfit_;
     for (const Other& other : others_) run_->opponents.push_back(other.characterId);
@@ -844,7 +855,7 @@ void OnlineView::StartTape() {
   taping_.reset();
   tapeSize_ = 0, tapeDone_ = -1.0;
   if (!Live()) return;
-  const bool keeps = keepReplay_ && !spectates_ && race_ && !Freeride() && !from_ && !others_.empty() && others_.size() <= online::kMostOpponentsKept;
+  const bool keeps = keepReplay_ && !spectates_ && race_ && online::KeepsRuns(rules_.kind) && !from_ && !others_.empty() && others_.size() <= online::kMostOpponentsKept;
   if (!keeps) return party_->DropHeard();
   taping_ = std::make_unique<online::Replay>();
   online::Ghost& run = taping_->run;
@@ -921,15 +932,15 @@ void OnlineView::LookAt(size_t player, std::optional<size_t> whom) {
   riders_->Watch(whom.value_or(player), player);
 }
 
-// Where the one in this place of so many sets off: where the course has it, with more rows behind if they don't all fit,
+// Where the one in this place of so many sets off: where the course has it, with more rows behind (or before) if they don't all fit,
 // or beside each other around its start.
 std::pair<online::Vec3, online::Vec3> OnlineView::StartOf(size_t place, size_t count) const {
   if (count > 1 && !from_ && !starts_.empty()) {
     constexpr float kRow = 2.5f, kSteepest = 5.0f;  // m; from one row to the next the ground goes up or down no more than that
     const online::Course::Start& at = starts_[place % starts_.size()];
-    const online::Vec3 back = online::Normalised({-at.direction.x, -at.direction.y, 0.0f}) * kRow;
+    const online::Vec3 next = online::Normalised({at.direction.x, at.direction.y, 0.0f}) * (startsAhead_ ? kRow : -kRow);
     online::Vec3 stands = at.place;
-    for (size_t row = place / starts_.size(); row > 0; --row) stands = ground_.Onto(stands + back, kSteepest);
+    for (size_t row = place / starts_.size(); row > 0; --row) stands = ground_.Onto(stands + next, kSteepest);
     return {stands, at.direction};
   }
   constexpr float kBetween = 1.6f, kBehind = 2.5f;  // m
@@ -1151,7 +1162,7 @@ void OnlineView::Ride(float dt) {
       }
       if (!rode || others_[i].race->Phase() != online::RidePhase::Finished || others_[i].race->Out()) continue;
       if (rehearsing_ || Freeride()) continue;
-      log::Info("SSX Online: {} finished in {}", others_[i].name, TimeText(others_[i].race->Time()));
+      log::Info("SSX Online: {} finished in {}{}", others_[i].name, TimeText(others_[i].race->Time()), online::GoesByPoints(rules_.kind) ? " with " + online::PointsText(rules_.kind, at.points) : "");
       if (others_[i].hosted) party_->Finish(others_[i].race->Time(), at.points, others_[i].id);
     }
     if (race_ && limit_ && !checkpoints_.Places().empty()) PassCheckpoints();
@@ -1175,7 +1186,7 @@ void OnlineView::Ride(float dt) {
           bestNow_ = best_ > 0.0 && race_->Time() < best_;
           if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         }
-        log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
+        log::Info("SSX Online: finished in {} with {}", TimeText(race_->Time()), online::PointsText(rules_.kind, now.points));
         FinishRun(race_->Time(), now.points);
         if (records_ && !characterId_.empty() && others_.size() <= online::kMostOpponentsKept) {
           const online::BestRun run{courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), run_ ? run_->when : static_cast<i64>(std::time(nullptr)), rules_.mirrored, riding_};
@@ -1183,6 +1194,9 @@ void OnlineView::Ride(float dt) {
           if (const auto place = records_->Add(run)) {
             log::Info("SSX Online: your {} best on this course", *place + 1);
             KeepGhost(run, before);
+            if (std::none_of(before.begin(), before.end(), [&](const online::BestRun& r) { return r.characterId == run.characterId && !online::Records::Better(run, r); })) {
+              newBest_ = NewBest{online::GhostFileName(run), characterId_, *place == 0, run.kind, run.time, run.points};
+            }
             if (!records_->Save()) log::Warn("SSX Online: the best runs can't be saved");
           }
         }
@@ -1498,7 +1512,7 @@ OnlineView::State OnlineView::Update(float dt) {
         route_ = std::move(rules_.kind == online::EventKind::Slopestyle && course_.pointsRoute.Known() ? course_.pointsRoute : course_.route);
         start_ = course_.start;
         startDirection_ = course_.startDirection;
-        starts_ = std::move(course_.starts);
+        starts_ = std::move(course_.starts), startsAhead_ = course_.startsAhead;
         if (from_) std::tie(start_, startDirection_) = *from_;
         for (const online::Course::Start& at : starts_) log::Detail("SSX Online: somebody sets off at {:.2f},{:.2f},{:.2f}", at.place.x, at.place.y, at.place.z);
         log::Debug("SSX Online: the start is at {:.2f},{:.2f},{:.2f}, towards {:.3f},{:.3f}", start_.x, start_.y, start_.z, startDirection_.x, startDirection_.y);
@@ -1562,7 +1576,7 @@ OnlineView::State OnlineView::Update(float dt) {
     readiedFor_ += std::min(dt, 0.1f);
     around_ = LookAround();
     calm_ = dt > kQuick || around_ ? 0 : calm_ + 1;
-    const bool slow = Settles() ? shownFor_ < kLoadingShows || around_ || (calm_ < kInARow && readiedFor_ < kLongest) : dt > kQuick && drawn_ < kMost;
+    const bool slow = Settles() ? shownFor_ < kLoadingShows || around_ || (calm_ < kInARow && readiedFor_ < kLongest) || (!renderer_.HasAllDetail() && shownFor_ < kDetailWaits) : dt > kQuick && drawn_ < kMost;
     if (drawn_ < kFewest || slow || (held_ && Live())) return State::Loading;
     if (Settles()) log::Debug("SSX Online: ready after {:.1f} s of the loading screen, {:.1f} of them for the first pictures", shownFor_, readiedFor_);
     readying_ = settles_ = false;
@@ -1651,9 +1665,9 @@ void OnlineView::DrawGuest(render::Canvas& canvas, const ui::Theme& theme, size_
   const auto all = Standings();
   size_t place = 0;
   while (place < all.size() && all[place].rider != player) ++place;
-  const bool points = rules_.kind == online::EventKind::Slopestyle;
+  const bool points = online::GoesByPoints(rules_.kind);
   if (!Freeride() && place < all.size()) text(48, Vec2(part.x + 40.0f * s, part.y + 64.0f * s), 0.0f, std::format("{} / {}", place + 1, all.size()));
-  if (points) text(34, Vec2(part.x + 40.0f * s, part.y + 104.0f * s), 0.0f, std::to_string(riders_->State(player).points));
+  if (points) text(34, Vec2(part.x + 40.0f * s, part.y + 104.0f * s), 0.0f, rules_.kind == online::EventKind::Slopestyle ? std::to_string(riders_->State(player).points) : online::PointsText(rules_.kind, riders_->State(player).points));
   if (other.race && other.race->Phase() == online::RidePhase::Finished && !Freeride()) {
     text(60, Vec2(part.x + part.w * 0.5f, part.y + part.h * 0.45f), 0.5f, other.race->Out() ? "Out of time" : "Finish  " + TimeText(other.race->Time()));
     return;
@@ -2059,20 +2073,29 @@ void OnlineView::SpectateFrom(size_t player) {
 
 void OnlineView::WatchNext(size_t player, int way) {
   Seat& seat = seats_[player];
-  const size_t count = others_.size() + 1, from = seat.watched.value_or(player);
+  const size_t from = seat.watched.value_or(player);
   std::optional<size_t> next;
+  // By place, from the front to the back, as things stand now.
+  std::vector<size_t> places;
+  for (const Placed& p : Standings()) {
+    if (p.rider <= others_.size() && (p.me || p.rider > 0)) places.push_back(p.rider);
+  }
+  if (std::find(places.begin(), places.end(), from) == places.end()) places.insert(way > 0 ? places.begin() : places.end(), from);
+  const size_t count = places.size(), stands = static_cast<size_t>(std::find(places.begin(), places.end(), from) - places.begin());
+  const auto after = [&](size_t i) { return places[(stands + (way > 0 ? i : count - i)) % count]; };
   if (replay_) {  // anybody whom there is word of, and its player again
     ownCamera_ = true;
     size_t at = from;
-    do at = (at + count + static_cast<size_t>(way > 0 ? 1 : count - 1)) % count;
-    while (at != from && at != player && !Seen(others_[at - 1]));
+    for (size_t i = 1; i < count && at == from; ++i) {
+      if (const size_t who = after(i); who == player || Seen(others_[who - 1])) at = who;
+    }
     if (at == from) return;
     LookAt(player, at == player ? std::nullopt : std::optional(at));
-    log::Info("SSX Online: the replay follows {}", at == player ? "its player" : others_[at - 1].name);
+    log::Info("SSX Online: the replay follows {}, in place {} of {}", at == player ? "its player" : others_[at - 1].name, std::find(places.begin(), places.end(), at) - places.begin() + 1, count);
     return;
   }
   for (size_t i = 1; i < count && !next; ++i) {
-    const size_t at = (from + count + static_cast<size_t>(way > 0 ? i : count - i)) % count;
+    const size_t at = after(i);
     if (at != player && StillRiding(at) && (!spectates_ || Seen(others_[at - 1]))) next = at;
   }
   if (!next && (spectates_ || StillRiding(from))) return;  // the only one
@@ -2086,7 +2109,7 @@ void OnlineView::WatchNext(size_t player, int way) {
 std::optional<double> OnlineView::EndsAt() const {
   if (Freeride()) return {};
   if (party_) return party_->EndsAt();
-  if (rules_.kind == online::EventKind::Slopestyle && limit_) return {};  // which counts down to its end anyway
+  if (online::GoesByPoints(rules_.kind) && limit_) return {};  // which counts down to its end anyway
   std::optional<double> first;
   const auto add = [&](const online::Race* race) {
     if (race && race->Phase() == online::RidePhase::Finished && !race->Out() && (!first || race->Time() < *first)) first = race->Time();
@@ -2124,23 +2147,26 @@ std::vector<OnlineView::Placed> OnlineView::Standings() const {
         rider = i + 1;
         if (name.empty()) name = others_[i].name;  // computer riders go by their characters' names
       }
-      all.push_back({std::move(name), m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m), rider});
+      all.push_back({std::move(name), m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m) && !online::TimeUpCounts(rules_.kind), rider});
       if (replay_ && led_ && check_ && all.back().me && m->time && check_->time > 0.0) all.back().time = check_->time, all.back().points = check_->points;  // the run's own result
     }
     return all;
   }
   const auto add = [&](std::string name, bool me, const online::Race& race, size_t rider) {
     const bool finished = race.Phase() == online::RidePhase::Finished;
-    all.push_back({std::move(name), me, true, finished && !race.Out() ? std::optional(race.Time()) : std::nullopt, race.Left(), riders_ ? riders_->State(rider).points : 0, race.Out(), rider});
+    all.push_back({std::move(name), me, true, finished && !race.Out() ? std::optional(race.Time()) : std::nullopt, race.Left(), riders_ ? riders_->State(rider).points : 0, race.Out() && !online::TimeUpCounts(rules_.kind), rider});
   };
   add(guests_ ? "Player 1" : "You", true, *race_, 0);
   if (led_ && check_ && all[0].time) all[0].time = check_->time, all[0].points = check_->points;  // the run's own result
   for (size_t i = 0; i < others_.size(); ++i) {
     if (others_[i].race) add(others_[i].name, false, *others_[i].race, i + 1);
   }
-  const bool points = rules_.kind == online::EventKind::Slopestyle;
-  std::stable_sort(all.begin(), all.end(), [points](const Placed& a, const Placed& b) {
-    if (points) return a.out != b.out ? b.out : a.points > b.points;  // whoever ran out of time comes last, whatever they scored
+  std::stable_sort(all.begin(), all.end(), [kind = rules_.kind](const Placed& a, const Placed& b) {
+    if (online::GoesByPoints(kind)) {
+      if (a.out != b.out) return b.out;  // whoever ran out of time comes last, whatever they scored
+      const i64 worth = online::WorthOf(kind, a.points), other = online::WorthOf(kind, b.points);
+      if (worth != other || kind == online::EventKind::Slopestyle) return worth > other;  // as Party::Standings
+    }
     if (a.time.has_value() != b.time.has_value()) return a.time.has_value();
     return a.time ? *a.time < *b.time : a.left < b.left;
   });
@@ -2148,7 +2174,7 @@ std::vector<OnlineView::Placed> OnlineView::Standings() const {
 }
 
 std::string OnlineView::ResultOf(const Placed& m) const {
-  return !m.here ? "Left" : m.out ? "DNF" : rules_.kind == online::EventKind::Slopestyle ? std::format("{} points", m.points) : m.time ? TimeText(*m.time) : std::format("{:.0f} m to go", m.left);
+  return !m.here ? "Left" : m.out ? "DNF" : online::GoesByPoints(rules_.kind) ? online::PointsText(rules_.kind, m.points) : m.time ? TimeText(*m.time) : std::format("{:.0f} m to go", m.left);
 }
 
 // How it went for everybody, down the left side, from this player's finish on.
@@ -2207,7 +2233,7 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
     view.through = !StillRiding(whom);
     view.camera = riders_->CameraName(player);
     view.distance = view.length - std::clamp(LeftOf(whom).Left(), 0.0f, view.length);
-    view.time = view.clock;
+    view.time = std::min(view.clock, doneAt_.value_or(view.clock));  // it doesn't go on once the race is over
   }
   if (route_.laps.rounds > 0) {
     view.laps = route_.laps.rounds;
@@ -2221,6 +2247,7 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
       if (seat.watched ? all[i].rider == *seat.watched : isMe(all[i])) {
         view.place = static_cast<i32>(i) + 1;
         if (seat.watched && all[i].time) view.time = *all[i].time, view.distance = view.length;
+        else if (seat.watched && all[i].out) view.time = std::min(view.time, std::min(EndsAt().value_or(view.time), limit_.value_or(view.time)));
       } else if (isMe(all[i])) view.others.push_back(mine);
       else if (all[i].here) view.others.push_back(view.length - std::min((all[i].rider || !party_) && !all[i].time ? LeftOf(all[i].rider).Left() : all[i].left, view.length));
     }
@@ -2234,7 +2261,7 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
       view.standings.push_back({me && !party_ && !guests_ && !myName_.empty() ? myName_ : std::move(p.name), me, p.here, p.time, p.points, p.out, p.left, seat.watched == p.rider, static_cast<i32>(p.rider), !party_ && guests_ && p.rider <= guests_});
     }
   };
-  if (view.phase != online::RidePhase::Finished && rules_.kind == online::EventKind::Slopestyle && !others_.empty()) {  // who is best so far
+  if (view.phase != online::RidePhase::Finished && online::GoesByPoints(rules_.kind) && !others_.empty()) {  // who is best so far
     tellAll();
   }
   if (view.phase == online::RidePhase::Finished) {

@@ -1,4 +1,6 @@
 // Copied from SSX (2000)'s decomp (path/basepath.cpp): changed only to run in SSX Online (// ONLINE:); without the lists of events in a range.
+#include <algorithm>
+
 #include "common.h"
 #include "path/pathsys.h"
 #include "math/eamath.h"
@@ -183,6 +185,11 @@ float cPath::getProximity(const t4vect& position) const
         dy = MinBound.Vector.Y - position.Vector.Y;
     } else if (position.Vector.Y > MaxBound.Vector.Y) {
         dy = position.Vector.Y - MaxBound.Vector.Y;
+    }
+    // ONLINE: SSX 3's peaks lie on top of each other, so what is far above or below isn't near. None of the game's own courses is.
+    const float dz = std::max(MinBound.Vector.Z - position.Vector.Z, position.Vector.Z - MaxBound.Vector.Z);
+    if (dz > 10000.0f) {
+        dy = std::max(dy, dz);
     }
     if (dx > dy) {
         return dx;

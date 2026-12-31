@@ -79,7 +79,7 @@ Party::Party(net::Session session) : session_(std::move(session)), wasHost_(sess
 }
 
 std::unique_ptr<Party> Party::Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility) {
-  return std::unique_ptr<Party>(new Party(net::Session::Host(std::move(transport), {std::move(name), std::move(compatibility), kMostPlayers})));
+  return std::unique_ptr<Party>(new Party(net::Session::Host(std::move(transport), {std::move(name), std::move(compatibility), kMostPlayers + 1})));
 }
 
 std::unique_ptr<Party> Party::Join(std::unique_ptr<net::Transport> transport, const platform::NetAddress& host, std::string name, std::string compatibility) {
@@ -351,6 +351,18 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
         w.U32(round_);
         w.U64(Micro(*startsAt_));
         session_.Send(from, go, Delivery::Reliable);
+        // And who is through already, which was said before they came.
+        for (const PartyMember& m : members_) {
+          if (!m.races || !m.time) continue;
+          std::vector<u8> out;
+          net::Writer d(out);
+          d.U8(kDone);
+          d.U32(round_);
+          d.U8(m.id);
+          d.U32(static_cast<u32>(std::lround(*m.time * 1000.0)));
+          d.U32(m.points);
+          session_.Send(from, out, Delivery::Reliable);
+        }
       }
       if (stage_ != Stage::Loading) return;
       who->loaded = true;
@@ -406,7 +418,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       const net::PlayerId whose = r.U8();
       const double time = static_cast<double>(r.U32()) / 1000.0;
       const u32 points = r.U32();
-      if (whose != from && (from != computersBy_ || !IsComputer(whose))) return;
+      if (whose != from && (from != computersBy_ || !IsComputer(whose)) && !(fromHost && looksOn_)) return;
       PartyMember* about = Get(whose);
       if (!r.Ok() || round != round_ || !about || !about->races || about->time) return;
       about->time = time;
@@ -795,8 +807,8 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
     for (const PartyMember& m : members_) {
       const std::string& id = m.pick.*of;
       if (m.computer || id.empty()) continue;
-      const bool any = id == kAnyPick;
-      if (!any && (!EverybodyHas(course ? std::string_view(ContentGame(id)) : std::string_view(id)) || (course && !has(m.pick)))) continue;
+      const bool any = id == kAnyPick || (course && AnyCourse(id));
+      if (id != kAnyPick && (!EverybodyHas(course ? std::string_view(ContentGame(id)) : std::string_view(id)) || (course && !any && !has(m.pick)))) continue;
       const EventKind kind = course && !any ? m.pick.kind : EventKind::Race;
       auto at = std::find_if(c.choices.begin(), c.choices.end(), [&](const PartyVote::Choice& o) { return o.id == id && o.kind == kind; });
       if (at == c.choices.end()) at = c.choices.insert(at, {id, kind, 0});
@@ -809,6 +821,12 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
       c.won = static_cast<u8>(std::find_if(c.choices.begin(), c.choices.end(), leads) - c.choices.begin());
     } else if (all > 0) {
       for (int lot = static_cast<int>(draw % static_cast<u32>(all)); lot >= c.choices[c.won].votes; ++c.won) lot -= c.choices[c.won].votes;
+    }
+    // Everybody is told of it in one message, which a big party's votes might not fit into.
+    for (constexpr size_t kMostTold = 24; c.choices.size() > kMostTold;) {
+      const size_t last = c.choices.size() - 1, out = c.won == last ? last - 1 : last;
+      c.choices.erase(c.choices.begin() + static_cast<std::ptrdiff_t>(out));
+      if (c.won > out) --c.won;
     }
     return c;
   };
@@ -823,7 +841,7 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
 // the host sends would grow with the square of the players.
 bool Party::Goes(net::PlayerId to, std::span<const u8> data) {
   constexpr size_t kClosest = 5;
-  constexpr u32 kFarEvery = 4;
+  const u32 farEvery = places_.size() > 16 ? 8 : 4;
   constexpr double kLook = 0.25;  // seconds until it is looked again who is close
   if (data.size() < kRiderHeader || data[0] != kRider || places_.size() <= kClosest + 1) return true;
   const net::PlayerId whose = data[1 + 4];
@@ -842,7 +860,7 @@ bool Party::Goes(net::PlayerId to, std::span<const u8> data) {
     std::sort(others.begin(), others.end());
     for (size_t i = 0; i < std::min(others.size(), kClosest); ++i) hears.near.push_back(others[i].second);
   }
-  return std::find(hears.near.begin(), hears.near.end(), whose) != hears.near.end() || hears.others[whose]++ % kFarEvery == 0;
+  return std::find(hears.near.begin(), hears.near.end(), whose) != hears.near.end() || hears.others[whose]++ % farEvery == 0;
 }
 
 void Party::Watch(net::PlayerId whom) {
@@ -896,7 +914,7 @@ void Party::Start(Who who, const PartyEvent& event, PartyVote vote, net::PlayerI
   }
   const net::PlayerId by = computersBy == net::kNobody ? HostId() : computersBy;
   std::vector<std::string> computers = by == HostId() || std::find(ids.begin(), ids.end(), by) != ids.end() ? computers_ : std::vector<std::string>{};
-  computers.resize(std::min<size_t>(computers.size(), std::min<size_t>({event.opponents, kMostComputers, kMostRiders - std::min(ids.size(), kMostRiders)})));
+  computers.resize(std::min<size_t>(computers.size(), std::min<size_t>({event.opponents, kMostComputers, room_.most - std::min<size_t>(ids.size(), room_.most)})));
   std::erase_if(computers, [](const std::string& c) { return c.size() > kLongestId; });
   vote_ = std::move(vote);
   begins_.reset();
@@ -1125,7 +1143,7 @@ bool Party::AllDone() const {
 }
 
 std::optional<double> Party::EndsAt() const {
-  if (event_.kind == EventKind::Slopestyle && limit_) return std::nullopt;
+  if (GoesByPoints(event_.kind) && limit_) return std::nullopt;
   std::optional<double> first;
   for (const PartyMember& m : members_) {
     if (m.races && m.time && (!first || *m.time < *first)) first = m.time;
@@ -1147,12 +1165,14 @@ std::vector<const PartyMember*> Party::Standings() const {
     if (m.races) out.push_back(&m);
   }
   for (const PartyMember& m : gone_) out.push_back(&m);
-  const bool points = event_.kind == EventKind::Slopestyle;
+  const bool points = GoesByPoints(event_.kind);
   std::stable_sort(out.begin(), out.end(), [this, points](const PartyMember* a, const PartyMember* b) {
     if (points) {  // who has left is out of it, and before them come those who ran out of time, whatever they scored
       if (a->here != b->here) return a->here;
-      const bool late = Out(*a);
-      return late != Out(*b) ? !late : a->points > b->points;
+      const bool late = Out(*a) && !TimeUpCounts(event_.kind);
+      if (late != (Out(*b) && !TimeUpCounts(event_.kind))) return !late;
+      const i64 worth = WorthOf(event_.kind, a->points), other = WorthOf(event_.kind, b->points);
+      if (worth != other || event_.kind == EventKind::Slopestyle) return worth > other;  // in a knockdown many have the same: then as a race
     }
     if (a->time.has_value() != b->time.has_value()) return a->time.has_value();
     if (a->time) return *a->time < *b->time;

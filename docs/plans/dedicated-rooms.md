@@ -43,6 +43,7 @@ comes after it. With Next map on "You pick" they choose the game and map in the 
 | It takes too long | It ends at the time limit of the riders' game, however long. Without one, 15 minutes after anybody last got 50 m nearer to the finish; a freeride after 10 minutes |
 | Only who controls it picks (`pick`) | It waits until they have |
 | Its maps, if nothing else is said | A random one of the votes (`random`) |
+| Knockdown | Only while SSX (2000) is played, else a race. It has no word for `--event` or `pick` yet, as the server doesn't know it, and is told to it as a race |
 | No votes | A map by chance that everybody has, not the last one, and never a freeride |
 
 - What is picked for it holds for the next event only, in a room that votes. Picked during a race, it comes after it.
@@ -61,7 +62,8 @@ Lines on its input and output. `--version` prints `party <number>`, `online::kPa
 | `ticket <address:port> <connection> <sendKey> <receiveKey>` | First: the host's way into the relay, in hex |
 | `pick <course id> <event>` | `race`, `slopestyle`, `mirror-race`, `mirror-slopestyle` or `freeride` |
 | `event <event>` | What the room keeps to from then on |
-| `owner <slot>` | Who made the room is in it, in that slot of the relay, and moves its computer riders |
+| `owner <slot> <most>` | Who made the room is in it, in that slot of the relay, and moves its computer riders. They can set it to that many players, 6 without the number |
+| `keeper <slot> <most>` | An admin took control of the room or gave it to that player: until they leave they have what its owner has. `keeper 0` takes it back. A room that is nobody's is then again as it was started |
 | `start`, `end` | Begin now with everybody who can; end the race |
 | `stop`, or the end of the input | Say goodbye and end |
 

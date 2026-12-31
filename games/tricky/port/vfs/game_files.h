@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include <atomic>
 #include <filesystem>
 #include <list>
 #include <memory>
@@ -84,6 +85,12 @@ public:
     const std::vector<ModOutfit>& outfits() const { return m_outfits; }
     const std::vector<ModBoard>& boards() const { return m_boards; }
 
+    // The courses that mods bring, and which one is ridden (-1: one of the game's own): from then on its files are found in place
+    // of the archive that it is made from and of what else it swaps. Not while one of those is read.
+    const std::vector<ModCourse>& courses() const { return m_courses; }
+    void ride_course(int course) { m_course = course; }
+    int ridden_course() const { return m_course; }
+
     static std::string normalise(const char* path);
 
 private:
@@ -98,6 +105,8 @@ private:
     std::vector<ModPicture> m_pictures;
     std::vector<ModOutfit> m_outfits;
     std::vector<ModBoard> m_boards;
+    std::vector<ModCourse> m_courses;
+    std::atomic<int> m_course{ -1 };
 
     std::mutex m_open_lock; // taken after a file's own lock
     std::list<GameFile*> m_open; // the files with a stream, the last one read first

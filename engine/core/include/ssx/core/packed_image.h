@@ -6,6 +6,8 @@
 // which suits large pictures. All are read, as others pack theirs with them too. A CPU rasteriser unpacks them (UnpackImage).
 #include "ssx/core/image.h"
 
+#include <functional>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -40,13 +42,18 @@ void SolidPackedAlpha(std::span<u8> blocks);
 struct DetailedPicture {
   PackedInfo info;        // 0 levels: `bytes` is RGBA, without smaller ones
   std::vector<u8> bytes;  // of all levels, the largest first
+  // One that isn't read yet, for who can show the game's own until it is: this reads it, on any thread. Null if it can't.
+  std::function<std::shared_ptr<const DetailedPicture>()> later = {};
 };
+// An image's detail, read by now. Null if there is none.
+inline std::shared_ptr<const DetailedPicture> ReadDetail(const Image& image) { return image.detail && image.detail->later ? image.detail->later() : image.detail; }
 Image DetailPixels(const DetailedPicture& picture);
 // Does to such a picture's detail, if it has any, what was done to its own pixels: `change` gets those of all of it as RGBA.
 template <class Change>
 void ChangeDetail(Image& image, const Change& change) {
-  if (!image.detail) return;
-  Image pixels = DetailPixels(*image.detail);
+  const std::shared_ptr<const DetailedPicture> had = ReadDetail(image);
+  if (!had) return void(image.detail = nullptr);
+  Image pixels = DetailPixels(*had);
   change(std::span<u8>(pixels.rgba));
   image.detail = std::make_shared<DetailedPicture>(DetailedPicture{{pixels.width, pixels.height, 0}, std::move(pixels.rgba)});
 }

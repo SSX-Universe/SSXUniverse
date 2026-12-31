@@ -87,6 +87,7 @@ private:
     static inline const std::string kNew = "New character", kNone;
   };
   std::vector<Item> Items() const;
+  void Relate() { relations_ = relating_.Of(mods_); }  // after any change to the list
   bool PassesFilter(const WorkshopMod& mod) const;
   void SetFilter(std::optional<ModKind> kind, std::optional<bool> on);
   bool HasFilters() const;
@@ -112,6 +113,8 @@ private:
   ui::Theme theme_;
   LobbyContent content_;
   std::vector<WorkshopMod> mods_;
+  ModRelating relating_;
+  std::vector<ModRelations> relations_;  // of each of them
   const std::map<std::string, render::CanvasImage>* boardPictures_ = nullptr;
   Asked asked_;
   std::string note_;

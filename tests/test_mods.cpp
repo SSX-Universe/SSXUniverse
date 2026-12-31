@@ -14,6 +14,7 @@
 #include "ssx/games/common/song_list.h"
 #include "ssx/games/common/texture_index.h"
 #include "ssx/games/common/texture_pack.h"
+#include "ssx/games/tricky/levels.h"
 #include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/platform/file_part.h"
@@ -219,6 +220,50 @@ SSX_TEST(ThePlayersOrderOfModsHolds) {
   CHECK(s.mods.size() == 1 && s.mods.at("ssx3") == (std::vector<ModChoice>{{"a.b", true}, {"e", false}}));
 }
 
+SSX_TEST(ModsThatChangeTheSameAreFound) {
+  using namespace launcher;
+  // However a mod has it, it is the same place.
+  CHECK_EQ(ChangedPlace("DATA/CHAR/MACTXP.BIG"), std::string("data/char/mactxp"));
+  CHECK_EQ(ChangedPlace("Data/Char/MACTXP/board01.ssh/0002.png"), ChangedPlace("data/char/mactxp.big/board01/2.png"));
+  CHECK_EQ(ChangedPlace("DATA/MODELS/SNOW/data/models/snow.ssh"), ChangedPlace("DATA/MODELS/SNOW.BIG/snow.ssh"));
+  CHECK_EQ(ChangedPlace("DATA/MODELS/SNOW/data/models/snow/0001.png"), ChangedPlace("DATA/MODELS/SNOW/snow/0001.png"));
+  // Texts and songs are told apart; a text may have lines of its own.
+  const ModChanges texts = ChangedWithin("DATA/LOCALE/A.csv", "\xEF\xBB\xBFindex,hash,text\r\n1,,\"two\n3,,lines\"\r\n4,00AB,x\r\n");
+  CHECK(texts == ModChanges({"data/locale/a.loc/1", "data/locale/a.loc/#00ab"}));
+  CHECK(ChangedWithin("d/MUSIC.add.inf", " [Song]\nx=1\n[b]") == ModChanges({"d/music.inf/song", "d/music.inf/b"}));
+
+  const auto mod = [](const char* id, ModChanges changes, bool on = true) {
+    WorkshopMod m;
+    m.id = m.name = id, m.gameId = "ssx3", m.enabled = on;
+    m.changes = std::make_shared<const ModChanges>(std::move(changes));
+    return m;
+  };
+  std::vector<WorkshopMod> mods = {mod("a.piece", {"x/arc/1", "x/arc/2"}), mod("b.whole", {"x/arc"}), mod("c.apart", {"x/arc2"}), mod("d.off", {"x/arc/1"}, false)};
+  mods[2].requires_ = {"d.off", "e.gone"};
+  ModRelating relating;
+  std::vector<ModRelations> all = relating.Of(mods);
+  CHECK(all[0].others.size() == 1 && all[0].others[0].wins && all[0].others[0].count == 2 && all[0].hidden);
+  CHECK(all[1].others.size() == 1 && !all[1].others[0].wins && !all[1].hidden);
+  CHECK(all[2].others.empty() && all[2].needs.size() == 2);
+  CHECK(all[3].others.size() == 2 && !all[3].hidden);  // it would win
+  std::swap(mods[0], mods[1]);
+  all = relating.Of(mods);
+  CHECK(!all[0].hidden && all[0].others[0].wins && !all[1].hidden);  // of the whole archive only a part is taken
+  mods[1].pack = true;  // which goes with an archive that comes before it, but not with one that comes after
+  all = relating.Of(mods);
+  CHECK(all[0].others.empty() && all[1].others.empty());
+  std::swap(mods[0], mods[1]);
+  CHECK(relating.Of(mods)[0].hidden);
+
+  // A mod with the ground of one course, however it has it, brings a course of its own; one with more of them, or none, doesn't.
+  const CourseFiles game{{"data/models/snow", "data/models/gari"}, ".pbd"};
+  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/snow.pbd"), "data/models/snow_sky.pbd", "data/x"}, game), std::string("data/models/snow"));
+  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/SNOW/snow.pbd")}, game), std::string("data/models/snow"));
+  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/SNOW.BIG")}, game), std::string("data/models/snow"));
+  CHECK(OwnCourse({"data/models/snow.pbd", "data/models/gari.pbd"}, game).empty() && OwnCourse({"data/models/snow_sky.pbd"}, game).empty());
+  CHECK(Besides({"data/models/snow.pbd", "data/x"}, "data/models/snow") == ModChanges({"data/x"}));
+}
+
 SSX_TEST(ModsAreAddedReplacedAndRemoved) {
   using What = ModLibrary::Done::What;
   const std::string folder = Folder("library"), from = platform::JoinPath(folder, "from");
@@ -310,6 +355,14 @@ SSX_TEST(ModPicturesStayWithinTheMemory) {
   CHECK_EQ(load(narrow, {3, file, 1, 1, 1, 32}).width, 256u);
   host::PictureLoader none(0, true);
   CHECK_EQ(load(none, {1, file, 1, 1, 1, 32}).width, 32u);
+
+  // Laid over the game's own: as much as it is solid, or all of it with its alpha.
+  host::PictureRequest over{5, "", 1, 1, 0.5f, 64, {{file, false}}, {64, 32, std::vector<u8>(64 * 32 * 4, 100)}};
+  p = load(wide, over);
+  CHECK(p.width == 256 && p.height == 128 && p.pixels[0] == 178 && p.pixels[3] == 100);
+  over.ticket = 6, over.layers = {{bad, true}, {file, true}};
+  p = load(wide, over);
+  CHECK(p.width == 256 && p.pixels[0] == 200 && p.pixels[3] == 100);
 
   // Packed ahead: much the same colours, all levels, and a file that is cut short is refused.
   Image image{256, 128, {}};
@@ -526,7 +579,7 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("ride/Wheels/board.json", "{\"name\": \"x\", \"type\": \"skate\"}");
   put("ride/Wheels/Board.png", png);
   put("ride/Bare/board.json", "{\"name\": \"x\", \"type\": \"BX\"}");
-  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}, {"BX", "Freestyle", "Alpine"}, false, "mac1_bord"},
+  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}, {"BX", "Freestyle", "Alpine"}, false, {}, "mac1_bord"},
                                           {{"a-mod", platform::JoinPath(folder, "wear")}},
                                           {{"a-mod", platform::JoinPath(folder, "ride")}}};
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &outfits));
@@ -543,11 +596,16 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("pieces/Star/Icon.png", png);
   put("pieces/None/outfit.json", "{\"name\": \"None\", \"character\": \"mac\", \"piece\": \"75\"}");
   put("pieces/None/Piece.png", png);
-  const games::common::ModOutfits pieces{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Piece", "piece"}}, {}, true, {}}, {{"b-mod", platform::JoinPath(folder, "pieces")}}};
+  put("over/Deck/board.json", "{\"name\": \"Deck\", \"type\": \"skateboard deck\"}");
+  put("over/Deck/Board.png", png);
+  const games::common::ModOutfits pieces{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Piece", "piece"}}, {"Snowboard", "Skateboard Deck"}, true, [](const games::common::FoundBoard& b) { return b.name + " icon"; }, {}},
+                                         {{"b-mod", platform::JoinPath(folder, "pieces")}}, {{"b-mod", platform::JoinPath(folder, "over")}}};
   mods = {};
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &pieces));
   CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
-  CHECK(mods.outfits.empty() && mods.files.empty());  // only SSX Online has a place for them
+  CHECK(mods.outfits.empty() && mods.files.empty() && mods.items.size() == 1);
+  if (mods.items.size() == 1) CHECK(mods.items[0].character == "mac" && mods.items[0].piece == 75 && mods.items[0].id == "b-mod/star" && mods.items[0].name == "Star" && mods.items[0].own("paint") && std::string(mods.items[0].own("paint")).ends_with("piece.PNG") && mods.items[0].own("icon") && !mods.items[0].own("model"));
+  CHECK(mods.boards.size() == 1 && mods.boards[0].type == 1 && mods.boards[0].file.ends_with("Board.png") && mods.boards[0].icon == "Deck icon");
   std::vector<std::string> notes;
   const std::vector<games::common::FoundOutfit> found = games::common::FindOutfits(pieces.rules, pieces.folders[0], notes);
   CHECK(found.size() == 1 && found[0].piece == 75 && found[0].pictures.size() == 1 && found[0].pictures[0].second.ends_with("piece.PNG") && found[0].icon.ends_with("Icon.png") && notes.size() == 1);
@@ -661,6 +719,14 @@ SSX_TEST(ModsForSsxModManagerAreConverted) {
   CHECK_EQ(m.fault, std::string());
   CHECK(m.id == "sam.snows-up" && m.gameId == "tricky" && m.name == "Snow's Up!" && m.version == "1.2" && m.kind == launcher::ModKind::Level && m.about == "Two lines" && m.files == 1);
   CHECK_EQ(InBig(Overlaid(overlay("1"), "data/models/snow.big"), "data/models/snow.pbd"), std::string("new"));
+  // The same as a course of its own, where the game can have those.
+  games::common::LevelRules rules;
+  rules.courses = {{"snow", "Snowdream", ""}}, rules.folder = "data/models/";
+  CHECK(games::common::ConvertManagerMod(mod, zip, why, {{"tricky", rules}}) == ManagerMod::Converted && ReadMod(zip).levels == 1 && ReadMod(zip).changes->empty());
+  {
+    vfs::ZipReader levels;
+    CHECK(levels.Open(zip, why) && std::any_of(levels.Entries().begin(), levels.Entries().end(), [](const auto& e) { return e.name == "Levels/Snow's Up!/snow.pbd"; }));
+  }
 
   put("board.zip", Zip({{"ModInfo.json", info}, {"ModInstructions.txt", "Big Insert,Mod\\M,Game\\DATA\\CHAR\\MDLPS2.BIG\r\n"}, {"M/DATA/CHAR/board.mpf", "new"}, {"M/DATA/CHAR/mac1_bord.ssh", "new"}}));
   CHECK(convert(platform::JoinPath(folder, "board.zip")) == ManagerMod::Converted);
@@ -739,8 +805,13 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
   const auto write = [&](const std::string& serial) { platform::WriteFile(zip, Zip({{"SSX/" + serial + "/replacements/" + name, data}, {"SSX/" + serial + "/replacements/readme.txt", "x"}})); };
   write("SLUS-20326");
   CHECK(ConvertTexturePack(zip, ours, error) == TexturePack::Converted);
+  vfs::ZipReader made;
+  CHECK(made.Open(ours, error) && std::ranges::any_of(made.Entries(), [](const auto& e) { return e.name == kPictureList && e.size > 40; }));
   const WorkshopMod m = ReadMod(ours);
-  CHECK(m.fault.empty() && m.name == "Sharp Snow" && m.gameId == "tricky" && m.kind == ModKind::Texture && m.files == 1 && m.onlyLooks && m.textures && !m.wears);
+  CHECK(m.fault.empty() && m.name == "Sharp Snow" && m.gameId == "tricky" && m.kind == ModKind::Texture && m.files == 1 && m.onlyLooks && m.textures && !m.wears && m.pack);
+  // Without the tag that it got, such pictures are of no use to a mod.
+  platform::WriteFile(ours + "3", Zip({{"mod.json", kDetails}, {"replacements/" + name, data}}));
+  CHECK(!ReadMod(ours + "3").pack && !ReadMod(ours + "3").fault.empty());
   write("SLES-00000");
   CHECK(ConvertTexturePack(zip, ours + "2", error) == TexturePack::Refused);
   platform::WriteFile(zip, Zip({{"mod.json", kDetails}}));
@@ -757,6 +828,20 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
   const std::vector<ReplacedTexture> replaced = MatchReplacements(textures, {{*ReadReplacementName(name), place, true}});
   CHECK(!replaced.empty() && replaced[0].texture == 0);
 
+  // Over a mod that has a file of its own there it isn't shown, unless that is the game's again.
+  ModFiles pack(std::string{});
+  pack.pictures.push_back({"", "data/tex.ssh", t.number, place});
+  for (const bool same : {true, false}) {
+    const std::string other = platform::JoinPath(folder, same ? "same" : "other"), out = other + "_out";
+    platform::CreateDirectories(platform::JoinPath(other, "DATA"));
+    platform::CreateDirectories(out);
+    std::string file = shapes;
+    if (!same) file.back() ^= 1;
+    platform::WriteFile(platform::JoinPath(other, "DATA/TEX.SSH"), file);
+    ModOverlay made;
+    CHECK(BuildModOverlay(install, {ModFiles(other), pack}, out, made, error) && made.pictures == (same ? 1 : 0));
+  }
+
   // What reads the texture gets the game's pixels as ever, and the other picture beside them.
   std::promise<std::shared_ptr<const ShownPictures>> shown;
   shown.set_value(std::make_shared<ShownPictures>(ShownPictures{{t.key, place}}));
@@ -772,4 +857,114 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
     CHECK(pixels.width == 64 && std::abs(int{pixels.rgba[0]} - 255) <= 2 && pixels.rgba[3] >= 254);  // solid, as it is shown
   }
   platform::RemovePath(folder);
+}
+
+// Two mods with a course each for the same one of the game's, and one that changes that itself.
+SSX_TEST(ModsBringCoursesOfTheirOwn) {
+  const std::string folder = Folder("courses");
+  const auto put = [&](const std::string& path, std::string_view bytes) {
+    const std::string file = platform::JoinPath(folder, path);
+    platform::CreateDirectories(file.substr(0, file.find_last_of("/\\")));
+    CHECK(platform::WriteFile(file, bytes));
+  };
+  put("install/DATA/MODELS/GARI.BIG", Big({{"data/models/gari.pbd", "ground"}, {"data/models/gari.ssf", "things"}, {"data/models/gari.adl", "sounds"}}, true));
+  put("all/DATA/MODELS/gari.adl", "other sounds");
+  put("one/DATA/MODELS/gari.pbd", "the first's");
+  put("one/DATA/new.txt", "for the whole game");
+  put("two/DATA/MODELS/GARI.BIG", Big({{"data/models/gari.pbd", "whole"}, {"data/models/gari.ssf", "whole too"}}, true));
+  put("two/DATA/MODELS/GARI/gari.pbd", "the second's");
+  put("out/x", "");
+  const auto at = [&](const char* name) { return platform::JoinPath(folder, name); };
+  games::common::ModFiles one(at("one")), two(at("two"));
+  one.course = {"data/models/gari.big", "a.one", "One\xC3\xA9", "About it"}, two.course = {"data/models/gari.big", "a.two", "Two"};
+  games::common::ModOverlay result;
+  std::string error;
+  CHECK(games::common::BuildModOverlay(at("install"), {one, two, at("all")}, at("out"), result, error) && result.courses == 2 && result.notes.empty());
+  const std::string list = platform::JoinPath(at("out"), "files.txt");
+  std::vector<u8> listed;
+  port::ModList mods;
+  CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
+  CHECK(mods.courses.size() == 2 && mods.courses[0].archive == "data/models/gari.big" && mods.courses[0].id == "a.one" && mods.courses[0].name == "One?" && mods.courses[0].about == "About it");
+  const std::string game = Overlaid(list, "data/models/gari.big"), first = Overlaid(list, mods.courses[0].file), second = Overlaid(list, mods.courses[1].file);
+  CHECK(InBig(game, "data/models/gari.pbd") == "ground" && InBig(game, "data/models/gari.adl") == "other sounds");
+  CHECK(InBig(first, "data/models/gari.pbd") == "the first's" && InBig(first, "data/models/gari.adl") == "other sounds" && InBig(first, "data/models/gari.ssf") == "things");
+  CHECK(InBig(second, "data/models/gari.pbd") == "the second's" && InBig(second, "data/models/gari.ssf") == "whole too");
+  CHECK_EQ(Overlaid(list, "data/new.txt"), std::string("for the whole game"));
+}
+
+namespace {
+// A camera file with one script, and a camera or not.
+std::string CameraFile(bool camera) {
+  std::string d(32 + 32 + 0x374 + (camera ? 32 + 0x174 : 0), '\0');
+  const auto put = [&](size_t at, u32 v) { for (size_t i = 0; i < 4; ++i) d[at + i] = static_cast<char>(v >> (8 * i)); };
+  for (size_t i = 0; i < 7; ++i) put(4 + i * 4, ~0u);
+  const auto record = [&](size_t kind, size_t at, const char* name) {
+    put(4 + kind * 4, static_cast<u32>(at)), put(at, ~0u), put(at + 4, ~0u), put(at + 8, static_cast<u32>(at + 32));
+    d.replace(at + 16, std::strlen(name), name);
+  };
+  record(2, 32, "Script");
+  d.replace(64, 3, "Cam");
+  put(64 + 0x370, 1);
+  if (camera) record(0, 64 + 0x374, "Cam");
+  return d;
+}
+}  // namespace
+
+SSX_TEST(ModsBringLevelsInFolders) {
+  const std::string folder = Folder("levels");
+  const auto put = [&](const std::string& path, std::string_view bytes) {
+    const std::string file = platform::JoinPath(folder, path);
+    platform::CreateDirectories(file.substr(0, file.find_last_of("/\\")));
+    CHECK(platform::WriteFile(file, bytes));
+  };
+  const std::string banks = "[GLOBAL]\n BASEPATH = \"|data\\audio\\\"\n[ELYSIUM]\n MAIN = \"m.bnk\"\n BANK = \"e.bnk\"\n SWAP = \"a.bnk\"\n[GARI]\n MAIN = \"g.bnk\"\n";
+  put("install/DATA/MODELS/ELYSIUM.BIG", Big({{"data/models/elysium.pbd", "ground"}, {"data/models/elysiu_L.ssh", "light"}, {"data/models/elysium_sky.ssh", "sky"}}, true));
+  put("install/DATA/CONFIG/BANKS.INF", banks);
+  put("install/DATA/CAMERA/ELYSIUM.CML", CameraFile(true));
+  put("mod/Mine/level.json", R"({"base": "elysium alps", "name": "Mine", "location": "Here", "bank": "sounds.inf", "mapMarker": [0.25, 0.5], "voidColour": "#FF8000",
+    "showoff": {"time": 90, "medals": [300, 200, 100]}, "length": 5})");
+  put("mod/Mine/whatever.pbd", "my ground");
+  put("mod/Mine/other_L.SSH", "my light");
+  put("mod/Mine/sounds.inf", "BANK = \"My.bnk\"\nnonsense\n");
+  put("mod/Mine/My.bnk", std::string("BNKl\5\0\0\0\x14\0\0\0\0\0\0\0\0\0\0\0", 20));
+  put("mod/Mine/camera.cml", CameraFile(false));
+  put("mod/Bare/level.json", R"({"base": "elysium"})");
+  put("mod/Lost/level.json", R"({"base": "Nowhere", "name": "Lost"})");
+  put("out/x", "");
+  games::common::LevelRules rules{{{"elysium", "Elysium Alps", "data/camera/elysium.cml"}}, "data/models/", "data/audio/", "data/audio/audio.big", "data/config/banks.inf",
+                                  games::tricky::CheckCameraFile, games::tricky::MergeBankList};
+  std::vector<std::string> notes;
+  games::common::ModFiles mod(platform::JoinPath(folder, "none"));
+  mod.levels = games::common::FindLevels(rules, {"a.b", platform::JoinPath(folder, "mod")}, notes);
+  CHECK(mod.levels.size() == 2 && notes.size() == 2);  // the length isn't a text, and there is no such base
+  CHECK(mod.levels[0].name == "Elysium Alps" && mod.levels[1].id == "a.b/mine");
+  games::common::ModOverlay result;
+  std::string error;
+  CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {mod}, platform::JoinPath(folder, "out"), result, error, nullptr, nullptr, &rules));
+  CHECK(result.courses == 2 && result.notes.size() == 1);  // the nonsense
+  const std::string list = platform::JoinPath(folder, "out/files.txt");
+  std::vector<u8> listed;
+  port::ModList mods;
+  CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods) && mods.courses.size() == 2);
+  CHECK(mods.courses[0].file == "data/models/elysium.big" && mods.courses[0].swaps.empty() && !mods.courses[0].own("location"));
+  const port::ModCourse& mine = mods.courses[1];
+  const std::string archive = Overlaid(list, mine.file);
+  CHECK(InBig(archive, "data/models/elysium.pbd") == "my ground" && InBig(archive, "data/models/elysiu_l.ssh") == "my light" && InBig(archive, "data/models/elysium_sky.ssh") == "sky");
+  CHECK(std::string(mine.own("location")) == "Here" && std::string(mine.own("marker")) == "0.2500 0.5000" && std::string(mine.own("void")) == "255 128 0");
+  CHECK(std::string(mine.own("showoff_time")) == "9000" && std::string(mine.own("showoff_medals")) == "300 200 100");
+  std::map<std::string, std::string> swaps(mine.swaps.begin(), mine.swaps.end());
+  CHECK(swaps.contains("data/audio/my.bnk") && swaps["data/camera/base.cml"] == "data/camera/elysium.cml" && swaps.contains("data/camera/elysium.cml"));
+  const std::string merged = Overlaid(list, swaps["data/config/banks.inf"]);
+  CHECK(merged.find("\"My.bnk\"") != std::string::npos && merged.find("\"m.bnk\"") != std::string::npos && merged.find("\"a.bnk\"") != std::string::npos);
+  CHECK(merged.find("\"e.bnk\"") == std::string::npos && merged.find("\"g.bnk\"") != std::string::npos);
+
+  // Damaged camera files are refused: cut short, one with too many cues and one that goes round in a ring.
+  const auto check = [](const std::string& file) { return games::tricky::CheckCameraFile({reinterpret_cast<const u8*>(file.data()), file.size()}); };
+  std::string cues = CameraFile(true);
+  cues[64 + 0x370] = 21;
+  CHECK(check(CameraFile(true)).empty() && check(CameraFile(false)).empty() && !check(cues).empty());
+  for (size_t cut = 0; cut < CameraFile(true).size(); cut += 7) CHECK(!check(CameraFile(true).substr(0, cut)).empty());
+  std::string ring = CameraFile(true);
+  ring[32] = 32, ring[33] = ring[34] = ring[35] = 0;
+  CHECK(!check(ring).empty());
 }

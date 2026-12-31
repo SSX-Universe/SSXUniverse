@@ -24,7 +24,7 @@ std::shared_future<std::shared_ptr<const ShownPictures>> Latest() {
 std::shared_ptr<const DetailedPicture> Read(const std::string& place) {
   platform::PartReader file;
   if (!file.Open(place) || file.Size() < kPackedHeader || file.Size() > (u64{256} << 20)) return nullptr;
-  auto out = std::make_shared<DetailedPicture>();
+  const auto out = std::make_shared<DetailedPicture>();
   std::vector<u8> bytes(kPackedHeader);
   if (!file.ReadAt(0, bytes.data(), bytes.size())) return nullptr;
   if (ReadPackedInfo(bytes, file.Size(), out->info)) {
@@ -41,7 +41,25 @@ std::shared_ptr<const DetailedPicture> Read(const std::string& place) {
   return out;
 }
 
+std::shared_ptr<const DetailedPicture> ReadOnce(const std::string& place) {
+  {
+    const std::lock_guard lock(gMutex);
+    if (const auto it = gRead.find(place); it != gRead.end()) {
+      if (auto had = it->second.lock()) return had;
+    }
+  }
+  std::shared_ptr<const DetailedPicture> out = Read(place);
+  const std::lock_guard lock(gMutex);
+  gRead[place] = out;
+  return out;
+}
+
+thread_local bool tLater = false;
+
 }  // namespace
+
+DetailLater::DetailLater() : before_(tLater) { tLater = true; }
+DetailLater::~DetailLater() { tLater = before_; }
 
 void SetShownPictures(std::shared_future<std::shared_ptr<const ShownPictures>> pictures) {
   const std::lock_guard lock(gMutex);
@@ -49,8 +67,8 @@ void SetShownPictures(std::shared_future<std::shared_ptr<const ShownPictures>> p
   gRead.clear();
 }
 
-void WaitForShownPictures() {
-  if (const auto latest = Latest(); latest.valid()) latest.wait();
+void WaitForShownPictures(double seconds) {
+  if (const auto latest = Latest(); latest.valid()) latest.wait_for(std::chrono::duration<double>(seconds));
 }
 
 bool HasShownPictures() {
@@ -70,16 +88,18 @@ std::string ShownPlace(const Image& image, bool storedAlpha) {
 }
 
 void ShowDetail(Image& image, bool storedAlpha) {
+  if (const auto latest = Latest(); tLater && latest.valid() && latest.wait_for(std::chrono::seconds(0)) != std::future_status::ready && !image.Empty()) {
+    image.detail = std::make_shared<DetailedPicture>(DetailedPicture{{}, {}, [latest, key = PictureKey(image, storedAlpha)]() -> std::shared_ptr<const DetailedPicture> {
+      const std::shared_ptr<const ShownPictures> pictures = latest.get();
+      const auto found = pictures ? pictures->find(key) : ShownPictures::const_iterator{};
+      return !pictures || found == pictures->end() ? nullptr : ReadOnce(found->second);
+    }});
+    return;
+  }
   const std::string place = ShownPlace(image, storedAlpha);
   if (place.empty()) return;
-  {
-    const std::lock_guard lock(gMutex);
-    if (const auto it = gRead.find(place); it != gRead.end()) image.detail = it->second.lock();
-  }
-  if (image.detail) return;
-  image.detail = Read(place);
-  const std::lock_guard lock(gMutex);
-  gRead[place] = image.detail;
+  if (tLater) image.detail = std::make_shared<DetailedPicture>(DetailedPicture{{}, {}, [place] { return ReadOnce(place); }});
+  else image.detail = ReadOnce(place);
 }
 
 }  // namespace ssx::games::common

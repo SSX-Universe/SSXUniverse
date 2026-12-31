@@ -4,6 +4,7 @@
 #include "ssx/core/log.h"
 #include "ssx/core/packed_image.h"
 #include "ssx/core/sha256.h"
+#include "ssx/games/common/texture_index.h"
 #include "ssx/games/common/texture_name.h"
 #include "ssx/platform/file.h"
 #include "ssx/vfs/file_set.h"
@@ -121,12 +122,13 @@ TexturePack ConvertTexturePack(const std::string& path, const std::string& zipPa
   }
   std::string json = std::format("{{\n  \"format\": 1,\n  \"id\": \"{}.{}\",\n  \"game\": \"{}\",\n  \"name\": {},\n", author.empty() ? "pcsx2" : Slug(author), Slug(name), game, JsonQuoted(name));
   if (!author.empty()) json += std::format("  \"author\": {},\n", JsonQuoted(author));
-  json += "  \"type\": \"texture\",\n  \"description\": \"A texture pack made for the PCSX2 emulator.\"\n}\n";
+  json += "  \"type\": \"texture\",\n  \"tags\": [\"PCSX2 Texture Pack\"],\n  \"description\": \"A texture pack made for the PCSX2 emulator.\"\n}\n";
 
   constexpr const char* kFull = "It couldn't be written to the mods folder. Is the disk full?";
   vfs::ZipWriter zip;
   if (!zip.Open(zipPath) || !zip.Add("mod.json", {reinterpret_cast<const u8*>(json.data()), json.size()})) return refuse(kFull);
   std::set<std::string> done;
+  std::string list;  // kPictureList
   u64 written = 0;
   std::string why;
   const auto put = [&](const std::string& from, std::span<const u8> bytes) {
@@ -137,6 +139,7 @@ TexturePack ConvertTexturePack(const std::string& path, const std::string& zipPa
     const bool good = file.ends_with(".dds") ? ReadPackedInfo(bytes.first(std::min(bytes.size(), kPackedHeader)), bytes.size(), info) : bytes.size() > 8 && std::memcmp(bytes.data(), "\x89PNG", 4) == 0;
     if (!good) return log::Warn("Texture pack: {} is of a kind that can't be shown", from), true;
     if (!done.insert(file).second) return true;
+    if (PictureFacts f; ReadPictureFacts(bytes, f)) list += std::format("{} {} {} {} {} {}\n", file, f.width, f.height, f.colour[0], f.colour[1], f.colour[2]);
     return zip.Add("replacements/" + file, bytes, true) || (why = kFull, false);
   };
   const auto wants = [&](const std::string& n, u64 size) { return !GameOf(folder + n, file).empty() && OfUse(file) && size <= kMostPicture; };
@@ -151,7 +154,7 @@ TexturePack ConvertTexturePack(const std::string& path, const std::string& zipPa
     }
   }
   if (done.empty()) return refuse("None of its pictures can be shown. They have to be PNGs, or DDS files packed as BC7.");
-  if (!zip.Close()) return refuse(kFull);
+  if (!zip.Add(kPictureList, {reinterpret_cast<const u8*>(list.data()), list.size()}) || !zip.Close()) return refuse(kFull);
   error.clear();
   log::Info("Converted {}, a texture pack for PCSX2: {} pictures", name, done.size());
   return TexturePack::Converted;

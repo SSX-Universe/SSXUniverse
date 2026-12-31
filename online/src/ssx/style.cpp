@@ -5,6 +5,7 @@
 #include "guest_riders.h"
 #include "hud/hud.h"
 #include "hud/loadscreen.h"
+#include "knockdown_times.h"
 #include "own_course.h"
 #include "racesound/race_sounds.h"
 #include "ride/party_wire.h"
@@ -138,10 +139,14 @@ public:
   std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
   bool AdaptCharacter(Character& character, std::string* error) const override { return AdaptGuestCharacter(filesDir_, character, error); }
 
-  std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const override { return EventSeconds(courseId, rules.kind); }
+  std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules, float metres) const override {
+    return rules.kind == EventKind::Knockdown ? KnockdownSeconds(courseId, metres) : EventSeconds(courseId, rules.kind);
+  }
 
   float Abilities(const EventChoices& choices, std::string_view) const override { return RulesFrom({.choices = choices}).abilities; }
 
+  // The game's code has it in full, but no menu that leads to it.
+  std::vector<OwnEvent> OwnEvents() const override { return {{EventKind::Knockdown, "Knockdown (SSX OG)"}}; }
   std::vector<EventOption> Options() const override {
     std::vector<EventOption> options = {{.key = "abilities", .name = "Rider abilities", .choices = {{"0", "As the game begins"}, {"50", "Halfway"}, {"100", "The most they can be"}}, .standard = "100"},
             {.key = "difficulty", .name = "Difficulty", .choices = {{"0", "Semi pro"}, {"1", "Pro"}, {"2", "Super pro"}}, .standard = "1", .forOpponents = true}};
@@ -168,7 +173,7 @@ public:
     return true;
   }
 
-  std::unique_ptr<online::Riders> NewRiders(const Ground& ground, const CourseRoute& route, std::string_view, std::span<const RiderSetup> riders, const EventRules& rules) const override {
+  std::unique_ptr<online::Riders> NewRiders(const Ground& ground, const CourseRoute& route, std::string_view courseId, std::span<const RiderSetup> riders, const EventRules& rules) const override {
     std::vector<StageRider> all;
     std::vector<bool> shown;
     for (const RiderSetup& r : riders) {
@@ -187,7 +192,9 @@ public:
       if (!platform::ReadFile(platform::JoinPath(filesDir_, std::format("DATA/CONFIG/BTNMAP{}.DAT", i)), file)) log::Warn("SSX (2000): the game's buttons can't be read");
       buttons[i].assign(file.begin(), file.end());
     }
-    return std::make_unique<SsxRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::move(buttons), RulesFrom(rules));
+    StageRules stage = RulesFrom(rules);
+    if (const CourseDetails* details = ground.Details()) stage.seconds = details->TimeLimit(courseId, rules.kind);
+    return std::make_unique<SsxRiders>(ground, route, std::move(all), std::move(shown), banks_, CamerasFor(ground), std::move(buttons), stage);
   }
 
   // cGame draws a plain rectangle over everything, the race display too: 1.0 is the console's 128, half as bright as white.

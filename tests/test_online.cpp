@@ -858,6 +858,11 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
     Vec3 place, heading;
     CHECK(FindResetPlace(route, {0, -6, 0}, place, heading));
     CHECK(Near(place.x, 3) && Near(place.y, -8) && Near(heading.y, -1));
+    // A mark up to the end of its line reaches it in the game's units too, however the sums come out; one that ends before doesn't.
+    const RouteLine& line = route.lines[1];
+    const float end = LengthOf(line), hair = std::nextafter(end * 100.0f, 1e9f);
+    CHECK_EQ(MarkEnd(line, {.kind = RouteMark::Kind::ResetFrom, .to = end}, 100.0f, hair), hair);
+    CHECK_EQ(MarkEnd(line, {.kind = RouteMark::Kind::ResetFrom, .to = 1.0f}, 100.0f, hair), 100.0f);
   }
   CHECK(ValidCourse(course, &error));
 }

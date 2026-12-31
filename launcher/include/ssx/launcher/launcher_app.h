@@ -198,6 +198,7 @@ public:
   void SetSaveSource(std::function<std::vector<SaveShelf>()> source) { saveSource_ = std::move(source); }
   void OpenMemoryCards();
   void OpenWorkshop(WorkshopPage page = WorkshopPage::Mods);
+  void LookAtMods();  // has the library read them, and get texture packs ready
   WorkshopScreen& WorkshopUi() { return workshop_; }
   // The game whose types of boards are on the screen, for WorkshopScreen::SetBoardPictures; empty while none are.
   std::string BoardsShown() const { return screen_ == Screen::Workshop && workshop_.Page() == WorkshopPage::Boards ? workshop_.GameId() : std::string(); }

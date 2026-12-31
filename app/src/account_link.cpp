@@ -121,7 +121,7 @@ std::optional<launcher::EventType> EventOf(const std::string* word) {
   using enum launcher::EventType;
   if (!word) return std::nullopt;
   return *word == "race" ? std::optional(Race) : *word == "slopestyle" ? std::optional(Slopestyle) : *word == "mirror-race" ? std::optional(MirrorRace)
-       : *word == "mirror-slopestyle" ? std::optional(MirrorSlopestyle) : *word == "freeride" ? std::optional(Freeride) : std::nullopt;
+       : *word == "mirror-slopestyle" ? std::optional(MirrorSlopestyle) : *word == "freeride" ? std::optional(Freeride) : *word == "knockdown" ? std::optional(Knockdown) : std::nullopt;
 }
 
 // What the server's owner made somebody, by the tag that says most.
@@ -142,7 +142,7 @@ launcher::StaffPowers PowersOf(const JsonValue* powers) {
     if (p.text == "remove") out.remove = true;
     else if (p.text == "hide") out.hide = true;
     else if (p.text == "close") out.close = true;
-    else if (p.text == "rooms") out.rooms = true;
+    else if (p.text == "rooms") out.rooms = out.control = true;
   }
   return out;
 }
@@ -173,6 +173,7 @@ void Read(const JsonValue& profile, ServerAccount& account) {
 
 const char* EventWord(launcher::EventType type) {
   using enum launcher::EventType;
+  // Knockdown has none: the official server doesn't know it yet, and takes no word that it doesn't know.
   return type == Race ? "race" : type == Slopestyle ? "slopestyle" : type == MirrorRace ? "mirror-race" : type == MirrorSlopestyle ? "mirror-slopestyle" : type == Freeride ? "freeride" : "";
 }
 
@@ -367,7 +368,7 @@ struct AccountLink::Shared {
   bool boardAsked = false, boardsDown = false, boardsOffline = false, noName = false;  // one at a time
   bool sending = false, saidOtherVersion = false;
   double sendFrom = -1e9;  // not before
-  std::string sent;
+  std::optional<Sent> sent;
   std::string fetching;  // the run whose ghost the player waits for
   std::optional<Fetched> fetched;
   u32 lookSend = 0, lookGet = 0;  // the latest of each
@@ -616,7 +617,7 @@ struct AccountLink::Shared {
       noName = a.word == "no_name";
       boardsDown = !good && !noName;
       boardsOffline = a.word == "offline";
-      if (!good) return;
+      if (!good) return void(boards[path].asked = Now() - kBoardLasts + kBoardRetry);  // this one alone is asked for again soon
       got.asked = Now();
       boards[path] = std::move(got);
     });
@@ -751,7 +752,7 @@ struct AccountLink::Shared {
     }
     if (a.kind == Answer::Kind::NoServer || (!a.word.empty() && a.word != "no_rooms" && a.word != "server_full" && a.word != "busy")) return NoWayIn(stop, "The room couldn't be opened", a);
     log::Info("SSX Online: the server has no place for a room, so this player hosts the party");
-    CreateParty(stop, what.listed, what.most, whose);
+    CreateParty(stop, what.listed, std::min(what.most, launcher::kMostServerPlayers), whose);
   }
 
   // For those with powers. `title`: what to say if it doesn't work.
@@ -800,7 +801,7 @@ struct AccountLink::Shared {
       if (Ended(a)) return;
       if (a.word == "struck") said = Said{"A run wasn't taken", {Why(a)}, {}};
       if (a.word == "other_version" && !std::exchange(saidOtherVersion, true)) said = Said{"A run wasn't taken", {"The server has another version of how this game rides.", "Your run stays on this computer."}, {}};
-      if (done) sent = name;
+      if (done) sent = Sent{name, a.kind == Answer::Kind::Fine};
       else sendFrom = Now() + kSendRetry;
     });
   }
@@ -896,8 +897,7 @@ launcher::OnlineBoards AccountLink::LookAt(const launcher::BoardAsk& ask) {
   const std::string bests = "/v1/boards?" + about, runs = "/v1/boards/runs?course=" + InAddress(ask.courseId) + "&" + about;
   for (const std::string& path : {runs, bests}) {
     const auto known = s.boards.find(path);
-    const double lasts = s.boardsDown || s.noName ? kBoardRetry : kBoardLasts;
-    if (s.boardAsked || ask.courseId.empty() || (known != s.boards.end() && Now() - known->second.asked < lasts)) continue;
+    if (s.boardAsked || ask.courseId.empty() || (known != s.boards.end() && Now() - known->second.asked < kBoardLasts)) continue;
     s.boardAsked = true;
     s.boards[path].asked = Now();
     s.Add([path, ask, isBests = path == bests, whose = s.session](Shared& t, const Stop& stop) { t.AskBoard(stop, path, ask, isBests, whose); });
@@ -907,7 +907,8 @@ launcher::OnlineBoards AccountLink::LookAt(const launcher::BoardAsk& ask) {
   const bool any = std::any_of(s.boards.begin(), s.boards.end(), [](const auto& b) { return b.second.came; });
   out.wrongVersion = s.view.wrongVersion;
   out.offline = s.boardsOffline;
-  if (!s.noName) out.state = s.boardsDown ? Boards::State::Unreachable : any ? Boards::State::Ready : Boards::State::Loading;
+  // What came before still holds when the server can't be asked just now.
+  if (!s.noName) out.state = s.boardsDown && !out.loaded ? Boards::State::Unreachable : any ? Boards::State::Ready : Boards::State::Loading;
   return out;
 }
 
@@ -921,7 +922,7 @@ bool AccountLink::CanSend() const {
   if (!SignedIn()) return false;
   const std::lock_guard lock(shared_->mutex);
   const Shared& s = *shared_;
-  return !s.sending && s.sent.empty() && Now() >= s.sendFrom;
+  return !s.sending && !s.sent && Now() >= s.sendFrom;
 }
 
 void AccountLink::Send(std::string name, std::vector<u8> ghost) {
@@ -959,9 +960,9 @@ std::optional<AccountLink::Fetched> AccountLink::TakeFetched() {
   return std::exchange(shared_->fetched, std::nullopt);
 }
 
-std::string AccountLink::TakeSent() {
+std::optional<AccountLink::Sent> AccountLink::TakeSent() {
   const std::lock_guard lock(shared_->mutex);
-  return std::exchange(shared_->sent, {});
+  return std::exchange(shared_->sent, std::nullopt);
 }
 
 std::string AccountLink::EventName(launcher::EventType type) { return EventWord(type); }
@@ -1025,11 +1026,11 @@ void AccountLink::Staff(const Ticket& party, const std::string& what, int slot, 
   s.Add([path = "/v1/parties/" + party.party + "/staff", json, title, whose = s.session](Shared& t, const Stop& stop) { t.Tend(stop, path, json, title, whose); });
 }
 
-void AccountLink::Order(const Ticket& party, const std::string& what, const std::string& courseId, launcher::EventType event) {
+void AccountLink::Order(const Ticket& party, const std::string& what, const std::string& courseId, launcher::EventType event, int slot) {
   Shared& s = *shared_;
   const std::lock_guard lock(s.mutex);
   if (party.party.empty() || s.session.empty()) return;
-  const std::string json = what == "pick" ? std::format("{{\"do\":\"pick\",\"course\":{},\"event\":{}}}", JsonQuoted(courseId), JsonQuoted(EventWord(event))) : std::format("{{\"do\":{}}}", JsonQuoted(what));
+  const std::string json = what == "pick" ? std::format("{{\"do\":\"pick\",\"course\":{},\"event\":{}}}", JsonQuoted(courseId), JsonQuoted(EventWord(event))) : what == "give" ? std::format("{{\"do\":\"give\",\"slot\":{}}}", slot) : std::format("{{\"do\":{}}}", JsonQuoted(what));
   s.Add([path = "/v1/parties/" + party.party + "/room", json, whose = s.session](Shared& t, const Stop& stop) { t.Tend(stop, path, json, "The room didn't do that", whose); });
 }
 

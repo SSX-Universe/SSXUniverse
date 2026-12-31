@@ -523,6 +523,7 @@ void CourseWorld::Update() {
   if (sections_->mbLocationIsActivated && (been_.empty() || been_.back().location != sections_->mBELocationID)) {
     std::erase_if(been_, [&](const Been& b) { return b.location == sections_->mBELocationID; });
     been_.push_back({sections_->mBELocationID, sections_->mMode});
+    log::Debug("SSX 3: the race is on location {}, mode {}", static_cast<int>(sections_->mBELocationID), static_cast<int>(sections_->mMode));
   }
   Wait();
   if (sections_->KeepsAll) FindSkies();
@@ -536,7 +537,7 @@ void CourseWorld::Update() {
 
 // Whether `at` is in the location's own section (its course's or station's, not the ways to and from it), going by the box
 // around the section's tree, which the world's index has for every section, loaded or not.
-bool CourseWorld::On(int location, const game::t4Vector& at) const {
+bool CourseWorld::On(int location, const game::t4Vector& at, bool ways) const {
   constexpr float kAboveBelow = 2000.0f;  // cm: riders in the air above it are on it
   if (location < 0 || location >= static_cast<int>(std::size(game::cSectionMan::mLocationMap))) return false;
   const game::tLocationMap& map = game::cSectionMan::mLocationMap[location];
@@ -545,7 +546,7 @@ bool CourseWorld::On(int location, const game::t4Vector& at) const {
     const int id = map.iBESectionID[i];
     if (id < 0 || id >= static_cast<int>(std::size(game::cBELibrary::sectionDB))) continue;
     const game::eBESectionType type = game::cBELibrary::sectionDB[id].type;
-    if (type != game::kSECTIONTYPE_COURSE && type != game::kSECTIONTYPE_HUB) continue;
+    if (type != game::kSECTIONTYPE_COURSE && type != game::kSECTIONTYPE_HUB && !(ways && type == game::kSECTIONTYPE_SPOKE)) continue;
     const int section = sections_->getWorldSectionIDFromBESectionID(static_cast<game::eBESectionID>(id));
     if (section < 0 || static_cast<unsigned int>(section) >= view.getNumSections() || !view.mp_Section[section].m_pRootNode) continue;
     const game::tBxBSPNode& box = *view.mp_Section[section].m_pRootNode;
@@ -569,7 +570,7 @@ void CourseWorld::FindSkies() {
   }
 }
 
-void CourseWorld::Follow(const game::t4Vector& at) {
+void CourseWorld::Follow(const game::t4Vector& at, std::span<const int> route) {
   if (!sections_ || !sections_->mbLocationIsActivated || On(sections_->mBELocationID, at)) return;
   if (sections_->getNextActiveEvent(nullptr)) return;  // a part that is still on its way in or out can't be turned round
   // The latest of them that they are on: places where two meet are left to the one gone on to.
@@ -578,6 +579,20 @@ void CourseWorld::Follow(const game::t4Vector& at) {
     log::Info("SSX Online: the world goes over to location {}, where the rider watched is", b->location);
     sections_->activate(static_cast<game::eBELocationID>(b->location), static_cast<game::eSectionManMode>(b->mode));
     return;
+  }
+  if (On(sections_->mBELocationID, at, true)) return;  // on its way out of what is there
+  // The furthest on of the route, which is where somebody between two is going.
+  constexpr int kLocations = static_cast<int>(std::size(game::cSectionMan::mLocationMap)) - 1;  // without the one for tests
+  const int count = route.empty() ? kLocations : static_cast<int>(route.size());
+  for (const bool ways : {false, true}) {
+    for (int i = count - 1; i >= 0; --i) {
+      const int location = route.empty() ? i : route[static_cast<size_t>(i)];
+      if (location < 0 || location >= kLocations || location == sections_->mBELocationID || !On(location, at, ways)) continue;
+      log::Info("SSX Online: the world goes over to location {}, where this race hasn't been but the rider watched is", location);
+      sections_->activate(static_cast<game::eBELocationID>(location), been_.empty() ? game::kSMMode_None : static_cast<game::eSectionManMode>(been_.back().mode));
+      sections_->tiggerskyswap();
+      return;
+    }
   }
 }
 

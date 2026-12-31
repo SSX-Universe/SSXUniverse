@@ -10,7 +10,23 @@
 //                                              number the game has for it; the port puts the mark into it as it arrives
 //   outfit <character>\t<id>\t<name>           one that the game is to list beside its own
 //   wears <part>\t<path>                       of the outfit before it: the file in place of the character's <part> ("suit")
-//   board <type>\t<id>\t<name>\t<path>        a board of one of the game's types, by its number, and its texture's file
+//   item <character>\t<piece>\t<id>\t<name>   another version of one of the game's pieces of clothing, by its number
+//   has <what>\t<value>                        of the item before it, where it differs from that piece: "paint", the PNG to lay
+//                                              over its texture, and "icon", the one for the lists. A port leaves out what it
+//                                              doesn't know, so that there can be more of these
+//   board <type>\t<id>\t<name>\t<path>        a board of one of the game's types, by its number, and its texture's file (where
+//                                              pieces are items, the PNG to lay over the texture, and
+//                                              then \t and the PNG for the lists, or nothing)
+//   course <archive>\t<file>\t<screen>\t<banner>\t<id>\t<name>\t<about>
+//                                              a course of a mod's own: while it is ridden, <file> is read in place of the
+//                                              archive of the game's course that it is made from. A square and a wide picture
+//                                              of it by their ids, or 0; the mod's id and name, and a line about it (none: what
+//                                              the game says of its own)
+//   swap <path>\t<file>                        while the course before it is ridden, <file> is read for <path> too
+//   detail <what>\t<value>                     of the course before it, where it differs from the game's: "location", "difficulty",
+//                                              "drop" and "length" as texts, "marker" (across and down the map, 0 to 1) or
+//                                              "marker_of" (as the course with that archive), "void" (red, green and blue to 255),
+//                                              "showoff_time" (hundredths of a second), "showoff_medals" (gold, silver, bronze)
 #pragma once
 
 #include <stdint.h>
@@ -51,8 +67,37 @@ struct ModOutfit {
 };
 
 struct ModBoard {
-    int type = 0; // the game's number for it: 0 BX, 1 Freestyle, 2 Alpine in both games that have them
-    std::string id, name, file;
+    int type = 0; // the game's number for it: 0 BX, 1 Freestyle, 2 Alpine in the two games that have them, a shape in SSX 3
+    std::string id, name, file, icon;
+};
+
+struct ModItem {
+    std::string character;
+    int piece = 0;
+    std::string id, name;
+    std::vector<std::pair<std::string, std::string>> has;
+    // What it has of its own, or null for what the game's piece has.
+    const char* own(const char* what) const
+    {
+        for (const auto& [key, value] : has) {
+            if (key == what) return value.c_str();
+        }
+        return nullptr;
+    }
+};
+
+struct ModCourse {
+    std::string archive, file, id, name, about;
+    uint32_t screen = 0, banner = 0;
+    std::vector<std::pair<std::string, std::string>> swaps, details;
+    // One of its details, or null for what the game's course has.
+    const char* own(const char* what) const
+    {
+        for (const auto& [key, value] : details) {
+            if (key == what) return value.c_str();
+        }
+        return nullptr;
+    }
 };
 
 struct ModList {
@@ -60,7 +105,9 @@ struct ModList {
     std::vector<ModPicture> pictures; // by id, from 1
     std::vector<ModNumbered> numbered;
     std::vector<ModOutfit> outfits;
+    std::vector<ModItem> items;
     std::vector<ModBoard> boards;
+    std::vector<ModCourse> courses;
 };
 
 inline bool read_mod_list(const std::string& text, ModList& out)
@@ -76,14 +123,36 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         const size_t space = line.find(' ');
         if (space == std::string::npos) continue;
         const std::string kind = line.substr(0, space);
-        if (kind == "board") {
+        if (kind == "board" || kind == "item" || kind == "has" || kind == "course" || kind == "swap" || kind == "detail") {
             std::vector<std::string> parts(1);
             for (const char c : line.substr(space + 1)) {
                 if (c == '\t') parts.emplace_back();
                 else parts.back() += c;
             }
-            if (parts.size() != 4 || parts[0].size() != 1 || parts[0][0] < '0' || parts[0][0] > '9') return false;
-            out.boards.push_back({ parts[0][0] - '0', parts[1], parts[2], parts[3] });
+            if (kind == "course") {
+                if (parts.size() != 7) return false;
+                const uint32_t screen = (uint32_t)strtoul(parts[2].c_str(), nullptr, 10), banner = (uint32_t)strtoul(parts[3].c_str(), nullptr, 10);
+                if (screen > out.pictures.size() || banner > out.pictures.size()) return false;
+                out.courses.push_back({ parts[0], parts[1], parts[4], parts[5], parts[6], screen, banner, {}, {} });
+                continue;
+            }
+            if (kind == "swap" || kind == "detail") {
+                if (parts.size() != 2 || out.courses.empty()) return false;
+                (kind == "swap" ? out.courses.back().swaps : out.courses.back().details).emplace_back(parts[0], parts[1]);
+                continue;
+            }
+            if (kind == "has") {
+                if (parts.size() != 2 || out.items.empty()) return false;
+                out.items.back().has.emplace_back(parts[0], parts[1]);
+                continue;
+            }
+            if (kind == "item") {
+                if (parts.size() != 4 || parts[1].empty() || parts[1].size() > 5 || parts[1].find_first_not_of("0123456789") != std::string::npos) return false;
+                out.items.push_back({ parts[0], atoi(parts[1].c_str()), parts[2], parts[3], {} });
+                continue;
+            }
+            if (parts.size() < 4 || parts.size() > 5 || parts[0].empty() || parts[0].size() > 2 || parts[0].find_first_not_of("0123456789") != std::string::npos) return false;
+            out.boards.push_back({ atoi(parts[0].c_str()), parts[1], parts[2], parts[3], parts.size() > 4 ? parts[4] : std::string() });
             continue;
         }
         if (kind == "outfit" || kind == "wears") {

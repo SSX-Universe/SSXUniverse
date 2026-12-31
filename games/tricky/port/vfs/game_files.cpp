@@ -61,6 +61,8 @@ bool GameFiles::open(const std::string& folder)
     m_pictures.clear();
     m_outfits.clear();
     m_boards.clear();
+    m_courses.clear();
+    m_course = -1;
     const std::filesystem::path root = std::filesystem::u8path(folder);
     std::error_code ec;
     std::filesystem::recursive_directory_iterator it(root, ec), end;
@@ -117,9 +119,10 @@ bool GameFiles::add_mods(const std::string& list)
     m_pictures = std::move(mods.pictures);
     m_outfits = std::move(mods.outfits);
     m_boards = std::move(mods.boards);
+    m_courses = std::move(mods.courses);
     place();
-    PORT_LOGI("game files: mods change %zu files and %zu pictures, and bring %zu outfits and %zu boards", mods.files.size(), m_pictures.size(),
-              m_outfits.size(), m_boards.size());
+    PORT_LOGI("game files: mods change %zu files and %zu pictures, and bring %zu outfits, %zu boards and %zu courses", mods.files.size(), m_pictures.size(),
+              m_outfits.size(), m_boards.size(), m_courses.size());
     return true;
 }
 
@@ -179,7 +182,18 @@ void GameFiles::note_read(GameFile& file)
 
 GameFile* GameFiles::find(const char* path) const
 {
-    auto it = m_files.find(normalise(path));
+    std::string key = normalise(path);
+    const int course = m_course;
+    if (course >= 0) {
+        const ModCourse& ridden = m_courses[(size_t)course];
+        if (key == ridden.archive) key = ridden.file;
+        for (const auto& [game, own] : ridden.swaps) {
+            if (key != game) continue;
+            key = own;
+            break;
+        }
+    }
+    auto it = m_files.find(key);
     return it == m_files.end() ? nullptr : it->second.get();
 }
 
