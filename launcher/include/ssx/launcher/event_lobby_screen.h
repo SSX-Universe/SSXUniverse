@@ -211,10 +211,9 @@ void GlideNameTags(std::span<Rect> shown, std::span<const Rect> places, float pa
 // game plus Custom. Event settings swap the left list for their own rows. Back closes
 // whichever is open, then leaves.
 //
-// Guests' controllers are claimed (InputFrame::claimedNav): Left/Right on theirs steps
-// through the characters of the game their character is from, Up/Down goes to another game's,
-// their accept button opens their character's outfits, and their back button gives
-// up the seat. They never move the host's menu focus.
+// Guests' controllers are claimed (InputFrame::claimedNav): their West button opens the
+// characters for them, North or accept their character's outfits, and back gives up the
+// seat. Directions do nothing. They never move the host's menu focus.
 class EventLobbyScreen {
 public:
   EventLobbyScreen(ui::Theme theme, LobbyKind kind);

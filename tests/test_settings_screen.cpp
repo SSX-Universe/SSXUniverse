@@ -1535,19 +1535,17 @@ SSX_TEST(SecondControllerJoinsWithStartAndLeavesWithBack) {
   CHECK(!h.app->LobbyUi().GuestOutfit(2, "x"));
   join.startPressed = {5};
 
-  // The guest picks their own character on their controller; the host's menu doesn't move.
+  // A guest's stick changes nothing, for them or the host.
   const ui::WidgetId hostFocus = h.ctx.FocusedId();
   const CharacterChoice hostCharacter = h.app->LobbyUi().Seat(0).character;
-  const int guestCharacter = h.app->LobbyUi().Seat(1).character.index;
-  h.Frame(Guest(5, ui::NavButton::Right));
-  CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, guestCharacter + 1);
-  h.Frame(Guest(5, ui::NavButton::Left));
-  h.Frame(Guest(5, ui::NavButton::Left));
-  CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, guestCharacter - 1);
-  CHECK(h.app->LobbyUi().Seat(0).character == hostCharacter);
-  CHECK_EQ(h.ctx.FocusedId(), hostFocus);
+  const CharacterChoice guestCharacter = h.app->LobbyUi().Seat(1).character;
+  for (const ui::NavButton way : {ui::NavButton::Left, ui::NavButton::Right, ui::NavButton::Up, ui::NavButton::Down}) {
+    h.Frame(Guest(5, way));
+    CHECK(h.app->LobbyUi().Seat(1).character == guestCharacter && h.app->LobbyUi().Seat(0).character == hostCharacter);
+    CHECK_EQ(h.ctx.FocusedId(), hostFocus);
+  }
 
-  // Or in the window with everybody, in which their controller is the one that moves.
+  // They pick in the window with everybody, in which their controller is the one that moves.
   h.Frame(Guest(5, ui::NavButton::PickUp));
   CHECK(h.app->LobbyUi().CharacterPickerOpen() && h.app->LobbyUi().PickerSeat() == 1);
   CHECK(h.app->ClaimedSources().empty());
