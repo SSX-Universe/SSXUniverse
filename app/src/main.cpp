@@ -1021,6 +1021,8 @@ int Run(Options opt) {
   deviceDesc.vsync = settings.graphics.vsync && settings.graphics.frameLimit != launcher::kUnlimitedFrameRate;
   deviceDesc.offscreen = opt.background;
   deviceDesc.gpuDriver = opt.gpuDriver.empty() ? settings.graphics.gpuDriver : opt.gpuDriver;
+  // SDL would take Direct3D 12 first, which Wine only has on top of Vulkan, and not always all of it.
+  if (deviceDesc.gpuDriver.empty() && platform::UnderWine()) deviceDesc.gpuDriver = "vulkan";
   std::unique_ptr<rhi::Device> device = rhi::CreateDevice(deviceDesc);
   if (!device && !deviceDesc.gpuDriver.empty()) {
     // The chosen Graphics API is not available on this machine: let SDL pick one.

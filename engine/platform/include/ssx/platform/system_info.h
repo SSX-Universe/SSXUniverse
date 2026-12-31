@@ -8,6 +8,8 @@ namespace ssx::platform {
 // What a log should say of the machine it is from: the system, processor, memory, graphics cards with their drivers, and
 // displays, a line each. Nothing that says whose it is.
 std::vector<std::string> DescribeSystem();
+// Whether this is the Windows version on another system, under Wine or Proton.
+bool UnderWine();
 
 // The memory of its own that a graphics card has, in bytes, by its name as the driver gives it. 0 where that isn't known.
 unsigned long long GraphicsMemory(const std::string& card);
