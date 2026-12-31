@@ -22,6 +22,10 @@ namespace ssx::launcher {
 enum class ModKind { Outfit, Board, Music, Level, Texture, Other };
 const char* ModKindName(ModKind kind);
 
+// The tag of a texture pack made for PCSX2. Only a mod with it has pictures in a folder "replacements", by that emulator's names: this
+// is how packs that were converted come, not a part of how mods are made (the owner's decision). In any letters, capital or small.
+inline constexpr const char* kTexturePackTag = "PCSX2 Texture Pack";
+
 struct WorkshopMod {
   std::string id;
   std::string gameId;
@@ -48,7 +52,7 @@ struct WorkshopMod {
   std::shared_ptr<const ModChanges> changes = nullptr;  // what it changes, to compare with others (mod_overlap.h)
   int levels = 0;                             // how many courses it brings, in folders of their own or as `addsCourse`
   bool addsCourse = false;                    // it brings a course of its own (OwnCourse), which isn't in `changes`
-  bool pack = false;                          // it has pictures of a texture pack for PCSX2
+  bool pack = false;                          // it has pictures of a texture pack for PCSX2, and the tag (kTexturePackTag)
   // The names of its pictures in a texture pack for PCSX2, which only the game's textures tell the places of. Null once they are in `changes`.
   std::shared_ptr<const std::vector<std::string>> unplaced = nullptr;
   std::string fault = {};                      // why it can't be used, for the player; empty if it can

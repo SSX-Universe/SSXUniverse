@@ -309,12 +309,17 @@ WorkshopMod ReadMod(const std::string& path) {
   m.onlyLooks = true;
   ModChanges changes;
   std::vector<std::string> pictures;
-  bool levels = false;
+  bool levels = false, untagged = false;
+  const bool pack = std::any_of(m.tags.begin(), m.tags.end(), [](const std::string& t) { return Lower(t) == Lower(kTexturePackTag); });
   for (const auto& e : zip.Entries()) {
     const std::string name = Lower(e.name);
     if (!name.starts_with(Lower(top))) continue;
     const std::string within = name.substr(top.size()), kind = within.substr(0, within.find('/') + 1);
     if (kind != "files/" && kind != "outfits/" && kind != "boards/" && kind != "levels/" && kind != "replacements/") continue;
+    if (kind == "replacements/" && !pack) {
+      untagged = true;
+      continue;
+    }
     m.files += IsModProgram(name) ? 0 : 1;
     if (kind == "replacements/") pictures.push_back(within.substr(within.rfind('/') + 1));
     if (kind == "files/" && !IsModProgram(name)) {
@@ -330,6 +335,7 @@ WorkshopMod ReadMod(const std::string& path) {
   m.onlyLooks = m.onlyLooks && !levels && (m.wears || m.textures);
   m.changes = Sorted(std::move(changes));
   m.pack = !pictures.empty();
+  if (untagged && m.files == 0) m.fault = "It only has pictures by PCSX2's names, which SSX Universe takes from texture packs alone. Add the pack as it was made for the emulator.";
   if (m.pack) m.unplaced = std::make_shared<const std::vector<std::string>>(std::move(pictures));
   return m;
 }

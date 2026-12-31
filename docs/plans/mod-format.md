@@ -149,7 +149,8 @@ as they come in, by their numbers (`portWorldTexture`). The host reads the pictu
 `games::common::ConvertTexturePack` (`games/common/src/texture_pack.cpp`) makes a mod of a `.7z`, zip or folder with
 `<serial>/replacements/<hashes>.dds` or `.png` in it, for the serials of the versions we know. The pictures keep PCSX2's names
 (XXH3 of the texture's indices and of its palette, then its format and size) and lie in our zip undeflated under `replacements/`, so
-that they are read where they are and never unpacked. A mod can have such a folder without coming from a pack. Three packs are known by
+that they are read where they are and never unpacked. That folder is only read of a mod with the tag `PCSX2 Texture Pack`, which converting gives it: it is not a
+part of the mod format (the owner, 2026-12-31), whose textures go by their place in the game. Three packs are known by
 their SHA-256 and get their proper names; any other has that of its file.
 
 Which texture of the game each is for is worked out as it is used: `IndexTextures` reads every texture of the install once (a second to

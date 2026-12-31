@@ -121,7 +121,7 @@ TexturePack ConvertTexturePack(const std::string& path, const std::string& zipPa
   }
   std::string json = std::format("{{\n  \"format\": 1,\n  \"id\": \"{}.{}\",\n  \"game\": \"{}\",\n  \"name\": {},\n", author.empty() ? "pcsx2" : Slug(author), Slug(name), game, JsonQuoted(name));
   if (!author.empty()) json += std::format("  \"author\": {},\n", JsonQuoted(author));
-  json += "  \"type\": \"texture\",\n  \"description\": \"A texture pack made for the PCSX2 emulator.\"\n}\n";
+  json += "  \"type\": \"texture\",\n  \"tags\": [\"PCSX2 Texture Pack\"],\n  \"description\": \"A texture pack made for the PCSX2 emulator.\"\n}\n";
 
   constexpr const char* kFull = "It couldn't be written to the mods folder. Is the disk full?";
   vfs::ZipWriter zip;

@@ -25,7 +25,7 @@ Every mod needs a `mod.json`. It is the only file a mod must have.
 | `author` | No | You, and whoever helped |
 | `version` | No | Such as `1.0.0`. Raise it with each update |
 | `type` | No | `outfit`, `board`, `music`, `level`, `texture` or `other` |
-| `tags` | No | Up to 8 short words, each up to 20 letters |
+| `tags` | No | Up to 8 short words, each up to 20 letters. `PCSX2 Texture Pack` is for packs that SSX Universe converted: don't use it for your own |
 | `description` | No | A sentence or two |
 | `requires` | No | The ids of other mods it doesn't work without, such as `["powderhound.sky"]`. The Mod List says when one is missing or off |
 | `gameVersions` | No | Which discs it was made for, such as `["ps2-ntsc-u"]`. Leave it out for all |

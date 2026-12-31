@@ -802,7 +802,10 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
   write("SLUS-20326");
   CHECK(ConvertTexturePack(zip, ours, error) == TexturePack::Converted);
   const WorkshopMod m = ReadMod(ours);
-  CHECK(m.fault.empty() && m.name == "Sharp Snow" && m.gameId == "tricky" && m.kind == ModKind::Texture && m.files == 1 && m.onlyLooks && m.textures && !m.wears);
+  CHECK(m.fault.empty() && m.name == "Sharp Snow" && m.gameId == "tricky" && m.kind == ModKind::Texture && m.files == 1 && m.onlyLooks && m.textures && !m.wears && m.pack);
+  // Without the tag that it got, such pictures are of no use to a mod.
+  platform::WriteFile(ours + "3", Zip({{"mod.json", kDetails}, {"replacements/" + name, data}}));
+  CHECK(!ReadMod(ours + "3").pack && !ReadMod(ours + "3").fault.empty());
   write("SLES-00000");
   CHECK(ConvertTexturePack(zip, ours + "2", error) == TexturePack::Refused);
   platform::WriteFile(zip, Zip({{"mod.json", kDetails}}));

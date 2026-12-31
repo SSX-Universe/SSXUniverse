@@ -447,6 +447,7 @@ void ModsAhead::Work() {
     bool loose = false;  // a folder already: used where it is, so that who makes it sees a change at the next start
     std::string course = {}, author = {};  // the place of the game's one that it brings another for, or empty
     std::shared_ptr<const std::vector<u8>> icon = nullptr, picture = nullptr;
+    bool pack = false;  // a texture pack made for PCSX2
   };
   std::map<std::string, Zip> zips;
   std::set<std::string> keep;
@@ -455,10 +456,10 @@ void ModsAhead::Work() {
     const launcher::WorkshopMod m = launcher::ReadMod(place.path);
     const bool fits = m.gameVersions.empty() || std::find(m.gameVersions.begin(), m.gameVersions.end(), versionId_) != m.gameVersions.end();
     if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/4")), place.folder,
-                                                                                        m.changes ? launcher::OwnCourse(*m.changes, CourseFilesOf(gameId_)) : "", m.author, m.iconPng, m.picturePng});
+                                                                                        m.changes ? launcher::OwnCourse(*m.changes, CourseFilesOf(gameId_)) : "", m.author, m.iconPng, m.picturePng, m.pack});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + (pack_ ? "\n15 packed\n" : "\n15\n");  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n16 packed\n" : "\n16\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);
@@ -504,7 +505,7 @@ void ModsAhead::Work() {
       outfits.folders.push_back({z.id, FolderIn(z.path, "outfits")});
       outfits.boards.push_back({z.id, FolderIn(z.path, "boards")});
       levels(z, FolderIn(z.path, "levels"));
-      if (!same) replace("", z.name, z.path);
+      if (!same && z.pack) replace("", z.name, z.path);
       continue;
     }
     const std::string folder = platform::JoinPath(cache_, z.folder);
@@ -516,7 +517,7 @@ void ModsAhead::Work() {
       if (!Unpack(z.path, z.name, folder)) return;
     }
     levels(z, platform::JoinPath(folder, "levels"));
-    if (!same) replace(z.path, z.name, folder);
+    if (!same && z.pack) replace(z.path, z.name, folder);
   }
   if (stop_) return;
 
@@ -689,13 +690,14 @@ std::shared_ptr<const games::common::ShownPictures> OnlinePictures::Make(const s
   struct On {
     std::string id, name, zip, folder;
     const Install* game;
+    bool pack = false;  // a texture pack made for PCSX2
   };
   std::vector<On> on;
   for (const auto& [game, place] : places) {
     // What is in the mod itself says that it changes nothing but what is seen, not what it says of itself.
     const launcher::WorkshopMod m = launcher::ReadMod(place.path);
     if (stop_ || !m.fault.empty() || m.gameId != game.gameId || !m.onlyLooks || !m.textures || std::find(wanted.begin(), wanted.end(), m.id) == wanted.end()) continue;
-    On mod{m.id, m.name, place.folder ? "" : place.path, place.path, &game};
+    On mod{m.id, m.name, place.folder ? "" : place.path, place.path, &game, m.pack};
     if (!place.folder) {
       const std::string name = std::format("{:016x}", Hash(game.gameId + "/" + place.stamp));
       mod.folder = platform::JoinPath(cache_, name);
@@ -772,7 +774,7 @@ std::shared_ptr<const games::common::ShownPictures> OnlinePictures::Make(const s
       if (file.ends_with(".ssh")) file.resize(file.size() - 4);
       show(file, static_cast<u32>(std::strtoul(low.c_str() + slash + 1, nullptr, 10)), platform::JoinPath(files, name));
     }
-    const std::vector<Replacement> pack = ReplacementsOf(mod.zip, mod.folder);
+    const std::vector<Replacement> pack = mod.pack ? ReplacementsOf(mod.zip, mod.folder) : std::vector<Replacement>{};
     for (const ReplacedTexture& r : MatchReplacements(all, pack)) {
       (*shown)[all[r.texture].key] = pack[r.by].place, ++count;
       if (pack[r.by].dds) packs.insert(pack[r.by].place);

@@ -19,6 +19,8 @@ A texture pack for the emulator can be added as it is: the `.7z`, a zip, or the 
 
 Switch it on in its game's list, and in **SSX Online**'s for the textures there. Pictures for the emulator's own things, such as films, aren't used.
 
+A pack has the tag **PCSX2 Texture Pack** in the list, which SSX Universe gives it. To make textures of your own, go by [their place in the game](Changing-Game-Files.md) instead.
+
 ## Filters
 
 The buttons over the list show only one kind of mod: outfits, boards, music, levels, textures or other, for each kind the game has. **On** and **Off** show only the mods that are switched on or off; press it again to see both. The numbers are still each mod's place in the whole order.
