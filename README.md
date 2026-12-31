@@ -11,7 +11,7 @@
 SSX Universe plays the PlayStation 2 SSX games natively on your PC, from your own discs. Pick a game, press Play, and it starts in the same window, with sharp graphics, wide screens and high frame rates. **SSX Online** brings their courses and riders together in one place, to race alone or with others.
 
 > [!NOTE]
-> **Early in development, and made for Windows so far.** [Download the latest version](https://github.com/SSX-Universe/SSXUniverse/releases/latest) for Windows and unpack it; from then on the launcher offers updates itself. On Linux you can build the launcher, SSX Online, SSX 3 and SSX Tricky yourself, but not SSX (2000) yet. No game content is included. You need your own copy of each game.
+> **Early in development, and made for Windows so far.** [Download the latest version](https://github.com/SSX-Universe/SSXUniverse/releases/latest) for Windows and unpack it; from then on the launcher offers updates itself. On Linux you can build all of it yourself. No game content is included. You need your own copy of each game.
 
 ![The launcher in the look of SSX 3, with three games installed](docs/images/launcher.png)
 

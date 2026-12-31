@@ -12,7 +12,7 @@
 
 The route of ADR 0005 and ADR 0007: a native module built from the decomp with clang, with a shim of its own, no emulation.
 
-- `upstream/ssx` (a clone, never committed), pinned by `games/ssx/decomp/upstream.lock`; prepared by `tools/ssx` into `build/ssx/src/game` with `port.patch`; built by `games/ssx/module` into `app/modules/ssxgame.dll`.
+- `upstream/ssx` (a clone, never committed), pinned by `games/ssx/decomp/upstream.lock`; prepared by `tools/ssx` into `build/ssx/src/game` with `port.patch`; built by `games/ssx/module` into `app/modules/ssxgame.dll` (on Linux `libssxgame.so`; ADR 0005 has what differs there, and `missing_symbols.txt` may only name variables).
 - The port (`games/ssx/port`) starts from copies of SSX Tricky's files. A file moves to `games/common/port` once both games build from it unchanged.
 - Changes to the game's files are under `#ifdef SSX1_PORT` or marked `PORT`. What is wrong in the decomp goes to its maintainers, never into its repository from here.
 
