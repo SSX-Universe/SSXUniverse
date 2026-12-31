@@ -160,7 +160,8 @@ struct LobbySeat {
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
 enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, HidePicture, Order, CloseParty, Watch };
-// Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end".
+// Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end",
+// and who has control of it: "take", "give" (to whom is in `slot`) or "release".
 struct LobbyResult {
   LobbyAction action = LobbyAction::None;
   int seat = 0;  // Outfits: whose
@@ -311,7 +312,9 @@ public:
   int PickerSeat() const { return pickerSeat_; }
   void SetGuestButtons(render::ButtonImages* buttons) { guestButtons_ = buttons; }  // for what guests can press
   const EventSettings& Settings() const { return settings_; }
-  int Opponents() const { return settings_.type == EventType::Freeride ? 0 : settings_.opponents; }
+  int Opponents() const { return settings_.type == EventType::Freeride ? 0 : std::min(settings_.opponents, Free()); }
+  int Free() const;  // places for computer riders: in a party, those that the players leave
+  int MostPlayers() const;  // that this player may set
   // Goes to the same map listed for that kind, if there is one (MapFor).
   void SetEventType(EventType type);
   // What was chosen of the current game's options; nothing for those that are as the game has them.
@@ -343,7 +346,7 @@ public:
   static ui::WidgetId RemoveId();  // the page to remove somebody on, for the host of a party on the server
   static ui::WidgetId RemovePlayerId(int slot);
   static ui::WidgetId StaffId();   // the page for those whom the server lets look after parties, and for whose room it is
-  static ui::WidgetId StaffRowId(int row);  // map, kind of event, start or end, remove, hide, close
+  static ui::WidgetId StaffRowId(int row);  // map, kind of event, start or end, remove, hide, close, take or give back, give
   static ui::WidgetId ReportId();  // and the one to report what somebody painted, for everybody there
   static ui::WidgetId ReportPictureId(int number);
   static ui::WidgetId GhostId();
@@ -357,7 +360,7 @@ public:
   int PickerScroll() const { return pickerScroll_; }
 
 private:
-  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, Staff, Hide, MapPicker, CharacterPicker };
+  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, Staff, Hide, Give, MapPicker, CharacterPicker };
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, ui::WidgetId focus, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
@@ -374,6 +377,7 @@ private:
   void DrawReport(Frame& f, LobbyResult& result);
   bool CanReport() const;
   void DrawStaff(Frame& f, LobbyResult& result);
+  void DrawGive(Frame& f, LobbyResult& result);
   void DrawHide(Frame& f, LobbyResult& result);
   bool Orders() const { return party_.roomHosts && party_.powers.rooms; }
   std::vector<PartyView::Seat> Removable() const;

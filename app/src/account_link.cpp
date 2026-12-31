@@ -142,7 +142,7 @@ launcher::StaffPowers PowersOf(const JsonValue* powers) {
     if (p.text == "remove") out.remove = true;
     else if (p.text == "hide") out.hide = true;
     else if (p.text == "close") out.close = true;
-    else if (p.text == "rooms") out.rooms = true;
+    else if (p.text == "rooms") out.rooms = out.control = true;
   }
   return out;
 }
@@ -752,7 +752,7 @@ struct AccountLink::Shared {
     }
     if (a.kind == Answer::Kind::NoServer || (!a.word.empty() && a.word != "no_rooms" && a.word != "server_full" && a.word != "busy")) return NoWayIn(stop, "The room couldn't be opened", a);
     log::Info("SSX Online: the server has no place for a room, so this player hosts the party");
-    CreateParty(stop, what.listed, what.most, whose);
+    CreateParty(stop, what.listed, std::min(what.most, launcher::kMostServerPlayers), whose);
   }
 
   // For those with powers. `title`: what to say if it doesn't work.
@@ -1026,11 +1026,11 @@ void AccountLink::Staff(const Ticket& party, const std::string& what, int slot, 
   s.Add([path = "/v1/parties/" + party.party + "/staff", json, title, whose = s.session](Shared& t, const Stop& stop) { t.Tend(stop, path, json, title, whose); });
 }
 
-void AccountLink::Order(const Ticket& party, const std::string& what, const std::string& courseId, launcher::EventType event) {
+void AccountLink::Order(const Ticket& party, const std::string& what, const std::string& courseId, launcher::EventType event, int slot) {
   Shared& s = *shared_;
   const std::lock_guard lock(s.mutex);
   if (party.party.empty() || s.session.empty()) return;
-  const std::string json = what == "pick" ? std::format("{{\"do\":\"pick\",\"course\":{},\"event\":{}}}", JsonQuoted(courseId), JsonQuoted(EventWord(event))) : std::format("{{\"do\":{}}}", JsonQuoted(what));
+  const std::string json = what == "pick" ? std::format("{{\"do\":\"pick\",\"course\":{},\"event\":{}}}", JsonQuoted(courseId), JsonQuoted(EventWord(event))) : what == "give" ? std::format("{{\"do\":\"give\",\"slot\":{}}}", slot) : std::format("{{\"do\":{}}}", JsonQuoted(what));
   s.Add([path = "/v1/parties/" + party.party + "/room", json, whose = s.session](Shared& t, const Stop& stop) { t.Tend(stop, path, json, "The room didn't do that", whose); });
 }
 

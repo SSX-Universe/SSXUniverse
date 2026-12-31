@@ -62,7 +62,8 @@ Lines on its input and output. `--version` prints `party <number>`, `online::kPa
 | `ticket <address:port> <connection> <sendKey> <receiveKey>` | First: the host's way into the relay, in hex |
 | `pick <course id> <event>` | `race`, `slopestyle`, `mirror-race`, `mirror-slopestyle` or `freeride` |
 | `event <event>` | What the room keeps to from then on |
-| `owner <slot>` | Who made the room is in it, in that slot of the relay, and moves its computer riders |
+| `owner <slot> <most>` | Who made the room is in it, in that slot of the relay, and moves its computer riders. They can set it to that many players, 6 without the number |
+| `keeper <slot> <most>` | An admin took control of the room or gave it to that player: until they leave they have what its owner has. `keeper 0` takes it back. A room that is nobody's is then again as it was started |
 | `start`, `end` | Begin now with everybody who can; end the race |
 | `stop`, or the end of the input | Say goodbye and end |
 

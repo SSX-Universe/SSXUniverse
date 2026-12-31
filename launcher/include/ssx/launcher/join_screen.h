@@ -71,7 +71,8 @@ struct ListedRoom {
 // What the server lets a player do in parties there: it checks each time, so this is only which buttons to show.
 struct StaffPowers {
   bool remove = false, hide = false, close = false, rooms = false;
-  bool Any() const { return remove || hide || close || rooms; }
+  bool control = false;  // of rooms, for themselves or to give to others, and larger ones
+  bool Any() const { return remove || hide || close || rooms || control; }
 };
 
 struct LobbyContent;  // event_lobby_screen.h
@@ -105,7 +106,9 @@ struct PartyView {
   std::string address;      // for the host to give to the others; while connecting, where to
   bool server = false;      // through the official server
   bool roomHosts = false;   // which holds the party itself (online::PartyRoom::server): no player is its host
-  bool sets = false;        // but it takes the event and room settings from this player, who made it
+  bool sets = false;        // but it takes the event and room settings from this player, who made it or was given control of it
+  bool mine = false;        // who made it is this player
+  std::string keeper;       // the other player from whom it takes them
   bool settling = false;    // and hasn't answered yet to what they changed
   std::optional<int> startsIn;  // seconds until it starts the next event by itself
   std::string code;         // to join it by, for the host to give to the others

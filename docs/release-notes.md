@@ -16,6 +16,8 @@ What each version brings to players, newest first. The text of a version is also
 - Coming to watch a race that is already on down a whole peak of SSX 3 (All Peak and the like), the mountain is there wherever the riders are, and no longer empty.
 - Whoever watches sees how long the others still have once somebody has finished, also when they came after that. The clock stops when who they watch is through, or the race is over.
 - A showoff as SSX (2000) against others no longer shows the medal for the points, whatever the place: medals are for riding alone, as in the game, and with others it is the place that counts.
+- Computer riders in a party only take the places that the players leave free: a room for 6 never has more than 6 riders.
+- Those who look after the server can take control of any room they are in, set its event and settings like a host, give that to another player and take it back (Room settings > Look after this party). Their rooms can have up to 32 players.
 - Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
 - The kind of event is picked from a drop-down in the lobbies' Event settings.
 - Watching the others, left and right go through them by place, from first to last.

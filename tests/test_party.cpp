@@ -752,12 +752,12 @@ SSX_TEST(RoomsRunThemselves) {
 
   Together t(4);
   Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2], &c = *t.all[3];
-  room::Keeper keeper(host, {.game = "tricky", .most = 3}, 5);
+  room::Keeper keeper(host, {.game = "tricky", .most = 5}, 5);
   const auto keep = [&](size_t i, Party&) { if (i == 0) keeper.Update(t.net.now + t.ahead[0]); };
   t.Run(2.0, keep);
   // Only the players are there for anybody, and the room has none of the places.
   CHECK(host.Members().size() == 3 && a.Members().size() == 3 && !a.Find(a.HostId()) && !host.Find(host.Me()));
-  CHECK(a.Room().server && a.Room().most == 3 && a.Event() == host.Event() && ContentGame(a.Event().courseId) == "tricky");
+  CHECK(a.Room().server && a.Room().most == 5 && a.Event() == host.Event() && ContentGame(a.Event().courseId) == "tricky");
   // Somebody is there, so it begins within three minutes.
   CHECK(a.StartsIn() && *a.StartsIn() > 170.0 && *a.StartsIn() <= 180.0 && host.GetStage() == Party::Stage::Lobby);
   c.SetPlays({"ssx3"});  // who hasn't got everything
@@ -967,6 +967,17 @@ SSX_TEST(WhoMadeARoomSetsIt) {
   b.SetPick(b.Turn(), {"tricky", "tricky/course/gari"});
   t.Run(1.0, keep);
   CHECK(a.Event().playId == "tricky" && a.Event().courseId == "tricky/course/gari" && ReadChoices(a.Event().choices).at("abilities") == "0" && a.StartsIn());
+  // An admin gives it to somebody else, with more players, and takes it back.
+  keeper.TakeControl(host.AddressOf(b.Me()), 32);
+  t.Run(1.0, keep);
+  CHECK(b.Keeps() && !a.Keeps() && b.Room().next == NextPick::Winner);
+  b.Wish({.room = PartyRoom{.most = 40, .next = NextPick::Winner}}), a.Wish({.room = PartyRoom{.most = 2}});
+  t.Run(1.0, keep);
+  CHECK(a.Room().most == 32);
+  keeper.TakeControl(std::nullopt, 0);
+  t.Run(1.0, keep);
+  CHECK(a.Keeps() && !b.Keeps() && a.Room().most == 32);
+  // It ends as they leave. A room that is nobody's is then as it was at first.
   host.Drop(*host.AddressOf(a.Me()));
   t.Run(1.0, keep);
   CHECK(b.Room().open && b.Room().keeper == net::kNobody && b.Room().next == NextPick::Winner && b.Event().playId == "tricky");
@@ -983,6 +994,19 @@ SSX_TEST(RoomsKeepTheirKindOfEvent) {
   a.SetPlays({"ssx3", "tricky", "ssx"}), a.SetMine("game/rider/x", {}, false, true);
   t.Run(2.0, keep);
   CHECK(a.Event().kind == EventKind::Slopestyle);
+  keeper.TakeControl(host.AddressOf(a.Me()), 32);
+  t.Run(1.0, keep);
+  a.Wish({.event = PartyEvent{.playId = "ssx", .courseId = "ssx/course/snow", .kind = EventKind::Race}, .room = PartyRoom{.most = 20, .open = false, .next = NextPick::Host}});
+  t.Run(1.0, keep);
+  CHECK(a.Keeps() && a.Event().kind == EventKind::Race && a.Room().most == 20 && !a.Room().open);
+  // Computer riders take only what the players leave free.
+  a.OfferComputers({{"ssx", {"1", "2", "3", "4", "5"}}});
+  a.Wish({.room = PartyRoom{.most = 4, .next = NextPick::Host}});
+  t.Run(1.0, keep);
+  CHECK(a.Event().opponents == 3);
+  keeper.TakeControl(std::nullopt, 0);
+  t.Run(1.0, keep);
+  CHECK(!a.Keeps() && a.Event().kind == EventKind::Slopestyle && a.Room().most == 6 && a.Room().open && a.Room().next == NextPick::Vote);
   const auto played = [&](const PartyPick& pick) {
     a.SetPick(a.Turn(), pick);
     t.Run(1.0, keep);

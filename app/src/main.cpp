@@ -2274,6 +2274,7 @@ int Run(Options opt) {
     return due > std::exchange(idleSaid, due) ? ui::Cue::Accept : cue;
   };
   bool onServer = false;  // the player is looking at Online Play
+  std::string controlOf;  // the room that this player was given control of
   int toldPing = -1;  // ms, of this player's party there
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
   // This player's best run with each rider on each leaderboard, by the name of its ghost: what the server's leaderboards take.
@@ -2877,7 +2878,16 @@ int Run(Options opt) {
       if (partyView.roomHosts && !serverParty.title.empty()) partyView.room.name = serverParty.title;
       if (partyView.sets && partyLink.Get()->Room().listed == online::Listed::Unknown) partyView.room.listed = serverParty.listed;
       if (partyView.roomHosts && (serverParty.mine || (!me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)))) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
-      partyView.ridesComputers = partyView.roomHosts && serverParty.rides;
+      partyView.mine = serverParty.mine;
+      // Whoever has control of a room has the computer riders in it, as its owner does at first.
+      partyView.ridesComputers = partyView.roomHosts && partyView.keeper.empty() && (serverParty.rides || (partyView.sets && !serverParty.direct));
+      // Admins give others control of a room, or take it.
+      if (partyView.roomHosts && partyView.sets) partyView.powers.rooms = true;
+      if (static std::pair<std::string, bool> hadControl; !partyView.settling && std::exchange(hadControl, std::pair(serverParty.party, partyView.sets && !partyView.mine)) != hadControl) {
+        if (hadControl.second) app.Note("You have control of the room", "Set the event and the room like a host", platform::NowSeconds());
+        else if (controlOf == serverParty.party) app.Note("The room is somebody else's again", "You had control of it", platform::NowSeconds());
+        controlOf = hadControl.second ? serverParty.party : std::string();
+      }
       if (partyView.powers.Any()) {
         for (const app::AccountLink::Seat& s : seats) {
           if (s.slot != serverParty.relay.slot && s.slot > 0) partyView.seats.push_back({s.slot, s.name});
@@ -3554,7 +3564,7 @@ int Run(Options opt) {
         if (account && partyLink.OnServer()) account->Staff(serverParty, "close", 0, {});
         break;
       case launcher::AppAction::OrderParty:
-        if (account && partyLink.OnServer()) account->Order(serverParty, result.order, result.courseId, result.eventType);
+        if (account && partyLink.OnServer()) account->Order(serverParty, result.order, result.courseId, result.eventType, result.slot);
         break;
       case launcher::AppAction::ReportPicture:
         if (app::OutfitSharing::Seen seen = outfitSharing.Report(result.slot); seen.number != 0 && account && partyLink.OnServer()) account->Report(serverParty, seen.what, std::move(seen.packed), seen.name);
@@ -3640,7 +3650,7 @@ int Run(Options opt) {
         if (wish.event || wish.room) party->Wish(std::move(wish));
       }
       const online::EventRules rules = app::RulesOf(lobby.Settings().type, {});
-      const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Settings().opponents;
+      const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Opponents();
       const online::PartyEvent event{lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
                                      rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored};
       if (!startAsked) party->SetEvent(event);

@@ -474,12 +474,12 @@ std::string EventLobbyScreen::EventSummary() const {
   if (kind_ == LobbyKind::SingleEvent) {
     const std::string on = ModifierSummary();
     return (Opponents() == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
-                                     : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s")) +
+                                     : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, Opponents(), Opponents() == 1 ? "" : "s")) +
            (on.empty() ? on : kDot + on);
   }
   // For those who can't look it up in the event settings: what isn't as usual.
   std::string summary = EventTypeName(settings_.type);
-  if (Opponents() > 0) summary += std::format("{}{} computer rider{}", kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
+  if (Opponents() > 0) summary += std::format("{}{} computer rider{}", kDot, Opponents(), Opponents() == 1 ? "" : "s");
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
     if (o->modifier) continue;
@@ -795,7 +795,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // A panel opened this frame is drawn from the next one, so the press that opened it
   // can't also activate whatever it puts focus on.
   const Panel panel = panel_;
-  const bool page = panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove || panel == Panel::Report || panel == Panel::Staff || panel == Panel::Hide;
+  const bool page = panel == Panel::Give || panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove || panel == Panel::Report || panel == Panel::Staff || panel == Panel::Hide;
   if (kind_ == LobbyKind::Online && !page) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
   const bool reachable = ui.InteractionEnabled();
@@ -864,6 +864,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   else if (panel == Panel::Report) DrawReport(f, result);
   else if (panel == Panel::Staff) DrawStaff(f, result);
   else if (panel == Panel::Hide) DrawHide(f, result);
+  else if (panel == Panel::Give) DrawGive(f, result);
   else DrawMenu(f, result);
   if (!page) DrawPreviews(f);  // their pages need the room
   if (kind_ == LobbyKind::Online) DrawParty(f);
@@ -1012,7 +1013,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
 
   const float px = 24 * f.s;
   c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)),
-                     theme_.textDim, Follows() ? "EVENT SETTINGS" + std::string(kDot) + (party_.roomHosts ? "The room sets them." : "Only the host can change them.") : "EVENT SETTINGS");
+                     theme_.textDim, Follows() ? "EVENT SETTINGS" + std::string(kDot) + (!party_.keeper.empty() ? party_.keeper + " sets them." : party_.roomHosts ? "The room sets them." : "Only the host can change them.") : "EVENT SETTINGS");
 
   int row = 0;
   if (Follows()) {  // who doesn't host sees what the host chose
@@ -1034,11 +1035,12 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   } else {  // only between players
     const ui::WidgetId opponents = ui::HashId("lobby_opponents");
     if (settings_.type == EventType::Freeride) {
-    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
+    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(Opponents()));
     else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
   if (kind_ == LobbyKind::SingleEvent && ui.FocusedId() == ui::HashId("lobby_opponents")) about = "Computer riders. With more than 6, the run isn't kept: no ghost, replay or best run.";
+  if (kind_ == LobbyKind::Online && ui.FocusedId() == ui::HashId("lobby_opponents")) about = std::format("Computer riders. They only take the places that players leave: {} of {} now.", Free(), party_.most);
   bool modifiers = false;
   for (const LobbyOption* o : Options()) {
     if (o->modifier) modifiers = true;
@@ -1082,7 +1084,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   }
   ui.SetDefaultFocus(first);
   const float px = 24 * f.s;
-  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, Follows() ? "ROOM SETTINGS" + std::string(kDot) + (party_.roomHosts ? "The room sets them, not a player." : "Only the host can change them.") : "ROOM SETTINGS");
+  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, Follows() ? "ROOM SETTINGS" + std::string(kDot) + (!party_.keeper.empty() ? party_.keeper + " sets them." : party_.roomHosts ? "The room sets them, not a player." : "Only the host can change them.") : "ROOM SETTINGS");
   RoomSettings room = Follows() ? party_.room : room_;
   std::vector<std::string> times;
   int time = 0;
@@ -1109,7 +1111,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
       ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, party_.room.name.empty() ? "None" : party_.room.name.c_str(), kRoomNameMaxChars, editing_);
       if (was && editing_ == ui::kNoWidget) room.name = SanitizeRoomName(room.name);
     }
-    ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, party_.server ? kMostServerPlayers : kMostRoomPlayers, 1, "");
+    ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, std::max(MostPlayers(), party_.server ? party_.room.most : 0), 1, "");
     ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
     ui::ToggleRow(ui, c, theme_, listed, f.Row(row++), "Public", room.listed);
     int who = static_cast<int>(room.next);
@@ -1121,12 +1123,20 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   if (CanReport() && ui::ButtonRow(ui, c, theme_, ReportId(), f.Row(row++), "Report a picture")) OpenPanel(Panel::Report);
   if (party_.powers.Any() && ui::ButtonRow(ui, c, theme_, StaffId(), f.Row(row++), "Look after this party")) staff_ = true, OpenPanel(Panel::Staff);
   const ui::WidgetId on = ui.FocusedId();
-  EndSettings(f, first, row, on == ReportId() ? "Tell whoever runs the server about an outfit or a board that somebody here painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when you made it." : "What the others see over the lobby.")
+  EndSettings(f, first, row, on == ReportId() ? "Tell whoever runs the server about an outfit or a board that somebody here painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when it was made." : "What the others see over the lobby.")
                              : on == next ? (room.next == NextEvent::Winner ? party_.sets ? "Whoever won the last race picks the next game and map. You do for the first one, and after a freeride." : "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. At the start the one with the most votes wins, or one is drawn from all the votes."
                                              : room.next == NextEvent::VoteRandom ? "Everybody votes on the next game and map. At the start one is drawn from all the votes, so more votes only make it likelier."
                                                                             : party_.sets ? "You pick the game and map in the lobby, like a host." : "The host picks the next game and map.")
                              : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
+}
+
+int EventLobbyScreen::Free() const {
+  return kind_ == LobbyKind::Online ? std::max(party_.most - static_cast<int>(party_.players.size()), 0) : kMostOpponents;
+}
+
+int EventLobbyScreen::MostPlayers() const {
+  return !party_.server ? kMostRoomPlayers : party_.roomHosts && party_.powers.control ? kMostAdminPlayers : kMostServerPlayers;
 }
 
 bool EventLobbyScreen::CanRemove() const {
@@ -1159,11 +1169,24 @@ void EventLobbyScreen::DrawStaff(Frame& f, LobbyResult& result) {
     f.ui.LinkNav(i, ui::NavDirection::Right, StartId());
     return i;
   };
-  if (Orders()) {
+  if (party_.roomHosts && party_.powers.control) {
+    if (!party_.sets) {
+      const ui::WidgetId take = id(6, "You set the event and the room, until you leave or give it back.");
+      if (ui::ButtonRow(f.ui, f.canvas, theme_, take, f.Row(row++), "Take control")) result.action = LobbyAction::Order, result.order = "take";
+    } else if (!party_.mine) {
+      const ui::WidgetId back = id(6, "It goes back to whose room it is, or runs by itself again.");
+      if (ui::ButtonRow(f.ui, f.canvas, theme_, back, f.Row(row++), "Give it back")) result.action = LobbyAction::Order, result.order = "release";
+    }
+    const ui::WidgetId give = id(7, party_.seats.empty() ? "Nobody else here is signed in." : "Somebody else sets the event and the room, until they leave.");
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, give, f.Row(row++), "Give control to") && !party_.seats.empty()) OpenPanel(Panel::Give);
+  }
+  if (Orders() && !party_.sets) {  // who has control does that in the lobby itself
     const ui::WidgetId pick = id(0, "Which map is next, whatever they vote. During a race, it comes after it.");
     if (ui::ButtonRow(f.ui, f.canvas, theme_, pick, f.Row(row++), "Pick the next map")) OpenPanel(Panel::MapPicker);
     const ui::WidgetId kind = id(1, "How the map that you pick then is ridden.");
     ui::OptionRow(f.ui, f.canvas, theme_, kind, f.Row(row++), "Hold it", staffKind_, {"As the map is for", "Mirrored", "As a freeride"});
+  }
+  if (Orders()) {
     const ui::WidgetId go = id(2, party_.raceOn ? "Ends the event for everybody." : "Starts at once, for everybody who can play it.");
     if (ui::ButtonRow(f.ui, f.canvas, theme_, go, f.Row(row++), party_.raceOn ? "End the event" : "Start now")) result.action = LobbyAction::Order, result.order = party_.raceOn ? "end" : "start";
   }
@@ -1179,9 +1202,27 @@ void EventLobbyScreen::DrawStaff(Frame& f, LobbyResult& result) {
     const ui::WidgetId close = id(5, "Ends it for everybody.");
     if (ui::ButtonRow(f.ui, f.canvas, theme_, close, f.Row(row++), "Close the party")) result.action = LobbyAction::CloseParty;
   }
-  if (std::exchange(focusPanel_, false)) f.ui.SetFocus(first);
+  if (panel_ == Panel::Staff && std::exchange(focusPanel_, false)) f.ui.SetFocus(first);  // the page that a row opened takes it otherwise
   f.ui.SetDefaultFocus(first);
   EndSettings(f, first, row, about);
+}
+
+void EventLobbyScreen::DrawGive(Frame& f, LobbyResult& result) {
+  if (!party_.powers.control || party_.seats.empty()) return ClosePanel();
+  const float px = 24 * f.s;
+  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "GIVE CONTROL TO");
+  int row = 0;
+  for (const PartyView::Seat& p : party_.seats) {
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, RemovePlayerId(p.slot), f.Row(row++), p.name.c_str(), p.name == party_.keeper ? "Has it" : "")) {
+      result.action = LobbyAction::Order, result.order = "give", result.slot = p.slot;
+      ClosePanel();
+    }
+    f.ui.LinkNav(RemovePlayerId(p.slot), ui::NavDirection::Right, StartId());
+  }
+  const ui::WidgetId first = RemovePlayerId(party_.seats[0].slot);
+  if (panel_ == Panel::Give && std::exchange(focusPanel_, false)) f.ui.SetFocus(first);
+  f.ui.SetDefaultFocus(first);
+  EndSettings(f, first, row, "They pick the event and set the room, until they leave.");
 }
 
 void EventLobbyScreen::DrawHide(Frame& f, LobbyResult& result) {

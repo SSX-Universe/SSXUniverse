@@ -79,7 +79,7 @@ Party::Party(net::Session session) : session_(std::move(session)), wasHost_(sess
 }
 
 std::unique_ptr<Party> Party::Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility) {
-  return std::unique_ptr<Party>(new Party(net::Session::Host(std::move(transport), {std::move(name), std::move(compatibility), kMostPlayers})));
+  return std::unique_ptr<Party>(new Party(net::Session::Host(std::move(transport), {std::move(name), std::move(compatibility), kMostPlayers + 1})));
 }
 
 std::unique_ptr<Party> Party::Join(std::unique_ptr<net::Transport> transport, const platform::NetAddress& host, std::string name, std::string compatibility) {
@@ -822,6 +822,12 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
     } else if (all > 0) {
       for (int lot = static_cast<int>(draw % static_cast<u32>(all)); lot >= c.choices[c.won].votes; ++c.won) lot -= c.choices[c.won].votes;
     }
+    // Everybody is told of it in one message, which a big party's votes might not fit into.
+    for (constexpr size_t kMostTold = 24; c.choices.size() > kMostTold;) {
+      const size_t last = c.choices.size() - 1, out = c.won == last ? last - 1 : last;
+      c.choices.erase(c.choices.begin() + static_cast<std::ptrdiff_t>(out));
+      if (c.won > out) --c.won;
+    }
     return c;
   };
   PartyVote vote;
@@ -835,7 +841,7 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
 // the host sends would grow with the square of the players.
 bool Party::Goes(net::PlayerId to, std::span<const u8> data) {
   constexpr size_t kClosest = 5;
-  constexpr u32 kFarEvery = 4;
+  const u32 farEvery = places_.size() > 16 ? 8 : 4;
   constexpr double kLook = 0.25;  // seconds until it is looked again who is close
   if (data.size() < kRiderHeader || data[0] != kRider || places_.size() <= kClosest + 1) return true;
   const net::PlayerId whose = data[1 + 4];
@@ -854,7 +860,7 @@ bool Party::Goes(net::PlayerId to, std::span<const u8> data) {
     std::sort(others.begin(), others.end());
     for (size_t i = 0; i < std::min(others.size(), kClosest); ++i) hears.near.push_back(others[i].second);
   }
-  return std::find(hears.near.begin(), hears.near.end(), whose) != hears.near.end() || hears.others[whose]++ % kFarEvery == 0;
+  return std::find(hears.near.begin(), hears.near.end(), whose) != hears.near.end() || hears.others[whose]++ % farEvery == 0;
 }
 
 void Party::Watch(net::PlayerId whom) {
@@ -908,7 +914,7 @@ void Party::Start(Who who, const PartyEvent& event, PartyVote vote, net::PlayerI
   }
   const net::PlayerId by = computersBy == net::kNobody ? HostId() : computersBy;
   std::vector<std::string> computers = by == HostId() || std::find(ids.begin(), ids.end(), by) != ids.end() ? computers_ : std::vector<std::string>{};
-  computers.resize(std::min<size_t>(computers.size(), std::min<size_t>({event.opponents, kMostComputers, kMostRiders - std::min(ids.size(), kMostRiders)})));
+  computers.resize(std::min<size_t>(computers.size(), std::min<size_t>({event.opponents, kMostComputers, room_.most - std::min<size_t>(ids.size(), room_.most)})));
   std::erase_if(computers, [](const std::string& c) { return c.size() > kLongestId; });
   vote_ = std::move(vote);
   begins_.reset();
