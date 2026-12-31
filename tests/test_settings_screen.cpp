@@ -565,7 +565,7 @@ SSX_TEST(APartysLobbyFollowsItsHost) {
     const EventSettings was = lobby.Settings();
     for (int row = 0; row < 8 && h.ctx.FocusedId() != EventLobbyScreen::SettingsDoneId(); ++row) {
       h.Press(false, false, true, false, false);
-      h.Press(false, false, false, false, true);
+      if (h.ctx.FocusedId() != EventLobbyScreen::MuteId()) h.Press(false, false, false, false, true);  // which is this player's own
       CHECK(lobby.InEventSettings() || lobby.InRoomSettings());
       h.Press(false, true, false, false, false);
     }
@@ -1099,6 +1099,7 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   CHECK(!h.app->GetSettings().online.fullRiderDetail);
   h.Press(false, true, false, false, false);  // the ghost
   h.Press(false, true, false, false, false);  // sending runs
+  h.Press(false, true, false, false, false);  // the chat
   h.Press(false, true, false, false, false);  // modded outfits
   h.Press(false, true, false, false, false);  // direct rooms
   h.Press(false, true, false, false, false);  // without the host

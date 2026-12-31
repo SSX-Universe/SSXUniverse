@@ -92,6 +92,9 @@ struct RoomSettings {
 
 // The online party this player is in, as the app tells the launcher every frame: the launcher knows nothing of networks.
 
+// What can be typed to say in a lobby (online::kChatMaxChars).
+inline constexpr size_t kChatMaxChars = 120;
+
 struct PartyView {
   enum class State { None, Connecting, Open };
   State state = State::None;
@@ -127,6 +130,13 @@ struct PartyView {
     std::string name, characterId;
   };
   std::vector<Painted> painted;
+  // What was said in the lobby, the latest last, as it may be shown.
+  struct Line {
+    std::string name, text;
+    bool me = false;
+  };
+  std::vector<Line> chat;
+  bool canSay = false;  // this player can say something: not too much at once
   StaffPowers powers;  // this player's here
   // Who is in it besides this player by the server's word, for those with powers.
   struct Seat {

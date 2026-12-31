@@ -6,12 +6,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 namespace ssx::launcher {
 namespace {
 
 constexpr int kColumns = 10;
-constexpr std::array<std::string_view, 4> kRows = {"1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM_."};  // and Shift at the end of the last
+// And Shift at the end of the last.
+constexpr std::array<std::string_view, 4> kNameRows = {"1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM_."}, kSayRows = {"1234567890", "QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM,."};
 
 // Virtual layout units.
 constexpr float kPad = 48.0f;
@@ -42,6 +44,7 @@ ui::WidgetId TextKeyboard::DoneId() { return ui::HashId("keyboard_done"); }
 
 bool TextKeyboard::Update(ui::Context& ui, render::Canvas& canvas, const ui::Theme& theme, std::string_view title, std::string& text, size_t maxChars) {
   if (!open_) return false;
+  const std::array<std::string_view, 4>& kRows = says_ ? kSayRows : kNameRows;
   const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
   const float s = f.s;
   if (focus_) ui.SetFocus(KeyId('Q'));
@@ -85,13 +88,14 @@ bool TextKeyboard::Update(ui::Context& ui, render::Canvas& canvas, const ui::The
     int column, width;
     const char* name;
   };
-  const Wide wide[] = {{SpaceId(), 0, 4, "Space"}, {DeleteId(), 4, 2, "Delete"}, {ClearId(), 6, 2, "Clear"}, {DoneId(), 8, 2, "Done"}};
+  std::vector<Wide> wide = {{SpaceId(), 0, says_ ? 2 : 4, "Space"}, {DeleteId(), 4, 2, "Delete"}, {ClearId(), 6, 2, "Clear"}, {DoneId(), 8, 2, says_ ? "Send" : "Done"}};
+  if (says_) wide.insert(wide.begin() + 1, {{KeyId('?'), 2, 1, "?"}, {KeyId('!'), 3, 1, "!"}});
   const auto keyAt = [&](int row, int column) {
     const std::string_view keys = kRows[static_cast<size_t>(row)];
     return column < static_cast<int>(keys.size()) ? KeyId(keys[static_cast<size_t>(column)]) : ShiftId();
   };
 
-  constexpr int kLast = static_cast<int>(kRows.size()) - 1;
+  const int kLast = static_cast<int>(kRows.size()) - 1;
   for (int row = 0; row <= kLast; ++row) {
     for (int column = 0; column < kColumns; ++column) {
       const ui::WidgetId id = keyAt(row, column);
@@ -104,34 +108,37 @@ bool TextKeyboard::Update(ui::Context& ui, render::Canvas& canvas, const ui::The
       }
       if (column == 0) ui.LinkWrap(id, ui::NavDirection::Left, keyAt(row, kColumns - 1));
       if (column == kColumns - 1) ui.LinkWrap(id, ui::NavDirection::Right, keyAt(row, 0));
-      const Wide& under = *std::find_if(std::begin(wide), std::end(wide), [&](const Wide& w) { return column < w.column + w.width; });
+      const Wide& under = *std::find_if(wide.begin(), wide.end(), [&](const Wide& w) { return column < w.column + w.width; });
       if (row == kLast) ui.LinkNav(id, ui::NavDirection::Down, under.id);
       if (row == 0) ui.LinkWrap(id, ui::NavDirection::Up, under.id);
     }
   }
   const bool erase = ui.Input().navPrevTab;
   if (ui.Input().navNextTab) upper_ = !upper_;
-  bool done = ui.Input().navCancel || !ui.Input().startPressed.empty();  // Start presses Done from anywhere
-  for (size_t i = 0; i < std::size(wide); ++i) {
+  sent_ = !ui.Input().startPressed.empty();  // Start presses Done from anywhere
+  bool done = ui.Input().navCancel || sent_;
+  for (size_t i = 0; i < wide.size(); ++i) {
     const Wide& w = wide[i];
     const bool pressed = ui::Button(ui, canvas, theme, w.id, at(w.column, kLast + 1, w.width), w.name, w.id == DoneId());
     ui.LinkNav(w.id, ui::NavDirection::Up, keyAt(kLast, w.column + (w.width - 1) / 2));
     ui.LinkWrap(w.id, ui::NavDirection::Down, keyAt(0, w.column + (w.width - 1) / 2));
     if (i > 0) ui.LinkNav(w.id, ui::NavDirection::Left, wide[i - 1].id);
     else ui.LinkWrap(w.id, ui::NavDirection::Left, DoneId());
-    if (i + 1 < std::size(wide)) ui.LinkNav(w.id, ui::NavDirection::Right, wide[i + 1].id);
+    if (i + 1 < wide.size()) ui.LinkNav(w.id, ui::NavDirection::Right, wide[i + 1].id);
     else ui.LinkWrap(w.id, ui::NavDirection::Right, SpaceId());
     if (!pressed) continue;
     if (w.id == SpaceId()) {
       type(' ');
-      upper_ = true;  // the next word's first letter
+      upper_ = !says_;  // the next word's first letter
     } else if (w.id == DeleteId()) {
       EraseLast(text);
     } else if (w.id == ClearId()) {
       text.clear();
       upper_ = true;
+    } else if (w.id == DoneId()) {
+      done = sent_ = true;
     } else {
-      done = true;
+      type(w.name[0]);
     }
   }
   if (erase) EraseLast(text);

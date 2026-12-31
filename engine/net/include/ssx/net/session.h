@@ -195,5 +195,7 @@ private:
 
 // A player's name as it is shown: valid UTF-8 without control characters, up to 32 bytes; never empty.
 std::string CleanPlayerName(std::string_view name);
+// Any text that others see, likewise, up to so many bytes; may be empty.
+std::string CleanText(std::string_view text, size_t mostBytes);
 
 }  // namespace ssx::net

@@ -11,6 +11,7 @@
 
 #include <array>
 #include <map>
+#include <set>
 #include <span>
 #include <optional>
 #include <string>
@@ -252,6 +253,11 @@ public:
   std::vector<PartyPick> VoteMaps() const;
   // No longer drawn: a name being typed is as it is.
   void StopTyping(ui::Context& ui);
+  // What this player said to the party since, to be sent, and whether they can: with the West button or M, from anywhere here.
+  std::vector<std::string> TakeSaid() { return std::exchange(said_, {}); }
+  bool CanChat() const { return kind_ == LobbyKind::Online && chat_ && party_.state == PartyView::State::Open; }
+  bool KeyboardOpen() const { return keyboard_.IsOpen() || chatKeyboard_.IsOpen(); }
+  bool SaysWithKeyboard() const { return chatKeyboard_.IsOpen(); }
   // This player said that they are ready, for what the host has chosen now.
   bool Ready() const { return ready_; }
   void SetReady(bool ready) { ready_ = ready; }
@@ -348,6 +354,9 @@ public:
   static ui::WidgetId RemovePlayerId(int slot);
   static ui::WidgetId StaffId();   // the page for those whom the server lets look after parties, and for whose room it is
   static ui::WidgetId StaffRowId(int row);  // map, kind of event, start or end, remove, hide, close, take or give back, give
+  static ui::WidgetId ChatId();
+  static ui::WidgetId MuteId();    // the row of the room settings that opens the list of whom to mute
+  static ui::WidgetId MutePlayerId(std::string_view name);
   static ui::WidgetId ReportId();  // and the one to report what somebody painted, for everybody there
   static ui::WidgetId ReportPictureId(int number);
   static ui::WidgetId GhostId();
@@ -361,10 +370,14 @@ public:
   int PickerScroll() const { return pickerScroll_; }
 
 private:
-  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, Staff, Hide, Give, MapPicker, CharacterPicker };
+  enum class Panel { None, EventSettings, Modifiers, Room, Remove, Report, Mute, Staff, Hide, Give, MapPicker, CharacterPicker };
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, ui::WidgetId focus, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
+  bool CanMute() const { return CanChat() && party_.players.size() > 1; }
+  void DrawMute(Frame& f);
+  void DrawChat(Frame& f);
+  void Say();
   void DrawEventSettings(Frame& f);
   void DrawEventList(Frame& f);
   struct GameRow {
@@ -471,7 +484,14 @@ private:
   bool couldWatch_ = false;
   ui::WidgetId startFrom_ = ui::kNoWidget;  // the row Start was last reached from
   Panel closedPanel_ = Panel::None;  // just closed: put focus back on the row that opened it
-  bool fromReport_ = false;
+  bool fromReport_ = false, fromMute_ = false;
+  bool chat_ = false;  // the setting
+  float chatEnd_ = 0.0f;  // how far down it goes, for the names to stay under it
+  std::string draft_;  // what this player is about to say
+  std::vector<std::string> said_;
+  std::set<std::string> muted_;  // by name, for as long as the program runs
+  TextKeyboard chatKeyboard_;
+  ui::WidgetId chatEditing_ = ui::kNoWidget;
   bool staff_ = false;      // the open panel belongs to the staff's page
   int staffKind_ = 0;       // how what they pick is held: as the map is for, mirrored, freeride
   std::optional<LobbyResult> order_;  // from the map picker

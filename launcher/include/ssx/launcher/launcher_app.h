@@ -258,6 +258,9 @@ public:
   void SetServerRoom(bool listed, int most) { serverRoom_ = {listed, most}; }
   // Asks, once the lobby shows, whether the best runs go to the server's leaderboards (OnlineSettings::sendRuns).
   void AskSendRuns() { askSendRuns_ = true; }
+  // What the player said in a party's lobby since, to be sent.
+  void StopTyping(ui::Context& ui) { lobby_.StopTyping(ui); }  // a race takes over from the lobby
+  std::vector<std::string> TakeSaid() { return lobby_.TakeSaid(); }
   // What the player said to PartyView::askSharing, once.
   std::optional<bool> TakeShareAnswer() { return std::exchange(shareAnswer_, std::nullopt); }
   // It couldn't be hosted or joined, or is over, with the reason.

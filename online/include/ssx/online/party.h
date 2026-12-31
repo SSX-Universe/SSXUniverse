@@ -192,6 +192,14 @@ public:
     std::vector<u8> what;
   };
   void SendNote(net::PlayerId to, std::span<const u8> what);
+  // What players say to each other in the lobby, as FilterChat has it, the latest last. It goes to who is here now.
+  struct Line {
+    net::PlayerId from = net::kNobody;
+    std::string name, text;
+  };
+  bool Say(std::string_view text);  // false if nothing went out: there is nothing in it, or it is too soon (CanSay)
+  bool CanSay() const;
+  const std::vector<Line>& Chat() const { return chat_; }
   // What happened that players should hear of: somebody's connection got lost or came back, or there is another host.
   struct News {
     enum class Kind { Lost, Back, NewHost } kind;
@@ -305,6 +313,7 @@ private:
   void ComputersOut();
   bool IsComputer(net::PlayerId id) const;
   bool Goes(net::PlayerId to, std::span<const u8> data);
+  void AddLine(net::PlayerId from, const std::string& name, std::string text);
   void SetTurn(u32 turn);
   bool Hidden(net::PlayerId id) const { return room_.server && id == HostId(); }
   void Go(double at);
@@ -334,6 +343,8 @@ private:
   PartyPick myPick_;
   std::vector<std::string> myPlays_;
   PartyVote vote_;
+  std::vector<Line> chat_;
+  std::map<net::PlayerId, std::vector<double>> said_;  // when each did lately
   u32 turn_ = 0;
   u32 judged_ = 0;                       // the last round that is over
   net::PlayerId winner_ = net::kNobody;  // of that one, as the host has it

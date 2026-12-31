@@ -432,17 +432,20 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
     detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, theme_.textPrimary, hints);
     return;
   }
-  const bool letters = (screen_ == Screen::Join && join_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen()) || (screen_ == Screen::Creator && creatorScreen_.KeyboardOpen()) || (screen_ == Screen::Server && serverScreen_.KeyboardOpen());
+  const bool letters = (screen_ == Screen::Join && join_.KeyboardOpen()) || (screen_ == Screen::Studio && studioScreen_.KeyboardOpen()) || (screen_ == Screen::Creator && creatorScreen_.KeyboardOpen()) || (screen_ == Screen::Server && serverScreen_.KeyboardOpen()) || (screen_ == Screen::Lobby && lobby_.KeyboardOpen());
   if (screen_ == Screen::Outfit && outfits_ && outfits_->OwnScreen() != OutfitSource::Own::None) return;  // the game's own, with its own
   const bool carrying = screen_ == Screen::Workshop && workshop_.Carrying();
   if (!carrying || !workshop_.Dragging()) hints.push_back({PromptButton::South, letters ? "Type" : screen_ == Screen::Workshop ? workshop_.AcceptName(ui) : screen_ == Screen::Studio ? studioScreen_.AcceptName(ui) : "Select"});
-  hints.push_back({PromptButton::East, letters ? "Done" : carrying ? "Put back" : "Back"});
+  const bool says = letters && screen_ == Screen::Lobby && lobby_.SaysWithKeyboard();
+  hints.push_back({PromptButton::East, says ? "Back" : letters ? "Done" : carrying ? "Put back" : "Back"});
+  if (says) hints.push_back({PromptButton::Start, "Send"});
   if (letters) hints.push_back({PromptButton::LeftShoulder, "Delete"}), hints.push_back({PromptButton::RightShoulder, "Capitals"});
   if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch game", PromptButton::RightShoulder});
   if (screen_ == Screen::Leaderboards && leaderboards_.HasBest()) hints.push_back({PromptButton::West, "Your best"});
   if (screen_ == Screen::Server && serverScreen_.HasTabs()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying && workshop_.OnMod(ui)) hints.push_back({PromptButton::West, "Move"});
+  if (screen_ == Screen::Lobby && !letters && !lobby_.PickerOpen() && lobby_.CanChat()) hints.push_back({PromptButton::West, "Chat"});
   if (screen_ == Screen::Lobby && lobby_.PickerOpen()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
   const float end = detail::DrawHints(f, theme_, *hintButtons_, kPageHintX, f.H - 30.0f, f.W * 0.6f, letters ? Color(1, 1, 1, 0.9f) : theme_.textPrimary, hints);
   if (screen_ != Screen::Lobby || letters || lobby_.PickerOpen()) return;

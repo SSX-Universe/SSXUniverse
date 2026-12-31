@@ -1,3 +1,4 @@
+#include "ssx/online/chat.h"
 #include "ssx/online/party.h"
 #include "ssx/online/replay.h"
 
@@ -1090,4 +1091,53 @@ SSX_TEST(LatecomersWatchInRooms) {
   t.Run(3.0, keep);
   CHECK(late.LooksOn() && late.Clock() && std::abs(*late.Clock() - *a.Clock()) < 0.1 && late.RiderOf(a.Me()) && late.RiderOf(b.Me()));
   CHECK(a.EndsAt() && late.EndsAt() && std::abs(*late.EndsAt() - *a.EndsAt()) < 0.01);  // who was through before they came
+}
+
+SSX_TEST(ChatIsFiltered) {
+  const auto same = [](std::string_view text) {
+    const std::string out = FilterChat(text);
+    if (out != text) std::printf("  '%.*s' became '%s'\n", static_cast<int>(text.size()), text.data(), out.c_str());
+    return out == text;
+  };
+  const auto stars = [](std::string_view text) {
+    const std::string out = FilterChat(text);
+    const bool all = !out.empty() && out.find_first_not_of("* !.+") == std::string::npos;
+    if (!all) std::printf("  '%.*s' became '%s'\n", static_cast<int>(text.size()), text.data(), out.c_str());
+    return all;
+  };
+  for (const char* fine : {"Hello there, ready?", "gg wp! 1080 then 540 720 900 off the rail", "I got 1,234,567 and 2,345,678 points", "2:15.97 vs 1:50.22, close", "Scunthorpe is a classic assessment", "this hit was hit hard",
+                           "Snow Jam, Tokyo Megaplex, Merqury City or Pipedream?", "Psymon Kaori Moby Eddie Zoe Elise Mac JP Griff Allegra Viggo Nate Brodi Marisol Luther Seeiah Hiro Jurgen Marty", "tail grab, mute, method, stalefish",
+                           "so.me too... ok", "raccoon cocktail grape spicy therapist document cumin peacock", "Grüße aus Köln", "привет, как дела?", "日本語", "I don't know", "50% off :)", "a b or c?"}) CHECK(same(fine));
+  for (const char* bad : {"shit", "SHIT!", "sh1t", "$h!t", "s.h.i.t", "s h i t", "shiiiit", "sh*t", "bullshit", "sh-it", "s hit", "ass", "a55", "\xD1\x95hit", "sh\xC3\xAEt", "s\xCC\xB6h\xCC\xB6i\xCC\xB6t", "\xEF\xBD\x93\xEF\xBD\x88\xEF\xBD\x89\xEF\xBD\x94",
+                          "kill yourself", "www.example.com", "https://example.com/a", "example.gg/abc", "someone@example.com", "192.168.1.20", "10.0.0.1:27020", "040 123 4567 89", "+491234567890"}) CHECK(stars(bad));
+  CHECK(FilterChat("oh shit, see example.com now") == "oh ****, see *********** now");
+  CHECK(FilterChat("  a\n b\t\x01  c  ") == "a b c" && FilterChat("   ").empty() && FilterChat("\xFF\xFE").empty());
+  // Whatever arrives, it ends with valid text of that length, which stays as it is.
+  std::mt19937 random(5);
+  for (int i = 0; i < 3000; ++i) {
+    std::string text;
+    for (size_t n = random() % 500; n > 0; --n) text += static_cast<char>(i % 2 ? random() : "shitaf *.-@1!$0uckn"[random() % 19]);
+    const std::string once = FilterChat(text);
+    CHECK(once.size() <= kChatMaxBytes && FilterChat(once) == once);
+  }
+}
+
+SSX_TEST(PartiesChat) {
+  Together t(3);
+  t.Run(3.0);
+  CHECK(!t.all[1]->Say("   ") && t.all[1]->Say("hello, what the shit") && t.all[0]->Say("hi"));
+  t.Run(2.0);
+  for (const auto& p : t.all) {
+    CHECK(p->Chat().size() == 2);
+    if (p->Chat().size() != 2) return;
+    const bool first = p->Chat()[0].from == t.all[1]->Me();
+    const Party::Line& said = p->Chat()[first ? 0 : 1];
+    CHECK(said.from == t.all[1]->Me() && said.name == t.all[1]->Find(t.all[1]->Me())->name && said.text == "hello, what the ****");
+  }
+  // Not everything at once, and later again.
+  int went = 0;
+  for (int i = 0; i < 20; ++i) went += t.all[2]->Say("again");
+  CHECK(went == 5 && !t.all[2]->CanSay());
+  t.Run(11.0);
+  CHECK(t.all[2]->Say("and on") && t.all[0]->Chat().size() == 7);
 }

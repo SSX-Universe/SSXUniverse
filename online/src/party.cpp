@@ -22,9 +22,11 @@
 //           gets lost (u8, 255: all) and whether the connection is lost for now (u8). The host's own is the one to the server, if any
 //   Watch   to the host: the round (u32), whom the sender looks at (u8, kNobody: their own rider)
 //   Limit   to a host that is a room: the round (u32), how long the race may last (u32, ms), again when that changes
+//   Chat    to all: what a player says in the lobby (text), which everybody filters and counts for themselves
 //   Note    to anybody: whatever the application has to say (outfit_share.cpp)
 #include "ssx/online/party.h"
 
+#include "ssx/online/chat.h"
 #include "ssx/online/content_id.h"
 #include "ssx/online/outfit.h"
 
@@ -40,12 +42,15 @@
 namespace ssx::online {
 namespace {
 
-enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow, kNote, kLinks, kConnections, kWatch, kLimit, kComputers, kWish };
+enum : u8 { kEvent = 1, kMine, kAsk, kAnswer, kBegin, kLoaded, kGo, kRider, kDone, kOut, kBlow, kNote, kLinks, kConnections, kWatch, kLimit, kComputers, kWish, kChat };
 constexpr size_t kLongestBlow = 64, kMostBlows = 32;  // bytes; kept at once
 constexpr size_t kLongestId = 200;
 constexpr size_t kMostPlays = 32, kMostOffers = 8;
 constexpr size_t kMostNotes = 1024;  // kept for an application that doesn't take them
 constexpr size_t kRiderHeader = 1 + 4 + 1 + 4 + 4 + 4;
+// What a player can say in a while. The others allow for some more, as it may come all at once.
+constexpr size_t kMostSaid = 5, kMostHeard = 8, kMostLines = 40;
+constexpr double kSaidWhile = 10.0;
 constexpr double kAskEvery = 0.2, kAskLaterEvery = 1.0;
 constexpr size_t kAnswersKept = 12;
 // How fast the host's clock as known here is put right, a second a second, and by how much it is put right at once.
@@ -512,6 +517,16 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       hears_.erase(from);
       break;
     }
+    case kChat: {
+      const std::string text = r.Text();
+      if (!who || !r.Ok() || text.size() > kChatMaxBytes) return;
+      std::vector<double>& lately = said_[from];
+      std::erase_if(lately, [&](double at) { return now_ - at > kSaidWhile; });
+      if (lately.size() >= kMostHeard) return;
+      lately.push_back(now_);
+      AddLine(from, who->name, FilterChat(text));
+      break;
+    }
     case kNote:
       if (notes_.size() < kMostNotes) notes_.push_back({from, {data.begin() + 1, data.end()}});
       break;
@@ -894,6 +909,34 @@ void Party::SendNote(net::PlayerId to, std::span<const u8> what) {
   std::vector<u8> out{kNote};
   out.insert(out.end(), what.begin(), what.end());
   session_.Send(to, out, Delivery::Reliable);
+}
+
+void Party::AddLine(net::PlayerId from, const std::string& name, std::string text) {
+  if (text.empty()) return;
+  if (chat_.size() >= kMostLines) chat_.erase(chat_.begin());
+  chat_.push_back({from, name, std::move(text)});
+}
+
+bool Party::CanSay() const {
+  const auto mine = said_.find(Me());
+  return session_.GetState() == net::Session::State::Open &&
+         (mine == said_.end() || std::count_if(mine->second.begin(), mine->second.end(), [&](double at) { return now_ - at <= kSaidWhile; }) < static_cast<std::ptrdiff_t>(kMostSaid));
+}
+
+bool Party::Say(std::string_view said) {
+  std::string text = FilterChat(said);
+  const PartyMember* me = Find(Me());
+  if (text.empty() || !me || !CanSay()) return false;
+  std::vector<double>& lately = said_[Me()];
+  std::erase_if(lately, [&](double at) { return now_ - at > kSaidWhile; });
+  lately.push_back(now_);
+  std::vector<u8> out;
+  net::Writer w(out);
+  w.U8(kChat);
+  w.Text(text);
+  session_.Send(net::kEveryone, out, Delivery::Reliable);
+  AddLine(Me(), me->name, std::move(text));
+  return true;
 }
 
 bool Party::CanStart(Who who) const {

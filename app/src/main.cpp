@@ -603,6 +603,9 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
     else if (rest == "-outfit") mapper.InjectGuest(app::NavAction::Extra, guest);
     else return false;
   }
+  else if (key.starts_with("type@")) mapper.InjectText(key.substr(5));
+  else if (key == "enter") mapper.InjectKey(platform::Key::Enter);
+  else if (key == "chat") mapper.Inject(app::NavAction::PickUp), mapper.InjectKey(platform::Key::M);  // as M does
   else if (key == "wheel-up") mapper.InjectWheel(1.0f);
   else if (key == "wheel-down") mapper.InjectWheel(-1.0f);
   else if (float x = 0, y = 0; std::sscanf(key.c_str(), "mouse-down@%f@%f", &x, &y) == 2) mapper.InjectMouse({x, y}, true);
@@ -2803,6 +2806,9 @@ int Run(Options opt) {
     }
     for (const auto& [title, line] : partyLink.TakeNews()) app.Note(title, line, platform::NowSeconds());
     if (!partyLink.Get()) sharesHere.reset();
+    for (const std::string& said : app.TakeSaid()) {
+      if (partyLink.Get()) partyLink.Get()->Say(said);
+    }
     if (const auto said = app.TakeShareAnswer()) sharesHere = *said;
     const int sharing = app.GetSettings().online.shareOutfits;
     const u32 sentBefore = outfitSharing.Revision();
@@ -2837,6 +2843,7 @@ int Run(Options opt) {
       }
       if (party && party->Racing() && party->Round() != partyRound) {
         partyRound = party->Round();
+        app.StopTyping(uiContext);
         partyScripted = false;
         app.LobbyUi().SetReady(false);  // that was for this race: the next one is another matter, however they leave it
         setMenu(false);
