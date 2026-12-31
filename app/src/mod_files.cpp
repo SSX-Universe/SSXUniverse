@@ -380,13 +380,6 @@ games::common::LevelRules LevelRulesOf(const std::string& gameId) {
 
 }  // namespace
 
-launcher::CourseFiles CourseFilesOf(const std::string& gameId) {
-  if (gameId != "tricky") return {};
-  launcher::CourseFiles files{{}, ".pbd"};
-  for (const auto& c : games::tricky::EventCourses()) files.places.push_back(std::string("data/models/") + c.code);
-  return files;
-}
-
 launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say) {
   using games::common::TexturePack;
   if (const TexturePack pack = games::common::ConvertTexturePack(path, zip, error, say); pack != TexturePack::NotOne)
@@ -558,7 +551,6 @@ void ModsAhead::Work() {
   struct Zip {
     std::string path, id, name, folder;
     bool loose = false;  // a folder already: used where it is, so that who makes it sees a change at the next start
-    std::string course = {}, author = {};  // the place of the game's one that it brings another for, or empty
     std::shared_ptr<const std::vector<u8>> icon = nullptr, picture = nullptr;
     bool pack = false;  // a texture pack made for PCSX2
   };
@@ -568,11 +560,10 @@ void ModsAhead::Work() {
   for (const launcher::ModPlace& place : any ? launcher::FindMods(mods_) : std::vector<launcher::ModPlace>{}) {
     const launcher::WorkshopMod m = launcher::ReadMod(place.path);
     const bool fits = m.gameVersions.empty() || std::find(m.gameVersions.begin(), m.gameVersions.end(), versionId_) != m.gameVersions.end();
-    if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/4")), place.folder,
-                                                                                        m.changes ? launcher::OwnCourse(*m.changes, CourseFilesOf(gameId_)) : "", m.author, m.iconPng, m.picturePng, m.pack});
+    if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/4")), place.folder, m.iconPng, m.picturePng, m.pack});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + (pack_ ? "\n17 packed\n" : "\n17\n");  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n18 packed\n" : "\n18\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);
@@ -686,11 +677,6 @@ void ModsAhead::Work() {
       if (at && at->size <= kMostPicture && platform::ReadFile(level.loadingIcon, png) && WriteWhole(path, png, kBannerShape)) level.banner = path;
       else notes.push_back(std::format("{}: {} can't be used", level.name, platform::FileName(level.loadingIcon)));
     }
-    if (z.course.empty()) continue;
-    games::common::ModFiles::Course& course = folders[i].course;
-    course = {z.course + ".big", z.id, z.name, z.author.empty() ? "A course from a mod." : std::format("A course from a mod by {}.", z.author)};
-    const auto& wide = z.picture ? z.picture : z.icon;  // each stands in for the other
-    if (wide) cut(course, *wide);
   }
   if (!made || !games::common::BuildModOverlay(files_, folders, overlay, result, why, &stop_, &outfits, &rules)) return void(error_ = std::format("The game's files couldn't be changed: {}.", why));
   notes.insert(notes.end(), result.notes.begin(), result.notes.end());

@@ -47,8 +47,7 @@ void DescribeWindows(std::vector<std::string>& out) {
   const std::string build = RegistryText(HKEY_LOCAL_MACHINE, version, L"CurrentBuildNumber");
   if (system.starts_with("Windows 10") && std::atoi(build.c_str()) >= 22000) system.replace(0, 10, "Windows 11");  // which still calls itself 10 there
   out.push_back(std::format("{} {}, build {}", system, RegistryText(HKEY_LOCAL_MACHINE, version, L"DisplayVersion"), build));
-  // Wine says so in its ntdll.
-  if (const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll"); ntdll && GetProcAddress(ntdll, "wine_get_version")) out.push_back("Running under Wine or Proton");
+  if (UnderWine()) out.push_back("Running under Wine or Proton");
   out.push_back("Processor: " + RegistryText(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString"));
   MEMORYSTATUSEX memory{};
   memory.dwLength = sizeof(memory);
@@ -115,6 +114,15 @@ LONG WINAPI OnCrash(EXCEPTION_POINTERS* info) {
 #endif
 
 }  // namespace
+
+bool UnderWine() {
+#if defined(_WIN32)
+  const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");  // which says so there
+  return ntdll && GetProcAddress(ntdll, "wine_get_version");
+#else
+  return false;
+#endif
+}
 
 std::vector<std::string> DescribeSystem() {
   std::vector<std::string> out;

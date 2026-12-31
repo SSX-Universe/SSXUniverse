@@ -112,11 +112,11 @@ struct ModFiles {
   std::string files;  // may not be there
   std::vector<ModPicture> pictures = {};
   struct Course {
-    std::string archive = {};  // of the game's that it is made from ("data/models/gari.big"); empty for a mod without one
-    std::string id = {}, name = {}, about = {};  // the mod's, for the player
+    std::string archive = {};  // of the game's that it is made from ("data/models/gari.big")
+    std::string id = {}, name = {}, about = {};  // for the player
     std::string screen = {}, banner = {};        // PNGs to show it by, a square one and a wide one, or empty
 
-    // Only of one from a folder of its own, where empty is what the game's has.
+    // Where empty is what the game's has.
     std::string code = {}, cameraOf = {};                    // LevelRules::Course's
     std::string picture = {};                                // the PNG in the folder that `screen` and `banner` are to be cut from
     std::string loadingIcon = {};                            // the PNG to be `banner` in place of that one
@@ -125,8 +125,7 @@ struct ModFiles {
     std::string bankList = {}, camera = {};                  // files
     std::vector<std::pair<std::string, std::string>> details = {};  // for the list (games/common/port/mod_files.h)
   };
-  Course course = {};
-  std::vector<Course> levels = {};
+  std::vector<Course> levels = {};  // courses beside the game's, each from a folder of its own
 };
 
 // How a game's courses are kept, for those that mods bring in a folder of their own.

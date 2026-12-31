@@ -23,7 +23,6 @@ was done, and how, is in the commits. The others' lists: [SSX Tricky](tricky-por
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
-| Rendering | Texture filtering crashes the game on somebody's computer | needs their log | Told by the owner (2026-12-31). Not seen here: races at 16x, and switched five times during one, on Vulkan and Direct3D 12 with the drivers' checks on. A card that refuses such a sampler gets the plain kind now, instead of a crash; whether that was it isn't known. To be asked for: the graphics card, the Graphics API in use, and the log (Settings > Launcher > Debug log). |
 | Rendering | The black header of "Save Replay" stops at the 4:3 edge | open | In wide pictures. |
 
 ### Improvements and new features
@@ -65,8 +64,8 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 
 | Area | Item | Notes |
 | --- | --- | --- |
+| Rendering | Texture filtering could crash any game on Windows 10 | On Direct3D 12, from a player's log (2026-12-31). Pictures without mipmaps asked for a kind of filter that only newer systems know, and the others drop the graphics card over it. They ask for the usual kind now, which looks the same. Not tried on Windows 10 itself. |
 | Rendering | Fences came apart when ridden into | The 40 bent copies that fences and flags share were drawn in the shape they first had, so a hit panel took another one's shape and place. They are read again for each picture now, and a hit at full force no longer flips the middle to the far side. |
-| Race | Restart in World Circuit | Asked for by a player. It is in the pause menu there too, and starts the same heat again: same riders, same boost at the start. So does Restart after a lost heat or the final, which went back to the quarter final. Tried in the quarter and semi final of a race; not in a showoff. |
 | Rendering | Things behind fences, nets and glass showed on top of them | See-through models are drawn in two halves, and the solid one came last. It comes first now, and spray, sparks and falling snow are sorted in by distance. |
 | Memory card | Saving crashed the game | Closing the save, load or replay screen did: its memory was given back to the wrong allocator. |
 | Rendering | Halos stopped at the 4:3 edge | What lay beside a 4:3 picture was left out; that goes for the lights' halos, and for sprites and moving things near the sides. |

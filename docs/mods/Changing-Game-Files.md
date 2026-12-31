@@ -28,13 +28,9 @@ files/DATA/CHAR/MACTXP/board01.ssh      one file in it, which is better
 
 ## Courses in SSX Tricky
 
-A mod that brings the ground of **one** course (its `.pbd`) doesn't replace the game's course: it is added beside it. In Single Event and the other modes outside the World Circuit, **Circle** (Mod courses) on Select Venue shows the courses of the mods that are on, and Circle again the game's own. The list of the next venues, after a race, has the same button.
+A course's files in here **replace** the game's course: it keeps its place, name and picture in the menus, and its records. If two mods replace the same course, the one further down the Mod List wins. SSX Online doesn't use them.
 
-- What the mod has for that course's archive is only used while its course is ridden. Everything else in the mod is used all the time.
-- The course goes by the mod's `name`, and shows its `picture.png`, or `icon.png` without one.
-- It has best times and scores of its own. The game's records, medals and what they open are left alone.
-- A mod that changes the ground of several courses replaces them, as before.
-- To say more about the course, such as its location and length, or to bring several courses in one mod, make it a [level](Levels.md).
+To add a course beside the game's, with a name, a picture and records of its own, make it a [level](Levels.md).
 
 ## Texture files are folders too
 
@@ -59,7 +55,7 @@ The games keep the colours of riders and boards darker than a PNG usually does. 
 | :---: | :---: | :---: |
 | 191 | 128 | 128 |
 
-Scale your colours down to that. The [studios](The-Studios.md) do it for you. For other textures, compare with the original: `--export-textures=<folder>` writes all of the installed games' as PNGs, as bright as a mod needs them.
+Scale your colours down to that. The [studios](The-Studios.md) do it for you. For other textures, compare with the original: start SSX Universe with `--export-textures=<folder>`, which writes all of the installed games' as PNGs, as bright as a mod needs them.
 
 ### See-through parts
 
@@ -73,6 +69,8 @@ A `.csv` file with the name of the game's `.LOC` file changes its texts. Each li
 index,hash,text
 12,,Drop In
 ```
+
+To find a text's number, start SSX Universe with `--export-text=<folder>`. It writes all of the installed games' texts as such tables.
 
 ## SSX 3's songs
 

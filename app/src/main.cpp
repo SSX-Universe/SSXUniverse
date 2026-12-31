@@ -1021,6 +1021,8 @@ int Run(Options opt) {
   deviceDesc.vsync = settings.graphics.vsync && settings.graphics.frameLimit != launcher::kUnlimitedFrameRate;
   deviceDesc.offscreen = opt.background;
   deviceDesc.gpuDriver = opt.gpuDriver.empty() ? settings.graphics.gpuDriver : opt.gpuDriver;
+  // SDL would take Direct3D 12 first, which Wine only has on top of Vulkan, and not always all of it.
+  if (deviceDesc.gpuDriver.empty() && platform::UnderWine()) deviceDesc.gpuDriver = "vulkan";
   std::unique_ptr<rhi::Device> device = rhi::CreateDevice(deviceDesc);
   if (!device && !deviceDesc.gpuDriver.empty()) {
     // The chosen Graphics API is not available on this machine: let SDL pick one.
@@ -1284,8 +1286,7 @@ int Run(Options opt) {
       if (e.kind == launcher::EntryKind::Game) games.push_back(e.id);
     }
     app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods,
-        [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); },
-        std::map<std::string, launcher::CourseFiles>{{"tricky", app::CourseFilesOf("tricky")}}));
+        [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); }));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);

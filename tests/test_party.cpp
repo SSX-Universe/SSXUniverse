@@ -461,20 +461,20 @@ SSX_TEST(PartiesChooseWhatIsNext) {
 
 // With many of them, everybody hears every time of those close by and now and then of the others, and what the host sends stays
 // within what a home's line takes.
-SSX_TEST(PartiesOfManyStayWithinTheLine) {
-  Together t(16);
+void ManyRide(size_t count, double mostMbit) {
+  Together t(count);
   t.net.lossPercent = t.net.doublePercent = 0;
   t.Run(3.0);
   Party& host = *t.all[0];
   host.SetComputers({"game/rider/c1", "game/rider/c2"});
-  host.SetRoom({.most = 16});
+  host.SetRoom({.most = static_cast<u8>(count)});
   host.SetEvent({"game", "game/course/one", "", EventKind::Race, 2});
   for (auto& p : t.all) p->SetMine("game/rider/x", "", true, true);
   t.Run(1.0);
-  CHECK(host.Members().size() == 16 && host.CanStart());
+  CHECK(host.Members().size() == count && host.CanStart());
   host.Start();
   t.Run(1.0);
-  CHECK(host.Members().size() == 16);  // no room for the computer riders
+  CHECK(host.Members().size() == count);  // no room for the computer riders
   for (auto& p : t.all) p->Loaded(1.0);
   t.Run(3.0);
   const auto ride = [](size_t i, Party& p) {
@@ -486,16 +486,17 @@ SSX_TEST(PartiesOfManyStayWithinTheLine) {
   const size_t before = t.net.sentFrom[100];
   t.Run(5.0, ride);
   const double mbit = static_cast<double>(t.net.sentFrom[100] - before) * 8.0 / 5.0 / 1e6;
-  std::printf("    the host of 16 sends %.1f Mbit/s\n", mbit);
-  CHECK(mbit < 8.0);
-  for (size_t who : {size_t{1}, size_t{15}}) {  // the last of them as well, near and far
-    for (size_t of = 0; of < 16; ++of) {
+  std::printf("    the host of %zu sends %.1f Mbit/s\n", count, mbit);
+  CHECK(mbit < mostMbit);
+  for (size_t who : {size_t{1}, count - 1}) {  // the last of them as well, near and far
+    for (size_t of = 0; of < count; ++of) {
       if (of == who) continue;
       const RiderState* seen = t.all[who]->RiderOf(t.all[of]->Me());
       CHECK(seen && std::abs(seen->board.offset.x - (static_cast<float>(of) * 40.0f + static_cast<float>(*t.all[who]->Clock()) * 20.0f)) < 2.0f);
     }
   }
 }
+SSX_TEST(PartiesOfManyStayWithinTheLine) { ManyRide(16, 8.0), ManyRide(32, 20.0); }
 
 // Somebody loses the connection in a race and comes back to it; then the host goes, and the race goes on without it.
 SSX_TEST(PartiesOutliveLostConnections) {

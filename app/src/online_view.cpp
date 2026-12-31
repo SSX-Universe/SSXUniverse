@@ -1081,12 +1081,14 @@ void OnlineView::Ride(float dt) {
       if (there) {
         other.before = other.known ? other.now : *there;
         other.now = *there;
-        // A replay knows how they stood just then, which this player couldn't. Where they are stays as it was, as that is part of the race.
+        // A replay knows how they stood just then, which this player couldn't. Where they are stays as it was, as that is part of the race,
+        // and so is how they stood for this player to all but the pictures: the course hears of it (StepLife) before it is put in.
+        other.stood.reset();
         if (online::RiderState stood; replay_ && phase != online::RidePhase::Finished && other.ahead.Then(RaceClock() + step, stood)) {
           const online::Vec3 by = there->board.offset - stood.board.offset;
           stood.board.offset = there->board.offset;
           for (online::Placement& bone : stood.bones) bone.offset = bone.offset + by;
-          if (stood.bones.size() == there->bones.size()) other.now.board = stood.board, other.now.bones = std::move(stood.bones), other.now.shapes = std::move(stood.shapes);
+          if (stood.bones.size() == there->bones.size()) other.stood = std::move(stood);
         }
       }
       other.known = there != nullptr;
@@ -1140,6 +1142,10 @@ void OnlineView::Ride(float dt) {
       }
     }
     if (life_) StepLife(phase, input.waits);
+    for (Other& other : others_) {
+      if (other.stood) other.now.board = other.stood->board, other.now.bones = std::move(other.stood->bones), other.now.shapes = std::move(other.stood->shapes);
+      other.stood.reset();
+    }
     for (size_t i = 0; i < others_.size(); ++i) {
       if (others_[i].known) others_[i].now.details = riders_->State(i + 1).details;  // what there is to hear of them
     }
@@ -2030,7 +2036,7 @@ void OnlineView::EndReplay() {
   LogWhyOtherwise(*check_, checked_);
   const auto mine = checked_.check.Parted(), others = checked_.check.OthersParted();
   log::Info("SSX Online: the replay is over after {} steps: this player {}, the others {}; at most {:.3f} m off{}", steps_, mine ? std::format("went another way from step {}", *mine) : std::string("rode the same"),
-            others ? std::format("did from step {}", *others) : std::string("as well"), checkApart_, led_ ? ", led along" : "");
+            others ? std::format("went another way from step {}", *others) : std::string("rode the same"), checkApart_, led_ ? ", led along" : "");
   if (seats_[0].watched) LookAt(0, std::nullopt);
 }
 
