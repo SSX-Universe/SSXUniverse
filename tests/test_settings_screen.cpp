@@ -441,6 +441,7 @@ SSX_TEST(LeaderboardsKeepGamesApart) {
   CHECK_EQ(boards.Runs("ssx3/course/2").size(), size_t{2});
   choose(LeaderboardScreen::MapsChoiceId(), 0);
   CHECK_EQ(boards.CourseId(), std::string("tricky/course/0"));
+  CHECK_EQ(boards.PlayedAs(), std::string("tricky"));  // a game's maps start with its own runs
   CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapsChoiceId());
   // Down through the kind of event to the maps, none of which changes it, also not one that its game has for another.
   for (const ui::WidgetId at : {LeaderboardScreen::EventChoiceId(), LeaderboardScreen::MapId(0), LeaderboardScreen::MapId(1)}) {

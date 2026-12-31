@@ -617,7 +617,7 @@ struct AccountLink::Shared {
       noName = a.word == "no_name";
       boardsDown = !good && !noName;
       boardsOffline = a.word == "offline";
-      if (!good) return;
+      if (!good) return void(boards[path].asked = Now() - kBoardLasts + kBoardRetry);  // this one alone is asked for again soon
       got.asked = Now();
       boards[path] = std::move(got);
     });
@@ -897,8 +897,7 @@ launcher::OnlineBoards AccountLink::LookAt(const launcher::BoardAsk& ask) {
   const std::string bests = "/v1/boards?" + about, runs = "/v1/boards/runs?course=" + InAddress(ask.courseId) + "&" + about;
   for (const std::string& path : {runs, bests}) {
     const auto known = s.boards.find(path);
-    const double lasts = s.boardsDown || s.noName ? kBoardRetry : kBoardLasts;
-    if (s.boardAsked || ask.courseId.empty() || (known != s.boards.end() && Now() - known->second.asked < lasts)) continue;
+    if (s.boardAsked || ask.courseId.empty() || (known != s.boards.end() && Now() - known->second.asked < kBoardLasts)) continue;
     s.boardAsked = true;
     s.boards[path].asked = Now();
     s.Add([path, ask, isBests = path == bests, whose = s.session](Shared& t, const Stop& stop) { t.AskBoard(stop, path, ask, isBests, whose); });
@@ -908,7 +907,8 @@ launcher::OnlineBoards AccountLink::LookAt(const launcher::BoardAsk& ask) {
   const bool any = std::any_of(s.boards.begin(), s.boards.end(), [](const auto& b) { return b.second.came; });
   out.wrongVersion = s.view.wrongVersion;
   out.offline = s.boardsOffline;
-  if (!s.noName) out.state = s.boardsDown ? Boards::State::Unreachable : any ? Boards::State::Ready : Boards::State::Loading;
+  // What came before still holds when the server can't be asked just now.
+  if (!s.noName) out.state = s.boardsDown && !out.loaded ? Boards::State::Unreachable : any ? Boards::State::Ready : Boards::State::Loading;
   return out;
 }
 

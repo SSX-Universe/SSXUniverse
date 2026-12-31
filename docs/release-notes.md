@@ -16,6 +16,7 @@ What each version brings to players, newest first. The text of a version is also
 - The kind of event is picked from a drop-down in the lobbies' Event settings.
 - Watching the others, left and right go through them by place, from first to last.
 - Riders no longer start facing backwards further down SSX (2000)'s Pipedream when there are more than two: they line up in front of its gate.
+- The leaderboards start each game's maps with the runs played as that game: SSX 3's showed those of the game played last, often none, until Played as was changed. An answer that fails to come no longer puts the server's boards away.
 - The wheels that show how a party's vote went say below them which kind of event it is.
 - Riding as in SSX 3, whoever fell past the end of a side route on Gravitude was put back over the same drop for ever. They now come back further up, as in the game.
 - Riding as in SSX 3, whoever is put back on the course by the game again within five seconds is put a little further down each time, so that no place can hold you. The reset button doesn't do that, and no longer does with SSX Tricky's and SSX (2000)'s riding on other games' courses either.

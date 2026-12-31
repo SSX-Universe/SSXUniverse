@@ -350,6 +350,7 @@ SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   launcher::BoardAsk other = ask;
   other.courseId = "ssx3/course/BSA1";
   CHECK(s.Until([&](const ServerView&) { return s.link->LookAt(other).state == State::Unreachable; }));
+  CHECK(s.link->LookAt(ask).state == State::Ready && s.link->LookAt(ask).loaded);  // what is known stays
 }
 
 SSX_TEST(PartiesGoThroughTheServer) {
