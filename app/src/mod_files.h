@@ -19,7 +19,7 @@ launcher::Conversion ConvertOtherMods(const std::string& path, const std::string
 
 // For launcher::ModLibrary: the places of a texture pack's pictures among an installed game's textures. `cache` is the folder that
 // ModsAhead has one of its own in.
-std::vector<std::string> PlacesOf(const std::string& cache, const std::string& gameId, const std::string& files, const std::vector<std::string>& names, const std::atomic<bool>& stop);
+std::vector<std::string> PlacesOf(const std::string& cache, const std::string& gameId, const std::string& files, const std::string& pack, const std::atomic<bool>& stop);
 
 // Where a game keeps the courses that a mod can bring one beside; none for a game whose port doesn't list those.
 launcher::CourseFiles CourseFilesOf(const std::string& gameId);
@@ -53,7 +53,7 @@ public:
 private:
   void Work();
   bool Unpack(const std::string& zip, const std::string& name, const std::string& to);
-  bool PackPictures(const std::string& list);
+  bool PackPictures(const std::string& list, const std::set<std::string>& packed);  // but for those, which are already
   void Say(std::string doing);
 
   const std::string gameId_, versionId_;

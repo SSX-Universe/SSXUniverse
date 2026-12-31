@@ -1025,9 +1025,14 @@ void LauncherApp::OpenMemoryCards() {
 }
 
 void LauncherApp::OpenWorkshop(WorkshopPage page) {
-  if (installer_) installer_->Update(main_.MutableEntries());  // opened at once (--workshop) it comes before any Update
-  workshop_.SetContent(Content());
+  LookAtMods();
   workshop_.Open(settings_.lastGame, page);
+  screen_ = Screen::Workshop;
+}
+
+void LauncherApp::LookAtMods() {
+  if (installer_) installer_->Update(main_.MutableEntries());  // at the start it comes before any Update
+  workshop_.SetContent(Content());
   if (modLibrary_) {
     std::map<std::string, std::string> installs;
     for (const LobbyGame& g : workshop_.Content().games) {
@@ -1037,7 +1042,6 @@ void LauncherApp::OpenWorkshop(WorkshopPage page) {
     modLibrary_->SetInstalls(std::move(installs));
     modLibrary_->Refresh();
   }
-  screen_ = Screen::Workshop;
 }
 
 void LauncherApp::ListMods() {

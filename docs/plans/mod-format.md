@@ -153,6 +153,12 @@ that they are read where they are and never unpacked. That folder is only read o
 part of the mod format (the owner, 2026-12-31), whose textures go by their place in the game. Three packs are known by
 their SHA-256 and get their proper names; any other has that of its file.
 
+Which of the game's textures they are for takes looking into each of them, so it is worked out once, in the background as soon as
+the launcher sees the pack (`ModLibrary::Place`, `PlacePack` in `app/src/mod_files.cpp`), and kept in the mod cache as
+`<game id>.<hash>.pack`: a line for each texture with its archive, file and number, and where in the zip its picture is. SSX Online
+reads a course's pictures while the race goes on (`games::common::DetailLater`), and waits for them on its loading screen for 5
+seconds at most.
+
 Which texture of the game each is for is worked out as it is used: `IndexTextures` reads every texture of the install once (a second to
 ten, kept in `Mod Cache/<game>.textures`) and works out what PCSX2 would call it (`texture_name.h`). One that has the right pixels under other
 colours, as the emulator sees a texture while it is tinted or faded, is taken if its mean colour is near. What is for the emulator's own

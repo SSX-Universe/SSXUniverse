@@ -15,6 +15,7 @@
 #include <cstring>
 #include <future>
 #include <mutex>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 
@@ -216,12 +217,32 @@ std::vector<IndexedTexture> IndexTextures(const std::string& installFiles, const
   return all;
 }
 
-std::vector<ReplacedTexture> MatchReplacements(const std::vector<IndexedTexture>& textures, const std::vector<Replacement>& pack) {
+std::vector<ReplacedTexture> MatchReplacements(const std::vector<IndexedTexture>& textures, const std::vector<Replacement>& pack, const std::atomic<bool>* stop) {
   std::unordered_map<u64, std::vector<size_t>> byPixels;
   for (size_t i = 0; i < pack.size(); ++i) byPixels[pack[i].name.name.pixels].push_back(i);
   std::unordered_map<size_t, std::array<u8, 3>> colours;  // of those that were asked for
   std::vector<ReplacedTexture> out;
   platform::PartReader file;
+  const auto near = [&](const ReplacementName& its, const TextureName& name, const IndexedTexture& own) { return (its.name.palette == 0) == (name.palette == 0) && its.width == own.width && its.height == own.height; };
+  // Those whose colours are needed, as they lie in the pack: a disk is slow to go to and fro.
+  std::set<size_t> asked;
+  for (const IndexedTexture& own : textures) {
+    std::vector<size_t> its;
+    const bool same = std::any_of(own.names.begin(), own.names.end(), [&](const TextureName& name) {
+      const auto found = byPixels.find(name.pixels);
+      if (found == byPixels.end()) return false;
+      for (const size_t p : found->second) {
+        if (pack[p].name.name.palette == name.palette) return true;
+        if (near(pack[p].name, name, own)) its.push_back(p);
+      }
+      return false;
+    });
+    if (!same) asked.insert(its.begin(), its.end());
+  }
+  for (const size_t p : asked) {
+    if (stop && *stop) return {};
+    if (std::array<u8, 3> middle{}; Middle(file, pack[p].place, middle)) colours.emplace(p, middle);
+  }
   for (size_t t = 0; t < textures.size(); ++t) {
     const IndexedTexture& own = textures[t];
     size_t best = pack.size();
@@ -232,13 +253,9 @@ std::vector<ReplacedTexture> MatchReplacements(const std::vector<IndexedTexture>
       for (const size_t p : found->second) {
         const ReplacementName& its = pack[p].name;
         if (its.name.palette == name.palette) best = p, apart = -1;  // the last of the same, as mods go
-        if (apart < 0 || (its.name.palette == 0) != (name.palette == 0) || its.width != own.width || its.height != own.height) continue;
-        auto colour = colours.find(p);
-        if (colour == colours.end()) {
-          std::array<u8, 3> middle{};
-          if (!Middle(file, pack[p].place, middle)) continue;
-          colour = colours.emplace(p, middle).first;
-        }
+        if (apart < 0 || !near(its, name, own)) continue;
+        const auto colour = colours.find(p);
+        if (colour == colours.end()) continue;  // read above unless one of its names is the same, or it can't be
         int far = 0;
         for (size_t c = 0; c < 3; ++c) far += std::abs(int{colour->second[c]} - int{own.colour[c]});
         if (far < apart) best = p, apart = far;

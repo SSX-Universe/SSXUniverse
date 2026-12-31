@@ -224,6 +224,7 @@ struct Builder {
   std::map<std::string, std::map<std::string, std::pair<Part, std::string>>> members;  // by archive, then by name; with the name as written
   struct Png {
     std::string path, shown;  // for notes; none if there are to be none
+    u32 width = 0, height = 0;  // if they are known
   };
   std::map<std::pair<std::string, std::string>, std::map<u32, Png>> pictures;  // by archive (or none) and texture file
   struct Picture {
@@ -404,7 +405,7 @@ struct Builder {
     for (const ModPicture& p : copy.empty() ? mod.pictures : std::vector<ModPicture>{}) {
       const auto [it, fresh] = untouched.try_emplace({p.archive, p.file});
       if (fresh) it->second = Untouched(p.archive, p.file);
-      if (it->second) pictures[{p.archive, p.file}][p.number] = {p.place, ""};
+      if (it->second) pictures[{p.archive, p.file}][p.number] = {p.place, "", p.width, p.height};
     }
   }
 
@@ -451,22 +452,12 @@ struct Builder {
   // A PNG's place in `marked`, from 1; 0 if it can't be used. Its size is what its header says: the host reads the rest.
   u32 AddPicture(const Png& png) {
     if (const auto had = markedAs.find(png.path); had != markedAs.end()) return had->second;
-    Bytes head;
-    if (PackedInfo info; reader.Open(png.path)) {
-      head.resize(static_cast<size_t>(std::min<u64>(reader.Size(), kPackedHeader)));
-      if (!head.empty() && reader.ReadAt(0, head.data(), head.size()) && ReadPackedInfo(head, reader.Size(), info) && std::max(info.width, info.height) <= kLongestSide) {
-        marked.push_back({png.path, info.width, info.height});
-        return markedAs[png.path] = static_cast<u32>(marked.size());
-      }
-    }
-    constexpr u8 kStart[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
-    const bool read = head.size() >= 24 && std::memcmp(head.data(), kStart, sizeof(kStart)) == 0;
-    const u32 width = read ? Be(head, 16, 4) : 0, height = read ? Be(head, 20, 4) : 0;
-    if (width == 0 || height == 0 || width > kLongestSide || height > kLongestSide) {
-      result.notes.push_back(png.shown + (read ? ": it is larger than 4096 pixels" : ": it isn't a PNG"));
+    const PictureSize its = png.width > 0 ? PictureSize{png.width, png.height} : ReadPictureSize(reader, png.path);
+    if (its.width == 0) {
+      result.notes.push_back(png.shown + (its.png ? ": it is larger than 4096 pixels" : ": it isn't a PNG"));
       return 0;
     }
-    marked.push_back({png.path, width, height});
+    marked.push_back({png.path, its.width, its.height});
     return markedAs[png.path] = static_cast<u32>(marked.size());
   }
 
@@ -957,6 +948,18 @@ std::vector<Described> FindDescribed(const ModOutfits::Folder& from, const char*
 }
 
 }  // namespace
+
+PictureSize ReadPictureSize(platform::PartReader& reader, const std::string& place) {
+  if (!reader.Open(place)) return {};
+  Bytes head(static_cast<size_t>(std::min<u64>(reader.Size(), kPackedHeader)));
+  if (head.empty() || !reader.ReadAt(0, head.data(), head.size())) return {};
+  if (PackedInfo info; ReadPackedInfo(head, reader.Size(), info) && std::max(info.width, info.height) <= kLongestSide) return {info.width, info.height};
+  constexpr u8 kStart[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+  if (head.size() < 24 || std::memcmp(head.data(), kStart, sizeof(kStart)) != 0) return {};
+  const u32 width = Be(head, 16, 4), height = Be(head, 20, 4);
+  if (width == 0 || height == 0 || width > kLongestSide || height > kLongestSide) return {0, 0, true};
+  return {width, height, true};
+}
 
 std::vector<FoundBoard> FindBoards(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes) {
   std::vector<FoundBoard> found;

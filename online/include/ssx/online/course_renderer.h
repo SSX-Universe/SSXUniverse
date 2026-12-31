@@ -15,6 +15,7 @@
 
 namespace ssx::online {
 
+class DetailAhead;
 class DetailRoom;
 class FigureMeshes;
 class Marks;
@@ -58,6 +59,7 @@ public:
   bool Init();
   // Takes a course (ValidCourse) in place of the one it had; the course itself isn't needed afterwards.
   bool SetCourse(const Course& course);
+  bool HasAllDetail() const;  // whether nothing of a texture pack is still on its way
 
   // Takes a figure (ValidFigure) riders can have from now on, until the next course. Returns its number, or -1 for a damaged one.
   i32 AddFigure(const Figure& figure);
@@ -162,8 +164,12 @@ private:
   std::unique_ptr<Marks> marks_;
   std::unique_ptr<FigureMeshes> figureMeshes_;
 
-  Texture MakePicture(const Image& image, const char* name);  // in as much detail as there is
+  // The next of textures_, in as much detail as there is: one that is still to be read (DetailedPicture::later) takes the place of
+  // the game's own once it is.
+  Texture MakePicture(const Image& image, const char* name);
+  void TakeDetail();
   std::unique_ptr<DetailRoom> detailRoom_;
+  std::unique_ptr<DetailAhead> detailAhead_;
   std::vector<Texture> textures_;
   std::vector<rhi::TextureHandle> lightMaps_;
   std::vector<CourseMaterial> materials_;

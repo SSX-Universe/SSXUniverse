@@ -8,6 +8,11 @@
 
 #include <algorithm>
 #include <bit>
+#include <condition_variable>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <thread>
 
 namespace ssx::online {
 
@@ -19,15 +24,13 @@ public:
   void Empty() { left_ = 0, known_ = false; }
 
   // With all its smaller levels, but for those of RGBA: `needsMipmaps` says whether they are still to be made. `solid`: whatever
-  // its alpha is, it is to be opaque. No texture if there is no more in it than in the picture itself.
-  rhi::TextureHandle Make(const Image& image, bool solid, const char* name, bool& needsMipmaps) {
+  // its alpha is, it is to be opaque. No texture if there is no more in it than in the picture itself, whose longer side is `own`.
+  rhi::TextureHandle Make(const DetailedPicture& d, u32 own, bool solid, const char* name, bool& needsMipmaps) {
     if (!known_) {
       const u64 memory = platform::GraphicsMemory(device_.GetAdapterName());
       left_ = (memory > 0 ? memory : u64{2} << 30) / 3, known_ = true;  // the rest is the course's own, the screen's and other programs'
     }
-    const DetailedPicture& d = *image.detail;
     const auto longest = [&](u32 level) { return std::max(d.info.width, d.info.height) >> level; };
-    const u32 own = std::max(image.width, image.height);
     if (d.info.levels > 0 && device_.SupportsFormat(rhi::Format::BC7_Unorm)) {
       u32 level = 0;
       while (level + 1 < d.info.levels && PackedBytes(d.info.width >> level, d.info.height >> level) * 4 / 3 > left_ / kShare) ++level;
@@ -68,6 +71,74 @@ private:
   rhi::Device& device_;
   u64 left_ = 0;
   bool known_ = false;
+};
+
+// Reads such pictures on a thread of its own, one after another: a whole course's are more than a disk brings in a moment.
+class DetailAhead {
+public:
+  struct Picture {
+    size_t texture = 0;  // whose it is, as whoever asked counts them
+    u32 own = 0;         // the longer side of the game's
+    const char* name = "";
+    std::shared_ptr<const DetailedPicture> detail;  // as it was asked for; then what was read, or null
+  };
+  DetailAhead() : thread_([this] { Work(); }) {}
+  ~DetailAhead() {
+    {
+      const std::lock_guard lock(mutex_);
+      stop_ = true;
+    }
+    wake_.notify_all();
+    thread_.join();
+  }
+  DetailAhead(const DetailAhead&) = delete;
+  DetailAhead& operator=(const DetailAhead&) = delete;
+
+  void Ask(Picture picture) {
+    {
+      const std::lock_guard lock(mutex_);
+      asked_.push_back(std::move(picture));
+      ++left_;
+    }
+    wake_.notify_all();
+  }
+  bool Take(Picture& out) {
+    {
+      const std::lock_guard lock(mutex_);
+      if (read_.empty()) return false;
+      out = std::move(read_.front());
+      read_.pop_front();
+      --left_;
+    }
+    wake_.notify_all();
+    return true;
+  }
+  bool Done() const {
+    const std::lock_guard lock(mutex_);
+    return left_ == 0;
+  }
+
+private:
+  static constexpr size_t kMostWaiting = 16;  // of those read and not yet taken
+  void Work() {
+    std::unique_lock lock(mutex_);
+    for (;;) {
+      wake_.wait(lock, [&] { return stop_ || (!asked_.empty() && read_.size() < kMostWaiting); });
+      if (stop_) return;
+      Picture picture = std::move(asked_.front());
+      asked_.pop_front();
+      lock.unlock();
+      picture.detail = picture.detail->later ? picture.detail->later() : picture.detail;
+      lock.lock();
+      read_.push_back(std::move(picture));
+    }
+  }
+  mutable std::mutex mutex_;
+  std::condition_variable wake_;
+  std::deque<Picture> asked_, read_;
+  size_t left_ = 0;
+  bool stop_ = false;
+  std::thread thread_;  // the last: it uses the others
 };
 
 }  // namespace ssx::online

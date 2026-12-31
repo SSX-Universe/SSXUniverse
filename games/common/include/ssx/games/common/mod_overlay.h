@@ -27,6 +27,7 @@
 // Or any number of them, each a folder with its files straight in it and a "level.json" (FindLevels): these can have sounds,
 // cameras and details of their own as well. Whatever such a course leaves out is that of the game's course it is based on.
 #include "ssx/core/types.h"
+#include "ssx/platform/file_part.h"
 
 #include <map>
 #include <atomic>
@@ -93,7 +94,14 @@ struct ModPicture {
   std::string archive, file;  // the texture file, and the archive it is in or none, lower case
   u32 number = 0;
   std::string place;          // of the PNG or DDS (BC7) file, or its part of one (platform::PartReader)
+  u32 width = 0, height = 0;  // of that, if it is known (PictureSize): else it is looked up, which for thousands takes a while
 };
+// What such a file says of its size; none if it can't be used.
+struct PictureSize {
+  u32 width = 0, height = 0;
+  bool png = false;  // it is one, whether or not it can be used
+};
+PictureSize ReadPictureSize(platform::PartReader& reader, const std::string& place);
 struct ModFiles {
   ModFiles(std::string folder) : files(std::move(folder)) {}
   ModFiles(const char* folder) : files(folder) {}

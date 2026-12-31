@@ -46,6 +46,6 @@ struct ReplacedTexture {
 };
 // Which textures those are for. The emulator sees a texture in the colours it has just then, tinted or faded, and some packs have
 // only such a one: then the nearest in colour of those with the same pixels is taken, if it is near.
-std::vector<ReplacedTexture> MatchReplacements(const std::vector<IndexedTexture>& textures, const std::vector<Replacement>& pack);
+std::vector<ReplacedTexture> MatchReplacements(const std::vector<IndexedTexture>& textures, const std::vector<Replacement>& pack, const std::atomic<bool>* stop = nullptr);
 
 }  // namespace ssx::games::common

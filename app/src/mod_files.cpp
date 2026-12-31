@@ -248,6 +248,106 @@ std::vector<games::common::IndexedTexture> TexturesOf(const std::string& gameId,
   return games::common::IndexTextures(files, gameId == "ssx3" ? &courses : nullptr, cache, std::format("{}/{}/{}", files, stamp ? stamp->size : 0, stamp ? stamp->time : 0), &stop);
 }
 
+// Which of a game's textures a pack's pictures are for.
+struct PlacedPack {
+  struct Texture {
+    std::string archive, file;  // as in IndexedTexture
+    u32 number = 0;
+    u64 key = 0;
+    std::string place;  // of the picture for it
+    u32 width = 0, height = 0;  // of that, 0 if it can't be used
+    bool dds = false;
+  };
+  std::vector<Texture> textures;
+  size_t pictures = 0;  // that it has
+  size_t Used() const {
+    std::set<std::string_view> used;
+    for (const Texture& t : textures) used.insert(t.place);
+    return used.size();
+  }
+};
+
+// Finds that out once: it takes looking into every picture of the pack, and is kept beside the list of the game's textures, by
+// `base`, the game's own path in the cache, for as long as the zip and the install are the same.
+PlacedPack PlacePack(const std::string& gameId, const std::string& files, const std::string& base, const std::string& zip, const std::string& folder, const std::atomic<bool>& stop) {
+  // One at a time for each game: the launcher may be at it already, and what that finds is there right after.
+  static std::mutex guard;
+  static std::map<std::string, std::timed_mutex> each;
+  std::timed_mutex* one = nullptr;
+  {
+    const std::lock_guard whole(guard);
+    one = &each[gameId];
+  }
+  std::unique_lock lock(*one, std::defer_lock);
+  while (!lock.try_lock_for(std::chrono::milliseconds(50))) {
+    if (stop) return {};
+  }
+  const auto its = platform::StampOf(zip), install = platform::StampOf(platform::JoinPath(files, "../install.cfg"));
+  const std::string ending = ".pack", list = std::format("{}.{:016x}{}", base, Hash(zip), ending);
+  const std::string stamp = std::format("2/{}/{}/{}/{}/{}", its ? its->size : 0, its ? its->time : 0, files, install ? install->size : 0, install ? install->time : 0);
+  PlacedPack out;
+  std::vector<u8> bytes;
+  if (!zip.empty() && its && platform::ReadFile(list, bytes)) {
+    // The zip, the stamp, how many pictures it has, and then a line for each texture; '|' can't be in a file's name.
+    const std::string text(bytes.begin(), bytes.end());
+    std::vector<std::string_view> lines;
+    for (size_t at = 0, end; (end = text.find('\n', at)) != std::string::npos; at = end + 1) lines.push_back(std::string_view(text).substr(at, end - at));
+    if (lines.size() >= 4 && lines[0] == zip && lines[1] == stamp && lines.back() == "end") {
+      out.pictures = std::strtoull(std::string(lines[2]).c_str(), nullptr, 10);
+      bool good = true;
+      for (size_t i = 3; good && i + 1 < lines.size(); ++i) {
+        const std::string line(lines[i]);
+        const size_t first = line.find('|'), second = line.find('|', first + 1), third = line.find('|', second + 1);
+        unsigned long long key = 0, from = 0, size = 0;
+        unsigned number = 0, dds = 0, width = 0, height = 0;
+        good = first == 0 && third != std::string::npos && std::sscanf(line.c_str() + third + 1, "%u %llx %u %u %u %llu %llu", &number, &key, &dds, &width, &height, &from, &size) == 7;
+        if (good) out.textures.push_back({line.substr(first + 1, second - first - 1), line.substr(second + 1, third - second - 1), number, key, platform::NameOfPart(zip, from, size), width, height, dds != 0});
+      }
+      if (good) return out;
+      out = {};
+    }
+  }
+  const std::vector<games::common::Replacement> pack = ReplacementsOf(zip, folder);
+  out.pictures = pack.size();
+  if (pack.empty()) return out;
+  platform::CreateDirectories(base.substr(0, base.find_last_of("/\\")));
+  const std::vector<games::common::IndexedTexture> all = TexturesOf(gameId, files, base + ".textures", stop);
+  if (stop) return {};
+  const auto started = std::chrono::steady_clock::now();
+  const auto matched = games::common::MatchReplacements(all, pack, &stop);
+  if (stop) return {};
+  std::string text = std::format("{}\n{}\n{}\n", zip, stamp, pack.size());
+  std::map<size_t, games::common::PictureSize> sizes;  // read as they lie in the pack
+  for (const games::common::ReplacedTexture& r : matched) sizes[r.by];
+  platform::PartReader reader;
+  for (auto& [by, size] : sizes) {
+    if (stop) return {};
+    size = games::common::ReadPictureSize(reader, pack[by].place);
+  }
+  bool whole = !zip.empty() && its;  // what is in a folder may change at any time
+  for (const games::common::ReplacedTexture& r : matched) {
+    const games::common::IndexedTexture& t = all[r.texture];
+    const games::common::Replacement& by = pack[r.by];
+    const games::common::PictureSize picture = sizes[r.by];
+    out.textures.push_back({t.archive, t.file, t.number, t.key, by.place, picture.width, picture.height, by.dds});
+    const size_t star = by.place.rfind('*');
+    unsigned long long from = 0, size = 0;
+    whole = whole && by.place.starts_with(zip + "*") && std::sscanf(by.place.c_str() + star, "*%llu+%llu", &from, &size) == 2;
+    text += std::format("|{}|{}|{} {:x} {} {} {} {} {}\n", t.archive, t.file, t.number, t.key, by.dds ? 1 : 0, picture.width, picture.height, from, size);
+  }
+  log::Info("Mods: what {} is for found in {:.1f} s", platform::FileName(zip.empty() ? folder : zip), std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+  if (!whole) return out;
+  // Those of packs that are gone go as well.
+  const std::string at = base.substr(0, base.find_last_of("/\\"));
+  for (const platform::DirectoryEntry& e : platform::ListDirectory(at)) {
+    const std::string path = platform::JoinPath(at, e.name);
+    if (e.isDirectory || !e.name.ends_with(ending) || !platform::ReadFile(path, bytes)) continue;
+    if (!platform::PathExists(std::string(bytes.begin(), std::find(bytes.begin(), bytes.end(), u8{'\n'})))) platform::RemovePath(path);
+  }
+  platform::WriteFile(list, text + "end\n");
+  return out;
+}
+
 // How a game keeps its courses, for those that mods bring in folders; none for one that can't have any yet.
 games::common::LevelRules LevelRulesOf(const std::string& gameId) {
   games::common::LevelRules rules;
@@ -278,16 +378,10 @@ launcher::Conversion ConvertOtherMods(const std::string& path, const std::string
   return made == ManagerMod::NotOne ? launcher::Conversion::NotOne : made == ManagerMod::Refused ? launcher::Conversion::Refused : launcher::Conversion::Converted;
 }
 
-std::vector<std::string> PlacesOf(const std::string& cache, const std::string& gameId, const std::string& files, const std::vector<std::string>& names, const std::atomic<bool>& stop) {
-  std::vector<games::common::Replacement> pack;
-  for (const std::string& name : names) {
-    if (const auto its = games::common::ReadReplacementName(Lower(name))) pack.push_back({*its, name});
-  }
-  platform::CreateDirectories(cache);
-  const std::vector<games::common::IndexedTexture> textures = TexturesOf(gameId, files, platform::JoinPath(cache, gameId + ".textures"), stop);
+std::vector<std::string> PlacesOf(const std::string& cache, const std::string& gameId, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) {
   std::vector<std::string> places;
-  for (const games::common::ReplacedTexture& r : games::common::MatchReplacements(textures, pack)) {
-    const games::common::IndexedTexture& t = textures[r.texture];
+  const bool folder = platform::IsDirectory(pack);
+  for (const PlacedPack::Texture& t : PlacePack(gameId, files, platform::JoinPath(cache, gameId), folder ? "" : pack, folder ? pack : "", stop).textures) {
     places.push_back((t.archive.empty() ? "" : t.archive + "/") + t.file + std::format("/{}.png", t.number));
   }
   return places;
@@ -406,7 +500,7 @@ bool ModsAhead::Unpack(const std::string& path, const std::string& name, const s
 }
 
 // Packs the list's large pictures and has it name those instead. False if it was called off.
-bool ModsAhead::PackPictures(const std::string& list) {
+bool ModsAhead::PackPictures(const std::string& list, const std::set<std::string>& packed_) {
   std::vector<u8> bytes;
   if (!platform::ReadFile(list, bytes)) return true;
   std::vector<std::string> lines;
@@ -422,6 +516,7 @@ bool ModsAhead::PackPictures(const std::string& list) {
     int length = 0;
     if (std::sscanf(lines.back().c_str(), "picture %u %u %u %n", &id, &width, &height, &length) != 3 || length == 0 || u64{width} * height < kLarge || !CanPack(width, height)) continue;
     const std::string place = lines.back().substr(static_cast<size_t>(length));
+    if (packed_.contains(place)) continue;
     std::vector<u8> start(4);
     if (!file.Open(place) || !file.ReadAt(0, start.data(), start.size()) || start[0] == 'D') continue;  // packed already
     places.insert(place);
@@ -475,19 +570,15 @@ void ModsAhead::Work() {
   if (on.empty()) return;
 
   std::vector<games::common::ModFiles> folders;
-  std::vector<games::common::IndexedTexture> textures;  // only if one asks for them by PCSX2's names
+  std::set<std::string> packed;  // pictures that are so already
   const auto replace = [&](const std::string& zip, const std::string& name, const std::string& folder) {
-    const std::vector<games::common::Replacement> pack = ReplacementsOf(zip, folder);
-    if (pack.empty()) return;
     Say("Looking through the game's textures");
-    if (textures.empty()) textures = TexturesOf(gameId_, files_, cache_ + ".textures", stop_);
-    std::set<size_t> used;
-    for (const games::common::ReplacedTexture& r : games::common::MatchReplacements(textures, pack)) {
-      const games::common::IndexedTexture& t = textures[r.texture];
-      folders.back().pictures.push_back({t.archive, t.file, t.number, pack[r.by].place});
-      used.insert(r.by);
+    const PlacedPack pack = PlacePack(gameId_, files_, cache_, zip, folder, stop_);
+    for (const PlacedPack::Texture& t : pack.textures) {
+      folders.back().pictures.push_back({t.archive, t.file, t.number, t.place, t.width, t.height});
+      if (t.dds) packed.insert(t.place);
     }
-    log::Info("Mods: {} has {} pictures for {} of the game's {} textures; {} of them are for none", name, used.size(), folders.back().pictures.size(), textures.size(), pack.size() - used.size());
+    if (pack.pictures > 0) log::Info("Mods: {} has {} pictures for {} of the game's textures; {} of them are for none", name, pack.Used(), pack.textures.size(), pack.pictures - pack.Used());
   };
   // What they change stays the same until one of them, their order or the install does.
   const std::string overlay = platform::JoinPath(cache_, "overlay"), list = platform::JoinPath(overlay, "files.txt"), signed_ = platform::JoinPath(overlay, "made_for.txt");
@@ -566,7 +657,7 @@ void ModsAhead::Work() {
   notes.insert(notes.end(), result.notes.begin(), result.notes.end());
   for (const std::string& note : notes) log::Warn("Mods: {}", note);
   log::Info("Mods: {} on, {} files, {} pictures, {} outfits, {} boards and {} courses, made ready in {:.2f} s", on.size(), result.files, result.pictures, result.outfits, result.boards, result.courses, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
-  if (pack_ && !PackPictures(list)) return;
+  if (pack_ && !PackPictures(list, packed)) return;
   platform::WriteFile(signed_, signature);
   list_ = list;
 }
@@ -719,9 +810,9 @@ std::shared_ptr<const games::common::ShownPictures> OnlinePictures::Make(const s
   std::map<std::string, std::multimap<std::string, size_t>> byPath;
   for (const On& mod : on) {
     if (stop_) return nullptr;
-    const auto [its, fresh] = textures.try_emplace(mod.game->gameId);
+    const auto its = textures.try_emplace(mod.game->gameId).first;
     std::multimap<std::string, size_t>& paths = byPath[mod.game->gameId];
-    if (fresh) {
+    if (its->second.empty() && (!mod.pack || platform::IsDirectory(FolderIn(mod.folder, "files")))) {
       its->second = TexturesOf(mod.game->gameId, mod.game->files, platform::JoinPath(cache_, "../" + mod.game->gameId + ".textures"), stop_);
       // By the paths that a mod can have a texture file under (mod_overlay.h).
       for (size_t i = 0; i < its->second.size(); ++i) {
@@ -774,10 +865,11 @@ std::shared_ptr<const games::common::ShownPictures> OnlinePictures::Make(const s
       if (file.ends_with(".ssh")) file.resize(file.size() - 4);
       show(file, static_cast<u32>(std::strtoul(low.c_str() + slash + 1, nullptr, 10)), platform::JoinPath(files, name));
     }
-    const std::vector<Replacement> pack = mod.pack ? ReplacementsOf(mod.zip, mod.folder) : std::vector<Replacement>{};
-    for (const ReplacedTexture& r : MatchReplacements(all, pack)) {
-      (*shown)[all[r.texture].key] = pack[r.by].place, ++count;
-      if (pack[r.by].dds) packs.insert(pack[r.by].place);
+    if (mod.pack) {
+      for (const PlacedPack::Texture& t : PlacePack(mod.game->gameId, mod.game->files, platform::JoinPath(cache_, "../" + mod.game->gameId), mod.zip, mod.folder, stop_).textures) {
+        (*shown)[t.key] = t.place, ++count;
+        if (t.dds) packs.insert(t.place);
+      }
     }
     log::Info("SSX Online: {} has pictures for {} textures", mod.name, count);
   }

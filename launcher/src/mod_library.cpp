@@ -9,6 +9,8 @@
 #include "ssx/vfs/zip_writer.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <format>
 #include <set>
 #include <utility>
@@ -348,10 +350,11 @@ ModLibrary::ModLibrary(std::string root, std::vector<std::string> gameIds, Conve
 ModLibrary::~ModLibrary() {
   {
     const std::lock_guard lock(mutex_);
-    stop_ = true;
+    stop_ = true, stopAhead_ = true;
   }
   wake_.notify_all();
   thread_.join();
+  if (ahead_.valid()) ahead_.wait();
 }
 
 std::string ModLibrary::FolderOf(const std::string& gameId) const { return platform::JoinPath(root_, gameId); }
@@ -400,6 +403,7 @@ void ModLibrary::Work() {
     jobs_.pop_front();
     lock.unlock();
     Done done;
+    if (job.what != Job::What::Refresh) StopAhead();  // it may have the file open
     if (job.what == Job::What::Refresh) {
       done.mods = List();
     } else if (job.what == Job::What::Add) {
@@ -455,11 +459,26 @@ std::vector<WorkshopMod> ModLibrary::List() {
   return mods;
 }
 
+void ModLibrary::StopAhead() {
+  if (!ahead_.valid()) return;
+  stopAhead_ = true;
+  ahead_.get();
+  stopAhead_ = false;
+}
+
 bool ModLibrary::Place(const std::vector<WorkshopMod>& mods) {
   bool any = false;
+  std::vector<std::array<std::string, 4>> later;  // game, its files, the pack and its stamp
+  const bool busy = ahead_.valid() && ahead_.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
   for (const WorkshopMod& m : mods) {
+    if (!place_ || stop_ || !m.pack || !m.unplaced || !m.fault.empty()) continue;
     const auto compares = [&](const WorkshopMod& o) { return o.gameId == m.gameId && o.file != m.file && o.textures && o.fault.empty(); };
-    if (!place_ || stop_ || !m.unplaced || !m.fault.empty() || std::none_of(mods.begin(), mods.end(), compares)) continue;
+    // Without another to compare it with it is only looked through ahead, so that the first start with it doesn't have to wait.
+    const bool ahead = std::none_of(mods.begin(), mods.end(), compares);
+    if (ahead) {
+      const std::lock_guard lock(mutex_);
+      if (placed_.contains(m.stamp)) continue;
+    }
     std::string files;
     {
       const std::lock_guard lock(mutex_);
@@ -467,12 +486,28 @@ bool ModLibrary::Place(const std::vector<WorkshopMod>& mods) {
     }
     const auto own = read_.find(platform::JoinPath(FolderOf(m.gameId), m.file));
     if (files.empty() || own == read_.end()) continue;
-    ModChanges changes = own->second.changes ? *own->second.changes : ModChanges{};
-    for (const std::string& path : place_(m.gameId, files, *m.unplaced, stop_)) changes.push_back(ChangedPlace(path));
+    if (ahead) {
+      if (!busy) later.push_back({m.gameId, files, own->first, m.stamp});
+      continue;
+    }
+    const std::vector<std::string> places = place_(m.gameId, files, own->first, stop_);
     if (stop_) break;
+    ModChanges changes = own->second.changes ? *own->second.changes : ModChanges{};
+    for (const std::string& path : places) changes.push_back(ChangedPlace(path));
     own->second.changes = Sorted(std::move(changes));
     own->second.unplaced = nullptr;
     any = true;
+  }
+  if (!later.empty() && !stop_) {
+    StopAhead();  // it is done
+    ahead_ = std::async(std::launch::async, [this, later = std::move(later)] {
+      for (const auto& [gameId, files, pack, stamp] : later) {
+        if (stopAhead_) return;
+        place_(gameId, files, pack, stopAhead_);
+        const std::lock_guard lock(mutex_);
+        if (!stopAhead_) placed_.insert(stamp);
+      }
+    });
   }
   return any && !stop_;
 }

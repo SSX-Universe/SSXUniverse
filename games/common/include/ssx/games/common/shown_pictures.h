@@ -20,13 +20,25 @@ using ShownPictures = std::unordered_map<u64, std::string>;
 
 // Takes the place of what there was, for what is read from now on. It may still be on its way.
 void SetShownPictures(std::shared_future<std::shared_ptr<const ShownPictures>> pictures);
-// Until it is there, for who is on a thread of its own: a race should have them from the start.
-void WaitForShownPictures();
+// Until it is there, but no longer than so many seconds, for who is on a thread of its own: a race should have them from the start.
+void WaitForShownPictures(double seconds);
 
 bool HasShownPictures();  // any at all, by now
 // The file for a texture with these pixels; empty if there is none. Never waits.
 std::string ShownPlace(const Image& image, bool storedAlpha);
 // Reads that into `image.detail`.
 void ShowDetail(Image& image, bool storedAlpha);
+// While there is one, what this thread has ShowDetail do is only looked up, and read when it is wanted (DetailedPicture::later);
+// looked up only then as well if there is no telling yet.
+class DetailLater {
+public:
+  DetailLater();
+  ~DetailLater();
+  DetailLater(const DetailLater&) = delete;
+  DetailLater& operator=(const DetailLater&) = delete;
+
+private:
+  const bool before_;
+};
 
 }  // namespace ssx::games::common

@@ -7,9 +7,11 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -115,9 +117,9 @@ enum class Conversion { NotOne, Converted, Refused };
 // `say` hears how far it is, 0 to 1, and says whether to go on.
 using ConvertMod = std::function<Conversion(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say)>;
 
-// Which of a game's textures the pictures of a pack are for, by their names: paths as a mod has them ("data/char/mactxp.big/board01.ssh/2.png").
-// `files` is where the game is installed. It can take seconds, and gives up once `stop` is true.
-using PlacePictures = std::function<std::vector<std::string>(const std::string& gameId, const std::string& files, const std::vector<std::string>& names, const std::atomic<bool>& stop)>;
+// Which of a game's textures the pictures of a pack (the path of its zip or folder) are for: paths as a mod has them ("data/char/mactxp.big/board01.ssh/2.png").
+// `files` is where the game is installed. It can take half a minute once, is remembered from then on, and gives up once `stop` is true.
+using PlacePictures = std::function<std::vector<std::string>(const std::string& gameId, const std::string& files, const std::string& pack, const std::atomic<bool>& stop)>;
 
 // The mods folder: a folder of zips (and folders, for who makes a mod) for each game, `<root>/<game id>/`. Reads and copies on a thread of its own, as a zip can be
 // big and the disk slow.
@@ -163,6 +165,7 @@ private:
   std::vector<WorkshopMod> List();
   bool Place(const std::vector<WorkshopMod>& mods);  // the pictures of packs, where there is something to compare them with. Whether it did any
   Done AddNow(const Job& job);
+  void StopAhead();
   bool Copy(const std::string& from, const std::string& to);
 
   const std::string root_;
@@ -181,6 +184,9 @@ private:
   std::vector<Done> done_;
   std::map<std::string, std::string> installs_;
   std::atomic<bool> stop_{false};
+  std::set<std::string> placed_;     // the stamps of the packs that were looked through ahead
+  std::atomic<bool> stopAhead_{false};
+  std::future<void> ahead_;          // looks through packs, beside everything else: it can take half a minute
   std::thread thread_;
 };
 
