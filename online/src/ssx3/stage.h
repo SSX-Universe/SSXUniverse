@@ -211,6 +211,7 @@ private:
     u32 id;
   };
   std::vector<Met> met_;  // what was hit since the last step
+  std::vector<int> route_;  // the locations of a peak event (LocationsOf)
   bool begun_ = false;
   int sinceBack_ = 0;  // steps, that it is still to be taken for just put back at the start
   bool told_ = false;  // the last step's Heard and Blows are still there

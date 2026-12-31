@@ -1852,7 +1852,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
           break;
         case LobbyAction::Order:
           result.action = AppAction::OrderParty;
-          result.order = lobby.order, result.courseId = lobby.courseId, result.eventType = lobby.eventType;
+          result.order = lobby.order, result.slot = lobby.slot, result.courseId = lobby.courseId, result.eventType = lobby.eventType;
           break;
         case LobbyAction::Watch: result.action = AppAction::WatchParty; break;
         case LobbyAction::CloseParty:

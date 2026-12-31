@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <span>
 #include <string>
 
 struct SsxGfxFrame;
@@ -79,8 +80,9 @@ public:
   void Update();
   // While somebody else is watched: the world goes over to whichever of the locations this race has been on they are on
   // (`at`, cm), as the course's scripts would have it for this player there (cSectionMan::activate). Somebody between two
-  // leaves it as it is.
-  void Follow(const game::t4Vector& at);
+  // leaves it as it is. Who came to watch a race that is on has been on none of them: then it is one of the `route`, the
+  // locations the event goes through (all, if it is empty).
+  void Follow(const game::t4Vector& at, std::span<const int> route);
   // The world goes over to a location (eBELocationID; below 0 for the one the race began on), as the game's transport does it
   // (cSectionMan::load), and what is around `at` (cm) is waited for.
   void GoTo(int location, const game::t4Vector& at, int view = 0);
@@ -161,7 +163,7 @@ private:
     int mode;      // eSectionManMode it was activated in
   };
   std::vector<Been> been_;  // the locations activated this race, first first
-  bool On(int location, const game::t4Vector& at) const;
+  bool On(int location, const game::t4Vector& at, bool ways = false) const;  // with `ways`, also on those to and from it
   void FindSkies();
   void LetGo(int location, int view);
 };

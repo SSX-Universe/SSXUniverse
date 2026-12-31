@@ -1,4 +1,6 @@
 // Copied from SSX Tricky's decomp (ai/boarder.cpp): changed only to run in SSX Online (// ONLINE:).
+#include <cmath>
+
 #include "riding.h"
 #include "outside.h"
 #include "ai/boarder.h"
@@ -825,8 +827,10 @@ void cBoarder::putAtDistance(float distanceLeft, float height, int avoid)
     float distance;
     for (int i = 0; i < count; i++) {
         float along = paths[i]->intersectPath(position, &nearest, &distance);
-        if (distance < best) {
-            best = distance;
+        // ONLINE: the distance is as seen from above, but SSX 3's peaks lie on top of each other.
+        const float apart = distance + (std::abs(nearest.Vector.Z - position.Vector.Z) > 10000.0f ? 1e9f : 0.0f);
+        if (apart < best) {
+            best = apart;
             AIPath = paths[i];
             PathDistXY = distance;
             PathParam = along;

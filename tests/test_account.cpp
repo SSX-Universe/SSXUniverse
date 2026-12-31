@@ -334,13 +334,16 @@ SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   // A run goes once; one the server has no time for is kept for later.
   CHECK(s.link->CanSend());
   s.link->Send("a.ghost", {1, 2, 3});
-  std::string sent;
-  CHECK(s.Until([&](const ServerView&) { return !(sent = s.link->TakeSent()).empty(); }) && sent == "a.ghost");
+  std::optional<AccountLink::Sent> sent;
+  CHECK(s.Until([&](const ServerView&) { return (sent = s.link->TakeSent()).has_value(); }) && sent->name == "a.ghost" && sent->taken);
+  s.server.Say("POST /v1/runs", 409, R"({"error":"not_better"})");
+  s.link->Send("c.ghost", {1});
+  CHECK(s.Until([&](const ServerView&) { return (sent = s.link->TakeSent()).has_value(); }) && sent->name == "c.ghost" && !sent->taken);
   s.server.Say("POST /v1/runs", 503, R"({"error":"busy"})");
   s.link->Send("b.ghost", {1});
-  CHECK(s.Until([&](const ServerView&) { return s.server.Count("POST /v1/runs") == 2; }));
+  CHECK(s.Until([&](const ServerView&) { return s.server.Count("POST /v1/runs") == 3; }));
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  CHECK(s.link->TakeSent().empty() && !s.link->CanSend());
+  CHECK(!s.link->TakeSent() && !s.link->CanSend());
 
   // Out of reach: the launcher shows this machine's runs then.
   {
@@ -350,6 +353,7 @@ SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   launcher::BoardAsk other = ask;
   other.courseId = "ssx3/course/BSA1";
   CHECK(s.Until([&](const ServerView&) { return s.link->LookAt(other).state == State::Unreachable; }));
+  CHECK(s.link->LookAt(ask).state == State::Ready && s.link->LookAt(ask).loaded);  // what is known stays
 }
 
 SSX_TEST(PartiesGoThroughTheServer) {

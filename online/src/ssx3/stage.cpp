@@ -362,6 +362,21 @@ int PeakOf(std::string_view courseId) {
   return code[4] - '0';
 }
 
+// The locations that an event down a whole peak goes through, from its top (the sections are PeakLegs' in content.cpp).
+// Nothing for what goes anywhere, or stays in one.
+std::vector<int> LocationsOf(std::string_view courseId, online::EventKind kind) {
+  using namespace game;
+  const int peak = PeakOf(courseId);
+  if (!peak || kind == online::EventKind::Freeride) return {};
+  if (kind == online::EventKind::Slopestyle && peak == 1) return {kLOCATION_ABC1, kLOCATION_HUB_A, kLOCATION_ASS1};
+  if (kind == online::EventKind::Slopestyle && peak == 2) return {kLOCATION_DBC2, kLOCATION_HUB_D, kLOCATION_DSS2};
+  std::vector<int> all{kLOCATION_HUB_A, kLOCATION_ARA1, kLOCATION_HUB_B, kLOCATION_BRA2};
+  if (peak >= 2) all.insert(all.begin(), {kLOCATION_HUB_D, kLOCATION_DRA4});
+  if (peak == 3) all.insert(all.begin(), {kLOCATION_EBC3, kLOCATION_HUB_E, kLOCATION_ERA5, kLOCATION_HUB_C, kLOCATION_CRA3});
+  else all.insert(all.begin(), peak == 1 ? kLOCATION_ABC1 : kLOCATION_DBC2);
+  return all;
+}
+
 }  // namespace
 
 // Which of the game's courses it is (the backcountry one a peak event begins on), or the first for another game's.
@@ -541,6 +556,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   // as any other game's course is.
   if (s.scene) {
     std::string error;
+    route_ = LocationsOf(courseId, rules.kind);
     const int location = PeakOf(courseId) ? static_cast<int>(app_->Location) : s.scene->Location();
     s.world = CourseWorld::Open(s.scene->WorldPath(), location >= 0 ? location : static_cast<int>(app_->Location), s.game, s.ai, &error, s.scene->WorldStreamHeld());
     if (s.world) s.game.Nash = &s.world->Nash();
@@ -1042,10 +1058,10 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     if (views_.empty() && !riders_.empty()) s.world->Focus(riders_[0].rider->Orientation.P, kFar);
     // With several players all that they have been on is there (KeepAll).
     const View* const only = views_.size() == 1 ? &views_[0] : nullptr;
-    if (only && only->watched && *only->watched < riders_.size()) s.world->Follow(riders_[*only->watched].rider->Orientation.P);
+    if (only && only->watched && *only->watched < riders_.size()) s.world->Follow(riders_[*only->watched].rider->Orientation.P, route_);
     constexpr float kBesides = 10000.0f;  // cm: then somebody else is looked at
     if (sinceBack_ > 0) --sinceBack_;  // the camera is only on its way there
-    else if (rules_.courseOnly && only && ~(only->camera->getPosition() - riders_[0].rider->Orientation.P) > kBesides) s.world->Follow(only->camera->getPosition());
+    else if (rules_.courseOnly && only && ~(only->camera->getPosition() - riders_[0].rider->Orientation.P) > kBesides) s.world->Follow(only->camera->getPosition(), route_);
     s.world->Update();
     // The countdown is three seconds; who is set down on the course has no gate.
     if (waits && !riders_.empty()) waited_ = true;

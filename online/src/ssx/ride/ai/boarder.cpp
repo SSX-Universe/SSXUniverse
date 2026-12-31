@@ -1,4 +1,6 @@
 // Copied from SSX (2000)'s decomp (ai/boarder.cpp): changed only to run in SSX Online (// ONLINE:).
+#include <cmath>
+
 #include "riding.h"
 #include "ai/boarderanim.h"
 #include "ai/boarderhandler.h"
@@ -594,12 +596,21 @@ void cBoarder::resetToPath(float height)
     }
     tRaceRoster& race = *gGameData.getRoster();
     if (race.Mode == kGameModePracticeKnockdown && race.NumPlayers >= 2) {
-        float sum = -DistanceLeft;
+        // ONLINE: without those who are at the finish, which would take whoever is lost nearly there.
+        float sum = 0.0f;
+        int others = 0;
         for (int i = 0; i < race.NumPlayers; i++) {
-            sum += gApplication.getGame()->getRider(i)->DistanceLeft;
+            const cBoarder* of = gApplication.getGame()->getRider(i);
+            if (of == this || of->FinishTime >= 0) {
+                continue;
+            }
+            sum += of->DistanceLeft;
+            others++;
         }
-        startReset(sum / (race.NumPlayers - 1), height);
-        return;
+        if (others > 0) {
+            startReset(sum / others, height);
+            return;
+        }
     }
     if (Driver == kDriver_Player) {
         gpBXAudio->PlayReset();
@@ -651,8 +662,10 @@ void cBoarder::putAtDistance(float first, float second, int third)
     float distance;
     for (int i = 0; i < count; i++) {
         float along = paths[i]->intersectPath(position, &nearest, &distance);
-        if (distance < best) {
-            best = distance;
+        // ONLINE: the distance is as seen from above, but SSX 3's peaks lie on top of each other.
+        const float apart = distance + (std::abs(nearest.Vector.Z - position.Vector.Z) > 10000.0f ? 1e9f : 0.0f);
+        if (apart < best) {
+            best = apart;
             AIPath = paths[i];
             PathDistXY = distance;
             PathParam = along;
@@ -1679,13 +1692,16 @@ void cBoarder::addShowoffBoost(float value)
 // Counts a fall, and says whether the mode is the knockdown one.
 void cBoarder::recordWipeout()
 {
+    if (getMode() == kGameModePracticeKnockdown && FinishTime >= 0) {
+        return; // ONLINE: the results are up by then, and others may still be riding
+    }
     getScoring()->evWipeout(getMode() == kGameModePracticeKnockdown);
 }
 
 // Counts another rider knocked down, in the knockdown mode.
-void cBoarder::awardKnockdown()
+void cBoarder::awardKnockdown(const cBoarder* of)
 {
-    if (getMode() == kGameModePracticeKnockdown) {
+    if (getMode() == kGameModePracticeKnockdown && FinishTime < 0 && of->FinishTime < 0) { // ONLINE: as recordWipeout
         getScoring()->evFrag();
     }
 }

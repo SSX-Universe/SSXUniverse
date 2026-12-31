@@ -257,6 +257,8 @@ void LeaderboardScreen::ShowTab(int tab) {
   tab_ = tab;
   scroll_ = 0;
   map_ = MapFor(Maps(), 0, type_);
+  // Its maps start with the runs of the game itself: that is where most are, and an empty board looks like missing runs.
+  if (tab_ < static_cast<int>(content_.games.size()) && !content_.games[static_cast<size_t>(tab_)].listedOnly) played_ = tab_;
 }
 
 bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {

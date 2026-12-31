@@ -168,15 +168,22 @@ public:
   // How long riders wait at the start of a race before they may go.
   virtual double StartSeconds() const = 0;
   // How long an event on a course may last, in seconds from the start, if the game has a limit: who hasn't finished by then
-  // is out, and its display can count down. The same on every machine, so it isn't sent.
-  virtual std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules) const {
-    (void)courseId, (void)rules;
+  // is out (but see TimeUpCounts), and its display can count down. `metres`: how long the course is, 0 if that isn't known.
+  // The same on every machine, so it isn't sent.
+  virtual std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules, float metres) const {
+    (void)courseId, (void)rules, (void)metres;
     return std::nullopt;
   }
   // Whether a computer rider who is the first at a checkpoint has its seconds, too, or only players (Checkpoints).
   virtual bool ComputersTakeCheckpoints() const { return true; }
   // What players can choose about its events. The menus ask before a game's files are known.
   virtual std::vector<EventOption> Options() const { return {}; }
+  // The kinds of event it has beyond those of every game (EveryGameHas), with the names the menus list them by.
+  struct OwnEvent {
+    EventKind kind;
+    std::string name;
+  };
+  virtual std::vector<OwnEvent> OwnEvents() const { return {}; }
   // How much of what its riders can become the players' have with these choices, 0 to 1, for menus that show it: 0 as they begin.
   virtual float Abilities(const EventChoices& /*choices*/, std::string_view /*courseId*/) const { return 1.0f; }
   // How many players of one machine can ride in it, each with a camera of their own.

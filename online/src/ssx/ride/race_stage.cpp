@@ -511,7 +511,8 @@ struct RaceStage::Set {
     roster.NumPlayers = static_cast<int>(count);
     roster.Laps = std::max(laps, 1);
     roster.Track = static_cast<ride::tVenue>(own ? own->venue : ride::kVenueSnowdream);
-    roster.Mode = rules.kind == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : rules.kind == EventKind::Freeride ? ride::kGameModePracticeFreeride : ride::kGameModePracticeRace;
+    roster.Mode = rules.kind == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : rules.kind == EventKind::Freeride ? ride::kGameModePracticeFreeride
+                  : rules.kind == EventKind::Knockdown ? ride::kGameModePracticeKnockdown : ride::kGameModePracticeRace;
     roster.RandomSeed = roster.AIRandomSeed = static_cast<int>(rules.seed);
     roster.HeatAndCourse = 0;
     roster.Difficulty = std::clamp(rules.difficulty, 0, 2);
@@ -752,6 +753,13 @@ struct RaceStage::Set {
     if (me.again > kTries) r.cResetWaitControlState::ResetDistanceLeft = std::max(r.DistanceLeft - kFurther * static_cast<float>(me.again - kTries), 0.0f);
   }
 
+  // What a showoff counts down from. Whoever finishes with none of it left has no points (doFinishEvent), so on another game's
+  // course it has to be that event's own, and not that of the course which the roster names in its place.
+  double ShowoffTime() const {
+    constexpr double kNoLimit = 36000.0;
+    return (own ? ShowoffSeconds(race.GameData.Roster.Track) : rules.seconds).value_or(kNoLimit);
+  }
+
   // cCountdownHandler and cRaceHandler.
   void StepRace(RidePhase phase, float waits) {
     ride::cAI& ai = race.AI;
@@ -763,7 +771,7 @@ struct RaceStage::Set {
       } else {
         begun = true;
         ai.CurrentAIState = ride::AIS_Race;
-        ai.EventTimer = showoff ? static_cast<float>(ShowoffSeconds(race.GameData.Roster.Track).value_or(0.0)) : 0.0f;
+        ai.EventTimer = showoff ? static_cast<float>(ShowoffTime()) : 0.0f;
         ai.Tick = 0;
         race.Random.seed(rules.seed), race.AIRandom.seed(rules.seed);
         for (const auto& r : riders) r->rider->launchFromGate();
@@ -932,7 +940,12 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
   r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
   s.race.enter();
   r.updateTrackPath();
-  r.RiderMetrix.TotalPoints = static_cast<int>(std::min(state->points, 99999999u));
+  if (s.race.GameData.Roster.Mode == ride::kGameModePracticeKnockdown) {
+    const Knocks knocks = Knocks::Of(state->points);
+    r.RiderMetrix.NumFrags = knocks.hits, r.RiderMetrix.NumDeaths = knocks.falls;
+  } else {
+    r.RiderMetrix.TotalPoints = static_cast<int>(std::min(state->points, 99999999u));
+  }
   if (!word) return;
   r.MotionState = static_cast<ride::eMotionState>(word->motion);
   r.HitType = word->motion == ride::MS_Air || word->sinceTouch > 0.05f ? ride::kHITTYPE_NONE : ride::kHITTYPE_TERRAIN;
@@ -1030,6 +1043,10 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   state.flight.landsAt = ToVec3(r.AirPredictor.GuessLandPosition) * kMetres;
   if (!Finite(state.flight.landsAt)) state.flight.landsIn = 0.0f, state.flight.landsAt = {};
   state.points = static_cast<u32>(std::max(r.RiderMetrix.TotalPoints, 0));
+  if (s.race.GameData.Roster.Mode == ride::kGameModePracticeKnockdown) {
+    const auto count = [](int n) { return static_cast<u16>(std::clamp(n, 0, 0xFFFF)); };
+    state.points = Knocks{count(r.RiderMetrix.NumFrags), count(r.RiderMetrix.NumDeaths)}.Points();
+  }
   state.fade = std::clamp(r.FadeAlpha, 0.0f, 1.0f), state.seen = std::clamp(r.Opacity, 0.0f, 1.0f);
   // The deeper the board is in the snow, up to 5 cm, the paler its shadow (cBoarderHandler::render).
   state.boardShadow = r.MotionState == ride::MS_Ground && std::isfinite(r.SnowOffset) ? 1.0f - std::clamp(-r.SnowOffset, 0.0f, 5.0f) / 5.0f : 1.0f;

@@ -13,15 +13,19 @@
 
 namespace ssx::launcher {
 
-// The kinds of event every SSX game has, as the menus list them.
-enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride, Count };  // those without a leaderboard last
+// The kinds of event, as the menus list them: those of every SSX game, without a leaderboard last, then those that only some have
+// (LobbyGame::ownEvents).
+enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride, Knockdown, Count };
+constexpr bool EveryGameHas(EventType type) { return type < EventType::Knockdown; }
 constexpr bool ByPoints(EventType type) { return type == EventType::Slopestyle || type == EventType::MirrorSlopestyle; }
-constexpr bool OnLeaderboards(EventType type) { return type != EventType::Freeride; }
+constexpr bool OnLeaderboards(EventType type) { return type < EventType::Freeride; }
 // Of the two that a map can be for, race or slopestyle, the one that this is held like.
 constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType::Slopestyle : EventType::Race; }
 
 // In place of a game or a map in a vote: any of them, whichever chance picks.
 inline constexpr const char* kAnyPick = "*";
+// Or, for a map, any of one game's.
+inline std::string AnyMapOf(const std::string& gameId) { return gameId + "/" + kAnyPick; }
 
 // What a player of a party would play next, where they have a say in it.
 struct PartyPick {
@@ -69,7 +73,8 @@ struct ListedRoom {
 // What the server lets a player do in parties there: it checks each time, so this is only which buttons to show.
 struct StaffPowers {
   bool remove = false, hide = false, close = false, rooms = false;
-  bool Any() const { return remove || hide || close || rooms; }
+  bool control = false;  // of rooms, for themselves or to give to others, and larger ones
+  bool Any() const { return remove || hide || close || rooms || control; }
 };
 
 struct LobbyContent;  // event_lobby_screen.h
@@ -103,7 +108,10 @@ struct PartyView {
   std::string address;      // for the host to give to the others; while connecting, where to
   bool server = false;      // through the official server
   bool roomHosts = false;   // which holds the party itself (online::PartyRoom::server): no player is its host
-  bool sets = false;        // but it takes the event and room settings from this player, who made it
+  bool sets = false;        // but it takes the event and room settings from this player, who made it or was given control of it
+  bool mine = false;        // who made it is this player
+  bool large = false;       // it can have more players than most rooms, if this player sets it to
+  std::string keeper;       // the other player from whom it takes them
   bool settling = false;    // and hasn't answered yet to what they changed
   std::optional<int> startsIn;  // seconds until it starts the next event by itself
   std::string code;         // to join it by, for the host to give to the others

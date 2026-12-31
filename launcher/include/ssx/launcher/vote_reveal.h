@@ -28,6 +28,7 @@ struct VoteResult {
   };
   Count games, maps;
   PartyPick played;  // what it is going to be
+  EventType event = EventType::Race;  // and as what it is held there
   u32 seed = 1;      // the order that things go past in
   bool held = false;  // there was one, whether anybody voted or not
   bool drawn = false;  // one of all the votes, not what most wanted
@@ -74,6 +75,7 @@ private:
   float Since(size_t reel) const { return time_ - static_cast<float>(reel) * kEach; }  // it began to turn
   float At(size_t reel) const;  // how many have gone past
   std::vector<Reel> reels_;
+  EventType event_ = EventType::Race;
   float time_ = 0.0f;
   Heard heard_;
 };

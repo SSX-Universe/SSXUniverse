@@ -343,7 +343,11 @@ int cRaceResultsOverlay::setShowoffStats()
     setColumnText(group, 4, appText(kResultRails));
     setColumnText(group, 5, appText(kResultBiggestAir));
     group++;
-    setColumnText(group, 0, stats->TotalPoints);
+    if (gGameData.Results.FinishTimes[0] == kDidNotFinishTime) { // ONLINE: says why there are none
+        formatRaceTime(kDidNotFinishTime, getColumnText(group, 0));
+    } else {
+        setColumnText(group, 0, stats->TotalPoints);
+    }
     setColumnText(group, 1, stats->SpinDegs / 180);
     setColumnText(group, 2, stats->FlipDegs / 360);
     setColumnText(group, 3, stats->NumGrabs);

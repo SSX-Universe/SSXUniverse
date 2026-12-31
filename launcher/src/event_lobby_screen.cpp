@@ -77,6 +77,7 @@ LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std:
       g.characters = l.characters;
       g.options = l.options;
       g.boards = l.boards;
+      g.ownEvents = l.ownEvents;
       g.listedOnly = l.listedOnly;
       for (LobbyMap& m : g.maps) resolve(m.image);
       for (LobbyCharacter& c : g.characters) resolve(c.image);
@@ -102,6 +103,7 @@ const char* EventTypeName(EventType type) {
     case EventType::MirrorRace: return "Mirror Race";
     case EventType::MirrorSlopestyle: return "Mirror Slopestyle";
     case EventType::Freeride: return "Freeride";
+    case EventType::Knockdown: return "Knockdown";
     case EventType::Count: break;
   }
   return "";
@@ -132,6 +134,9 @@ ui::WidgetId EventLobbyScreen::ReportId() { return ui::HashId("lobby_report"); }
 ui::WidgetId EventLobbyScreen::ReportPictureId(int number) { return ui::HashId("lobby_report_picture", number); }
 ui::WidgetId EventLobbyScreen::RemovePlayerId(int slot) { return ui::HashId("lobby_remove_player", slot); }
 ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
+ui::WidgetId EventLobbyScreen::EventTypeId() { return ui::HashId("lobby_event_type"); }
+ui::WidgetId EventLobbyScreen::GameEntryId(int index) { return ui::HashId("lobby_game_entry", index); }
+ui::WidgetId EventLobbyScreen::EventEntryId(int index) { return ui::HashId("lobby_event_entry", index); }
 ui::WidgetId EventLobbyScreen::GhostId() { return ui::HashId("lobby_ghost"); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
 ui::WidgetId EventLobbyScreen::MapTabId(int tab) { return ui::HashId("lobby_map_tab", tab); }
@@ -167,6 +172,7 @@ static const char* AboutEvent(EventType type) {
     case EventType::MirrorRace: return "A race on the course turned round, left for right. It has a leaderboard of its own.";
     case EventType::MirrorSlopestyle: return "Tricks for points on the course turned round, left for right. It has a leaderboard of its own.";
     case EventType::Freeride: return "Ride for as long as you like, with no clock, no finish and no leaderboard.";
+    case EventType::Knockdown: return "Shove the others off their boards on the way down. Whoever has the most hits, less their own falls, wins. Always played as the game it is from.";
     default: return "";
   }
 }
@@ -187,8 +193,17 @@ bool HasMapForEach(const std::vector<LobbyMap>& maps, int index) {
   return !map.contentId.empty() && std::any_of(maps.begin(), maps.end(), [&](const LobbyMap& m) { return m.contentId == map.contentId && m.event != map.event; });
 }
 
+// Of a map that is listed for a race and for points, picking one also picks the event, but not in place of a game's own kind,
+// which goes by the race's.
+bool MapSetsEvent(const std::vector<LobbyMap>& maps, int index, EventType type) {
+  return EveryGameHas(type) && HasMapForEach(maps, index) && MapEvent(type) != maps[static_cast<size_t>(index)].event;
+}
+bool ListedFor(const std::vector<LobbyMap>& maps, int index, EventType type) {
+  return EveryGameHas(type) || !HasMapForEach(maps, index) || maps[static_cast<size_t>(index)].event == MapEvent(type);
+}
+
 // As the settings file has them.
-constexpr const char* kEventIds[] = {"race", "slopestyle", "mirror_race", "mirror_slopestyle", "freeride"};
+constexpr const char* kEventIds[] = {"race", "slopestyle", "mirror_race", "mirror_slopestyle", "freeride", "knockdown"};
 static_assert(std::size(kEventIds) == static_cast<size_t>(EventType::Count));
 
 void EventLobbyScreen::SetLastEvent(const OnlineSettings::LastEvent& last) {
@@ -204,16 +219,43 @@ OnlineSettings::LastEvent EventLobbyScreen::ThisEvent() const {
   return {game ? game->id : std::string(), MapContentId(), kEventIds[static_cast<size_t>(settings_.type)], settings_.opponents};
 }
 
+bool EventLobbyScreen::GameHas(int game, EventType type) const {
+  if (EveryGameHas(type)) return true;
+  if (game < 0 || game >= CustomTab()) return false;
+  const LobbyGame& g = content_.games[static_cast<size_t>(game)];
+  return !g.listedOnly && std::any_of(g.ownEvents.begin(), g.ownEvents.end(), [&](const LobbyEvent& e) { return e.type == type; });
+}
+
+std::vector<LobbyEvent> EventLobbyScreen::Events() const {
+  std::vector<LobbyEvent> all;
+  for (int i = 0; EveryGameHas(static_cast<EventType>(i)); ++i) all.push_back({static_cast<EventType>(i), EventTypeName(static_cast<EventType>(i))});
+  for (int i = 0; i < CustomTab(); ++i) {
+    const LobbyGame& g = content_.games[static_cast<size_t>(i)];
+    if (!g.listedOnly && EverybodyHas(i)) all.insert(std::prev(all.end()), g.ownEvents.begin(), g.ownEvents.end());  // the freeride stays last
+  }
+  return all;
+}
+
+void EventLobbyScreen::KeepEventToGame() {
+  if (!Follows() && !GameHas(game_, settings_.type)) settings_.type = EventType::Race;
+}
+
+// One that the game doesn't have brings its own game along.
 void EventLobbyScreen::SetEventType(EventType type) {
   settings_.type = type;
+  for (int i = 0; !GameHas(game_, type) && i < CustomTab(); ++i) {
+    if (GameHas(i, type)) game_ = i, gameChosen_ = true;
+  }
   if (const std::vector<LobbyMap>* maps = TabMaps(map_.tab)) map_.index = MapFor(*maps, map_.index, type);
 }
 
 bool EventLobbyScreen::PickGame(const std::string& id) {
   for (int i = 0; i < CustomTab(); ++i) {
     if (content_.games[static_cast<size_t>(i)].id != id) continue;
+    if (!GameHas(i, settings_.type)) return false;  // the event has to be changed first
     game_ = i;
     gameChosen_ = true;
+    KeepEventToGame();
     return true;
   }
   return false;
@@ -241,7 +283,8 @@ void EventLobbyScreen::TakePick(const PartyPick& pick) {
   PickGame(pick.gameId);
   map_ = *FindMap(pick);
   mapChosen_ = true;
-  if (HasMapForEach(*TabMaps(map_.tab), map_.index) && MapEvent(settings_.type) != pick.event) settings_.type = pick.event;
+  if (MapSetsEvent(*TabMaps(map_.tab), map_.index, settings_.type)) settings_.type = pick.event;
+  map_.index = MapFor(*TabMaps(map_.tab), map_.index, settings_.type);
 }
 
 const LobbyMap* EventLobbyScreen::MapOf(const PartyPick& pick) const {
@@ -258,7 +301,7 @@ bool EventLobbyScreen::EverybodyHas(int tab) const {
 std::vector<std::string> EventLobbyScreen::VoteGames() const {
   std::vector<std::string> ids;
   for (int i = 0; i < CustomTab(); ++i) {
-    if (const LobbyGame& g = content_.games[static_cast<size_t>(i)]; !g.listedOnly && EverybodyHas(i)) ids.push_back(g.id);
+    if (const LobbyGame& g = content_.games[static_cast<size_t>(i)]; !g.listedOnly && EverybodyHas(i) && GameHas(i, settings_.type)) ids.push_back(g.id);
   }
   return ids;
 }
@@ -286,9 +329,22 @@ void EventLobbyScreen::TakeVotes(const PartyPick& won, u32 chance) {
   if (!games.empty() && std::find(games.begin(), games.end(), game) == games.end()) game = games[chance % games.size()];
   PartyPick map = won.courseId.empty() ? PartyPick{{}, MapContentId(), OwnEvent()} : won;
   const std::optional<MapChoice> at = FindMap(map);
-  if (!maps.empty() && (!at || !EverybodyHas(at->tab))) map = maps[(chance >> 12) % maps.size()];
+  if (!maps.empty() && (!at || !EverybodyHas(at->tab))) {
+    std::vector<PartyPick> of;  // any of one game's
+    std::copy_if(maps.begin(), maps.end(), std::back_inserter(of), [&](const PartyPick& p) { return AnyGameOf(won) && FindMap(p)->tab == *AnyGameOf(won); });
+    const std::vector<PartyPick>& from = of.empty() ? maps : of;
+    map = from[(chance >> 12) % from.size()];
+  }
   taken_ = {};
   TakePick({game, map.courseId, map.event});
+}
+
+// Which game a vote for any map of one game is for.
+std::optional<int> EventLobbyScreen::AnyGameOf(const PartyPick& pick) const {
+  for (int i = 0; i < CustomTab(); ++i) {
+    if (pick.courseId == AnyMapOf(content_.games[static_cast<size_t>(i)].id)) return i;
+  }
+  return std::nullopt;
 }
 
 // For the list of players: the game and the map they voted for.
@@ -298,7 +354,8 @@ std::string EventLobbyScreen::VotedFor(const PartyPick& pick) const {
   if (game != content_.games.end()) said = game->name;
   else if (pick.gameId == kAnyPick) said = "any game";
   const LobbyMap* map = MapOf(pick);
-  const std::string on = map ? map->name : pick.courseId == kAnyPick ? "any map" : "";
+  const std::optional<int> of = AnyGameOf(pick);
+  const std::string on = map ? map->name : of ? "any " + TabName(*of) + " map" : pick.courseId == kAnyPick ? "any map" : "";
   if (!said.empty() && !on.empty()) said += ", ";
   return said + on;
 }
@@ -432,12 +489,12 @@ std::string EventLobbyScreen::EventSummary() const {
   if (kind_ == LobbyKind::SingleEvent) {
     const std::string on = ModifierSummary();
     return (Opponents() == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
-                                     : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s")) +
+                                     : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, Opponents(), Opponents() == 1 ? "" : "s")) +
            (on.empty() ? on : kDot + on);
   }
   // For those who can't look it up in the event settings: what isn't as usual.
   std::string summary = EventTypeName(settings_.type);
-  if (Opponents() > 0) summary += std::format("{}{} computer rider{}", kDot, settings_.opponents, settings_.opponents == 1 ? "" : "s");
+  if (Opponents() > 0) summary += std::format("{}{} computer rider{}", kDot, Opponents(), Opponents() == 1 ? "" : "s");
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
     if (o->modifier) continue;
@@ -520,6 +577,7 @@ void EventLobbyScreen::SetContent(LobbyContent content) {
     }
   }
   PickCharacter(lastCharacter_);
+  if (CurrentGame()) KeepEventToGame();
   pickerTab_ = std::clamp(pickerTab_, 0, CustomTab());
 }
 
@@ -604,8 +662,10 @@ int EventLobbyScreen::PlayerCount() const {
 std::string EventLobbyScreen::NotKept() const {
   const bool online = kind_ == LobbyKind::Online;
   if (settings_.type == EventType::Freeride) return "No ghost or leaderboard in a freeride";
+  if (settings_.type == EventType::Knockdown) return "No ghost or leaderboard in a knockdown";
   if (Modified()) return "No ghost or leaderboard with modifiers on";
   if (Opponents() + (online ? static_cast<int>(party_.players.size()) - 1 : 0) > kMostOpponentsKept) return std::format("No ghost or leaderboard with more than {} opponents", kMostOpponentsKept);
+  if (online && Opponents() + static_cast<int>(party_.players.size()) > kMostServerPlayers) return std::format("No online leaderboard with more than {} riders", kMostServerPlayers);
   if (!online && PlayerCount() > 1) return "No ghost or online leaderboard in split screen";
   if (CharacterContentId(0).starts_with(kCustomCharacterIds)) return "No online leaderboard with a custom character";
   if (online) {
@@ -627,8 +687,9 @@ std::vector<ui::InputSource> EventLobbyScreen::GuestSources() const {
 void EventLobbyScreen::OpenPanel(Panel panel) {
   panel_ = panel;
   focusPanel_ = true;
+  pickingEvent_ = pickingGame_ = false;
   // Pickers open on the tab of what is selected now.
-  if (panel == Panel::MapPicker) pickerTab_ = std::clamp(ShownMap().tab, 0, CustomTab());
+  if (panel == Panel::MapPicker) pickerTab_ = std::clamp(Votes() ? AnyGameOf(pick_).value_or(ShownMap().tab) : ShownMap().tab, 0, CustomTab());
   if (panel == Panel::CharacterPicker) pickerTab_ = std::clamp(seats_[static_cast<size_t>(pickerSeat_)].character.tab, 0, CustomTab());
   pickerScroll_ = 0;
   pickerFocus_ = ui::kNoWidget;
@@ -750,7 +811,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // A panel opened this frame is drawn from the next one, so the press that opened it
   // can't also activate whatever it puts focus on.
   const Panel panel = panel_;
-  const bool page = panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove || panel == Panel::Report || panel == Panel::Staff || panel == Panel::Hide;
+  const bool page = panel == Panel::Give || panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove || panel == Panel::Report || panel == Panel::Staff || panel == Panel::Hide;
   if (kind_ == LobbyKind::Online && !page) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
   const bool reachable = ui.InteractionEnabled();
@@ -809,7 +870,10 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // Everything behind a picker is inert while it is open.
   const bool enabled = ui.InteractionEnabled();
   const bool picker = panel == Panel::MapPicker || panel == Panel::CharacterPicker;
-  if (picker) ui.SetInteractionEnabled(false);
+  if (panel != Panel::EventSettings || Follows()) pickingEvent_ = false;
+  if (panel != Panel::None || !GameChoices().can) pickingGame_ = false;
+  const bool listing = pickingEvent_ || pickingGame_;  // one opened this frame is drawn from the next one, too
+  if (picker || listing) ui.SetInteractionEnabled(false);
   if (panel == Panel::EventSettings) DrawEventSettings(f);
   else if (panel == Panel::Modifiers) DrawModifiers(f);
   else if (panel == Panel::Room) DrawRoom(f);
@@ -817,6 +881,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   else if (panel == Panel::Report) DrawReport(f, result);
   else if (panel == Panel::Staff) DrawStaff(f, result);
   else if (panel == Panel::Hide) DrawHide(f, result);
+  else if (panel == Panel::Give) DrawGive(f, result);
   else DrawMenu(f, result);
   if (!page) DrawPreviews(f);  // their pages need the room
   if (kind_ == LobbyKind::Online) DrawParty(f);
@@ -846,11 +911,13 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const bool backClicked = detail::CloseButton(f, theme_, CloseId(), close, ui::InteractFlags::NoFocus);
   ui.SetInteractionEnabled(enabled);
   if (panel == Panel::MapPicker) DrawMapPicker(f);
+  if (listing && pickingEvent_) DrawEventList(f);
+  else if (listing) DrawGameList(f);
   if (order_) result = *std::exchange(order_, std::nullopt);
   if (panel == Panel::CharacterPicker) DrawCharacterPicker(f);
 
   // Back closes an open panel first, then leaves the lobby.
-  if ((backClicked || (in.navCancel && !typing)) && panel == panel_) {
+  if ((backClicked || (in.navCancel && !typing && !listing)) && panel == panel_) {
     if (panel_ != Panel::None) ClosePanel();
     else result.action = LobbyAction::Back;
   }
@@ -866,6 +933,50 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   return result;
 }
 
+// What there is on the row of the game: in a vote no vote, any of them, and what everybody has. Map and characters stay when the
+// game changes: they mix across games.
+EventLobbyScreen::GameRow EventLobbyScreen::GameChoices() const {
+  const bool ownGame = !EveryGameHas(settings_.type);  // the event is only played as one game
+  GameRow row;
+  if (Votes()) {
+    const std::vector<std::string> ids = VoteGames();
+    row = {.label = "Vote: game", .names = {"No vote", "Random"}, .ids = {"", kAnyPick}, .can = !ids.empty() && !ownGame};
+    for (const std::string& id : ids) {
+      row.names.push_back(std::find_if(content_.games.begin(), content_.games.end(), [&](const LobbyGame& g) { return g.id == id; })->name);
+      row.ids.push_back(id);
+    }
+    const auto at = std::find(row.ids.begin(), row.ids.end(), pick_.gameId);
+    row.now = at != row.ids.end() ? static_cast<int>(at - row.ids.begin()) : 0;
+    return row;
+  }
+  for (const LobbyGame& g : content_.games) row.names.push_back(g.name), row.ids.push_back(g.id);
+  if (row.names.empty()) row.names.push_back("No games installed");
+  row.now = Proposes() ? ShownGame() : game_;
+  row.can = CurrentGame() && (Direct() || Proposes()) && !ownGame;
+  return row;
+}
+
+void EventLobbyScreen::DrawGameList(Frame& f) {
+  const GameRow row = GameChoices();
+  if (std::exchange(focusList_, false)) f.ui.SetFocus(GameEntryId(row.now));
+  const detail::DropDownPick picked = detail::DropDownList(f, theme_, Rect(kMargin, f.RowTop(0), kListWidth, f.rowHeight), row.names, row.now, &GameEntryId);
+  if (picked.entry >= 0) {
+    const std::string& id = row.ids[static_cast<size_t>(picked.entry)];
+    if (Votes()) {
+      pick_.gameId = id;
+    } else if (Proposes()) {
+      const PartyPick now = pick_.Empty() ? PartyPick{{}, MapContentId(), OwnEvent()} : pick_;
+      if (picked.entry != row.now) pick_ = {id, now.courseId, now.event};
+    } else if (picked.entry != game_) {
+      game_ = picked.entry;
+      gameChosen_ = true;
+    }
+  }
+  if (!picked.close) return;
+  pickingGame_ = false;
+  f.ui.SetFocus(ItemId(Item::Game));
+}
+
 void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
@@ -879,37 +990,23 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
     closedPanel_ = Panel::None;
   }
   const bool chooses = Direct() || Proposes();
-  const Item top = chooses ? Item::Game : Item::Character;  // the first row that can be changed
+  const bool ownGame = !EveryGameHas(settings_.type);  // the event is only played as one game
+  const Item top = !chooses ? Item::Character : ownGame ? Item::Map : Item::Game;  // the first row that can be changed
   ui.SetDefaultFocus(ItemId(top));
 
-  const bool haveGame = CurrentGame() != nullptr;
-
-  std::vector<std::string> games;
-  for (const LobbyGame& g : content_.games) games.push_back(g.name);
-  if (games.empty()) games.push_back("No games installed");
-  // Map and characters stay when the game changes: they mix across games.
-  if (Votes()) {
-    const std::vector<std::string> ids = VoteGames();
-    std::vector<std::string> names{"No vote"};
-    for (const std::string& id : ids) names.push_back(std::find_if(content_.games.begin(), content_.games.end(), [&](const LobbyGame& g) { return g.id == id; })->name);
-    names.push_back("Random");
-    const auto at = std::find(ids.begin(), ids.end(), pick_.gameId);
-    int choice = pick_.gameId == kAnyPick ? static_cast<int>(names.size()) - 1 : at != ids.end() ? static_cast<int>(at - ids.begin()) + 1 : 0;
-    if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Vote: game", choice, names, !ids.empty())) {
-      pick_.gameId = choice == 0 ? std::string() : choice <= static_cast<int>(ids.size()) ? ids[static_cast<size_t>(choice - 1)] : kAnyPick;
-    }
-  } else if (int game = ShownGame(); Proposes()) {
-    const PartyPick now = pick_.Empty() ? PartyPick{{}, MapContentId(), OwnEvent()} : pick_;
-    if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game, games, haveGame)) pick_ = {content_.games[static_cast<size_t>(game)].id, now.courseId, now.event};
-  } else if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame && chooses)) {
-    gameChosen_ = true;
+  const GameRow game = GameChoices();
+  if (!game.can) {
+    int only = 0;
+    ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), game.label, only, {game.names[static_cast<size_t>(game.now)]}, false);
+  } else if (ui::DropDownRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), game.label, game.names[static_cast<size_t>(game.now)], pickingGame_)) {
+    pickingGame_ = focusList_ = true;
   }
 
   const MapChoice shown = ShownMap();
   const std::vector<LobbyMap>* const maps = TabMaps(shown.tab);
   const std::string map = maps && shown.index >= 0 && shown.index < static_cast<int>(maps->size()) ? (*maps)[static_cast<size_t>(shown.index)].name : std::string();
   std::string mapHint = map.empty() ? std::string(kEmDash) : map + kDot + TabName(shown.tab);
-  if (Votes() && !HasMap(pick_)) mapHint = pick_.courseId == kAnyPick ? "Random" : "No vote";
+  if (Votes() && !HasMap(pick_)) mapHint = AnyGameOf(pick_) ? "Random " + TabName(*AnyGameOf(pick_)) : pick_.courseId == kAnyPick ? "Random" : "No vote";
   else if (Follows() && !hasEvent_ && !(Proposes() && !pick_.Empty())) mapHint = !EventNotYet().empty() ? "One that can't be played yet" : "Not on this machine";
   if (int only = 0; !chooses) {
     ui::OptionRow(ui, c, theme_, ItemId(Item::Map), f.Row(1), "Map", only, {mapHint}, false);
@@ -954,7 +1051,7 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
 void EventLobbyScreen::DrawEventSettings(Frame& f) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
-  const ui::WidgetId first = ui::HashId("lobby_event_type");
+  const ui::WidgetId first = EventTypeId();
   if (focusPanel_) {
     ui.SetFocus(fromPage_ ? ModifiersId() : first);
     focusPanel_ = fromPage_ = false;
@@ -963,17 +1060,15 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
 
   const float px = 24 * f.s;
   c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)),
-                     theme_.textDim, Follows() ? "EVENT SETTINGS" + std::string(kDot) + (party_.roomHosts ? "The room sets them." : "Only the host can change them.") : "EVENT SETTINGS");
+                     theme_.textDim, Follows() ? "EVENT SETTINGS" + std::string(kDot) + (!party_.keeper.empty() ? party_.keeper + " sets them." : party_.roomHosts ? "The room sets them." : "Only the host can change them.") : "EVENT SETTINGS");
 
-  static const std::vector<std::string> kTypes = [] {
-    std::vector<std::string> v;
-    for (int i = 0; i < static_cast<int>(EventType::Count); ++i) v.push_back(EventTypeName(static_cast<EventType>(i)));
-    return v;
-  }();
   int row = 0;
+  if (Follows()) {  // who doesn't host sees what the host chose
+    DrawChosen(f, first, row++, "Event", EventTypeName(settings_.type));
+  } else if (ui::DropDownRow(ui, c, theme_, first, f.Row(row++), "Event", EventTypeName(settings_.type), pickingEvent_)) {
+    pickingEvent_ = focusList_ = true;
+  }
   if (kind_ == LobbyKind::SingleEvent) {
-    int type = static_cast<int>(settings_.type);
-    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     if (settings_.type != EventType::Freeride) {
       static constexpr std::array kCounts{0, 1, 2, 3, 4, 5, 6, 8, 12, 16, 24, 32, 48, 64, 96, kMostOpponents};
       static const std::vector<std::string> kNames = [] {
@@ -984,23 +1079,21 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
       int at = static_cast<int>(std::upper_bound(kCounts.begin(), kCounts.end(), settings_.opponents) - kCounts.begin()) - 1;
       if (ui::OptionRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", at, kNames)) settings_.opponents = kCounts[static_cast<size_t>(at)];
     }
-  } else {  // only between players; who doesn't host sees what the host chose
-    int type = static_cast<int>(settings_.type);
+  } else {  // only between players
     const ui::WidgetId opponents = ui::HashId("lobby_opponents");
-    if (Follows()) DrawChosen(f, first, row++, "Event", EventTypeName(settings_.type));
-    else if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     if (settings_.type == EventType::Freeride) {
-    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
+    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(Opponents()));
     else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
   if (kind_ == LobbyKind::SingleEvent && ui.FocusedId() == ui::HashId("lobby_opponents")) about = "Computer riders. With more than 6, the run isn't kept: no ghost, replay or best run.";
+  if (kind_ == LobbyKind::Online && ui.FocusedId() == ui::HashId("lobby_opponents")) about = std::format("Computer riders. They only take the places that players leave: {} of {} now.", Free(), party_.most);
   bool modifiers = false;
   for (const LobbyOption* o : Options()) {
     if (o->modifier) modifiers = true;
     else DrawOption(f, *o, row++, about);
   }
-  if (kind_ == LobbyKind::SingleEvent && settings_.type != EventType::Freeride) DrawGhost(f, row++, about);
+  if (kind_ == LobbyKind::SingleEvent && OnLeaderboards(settings_.type)) DrawGhost(f, row++, about);
   if (modifiers && !MayModify()) {
     DrawChosen(f, ModifiersId(), row++, "Modifiers", party_.sets ? "Only if you pick" : "Only if the host picks");
     if (ui.FocusedId() == ModifiersId()) about = party_.sets ? "For rooms where Next map is on You pick (Room settings)." : "For rooms where Next map is on Host picks (Room settings).";
@@ -1010,6 +1103,20 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (ui.FocusedId() == ModifiersId()) about = "Change the game for everybody: endless boost, giants, floaty jumps and more.";
   }
   EndSettings(f, first, row, about);
+}
+
+// The kinds of event under their row, over the ones below it.
+void EventLobbyScreen::DrawEventList(Frame& f) {
+  const std::vector<LobbyEvent> events = Events();
+  std::vector<std::string> names;
+  for (const LobbyEvent& e : events) names.push_back(e.name);
+  const int now = static_cast<int>(std::find_if(events.begin(), events.end(), [&](const LobbyEvent& e) { return e.type == settings_.type; }) - events.begin());
+  if (std::exchange(focusList_, false)) f.ui.SetFocus(EventEntryId(now < static_cast<int>(events.size()) ? now : 0));
+  const detail::DropDownPick pick = detail::DropDownList(f, theme_, Rect(kMargin, f.RowTop(0), kListWidth, f.rowHeight), names, now, &EventEntryId);
+  if (pick.entry >= 0) SetEventType(events[static_cast<size_t>(pick.entry)].type);
+  if (!pick.close) return;
+  pickingEvent_ = false;
+  f.ui.SetFocus(EventTypeId());
 }
 
 // How the host keeps the party. The others see what the host has.
@@ -1024,7 +1131,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   }
   ui.SetDefaultFocus(first);
   const float px = 24 * f.s;
-  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, Follows() ? "ROOM SETTINGS" + std::string(kDot) + (party_.roomHosts ? "The room sets them, not a player." : "Only the host can change them.") : "ROOM SETTINGS");
+  c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, Follows() ? "ROOM SETTINGS" + std::string(kDot) + (!party_.keeper.empty() ? party_.keeper + " sets them." : party_.roomHosts ? "The room sets them, not a player." : "Only the host can change them.") : "ROOM SETTINGS");
   RoomSettings room = Follows() ? party_.room : room_;
   std::vector<std::string> times;
   int time = 0;
@@ -1051,7 +1158,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
       ui::TextField(ui, c, theme_, RoomNameId(), Rect(line.x + line.w - box, line.y, box, line.h), room.name, party_.room.name.empty() ? "None" : party_.room.name.c_str(), kRoomNameMaxChars, editing_);
       if (was && editing_ == ui::kNoWidget) room.name = SanitizeRoomName(room.name);
     }
-    ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, party_.server ? kMostServerPlayers : kMostRoomPlayers, 1, "");
+    ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, std::max(MostPlayers(), party_.server ? party_.room.most : 0), 1, "");
     ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
     ui::ToggleRow(ui, c, theme_, listed, f.Row(row++), "Public", room.listed);
     int who = static_cast<int>(room.next);
@@ -1063,12 +1170,20 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   if (CanReport() && ui::ButtonRow(ui, c, theme_, ReportId(), f.Row(row++), "Report a picture")) OpenPanel(Panel::Report);
   if (party_.powers.Any() && ui::ButtonRow(ui, c, theme_, StaffId(), f.Row(row++), "Look after this party")) staff_ = true, OpenPanel(Panel::Staff);
   const ui::WidgetId on = ui.FocusedId();
-  EndSettings(f, first, row, on == ReportId() ? "Tell whoever runs the server about an outfit or a board that somebody here painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when you made it." : "What the others see over the lobby.")
+  EndSettings(f, first, row, on == ReportId() ? "Tell whoever runs the server about an outfit or a board that somebody here painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when it was made." : "What the others see over the lobby.")
                              : on == next ? (room.next == NextEvent::Winner ? party_.sets ? "Whoever won the last race picks the next game and map. You do for the first one, and after a freeride." : "Whoever won the last race picks the next game and map. The host does for the first one, and after a freeride."
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. At the start the one with the most votes wins, or one is drawn from all the votes."
                                              : room.next == NextEvent::VoteRandom ? "Everybody votes on the next game and map. At the start one is drawn from all the votes, so more votes only make it likelier."
                                                                             : party_.sets ? "You pick the game and map in the lobby, like a host." : "The host picks the next game and map.")
-                             : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
+                             : on == most ? "Whoever is in already stays. With more than 6 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
+}
+
+int EventLobbyScreen::Free() const {
+  return kind_ == LobbyKind::Online ? std::max(party_.most - static_cast<int>(party_.players.size()), 0) : kMostOpponents;
+}
+
+int EventLobbyScreen::MostPlayers() const {
+  return !party_.server ? kMostRoomPlayers : party_.large ? kMostAdminPlayers : kMostServerPlayers;
 }
 
 bool EventLobbyScreen::CanRemove() const {
@@ -1101,11 +1216,24 @@ void EventLobbyScreen::DrawStaff(Frame& f, LobbyResult& result) {
     f.ui.LinkNav(i, ui::NavDirection::Right, StartId());
     return i;
   };
-  if (Orders()) {
+  if (party_.roomHosts && party_.powers.control) {
+    if (!party_.sets) {
+      const ui::WidgetId take = id(6, "You set the event and the room, until you leave or give it back.");
+      if (ui::ButtonRow(f.ui, f.canvas, theme_, take, f.Row(row++), "Take control")) result.action = LobbyAction::Order, result.order = "take";
+    } else if (!party_.mine) {
+      const ui::WidgetId back = id(6, "It goes back to whose room it is, or runs by itself again.");
+      if (ui::ButtonRow(f.ui, f.canvas, theme_, back, f.Row(row++), "Give it back")) result.action = LobbyAction::Order, result.order = "release";
+    }
+    const ui::WidgetId give = id(7, party_.seats.empty() ? "Nobody else here is signed in." : "Somebody else sets the event and the room, until they leave.");
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, give, f.Row(row++), "Give control to") && !party_.seats.empty()) OpenPanel(Panel::Give);
+  }
+  if (Orders() && !party_.sets) {  // who has control does that in the lobby itself
     const ui::WidgetId pick = id(0, "Which map is next, whatever they vote. During a race, it comes after it.");
     if (ui::ButtonRow(f.ui, f.canvas, theme_, pick, f.Row(row++), "Pick the next map")) OpenPanel(Panel::MapPicker);
     const ui::WidgetId kind = id(1, "How the map that you pick then is ridden.");
     ui::OptionRow(f.ui, f.canvas, theme_, kind, f.Row(row++), "Hold it", staffKind_, {"As the map is for", "Mirrored", "As a freeride"});
+  }
+  if (Orders()) {
     const ui::WidgetId go = id(2, party_.raceOn ? "Ends the event for everybody." : "Starts at once, for everybody who can play it.");
     if (ui::ButtonRow(f.ui, f.canvas, theme_, go, f.Row(row++), party_.raceOn ? "End the event" : "Start now")) result.action = LobbyAction::Order, result.order = party_.raceOn ? "end" : "start";
   }
@@ -1121,9 +1249,27 @@ void EventLobbyScreen::DrawStaff(Frame& f, LobbyResult& result) {
     const ui::WidgetId close = id(5, "Ends it for everybody.");
     if (ui::ButtonRow(f.ui, f.canvas, theme_, close, f.Row(row++), "Close the party")) result.action = LobbyAction::CloseParty;
   }
-  if (std::exchange(focusPanel_, false)) f.ui.SetFocus(first);
+  if (panel_ == Panel::Staff && std::exchange(focusPanel_, false)) f.ui.SetFocus(first);  // the page that a row opened takes it otherwise
   f.ui.SetDefaultFocus(first);
   EndSettings(f, first, row, about);
+}
+
+void EventLobbyScreen::DrawGive(Frame& f, LobbyResult& result) {
+  if (!party_.powers.control || party_.seats.empty()) return ClosePanel();
+  const float px = 24 * f.s;
+  f.canvas.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)), theme_.textDim, "GIVE CONTROL TO");
+  int row = 0;
+  for (const PartyView::Seat& p : party_.seats) {
+    if (ui::ButtonRow(f.ui, f.canvas, theme_, RemovePlayerId(p.slot), f.Row(row++), p.name.c_str(), p.name == party_.keeper ? "Has it" : "")) {
+      result.action = LobbyAction::Order, result.order = "give", result.slot = p.slot;
+      ClosePanel();
+    }
+    f.ui.LinkNav(RemovePlayerId(p.slot), ui::NavDirection::Right, StartId());
+  }
+  const ui::WidgetId first = RemovePlayerId(party_.seats[0].slot);
+  if (panel_ == Panel::Give && std::exchange(focusPanel_, false)) f.ui.SetFocus(first);
+  f.ui.SetDefaultFocus(first);
+  EndSettings(f, first, row, "They pick the event and set the room, until they leave.");
 }
 
 void EventLobbyScreen::DrawHide(Frame& f, LobbyResult& result) {
@@ -1186,7 +1332,7 @@ void EventLobbyScreen::DrawReport(Frame& f, LobbyResult& result) {
 std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {
   std::vector<const LobbyGhost*> found;
   const LobbyGame* game = CurrentGame();
-  if (!game || kind_ != LobbyKind::SingleEvent || settings_.type == EventType::Freeride) return found;
+  if (!game || kind_ != LobbyKind::SingleEvent || !OnLeaderboards(settings_.type)) return found;
   const std::string course = MapContentId();
   for (const LobbyGhost& g : ghosts_) {
     if (g.courseId == course && g.gameId == game->id && g.type == settings_.type) found.push_back(&g);
@@ -1316,17 +1462,17 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
   const float s = f.s;
   SyncTabWithFocus(ui, &MapTabId);
   const std::vector<LobbyMap>& maps = *TabMaps(pickerTab_);
-  // Of them, those that this kind of event can be held on. In a vote with no vote first and any of them last.
-  constexpr int kNoVote = -1, kAny = -2;
+  // Of them, those that this kind of event can be held on. In a vote after no vote, any of them, and any of this game's.
+  constexpr int kNoVote = -1, kAny = -2, kAnyHere = -3;
   const bool votes = !staff_ && Votes() && !maps.empty();
   std::vector<int> listed;
-  if (votes) listed.push_back(kNoVote);
+  if (votes) listed = {kNoVote, kAny, kAnyHere};
   for (int i = 0; i < static_cast<int>(maps.size()); ++i) {
-    if (!maps[static_cast<size_t>(i)].onlyFreeride || (staff_ ? staffKind_ == 2 : settings_.type == EventType::Freeride)) listed.push_back(i);
+    if (maps[static_cast<size_t>(i)].onlyFreeride && !(staff_ ? staffKind_ == 2 : settings_.type == EventType::Freeride)) continue;
+    if (staff_ || ListedFor(maps, i, settings_.type)) listed.push_back(i);
   }
-  if (votes) listed.push_back(kAny);
   const int count = static_cast<int>(listed.size());
-  const int mine = !votes ? 0 : pick_.courseId.empty() ? kNoVote : pick_.courseId == kAnyPick ? kAny : 0;  // of those two
+  const int mine = !votes ? 0 : pick_.courseId.empty() ? kNoVote : pick_.courseId == kAnyPick ? kAny : AnyGameOf(pick_) == pickerTab_ ? kAnyHere : 0;  // of those three
 
   if (focusPanel_) {
     // On the selected map if it is in this tab, else the first map, else the tab itself.
@@ -1388,12 +1534,13 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     const Rect rect = f.R(x + kPickerPad, ey, entryW, kPickerEntryHeight);
     const ui::WidgetId id = MapEntryId(i);
     const int index = listed[static_cast<size_t>(i)];
-    const LobbyMap map = index == kNoVote ? LobbyMap{.name = "No vote"} : index == kAny ? LobbyMap{.name = "Random", .detail = "Any map of any game", .contentId = kAnyPick} : maps[static_cast<size_t>(index)];
+    const LobbyMap map = index == kNoVote ? LobbyMap{.name = "No vote"} : index == kAny ? LobbyMap{.name = "Random", .detail = "Any map of any game", .contentId = kAnyPick}
+                         : index == kAnyHere ? LobbyMap{.name = "Random " + TabName(pickerTab_), .detail = "Any of these", .contentId = AnyMapOf(content_.games[static_cast<size_t>(pickerTab_)].id)} : maps[static_cast<size_t>(index)];
     // Entries just outside the view are there for focus to step onto, not for the mouse.
     const bool inView = i >= pickerScroll_ && i < pickerScroll_ + kPickerVisible;
     const ui::Interaction ia = ui.Interact(id, rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
     const bool chosen = index < 0 || mine < 0 ? index == mine : ShownMap() == MapChoice{pickerTab_, index} && (!votes || HasMap(pick_));
-    const bool lacking = votes && index >= 0 && !EverybodyHas(pickerTab_);  // somebody couldn't play it
+    const bool lacking = votes && (index >= 0 || index == kAnyHere) && !EverybodyHas(pickerTab_);  // somebody couldn't play it
     const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
     c.FillRect(rect, theme_.RowFill(theme_.Ink(0.03f + 0.08f * hot), hot), theme_.Round(10 * s));
     if (chosen) c.FillRect(Rect(rect.x, rect.y + 14 * s, 5 * s, rect.h - 28 * s), theme_.accent, 2.5f * s);
@@ -1425,7 +1572,7 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     } else if (ia.clicked) {
       map_ = {pickerTab_, index};
       mapChosen_ = true;
-      if (HasMapForEach(maps, index) && MapEvent(settings_.type) != map.event) settings_.type = map.event;
+      if (MapSetsEvent(maps, index, settings_.type)) settings_.type = map.event;
       ClosePanel();
     }
     if (i == pickerScroll_) ui.LinkNav(id, ui::NavDirection::Up, i == 0 ? MapTabId(pickerTab_) : MapEntryId(i - 1));
@@ -1637,10 +1784,11 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
   const std::string detail = MapDetail();
   if (Votes()) {  // what this player voted for: what it will be is only known at the start
     const LobbyMap* const map = MapOf(pick_);
-    const bool any = pick_.courseId == kAnyPick;
+    const std::optional<int> of = AnyGameOf(pick_);
+    const bool any = pick_.courseId == kAnyPick || of;
     const int votes = map || any ? VotesFor(pick_) : 0;
     const std::string label = votes > 0 ? std::format("YOUR VOTE{}{} VOTE{}", kDot, votes, votes == 1 ? "" : "S") : "YOUR VOTE";
-    card(kMargin + kPreviewWidth + kPreviewGap, label.c_str(), map ? map->name : any ? "Random" : "", map ? TabName(FindMap(pick_)->tab) + (map->detail.empty() ? "" : kDot + map->detail) : any ? "Any map of any game" : "", map ? map->image : "");
+    card(kMargin + kPreviewWidth + kPreviewGap, label.c_str(), map ? map->name : any ? "Random" : "", map ? TabName(FindMap(pick_)->tab) + (map->detail.empty() ? "" : kDot + map->detail) : of ? "Any map of " + TabName(*of) : any ? "Any map of any game" : "", map ? map->image : "");
     return;
   }
   card(kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());

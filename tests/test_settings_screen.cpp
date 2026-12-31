@@ -441,6 +441,7 @@ SSX_TEST(LeaderboardsKeepGamesApart) {
   CHECK_EQ(boards.Runs("ssx3/course/2").size(), size_t{2});
   choose(LeaderboardScreen::MapsChoiceId(), 0);
   CHECK_EQ(boards.CourseId(), std::string("tricky/course/0"));
+  CHECK_EQ(boards.PlayedAs(), std::string("tricky"));  // a game's maps start with its own runs
   CHECK_EQ(h.ctx.FocusedId(), LeaderboardScreen::MapsChoiceId());
   // Down through the kind of event to the maps, none of which changes it, also not one that its game has for another.
   for (const ui::WidgetId at : {LeaderboardScreen::EventChoiceId(), LeaderboardScreen::MapId(0), LeaderboardScreen::MapId(1)}) {
@@ -1227,6 +1228,42 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   CHECK(lobby.PickMap("a") && lobby.PickMap("p") && lobby.MapName() == "Peak Jam");
   lobby.SetEventType(EventType::Race);
   CHECK(lobby.MapName() == "Peak Race");
+
+  // Picked from a list under its row, which Back closes without leaving the settings.
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::EventSettings));
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::EventTypeId());
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::EventEntryId(0));
+  h.Press(false, true, false, false, false);
+  CHECK(lobby.Settings().type == EventType::Race);
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(lobby.Settings().type == EventType::Slopestyle && lobby.MapName() == "Peak Jam");
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::EventTypeId());
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Press(false, false, false, false, false, true);
+  h.Frame();
+  CHECK(lobby.InEventSettings() && h.ctx.FocusedId() == EventLobbyScreen::EventTypeId() && lobby.Settings().type == EventType::Slopestyle);
+
+  // An event that only one game has is played as that game: picking it brings the game along, and no other can be picked with it.
+  for (launcher::GameEntry& e : h.app->Main().MutableEntries()) {
+    if (e.id == "ssx3" || e.id == "ssx") e.state = launcher::InstallState::Installed;
+  }
+  std::vector<launcher::GameEventLists> lists = {{.gameId = "ssx3", .maps = maps, .characters = {{.name = "Mac", .contentId = "ssx3/rider/mac"}}},
+                                                 {.gameId = "ssx", .maps = {{.name = "Own", .contentId = "o"}}, .characters = {{.name = "Zoe", .contentId = "ssx/rider/zoe"}}}};
+  lists[1].ownEvents = {{EventType::Knockdown, "Knockdown (its game)"}};
+  h.app->SetEventLists(std::move(lists));
+  h.Frame();
+  CHECK(lobby.PickGame("ssx3") && lobby.PickMap("p"));
+  lobby.SetEventType(EventType::Knockdown);
+  CHECK(lobby.Settings().type == EventType::Knockdown && lobby.CurrentGame()->id == "ssx" && lobby.MapName() == "Peak Race" && !lobby.NotKept().empty());
+  CHECK(!lobby.PickGame("ssx3") && lobby.CurrentGame()->id == "ssx" && lobby.Settings().type == EventType::Knockdown);
+  lobby.SetEventType(EventType::Race);
+  CHECK(lobby.PickGame("ssx3") && lobby.CurrentGame()->id == "ssx3");
 }
 
 SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {
@@ -1272,6 +1309,8 @@ SSX_TEST(PartiesVoteForWhatEverybodyHas) {
   std::vector<std::string> drawn;
   for (u32 chance = 0; chance < 2; ++chance) lobby.TakeVotes({kAnyPick, kAnyPick}, chance << 12), drawn.push_back(lobby.MapContentId());
   CHECK(drawn[0] != drawn[1]);
+  for (u32 chance = 0; chance < 4; ++chance) lobby.TakeVotes({"ssx3", AnyMapOf("ssx3")}, chance << 12), drawn.push_back(lobby.MapContentId());
+  CHECK(std::all_of(drawn.begin(), drawn.end(), [](const std::string& id) { return id.starts_with("ssx3/course/"); }));
 
   VoteReveal reveal;
   VoteResult vote{.maps = {{{{"", "ssx3/course/one"}, 1}, {{"", kAnyPick}, 1}}, 1}, .played = {"ssx3", "ssx3/course/two", EventType::Slopestyle}, .held = true};

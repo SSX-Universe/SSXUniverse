@@ -402,6 +402,13 @@ SSX_TEST(PartiesChooseWhatIsNext) {
   PartyVote vote = host.CountVotes(any, 7);
   CHECK(vote.courses.Won()->id == kAnyPick && vote.courses.Won()->votes == 2 && vote.courses.choices.size() == 3);
   CHECK(vote.plays.Won()->id == "game" && vote.plays.Won()->votes == 2);  // c has none
+  // Any of one game's counts only where everybody has that game.
+  host.SetPick(host.Turn(), {"game", "game/*"}), c.SetPick(c.Turn(), {"", "third/*"});
+  t.Run(1.0);
+  vote = host.CountVotes([](const PartyPick&) { return false; }, 7);
+  CHECK(vote.courses.choices.size() == 1 && vote.courses.Won()->id == "game/*");
+  host.SetPick(host.Turn(), {"game", kAnyPick}), c.SetPick(c.Turn(), {"", kAnyPick});
+  t.Run(1.0);
   // Drawn, what fewer voted for can win as well.
   host.SetRoom({.next = NextPick::VoteRandom});
   t.Run(0.5);
@@ -620,6 +627,11 @@ SSX_TEST(PartiesHaveComputerRiders) {
   CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->points == 5000);
   a.SetTimeLimit(*a.Clock()), host.SetTimeLimit(*host.Clock());
   CHECK(host.Out(*host.Find(a.Me())) && host.Standings()[0]->id == host.Me() && a.Standings()[0]->id == host.Me());
+  // In a knockdown they only stop then, and what they have counts.
+  CHECK(TimeUpCounts(EventKind::Knockdown) && !TimeUpCounts(EventKind::Slopestyle));
+  // It goes by hits less falls, which can be below nothing.
+  const auto worth = [](u16 hits, u16 falls) { return WorthOf(EventKind::Knockdown, Knocks{hits, falls}.Points()); };
+  CHECK(worth(3, 1) == 2 && worth(0, 4) == -4 && worth(9, 9) == worth(0, 0) && Knocks::Of(Knocks{7, 300}.Points()).falls == 300);
 }
 
 // What a machine heard of the others, given to a replay at the same steps, has them at the same places to the last bit, also
@@ -738,16 +750,21 @@ SSX_TEST(RoomsRunThemselves) {
       CHECK(room::IsModifier(o.key) == o.modifier);
     }
     CHECK(room::StandardChoices(game) == WriteChoices(standard));
+    const auto own = style->OwnEvents();
+    for (u8 k = 0; k < static_cast<u8>(EventKind::Count); ++k) {
+      const EventKind kind = static_cast<EventKind>(k);
+      CHECK(room::HasEvent(game, kind) == (EveryGameHas(kind) || std::any_of(own.begin(), own.end(), [&](const auto& e) { return e.kind == kind; })));
+    }
   }
 
   Together t(4);
   Party &host = *t.all[0], &a = *t.all[1], &b = *t.all[2], &c = *t.all[3];
-  room::Keeper keeper(host, {.game = "tricky", .most = 3}, 5);
+  room::Keeper keeper(host, {.game = "tricky", .most = 5}, 5);
   const auto keep = [&](size_t i, Party&) { if (i == 0) keeper.Update(t.net.now + t.ahead[0]); };
   t.Run(2.0, keep);
   // Only the players are there for anybody, and the room has none of the places.
   CHECK(host.Members().size() == 3 && a.Members().size() == 3 && !a.Find(a.HostId()) && !host.Find(host.Me()));
-  CHECK(a.Room().server && a.Room().most == 3 && a.Event() == host.Event() && ContentGame(a.Event().courseId) == "tricky");
+  CHECK(a.Room().server && a.Room().most == 5 && a.Event() == host.Event() && ContentGame(a.Event().courseId) == "tricky");
   // Somebody is there, so it begins within three minutes.
   CHECK(a.StartsIn() && *a.StartsIn() > 170.0 && *a.StartsIn() <= 180.0 && host.GetStage() == Party::Stage::Lobby);
   c.SetPlays({"ssx3"});  // who hasn't got everything
@@ -957,6 +974,17 @@ SSX_TEST(WhoMadeARoomSetsIt) {
   b.SetPick(b.Turn(), {"tricky", "tricky/course/gari"});
   t.Run(1.0, keep);
   CHECK(a.Event().playId == "tricky" && a.Event().courseId == "tricky/course/gari" && ReadChoices(a.Event().choices).at("abilities") == "0" && a.StartsIn());
+  // An admin gives it to somebody else, with more players, and takes it back.
+  keeper.TakeControl(host.AddressOf(b.Me()), 32);
+  t.Run(1.0, keep);
+  CHECK(b.Keeps() && !a.Keeps() && b.Room().next == NextPick::Winner);
+  b.Wish({.room = PartyRoom{.most = 40, .next = NextPick::Winner}}), a.Wish({.room = PartyRoom{.most = 2}});
+  t.Run(1.0, keep);
+  CHECK(a.Room().most == 32);
+  keeper.TakeControl(std::nullopt, 0);
+  t.Run(1.0, keep);
+  CHECK(a.Keeps() && !b.Keeps() && a.Room().most == 32);
+  // It ends as they leave. A room that is nobody's is then as it was at first.
   host.Drop(*host.AddressOf(a.Me()));
   t.Run(1.0, keep);
   CHECK(b.Room().open && b.Room().keeper == net::kNobody && b.Room().next == NextPick::Winner && b.Event().playId == "tricky");
@@ -973,6 +1001,19 @@ SSX_TEST(RoomsKeepTheirKindOfEvent) {
   a.SetPlays({"ssx3", "tricky", "ssx"}), a.SetMine("game/rider/x", {}, false, true);
   t.Run(2.0, keep);
   CHECK(a.Event().kind == EventKind::Slopestyle);
+  keeper.TakeControl(host.AddressOf(a.Me()), 32);
+  t.Run(1.0, keep);
+  a.Wish({.event = PartyEvent{.playId = "ssx", .courseId = "ssx/course/snow", .kind = EventKind::Race}, .room = PartyRoom{.most = 20, .open = false, .next = NextPick::Host}});
+  t.Run(1.0, keep);
+  CHECK(a.Keeps() && a.Event().kind == EventKind::Race && a.Room().most == 20 && !a.Room().open);
+  // Computer riders take only what the players leave free.
+  a.OfferComputers({{"ssx", {"1", "2", "3", "4", "5"}}});
+  a.Wish({.room = PartyRoom{.most = 4, .next = NextPick::Host}});
+  t.Run(1.0, keep);
+  CHECK(a.Event().opponents == 3);
+  keeper.TakeControl(std::nullopt, 0);
+  t.Run(1.0, keep);
+  CHECK(!a.Keeps() && a.Event().kind == EventKind::Slopestyle && a.Room().most == 6 && a.Room().open && a.Room().next == NextPick::Vote);
   const auto played = [&](const PartyPick& pick) {
     a.SetPick(a.Turn(), pick);
     t.Run(1.0, keep);
@@ -995,6 +1036,7 @@ SSX_TEST(RoomsKeepTheirKindOfEvent) {
   // An admin's pick is for once, and the mountain only for a freeride.
   CHECK(keeper.Pick("ssx3/course/ARA1", "slopestyle"));
   CHECK(played({"ssx3", kAnyPick}).kind == EventKind::Slopestyle);
+  CHECK(ContentGame(played({"ssx3", "tricky/*"}).courseId) == "tricky" && ContentGame(played({"ssx3", "ssx3/*"}).courseId) == "ssx3");
   CHECK(a.Event().kind == EventKind::Race && a.Event().mirrored);  // the lobby says so at once
   // Changed during a race, it holds for the next, and the lobby after that race says so.
   keeper.Start();
@@ -1036,6 +1078,8 @@ SSX_TEST(LatecomersWatchInRooms) {
   for (Party* p : {&a, &b}) p->Loaded(0.0);
   t.Run(3.0, keep);
   CHECK(a.Racing() && b.Racing() && a.Clock());
+  a.Finish(*a.Clock(), 0);
+  t.Run(1.0, keep);
   // The room rides nowhere, so all they hear of is players they were only just told of.
   t.ahead.push_back(77.0);
   t.all.push_back(Party::Join(std::make_unique<FakeTransport>(t.net, u16{103}), {1, 100}, "Late", "v1"));
@@ -1045,4 +1089,5 @@ SSX_TEST(LatecomersWatchInRooms) {
   late.LookOn();
   t.Run(3.0, keep);
   CHECK(late.LooksOn() && late.Clock() && std::abs(*late.Clock() - *a.Clock()) < 0.1 && late.RiderOf(a.Me()) && late.RiderOf(b.Me()));
+  CHECK(a.EndsAt() && late.EndsAt() && std::abs(*late.EndsAt() - *a.EndsAt()) < 0.01);  // who was through before they came
 }

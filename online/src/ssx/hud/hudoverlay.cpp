@@ -176,11 +176,16 @@ cHUDOverlay::cHUDOverlay()
         MediumDetailParts |= HUD_RACE_PARTS;
         HighDetailParts |= HUD_RACE_PARTS;
         break;
+    case kGameModePracticeKnockdown: // ONLINE: counts down, as a showoff does
+        LowDetailParts |= HUD_RACE_TIME | HUD_LAST_SECONDS;
+        MediumDetailParts |= HUD_RACE_TIME | HUD_CHECKPOINT | HUD_LAST_SECONDS;
+        HighDetailParts |= HUD_RACE_TIME | HUD_CHECKPOINT | HUD_LAST_SECONDS;
+        break;
     case kGameModePracticeShowoff:
         LowDetailParts |= HUD_CHECKPOINT | HUD_LAST_SECONDS;
         MediumDetailParts |= HUD_SHOWOFF_PARTS;
         HighDetailParts |= HUD_SHOWOFF_PARTS;
-        if (MedalScores[0] > 0) { // ONLINE: other courses have no medals
+        if (MedalScores[0] > 0 && gGameData.getRoster()->NumPlayers < 2) { // ONLINE: other courses have no medals; with others it goes by the place
             HighDetailParts |= HUD_MEDAL;
         }
         break;
@@ -325,6 +330,7 @@ void cHUDOverlay::updateOverlay()
     case kGameModePracticeFreeride:
     case kGameModePracticeRace:
         break;
+    case kGameModePracticeKnockdown: // ONLINE
     case kGameModePracticeShowoff: {
         int last = EA::Math::floatToInt(LastTime);
         int time = EA::Math::floatToInt(gApplication.getGame()->AI->EventTimer);

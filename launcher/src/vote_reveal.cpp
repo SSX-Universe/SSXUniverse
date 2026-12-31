@@ -35,7 +35,8 @@ VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick pla
                         const std::vector<std::pair<std::string, std::string>>& logos) {
   // Of a pick only its game, or only its map.
   const auto only = [&](const PartyPick& p) { return game ? PartyPick{.gameId = p.gameId} : PartyPick{{}, p.courseId, p.event}; };
-  const auto isAny = [&](const PartyPick& p) { return (game ? p.gameId : p.courseId) == kAnyPick; };
+  const auto anyOf = [&](const PartyPick& p) { return !game && p.courseId.ends_with("/*"); };  // any map of one game
+  const auto isAny = [&](const PartyPick& p) { return (game ? p.gameId : p.courseId) == kAnyPick || anyOf(p); };
   VoteReveal::Reel reel{.title = game ? "GAME" : "MAP"};
   // A race can be held on a map that is listed for a slopestyle: it is known by what it is listed for.
   for (const PartyPick& p : any) if (p.courseId == played.courseId) played.event = p.event;
@@ -49,6 +50,10 @@ VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick pla
   // With one alone there would be nothing to turn.
   std::mt19937 rng(seed);
   if (picks.size() < 2 || std::any_of(count.choices.begin(), count.choices.end(), [&](const VoteResult::Choice& c) { return isAny(c.pick); })) {
+    const auto voted = [&](const auto& what) { return std::any_of(count.choices.begin(), count.choices.end(), [&](const VoteResult::Choice& c) { return what(c.pick); }); };
+    if (voted(anyOf) && !voted([&](const PartyPick& p) { return isAny(p) && !anyOf(p); })) {  // then only maps of those games go by
+      std::erase_if(any, [&](const PartyPick& p) { return !voted([&](const PartyPick& v) { return anyOf(v) && p.courseId.starts_with(v.courseId.substr(0, v.courseId.size() - 1)); }); });
+    }
     std::shuffle(any.begin(), any.end(), rng);
     for (size_t i = 0; i < any.size() && picks.size() < static_cast<size_t>(kGoPast); ++i) add(any[i]);
   }
@@ -74,6 +79,7 @@ void VoteReveal::Show(const VoteResult& vote, const LobbyContent& content, const
   time_ = 0.0f;
   heard_ = {};
   reels_.clear();
+  event_ = vote.event;
   if (!vote.held) return;
   reels_.push_back(ReelOf(vote.games, true, vote.played, anyGames, vote.seed, vote.drawn, content, logos));
   reels_.push_back(ReelOf(vote.maps, false, vote.played, anyMaps, vote.seed + 1, vote.drawn, content, logos));
@@ -165,6 +171,10 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
     if (!now.detail.empty()) text(theme.fontSemiBold, 26, middle, under + 100, windowWidth, theme.textDim, now.detail);
     if (stopped) text(theme.fontSemiBold, 26, middle, under + 142, windowWidth, theme.textPrimary.WithAlpha(lands), reel.why);
   }
+  // Nobody votes on it, so it is there from the start.
+  const float under = kWindowTop + kWindowHeight, middle = f.W * 0.5f;
+  text(theme.fontBold, 34, middle, under + 214, wide, theme.textDim, "EVENT");
+  text(theme.fontBold, 46, middle, under + 264, wide, theme.textPrimary, EventTypeName(event_));
 }
 
 }  // namespace ssx::launcher

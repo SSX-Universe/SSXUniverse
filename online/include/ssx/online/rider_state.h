@@ -39,7 +39,7 @@ struct RiderState {
   RiderFlight flight;
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
   float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in
-  u32 points = 0;       // for tricks, which every SSX game gives
+  u32 points = 0;       // for tricks, which every SSX game gives; in a knockdown, its Knocks
   u32 doing = 0;         // in their own game's numbers, what others who ride by the same game have to know: whether they duck, say
   // What there is to hear of them, in their own game's terms: another machine's riders make the same sounds of it. At most
   // kMostHeard bytes. As word of it may get lost, it says again what sounded lately.

@@ -20,6 +20,7 @@ std::vector<Map> AllMaps();
 const std::vector<std::string>& AllGames();  // PartyEvent::playId
 // The game's options as the lobby starts with them (EventOption::standard): this program has no style to ask.
 std::string StandardChoices(std::string_view playId);
+bool HasEvent(std::string_view playId, online::EventKind kind);  // Style::OwnEvents: whether it can be held as that game
 bool IsModifier(std::string_view key);  // EventOption::modifier
 
 // Events by the names that the server and the room program use for them.
@@ -31,6 +32,8 @@ std::optional<EventType> EventNamed(std::string_view name);
 const char* NameOf(online::EventKind kind, bool mirrored);
 
 struct Setup;  // running.h
+
+inline constexpr int kMostOnServer = 6;  // players in a party there, unless the server says otherwise
 
 // Does what a host decides, for a party that no player hosts: which event is next, when it starts and when it is over.
 class Keeper {
@@ -44,7 +47,11 @@ public:
   void Start();  // now, with everybody who is able
   void End();    // the race, for everybody
   // Whose room it is, as the server says: their machine moves the computer riders, as many and as whom it offers.
-  void SetOwner(const platform::NetAddress& address) { owner_ = address; }
+  // `most`: players that they may set the room to have.
+  void SetOwner(const platform::NetAddress& address, int most = kMostOnServer);
+  // Somebody else has all that until they leave, or until it is taken back (nullopt): whom an admin gave it, or that admin.
+  void TakeControl(const std::optional<platform::NetAddress>& address, int most);
+  void Gone(const platform::NetAddress& address);  // whoever has it next is somebody else
 
   // As the player whose room it is would have it. Nothing before they said something about it.
   struct Listing {
@@ -62,8 +69,9 @@ private:
   void Begin(online::Party::Who who);
   void SeeWhoIsReady();
   void Set(std::string_view courseId, EventType type);
+  void Hold(online::PartyEvent event);  // as a race, if its game doesn't have that kind
   void ShowKept();  // has the lobby say what kind of event comes next
-  std::optional<Map> AnyMap(std::string_view notThis);
+  std::optional<Map> AnyMap(std::string_view notThis, std::string_view game = {});
   bool Busy() const;
 
   // Who that is while they are there.
@@ -75,15 +83,22 @@ private:
   void AskComputers(online::PartyEvent& event, net::PlayerId by);
 
   bool TakesTooLong(double clock);
+  void LoseControl();
+  void BeAsItWas();
 
   online::Party& party_;
-  std::optional<platform::NetAddress> owner_;
+  std::optional<platform::NetAddress> owner_, control_;
+  int controlMost_ = kMostOnServer;
+  double controlFrom_ = 0.0;
+  bool controlSeen_ = false;  // they were in the party
+  bool asItWas_ = false;      // it goes back to these once no race is on
+  online::PartyRoom asBegun_;
   std::vector<Map> maps_;
   std::mt19937 chance_;
-  int most_ = 6;  // what the room can be set to
+  int most_ = kMostOnServer;  // what the room can be set to
   std::map<std::string, std::string> choices_;  // by game: the owner's
   // What the room holds on every map, whichever its game has that for: as it was started, or as the owner set it.
-  EventType keeps_;
+  EventType keeps_, begun_;
   online::PartyPick won_;                       // what the last winner picked, once it is set
   double now_ = 0.0, freeSince_ = 0.0, nextWish_ = 0.0;
   std::optional<double> startsAt_, readyAt_, doneSince_;  // readyAt_: sooner, as everybody is ready

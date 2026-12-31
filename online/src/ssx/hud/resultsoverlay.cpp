@@ -2,6 +2,8 @@
 #include "overlays.h"
 #include "textblock.h"
 
+#include "ssx/online/options.h"
+
 namespace ssx::online::ssx1::hud {
 // Where a place of the 640 wide screen goes in a wider picture, over all of which the results are spread (PORT), and how far
 // that goes on past each side.
@@ -368,7 +370,9 @@ void cRaceResultsOverlay::setup()
     if (Selected >= NumPrompts) {
         Selected = 0;
     }
-    if (gGameData.Roster.Mode != kGameModePracticeShowoff || gGameData.Roster.NumPlayers > 1) {
+    if (gGameData.Roster.Mode == kGameModePracticeKnockdown) {
+        setupKnockdownResults();
+    } else if (gGameData.Roster.Mode != kGameModePracticeShowoff || gGameData.Roster.NumPlayers > 1) {
         setupRaceStandings();
     } else {
         setupShowoffResults();
@@ -419,6 +423,45 @@ void cRaceResultsOverlay::setupRaceStandings()
     }
 }
 
+// Sets the result screen up: the columns, the headings and each rider's cells.
+void cRaceResultsOverlay::setupKnockdownResults()
+{
+    tRaceRoster* roster = gGameData.getRoster();
+    tRaceResults* results = gGameData.getResults();
+    setRows(125.0f);
+    setColumnX(0, 110.0f);
+    setColumnAlign(1, kResultsAlignCentre);
+    setColumnWidth(0, 70.0f);
+    setColumnWidth(1, 180.0f);
+    setColumnAlign(2, kResultsAlignCentre);
+    setColumnWidth(2, 90.0f);
+    setColumnAlign(0, kResultsAlignLeft);
+    setColumnWidth(3, 90.0f);
+    setColumnAlign(3, kResultsAlignRight);
+    MessageY = 345.0f;
+    MessageX = 320.0f;
+    copyText(gResultsTitle, appText(kOvKnockdownResults));
+    copyText(gResultsHeadings[0], appText(kOvTitleRank));
+    copyText(gResultsHeadings[1], appText(kOvTitleName));
+    copyText(gResultsHeadings[2], appText(kOvTitleHits));
+    copyText(gResultsHeadings[3], appText(kOvTitleFalls));
+    cResultsOverlay::NumColumns = 4;
+    cResultsOverlay::NumRows = roster->NumPlayers < kMostResults ? roster->NumPlayers : kMostResults;
+    for (int i = 0; i < cResultsOverlay::NumRows; i++) {
+        int rider = results->Places[i];
+        const Knocks knocks = Knocks::Of(static_cast<u32>(results->Points[rider])); // ONLINE: of riders on other machines as well
+        usprintf(gResultsCells[0][i], "%d", results->Ranks[i]);
+        setName(1, i, roster->Players[rider].Name);
+        usprintf(gResultsCells[2][i], "%d", knocks.hits);
+        if (results->Times[rider] == kDidNotFinishTime) { // ONLINE
+            formatTime(kDidNotFinishTime, gResultsCells[3][i]);
+        } else {
+            usprintf(gResultsCells[3][i], "%d", knocks.falls);
+        }
+        gResultsRowColours[i] = roster->Players[rider].Rider != -1 ? kResultsColourYellow : kResultsColourNone;
+    }
+}
+
 // ONLINE: a name, cut to what its column holds.
 void cRaceResultsOverlay::setName(int column, int row, const unsigned short* name)
 {
@@ -455,7 +498,11 @@ int cRaceResultsOverlay::addShowoffStats(int column, int row)
     copyText(gResultsCells[column][row], appText(kResultBiggestAir));
     row = first;
     column += 2;
-    usprintf(gResultsCells[column][row], "%d", stats->Score);
+    if (gGameData.getResults()->Times[0] == kDidNotFinishTime) { // ONLINE: says why there are none
+        formatTime(kDidNotFinishTime, gResultsCells[column][row]);
+    } else {
+        usprintf(gResultsCells[column][row], "%d", stats->Score);
+    }
     row++;
     widenText(gResultsCells[column][row], "");
     row++;
