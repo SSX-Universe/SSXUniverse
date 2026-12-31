@@ -83,6 +83,7 @@ std::string PartyCompatibility() { return std::format("ssx-universe party {}", k
 
 Party::Party(net::Session session) : session_(std::move(session)), wasHost_(session_.IsHost()) {
   session_.SetFilter([this](net::PlayerId to, std::span<const u8> data) { return Goes(to, data); });  // a party stays where it is
+  session_.SetGate([this](net::PlayerId, std::span<const u8> data) { return chatPasses_ || data.empty() || data[0] != kChat; });
 }
 
 std::unique_ptr<Party> Party::Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility) {
@@ -944,7 +945,7 @@ bool Party::CanSay() const {
 bool Party::Say(std::string_view said) {
   std::string text = FilterChat(said);
   const PartyMember* me = Find(Me());
-  if (text.empty() || !me || !CanSay()) return false;
+  if (text.empty() || !me || !CanSay() || (IsHost() && !chatPasses_)) return false;
   std::vector<double>& lately = said_[Me()];
   std::erase_if(lately, [&](double at) { return now_ - at > kSaidWhile; });
   lately.push_back(now_);

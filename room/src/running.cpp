@@ -105,6 +105,7 @@ bool Room::Order(std::string_view line) {
   if (what == "event") return keeper_.KeepTo(course);
   if (what == "start") return keeper_.Start(), true;
   if (what == "end") return keeper_.End(), true;
+  if (what == "chat" && event.empty() && (course == "0" || course == "1")) return party_->SetChatPasses(course == "1"), true;
   if (what == "owner" || what == "keeper") {
     const auto number = [](const std::string& text, int least, int most) -> std::optional<int> {
       int n = 0;

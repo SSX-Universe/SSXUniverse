@@ -13,6 +13,7 @@
 #include "ssx/online/ground.h"
 
 #include "object/instancenode.h"
+#include "object/railmodifier.h"
 #include "object/spline3d.h"
 #include "visualfx/avalanche.h"
 
@@ -190,6 +191,19 @@ private:
       const game::tSplineRecord* spline = world.Spline(static_cast<u32>(ground_.Rail(i).known));
       ground_.SetRail(i, !spline || (spline->m_iFlags & kRail) != 0);
     }
+    // Rails that are fixed to a thing which moves, such as a tree that falls (cRailModifier), go with it.
+    const std::vector<u32> before = std::exchange(movedRails_, {});
+    for (game::cRailModifier* fixed : stage_.App().MovedRails) {
+      const auto rail = std::find_if(rails_.begin(), rails_.end(), [&](u32 i) { return ground_.Rail(i).known == static_cast<i32>(fixed->SplineId.m_ID); });
+      if (rail == rails_.end()) continue;
+      t4Matrix at;
+      fixed->getInvMat(at);  // which is the way it has gone since it was fixed there
+      ground_.PutRail(*rail, {Three(at.getXAxis()), Three(at.getYAxis()), Three(at.getZAxis()), Three(at.getOffset()) * kMetres});
+      movedRails_.push_back(*rail);
+    }
+    for (const u32 i : before) {
+      if (std::find(movedRails_.begin(), movedRails_.end(), i) == movedRails_.end()) ground_.PutRail(i, {});
+    }
   }
 
   // What its things said to the game's sound system, for MakeCourseSounds.
@@ -218,6 +232,7 @@ private:
   online::Ground& ground_;
   Stage stage_;
   std::vector<u32> solids_, rails_;  // the ground's that are the game's things and splines
+  std::vector<u32> movedRails_;      // those of them that are somewhere else than at first
   std::vector<bool> here_;           // whom this machine moves
   std::vector<online::LifeGift> gifts_;
   struct Reset {

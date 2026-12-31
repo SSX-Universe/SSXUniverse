@@ -346,9 +346,10 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, Question };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteGhost, Question };
   std::string copied_;
   std::optional<std::pair<std::string, bool>> answer_;  // Question
+  std::string deleteGhost_;  // the file of the one that the player said yes to
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -380,6 +381,7 @@ private:
   void ListMods();
   void AddMod(const std::string& path);  // as the player has them, in the Workshop
   void OnWorkshopAsked(const WorkshopScreen::Asked& asked);
+  void OpenDeleteGhost(const std::string& file, const std::string& name, ui::WidgetId returnFocus);
   void CloseLeaderboards();  // to where they were opened
   void OnOnlineModeChosen(OnlineMode mode);
   void OnServerChoice(ui::Context& ui, const ServerResult& choice);

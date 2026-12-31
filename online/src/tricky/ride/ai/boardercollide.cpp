@@ -410,6 +410,37 @@ static inline float least(const float& a, const float& b)
     return a < b ? a : b;
 }
 
+// ONLINE: whether a rail that lets boards be further off is near enough to any part of this one: SSX 3's cRider::isRailLandSuccess and
+// isRailBoardIntersect, for its rails, many of which are trunks and pipes that are wider than any of this game's.
+static bool reachesRail(const t4Vector& position, const t4Vector& side, const t4Vector& direction, const tIntersectInfo& info, float tolScale)
+{
+    if (info.Reach <= 0.0f || (info.Ipos - position) * direction < -0.2f) {
+        return false;
+    }
+    float tolerance = info.Reach * (tolScale + (1.0f - tolScale) * 0.6f);
+    float reach = tolScale * 170.0f + (1.0f - tolScale) * 100.0f - tolerance;
+    float along = bracket(-reach, side * (info.Ipos - position), reach);
+    t4Vector away = position + along * side - info.Ipos;
+    if (~away <= tolerance) {
+        return true;
+    }
+    // Where the board and the rail are nearest to each other.
+    float dot = info.Inorm * side;
+    float denom = 1.0f - dot * dot;
+    if (denom < 0.001f) {
+        return false;
+    }
+    t4Vector offset = position - info.Ipos;
+    along = bracket(-reach, (offset * (info.Inorm * dot - side)) / denom, reach);
+    t4Vector point = position + along * side;
+    tIntersectInfo hit;
+    if (!splineIntersect(&gCourseData, point, direction, &hit)) {
+        return false;
+    }
+    away = point - hit.Ipos;
+    return ~away <= tolerance;
+}
+
 // Puts the rider on a rail when their board is near enough to one (SSX 3's cRider::checkRailBoardCollisions).
 void cBoarder::checkRailBoardCollisions()
 {
@@ -428,7 +459,8 @@ void cBoarder::checkRailBoardCollisions()
     t4Vector offset = info.Ipos - position;
     offset += front * -30.0f;
     bool canLand = true;
-    if (offset * direction < -0.2f) {
+    bool reaches = reachesRail(position, side, direction, info, RailBoardTolScale.X); // ONLINE
+    if (offset * direction < -0.2f && !reaches) {
         canLand = false;
     } else if (RiderAnim.getCurrentAnimCategory(kSEQR_Body) == kANCAT_Grab ||
                RiderAnim.getCurrentAnimCategory(kSEQR_Body) == kANCAT_Tweak ||
@@ -449,7 +481,7 @@ void cBoarder::checkRailBoardCollisions()
     float maxX = amount * 150.0f + (1.0f - amount) * 80.0f;
     float maxY = amount * 50.0f + (1.0f - amount) * 50.0f;
     float maxZ = amount * 50.0f + (1.0f - amount) * 30.0f;
-    if (EA::Math::fAbs(x) < maxX * 0.9f && EA::Math::fAbs(y) < maxY * 0.9f && EA::Math::fAbs(z) < maxZ * 0.9f) {
+    if (reaches || (EA::Math::fAbs(x) < maxX * 0.9f && EA::Math::fAbs(y) < maxY * 0.9f && EA::Math::fAbs(z) < maxZ * 0.9f)) {
         float along = Velocity * info.Inorm;
         float speed = most(kph2cps(20), along);
         speed = least(speed, ~Velocity);

@@ -159,6 +159,7 @@ public:
     Found(hit.place, hit.direction, -1, ride::kHITTYPE_TERRAIN, info);
     const int known = own_ && hit.rail < own_->rails.size() ? own_->rails[hit.rail] : -1;
     info.Stype = Good(known) ? known : SurfaceOf(ground_.Rail(hit.rail).kind, false);
+    info.Reach = ground_.Rail(hit.rail).reach * 100.0f;
     return true;
   }
 
@@ -226,6 +227,7 @@ private:
     info.Ipos = Place4(place), info.Inorm = Way4(normal);
     info.Stype = ride::eST_Undefined;
     info.Inst = nullptr;
+    info.Reach = 0.0f;
     if (solid < 0) return;
     // They are asked about right after they were found: a few at a time are enough.
     ride::tInstanceRecord& inst = found_[next_++ % found_.size()];

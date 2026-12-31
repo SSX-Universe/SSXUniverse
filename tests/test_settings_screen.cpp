@@ -1279,6 +1279,57 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   h.Frame();
   CHECK(lobby.InEventSettings() && h.ctx.FocusedId() == EventLobbyScreen::EventTypeId() && lobby.Settings().type == EventType::Slopestyle);
 
+  // So is the ghost, however many there are.
+  std::vector<LeaderboardRun> runs;
+  for (int i = 0; i < 30; ++i) {
+    runs.push_back({lobby.MapContentId(), lobby.CurrentGame()->id, EventType::Slopestyle, "x/rider/r", "Rider", 60.0, 100u - i, 1, i == 29 ? "none.ghost" : std::format("{}.ghost", i), i >= 2, i >= 2 ? "Sam" : ""});
+  }
+  h.app->SetLeaderboards(runs);
+  const auto open = [&] {
+    h.ctx.SetFocus(EventLobbyScreen::GhostId());
+    h.Press(false, false, false, false, true);
+    h.Frame();
+  };
+  const auto take = [&](int entry) {
+    h.ctx.SetFocus(EventLobbyScreen::GhostEntryId(entry));
+    const AppResult got = h.Press(false, false, false, false, true);
+    h.Frame();
+    return got;
+  };
+  open();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::GhostEntryId(1));
+  take(25);
+  CHECK(lobby.GhostFile() == "23.ghost" && h.ctx.FocusedId() == EventLobbyScreen::GhostId());
+  open();
+  take(3);
+  CHECK_EQ(lobby.GhostFile(), std::string("1.ghost"));
+  // The player's own can be deleted on the leaderboards, once they said so twice.
+  LeaderboardScreen& boards = h.app->LeaderboardsUi();
+  h.app->OpenLeaderboards();
+  boards.OpenAt(runs[0].courseId, runs[0].type, runs[0].gameId);
+  h.Frame();
+  const auto ask = [&] {
+    h.ctx.SetFocus(LeaderboardScreen::RunId(1));
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    for (int i = 0; i < 6; ++i) h.Press(false, true, false, false, false);  // to the last of what can be done with it
+    h.Press(false, false, false, false, true);
+    h.Frame();
+  };
+  ask();
+  CHECK(h.app->DialogOpen());
+  h.Press(false, false, false, false, true);  // Cancel has the focus
+  h.Frame();
+  CHECK(!h.app->DialogOpen() && lobby.GhostFile() == "1.ghost");
+  ask();
+  h.Press(false, false, true, false, false);  // Delete, which is left of it
+  AppResult deleted = h.Press(false, false, false, false, true);
+  if (deleted.action == AppAction::None) deleted = h.Frame();
+  CHECK(deleted.action == AppAction::RemoveGhost && deleted.ghost == "1.ghost" && h.Frame().action == AppAction::None);
+  runs.erase(runs.begin() + 1);
+  h.app->SetLeaderboards(runs);
+  CHECK_EQ(lobby.GhostFile(), std::string("0.ghost"));  // the best again
+
   // An event that only one game has is played as that game: picking it brings the game along, and no other can be picked with it.
   for (launcher::GameEntry& e : h.app->Main().MutableEntries()) {
     if (e.id == "ssx3" || e.id == "ssx") e.state = launcher::InstallState::Installed;
@@ -1513,19 +1564,17 @@ SSX_TEST(SecondControllerJoinsWithStartAndLeavesWithBack) {
   CHECK(!h.app->LobbyUi().GuestOutfit(2, "x"));
   join.startPressed = {5};
 
-  // The guest picks their own character on their controller; the host's menu doesn't move.
+  // A guest's stick changes nothing, for them or the host.
   const ui::WidgetId hostFocus = h.ctx.FocusedId();
   const CharacterChoice hostCharacter = h.app->LobbyUi().Seat(0).character;
-  const int guestCharacter = h.app->LobbyUi().Seat(1).character.index;
-  h.Frame(Guest(5, ui::NavButton::Right));
-  CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, guestCharacter + 1);
-  h.Frame(Guest(5, ui::NavButton::Left));
-  h.Frame(Guest(5, ui::NavButton::Left));
-  CHECK_EQ(h.app->LobbyUi().Seat(1).character.index, guestCharacter - 1);
-  CHECK(h.app->LobbyUi().Seat(0).character == hostCharacter);
-  CHECK_EQ(h.ctx.FocusedId(), hostFocus);
+  const CharacterChoice guestCharacter = h.app->LobbyUi().Seat(1).character;
+  for (const ui::NavButton way : {ui::NavButton::Left, ui::NavButton::Right, ui::NavButton::Up, ui::NavButton::Down}) {
+    h.Frame(Guest(5, way));
+    CHECK(h.app->LobbyUi().Seat(1).character == guestCharacter && h.app->LobbyUi().Seat(0).character == hostCharacter);
+    CHECK_EQ(h.ctx.FocusedId(), hostFocus);
+  }
 
-  // Or in the window with everybody, in which their controller is the one that moves.
+  // They pick in the window with everybody, in which their controller is the one that moves.
   h.Frame(Guest(5, ui::NavButton::PickUp));
   CHECK(h.app->LobbyUi().CharacterPickerOpen() && h.app->LobbyUi().PickerSeat() == 1);
   CHECK(h.app->ClaimedSources().empty());
