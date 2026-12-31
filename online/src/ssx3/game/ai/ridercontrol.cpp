@@ -551,6 +551,11 @@ bool cRider::checkForReset(bool force, eAutoReset reason)
         return false; // PORT: the Cheats page's No reset
     }
     if (force || reason != eAR_None) {
+        if (reason == eAR_None && isHuman() && !StartsOver) { // ONLINE: cRider::putFurtherOn
+            const float kSoonSec = 5.0f;
+            AskedAgain = SinceAskedSec < kSoonSec;
+            SinceAskedSec = 0.0f;
+        }
         SpeedBoostSec = 0.0f;
         TrickBoostSec = 0.0f;
         if (reason == eAR_ResetSurface || reason == eAR_Scripted) {

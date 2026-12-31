@@ -1224,6 +1224,7 @@ void cRider::updateSplit2()
 // tick time; the PS2 folds them with a 60 Hz tick.
 void cRider::updateSplit3()
 {
+    SinceAskedSec += TICK_DT; // ONLINE
     const float kDivergenceDecay = 2.64f;
     const float kMaxDivergence = 4.5f;
     const float kMaxBouncey = 5.0f;

@@ -248,13 +248,14 @@ struct PathParts {
 void FillPath(const online::RouteLine& line, game::cPath& path, PathParts& parts) {
   parts.nodes.clear(), parts.events.clear();
   Vec3 low = line.points.front(), high = low;
+  float whole = 0.0f;  // cPath::getLength
   for (size_t i = 1; i < line.points.size(); ++i) {
     const Vec3 a = line.points[i - 1], b = line.points[i];
     const float length = std::max(line.along[i] - line.along[i - 1], 1e-4f);
     const Vec3 way = (b - a) * (1.0f / length);
     game::cPath::tPathNode& node = parts.nodes.emplace_back();
     node.Dir = game::t3Vector(way.x, way.y, way.z);
-    node.Len = length * 100.0f;
+    whole += node.Len = length * 100.0f;
     low = {std::min(low.x, b.x), std::min(low.y, b.y), std::min(low.z, b.z)};
     high = {std::max(high.x, b.x), std::max(high.y, b.y), std::max(high.z, b.z)};
   }
@@ -276,7 +277,7 @@ void FillPath(const online::RouteLine& line, game::cPath& path, PathParts& parts
       case Kind::Press: event.Type = game::PE_BoardPress, event.Arg = mark.back ? 1 : -1; break;
       case Kind::Checkpoint: case Kind::Lap: case Kind::Finish: parts.events.pop_back(); continue;  // a checkpoint is a gift of the event's (Take)
     }
-    event.ParamStart = mark.from * 100.0f, event.ParamEnd = mark.to * 100.0f;
+    event.ParamStart = mark.from * 100.0f, event.ParamEnd = online::MarkEnd(line, mark, 100.0f, whole);
   }
   const auto three = [](Vec3 v) { return game::t3Vector(v.x * 100.0f, v.y * 100.0f, v.z * 100.0f); };
   path.NumNodes = static_cast<int>(parts.nodes.size()), path.Nodes = parts.nodes.data();

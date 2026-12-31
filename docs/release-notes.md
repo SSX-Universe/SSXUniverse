@@ -12,6 +12,8 @@ What each version brings to players, newest first. The text of a version is also
 **Better, in SSX Online**
 
 - Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
+- Riding as in SSX 3, whoever fell past the end of a side route on Gravitude was put back over the same drop for ever. They now come back further up, as in the game.
+- Riding as in SSX 3, pressing the reset button again within five seconds puts you a little further down the course each time, so that no place can hold you.
 - Races no longer freeze for up to a second and a half as they begin when the games are on a hard disk.
 
 ## 0.0.5
