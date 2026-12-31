@@ -45,6 +45,8 @@ what they have on.
 
 | Area | Item | Status | Notes |
 | --- | --- | --- | --- |
+| Menus | Two players can crash the menus | open | Seen twice in 18 test runs with `test_players=2` (2026-12-31), before and after that day's changes alike, never with one player: about 11 seconds in, a screen is opened that has no list of entries yet (`cFE3DScreen::getEntryIndex` from `activate`, `fe/fe3dscreen.cpp`). |
+| Testing | Seeded races with a crowd | open | With 6 riders a seeded race comes out the same every time. With 64 the same options gave four different races in six runs of one build, so don't compare such runs by their "race check" lines before the cause is found. |
 | Testing | Long runs | open | In five minutes the launcher and the menus stay level, and so do 61 short races in a row (303 MB). Within one long race memory climbs by about 0.3 MB a second (231 to 390 MB in five minutes) and is used again by the next race; mostly the pieces of the course sent to the graphics card (23,000 of them and still rising when the count was stopped), which `sweep_patches` keeps for 20000 frames. To do: see whether it levels off over a whole course, and let go of what lies behind sooner. |
 | Testing | Android | open | Not built with the new drawing yet. |
 | Decomp | Findings for the decomp's session | open | To be sent: the names of a rail piece's two flags are swapped (`isFirst` and `isLast` in `object/spline3d.h`; found by SSX Online, only the names are wrong); two start-up functions that nothing calls (`initBoardObjectValues`, `resetPulseColour`); `gOverlayPictures` really has 146 entries. |
@@ -93,7 +95,8 @@ Fixed after the owner's first try of it (2026-12-27); not in a release build yet
 | Boot | The first film comes 7 seconds earlier | Each big file was waited for in small pieces. |
 | Memory card | Saving and loading | Games and replays, on the cards all PS2 games share. |
 | Controls | Button pictures | The player's choice of prompts, in the menus, the message boxes and the replay's panel. |
-| Performance | Frame rate | Races update 60 to 240 times a second and Unlimited draws as fast as it can (600 to 1100 pictures a second at 1080p here); the menus stay at 60. At 60 a race is the same as before to the last bit; at others, speeds, jumps and falls come out alike. The rate can be changed during a race. How it feels, and spray and camera in motion, needs a person. |
+| Performance | Drawing takes less time | 15 to 20% more pictures a second with 6 riders, 35% with 64, and the same pictures to the last pixel. Draws of the same state go to the host as one, what is out of view or wholly see-through isn't sent, and what was worked out for the draw before is used again. With Frame rate on Unlimited the log also says what of a frame took how long ("of a frame, in ms"). |
+| Performance | Frame rate | Races update 60 to 240 times a second and Unlimited draws as fast as it can (1200 to 2200 pictures a second at 1080p here with 6 riders, about 700 with 64); the menus stay at 60. At 60 a race is the same as before to the last bit; at others, speeds, jumps and falls come out alike. The rate can be changed during a race. How it feels, and spray and camera in motion, needs a person. |
 | Launcher | A launcher style after the menus | The spheres, chrome-edged panels, course badges, lettering, menu sounds and music, all made from the disc. |
 | Launcher | The logo was half as bright as it should be | Its colours stop at half on the console. |
 | Launcher | The style's sound for pressing a button | It was the one of a screen sliding in (importer version 4). |

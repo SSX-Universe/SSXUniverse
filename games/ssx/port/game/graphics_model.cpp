@@ -65,22 +65,25 @@ struct Context {
     float low[3], high[3];   // the box around them
     HostMesh mesh;
     unsigned lastFrame = 0;
+    const void* nextData = nullptr; // the one drawn after it last: most often again
+    Context* next = nullptr;
 };
 
 // Never taken down: at the end its meshes would be handed to a recorder that may be gone already.
 std::unordered_map<const void*, Context>& g_contexts = *new std::unordered_map<const void*, Context>;
 
 // Now and then, lets go of what hasn't been drawn for a while: a course left behind.
-void sweep_contexts()
+bool sweep_contexts()
 {
     const unsigned kEvery = 600; // frames
     static unsigned swept = 0;
     const unsigned frame = frame_count();
-    if (frame - swept < kEvery) return;
+    if (frame - swept < kEvery) return false;
     swept = frame;
     for (auto it = g_contexts.begin(); it != g_contexts.end();) {
         it = frame - it->second.lastFrame > kEvery * 6 ? g_contexts.erase(it) : std::next(it);
     }
+    return true;
 }
 
 // The context's batches' strips as triangles, for the host.
@@ -205,12 +208,26 @@ bool decode(const uint32_t* w, Context& out)
 
 Context* context_of(const char* data)
 {
-    sweep_contexts();
+    static Context* before = nullptr;
+    if (sweep_contexts()) {
+        for (auto& c : g_contexts) c.second.next = nullptr;
+        before = nullptr;
+    }
     const uint32_t* w = reinterpret_cast<const uint32_t*>(data);
-    auto it = g_contexts.find(data);
-    if (it != g_contexts.end() && memcmp(it->second.check, w, sizeof it->second.check) == 0) {
-        it->second.lastFrame = frame_count();
-        return &it->second;
+    Context* known = before && before->next && before->nextData == data ? before->next : nullptr;
+    if (!known) {
+        const auto it = g_contexts.find(data);
+        if (it != g_contexts.end()) {
+            known = &it->second; // whose place in memory stays
+            if (before) {
+                before->nextData = data;
+                before->next = known;
+            }
+        }
+    }
+    if (known && memcmp(known->check, w, sizeof known->check) == 0) {
+        known->lastFrame = frame_count();
+        return before = known;
     }
     Context c;
     memcpy(c.check, w, sizeof c.check);
@@ -232,7 +249,9 @@ Context* context_of(const char* data)
     }
     c.middle = t4Vector((low[0] + high[0]) * 0.5f, (low[1] + high[1]) * 0.5f, (low[2] + high[2]) * 0.5f, 1.0f);
     c.lastFrame = frame_count();
-    return &(g_contexts[data] = std::move(c));
+    Context& kept = g_contexts[data];
+    kept = std::move(c);
+    return before = &kept;
 }
 
 // The alpha a model is drawn with (0x80 for 1.0): the program lit it like the colours, and only the ambient light has any. The

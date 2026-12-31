@@ -6536,10 +6536,10 @@ index 3bd44f18..f9ae7330 100644
  
  // A box from its lowest to its highest corner (SSX 3's, in its vector.h too). Size 0x20.
 diff --git a/src/math/vu0micro.h b/src/math/vu0micro.h
-index bd0316bb..c5c4e415 100644
+index bd0316bb..8b12fca7 100644
 --- a/src/math/vu0micro.h
 +++ b/src/math/vu0micro.h
-@@ -19,126 +19,87 @@
+@@ -19,126 +19,106 @@
  // with vcallmsr and reads the results from vi registers. The entry symbols are VU0 micro memory byte addresses, not EE
  // data, and differ from SSX 3's (its box clip is at 0x570).
  
@@ -6573,6 +6573,32 @@ index bd0316bb..c5c4e415 100644
 -                 : "m"(min), "m"(max), "r"(&m), "r"(entry));
 -    vi1 = out1;
 -    vi2 = out2;
++#ifdef SSX1_PORT // PORT: the same, four corners at a time: every model and patch near the view comes through here
++    typedef float Four __attribute__((vector_size(16)));
++    typedef int Bits __attribute__((vector_size(16)));
++    const Four x = { min.Vector.X, max.Vector.X, min.Vector.X, max.Vector.X };
++    const Four y = { min.Vector.Y, min.Vector.Y, max.Vector.Y, max.Vector.Y };
++    const t4vect* r = m.Rows;
++    const Four ones = { 1.0f, 1.0f, 1.0f, 1.0f };
++    Bits some = { 0, 0, 0, 0 }, every = { 0x3F, 0x3F, 0x3F, 0x3F };
++    for (int i = 0; i < 2; i++) {
++        const Four z = ones * (i ? max.Vector.Z : min.Vector.Z);
++        const Four cx = r[0].Vector.X * x + r[1].Vector.X * y + r[2].Vector.X * z + r[3].Vector.X * ones;
++        const Four cy = r[0].Vector.Y * x + r[1].Vector.Y * y + r[2].Vector.Y * z + r[3].Vector.Y * ones;
++        const Four cz = r[0].Vector.Z * x + r[1].Vector.Z * y + r[2].Vector.Z * z + r[3].Vector.Z * ones;
++        const Four cw = r[0].Vector.W * x + r[1].Vector.W * y + r[2].Vector.W * z + r[3].Vector.W * ones;
++        const Four w = (Four)((Bits)cw & 0x7FFFFFFF);
++        // The launcher shows more to the sides than the PS2's 4:3 screen, so the side planes move out with it, as SSX 3's
++        // port does (gVu0ClipWiden, games/ssx/port/game/graphics_record.cpp).
++        const Four side = w * gVu0ClipWiden;
++        const Bits code = ((Bits)(cx > side) & 1) | ((Bits)(cx < -side) & 2) | ((Bits)(cy > w) & 4) | ((Bits)(cy < -w) & 8) |
++                          ((Bits)(cz > w) & 16) | ((Bits)(cz < -w) & 32);
++        some |= code;
++        every &= code;
++    }
++    vi1 = some[0] | some[1] | some[2] | some[3];
++    vi2 = every[0] & every[1] & every[2] & every[3];
++#else
 +    int any = 0;
 +    int all = 0x3F;
 +    const float xs[2] = { min.Vector.X, max.Vector.X };
@@ -6589,21 +6615,14 @@ index bd0316bb..c5c4e415 100644
 +        corner.Vector.W = 1.0f;
 +        t4vect c = t4Matrix::ps2Combine(m.Rows, corner);
 +        float w = c.Vector.W < 0.0f ? -c.Vector.W : c.Vector.W;
-+#ifdef SSX1_PORT
-+        // PORT: the launcher shows more to the sides than the PS2's 4:3 screen, so the side planes move out with it, as
-+        // SSX 3's port does (gVu0ClipWiden, games/ssx/port/game/graphics_record.cpp).
-+        float side = w * gVu0ClipWiden;
-+        int code = (c.Vector.X > side) | (c.Vector.X < -side) << 1 | (c.Vector.Y > w) << 2 | (c.Vector.Y < -w) << 3 |
-+                   (c.Vector.Z > w) << 4 | (c.Vector.Z < -w) << 5;
-+#else
 +        int code = (c.Vector.X > w) | (c.Vector.X < -w) << 1 | (c.Vector.Y > w) << 2 | (c.Vector.Y < -w) << 3 |
 +                   (c.Vector.Z > w) << 4 | (c.Vector.Z < -w) << 5;
-+#endif
 +        any |= code;
 +        all &= code;
 +    }
 +    vi1 = any;
 +    vi2 = all;
++#endif
  }
  
 -extern "C" char Vu0PointInTriangle[]; // tests a point against a triangle (vu0Micro570)
@@ -7085,7 +7104,7 @@ index 00000000..5988e066
 +
 +#endif
 diff --git a/src/object/objnodes.cpp b/src/object/objnodes.cpp
-index e3de6183..109951b6 100644
+index e3de6183..fec422a9 100644
 --- a/src/object/objnodes.cpp
 +++ b/src/object/objnodes.cpp
 @@ -1,4 +1,7 @@
@@ -7096,7 +7115,7 @@ index e3de6183..109951b6 100644
  #include "bx/appman.h"
  #include "bx/bxobjnode.h"
  #include "ui/overlaycolours.h"
-@@ -43,34 +46,7 @@ struct tFenceShort3 {
+@@ -43,39 +46,27 @@ struct tFenceShort3 {
  
  extern int kObjNodeDrawBuckets[13]; // the buckets to draw
  
@@ -7132,7 +7151,27 @@ index e3de6183..109951b6 100644
  
  // Draws the nodes of the view's thirteen buckets.
  extern "C" void renderObjectBuckets(cGame* game)
-@@ -145,6 +121,9 @@ void renderGame(cGame* game)
+ {
+     for (int i = 0; i < 13; i++) {
++#ifdef SSX1_PORT // PORT: for the benchmark
++        const char* name = "drawing the rest";
++        switch (kObjNodeDrawBuckets[i]) {
++        case 0: name = "drawing the background"; break;
++        case 1: name = "drawing the course's models"; break;
++        case 2: name = "drawing effects"; break;
++        case 3: name = "drawing things"; break;
++        case 4: name = "drawing emitters"; break;
++        case 8: name = "drawing riders"; break;
++        case 12: name = "drawing the race display"; break;
++        }
++        static int pieces[13];
++        if (!pieces[i]) pieces[i] = port_profile_piece(name) + 1;
++        tProfilePiece piece(pieces[i] - 1);
++#endif
+         gBucketMan.renderBucket(kObjNodeDrawBuckets[i]);
+     }
+ }
+@@ -145,6 +136,9 @@ void renderGame(cGame* game)
          }
      }
  
@@ -7142,7 +7181,22 @@ index e3de6183..109951b6 100644
      float fade = 0.0f;
      gGraphicsMan.SetTextureClamp(GM_CLAMP_REPEAT);
      gPS2GraphicsMan.ClearFlareQueues();
-@@ -238,7 +217,12 @@ void cTerrainObjNode::render()
+@@ -164,7 +158,14 @@ void renderGame(cGame* game)
+         layer = gGraphicsMan.getDrawLayer();
+         gGraphicsMan.SetDrawLayer(2);
+         cApplication& app = gApplication;
++#ifdef SSX1_PORT
++        {
++            PORT_PROFILE("drawing the snow");
++            app.BezierMan->DrawPatches();
++        }
++#else
+         app.BezierMan->DrawPatches();
++#endif
+         gGraphicsMan.SetDrawLayer(layer);
+         float amount = game->Views[game->CurrentView].View.LastPicture;
+         if (fade < amount) {
+@@ -238,7 +239,12 @@ void cTerrainObjNode::render()
          ASSERT(conf);
          range = now->NumViews >= 2 ? conf->SplitFarClip : conf->FarClip;
      }
@@ -7155,7 +7209,7 @@ index e3de6183..109951b6 100644
      clipGroups(&gCourseData, *position, range);
      renderPatches(&gCourseData);
  }
-@@ -372,7 +356,7 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -372,7 +378,7 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      Material = mesh->Material;
      Unknown38 = mesh->Unknown28;
      ASSERT(mesh->ChainSize == 400);
@@ -7164,7 +7218,7 @@ index e3de6183..109951b6 100644
      int n;
      t2Vector uvB[16];
      t2Vector uvA[16];
-@@ -382,14 +366,14 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -382,14 +388,14 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      uvA[15] = t2Vector(uv[2].X, uv[2].Y);
      t2Vector stepB = (uvB[15] - uvB[0]) * (1.0f / 15.0f);
      t2Vector stepA = (uvA[15] - uvA[0]) * (1.0f / 15.0f);
@@ -7181,7 +7235,7 @@ index e3de6183..109951b6 100644
      top[0] = t4Vector(corners[3], corners[4], corners[5], 1.0f);
      base[0] = t4Vector(corners[0], corners[1], corners[2], 1.0f);
      top[15] = t4Vector(corners[9], corners[10], corners[11], 1.0f);
-@@ -408,8 +392,8 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -408,8 +414,8 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      // The packet data of the fence's own copy: two strips, of 12 columns and of 5 that share one.
      int c;
      mesh = file->Meshes[0];
@@ -7192,7 +7246,7 @@ index e3de6183..109951b6 100644
      for (n = 11, c = 0; n >= 0; n--, c++) {
          uv[0] = tFenceShort2(static_cast<short>(uvA[c].Vector.X), static_cast<short>(uvA[c].Vector.Y));
          uv[1] = tFenceShort2(static_cast<short>(uvB[c].Vector.X), static_cast<short>(uvB[c].Vector.Y));
-@@ -431,7 +415,7 @@ tFenceColumn* tFenceMesh::getColumns()
+@@ -431,7 +437,7 @@ tFenceColumn* tFenceMesh::getColumns()
  {
      tMdrMesh* mesh = File->Meshes[0];
      ASSERT(mesh->ChainSize == 0x370);
@@ -7201,7 +7255,7 @@ index e3de6183..109951b6 100644
  }
  
  // Draws the bent mesh in the place of the instance's own, with its material.
-@@ -515,7 +499,7 @@ void cGraphicsMan::SetViewportWindow(const tRect& rect)
+@@ -515,7 +521,7 @@ void cGraphicsMan::SetViewportWindow(const tRect& rect)
  // Nothing calls it, and 0x40 is inside the viewport stack in this game: the matrices are at 0xD0.
  tDrawMatrix* cGraphicsMan::getMatrixStack()
  {
@@ -9361,7 +9415,7 @@ index 722a97d8..be69415b 100644
      /* 0x544 */ unsigned int Tables[4];
      /* 0x554 */ tPatchEntry* mPatchPool; // 0xC000 bytes
 diff --git a/src/render/ps2graphicsman.cpp b/src/render/ps2graphicsman.cpp
-index 3bcf645f..7b8ae50e 100644
+index 3bcf645f..5d975083 100644
 --- a/src/render/ps2graphicsman.cpp
 +++ b/src/render/ps2graphicsman.cpp
 @@ -21,6 +21,12 @@
@@ -9716,7 +9770,7 @@ index 3bcf645f..7b8ae50e 100644
      float width = static_cast<float>(FrameWidth);
      float cx = -(width * 0.5f) + w * 0.5f + x;
      float height = static_cast<float>(FrameHeight);
-@@ -1539,6 +1647,30 @@ void cPS2GraphicsMan::TransformVertices(int count, const t4Vector* positions, in
+@@ -1539,6 +1647,31 @@ void cPS2GraphicsMan::TransformVertices(int count, const t4Vector* positions, in
  
  void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
  {
@@ -9725,7 +9779,8 @@ index 3bcf645f..7b8ae50e 100644
 +    if (!TextureSet) {
 +        gGraphicsMan.BoarderRenderSetTexture(gApplication.getGame()->EffectsLoader->Textures[29], 1);
 +    }
-+    std::vector<port::gfx::HomogeneousVertex> corners(count > 0 ? count : 0);
++    static std::vector<port::gfx::HomogeneousVertex> corners; // its memory stays
++    corners.assign(count > 0 ? count : 0, port::gfx::HomogeneousVertex());
 +    for (int i = 0; i < count; i++) {
 +        const tBxVertex& in = vertices[i];
 +        const t4Vector c = ViewState.CurrentNetMatrix.matrix() * in.Position;
@@ -9747,7 +9802,7 @@ index 3bcf645f..7b8ae50e 100644
      unsigned int program = ps2_ptr_cast<unsigned int>(Vu1DrawPointStrip) >> 3;
      gPS2GraphicsMan.SetVu1Program(5, 0);
      if (!TextureSet) {
-@@ -1582,6 +1714,7 @@ void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
+@@ -1582,6 +1715,7 @@ void cPS2GraphicsMan::RenderPointStrip(int count, const tBxVertex* vertices)
          mDrawStateMan->AddDMA(start, end, 0);
          continued = 1;
      }
@@ -9755,7 +9810,7 @@ index 3bcf645f..7b8ae50e 100644
  }
  
  // Draws a textured strip given as vertices of the menus: projects them, then clips and sends them as
-@@ -1806,6 +1939,24 @@ inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
+@@ -1806,6 +1940,24 @@ inline cLineBuilder::cLineBuilder(unsigned long long*& packet)
  // RGBAQ, ST and XYZ for one vertex (pos.W is Q).
  inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos)
  {
@@ -9780,7 +9835,7 @@ index 3bcf645f..7b8ae50e 100644
      ASSERT(CurrentPrim != 0);
      *(*mppPacket)++ = SCE_GS_SET_RGBAQ(vertex.R, vertex.G, vertex.B, vertex.A, floatBits(pos.Vector.W));
      *(*mppPacket)++ = SCE_GS_SET_ST(floatBits(vertex.U * pos.Vector.W), floatBits(vertex.V * pos.Vector.W));
-@@ -1813,10 +1964,15 @@ inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos
+@@ -1813,10 +1965,15 @@ inline void cLineBuilder::AddVertex(const tBxVertex& vertex, const t4Vector& pos
          static_cast<int>(pos.Vector.X),
          static_cast<int>(pos.Vector.Y), static_cast<int>(pos.Vector.Z * pos.Vector.W));
      StripLen++;
@@ -9796,7 +9851,7 @@ index 3bcf645f..7b8ae50e 100644
      if (DMATag == 0) {
          DMATag = *mppPacket;
          *mppPacket += 4;
-@@ -1839,6 +1995,7 @@ inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& po
+@@ -1839,6 +1996,7 @@ inline void cLineBuilder::BeginStrip(const tBxVertex& vertex, const t4Vector& po
      StripLen = 0;
      *mppPacket += 6;
      AddVertex(vertex, pos);
@@ -9804,7 +9859,7 @@ index 3bcf645f..7b8ae50e 100644
  }
  // Draws a line strip through the vertices' positions, clipped to the bounds ScreenMin to ScreenMax: a segment inside
  // continues the open strip, one entering or leaving is clipped, and one crossing the bounds with both ends outside is
-@@ -2047,6 +2204,27 @@ void cPS2GraphicsMan::ClipPolygonByPlane(int a, int b, int c)
+@@ -2047,6 +2205,27 @@ void cPS2GraphicsMan::ClipPolygonByPlane(int a, int b, int c)
  
  void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
  {
@@ -9832,7 +9887,7 @@ index 3bcf645f..7b8ae50e 100644
      unsigned long long* start = VifPtr;
      if (TextureSet) {
          int qwords = (count * 3 + 1) / 2;
-@@ -2104,6 +2282,7 @@ void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
+@@ -2104,6 +2283,7 @@ void cPS2GraphicsMan::DrawTransformedStrip(int count, const int* indices)
      VifPtr = end + 2;
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
      mDrawStateMan->AddDMA(start, end, 0);
@@ -9840,7 +9895,7 @@ index 3bcf645f..7b8ae50e 100644
  }
  
  // Draws a strip of the transformed vertices, clipping the triangles that leave the view.
-@@ -2120,6 +2299,12 @@ void cPS2GraphicsMan::DrawClippedStrip(int count, const int* indices, int clip)
+@@ -2120,6 +2300,12 @@ void cPS2GraphicsMan::DrawClippedStrip(int count, const int* indices, int clip)
          any |= code;
          all &= code;
      }
@@ -9853,7 +9908,7 @@ index 3bcf645f..7b8ae50e 100644
      if (all) {
          return;
      }
-@@ -2194,6 +2379,19 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
+@@ -2194,6 +2380,19 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
      if (projOutCode(low, this) & projOutCode(high, this)) {
          return;
      }
@@ -9873,7 +9928,7 @@ index 3bcf645f..7b8ae50e 100644
      unsigned long long* start = VifPtr;
      *VifPtr++ = 0x10000005;
      *VifPtr++ = 0;
-@@ -2215,6 +2413,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
+@@ -2215,6 +2414,7 @@ void cPS2GraphicsMan::DrawSprite(const t4Vector& position, const t2Vector& size,
      VifPtr += 2;
      mDrawStateMan->AddDMA(start, end, 0);
      ASSERT((VifPtr - VifBuff) <= 0x331F0);
@@ -9881,7 +9936,7 @@ index 3bcf645f..7b8ae50e 100644
  }
  
  // A word of a packet, and a float's bits (descriptive names).
-@@ -2232,6 +2431,9 @@ union tFloatBits {
+@@ -2232,6 +2432,9 @@ union tFloatBits {
  // loads of the draw state behind them, as plain words they don't, and retail shows both.
  void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
  {
@@ -9891,7 +9946,7 @@ index 3bcf645f..7b8ae50e 100644
      FlushCache(0);
      while (*D1_CHCR & DMA_BUSY) {
      }
-@@ -2289,6 +2491,7 @@ void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
+@@ -2289,6 +2492,7 @@ void cPS2GraphicsMan::FillRect(const int* rect, const float* colour)
                  | (static_cast<unsigned long long>(static_cast<unsigned int>(mFramePSM)) << 24);
      (p++)->Long = 0x4C; // FRAME_1
      sendGifDma(packet, (ps2_ptr_cast<unsigned int>(p) - ps2_ptr_cast<unsigned int>(packet)) >> 4, 6);
@@ -9899,7 +9954,7 @@ index 3bcf645f..7b8ae50e 100644
  }
  
  
-@@ -2424,6 +2627,14 @@ void cPS2GraphicsMan::SetFlareView(int view)
+@@ -2424,6 +2628,14 @@ void cPS2GraphicsMan::SetFlareView(int view)
      FlareViewRects[CurrentVifBuf][FlareView].Y = Scissor.Y;
      FlareViewRects[CurrentVifBuf][FlareView].W = Scissor.W;
      FlareViewRects[CurrentVifBuf][FlareView].H = Scissor.H;
@@ -9914,7 +9969,7 @@ index 3bcf645f..7b8ae50e 100644
  }
  
  void cPS2GraphicsMan::freeFlareReadBuffer() { delete[] FlareReadBuffer; }
-@@ -2531,6 +2742,115 @@ static inline int clampTo(int x, int lowest, int highest)
+@@ -2531,6 +2743,115 @@ static inline int clampTo(int x, int lowest, int highest)
      return x < lowest ? lowest : (highest < x ? highest : x);
  }
  
@@ -10030,7 +10085,7 @@ index 3bcf645f..7b8ae50e 100644
  // Sets up the view's flares for this frame: the sun's record, and for each queued light its place and depth on the
  // screen, the block of the z buffer to read, three squares (the middle and two that grow toward the screen's centre),
  // its colour and its fade.
-@@ -2541,6 +2861,9 @@ void cPS2GraphicsMan::SetUpFlares()
+@@ -2541,6 +2862,9 @@ void cPS2GraphicsMan::SetUpFlares()
      const cCourseConf* settings = game->CourseConf;
      if (settings->SunEnabled) {
          SetUpSunFlare(this);
@@ -10040,7 +10095,7 @@ index 3bcf645f..7b8ae50e 100644
      }
      if (NumFlares[CurrentVifBuf][FlareView] == 0) {
          return;
-@@ -2612,7 +2935,11 @@ void cPS2GraphicsMan::SetUpFlares()
+@@ -2612,7 +2936,11 @@ void cPS2GraphicsMan::SetUpFlares()
              readY += over;
              blockY -= over;
          }
@@ -10052,7 +10107,7 @@ index 3bcf645f..7b8ae50e 100644
          ASSERT(blockY >= 0 && blockY + 8 <= EA::Math::floatToInt(top + height));
          ASSERT(readX >= 0 && readX < 16);
          ASSERT(readY >= 0 && readY < 8);
-@@ -2701,6 +3028,9 @@ void cPS2GraphicsMan::SetUpFlares()
+@@ -2701,6 +3029,9 @@ void cPS2GraphicsMan::SetUpFlares()
              light->Intensity = fade;
          }
      }
@@ -10062,7 +10117,7 @@ index 3bcf645f..7b8ae50e 100644
  }
  
  
-@@ -2935,6 +3265,8 @@ extern "C" void SetUpSunFlare(cPS2GraphicsMan* graphics)
+@@ -2935,6 +3266,8 @@ extern "C" void SetUpSunFlare(cPS2GraphicsMan* graphics)
  // local to host transfer through the GS's FINISH signal and VIF1's reverse FIFO.
  void cPS2GraphicsMan::ReadFlareDepth()
  {
@@ -10071,7 +10126,7 @@ index 3bcf645f..7b8ae50e 100644
      for (int view = 0; view < 2; view++) {
          const tFlareLight* entries;
          int count = NumFlares[ActiveVifBuf][view];
-@@ -2986,12 +3318,15 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
+@@ -2986,12 +3319,15 @@ gFinishGifPacket[6] = static_cast<unsigned long long>(static_cast<unsigned int>(
              sceGsSyncPath(0, 0);
          }
      }
@@ -10087,7 +10142,7 @@ index 3bcf645f..7b8ae50e 100644
      unsigned long long* packet = graphics->LensVifBuff;
      const cCourseConf* settings;
      if (!gApplication.Game || !(settings = gApplication.Game->CourseConf)) {
-@@ -3168,6 +3503,7 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
+@@ -3168,6 +3504,7 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
      }
      *packet++ = 0x70000000;
      *packet++ = 0;
@@ -10095,7 +10150,7 @@ index 3bcf645f..7b8ae50e 100644
  }
  
  
-@@ -3175,6 +3511,8 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
+@@ -3175,6 +3512,8 @@ extern "C" void BuildFlarePacket(cPS2GraphicsMan* graphics)
  // the glare, as bright as the part of the block that is not hidden.
  extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long long** packet, int view)
  {
@@ -10104,7 +10159,7 @@ index 3bcf645f..7b8ae50e 100644
      cGame* game = gApplication.Game;
      const tDisplayMode* mode = &graphics->DisplayModes[graphics->CurrentDisplayMode];
      ASSERT(game);
-@@ -3328,12 +3666,15 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
+@@ -3328,12 +3667,15 @@ extern "C" void BuildSunFlarePacket(cPS2GraphicsMan* graphics, unsigned long lon
      *(*packet)++ = SCE_GS_SET_XYZ(
          EA::Math::floatToInt(centre->Vector.X + size->Vector.X - skew->Vector.X),
          EA::Math::floatToInt(centre->Vector.Y + size->Vector.Y - skew->Vector.Y), 1);
@@ -10120,7 +10175,7 @@ index 3bcf645f..7b8ae50e 100644
      if (DMATag != 0) {
          if (CurrentPrim != 0) {
              // Pad the packet to a quadword, then the open strip's tags (its vertex count in the GIF tag).
-@@ -3359,6 +3700,7 @@ cLineBuilder::~cLineBuilder()
+@@ -3359,6 +3701,7 @@ cLineBuilder::~cLineBuilder()
          header[3] = static_cast<unsigned long long>(static_cast<unsigned int>(qwc - 2) | 0x50000000) << 32;
          gPS2GraphicsMan.mDrawStateMan->AddDMA(DMATag, end, 0);
      }

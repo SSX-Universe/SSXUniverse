@@ -38,6 +38,7 @@ struct Piece {
     const char* name;
     double spent;
     int times;
+    double total; // since the benchmark's last line
 };
 Piece g_pieces[64];
 int g_pieceCount = 0;
@@ -171,6 +172,7 @@ void port_profile_frame()
     if (g_logs && g_busy > kLongFrame && g_busy > g_usual * 2.0) log_long_frame();
     g_usual = g_usual * 0.98 + (g_busy < 0.02 ? g_busy : 0.02) * 0.02;
     for (int i = 0; i < g_pieceCount; i++) {
+        g_pieces[i].total += g_pieces[i].spent;
         g_pieces[i].spent = 0.0;
         g_pieces[i].times = 0;
     }
@@ -189,6 +191,14 @@ void port_profile_frame()
               g_frames / span, g_updates / span, g_spent[kProfileDraw] * frame, g_spent[kProfileBuild] * frame,
               g_spent[kProfileHost] * frame, g_updates ? g_spent[kProfileUpdate] * 1000.0 / g_updates : 0.0,
               g_spent[kProfileIdle] * 100.0 / span, g_worst * 1000.0);
+    char text[600] = "";
+    int at = 0;
+    for (int i = 0; i < g_pieceCount; i++) {
+        if (g_pieces[i].total * frame >= 0.005 && at < (int)sizeof(text) - 80)
+            at += snprintf(text + at, sizeof(text) - at, "%s %s %.3f", at ? "," : "", g_pieces[i].name, g_pieces[i].total * frame);
+        g_pieces[i].total = 0.0;
+    }
+    if (g_logs && at) PORT_LOGI("benchmark: of a frame, in ms:%s", text);
     g_start = g_since = Clock::now();
     g_lastMark = port_profile_clock();
     g_worst = 0.0;

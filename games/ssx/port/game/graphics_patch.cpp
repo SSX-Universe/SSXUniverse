@@ -189,29 +189,46 @@ struct PatchMesh {
     unsigned char from[0x150]; // the record's part the grid is made of, to see that it is still the same
     float low[3], high[3];
     unsigned lastFrame = 0;
+    const PatchKey* nextKey = nullptr; // the one drawn after it last: most often again
+    PatchMesh* next = nullptr;
 };
 
 // Lets go of patches that haven't been drawn for minutes, a course left behind; the ones of the course ridden stay, as
 // making them again costs more than their memory.
-void sweep_patches(std::unordered_map<PatchKey, PatchMesh, PatchHash>& meshes)
+bool sweep_patches(std::unordered_map<PatchKey, PatchMesh, PatchHash>& meshes)
 {
     static unsigned swept = 0;
     const unsigned frame = frame_count();
-    if (frame - swept < 600) return;
+    if (frame - swept < 600) return false;
     swept = frame;
     for (auto it = meshes.begin(); it != meshes.end();) {
         it = frame - it->second.lastFrame > 20000 ? meshes.erase(it) : std::next(it);
     }
+    return true;
 }
 
 PatchMesh& patch_mesh(const void* record, int n, const unsigned char* lod, int pageW, int pageH)
 {
     // Never taken down: at the end its meshes would be handed to a recorder that may be gone already.
     static auto& meshes = *new std::unordered_map<PatchKey, PatchMesh, PatchHash>(4096);
-    sweep_patches(meshes);
+    static PatchMesh* before = nullptr;
+    if (sweep_patches(meshes)) {
+        for (auto& m : meshes) m.second.next = nullptr;
+        before = nullptr;
+    }
     PatchKey key = {record, (uint32_t)n, (uint32_t)pageW << 16 | (uint32_t)pageH};
     for (int e = 0; e < 4; e++) key.detail = key.detail << 4 | (lod[e] >= 2 && lod[e] < n ? lod[e] : 0u);
-    PatchMesh& m = meshes[key];
+    if (!before || !before->next || !(*before->nextKey == key)) {
+        const auto at = meshes.try_emplace(key).first; // whose place in memory stays
+        if (before) {
+            before->nextKey = &at->first;
+            before->next = &at->second;
+        }
+        before = &at->second;
+    } else {
+        before = before->next;
+    }
+    PatchMesh& m = *before;
     m.lastFrame = frame_count();
     if (m.mesh.id >= 0 && memcmp(m.from, record, sizeof(m.from)) == 0) return m;
     m.mesh = HostMesh();

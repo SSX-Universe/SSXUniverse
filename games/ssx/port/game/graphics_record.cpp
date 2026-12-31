@@ -6,6 +6,7 @@
 // so draws scale by 255/128 (colour_scale, alpha_scale), as SSX 3's port does.
 #include "graphics_record.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include <algorithm>
@@ -329,14 +330,12 @@ uint32_t sort_key(const tPS2DrawState& s, int view)
     return (depth << 27) | (mode << 17) | (type << 14) | (texture << 3) | v;
 }
 
+// Whether two draws differ in nothing but what they draw, which is what comes first in one.
 bool same_draw(const SsxGfxDraw& a, const SsxGfxDraw& b)
 {
-    SsxGfxDraw x = a, y = b;
-    x.first_index = y.first_index = 0;
-    x.index_count = y.index_count = 0;
-    x.first_skin = y.first_skin = 0;
-    x.skin_count = y.skin_count = 0;
-    return memcmp(&x, &y, sizeof(x)) == 0;
+    constexpr size_t kFrom = offsetof(SsxGfxDraw, lines);
+    static_assert(kFrom == 4 * sizeof(uint32_t), "first and count, of indices and of skins");
+    return memcmp((const char*)&a + kFrom, (const char*)&b + kFrom, sizeof(a) - kFrom) == 0;
 }
 
 // The size in pixels of where draws go now.
@@ -354,7 +353,7 @@ void target_size(float* w, float* h)
 
 // A draw's state as it goes into the current target: textures have no depth of their own (a locked texture on the
 // PS2 was drawn with the test off, cBoarderRender::render).
-SsxGfxDraw for_target(SsxGfxDraw d)
+void for_target(SsxGfxDraw& d)
 {
     if (g.target >= 0) {
         d.depth_test = SSX_GFX_COMPARE_ALWAYS;
@@ -377,7 +376,37 @@ SsxGfxDraw for_target(SsxGfxDraw d)
         d.scissor[2] = right - left;
         d.scissor[3] = g.scissor[3];
     }
-    return d;
+}
+
+// The draw a state makes where draws go now. Most states are the one before's: particles, a rider's trails, a model's pieces.
+const SsxGfxDraw& made_draw(const tPS2DrawState& state, bool textured, bool lightmap = false)
+{
+    static struct {
+        tPS2DrawState state;
+        bool textured = false, lightmap = false;
+        int target = -1, scissor[4] = {}, frameWidth = 0, width = 0, height = 0;
+        unsigned frame = ~0u;
+        SsxGfxDraw draw;
+    } last;
+    if (last.frame == g.frames && last.textured == textured && last.lightmap == lightmap && last.target == g.target &&
+        last.frameWidth == g.frameWidth && last.width == g.width && last.height == g.height &&
+        memcmp(last.scissor, g.scissor, sizeof(g.scissor)) == 0 && memcmp(&last.state, &state, sizeof(state)) == 0 &&
+        // Whether it is still to be had, and as it is now.
+        (last.draw.texture0 < 0 || (ensure_texture(last.draw.texture0) && (last.draw.texture1 < 0 || ensure_texture(last.draw.texture1))))) {
+        return last.draw;
+    }
+    last.draw = make_draw(state, textured, lightmap);
+    for_target(last.draw);
+    memcpy((void*)&last.state, &state, sizeof(state));
+    last.textured = textured;
+    last.lightmap = lightmap;
+    last.target = g.target;
+    memcpy(last.scissor, g.scissor, sizeof(g.scissor));
+    last.frameWidth = g.frameWidth;
+    last.width = g.width;
+    last.height = g.height;
+    last.frame = g.frames;
+    return last.draw;
 }
 
 bool joins(uint32_t key, const SsxGfxDraw& d, uint32_t blendKey = 0)
@@ -403,9 +432,9 @@ SsxGfxDraw& current_draw_keyed(uint32_t key, const SsxGfxDraw& d, uint32_t blend
     return g.draws.back();
 }
 
-SsxGfxDraw& current_draw(const tPS2DrawState& state, const SsxGfxDraw& made)
+SsxGfxDraw& current_draw(const tPS2DrawState& state, SsxGfxDraw d)
 {
-    const SsxGfxDraw d = for_target(made);
+    for_target(d);
     const uint32_t key = sort_key(state, g.view);
     return current_draw_keyed(key, d);
 }
@@ -683,7 +712,8 @@ void add_light(int textureId, const SeenBox& box, const ScreenVertex* corners, c
         d.visible_shrinks = 1;
         to_clip(*shrinkTo, &d.visible_centre[0], &d.visible_centre[1]);
     }
-    SsxGfxDraw& to = current_draw_keyed(0, for_target(d)); // the lowest key: after everything else
+    for_target(d);
+    SsxGfxDraw& to = current_draw_keyed(0, d); // the lowest key: after everything else
     for (int i = 0; i < count; i++) g.indices.push_back(vertex(corners[i], rgba[i]));
     to.index_count += (uint32_t)count;
 }
@@ -776,28 +806,25 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
            const tPS2DrawState* sortState)
 {
     if (count < 3) return;
-    SsxGfxDraw made = for_target(make_draw(state, textured, lightmap));
     HomogeneousVertex shown[4];
-    if (gButtonNext.button >= 0 && textured && count == 4 && show_button(vertices, shown)) {
-        ButtonPrompts::set(made, gButtonNext.button);
-        vertices = shown;
-    }
-    float distance = 0.0f;
-    if (state.DepthMask) {
-        for (int i = 0; i < count; i++) distance += vertices[i].w;
-        distance /= (float)count;
-    }
-    uint32_t blendKey;
-    const uint32_t key = draw_keys(state, made, sortState, &blendKey, distance);
-    SsxGfxDraw& d = current_draw_keyed(key, made, blendKey);
+    const bool button = gButtonNext.button >= 0 && textured && count == 4 && show_button(vertices, shown);
+    if (button) vertices = shown;
     const uint32_t first = (uint32_t)g.vertices.size();
     float tw, th;
     target_size(&tw, &th);
-    const float baseX = 2048.0f - tw / 2.0f, baseY = 2048.0f - th / 2.0f;
+    const float baseX = 2048.0f - tw / 2.0f, baseY = 2048.0f - th / 2.0f, shift = ui_shift_pixels();
+    g.vertices.resize(first + (size_t)count);
+    SsxGfxVertex* const to = g.vertices.data() + first;
+    // Whether all of it is past one side of the view, or nearer than the near plane (cut_at_near): then there is nothing to
+    // draw. Of a crowd's trails most are.
+    bool left = true, right = true, below = true, above = true, near = true, someNear = false;
+    // Nor is there where it blends by an alpha of 0 and leaves the depth alone, as one side of a board's trail does.
+    const int mode = (int)state.BlendMode0;
+    bool clear = state.DepthMask && (mode == 3 || mode == 4 || mode == 5 || mode == 7 || mode == 8);
     for (int i = 0; i < count; i++) {
         const HomogeneousVertex& h = vertices[i];
-        SsxGfxVertex o = {};
-        o.x = (h.x / 16.0f - baseX * h.w + ui_shift_pixels() * h.w) * 2.0f / tw - h.w;
+        SsxGfxVertex& o = to[i];
+        o.x = (h.x / 16.0f - baseX * h.w + shift * h.w) * 2.0f / tw - h.w;
         o.y = h.w - (h.y / 16.0f - baseY * h.w) * 2.0f / th;
         o.z = h.z / 16777216.0f;
         // Past the far end the GS keeps its smallest z rather than leaving the pixel out (the PS2's programs clip only
@@ -812,23 +839,42 @@ void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int co
         o.a = h.rgba[3] / 255.0f;
         o.u1 = h.u1;
         o.v1 = h.v1;
-        g.vertices.push_back(o);
+        left &= o.x < -o.w;
+        right &= o.x > o.w;
+        below &= o.y < -o.w;
+        above &= o.y > o.w;
+        near &= o.z > o.w;
+        someNear |= o.z > o.w;
+        clear &= h.rgba[3] == 0;
     }
+    if (left || right || below || above || near || clear) {
+        g.vertices.resize(first);
+        return;
+    }
+    float distance = 0.0f;
+    if (state.DepthMask) {
+        for (int i = 0; i < count; i++) distance += vertices[i].w;
+        distance /= (float)count;
+    }
+    const SsxGfxDraw* made = &made_draw(state, textured, lightmap);
+    SsxGfxDraw withButton;
+    if (button) {
+        withButton = *made;
+        ButtonPrompts::set(withButton, gButtonNext.button);
+        made = &withButton;
+    }
+    uint32_t blendKey;
+    const uint32_t key = draw_keys(state, *made, sortState, &blendKey, distance);
+    SsxGfxDraw& d = current_draw_keyed(key, *made, blendKey);
     for (int i = 2; i < count; i++) { // a strip's triangles, every other one turned round
         const uint32_t a = first + i - 2, b = first + i - 1, c = first + i;
         const auto tooNear = [](uint32_t i) { return g.vertices[i].z > g.vertices[i].w; };
-        if (tooNear(a) || tooNear(b) || tooNear(c)) {
+        if (someNear && (tooNear(a) || tooNear(b) || tooNear(c))) {
             d.index_count += (i & 1) ? cut_at_near(b, a, c) : cut_at_near(a, b, c);
             continue;
         }
-        if (i & 1) {
-            g.indices.push_back(b);
-            g.indices.push_back(a);
-        } else {
-            g.indices.push_back(a);
-            g.indices.push_back(b);
-        }
-        g.indices.push_back(c);
+        const uint32_t three[3] = {i & 1 ? b : a, i & 1 ? a : b, c};
+        g.indices.insert(g.indices.end(), three, three + 3);
         d.index_count += 3;
     }
 }
@@ -941,7 +987,7 @@ void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, c
                bool lightmap, float distance)
 {
     if (s.mesh < 0) return;
-    const SsxGfxDraw d = for_target(make_draw(state, textured, lightmap));
+    const SsxGfxDraw& d = made_draw(state, textured, lightmap);
     uint32_t blendKey;
     const uint32_t key = draw_keys(state, d, sortState, &blendKey, distance);
     // Joined to the draw before when it is the same state and its skins end here.
@@ -1149,31 +1195,81 @@ void present(unsigned int clearColour, int pictureTop, int pictureHeight, const 
         if (target < 0) return (int)g.targetOrder.size();
         return (int)(std::find(g.targetOrder.begin(), g.targetOrder.end(), target) - g.targetOrder.begin());
     };
-    // Their memory stays from frame to frame.
-    static std::vector<int> groups, sortedGroups;
-    static std::vector<uint32_t> order;
+    // Draws that come to lie beside each other and differ in nothing but what they draw become one: that is most of the
+    // course's, and each costs the host more than what is in it. Their memory stays from frame to frame.
+    static std::vector<int> groups;
+    static std::vector<uint32_t> places, order, spare;
     static std::vector<SsxGfxDraw> sorted;
+    static std::vector<SsxGfxSkin> skins;
+    static std::vector<uint32_t> indices;
     static std::vector<SsxGfxPass> passes;
     passes.clear();
-    groups.resize(g.draws.size());
-    for (size_t i = 0; i < groups.size(); i++) groups[i] = group(g.drawTargets[i]);
     {
-        order.resize(g.draws.size());
-        for (uint32_t i = 0; i < order.size(); i++) order[i] = i;
-        std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
-            if (groups[a] != groups[b]) return groups[a] < groups[b];
-            if (g.keys[a] != g.keys[b]) return g.keys[a] > g.keys[b];
-            return a < b;
-        });
+        PORT_PROFILE("sorting draws");
+        const size_t count = g.draws.size();
+        places.resize(count);
+        order.resize(count);
+        spare.resize(count);
+        int target = -1, at = group(-1);
+        for (size_t i = 0; i < count; i++) {
+            if (g.drawTargets[i] != target) {
+                target = g.drawTargets[i];
+                at = group(target);
+            }
+            places[i] = (uint32_t)at;
+            order[i] = (uint32_t)i;
+        }
+        // By the key from the largest down, then by the target, a byte at a time from the lowest. What is equal stays as it
+        // came.
+        const auto sortBy = [&](const std::vector<uint32_t>& values, uint32_t flip) {
+            for (int shift = 0; shift < 32; shift += 8) {
+                uint32_t starts[256] = {};
+                const auto byte = [&](uint32_t i) { return ((values[i] ^ flip) >> shift) & 0xFF; };
+                for (uint32_t i : order) starts[byte(i)]++;
+                if (count == 0 || starts[byte(order[0])] == count) continue; // they all have the same
+                uint32_t start = 0;
+                for (uint32_t& n : starts) {
+                    const uint32_t here = n;
+                    n = start;
+                    start += here;
+                }
+                for (uint32_t i : order) spare[starts[byte(i)]++] = i;
+                order.swap(spare);
+            }
+        };
+        sortBy(g.keys, ~0u);
+        sortBy(places, 0);
         sorted.clear();
-        sortedGroups.clear();
-        sorted.reserve(order.size());
-        for (uint32_t i : order) {
-            sorted.push_back(g.draws[i]);
-            sortedGroups.push_back(groups[i]);
+        groups.clear();
+        skins.clear();
+        indices.clear();
+        for (const uint32_t i : order) {
+            const SsxGfxDraw& from = g.draws[i];
+            const int to = (int)places[i];
+            const bool meshes = from.skin_count != 0;
+            if (sorted.empty() || groups.back() != to || (sorted.back().skin_count != 0) != meshes ||
+                !same_draw(sorted.back(), from)) {
+                sorted.push_back(from);
+                groups.push_back(to);
+                SsxGfxDraw& d = sorted.back();
+                d.first_skin = (uint32_t)skins.size();
+                d.first_index = (uint32_t)indices.size();
+                d.skin_count = d.index_count = 0;
+            }
+            SsxGfxDraw& d = sorted.back();
+            if (meshes) {
+                const auto first = g.skins.begin() + from.first_skin;
+                skins.insert(skins.end(), first, first + from.skin_count);
+                d.skin_count += from.skin_count;
+            } else {
+                const auto first = g.indices.begin() + from.first_index;
+                indices.insert(indices.end(), first, first + from.index_count);
+                d.index_count += from.index_count;
+            }
         }
         g.draws.swap(sorted);
-        groups.swap(sortedGroups);
+        g.skins.swap(skins);
+        g.indices.swap(indices);
     }
     size_t next = 0;
     for (int k = 0; k <= (int)g.targetOrder.size(); k++) {
@@ -1376,10 +1472,16 @@ int effect_step(float distance)
 {
     // Steps of 4 keys (a metre and a half) up close and of a quarter of the distance far away: about thirty in all, so that
     // what lies close together, such as falling snow, stays few draws.
-    const int key = distance_key(std::max(distance, 0.0f));
-    int width = 4;
-    while (key >= width * 8) width *= 2;
-    return key / width * width;
+    static const std::array<int, 1024> steps = [] {
+        std::array<int, 1024> all;
+        for (int key = 0; key < (int)all.size(); key++) {
+            int width = 4;
+            while (key >= width * 8) width *= 2;
+            all[key] = key / width * width;
+        }
+        return all;
+    }();
+    return steps[distance_key(std::max(distance, 0.0f))];
 }
 
 void textures_replaced()

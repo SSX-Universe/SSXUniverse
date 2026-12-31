@@ -71,22 +71,27 @@ enum class Seen {
 };
 inline Seen box_seen(const float low[3], const float high[3], const float toClip[4][4])
 {
-    int left = 0, right = 0, below = 0, above = 0, near = 0, far = 0;
-    for (int i = 0; i < 8; i++) {
-        const float p[3] = {i & 1 ? high[0] : low[0], i & 2 ? high[1] : low[1], i & 4 ? high[2] : low[2]};
-        float c[4];
-        for (int k = 0; k < 4; k++) {
-            c[k] = p[0] * toClip[0][k] + p[1] * toClip[1][k] + p[2] * toClip[2][k] + toClip[3][k];
-        }
-        left += c[0] < -c[3];
-        right += c[0] > c[3];
-        below += c[1] < -c[3];
-        above += c[1] > c[3];
-        near += c[2] > c[3] || c[3] <= 0.0f;
-        far += c[2] < c[3] * kFarthest;
+    // Four corners at a time.
+    typedef float Four __attribute__((vector_size(16)));
+    typedef int Bits __attribute__((vector_size(16)));
+    const Four x = {low[0], high[0], low[0], high[0]}, y = {low[1], low[1], high[1], high[1]};
+    Bits left = {}, right = {}, below = {}, above = {}, near = {}, far = {}; // -1 for each corner that is
+    for (int i = 0; i < 2; i++) {
+        const float z = i ? high[2] : low[2];
+        Four c[4];
+        for (int k = 0; k < 4; k++) c[k] = x * toClip[0][k] + y * toClip[1][k] + z * toClip[2][k] + toClip[3][k];
+        left += (Bits)(c[0] < -c[3]);
+        right += (Bits)(c[0] > c[3]);
+        below += (Bits)(c[1] < -c[3]);
+        above += (Bits)(c[1] > c[3]);
+        near += (Bits)(c[2] > c[3]) | (Bits)(c[3] <= 0.0f);
+        far += (Bits)(c[2] < c[3] * kFarthest);
     }
-    if (left == 8 || right == 8 || below == 8 || above == 8 || near == 8) return Seen::kNot;
-    return near || far ? Seen::kEdge : Seen::kIn;
+    const auto count = [](Bits b) { return -(b[0] + b[1] + b[2] + b[3]); };
+    if (count(left) == 8 || count(right) == 8 || count(below) == 8 || count(above) == 8) return Seen::kNot;
+    const int nearer = count(near);
+    if (nearer == 8) return Seen::kNot;
+    return nearer || count(far) ? Seen::kEdge : Seen::kIn;
 }
 
 } // namespace gfx
