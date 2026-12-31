@@ -113,5 +113,6 @@ A camera file of the game's kind, such as those in the game's `DATA/CAMERA`. It 
 
 - Each course keeps its own best times and scores, by your mod's `id` and the folder's name. A mod with only one level goes by the `id` alone. Don't change either once people play it.
 - A level that can't be used is left out, and the rest of the mod still works. The log says what is wrong with it: Settings > Launcher > Debug log.
-- Level mods for SSX Mod Manager are turned into this form when you add them.
+- Level mods for SSX Mod Manager are turned into this form when you add them. Courses among a mod's `files` replace the game's instead.
+- A level's base is the game's own course, also while another mod replaces that one.
 - Mod courses are in Single Event and the other modes outside the World Circuit. They aren't in SSX Online yet.

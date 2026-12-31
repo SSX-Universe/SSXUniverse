@@ -1284,8 +1284,7 @@ int Run(Options opt) {
       if (e.kind == launcher::EntryKind::Game) games.push_back(e.id);
     }
     app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods,
-        [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); },
-        std::map<std::string, launcher::CourseFiles>{{"tricky", app::CourseFilesOf("tricky")}}));
+        [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); }));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);

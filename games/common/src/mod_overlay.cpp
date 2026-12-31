@@ -354,9 +354,7 @@ struct Builder {
     return {folder + name, folder};
   }
 
-  // `copy`: the name of the copy of its course's archive that its files for that go into. Without one those are left out.
-  void Add(const ModFiles& mod, const std::string& copy = {}) {
-    const auto own = [&](const std::vector<std::string>& archives) { return !mod.course.archive.empty() && archives == std::vector{mod.course.archive}; };
+  void Add(const ModFiles& mod) {
     std::vector<std::pair<std::string, Part>> all;
     List(mod.files, "", all, nullptr);
     std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -365,24 +363,18 @@ struct Builder {
     std::stable_partition(all.begin(), all.end(), [](const auto& f) { return Lower(f.first).ends_with(".big"); });
     std::vector<std::pair<std::string, Part>> pngs;
     for (const auto& [name, part] : all) {
-      std::string key = Lower(name);
-      if (own({key})) {
-        if (copy.empty()) continue;
-        key = copy;
-      }
+      const std::string key = Lower(name);
       if (PictureNumber(key.substr(key.rfind('/') + 1)) && key.find('/') != std::string::npos) {
         pngs.push_back({name, part});
       } else if (const std::string changed = Changed(key); !changed.empty()) {
-        if (copy.empty()) changes[changed].push_back({part, name});
-      } else if (auto [archives, member] = key == copy ? std::pair{std::vector<std::string>{}, std::string()} : Archives(name); !archives.empty()) {
-        if (own(archives) == copy.empty()) continue;
-        if (!copy.empty()) archives = {copy};
+        changes[changed].push_back({part, name});
+      } else if (const auto [archives, member] = Archives(name); !archives.empty()) {
         for (const std::string& archive : archives) {
           const auto [memberKey, folder] = InArchive(archive, Lower(member));
           members[archive][memberKey] = {part, folder + member};
           pictures.erase({archive, memberKey});
         }
-      } else if (copy.empty() || key == copy) {
+      } else {
         files[key] = part;
         members.erase(key);
         tables.erase(key);
@@ -394,15 +386,13 @@ struct Builder {
       const size_t slash = name.rfind('/');
       std::string texture = name.substr(0, slash);
       if (!Lower(texture).ends_with(".ssh")) texture += ".ssh";
-      auto [archives, member] = Archives(texture);
-      if (own(archives) == copy.empty()) continue;
-      if (!copy.empty()) archives = {copy};
+      const auto [archives, member] = Archives(texture);
       const u32 number = *PictureNumber(Lower(name.substr(slash + 1)));
       if (archives.empty()) pictures[{"", Lower(texture)}][number] = {part.path, name};
       for (const std::string& archive : archives) pictures[{archive, InArchive(archive, Lower(member)).first}][number] = {part.path, name};
     }
     std::map<std::pair<std::string, std::string>, bool> untouched;
-    for (const ModPicture& p : copy.empty() ? mod.pictures : std::vector<ModPicture>{}) {
+    for (const ModPicture& p : mod.pictures) {
       const auto [it, fresh] = untouched.try_emplace({p.archive, p.file});
       if (fresh) it->second = Untouched(p.archive, p.file);
       if (it->second) pictures[{p.archive, p.file}][p.number] = {p.place, "", p.width, p.height};
@@ -734,9 +724,8 @@ struct Builder {
       std::string copy, swaps;
     };
     std::vector<Copied> courses;
-    const auto add = [&](const ModFiles::Course& course, const ModFiles* mod) {  // mod: whose files are for it, unless it has a folder
+    const auto add = [&](const ModFiles::Course& course) {
       const std::string& from = course.archive;
-      if (from.empty()) return true;
       if (!installed.contains(from)) {
         result.notes.push_back(std::format("{}: the game has no such course", from));
         return true;
@@ -744,22 +733,27 @@ struct Builder {
       // Its name isn't an archive's for anything that looks for those.
       const std::string copy = std::format("{}#{}", from, courses.size());
       installed[copy] = installed.at(from);
-      if (const auto it = files.find(from); it != files.end()) files[copy] = Part(it->second);
-      if (const auto it = members.find(from); it != members.end()) members[copy] = std::map(it->second);
-      std::vector<std::pair<std::string, std::map<u32, Png>>> also;
-      for (const auto& [texture, pngs] : pictures) {
-        if (texture.first == from) also.emplace_back(texture.second, pngs);
+      // What mods change of the game's course is in it too, unless one has another course in its place: parts of two don't go together.
+      const auto changed = members.find(from);
+      const bool replaced = files.contains(from) || (changed != members.end() && std::any_of(changed->second.begin(), changed->second.end(), [&](const auto& m) {
+        return m.first.substr(m.first.rfind('/') + 1) == course.code + ".pbd";
+      }));
+      if (replaced) {
+        files[copy] = installed.at(copy);
+      } else {
+        if (changed != members.end()) members[copy] = std::map(changed->second);
+        std::vector<std::pair<std::string, std::map<u32, Png>>> also;
+        for (const auto& [texture, pngs] : pictures) {
+          if (texture.first == from) also.emplace_back(texture.second, pngs);
+        }
+        for (auto& [name, pngs] : also) pictures[{copy, name}] = std::move(pngs);
       }
-      for (auto& [name, pngs] : also) pictures[{copy, name}] = std::move(pngs);
       courses.push_back({&course, copy, {}});
-      if (!mod) return AddLevel(course, copy, courses.back().swaps);
-      Add(*mod, copy);
-      return true;
+      return AddLevel(course, copy, courses.back().swaps);
     };
     for (const ModFiles& mod : mods) {
-      add(mod.course, &mod);
       for (const ModFiles::Course& level : mod.levels) {
-        if (rules && !add(level, nullptr)) return error = "a file can't be written", false;
+        if (rules && !add(level)) return error = "a file can't be written", false;
       }
     }
 
@@ -877,7 +871,6 @@ struct Builder {
     for (const auto& [course, copy, swaps] : courses) {
       const auto own = members.find(copy);
       const bool changed = files.contains(copy) || (own != members.end() && !own->second.empty());
-      if (!changed && course->code.empty()) continue;  // nothing in it can be used
       const auto picture = [&](const std::string& png) { return png.empty() ? 0u : AddPicture({png, platform::FileName(png)}); };
       const u32 screen = picture(course->screen), banner = picture(course->banner);
       added += std::format("course {}\t{}\t{}\t{}\t{}\t{}\t{}\n", course->archive, changed ? copy : course->archive, screen, banner, course->id, GameText(course->name, kLongestCourse), GameText(course->about, kLongestAbout));

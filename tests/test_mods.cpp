@@ -254,14 +254,6 @@ SSX_TEST(ModsThatChangeTheSameAreFound) {
   CHECK(all[0].others.empty() && all[1].others.empty());
   std::swap(mods[0], mods[1]);
   CHECK(relating.Of(mods)[0].hidden);
-
-  // A mod with the ground of one course, however it has it, brings a course of its own; one with more of them, or none, doesn't.
-  const CourseFiles game{{"data/models/snow", "data/models/gari"}, ".pbd"};
-  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/snow.pbd"), "data/models/snow_sky.pbd", "data/x"}, game), std::string("data/models/snow"));
-  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/SNOW/snow.pbd")}, game), std::string("data/models/snow"));
-  CHECK_EQ(OwnCourse({ChangedPlace("DATA/MODELS/SNOW.BIG")}, game), std::string("data/models/snow"));
-  CHECK(OwnCourse({"data/models/snow.pbd", "data/models/gari.pbd"}, game).empty() && OwnCourse({"data/models/snow_sky.pbd"}, game).empty());
-  CHECK(Besides({"data/models/snow.pbd", "data/x"}, "data/models/snow") == ModChanges({"data/x"}));
 }
 
 SSX_TEST(ModsAreAddedReplacedAndRemoved) {
@@ -859,8 +851,8 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
   platform::RemovePath(folder);
 }
 
-// Two mods with a course each for the same one of the game's, and one that changes that itself.
-SSX_TEST(ModsBringCoursesOfTheirOwn) {
+// A course among a mod's files replaces the game's: of two, the later one's. It is no course beside those.
+SSX_TEST(ModsReplaceTheGamesCourses) {
   const std::string folder = Folder("courses");
   const auto put = [&](const std::string& path, std::string_view bytes) {
     const std::string file = platform::JoinPath(folder, path);
@@ -871,24 +863,19 @@ SSX_TEST(ModsBringCoursesOfTheirOwn) {
   put("all/DATA/MODELS/gari.adl", "other sounds");
   put("one/DATA/MODELS/gari.pbd", "the first's");
   put("one/DATA/new.txt", "for the whole game");
-  put("two/DATA/MODELS/GARI.BIG", Big({{"data/models/gari.pbd", "whole"}, {"data/models/gari.ssf", "whole too"}}, true));
+  put("two/DATA/MODELS/GARI.BIG", Big({{"data/models/gari.pbd", "whole"}, {"data/models/gari.ssf", "whole too"}, {"data/models/gari.adl", "whole as well"}}, true));
   put("two/DATA/MODELS/GARI/gari.pbd", "the second's");
   put("out/x", "");
   const auto at = [&](const char* name) { return platform::JoinPath(folder, name); };
-  games::common::ModFiles one(at("one")), two(at("two"));
-  one.course = {"data/models/gari.big", "a.one", "One\xC3\xA9", "About it"}, two.course = {"data/models/gari.big", "a.two", "Two"};
   games::common::ModOverlay result;
   std::string error;
-  CHECK(games::common::BuildModOverlay(at("install"), {one, two, at("all")}, at("out"), result, error) && result.courses == 2 && result.notes.empty());
+  CHECK(games::common::BuildModOverlay(at("install"), {at("two"), at("one"), at("all")}, at("out"), result, error) && result.courses == 0 && result.notes.empty());
   const std::string list = platform::JoinPath(at("out"), "files.txt");
   std::vector<u8> listed;
   port::ModList mods;
   CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
-  CHECK(mods.courses.size() == 2 && mods.courses[0].archive == "data/models/gari.big" && mods.courses[0].id == "a.one" && mods.courses[0].name == "One?" && mods.courses[0].about == "About it");
-  const std::string game = Overlaid(list, "data/models/gari.big"), first = Overlaid(list, mods.courses[0].file), second = Overlaid(list, mods.courses[1].file);
-  CHECK(InBig(game, "data/models/gari.pbd") == "ground" && InBig(game, "data/models/gari.adl") == "other sounds");
-  CHECK(InBig(first, "data/models/gari.pbd") == "the first's" && InBig(first, "data/models/gari.adl") == "other sounds" && InBig(first, "data/models/gari.ssf") == "things");
-  CHECK(InBig(second, "data/models/gari.pbd") == "the second's" && InBig(second, "data/models/gari.ssf") == "whole too");
+  const std::string game = Overlaid(list, "data/models/gari.big");
+  CHECK(mods.courses.empty() && InBig(game, "data/models/gari.pbd") == "the first's" && InBig(game, "data/models/gari.adl") == "other sounds" && InBig(game, "data/models/gari.ssf") == "whole too");
   CHECK_EQ(Overlaid(list, "data/new.txt"), std::string("for the whole game"));
 }
 
@@ -930,6 +917,7 @@ SSX_TEST(ModsBringLevelsInFolders) {
   put("mod/Mine/camera.cml", CameraFile(false));
   put("mod/Bare/level.json", R"({"base": "elysium"})");
   put("mod/Lost/level.json", R"({"base": "Nowhere", "name": "Lost"})");
+  put("over/DATA/MODELS/elysium.pbd", "another course");  // in the game's place, which the levels hear nothing of
   put("out/x", "");
   games::common::LevelRules rules{{{"elysium", "Elysium Alps", "data/camera/elysium.cml"}}, "data/models/", "data/audio/", "data/audio/audio.big", "data/config/banks.inf",
                                   games::tricky::CheckCameraFile, games::tricky::MergeBankList};
@@ -940,13 +928,13 @@ SSX_TEST(ModsBringLevelsInFolders) {
   CHECK(mod.levels[0].name == "Elysium Alps" && mod.levels[1].id == "a.b/mine");
   games::common::ModOverlay result;
   std::string error;
-  CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {mod}, platform::JoinPath(folder, "out"), result, error, nullptr, nullptr, &rules));
+  CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {platform::JoinPath(folder, "over"), mod}, platform::JoinPath(folder, "out"), result, error, nullptr, nullptr, &rules));
   CHECK(result.courses == 2 && result.notes.size() == 1);  // the nonsense
   const std::string list = platform::JoinPath(folder, "out/files.txt");
   std::vector<u8> listed;
   port::ModList mods;
   CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods) && mods.courses.size() == 2);
-  CHECK(mods.courses[0].file == "data/models/elysium.big" && mods.courses[0].swaps.empty() && !mods.courses[0].own("location"));
+  CHECK(InBig(Overlaid(list, mods.courses[0].file), "data/models/elysium.pbd") == "ground" && InBig(Overlaid(list, "data/models/elysium.big"), "data/models/elysium.pbd") == "another course" && mods.courses[0].swaps.empty() && !mods.courses[0].own("location"));
   const port::ModCourse& mine = mods.courses[1];
   const std::string archive = Overlaid(list, mine.file);
   CHECK(InBig(archive, "data/models/elysium.pbd") == "my ground" && InBig(archive, "data/models/elysiu_l.ssh") == "my light" && InBig(archive, "data/models/elysium_sky.ssh") == "sky");

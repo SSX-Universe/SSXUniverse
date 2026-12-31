@@ -23,17 +23,6 @@ using ModChanges = std::vector<std::string>;
 
 // Where a path of a mod's "files" leads, as above. `path` is without "files/".
 std::string ChangedPlace(std::string_view path);
-// Where a game keeps its courses, for those that mods bring: "data/models/gari" and so on, and the end of the name of the file with
-// the ground in each (".pbd").
-struct CourseFiles {
-  std::vector<std::string> places;
-  std::string ground;
-};
-// A mod that changes the ground of a single course brings a course of its own: the place of the one it is made from, or empty.
-// SSX Tricky lists those beside its own, and they clash with nothing.
-std::string OwnCourse(const ModChanges& changes, const CourseFiles& game);
-// What of `changes` isn't a part of that course.
-ModChanges Besides(const ModChanges& changes, const std::string& course);
 // The single things that a table of texts (".csv") or a list of songs (".add.inf") changes in its file.
 ModChanges ChangedWithin(std::string_view path, std::string_view text);
 

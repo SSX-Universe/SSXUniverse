@@ -342,8 +342,8 @@ WorkshopMod ReadMod(const std::string& path) {
   return m;
 }
 
-ModLibrary::ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert, PlacePictures place, std::map<std::string, CourseFiles> courses)
-    : root_(std::move(root)), gameIds_(std::move(gameIds)), convert_(std::move(convert)), place_(std::move(place)), courses_(std::move(courses)) {
+ModLibrary::ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert, PlacePictures place)
+    : root_(std::move(root)), gameIds_(std::move(gameIds)), convert_(std::move(convert)), place_(std::move(place)) {
   thread_ = std::thread([this] { Work(); });
 }
 
@@ -439,12 +439,6 @@ std::vector<WorkshopMod> ModLibrary::List() {
       const auto had = read_.find(path);
       WorkshopMod m = had != read_.end() && had->second.stamp == stamp ? had->second : ReadMod(path);
       m.stamp = stamp;
-      if (const auto files = courses_.find(gameId); files != courses_.end() && m.changes && !m.addsCourse) {
-        if (const std::string course = OwnCourse(*m.changes, files->second); !course.empty()) {
-          m.changes = std::make_shared<const ModChanges>(Besides(*m.changes, course));
-          m.addsCourse = true, ++m.levels;
-        }
-      }
       now[path] = m;
       if (m.fault.empty() && m.gameId != gameId) m.fault = "It is for another game, so it belongs in that game's folder.";
       if (const auto [first, fresh] = ids.emplace(m.id, m.file); !fresh && m.fault.empty()) {
