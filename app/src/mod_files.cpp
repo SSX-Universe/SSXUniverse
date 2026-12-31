@@ -99,6 +99,19 @@ bool WriteCut(const std::string& path, std::span<const u8> png, float widthToHei
   return WritePng(path, cut);
 }
 
+// The whole of a mod's icon, with nothing around it where its shape is another. What can be seen through stays so.
+bool WriteWhole(const std::string& path, std::span<const u8> png, float widthToHeight) {
+  Image from;
+  if (!platform::DecodePng(png, 4096, from) || from.Empty()) return false;
+  const u32 width = std::max(from.width, static_cast<u32>(static_cast<float>(from.height) * widthToHeight));
+  const u32 height = std::max(from.height, static_cast<u32>(static_cast<float>(from.width) / widthToHeight));
+  if (width > 4096 || height > 4096) return false;
+  rhi::ImageData whole{width, height, std::vector<u8>(size_t{width} * height * 4)};
+  const size_t left = (width - from.width) / 2, top = (height - from.height) / 2;
+  for (size_t y = 0; y < from.height; ++y) std::copy_n(from.rgba.data() + y * from.width * 4, size_t{from.width} * 4, whole.rgba.data() + ((top + y) * width + left) * 4);
+  return WritePng(path, whole);
+}
+
 // A folder of that name in another, whatever case it is in.
 std::string FolderIn(const std::string& path, const std::string& name) {
   for (const platform::DirectoryEntry& e : platform::ListDirectory(path)) {
@@ -445,7 +458,7 @@ void ModsAhead::Work() {
                                                                                         m.changes ? launcher::OwnCourse(*m.changes, CourseFilesOf(gameId_)) : "", m.author, m.iconPng, m.picturePng});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + (pack_ ? "\n14 packed\n" : "\n14\n");  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n15 packed\n" : "\n15\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);
@@ -518,8 +531,9 @@ void ModsAhead::Work() {
   std::string why = "its folder can't be made";
   const bool made = platform::CreateDirectories(overlay);
   size_t pictured = 0;
+  constexpr float kBannerShape = 254.0f / 79.0f;
   const auto cut = [&](games::common::ModFiles::Course& course, std::span<const u8> png) {
-    for (const auto& [to, shape, name] : {std::tuple{&course.screen, 16.0f / 9.0f, "screen"}, {&course.banner, 254.0f / 79.0f, "banner"}}) {
+    for (const auto& [to, shape, name] : {std::tuple{&course.screen, 16.0f / 9.0f, "screen"}, {&course.banner, kBannerShape, "banner"}}) {
       const std::string path = platform::JoinPath(overlay, std::format("course{}_{}.png", pictured, name));
       if (WriteCut(path, png, shape)) *to = path;
     }
@@ -534,6 +548,12 @@ void ModsAhead::Work() {
       if (!level.picture.empty() && level.screen.empty()) notes.push_back(std::format("{}: {} can't be used", level.name, platform::FileName(level.picture)));
       // A mod's own picture stands for its only course.
       if (level.screen.empty() && folders[i].levels.size() == 1 && (z.picture || z.icon)) cut(level, z.picture ? *z.picture : *z.icon);
+      // On the loading screen its own icon goes before the picture.
+      if (level.loadingIcon.empty()) continue;
+      const auto at = platform::StampOf(level.loadingIcon);
+      const std::string path = platform::JoinPath(overlay, std::format("course{}_loading.png", pictured++));
+      if (at && at->size <= kMostPicture && platform::ReadFile(level.loadingIcon, png) && WriteWhole(path, png, kBannerShape)) level.banner = path;
+      else notes.push_back(std::format("{}: {} can't be used", level.name, platform::FileName(level.loadingIcon)));
     }
     if (z.course.empty()) continue;
     games::common::ModFiles::Course& course = folders[i].course;

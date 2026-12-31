@@ -9,6 +9,7 @@ My Mod.zip
    └─ Snow Belline/
       ├─ level.json
       ├─ course.png
+      ├─ loading.png
       ├─ belline.pbd   belline.ssh   belline.ssf   belline.ltg
       ├─ belline.adl   belline.aip   belline.sop   belline.map
       ├─ belline_L.ssh   belline_sky.pbd   belline_sky.ssh
@@ -42,6 +43,7 @@ Start from there and add what you change. Don't put in files that you didn't cha
   "about": "A sunset run through the pines.",
 
   "picture": "course.png",
+  "loadingIcon": "loading.png",
   "mapMarker": [0.47, 0.35],
   "voidColour": "#4080C0",
 
@@ -60,12 +62,19 @@ Only `base` has to be there.
 | `name` | What the course is called in the game |
 | `location`, `difficulty`, `verticalDrop`, `length` | The lines on the loading screen. Any text, up to 29 letters each |
 | `about` | The text under it on Select Venue |
-| `picture` | A PNG for the wheel and the loading screen. `course.png` and `picture.png` are found without this line |
+| `picture` | A PNG for the wheel on Select Venue. `course.png` and `picture.png` are found without this line |
+| `loadingIcon` | A PNG for the course's sign on the loading screen, see below. `loading.png` is found without this line |
 | `mapMarker` | Where the light on the loading screen's map is: how far across and how far down, from 0 to 1. Or the name of one of the game's courses, for its place |
 | `voidColour` | The colour behind everything, where there is no sky or ground: `"#RRGGBB"`, or `[red, green, blue]` from 0 to 255 |
 | `bank` | The sounds, see below. `bank.inf` is found without this line |
 | `camera` | The cameras, see below. `camera.cml` is found without this line |
 | `showoff` | How long a showoff lasts, in seconds (10 to 3600), and the points for gold, silver and bronze |
+
+## The loading screen icon
+
+The game's courses have a sign with their logo on the loading screen, and yours can have one too. The sign is 254 by 79; draw it larger in the same shape, such as **1016 by 316**, for a sharp one. What is see-through in the PNG stays see-through, so it can have round corners, and the game puts its shadow behind it. One of another shape is shown whole, in the middle of that place.
+
+Without an icon the loading screen shows the middle of your `picture`, and without that the base's sign.
 
 ## The course's files
 

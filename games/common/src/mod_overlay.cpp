@@ -1043,6 +1043,7 @@ std::vector<ModFiles::Course> FindLevels(const LevelRules& rules, const ModOutfi
       return {};
     };
     level.picture = file("picture", {"course.png", "picture.png"});
+    level.loadingIcon = file("loadingIcon", {"loading.png"});
     level.bankList = file("bank", {"bank.inf"});
     level.camera = file("camera", {"camera.cml"});
 

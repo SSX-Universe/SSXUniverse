@@ -107,6 +107,7 @@ struct ModFiles {
     // Only of one from a folder of its own, where empty is what the game's has.
     std::string code = {}, cameraOf = {};                    // LevelRules::Course's
     std::string picture = {};                                // the PNG in the folder that `screen` and `banner` are to be cut from
+    std::string loadingIcon = {};                            // the PNG to be `banner` in place of that one
     std::vector<std::pair<std::string, std::string>> parts = {};    // for the archive: what comes after the code ("_sky.pbd"), and the file
     std::vector<std::pair<std::string, std::string>> banks = {};    // sound banks: the game's name for one, or a new one, and the file
     std::string bankList = {}, camera = {};                  // files
