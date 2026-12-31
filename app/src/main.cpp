@@ -1992,6 +1992,15 @@ int Run(Options opt) {
     }
     return {};
   };
+  // Of one of this player's runs. What it came to stays among their best. Nothing goes to the server in its place (bestRuns).
+  const auto deleteOwnGhost = [&](const std::string& file) {
+    const auto& all = records.All();
+    if (std::none_of(all.begin(), all.end(), [&](const online::BestRun& r) { return platform::JoinPath(ghostFolder, online::GhostFileName(r)) == file; })) return;
+    if (!platform::RemovePath(file)) return app.Note("The ghost couldn't be deleted", "Another program may be using its file.", platform::NowSeconds());
+    if (const std::string race = online::RaceFileName(file); platform::PathExists(race)) platform::RemovePath(race);  // has it in it
+    log::Info("SSX Online: {} was deleted", file);
+    recordsShown = ~u32{0}, showRecords();
+  };
   // Watch replay and Validate run, on the leaderboards.
   const auto rideRun = [&](const std::string& file, bool watch) -> bool {
     const std::optional<online::Ghost> run = readGhost(file);
@@ -3525,6 +3534,7 @@ int Run(Options opt) {
       case launcher::AppAction::ExportGhost: app.OnGhostExported(sharedGhosts.Export(result.ghost, result.name, app.GetSettings().online.username)); break;
       case launcher::AppAction::RemoveGhost:
         if (sharedGhosts.Remove(result.ghost) || serverGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
+        else deleteOwnGhost(result.ghost);
         break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
       case launcher::AppAction::OpenStudio: paintedPiece = -1, paintedShown.reset(), openStudio(result.characterId, result.name, {}); break;

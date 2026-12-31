@@ -160,7 +160,7 @@ struct LobbySeat {
 };
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
-enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, ReportChat, HidePicture, Order, CloseParty, Watch };
+enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, ReportChat, HidePicture, Order, CloseParty, Watch, DeleteGhost };
 // Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end",
 // and who has control of it: "take", "give" (to whom is in `slot`) or "release".
 struct LobbyResult {
@@ -169,6 +169,7 @@ struct LobbyResult {
   int slot = 0;  // RemovePlayer, HidePicture: whom, by PartyPlayer::slot; ReportPicture, ReportChat: which, by its number in the PartyView
   std::string order, courseId;
   EventType eventType = EventType::Race;
+  std::string file, name;  // DeleteGhost: LobbyGhost's
 };
 
 // A party shown together in the picture behind their lobby, which the app draws. The launcher only knows where each of them
@@ -362,6 +363,7 @@ public:
   static ui::WidgetId ReportChatId(int number);
   static ui::WidgetId ReportPictureId(int number);
   static ui::WidgetId GhostId();
+  static ui::WidgetId GhostEntryId(int index);  // off, the best, each run, and at the end what leads to deleting one
   static ui::WidgetId OptionId(const std::string& key);
   static ui::WidgetId MapTabId(int tab);
   static ui::WidgetId MapEntryId(int index);
@@ -407,6 +409,7 @@ private:
   bool Orders() const { return party_.roomHosts && party_.powers.rooms; }
   std::vector<PartyView::Seat> Removable() const;
   void DrawGhost(Frame& f, int row, std::string& about);
+  void DrawGhostList(Frame& f, LobbyResult& result);
   std::vector<const LobbyGhost*> Ghosts() const;  // of what is chosen now
   void DrawChosen(Frame& f, ui::WidgetId id, int row, std::string_view label, std::string_view value);
   void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
@@ -507,6 +510,9 @@ private:
   bool focusPanel_ = false;          // just opened: put focus inside it
   bool pickingGame_ = false;         // the same of the games
   bool pickingEvent_ = false;        // the kinds of event are listed under their row
+  bool pickingGhost_ = false;        // the same of the ghosts
+  bool deletingGhost_ = false;       // of which one is to be deleted
+  int ghostRow_ = 0, ghostScroll_ = 0;
   bool focusList_ = false;           // and have only just been
   int pickerTab_ = 0;
   int pickerSeat_ = 0;                         // who the character window is for

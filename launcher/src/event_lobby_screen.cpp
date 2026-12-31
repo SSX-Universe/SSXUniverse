@@ -142,6 +142,7 @@ ui::WidgetId EventLobbyScreen::EventTypeId() { return ui::HashId("lobby_event_ty
 ui::WidgetId EventLobbyScreen::GameEntryId(int index) { return ui::HashId("lobby_game_entry", index); }
 ui::WidgetId EventLobbyScreen::EventEntryId(int index) { return ui::HashId("lobby_event_entry", index); }
 ui::WidgetId EventLobbyScreen::GhostId() { return ui::HashId("lobby_ghost"); }
+ui::WidgetId EventLobbyScreen::GhostEntryId(int index) { return ui::HashId("lobby_ghost_entry", index); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
 ui::WidgetId EventLobbyScreen::MapTabId(int tab) { return ui::HashId("lobby_map_tab", tab); }
 ui::WidgetId EventLobbyScreen::MapEntryId(int index) { return ui::HashId("lobby_map_entry", index); }
@@ -694,7 +695,7 @@ std::vector<ui::InputSource> EventLobbyScreen::GuestSources() const {
 void EventLobbyScreen::OpenPanel(Panel panel) {
   panel_ = panel;
   focusPanel_ = true;
-  pickingEvent_ = pickingGame_ = false;
+  pickingEvent_ = pickingGame_ = pickingGhost_ = false;
   // Pickers open on the tab of what is selected now.
   if (panel == Panel::MapPicker) pickerTab_ = std::clamp(Votes() ? AnyGameOf(pick_).value_or(ShownMap().tab) : ShownMap().tab, 0, CustomTab());
   if (panel == Panel::CharacterPicker) pickerTab_ = std::clamp(seats_[static_cast<size_t>(pickerSeat_)].character.tab, 0, CustomTab());
@@ -896,9 +897,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // Everything behind a picker is inert while it is open.
   const bool enabled = ui.InteractionEnabled();
   const bool picker = panel == Panel::MapPicker || panel == Panel::CharacterPicker;
-  if (panel != Panel::EventSettings || Follows()) pickingEvent_ = false;
+  if (panel != Panel::EventSettings || Follows()) pickingEvent_ = pickingGhost_ = false;
   if (panel != Panel::None || !GameChoices().can) pickingGame_ = false;
-  const bool listing = pickingEvent_ || pickingGame_;  // one opened this frame is drawn from the next one, too
+  const bool listing = pickingEvent_ || pickingGame_ || pickingGhost_;  // one opened this frame is drawn from the next one, too
   if (picker || listing) ui.SetInteractionEnabled(false);
   if (panel == Panel::EventSettings) DrawEventSettings(f);
   else if (panel == Panel::Modifiers) DrawModifiers(f);
@@ -941,6 +942,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   ui.SetInteractionEnabled(enabled);
   if (panel == Panel::MapPicker) DrawMapPicker(f);
   if (listing && pickingEvent_) DrawEventList(f);
+  else if (listing && pickingGhost_) DrawGhostList(f, result);
   else if (listing) DrawGameList(f);
   if (order_) result = *std::exchange(order_, std::nullopt);
   if (panel == Panel::CharacterPicker) DrawCharacterPicker(f);
@@ -1506,22 +1508,51 @@ std::string EventLobbyScreen::GhostFile() const {
 
 void EventLobbyScreen::DrawGhost(Frame& f, int row, std::string& about) {
   const auto all = Ghosts();
-  std::vector<std::string> names{"Off", "My best"};
   const std::string picked = PickedGhost();
-  int index = raceGhost_ ? 1 : 0;
-  for (const LobbyGhost* g : all) {
-    if (raceGhost_ && g->file == picked) index = static_cast<int>(names.size());
-    names.push_back(g->name);
-  }
-  if (ui::OptionRow(f.ui, f.canvas, theme_, GhostId(), f.Row(row), "Ghost", index, names)) {
-    raceGhost_ = index > 0;
-    pickedGhost_ = index > 1 ? all[static_cast<size_t>(index) - 2]->file : std::string();
+  const auto at = std::find_if(all.begin(), all.end(), [&](const LobbyGhost* g) { return g->file == picked; });
+  const int index = !raceGhost_ ? 0 : at == all.end() ? 1 : 2 + static_cast<int>(at - all.begin());
+  ghostRow_ = row;
+  if (ui::DropDownRow(f.ui, f.canvas, theme_, GhostId(), f.Row(row), "Ghost", index == 0 ? "Off" : index == 1 ? "My best" : (*at)->name, pickingGhost_)) {
+    pickingGhost_ = focusList_ = true;
+    deletingGhost_ = false;
   }
   if (f.ui.FocusedId() != GhostId()) return;
   about = index == 0      ? "Race without a ghost of an earlier run."
           : index > 1     ? std::string("Race against this run") + (all[static_cast<size_t>(index) - 2]->shared ? "." : " of yours.") + " It stays the ghost, whatever you do in the event."
           : !all.empty() && !all[0]->shared ? "Race against your best run here: " + all[0]->name + "."
                           : "You have no ghost here yet. A run that makes your ten best is the ghost of the next race.";
+}
+
+// What there is to race against, or with `deletingGhost_` the player's own of them, one of which is to go.
+void EventLobbyScreen::DrawGhostList(Frame& f, LobbyResult& result) {
+  std::vector<const LobbyGhost*> all = Ghosts();
+  const auto others = std::find_if(all.begin(), all.end(), [](const LobbyGhost* g) { return g->shared; });
+  const bool own = others != all.begin();
+  if (deletingGhost_) all.erase(others, all.end());
+  std::vector<std::string> names;
+  if (!deletingGhost_) names = {"Off", "My best"};
+  int now = deletingGhost_ ? -1 : raceGhost_ ? 1 : 0;
+  const std::string picked = PickedGhost();
+  for (const LobbyGhost* g : all) {
+    if (!deletingGhost_ && raceGhost_ && g->file == picked) now = static_cast<int>(names.size());
+    names.push_back((deletingGhost_ ? "Delete " : "") + g->name);
+  }
+  if (!deletingGhost_ && own) names.push_back("Delete one of yours...");
+  if (std::exchange(focusList_, false)) f.ui.SetFocus(GhostEntryId(std::max(now, 0))), ghostScroll_ = std::max(now - 5, 0);
+  const detail::DropDownPick pick = detail::LongDropDownList(f, theme_, Rect(kMargin, f.RowTop(ghostRow_), kListWidth, f.rowHeight), kListTop, names, now, &GhostEntryId, ghostScroll_);
+  if (deletingGhost_ && pick.entry >= 0) {
+    const LobbyGhost& g = *all[static_cast<size_t>(pick.entry)];
+    result.action = LobbyAction::DeleteGhost, result.file = g.file, result.name = g.name;
+  } else if (pick.entry >= 2 + static_cast<int>(all.size())) {
+    deletingGhost_ = focusList_ = true;
+    return;
+  } else if (pick.entry >= 0) {
+    raceGhost_ = pick.entry > 0;
+    pickedGhost_ = pick.entry > 1 ? all[static_cast<size_t>(pick.entry) - 2]->file : std::string();
+  }
+  if (!pick.close) return;
+  pickingGhost_ = false;
+  f.ui.SetFocus(GhostId());
 }
 
 // The game's modifiers, a page of the event settings.

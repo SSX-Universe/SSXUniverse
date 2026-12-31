@@ -301,7 +301,7 @@ bool LeaderboardScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   const float y = f.H - kBottom - kBackHeight;
   f.Say(theme_.fontRegular, 26, kMargin, y + kBackHeight * 0.5f, f.W - 2 * kMargin - kBackWidth - 40, theme_.textDim,
         whose_ == Whose::Others ? "Drop a .ghost file on this window to add it, or put it in the Ghosts folder."
-        : whose_ == Whose::Mine ? "Your ten best runs on each map. Select one to race it, watch it or save it as a file."
+        : whose_ == Whose::Mine ? "Your ten best runs on each map. Select one to race it, watch it, save it as a file or delete its ghost."
         : online_.state == OnlineBoards::State::Ready       ? "Everybody's best runs, from the server. A new one is on here once it has been checked."
         : online_.state == OnlineBoards::State::Loading     ? "Asking the server for everybody's runs. These are the ones on this computer."
         : online_.state == OnlineBoards::State::Unreachable ? online_.wrongVersion ? "Incorrect version for the server. These are the runs on this computer." : online_.offline ? "The official server is offline. These are the runs on this computer." : "The server can't be reached. These are the runs on this computer."
@@ -403,16 +403,16 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
       // One of another version doesn't ride the same any more, whether it was honest or not.
       if (run.version.empty() && run.onServer.empty()) asks.push_back(Ask::Validate), names.push_back("Validate run");
     }
-    if (!run.shared && !run.ghost.empty()) asks.push_back(Ask::Export), names.push_back("Save as a file");
+    if (!run.shared && !run.ghost.empty()) asks.insert(asks.end(), {Ask::Export, Ask::Remove}), names.insert(names.end(), {"Save as a file", "Delete ghost"});
     else if (run.shared && run.onServer.empty()) asks.push_back(Ask::Remove), names.push_back(sure_ ? "Select again to remove it" : "Remove");
     const detail::DropDownPick pick = detail::DropDownList(f, theme_, openAt_, names, -1, &EntryId);
-    if (pick.entry >= 0 && asks[static_cast<size_t>(pick.entry)] == Ask::Remove && !sure_) {
+    if (pick.entry >= 0 && asks[static_cast<size_t>(pick.entry)] == Ask::Remove && run.shared && !sure_) {
       sure_ = true;
       return;
     }
     if (pick.entry >= 0) asked_ = {asks[static_cast<size_t>(pick.entry)], *runs[static_cast<size_t>(run_)]};
     if (!pick.close) return;
-    if (asked_.what == Ask::Remove) focusMap_ = true;
+    if (asked_.what == Ask::Remove && asked_.run.shared) focusMap_ = true;
     else focusNext_ = RunId(run_);
     open_ = Choice::None;
     return;
@@ -604,7 +604,7 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
     // This player's own stand out among everybody's.
     const bool own = whose_ == Whose::All && !r.shared;
     if (own) c.FillRect(Rect(row.x, row.y + 6 * s, 5 * s, row.h - 12 * s), theme_.OnRow(theme_.accent, hot), 2.5f * s);
-    // If riding was another then, and whether it has a ghost, which only older runs haven't.
+    // If riding was another then, and whether it has a ghost, which older runs haven't, nor those whose ghost was deleted.
     const std::string note = !fetching_.empty() && r.onServer == fetching_ ? "getting it" : !r.version.empty() ? r.version : !r.shared && r.ghost.empty() && r.onServer.empty() && hot > 0.5f ? "no ghost" : "";
     const float noteWidth = note.empty() ? 0.0f : std::min(150.0f, c.MeasureText(theme_.fontRegular, px * 0.8f * s, note) / s) + 16;
     f.Say(theme_.fontRegular, px * 0.8f, mainX - 160, middle, 150, theme_.OnRow(theme_.textDim, hot), note, Side::Right);

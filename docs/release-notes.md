@@ -2,6 +2,12 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+**Better, in SSX Online**
+
+- **The Ghost row in Single Event** is a drop-down, and you can delete your own ghosts there or on the leaderboards. It asks first, and the result stays.
+
 ## 0.0.6
 
 **New**

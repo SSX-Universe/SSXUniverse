@@ -1250,6 +1250,50 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   h.Frame();
   CHECK(lobby.InEventSettings() && h.ctx.FocusedId() == EventLobbyScreen::EventTypeId() && lobby.Settings().type == EventType::Slopestyle);
 
+  // So is the ghost, however many there are. The player's own can be deleted, once they said so twice.
+  std::vector<LeaderboardRun> runs;
+  for (int i = 0; i < 30; ++i) {
+    runs.push_back({lobby.MapContentId(), lobby.CurrentGame()->id, EventType::Slopestyle, "x/rider/r", "Rider", 60.0, 100u - i, 1, i == 29 ? "none.ghost" : std::format("{}.ghost", i), i >= 2, i >= 2 ? "Sam" : ""});
+  }
+  h.app->SetLeaderboards(runs);
+  const auto open = [&] {
+    h.ctx.SetFocus(EventLobbyScreen::GhostId());
+    h.Press(false, false, false, false, true);
+    h.Frame();
+  };
+  const auto take = [&](int entry) {
+    h.ctx.SetFocus(EventLobbyScreen::GhostEntryId(entry));
+    const AppResult got = h.Press(false, false, false, false, true);
+    h.Frame();
+    return got;
+  };
+  open();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::GhostEntryId(1));
+  take(25);
+  CHECK(lobby.GhostFile() == "23.ghost" && h.ctx.FocusedId() == EventLobbyScreen::GhostId());
+  open();
+  take(3);
+  CHECK_EQ(lobby.GhostFile(), std::string("1.ghost"));
+  open();
+  take(32);  // Delete one of yours
+  CHECK(!h.app->DialogOpen() && h.ctx.FocusedId() == EventLobbyScreen::GhostEntryId(0));
+  take(1);
+  CHECK(h.app->DialogOpen() && lobby.GhostFile() == "1.ghost");
+  h.Press(false, false, false, false, true);  // Cancel has the focus
+  h.Frame();
+  CHECK(!h.app->DialogOpen() && h.ctx.FocusedId() == EventLobbyScreen::GhostId());
+  open();
+  take(32);
+  take(1);
+  h.Press(true, false, false, false, false);
+  h.Press(false, false, true, false, false);  // to Delete, which is left of it
+  AppResult deleted = h.Press(false, false, false, false, true);
+  if (deleted.action == AppAction::None) deleted = h.Frame();
+  CHECK(deleted.action == AppAction::RemoveGhost && deleted.ghost == "1.ghost" && h.Frame().action == AppAction::None);
+  runs.erase(runs.begin() + 1);
+  h.app->SetLeaderboards(runs);
+  CHECK_EQ(lobby.GhostFile(), std::string("0.ghost"));  // the best again
+
   // An event that only one game has is played as that game: picking it brings the game along, and no other can be picked with it.
   for (launcher::GameEntry& e : h.app->Main().MutableEntries()) {
     if (e.id == "ssx3" || e.id == "ssx") e.state = launcher::InstallState::Installed;
