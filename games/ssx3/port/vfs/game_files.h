@@ -89,6 +89,7 @@ public:
 
     // The versions of the game's pieces of clothing that mods have.
     const std::vector<ModItem>& items() const { return m_items; }
+    const std::vector<ModBoard>& boards() const { return m_boards; }
 
     static std::string normalise(const char* path);
 
@@ -103,6 +104,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<GameFile>> m_sources; // what the pieces are of, by path
     std::vector<ModPicture> m_pictures;
     std::vector<ModItem> m_items;
+    std::vector<ModBoard> m_boards;
     std::unordered_map<uint32_t, uint32_t> m_numbered; // the world's textures (BAM.BIG): number -> picture, from 1
 
     std::mutex m_open_lock; // taken after a file's own lock

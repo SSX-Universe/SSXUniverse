@@ -14,7 +14,9 @@
 //   has <what>\t<value>                        of the item before it, where it differs from that piece: "paint", the PNG to lay
 //                                              over its texture, and "icon", the one for the lists. A port leaves out what it
 //                                              doesn't know, so that there can be more of these
-//   board <type>\t<id>\t<name>\t<path>        a board of one of the game's types, by its number, and its texture's file
+//   board <type>\t<id>\t<name>\t<path>        a board of one of the game's types, by its number, and its texture's file (where
+//                                              pieces are items, the PNG to lay over the texture, and
+//                                              then \t and the PNG for the lists, or nothing)
 //   course <archive>\t<file>\t<screen>\t<banner>\t<id>\t<name>\t<about>
 //                                              a course of a mod's own: while it is ridden, <file> is read in place of the
 //                                              archive of the game's course that it is made from. A square and a wide picture
@@ -65,8 +67,8 @@ struct ModOutfit {
 };
 
 struct ModBoard {
-    int type = 0; // the game's number for it: 0 BX, 1 Freestyle, 2 Alpine in both games that have them
-    std::string id, name, file;
+    int type = 0; // the game's number for it: 0 BX, 1 Freestyle, 2 Alpine in the two games that have them, a shape in SSX 3
+    std::string id, name, file, icon;
 };
 
 struct ModItem {
@@ -149,8 +151,8 @@ inline bool read_mod_list(const std::string& text, ModList& out)
                 out.items.push_back({ parts[0], atoi(parts[1].c_str()), parts[2], parts[3], {} });
                 continue;
             }
-            if (parts.size() != 4 || parts[0].size() != 1 || parts[0][0] < '0' || parts[0][0] > '9') return false;
-            out.boards.push_back({ parts[0][0] - '0', parts[1], parts[2], parts[3] });
+            if (parts.size() < 4 || parts.size() > 5 || parts[0].empty() || parts[0].size() > 2 || parts[0].find_first_not_of("0123456789") != std::string::npos) return false;
+            out.boards.push_back({ atoi(parts[0].c_str()), parts[1], parts[2], parts[3], parts.size() > 4 ? parts[4] : std::string() });
             continue;
         }
         if (kind == "outfit" || kind == "wears") {

@@ -538,6 +538,12 @@ struct Builder {
   // The boards of one mod, the same way.
   bool AddBoards(const OutfitRules& rules, const ModOutfits::Folder& from, std::string& list) {
     for (const FoundBoard& board : FindBoards(rules, from, result.notes)) {
+      if (rules.pieces) {  // as with items
+        const std::string icon = board.icon.empty() && rules.drawIcon ? rules.drawIcon(board) : board.icon;
+        list += std::format("board {}\t{}\t{}\t{}\t{}\n", board.type, board.id, board.name, board.picture, icon);
+        ++result.boards;
+        continue;
+      }
       const std::string shown = std::format("boards/{}/{}", board.id.substr(from.mod.size() + 1), platform::FileName(board.picture));
       const std::optional<std::string> named = AddTexture(rules.archive, rules.board + ".ssh", board.picture, shown, std::format("mod{}_bord", result.boards));
       if (!named) return false;
@@ -837,7 +843,7 @@ struct Builder {
       if (Stopped()) return error = "it was called off", false;
       if (!AddOutfits(*outfits, folder, worn)) return error = "a file can't be written", false;
     }
-    for (const ModOutfits::Folder& folder : outfits && !outfits->rules.board.empty() ? outfits->boards : std::vector<ModOutfits::Folder>{}) {
+    for (const ModOutfits::Folder& folder : outfits && (outfits->rules.pieces || !outfits->rules.board.empty()) ? outfits->boards : std::vector<ModOutfits::Folder>{}) {
       if (Stopped()) return error = "it was called off", false;
       if (!AddBoards(outfits->rules, folder, worn)) return error = "a file can't be written", false;
     }
@@ -969,7 +975,10 @@ std::vector<FoundBoard> FindBoards(const OutfitRules& rules, const ModOutfits::F
     const auto png = d.have.find("board.png");
     if (of == rules.boardTypes.end()) notes.push_back(std::format("boards/{}: {}", d.dir, type ? "the game has no type of board called " + *type : "its board.json doesn't say which \"type\" it is"));
     else if (png == d.have.end()) notes.push_back(std::format("boards/{}: there is no Board.png in it", d.dir));
-    else found.push_back({static_cast<int>(of - rules.boardTypes.begin()), d.id, d.name, platform::JoinPath(d.folder, png->second)});
+    else {
+      const auto icon = d.have.find("icon.png");
+      found.push_back({static_cast<int>(of - rules.boardTypes.begin()), d.id, d.name, platform::JoinPath(d.folder, png->second), icon != d.have.end() ? platform::JoinPath(d.folder, icon->second) : std::string()});
+    }
   }
   return found;
 }

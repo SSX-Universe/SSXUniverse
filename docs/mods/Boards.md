@@ -14,6 +14,7 @@ Boards/
     Checkers/
         board.json
         Board.png
+        Icon.png      only for SSX 3, if you want one of your own
 ```
 
 `board.json` says what it is called and which type it is:
@@ -39,6 +40,7 @@ A board belongs to a type, not to a rider. The type decides its shape and how it
 - `Board.png` has both sides in it. For SSX (2000) and SSX Tricky the underside is the left half and the top is the right half.
 - SSX 3's types each have a layout of their own. Export one from the Board Studio to see it.
 - It can be larger than the game's 128 x 128, up to 4096 x 4096.
+- SSX 3 shows a small picture of each board in Equip Gear. It is drawn from your board, unless you add a square `Icon.png`.
 - Mind the [brightness](Changing-Game-Files.md#brightness).
 
 ## Riding one
@@ -47,7 +49,7 @@ A board belongs to a type, not to a rider. The type decides its shape and how it
 
 **In SSX Online:** switch the mod on in the Workshop's **SSX Online** list too. In the lobby, open **Outfits**, go to the boards, and choose **More boards** (**Square** on the screens taken from the games), the game, and then **Mods**. Boards from all three games work under any rider.
 
-**In SSX 3 itself** board mods can't be chosen. Its boards are for SSX Online.
+**In SSX 3:** open **Equip Gear**, then **Boards**. Yours are listed after the game's own boards of the same type, for every rider. You need to own a board of that type: all but `Snowboard` are under **Special**, once you have bought one. Those of the cheat characters are for SSX Online only.
 
 ## What a board changes
 

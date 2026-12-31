@@ -17,6 +17,10 @@ online::Figure PaintedPart(const online::Figure& figure, const online::Figure& m
 // be kept without taking it from the screen. Empty if there is nothing to see.
 Image DrawIcon(const online::Figure& figure, const online::Standing::State& state);
 
+// The icon of a board (Content::LoadBoard) with its top to who looks, aslant as the games' own are. `white` is the brightest that its
+// textures get.
+Image DrawBoardIcon(online::Figure board, u8 white);
+
 // The camera that has all of `figure` in the picture, from the side that `state` is looked at from.
 struct Framing {
   float ratio = 1.0f;   // of the picture, how much wider than high

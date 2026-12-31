@@ -579,7 +579,7 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("ride/Wheels/board.json", "{\"name\": \"x\", \"type\": \"skate\"}");
   put("ride/Wheels/Board.png", png);
   put("ride/Bare/board.json", "{\"name\": \"x\", \"type\": \"BX\"}");
-  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}, {"BX", "Freestyle", "Alpine"}, false, "mac1_bord"},
+  const games::common::ModOutfits outfits{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Suit", "suit", true}}, {"BX", "Freestyle", "Alpine"}, false, {}, "mac1_bord"},
                                           {{"a-mod", platform::JoinPath(folder, "wear")}},
                                           {{"a-mod", platform::JoinPath(folder, "ride")}}};
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &outfits));
@@ -596,12 +596,16 @@ SSX_TEST(ModsLieOverTheInstall) {
   put("pieces/Star/Icon.png", png);
   put("pieces/None/outfit.json", "{\"name\": \"None\", \"character\": \"mac\", \"piece\": \"75\"}");
   put("pieces/None/Piece.png", png);
-  const games::common::ModOutfits pieces{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Piece", "piece"}}, {}, true, {}}, {{"b-mod", platform::JoinPath(folder, "pieces")}}};
+  put("over/Deck/board.json", "{\"name\": \"Deck\", \"type\": \"skateboard deck\"}");
+  put("over/Deck/Board.png", png);
+  const games::common::ModOutfits pieces{{{{"mac", "Mac Fraser"}}, "data/char/texps2.big", {{"Piece", "piece"}}, {"Snowboard", "Skateboard Deck"}, true, [](const games::common::FoundBoard& b) { return b.name + " icon"; }, {}},
+                                         {{"b-mod", platform::JoinPath(folder, "pieces")}}, {{"b-mod", platform::JoinPath(folder, "over")}}};
   mods = {};
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &pieces));
   CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
   CHECK(mods.outfits.empty() && mods.files.empty() && mods.items.size() == 1);
   if (mods.items.size() == 1) CHECK(mods.items[0].character == "mac" && mods.items[0].piece == 75 && mods.items[0].id == "b-mod/star" && mods.items[0].name == "Star" && mods.items[0].own("paint") && std::string(mods.items[0].own("paint")).ends_with("piece.PNG") && mods.items[0].own("icon") && !mods.items[0].own("model"));
+  CHECK(mods.boards.size() == 1 && mods.boards[0].type == 1 && mods.boards[0].file.ends_with("Board.png") && mods.boards[0].icon == "Deck icon");
   std::vector<std::string> notes;
   const std::vector<games::common::FoundOutfit> found = games::common::FindOutfits(pieces.rules, pieces.folders[0], notes);
   CHECK(found.size() == 1 && found[0].piece == 75 && found[0].pictures.size() == 1 && found[0].pictures[0].second.ends_with("piece.PNG") && found[0].icon.ends_with("Icon.png") && notes.size() == 1);

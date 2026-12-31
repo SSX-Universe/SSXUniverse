@@ -9779,7 +9779,7 @@ index 6e0694df..0004c057 100644
  
  #endif
 diff --git a/src/fe/festatecharequip.cpp b/src/fe/festatecharequip.cpp
-index 1366c185..3f5f1186 100644
+index 1366c185..cb09a67b 100644
 --- a/src/fe/festatecharequip.cpp
 +++ b/src/fe/festatecharequip.cpp
 @@ -28,6 +28,7 @@
@@ -9823,7 +9823,7 @@ index 1366c185..3f5f1186 100644
      qsort(mItems, mNumItems, sizeof(mItems[0]), compareItems);
 +    // PORT: and after each, the mods' versions of it (ps2/mod_items.h).
 +    if (!inStore)
-+        mNumItems = port_add_mod_items(mCharID, mItems, mNumItems, 525);
++        mNumItems = port_add_mod_items(mUserNum, mCharID, mItems, mNumItems, 525);
      return mNumItems;
  }
  

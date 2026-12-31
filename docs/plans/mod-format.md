@@ -257,7 +257,7 @@ bolt table (`BOLTPS2.DAT`) describes its pieces. What is there now is made for i
 
 ## Boards
 
-A board for SSX (2000) or SSX Tricky, each in a folder of its own like an outfit (the names in any case):
+A board, each in a folder of its own like an outfit (the names in any case):
 
 ```
 Boards/Checkers/board.json    { "name": "Checkers", "type": "Freestyle" }
@@ -268,7 +268,7 @@ Boards/Checkers/Board.png
   left half, the top on the right, with the bindings where the type has them. So a board belongs to a type and not to a rider.
 - For SSX 3 a type is one of the models its boards have: `Snowboard`, `Skateboard Deck`, `Surfs Up`, `No Allowance`, `Snowskate`, `SSX 3000`,
   or that of a cheat character with one of their own: `Cudmore the Cow`, `Bunny San`, `Churchill`, `Gutless`, `Snow Balls`, `Canhuck` or `Far East Myth`
-  (`kBoardModels`), each with a layout of its own. Those are for SSX Online: SSX 3 itself has no menu to choose them from. How much a place
+  (`kBoardModels`), each with a layout of its own. How much a place
   shines is in the opacity of its pictures; a `Board.png` without any gets the game's.
 - `Board.png` can be of any size up to 4096 pixels a side (the games' own are 128 x 128), with the colours in the game's own range as
   in any mod.
@@ -279,6 +279,10 @@ Boards/Checkers/Board.png
   are worked out as they are needed, so they get better as the rider wins boards.
 - What a player chose is kept per rider in `boards.txt` of the game's saves, by name, and never in the game's own save: that keeps the
   rider's own board, which they ride again while a mod is off, or when they pick one of their own.
+- SSX 3 itself has them in the lists of Equip Gear like painted pieces of clothing (`port/game/mod_items.cpp`), every rider the same ones: after
+  the last board of that model that the player owns, as a version of the one it is worn over, or of the first. Those of cheat characters are for
+  SSX Online alone, as they can't be dressed. The small picture in the lists is an `Icon.png` in the folder, or drawn from the board
+  (`OutfitRules::drawIcon`, `DrawBoardIcon`).
 - SSX Online has them too, with the boards of every game: [online-boards.md](online-boards.md).
 
 ## Courses of their own

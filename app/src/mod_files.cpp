@@ -1,5 +1,6 @@
 #include "mod_files.h"
 
+#include "piece_icon.h"
 #include "screenshot.h"
 #include "ssx/core/log.h"
 #include "ssx/core/packed_image.h"
@@ -78,7 +79,7 @@ games::common::OutfitRules OutfitRulesOf(const std::string& gameId) {
     }
     rules.pieces = true;
     rules.textures = {{"Piece", "piece"}};
-    for (const online::BoardType& type : online::ssx3::MakeOnlineContent({})->BoardTypes()) rules.boardTypes.push_back(type.name);  // for SSX Online: the game itself has no way to choose them
+    for (const online::BoardType& type : online::ssx3::MakeOnlineContent({})->BoardTypes()) rules.boardTypes.push_back(type.name);
   }
   return rules;
 }
@@ -571,7 +572,7 @@ void ModsAhead::Work() {
                                                                                         m.changes ? launcher::OwnCourse(*m.changes, CourseFilesOf(gameId_)) : "", m.author, m.iconPng, m.picturePng, m.pack});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + (pack_ ? "\n16 packed\n" : "\n16\n");  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n17 packed\n" : "\n17\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);
@@ -637,6 +638,27 @@ void ModsAhead::Work() {
   Say("Putting them in order");
   platform::RemovePath(overlay);
   games::common::ModOverlay result;
+  int icons = 0;
+  if (outfits.rules.pieces) {
+    outfits.rules.drawIcon = [&, content = std::shared_ptr<online::Content>()](const games::common::FoundBoard& board) mutable {
+      if (!content) content = online::ssx3::MakeOnlineContent(files_);
+      const std::vector<online::BoardType> types = content->BoardTypes();
+      const std::string& type = types[static_cast<size_t>(board.type)].id;
+      const std::string path = platform::JoinPath(overlay, std::format("board{}_icon.png", icons++));
+      online::Figure figure;
+      std::vector<online::OutfitTexture> textures;
+      std::vector<u8> png;
+      Image paint;
+      const auto stamp = platform::StampOf(board.picture);
+      if (stop_ || !stamp || stamp->size > kMostPicture || !platform::ReadFile(board.picture, png) || !platform::DecodePng(png, 4096, paint)) return std::string();
+      // Under which name its picture goes is known once it was read as the game has it.
+      if (!content->LoadBoard(type, {}, figure, textures, nullptr) || textures.empty()) return std::string();
+      const std::string named = textures[0].path;
+      if (!content->LoadBoard(type, {{named, std::move(paint)}}, figure, textures, nullptr)) return std::string();
+      Image icon = DrawBoardIcon(std::move(figure), content->PaintWhite());
+      return !icon.Empty() && WritePng(path, {icon.width, icon.height, std::move(icon.rgba)}) ? path : std::string();
+    };
+  }
   std::string why = "its folder can't be made";
   const bool made = platform::CreateDirectories(overlay);
   size_t pictured = 0;

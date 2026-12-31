@@ -1,4 +1,4 @@
-// The versions of the game's pieces of clothing that mods have (port/game/mod_items.cpp), for the game's code. Its equipment
+// The versions of the game's pieces of clothing and boards that mods have (port/game/mod_items.cpp), for the game's code. Its equipment
 // screen lists each after the piece it is a version of, for who owns that one, and to the game's rules and saves it is that one.
 // Which one each of the two players has on is kept beside their saves, never in them.
 #ifndef PS2_MOD_ITEMS_H
@@ -7,8 +7,8 @@
 struct SHAPE;
 struct tEquipItem;
 
-// Adds them to a sorted list of a character's items that has room for `room`, and returns how many there are now.
-int port_add_mod_items(int character, tEquipItem** items, int count, int room);
+// Adds them to a sorted list of a character's items that the player owns that has room for `room`, and returns how many there are now.
+int port_add_mod_items(int player, int character, tEquipItem** items, int count, int room);
 // Whether a piece that the player has on looks like this item of the list.
 bool port_wears(int player, int character, const tEquipItem* item);
 void port_wear(int player, int character, const tEquipItem* item);

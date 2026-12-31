@@ -29,8 +29,9 @@
 #include "ssx/core/types.h"
 #include "ssx/platform/file_part.h"
 
-#include <map>
 #include <atomic>
+#include <functional>
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
@@ -48,6 +49,12 @@ struct ModOverlay {
   std::vector<std::string> notes;  // what of the mods had to be left out, and why
 };
 
+struct FoundBoard {
+  int type = 0;  // of the rules
+  std::string id, name, picture;
+  std::string icon = {};  // the PNG for it in the lists of pieces, or empty
+};
+
 // How a game calls the textures that somebody wears.
 struct OutfitRules {
   struct Who {
@@ -63,8 +70,9 @@ struct OutfitRules {
   std::vector<std::string> boardTypes;  // for the player, in the order of the game's numbers; none if mods can't have boards
   // Whether its characters choose each piece of clothing: then an "outfit" is one of those, painted. It says which ("piece", the
   // game's number for it), and has one picture, which goes over that one's texture as somebody puts it on. It may have an icon too
-  // ("Icon.png"), for the lists they are chosen from.
+  // ("Icon.png"), for the lists they are chosen from. Its boards are laid over the game's in the same way.
   bool pieces = false;
+  std::function<std::string(const FoundBoard&)> drawIcon = {};  // makes one for such a board that has none, a PNG; empty if it can't
   std::string board;                    // in the archive: a board's texture file, which one that a mod brings is made from
 };
 struct ModOutfits {
@@ -82,10 +90,6 @@ struct FoundOutfit {
   std::vector<std::pair<const OutfitRules::Texture*, std::string>> pictures;  // of the rules, and the PNG
   int piece = -1;  // which one it is painted over, where they choose each
   std::string icon = {};  // the PNG for it in the lists of those, or empty
-};
-struct FoundBoard {
-  int type = 0;  // of the rules
-  std::string id, name, picture;
 };
 std::vector<FoundBoard> FindBoards(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes);
 std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes);
