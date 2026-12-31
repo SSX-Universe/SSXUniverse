@@ -40,6 +40,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - The module is built by clang with SSX3AR's settings, as a CMake project of its own (`games/ssx3/module`), run from the main build as an external project. The settings are: `-fno-strict-aliasing -fwrapv -ffp-contract=off`, the general member-pointer representation, and the PS2 compatibility header force-included.
 - `SSX_LLVM_DIR` names LLVM's bin folder, through a cache variable or an environment variable. It is a local setting.
 - The launcher itself stays on MSVC.
+- On Linux clang builds both. The C++ library is linked into the module, as on Windows and Android: the game
+  replaces `operator new` and `delete`, and what a shared C++ library allocated with the system's would be freed with the game's.
 
 **Memory.** Revised: this first kept every address the game could see below 2 GB (the module linked at a fixed base, 0x10000000, and a low window the launcher reserved at start-up), so the game's 32-bit pointers held real addresses. That emulated the PS2's address space more than the game needs, and it is gone:
 
