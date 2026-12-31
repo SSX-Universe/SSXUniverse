@@ -273,17 +273,18 @@ static float leftFrom(const cPathSys& paths, const t4Vector& place)
     return left;
 }
 
-// ONLINE: after switchToResetPath, for a player who has asked to be put back. If they had only just asked, they are put
-// further down than that time, along the reset paths: a little, so that nobody gets down faster by it than by riding.
+// ONLINE: after switchToResetPath, for whom the game puts back by itself. If it only just had, they are put further down than
+// that time, along the reset paths: a little, so that nobody gets down faster by it than by riding.
 void cRider::putFurtherOn()
 {
+    const float kSoonSec = 5.0f;
     const float kFurther = 1000.0f;
     const float kStep = 100.0f;
     const float kNearFinish = 2000.0f;
     const int kMostSteps = 1000;
     const cPathSys& paths = *SSXApp->Paths;
     float left = leftFrom(paths, PathPos);
-    if (AskedAgain && AIPath) {
+    if (SincePutBackSec < kSoonSec && AIPath) {
         const float goal = ps2_min(left, PutBackLeft) - kFurther;
         cAIPath* path = AIPath;
         float param = PathParam;
@@ -341,6 +342,7 @@ void cRider::putFurtherOn()
         }
     }
     PutBackLeft = left;
+    SincePutBackSec = 0.0f;
 }
 
 void cRider::checkTrackPathEvents(float& dist, float& param, t4Vector& point)
