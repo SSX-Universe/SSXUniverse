@@ -504,6 +504,7 @@ void Session::OpenMessage(Peer& peer, std::span<const u8> body) {
 // A player's message: for this machine, and at the host for the others.
 void Session::Deliver(PlayerId from, PlayerId to, std::span<const u8> data, Delivery delivery, u32 latestSequence) {
   if (from == localId_ || data.size() > kMaxMessage || !HasPlayer(from)) return;
+  if (host_ && gate_ && !gate_(from, data)) return;
   if (delivery == Delivery::Latest) {
     const auto [newest, first] = newestLatest_.try_emplace(from, latestSequence);
     if (!first && Ahead(latestSequence, newest->second) <= 0) return;

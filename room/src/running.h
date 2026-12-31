@@ -41,8 +41,9 @@ public:
   bool Update();
   const std::string& Why() const { return why_; }
   bool Ready() const { return !line_ || line_->Answered(); }  // the relay has answered
-  // "pick <course> <event>", "event <event>", which the room keeps to from then on, "start" or "end". False if it is none of them, or names what there isn't.
+  // "pick <course> <event>", "event <event>", which the room keeps to from then on, "start", "end" or "chat <0 or 1>". False if it is none of them, or names what there isn't.
   bool Order(std::string_view line);
+  bool ChatPasses() const { return party_->ChatPasses(); }
   std::string About() const { return keeper_.About(); }
   Keeper::Listing HowListed() const { return keeper_.HowListed(); }
   int Players() const { return static_cast<int>(party_->Members().size()); }

@@ -109,7 +109,8 @@ int main(int argc, char** argv) {
     }
     for (const std::string& line : said) {
       if (line == "stop") stop = true;
-      else room->Order(line);  // what isn't known is left alone
+      else if (room->Order(line) && line.starts_with("chat")) Say(room->ChatPasses() ? "chat 1" : "chat 0");  // a room that says nothing is too old for it
+      // What isn't known is left alone.
     }
     if (stop) return 0;  // the party tells the others as it goes, and the line the relay
     if (!ready && room->Ready()) ready = true, Say("ready");
