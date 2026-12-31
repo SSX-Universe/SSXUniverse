@@ -173,6 +173,7 @@ private:
   PlayerId localId_ = kNobody;
   PlayerId lastGivenId_ = kHostId;
   double now_ = 0.0;
+  double flushed_ = -1.0;
   double started_ = -1.0;
   double nextHello_ = 0.0;
   std::vector<SessionPlayer> players_;

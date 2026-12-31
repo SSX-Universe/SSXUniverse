@@ -108,6 +108,7 @@ struct PartyView {
   bool roomHosts = false;   // which holds the party itself (online::PartyRoom::server): no player is its host
   bool sets = false;        // but it takes the event and room settings from this player, who made it or was given control of it
   bool mine = false;        // who made it is this player
+  bool large = false;       // it can have more players than most rooms, if this player sets it to
   std::string keeper;       // the other player from whom it takes them
   bool settling = false;    // and hasn't answered yet to what they changed
   std::optional<int> startsIn;  // seconds until it starts the next event by itself

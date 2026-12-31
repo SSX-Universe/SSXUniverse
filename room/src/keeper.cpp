@@ -191,6 +191,7 @@ void Keeper::BeAsItWas() {
   asItWas_ = false;
   online::PartyRoom room = asBegun_;
   room.keeper = party_.Room().keeper;
+  room.listed = online::Listed::Yes;  // as all are that are nobody's
   party_.SetRoom(std::move(room));
   choices_.clear(), keeps_ = begun_, picked_ = false;
   online::PartyEvent event = party_.Event();

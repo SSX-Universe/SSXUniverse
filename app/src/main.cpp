@@ -2337,7 +2337,9 @@ int Run(Options opt) {
         sentRuns.insert(sentLine(name));  // of no use to the server either
         continue;
       }
-      if (std::any_of(run.opponents.begin(), run.opponents.end(), [](const std::string& id) { return online::ContentGame(id) == online::kMadeGame; })) {
+      // Nor a party's with more riders than the server takes: what was heard of them makes the file too long.
+      const bool crowded = run.party && run.opponents.size() + 1 > static_cast<size_t>(launcher::kMostServerPlayers);
+      if (crowded || std::any_of(run.opponents.begin(), run.opponents.end(), [](const std::string& id) { return online::ContentGame(id) == online::kMadeGame; })) {
         besideMade.insert(name);
         bests = bestRuns();  // the next best there goes in its place
         return;
@@ -2879,6 +2881,7 @@ int Run(Options opt) {
       if (partyView.sets && partyLink.Get()->Room().listed == online::Listed::Unknown) partyView.room.listed = serverParty.listed;
       if (partyView.roomHosts && (serverParty.mine || (!me.name.empty() && partyView.room.name == app::OwnRoomName(me.name)))) partyView.powers.rooms = partyView.powers.remove = partyView.powers.close = true;
       partyView.mine = serverParty.mine;
+      partyView.large = partyView.roomHosts && partyView.powers.control && !serverParty.direct;
       // Whoever has control of a room has the computer riders in it, as its owner does at first.
       partyView.ridesComputers = partyView.roomHosts && partyView.keeper.empty() && (serverParty.rides || (partyView.sets && !serverParty.direct));
       // Admins give others control of a room, or take it.

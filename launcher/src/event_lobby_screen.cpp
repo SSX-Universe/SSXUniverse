@@ -650,6 +650,7 @@ std::string EventLobbyScreen::NotKept() const {
   if (settings_.type == EventType::Knockdown) return "No ghost or leaderboard in a knockdown";
   if (Modified()) return "No ghost or leaderboard with modifiers on";
   if (Opponents() + (online ? static_cast<int>(party_.players.size()) - 1 : 0) > kMostOpponentsKept) return std::format("No ghost or leaderboard with more than {} opponents", kMostOpponentsKept);
+  if (online && Opponents() + static_cast<int>(party_.players.size()) > kMostServerPlayers) return std::format("No online leaderboard with more than {} riders", kMostServerPlayers);
   if (!online && PlayerCount() > 1) return "No ghost or online leaderboard in split screen";
   if (CharacterContentId(0).starts_with(kCustomCharacterIds)) return "No online leaderboard with a custom character";
   if (online) {
@@ -1128,7 +1129,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
                                              : room.next == NextEvent::Vote ? "Everybody votes on the next game and map. At the start the one with the most votes wins, or one is drawn from all the votes."
                                              : room.next == NextEvent::VoteRandom ? "Everybody votes on the next game and map. At the start one is drawn from all the votes, so more votes only make it likelier."
                                                                             : party_.sets ? "You pick the game and map in the lobby, like a host." : "The host picks the next game and map.")
-                             : on == most ? "Whoever is in already stays. With more than 7 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
+                             : on == most ? "Whoever is in already stays. With more than 6 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
 }
 
 int EventLobbyScreen::Free() const {
@@ -1136,7 +1137,7 @@ int EventLobbyScreen::Free() const {
 }
 
 int EventLobbyScreen::MostPlayers() const {
-  return !party_.server ? kMostRoomPlayers : party_.roomHosts && party_.powers.control ? kMostAdminPlayers : kMostServerPlayers;
+  return !party_.server ? kMostRoomPlayers : party_.large ? kMostAdminPlayers : kMostServerPlayers;
 }
 
 bool EventLobbyScreen::CanRemove() const {
