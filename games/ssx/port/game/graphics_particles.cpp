@@ -87,13 +87,16 @@ bool place(const Screen& s, const t4Vector& p, Particle& out)
 }
 
 // The particles as quads with state, the furthest first (step by step, as strip orders them).
-void draw(const tPS2DrawState& state, const Screen& s, std::vector<Particle>& particles, float u0, float v0,
+void draw(const tPS2DrawState& state, const Screen& s, const std::vector<Particle>& particles, float u0, float v0,
           float u1, float v1)
 {
     const bool textured = state.Texture0 >= 0;
-    std::stable_sort(particles.begin(), particles.end(),
-                     [](const Particle& a, const Particle& b) { return effect_step(a.w) > effect_step(b.w); });
-    for (const Particle& p : particles) {
+    static std::vector<uint64_t> order; // by the step from the furthest, then as they came
+    order.clear();
+    for (size_t i = 0; i < particles.size(); i++) order.push_back((uint64_t)(0xFFFF - effect_step(particles[i].w)) << 32 | i);
+    std::sort(order.begin(), order.end());
+    for (const uint64_t at : order) {
+        const Particle& p = particles[(uint32_t)at];
         const float hx = p.size * s.perSizeX, hy = p.size * s.perSizeY;
         static const float corner[4][2] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
         HomogeneousVertex quad[4];
@@ -139,7 +142,8 @@ struct Seeds {
 void draw_emitter(const tParticleEmitter& e, const ParticleView& view, const tPS2DrawState& state)
 {
     const Screen screen = make_screen(view);
-    std::vector<Particle> particles;
+    static std::vector<Particle> particles; // its memory stays
+    particles.clear();
     Seeds s(e);
     for (int k = 0; k < e.NumParticles; k++, s.step()) {
         const float t = e.EndTime - (float)k * e.TimeStep;
@@ -174,7 +178,8 @@ void draw_snow_box(const tSnowBoxData& d, const ParticleView& view, const tPS2Dr
 {
     const Screen screen = make_screen(view);
     float r[4] = {d.Seed.x(), d.Seed.y(), d.Seed.z(), d.Seed.w()};
-    std::vector<Particle> particles;
+    static std::vector<Particle> particles; // its memory stays
+    particles.clear();
     particles.reserve(d.Count > 0 ? d.Count : 0);
     for (int i = 0; i < d.Count; i++) {
         if (i > 0) r[0] = r[1]; // as the program left it
