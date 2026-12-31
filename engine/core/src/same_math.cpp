@@ -4,7 +4,9 @@
 #include <limits>
 
 // Everything is worked out in doubles with nothing but + - * / and sqrt, which IEEE 754 fixes to the last bit, and rounded to
-// a float once. The build must not fuse a multiplication with an addition (cmake/SSXTargetDefaults.cmake).
+// a float once. The series are as short as those of the Windows library, which runs were ridden with up to 0.0.6: longer ones
+// are closer to the truth, but gave another last bit about once in 400 times, and those runs went another way. What still
+// differs from that library is less than one in ten thousand, near nothing. The build must not fuse a multiplication with an addition (cmake/SSXTargetDefaults.cmake).
 namespace ssx::same {
 namespace {
 
@@ -29,14 +31,15 @@ Turned Turn(float angle) {
 double SinOf(double x) {
   const double t = x * x;
   double sum = 0.0;
-  for (int n = 17; n >= 3; n -= 2) sum = (1.0 + sum) * -t / (n * (n - 1));
+  for (int n = 9; n >= 3; n -= 2) sum = (1.0 + sum) * -t / (n * (n - 1));
   return x + x * sum;
 }
 
 double CosOf(double x) {
   const double t = x * x;
+  if (std::fabs(x) < 1.0 / 128.0) return 1.0 - t / 2.0;
   double sum = 0.0;
-  for (int n = 18; n >= 2; n -= 2) sum = (1.0 + sum) * -t / (n * (n - 1));
+  for (int n = 10; n >= 2; n -= 2) sum = (1.0 + sum) * -t / (n * (n - 1));
   return 1.0 + sum;
 }
 
@@ -47,6 +50,7 @@ float SinAt(Turned at) {
 
 // For x from 0 to 1: from the nearest eighth, whose arc tangent is known, a short way on.
 double AtanOf(double x) {
+  if (x < 1.0e-4) return x;
   constexpr double kEighths[] = {0.0, 0.12435499454676144, 0.24497866312686414, 0.35877067027057225, 0.4636476090008061,
                                  0.5585993153435624, 0.6435011087932844, 0.7188299996216245, 0.7853981633974483};
   const int k = static_cast<int>(x * 8.0 + 0.5);

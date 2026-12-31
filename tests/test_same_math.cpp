@@ -26,7 +26,7 @@ SSX_TEST(SameMathGivesTheSameBitsEverywhere) {
     take(same::Exp(x), std::exp(dx));
     take(same::Log(std::fabs(x)), std::log(std::fabs(dx)));
   }
-  CHECK(hash == 0x924bd6ddu);
+  CHECK(hash == 0x53975629u);
   CHECK(wrong == 0);
   CHECK(same::Atan2(0.0f, -1.0f) == 3.14159274f && std::signbit(same::Atan2(-0.0f, 1.0f)) && same::Exp(0.0f) == 1.0f && same::Log(1.0f) == 0.0f);
 }
