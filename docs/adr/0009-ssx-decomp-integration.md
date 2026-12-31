@@ -4,7 +4,7 @@
 
 ## Context
 
-- The decomp, `GlitcherOG/SSXOGDecomp` (private), builds NTSC-U `SLUS_200.95`, the version `games/ssx` installs. Nearly every function matches retail, and all of the game's data is defined.
+- The decomp, `GlitcherOG/SSXOGDecomp`, builds NTSC-U `SLUS_200.95`, the version `games/ssx` installs. Nearly every function matches retail, and all of the game's data is defined.
 - It is SSX Tricky's engine a year younger: over half of its lines are in Tricky's decomp too, and 265 of its 426 files have the same path (`docs/plans/ssx-port.md`).
 - It is still changing, and must stay an exact match of the original.
 
