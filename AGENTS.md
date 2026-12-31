@@ -80,10 +80,10 @@ build\windows-msvc-debug\tests\ssx_tests.exe          # all tests; pass a name f
 & "build\windows-msvc-debug\app\SSX Universe.exe" --screenshot=out.png --size=1920x1080 --select=2 --keys=right,down
 ```
 
-On Linux (run with GCC 15.2 on Nobara 43, an x64 Fedora; the launcher, SSX Online and the tests, not the game modules; state: `docs/architecture.md`), with CMake, Ninja, `dxc` on the PATH or in `SSX_DXC`, and the headers of libcurl, OpenSSL and [what SDL needs](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies). There is no preset yet:
+On Linux (run with clang 23 on Nobara 43, an x64 Fedora, and with GCC 15.2; the launcher, SSX Online and the tests, not the game modules; state: `docs/architecture.md`), with clang, CMake, Ninja, `dxc` on the PATH or in `SSX_DXC`, and the headers of libcurl, OpenSSL and [what SDL needs](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies). There is no preset yet:
 
 ```sh
-cmake -G Ninja -B build/linux -DCMAKE_BUILD_TYPE=Release -DSSX_BUILD_TESTS=ON
+cmake -G Ninja -B build/linux -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DSSX_BUILD_TESTS=ON
 ninja -C build/linux
 build/linux/tests/ssx_tests
 "build/linux/app/SSX Universe"

@@ -103,7 +103,7 @@ cmake --build --preset windows-msvc-debug
 & "build\windows-msvc-debug\app\SSX Universe.exe"
 ```
 
-This builds the launcher and SSX Online. On Linux it takes GCC, CMake and Ninja; the commands are in [AGENTS.md](AGENTS.md#commands). The games themselves also need LLVM and the sources of their decompilations, which are kept apart from this repository; [AGENTS.md](AGENTS.md) has the steps, the tests and all options for test runs.
+This builds the launcher and SSX Online. On Linux it takes Clang, CMake and Ninja; the commands are in [AGENTS.md](AGENTS.md#commands). The games themselves also need LLVM and the sources of their decompilations, which are kept apart from this repository; [AGENTS.md](AGENTS.md) has the steps, the tests and all options for test runs.
 
 ## For contributors
 

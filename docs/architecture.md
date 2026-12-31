@@ -58,7 +58,7 @@ The decisions so far are recorded as ADRs in `adr/`.
 
 | Tier | Platforms | Notes |
 |------|-----------|-------|
-| 1 | Windows (Vulkan or Direct3D 12), Linux (Vulkan) | Windows is verified on both drivers; on Linux the launcher builds with GCC 15 and starts, without the game modules; web requests and keeping a sign-in work there; SSX Online was ridden to the finish there on a course of each game (Snowdream, Garibaldi, Snow Jam), and SSX 3's other courses for the first seconds |
+| 1 | Windows (Vulkan or Direct3D 12), Linux (Vulkan) | Windows is verified on both drivers; on Linux the launcher builds with clang 23 (and GCC 15) and starts, without the game modules; web requests and keeping a sign-in work there; SSX Online was ridden to the finish there on a course of each game (Snowdream, Garibaldi, Snow Jam), and SSX 3's other courses for the first seconds |
 | 2 | Steam Deck / handhelds, macOS | macOS through SDL_GPU's Metal driver. Handhelds need motion/touch input mapping for SSX Blur |
 | 3 | Android, others | Android starts and plays SSX 3 in the emulator; not tried on real phones yet (ADR 0008) |
 | Fallback | Software rasteriser | For machines without a usable GPU API, and as a deterministic reference for tests |
