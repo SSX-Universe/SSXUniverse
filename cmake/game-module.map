@@ -1,0 +1,6 @@
+# What a game module on Linux shows of itself: its entry point (host/include). Everything else, the game's operator new
+# and the C++ library among it, stays inside.
+{
+  global: ssx_game_module;
+  local: *;
+};

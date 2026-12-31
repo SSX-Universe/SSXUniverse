@@ -15,6 +15,9 @@ set_target_properties(ssx_online_ssx3_spch PROPERTIES C_STANDARD 11)
 if(MSVC)
   target_compile_options(ssx_online_ssx3_spch PRIVATE /W3 /utf-8 /wd4133 /wd4244 /wd4267 /wd4334)
   target_compile_definitions(ssx_online_ssx3_spch PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+  # As /wd4133 above: the library passes loosely typed pointers, which GCC 14 and later refuse in C.
+  target_compile_options(ssx_online_ssx3_spch PRIVATE -Wno-incompatible-pointer-types)
 endif()
 
 # Code copied from SSX 3 with as few changes as it takes to run here (README.md): it keeps the game's own style, so it

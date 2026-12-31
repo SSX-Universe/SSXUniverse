@@ -5,6 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <strings.h>
+#endif
 
 #include "../core/arena.h"
 #include "../core/log.h"
@@ -19,7 +22,11 @@ void* libc__realloc(void* data, unsigned int size) { return port::arena_realloc(
 char* libc__strcat(char* dest, const char* src) { return strcat(dest, src); }
 int libc__strcmp(const char* a, const char* b) { return strcmp(a, b); }
 char* libc__strcpy_newlib_(char* dest, const char* src) { return strcpy(dest, src); }
+#if defined(_WIN32)
 int stricmp_(const char* a, const char* b) { return _stricmp(a, b); }
+#else
+int stricmp_(const char* a, const char* b) { return strcasecmp(a, b); }
+#endif
 extern "C++" int libc__strlen(const char* text) { return (int)strlen(text); }                                     // strlen
 char* libc__strstr(const char* haystack, const char* needle) { return (char*)strstr(haystack, needle); } // strstr
 char* libc__strchr(const char* text, int ch) { return (char*)strchr(text, ch); }                       // strchr

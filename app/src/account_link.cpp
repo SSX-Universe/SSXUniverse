@@ -549,7 +549,7 @@ struct AccountLink::Shared {
     const auto plain = platform::Unprotect(kept);
     if (!plain) {
       // Left where it is: on the computer it is from it still works.
-      view.account.problem = "This copy was signed in on another computer. Sign in again here.";
+      view.account.problem = "The sign-in that was kept can't be read on this computer. Sign in again here.";
       return;
     }
     session = KeptSession(setup.keepIn, setup.server);

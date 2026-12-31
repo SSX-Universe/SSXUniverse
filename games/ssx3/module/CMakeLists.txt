@@ -8,6 +8,7 @@ project(ssx3game LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)  # what a library is made of on Linux
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)  # inside the module, as in the launcher (../../../CMakeLists.txt)
 
 set(SSX3_GAME_DIR "" CACHE PATH "The prepared game tree (<prepare.py --out>/game)")
@@ -90,6 +91,14 @@ if(WIN32)
     target_link_options(ssx3game PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/PDBALTPATH:ssx3game.pdb")
 else()
     # The module's own names stay its own (-Bsymbolic): the game replaces operator new, and its functions share names
-    # with other libraries'. Only the module's entry point is seen from outside.
+    # with other libraries'.
     target_link_options(ssx3game PRIVATE "LINKER:--error-limit=0" "LINKER:-Bsymbolic" "LINKER:--exclude-libs,ALL")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        get_filename_component(SSX_MODULE_MAP "${CMAKE_CURRENT_LIST_DIR}/../../../cmake/game-module.map" ABSOLUTE)
+        # The C++ library goes inside the module, as on Windows and Android: the system's allocates with the system's
+        # operator new, and the game would free that with its own. libgcc stays the system's (no -static-libgcc).
+        target_link_options(ssx3game PRIVATE -fuse-ld=lld "LINKER:-z,defs" "LINKER:-z,now" -static-libstdc++
+            "LINKER:--version-script=${SSX_MODULE_MAP}")  # only the module's entry point is seen from outside
+        set_target_properties(ssx3game PROPERTIES LINK_DEPENDS "${SSX_MODULE_MAP}")
+    endif()
 endif()

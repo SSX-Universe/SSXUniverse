@@ -16,6 +16,8 @@ struct JsonValue {
   std::vector<JsonValue> items;                            // of an array
   std::vector<std::pair<std::string, JsonValue>> members;  // of an object, in the order of the file
 
+  JsonValue() = default;  // said here, as clang otherwise looks for it before the type is complete
+
   // A member by name, or null. Of two with the same name, the last.
   const JsonValue* Find(std::string_view name) const;
   // A member that is a string, or null.

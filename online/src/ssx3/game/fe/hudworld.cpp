@@ -24,7 +24,7 @@ void cGraphicsMan::Add(float x0, float y0, float x1, float y1, float u0, float v
         std::swap(v0, v1);
     }
     tARGB shown(fminf(colour.A, 1.0f), fminf(colour.R, 1.0f), fminf(colour.G, 1.0f), fminf(colour.B, 1.0f));
-    Quads.push_back({ texture, x0 + Shift, y0, x1 - x0, y1 - y0, u0, v0, u1, v1, shown, State.Layer });
+    Quads.push_back(tHUDQuad{ texture, x0 + Shift, y0, x1 - x0, y1 - y0, u0, v0, u1, v1, shown, State.Layer });
 }
 
 void cGraphicsMan::DrawRotatedSprite(const t4Vector& position, const t2Vector& size, const t2Vector& uv0, const t2Vector& uv1,
@@ -36,7 +36,7 @@ void cGraphicsMan::DrawRotatedSprite(const t4Vector& position, const t2Vector& s
     }
     tARGB shown(fminf(colour.A, 1.0f), fminf(colour.R, 1.0f), fminf(colour.G, 1.0f), fminf(colour.B, 1.0f));
     for (int i = 0; i < count; i++) {
-        Quads.push_back({ texture, position.x + Shift - size.x, position.y - size.y, size.x * 2.0f, size.y * 2.0f, uv0.x, uv0.y, uv1.x, uv1.y, shown, State.Layer });
+        Quads.push_back(tHUDQuad{ texture, position.x + Shift - size.x, position.y - size.y, size.x * 2.0f, size.y * 2.0f, uv0.x, uv0.y, uv1.x, uv1.y, shown, State.Layer });
         Quads.back().Angle = rotation;
     }
 }

@@ -15,6 +15,8 @@ server, must not be able to send a program to every player.
 - **It is signed**: ECDSA on P-256 over the SHA-256 of `"SSX Universe update 1\n"` and the exact bytes of the JSON. The game checks that
   before it reads the JSON, with public keys built into it (up to two, so that one can be a spare). The system's own cryptography and https
   client do it (`engine/platform/src/http.cpp`, BCrypt and WinHTTP), so there is no new dependency.
+  On Linux they are libcurl and OpenSSL's libcrypto: the system's own as well, but new dependencies there (`third_party/README.md`). No updates
+  are looked for there yet.
 - **Only upwards, only when asked.** A version is three numbers; only a higher one of the same channel is offered, on the main screen with
   nothing running, and nothing is downloaded before the player presses Update. The look-up sends nothing about the player.
 - **A button** left of Discord looks for one when pressed; while there is one that was put off, it reads "Update now" and gets it. It is only there when updates come from somewhere.

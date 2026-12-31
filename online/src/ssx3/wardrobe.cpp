@@ -162,7 +162,7 @@ private:
     for (size_t i = 0; i < mods_.size(); ++i) {
       if (mods_[i].piece != p.id) continue;
       const auto icon = icons_.find(kModIcon + mods_[i].id);
-      entries.push_back({.id = kModPieces + static_cast<i32>(i), .name = mods_[i].name, .picture = icon != icons_.end() ? icon->second : own.picture, .worn = painted != looks_.end() && *painted == i, .allowed = p.worn || own.allowed});
+      entries.push_back({.id = kModPieces + static_cast<i32>(i), .name = mods_[i].name, .worn = painted != looks_.end() && *painted == i, .allowed = p.worn || own.allowed, .picture = icon != icons_.end() ? icon->second : own.picture});
     }
   }
 

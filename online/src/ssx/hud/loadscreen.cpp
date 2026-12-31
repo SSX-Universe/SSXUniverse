@@ -19,6 +19,7 @@
 #include <format>
 #include <numbers>
 #include <random>
+#include <utility>
 
 namespace ssx::online::ssx1::hud {
 

@@ -1,9 +1,16 @@
 # Writes an assembly file that defines each symbol in LIST (one mangled name a line, from the linker): a function
 # becomes a stub that calls tricky_missing("<name>"), which logs and stops; a variable (MSVC's "@@3" names, and D_
-# addresses) becomes 4 KB of zeros, its size not being known. Run by CMakeLists.txt.
+# addresses) becomes 4 KB of zeros, its size not being known. With ELF (everywhere but on Windows) a
+# variable has its plain name, as other compilers spell it, and there can be no functions in LIST.
+# Run by CMakeLists.txt.
 file(STRINGS "${LIST}" names REGEX "^[^#]")
-set(code ".intel_syntax noprefix\n.text\n")
-set(strings ".section .rdata,\"dr\"\n")
+if(ELF)
+    set(code "")
+    set(strings ".section .rodata\n")
+else()
+    set(code ".intel_syntax noprefix\n.text\n")
+    set(strings ".section .rdata,\"dr\"\n")
+endif()
 set(zeros ".bss\n")
 set(functions 0)
 set(variables 0)
@@ -12,9 +19,15 @@ foreach(name IN LISTS names)
     if(name STREQUAL "")
         continue()
     endif()
-    if(name MATCHES "@@3" OR name MATCHES "^D_[0-9A-F]+$")
+    if(ELF AND name MATCHES "^\\?([^@]+)@@3")
+        set(name "${CMAKE_MATCH_1}")
         string(APPEND zeros ".globl \"${name}\"\n.p2align 4\n\"${name}\":\n    .zero 4096\n")
         math(EXPR variables "${variables} + 1")
+    elseif(name MATCHES "@@3" OR name MATCHES "^D_[0-9A-F]+$")
+        string(APPEND zeros ".globl \"${name}\"\n.p2align 4\n\"${name}\":\n    .zero 4096\n")
+        math(EXPR variables "${variables} + 1")
+    elseif(ELF)
+        message(FATAL_ERROR "${name}: a missing function has no stub outside Windows yet")
     else()
         string(APPEND code ".globl \"${name}\"\n\"${name}\":\n    lea rcx, [rip + .Lmissing${functions}]\n    jmp tricky_missing\n")
         string(APPEND strings ".Lmissing${functions}: .asciz \"${name}\"\n")

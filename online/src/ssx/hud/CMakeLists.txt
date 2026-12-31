@@ -14,6 +14,9 @@ add_library(ssx_online_ssx_hud STATIC
   textblock.cpp
 )
 target_link_libraries(ssx_online_ssx_hud PUBLIC ssx_online ssx_online_ea ssx_online_ssx_ride ssx_online_ssx_game ssx_game_common PRIVATE ssx_core ssx_game_ssx ssx_platform)
+# charcust.cpp loads its scene with ../menu_scene.cpp. The two libraries need each other, which has to be said for linkers that
+# go through them in order.
+target_link_libraries(ssx_online_ssx_hud PRIVATE ssx_online_ssx)
 target_include_directories(ssx_online_ssx_hud PRIVATE . ../ride ../game ..)
 target_compile_features(ssx_online_ssx_hud PUBLIC cxx_std_20)
 if(MSVC)

@@ -904,7 +904,7 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
   r.HitType = word->motion == ride::MS_Air || word->sinceTouch > 0.05f ? ride::kHITTYPE_NONE : ride::kHITTYPE_TERRAIN;
   r.GroundNormal = Way4(state->board.z);
   r.HasTrickBoost = posed && word->trickBoost, r.ElsewhereSpins = word->spins;
-  constexpr float kBoosts[] = {0.0f, 0.5f * ride::kBoostLevelMedium, 0.5f * (ride::kBoostLevelMedium + ride::kBoostLevelHigh), 1.0f};
+  const float kBoosts[] = {0.0f, 0.5f * ride::kBoostLevelMedium, 0.5f * (ride::kBoostLevelMedium + ride::kBoostLevelHigh), 1.0f};
   r.BoostWarp = posed ? kBoosts[std::clamp(word->boosts, 0, 3)] : 0.0f;
   r.Brake.set(static_cast<float>(word->brakes));
   r.ElsewherePunches = word->punches, r.ElsewhereWaits = word->waits;
