@@ -13746,7 +13746,7 @@ index 7e756bd2..93c63934 100644
          cGameModeMan::iCharRank[i] = i;
      }
 diff --git a/src/main/gamemodehandler.cpp b/src/main/gamemodehandler.cpp
-index f3ef7856..34e8bdb1 100644
+index f3ef7856..6c1c33e5 100644
 --- a/src/main/gamemodehandler.cpp
 +++ b/src/main/gamemodehandler.cpp
 @@ -16,6 +16,7 @@
@@ -13837,20 +13837,58 @@ index f3ef7856..34e8bdb1 100644
      for (int i = 0; i < 6; i++) {
          int character = iHeatRoster[heat][i];
          if (character >= 10) {
-@@ -627,6 +641,12 @@ void cGMRaceHandler::setHeatRoster()
+@@ -627,6 +641,50 @@ void cGMRaceHandler::setHeatRoster()
              cGameModeHandler::pManager->iCheatCharacters[i] = humanCheat;
          }
      }
-+    // PORT: anyone for the riders past the sixth.
-+    for (int i = 6; i <= port_ai_riders(); i++) {
-+        int character = GMrand() % (port_any_characters() ? 30 : 17);
-+        cGameModeHandler::pManager->iCheatCharacters[i] = character >= 10 ? character : 0;
-+        cGameModeHandler::pManager->iCharacters[i] = character >= 10 ? humanChar : character;
++    // PORT: the riders past the sixth, and anyone who is in the line-up already (the player as a hidden character can
++    // meet themself in the original), are dealt from those not in it yet; nobody comes twice before all of them have.
++    const int numRiders = ps2_max(port_ai_riders() + 1, 6);
++    const int humanID = humanCheat ? humanCheat : humanChar;
++    cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
++    bool taken[30] = {};
++    int again[PORT_MAX_RIDERS];
++    int numAgain = 0;
++    taken[humanID] = true;
++    for (int i = 0; i < numRiders; i++) {
++        if (i == human) {
++            continue;
++        }
++        const int cheat = cGameModeHandler::pManager->iCheatCharacters[i];
++        const int id = i >= 6 ? -1 : cheat ? cheat : cGameModeHandler::pManager->iCharacters[i];
++        if (id < 0 || taken[id]) {
++            again[numAgain++] = i;
++        } else {
++            taken[id] = true;
++        }
++    }
++    if (race->getGamePath() == kGAMEPATH_WORLDCIRCUIT) {
++        taken[race->getRival()] = true; // who waits in the final
++    }
++    int left[30];
++    int numLeft = 0;
++    for (int i = 0; i < numAgain; i++) {
++        if (numLeft == 0) {
++            for (int id = 0; id < (port_any_characters() ? 30 : 17); id++) {
++                if (!taken[id]) {
++                    left[numLeft++] = id;
++                }
++                taken[id] = id == humanID; // the next time round, everyone but the player
++            }
++            if (numLeft == 0) {
++                i--;
++                continue;
++            }
++            mixArray(left, numLeft);
++        }
++        const int character = left[--numLeft];
++        cGameModeHandler::pManager->iCheatCharacters[again[i]] = character >= 10 ? character : 0;
++        cGameModeHandler::pManager->iCharacters[again[i]] = character >= 10 ? humanChar : character;
 +    }
  }
  
  // Records the rider's time for this heat. When the player finishes, the riders still racing get estimated
-@@ -656,7 +676,7 @@ void cGMRaceHandler::raceFinish(int aiIndex)
+@@ -656,7 +714,7 @@ void cGMRaceHandler::raceFinish(int aiIndex)
              }
              cGameModeMan::uiFinalScores[i] = uiTime[heat][i];
          }
@@ -13859,7 +13897,7 @@ index f3ef7856..34e8bdb1 100644
          cGameModeHandler::pManager->iRestoreHeat = cGameModeHandler::pManager->iNextHeat;
          if (cGameModeMan::iRanking[human] < 3) {
              cGameModeHandler::pManager->iNextHeat = cGameModeHandler::pManager->iHeatNum + 1;
-@@ -782,7 +802,7 @@ void cGMCommonBase::raceFinish(int iRider)
+@@ -782,7 +840,7 @@ void cGMCommonBase::raceFinish(int iRider)
              }
              cGameModeMan::uiFinalScores[i] = uiTime[i];
          }
@@ -13868,7 +13906,7 @@ index f3ef7856..34e8bdb1 100644
          if (cGameModeMan::iRanking[iRider] >= 3) {
              SSXApp->Game->getAI()->getRider(iRider)->ShouldCelebrateAtFinish = 0;
          }
-@@ -1009,7 +1029,7 @@ void cGMRivalTimeHandler::raceFinish(int iRider)
+@@ -1009,7 +1067,7 @@ void cGMRivalTimeHandler::raceFinish(int iRider)
      if (SSXApp->getGame()->getAI()->isRaceFinished() && SSXApp->getGame()->getAI()->getRider(iRider)->isHuman()) {
          cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
          if (race->getGamePath() == kGAMEPATH_MULTIPLAYER) {
@@ -13877,7 +13915,7 @@ index f3ef7856..34e8bdb1 100644
              cGameModeHandler::pManager->bAreResultsLocked = true;
              int winner = 1;
              if (cGameModeMan::uiFinalScores[0] < cGameModeMan::uiFinalScores[1]) {
-@@ -1027,7 +1047,7 @@ void cGMRivalTimeHandler::raceFinish(int iRider)
+@@ -1027,7 +1085,7 @@ void cGMRivalTimeHandler::raceFinish(int iRider)
              int human = static_cast<cBENewPlayerInterface*>(cBE::getBE()->getInterface(kInt_Newplayer))
                              ->getHumanRider(false);
              cGameModeHandler::pManager->bAreResultsLocked = true;
