@@ -11,6 +11,11 @@ What each version brings to players, newest first. The text of a version is also
 - **Painted clothes in SSX 3 itself.** What you paint in the Outfit Studio is now in Equip Gear too, right after the piece it was made from. You need to own that piece.
 - **Textures in SSX Online**: mods that change nothing but textures can be switched on in SSX Online's mod list. Only you see them.
 
+**Better, in the games**
+
+- SSX (2000) draws 15 to 20% more frames a second, and about a third more with 64 riders.
+- In mirrored races of SSX (2000), forward and back are no longer swapped in the starting gate.
+
 **Better, in SSX Online**
 
 - Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
