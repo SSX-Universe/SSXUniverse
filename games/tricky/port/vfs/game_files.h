@@ -85,8 +85,8 @@ public:
     const std::vector<ModOutfit>& outfits() const { return m_outfits; }
     const std::vector<ModBoard>& boards() const { return m_boards; }
 
-    // The courses that mods bring, and which one is ridden (-1: one of the game's own): from then on its file is found in place
-    // of the archive that it is made from. Not while that is read.
+    // The courses that mods bring, and which one is ridden (-1: one of the game's own): from then on its files are found in place
+    // of the archive that it is made from and of what else it swaps. Not while one of those is read.
     const std::vector<ModCourse>& courses() const { return m_courses; }
     void ride_course(int course) { m_course = course; }
     int ridden_course() const { return m_course; }

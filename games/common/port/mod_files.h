@@ -18,7 +18,13 @@
 //   course <archive>\t<file>\t<screen>\t<banner>\t<id>\t<name>\t<about>
 //                                              a course of a mod's own: while it is ridden, <file> is read in place of the
 //                                              archive of the game's course that it is made from. A square and a wide picture
-//                                              of it by their ids, or 0; the mod's id and name, and a line about it
+//                                              of it by their ids, or 0; the mod's id and name, and a line about it (none: what
+//                                              the game says of its own)
+//   swap <path>\t<file>                        while the course before it is ridden, <file> is read for <path> too
+//   detail <what>\t<value>                     of the course before it, where it differs from the game's: "location", "difficulty",
+//                                              "drop" and "length" as texts, "marker" (across and down the map, 0 to 1) or
+//                                              "marker_of" (as the course with that archive), "void" (red, green and blue to 255),
+//                                              "showoff_time" (hundredths of a second), "showoff_medals" (gold, silver, bronze)
 #pragma once
 
 #include <stdint.h>
@@ -81,6 +87,15 @@ struct ModItem {
 struct ModCourse {
     std::string archive, file, id, name, about;
     uint32_t screen = 0, banner = 0;
+    std::vector<std::pair<std::string, std::string>> swaps, details;
+    // One of its details, or null for what the game's course has.
+    const char* own(const char* what) const
+    {
+        for (const auto& [key, value] : details) {
+            if (key == what) return value.c_str();
+        }
+        return nullptr;
+    }
 };
 
 struct ModList {
@@ -106,7 +121,7 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         const size_t space = line.find(' ');
         if (space == std::string::npos) continue;
         const std::string kind = line.substr(0, space);
-        if (kind == "board" || kind == "item" || kind == "has" || kind == "course") {
+        if (kind == "board" || kind == "item" || kind == "has" || kind == "course" || kind == "swap" || kind == "detail") {
             std::vector<std::string> parts(1);
             for (const char c : line.substr(space + 1)) {
                 if (c == '\t') parts.emplace_back();
@@ -116,7 +131,12 @@ inline bool read_mod_list(const std::string& text, ModList& out)
                 if (parts.size() != 7) return false;
                 const uint32_t screen = (uint32_t)strtoul(parts[2].c_str(), nullptr, 10), banner = (uint32_t)strtoul(parts[3].c_str(), nullptr, 10);
                 if (screen > out.pictures.size() || banner > out.pictures.size()) return false;
-                out.courses.push_back({ parts[0], parts[1], parts[4], parts[5], parts[6], screen, banner });
+                out.courses.push_back({ parts[0], parts[1], parts[4], parts[5], parts[6], screen, banner, {}, {} });
+                continue;
+            }
+            if (kind == "swap" || kind == "detail") {
+                if (parts.size() != 2 || out.courses.empty()) return false;
+                (kind == "swap" ? out.courses.back().swaps : out.courses.back().details).emplace_back(parts[0], parts[1]);
                 continue;
             }
             if (kind == "has") {

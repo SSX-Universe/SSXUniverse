@@ -34,6 +34,7 @@ A mod that brings the ground of **one** course (its `.pbd`) doesn't replace the 
 - The course goes by the mod's `name`, and shows its `picture.png`, or `icon.png` without one.
 - It has best times and scores of its own. The game's records, medals and what they open are left alone.
 - A mod that changes the ground of several courses replaces them, as before.
+- To say more about the course, such as its location and length, or to bring several courses in one mod, make it a [level](Levels.md).
 
 ## Texture files are folders too
 

@@ -10,6 +10,7 @@
 #include <charconv>
 #include <format>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace ssx::games::common {
@@ -210,9 +211,39 @@ const char* KindOf(const Converter& c) {
   return level ? "level" : outfit ? "outfit" : board ? "board" : music ? "music" : textures ? "texture" : "other";
 }
 
+// The course of the game's that the mod has another for, and which of its files are that one's. Null if there isn't just one, or if
+// some of it is there in a way that a level's folder can't have.
+const LevelRules::Course* LevelOf(const Converter& c, const LevelRules& rules, std::vector<std::string>& its) {
+  constexpr size_t kAllFiles = 11;  // that a course has
+  const LevelRules::Course* found = nullptr;
+  std::set<std::string> endings;
+  std::string archive;
+  for (const auto& [name, file] : c.files) {
+    if (!name.starts_with(rules.folder)) continue;
+    const std::string last = name.substr(name.rfind('/') + 1);
+    if (last.ends_with(".big") && archive.empty()) {
+      archive = name;
+      continue;
+    }
+    const char* const ending = LevelEnding(last);
+    const std::string stem = ending ? last.substr(0, last.size() - std::string_view(ending).size()) : "";
+    // Some names are cut short ("elysiu_L.ssh").
+    const auto of = std::find_if(rules.courses.begin(), rules.courses.end(), [&](const LevelRules::Course& k) { return stem == k.code || (stem.size() == 6 && k.code.starts_with(stem)); });
+    if (of == rules.courses.end() || (found && found != &*of)) return nullptr;
+    found = &*of;
+    endings.insert(ending);
+    its.push_back(name);
+  }
+  if (!archive.empty()) {  // of no use only if all of it is there as files too, which go over it
+    if (!found || archive != rules.folder + found->code + ".big" || endings.size() < kAllFiles) return nullptr;
+    its.push_back(archive);
+  }
+  return endings.contains(".pbd") ? found : nullptr;
+}
+
 }  // namespace
 
-ManagerMod ConvertManagerMod(const std::string& path, const std::string& zipPath, std::string& error) {
+ManagerMod ConvertManagerMod(const std::string& path, const std::string& zipPath, std::string& error, const std::map<std::string, LevelRules>& levels) {
   Converter c{{}, {}, error, {}, {}, {}};
   if (!c.from.Open(path, error)) return ManagerMod::NotOne;
   const Entry* details = c.from.Find("ModInfo.json");
@@ -278,6 +309,23 @@ ManagerMod ConvertManagerMod(const std::string& path, const std::string& zipPath
   error = "It couldn't be written to the mods folder. Is the disk full?";
   if (!zip.Open(zipPath) || !zip.Add("mod.json", bytesOf(mod))) return ManagerMod::Refused;
   if (const Entry* const icon = c.from.Find(c.top + "icon.png"); icon && !put("icon.png", *icon)) return ManagerMod::Refused;
+  std::vector<std::string> its;
+  const auto rules = levels.find(kGames[static_cast<int>(game)]);
+  if (const LevelRules::Course* const base = rules == levels.end() ? nullptr : LevelOf(c, rules->second, its)) {
+    std::string folder;
+    for (const char ch : name) folder += static_cast<u8>(ch) < 0x20 || std::string_view("<>:\"/\\|?*").find(ch) != std::string_view::npos ? '-' : ch;
+    while (folder.ends_with('.') || folder.ends_with(' ')) folder.pop_back();
+    if (folder.empty()) folder = "Level";
+    folder = "Levels/" + folder + "/";
+    const std::string level = std::format("{{\n  \"name\": {},\n  \"base\": {},\n  \"about\": {}\n}}\n", JsonQuoted(name), JsonQuoted(base->name),
+                                          JsonQuoted(author.empty() ? "A course from a mod." : std::format("A course from a mod by {}.", author)));
+    if (!zip.Add(folder + "level.json", bytesOf(level))) return ManagerMod::Refused;
+    for (const std::string& key : its) {
+      const auto [to, e] = c.files.at(key);
+      if (!key.ends_with(".big") && !put(folder + to.substr(to.rfind('/') + 1), *e)) return ManagerMod::Refused;
+      c.files.erase(key);
+    }
+  }
   for (const auto& [key, file] : c.files) {
     if (!put("files/" + file.first, *file.second)) return ManagerMod::Refused;
   }
@@ -286,7 +334,7 @@ ManagerMod ConvertManagerMod(const std::string& path, const std::string& zipPath
   }
   if (!zip.Close()) return ManagerMod::Refused;
   error.clear();
-  log::Info("Converted {} for SSX Mod Manager: {} files", name, c.files.size() + c.written.size());
+  log::Info("Converted {} for SSX Mod Manager: {} files", name, its.size() + c.files.size() + c.written.size());
   return ManagerMod::Converted;
 }
 

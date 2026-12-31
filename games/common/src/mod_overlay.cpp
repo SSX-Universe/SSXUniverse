@@ -12,6 +12,7 @@
 #include "../port/mod_files.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <format>
 #include <future>
@@ -33,6 +34,8 @@ constexpr u32 kLongestSide = 4096;         // of a picture, as platform::DecodeP
 constexpr u64 kMostDetails = 64 * 1024;    // an outfit.json or a board.json
 constexpr size_t kLongestName = 32;        // of an outfit or a board, in letters
 constexpr size_t kLongestCourse = 48, kLongestAbout = 120;
+constexpr size_t kLongestDetail = 29;      // of what a loading screen says of a course (loadmodules.h)
+constexpr u64 kMostBank = 16 * 1024 * 1024, kMostCameras = 4 * 1024 * 1024;
 constexpr int kMostPiece = 0x7FFF;         // the game's numbers for pieces are 16 bits
 constexpr int kTries = 4;                // somebody waits for thousands of these
 
@@ -239,6 +242,7 @@ struct Builder {
   const std::atomic<bool>* stop = nullptr;
   platform::PartReader reader = {};          // of the pictures
   std::map<std::string, u32> markedAs = {};  // one picture can be for many textures
+  const LevelRules* rules = nullptr;
   bool Stopped() const { return stop && *stop; }
 
   void List(const std::string& folder, const std::string& inside, std::vector<std::pair<std::string, Part>>& to, std::set<std::string>* dirs, int depth = 0) {
@@ -578,6 +582,62 @@ struct Builder {
     return true;
   }
 
+  // A course from a folder: its files into the copy of the archive, and those that stand in for others of the game's while it is
+  // ridden. False if one can't be written.
+  bool AddLevel(const ModFiles::Course& level, const std::string& copy, std::string& swaps) {
+    const std::string which = copy.substr(copy.rfind('#'));
+    const auto note = [&](std::string_view why) { result.notes.push_back(std::format("levels/{}: {}", level.id.substr(level.id.rfind('/') + 1), why)); };
+    const auto swap = [&](const std::string& game, const std::string& own) { swaps += std::format("swap {}\t{}\n", game, own); };
+    const auto partOf = [](const std::string& path) {
+      const auto stamp = platform::StampOf(path);
+      return Part{path, 0, stamp ? stamp->size : 0};
+    };
+    for (const auto& [ending, path] : level.parts) {
+      std::string name = rules->folder + level.code + ending;
+      // Some names are cut short in the archive ("elysiu_L.ssh").
+      for (const Table::Entry& e : TableOf(copy).entries) {
+        const std::string file = e.name.substr(e.name.rfind('/') + 1);
+        if (file.ends_with(ending) && level.code.starts_with(file.substr(0, file.size() - ending.size()))) name = e.name;
+      }
+      members[copy][name] = {partOf(path), name};
+    }
+    for (const auto& [name, path] : level.banks) {
+      const std::string key = Lower(rules->bankFolder + name);
+      files[key + which] = partOf(path);
+      swap(key, key + which);
+    }
+    if (!level.bankList.empty()) {
+      const Part* const game = Whole(rules->bankList);
+      const Part own = partOf(level.bankList);
+      Bytes had, text;
+      if (!game || own.size > kMostMade || !ReadPart(*game, had) || !ReadPart(own, text)) {
+        note("its list of banks can't be read");
+      } else {
+        std::vector<std::string> said;
+        const auto view = [](const Bytes& b) { return std::string_view(reinterpret_cast<const char*>(b.data()), b.size()); };
+        const std::string merged = rules->mergeBanks(view(had), view(text), level.code, said);
+        for (const std::string& s : said) note(s);
+        const std::optional<Part> part = Make(Bytes(merged.begin(), merged.end()));
+        if (!part) return false;
+        files[rules->bankList + which] = *part;
+        swap(rules->bankList, rules->bankList + which);
+      }
+    }
+    if (!level.camera.empty()) {
+      const Part own = partOf(level.camera);
+      Bytes camera;
+      const std::string wrong = own.size > kMostCameras || !ReadPart(own, camera) ? "it can't be read" : rules->checkCamera(camera);
+      if (!wrong.empty()) {
+        note(std::format("its camera file can't be used, {}", wrong));
+      } else {
+        files[level.cameraOf + which] = own;
+        swap(level.cameraOf, level.cameraOf + which);
+        swap("data/camera/base.cml", level.cameraOf);  // which the port looks in for what the course's own has not
+      }
+    }
+    return true;
+  }
+
   struct Piece {
     u64 at = 0;
     Part part;
@@ -672,13 +732,17 @@ struct Builder {
     List(install, "", all, &folders);
     for (auto& [name, part] : all) installed[Lower(name)] = std::move(part);
     for (const ModFiles& mod : mods) Add(mod);
-    std::vector<std::pair<const ModFiles::Course*, std::string>> courses;  // with their copies
-    for (const ModFiles& mod : mods) {
-      const std::string& from = mod.course.archive;
-      if (from.empty()) continue;
+    struct Copied {
+      const ModFiles::Course* course;
+      std::string copy, swaps;
+    };
+    std::vector<Copied> courses;
+    const auto add = [&](const ModFiles::Course& course, const ModFiles* mod) {  // mod: whose files are for it, unless it has a folder
+      const std::string& from = course.archive;
+      if (from.empty()) return true;
       if (!installed.contains(from)) {
         result.notes.push_back(std::format("{}: the game has no such course", from));
-        continue;
+        return true;
       }
       // Its name isn't an archive's for anything that looks for those.
       const std::string copy = std::format("{}#{}", from, courses.size());
@@ -690,8 +754,16 @@ struct Builder {
         if (texture.first == from) also.emplace_back(texture.second, pngs);
       }
       for (auto& [name, pngs] : also) pictures[{copy, name}] = std::move(pngs);
-      Add(mod, copy);
-      courses.emplace_back(&mod.course, copy);
+      courses.push_back({&course, copy, {}});
+      if (!mod) return AddLevel(course, copy, courses.back().swaps);
+      Add(*mod, copy);
+      return true;
+    };
+    for (const ModFiles& mod : mods) {
+      add(mod.course, &mod);
+      for (const ModFiles::Course& level : mod.levels) {
+        if (rules && !add(level, nullptr)) return error = "a file can't be written", false;
+      }
     }
 
     struct Job {
@@ -805,12 +877,15 @@ struct Builder {
     }
 
     std::string added;
-    for (const auto& [course, copy] : courses) {
+    for (const auto& [course, copy, swaps] : courses) {
       const auto own = members.find(copy);
-      if (!files.contains(copy) && (own == members.end() || own->second.empty())) continue;  // nothing in it can be used
+      const bool changed = files.contains(copy) || (own != members.end() && !own->second.empty());
+      if (!changed && course->code.empty()) continue;  // nothing in it can be used
       const auto picture = [&](const std::string& png) { return png.empty() ? 0u : AddPicture({png, platform::FileName(png)}); };
       const u32 screen = picture(course->screen), banner = picture(course->banner);
-      added += std::format("course {}\t{}\t{}\t{}\t{}\t{}\t{}\n", course->archive, copy, screen, banner, course->id, GameText(course->name, kLongestCourse), GameText(course->about, kLongestAbout));
+      added += std::format("course {}\t{}\t{}\t{}\t{}\t{}\t{}\n", course->archive, changed ? copy : course->archive, screen, banner, course->id, GameText(course->name, kLongestCourse), GameText(course->about, kLongestAbout));
+      added += swaps;
+      for (const auto& [key, value] : course->details) added += std::format("detail {}\t{}\n", key, value);
       ++result.courses;
     }
 
@@ -932,10 +1007,130 @@ std::vector<FoundOutfit> FindOutfits(const OutfitRules& rules, const ModOutfits:
   return found;
 }
 
+const char* LevelEnding(std::string_view name) {
+  constexpr const char* kEndings[] = {"_sky.pbd", "_sky.ssh", "_l.ssh", ".pbd", ".ssh", ".ssf", ".ltg", ".adl", ".aip", ".sop", ".map"};  // the longer ones first
+  const std::string low = Lower(std::string(name));
+  const auto ending = std::find_if(std::begin(kEndings), std::end(kEndings), [&](const char* e) { return low.ends_with(e); });
+  return ending == std::end(kEndings) ? nullptr : *ending;
+}
+
+std::vector<ModFiles::Course> FindLevels(const LevelRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes) {
+  std::vector<ModFiles::Course> found;
+  for (const Described& d : FindDescribed(from, "levels", "level.json", notes)) {
+    const auto note = [&](std::string_view why) { notes.push_back(std::format("levels/{}: {}", d.dir, why)); };
+    const auto game = [&](const std::string* asked) {
+      return std::find_if(rules.courses.begin(), rules.courses.end(), [&](const LevelRules::Course& c) { return asked && (Lower(*asked) == Lower(c.name) || Lower(*asked) == c.code); });
+    };
+    const std::string* const base = d.json.Text("base");
+    const auto of = game(base);
+    if (of == rules.courses.end()) {
+      note(base ? "the game has no course called " + *base : "its level.json doesn't say which of the game's courses is its \"base\"");
+      continue;
+    }
+    ModFiles::Course level{.archive = rules.folder + of->code + ".big", .id = d.id, .name = d.name};
+    level.code = of->code, level.cameraOf = of->camera;
+    if (const std::string* const about = d.json.Text("about")) level.about = *about;
+    // A file that the details name, or the one that is there under the usual name.
+    const auto file = [&](const char* key, std::initializer_list<const char*> usual) -> std::string {
+      if (const std::string* const name = d.json.Text(key); name && !name->empty()) {
+        if (const auto it = d.have.find(Lower(*name)); it != d.have.end()) return platform::JoinPath(d.folder, it->second);
+        note(std::format("there is no {} in it, which its level.json asks for", *name));
+        return {};
+      }
+      for (const char* const name : usual) {
+        if (const auto it = d.have.find(name); it != d.have.end()) return platform::JoinPath(d.folder, it->second);
+      }
+      return {};
+    };
+    level.picture = file("picture", {"course.png", "picture.png"});
+    level.bankList = file("bank", {"bank.inf"});
+    level.camera = file("camera", {"camera.cml"});
+
+    std::set<std::string> had;
+    for (const auto& [low, name] : d.have) {
+      const std::string path = platform::JoinPath(d.folder, name);
+      if (low.ends_with(".bnk")) {
+        // "BNKl", a version and the number of sounds, then how long its header and its samples are.
+        Bytes head(16), bytes;
+        const auto stamp = platform::StampOf(path);
+        platform::FileReader reader;
+        const bool read = stamp && stamp->size >= 0x14 && stamp->size <= kMostBank && reader.Open(path) && reader.ReadAt(0, head.data(), head.size());
+        if (!read || std::memcmp(head.data(), "BNKl", 4) != 0 || head[4] != 5 || head[5] != 0 || u64{Le32(head, 8)} + Le32(head, 12) > stamp->size ||
+            0x14 + (size_t{head[6]} | size_t{head[7]} << 8) * 4 > stamp->size)
+          note(name + " isn't a sound bank of the game's kind");
+        else level.banks.emplace_back(name, path);
+        continue;
+      }
+      const char* const ending = LevelEnding(low);
+      if (!ending) continue;
+      const auto stamp = platform::StampOf(path);
+      if (!stamp || stamp->size == 0) note(name + " is empty");
+      else if (!had.insert(ending).second) note(std::format("{} is left out: there is another file that ends with {}", name, ending));
+      else level.parts.emplace_back(ending, path);
+    }
+
+    const auto text = [&](const char* key, const char* as) {
+      const JsonValue* const v = d.json.Find(key);
+      if (!v) return;
+      if (v->type == JsonValue::Type::String) level.details.emplace_back(as, GameText(v->text, kLongestDetail));
+      else note(std::format("its \"{}\" has to be a text", key));
+    };
+    text("location", "location"), text("difficulty", "difficulty"), text("verticalDrop", "drop"), text("length", "length");
+    // As many numbers as there are, within what is given.
+    const auto numbers = [&](const JsonValue* v, size_t count, double least, double most, const char* key, const char* what) -> std::vector<double> {
+      std::vector<double> all;
+      for (const JsonValue& item : v->items) {
+        if (item.type == JsonValue::Type::Number && item.number >= least && item.number <= most) all.push_back(item.number);
+      }
+      if (v->type == JsonValue::Type::Array && v->items.size() == count && all.size() == count) return all;
+      note(std::format("its \"{}\" has to be {}", key, what));
+      return {};
+    };
+    if (const JsonValue* const marker = d.json.Find("mapMarker")) {
+      if (const std::string* const name = d.json.Text("mapMarker")) {
+        if (const auto at = game(name); at != rules.courses.end()) level.details.emplace_back("marker_of", rules.folder + at->code + ".big");
+        else note("the game has no course called " + *name + " for its \"mapMarker\"");
+      } else if (const auto at = numbers(marker, 2, 0, 1, "mapMarker", "two numbers from 0 to 1, or the name of one of the game's courses"); !at.empty()) {
+        level.details.emplace_back("marker", std::format("{:.4f} {:.4f}", at[0], at[1]));
+      }
+    }
+    if (const JsonValue* const colour = d.json.Find("voidColour") ? d.json.Find("voidColour") : d.json.Find("voidColor")) {
+      const char* const what = "a text such as \"#4080C0\", or three numbers from 0 to 255";
+      if (colour->type == JsonValue::Type::String) {
+        const std::string& t = colour->text;
+        if (t.size() == 7 && t[0] == '#' && t.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos) {
+          const unsigned long rgb = std::stoul(t.substr(1), nullptr, 16);
+          level.details.emplace_back("void", std::format("{} {} {}", rgb >> 16, (rgb >> 8) & 255, rgb & 255));
+        } else {
+          note(std::format("its \"voidColour\" has to be {}", what));
+        }
+      } else if (const auto rgb = numbers(colour, 3, 0, 255, "voidColour", what); !rgb.empty()) {
+        level.details.emplace_back("void", std::format("{} {} {}", static_cast<int>(rgb[0]), static_cast<int>(rgb[1]), static_cast<int>(rgb[2])));
+      }
+    }
+    if (const JsonValue* const showoff = d.json.Find("showoff")) {
+      if (const JsonValue* const time = showoff->Find("time")) {
+        if (time->type == JsonValue::Type::Number && time->number >= 10 && time->number <= 3600) level.details.emplace_back("showoff_time", std::format("{}", std::lround(time->number * 100)));
+        else note("its showoff's \"time\" has to be a number of seconds, from 10 to 3600");
+      }
+      if (const JsonValue* const medals = showoff->Find("medals")) {
+        const char* const what = "the points for gold, silver and bronze, each fewer than the one before";
+        const auto points = numbers(medals, 3, 1, 99999999, "medals", what);
+        if (!points.empty() && (points[0] <= points[1] || points[1] <= points[2])) note(std::format("its \"medals\" has to be {}", what));
+        else if (!points.empty()) level.details.emplace_back("showoff_medals", std::format("{} {} {}", static_cast<int>(points[0]), static_cast<int>(points[1]), static_cast<int>(points[2])));
+      }
+    }
+    if (!d.json.Text("name")) level.name = of->name;
+    found.push_back(std::move(level));
+  }
+  if (found.size() == 1) found.front().id = from.mod;  // so that a mod can go over to a folder and its best times stay
+  return found;
+}
+
 bool BuildModOverlay(const std::string& installFiles, const std::vector<ModFiles>& mods, const std::string& out, ModOverlay& result, std::string& error,
-                     const std::atomic<bool>* stop, const ModOutfits* outfits) {
+                     const std::atomic<bool>* stop, const ModOutfits* outfits, const LevelRules* levels) {
   result = {};
-  Builder builder{installFiles, out, result, {}, {}, {}, {}, {}, {}, {}, {}, 0, {}, stop, {}, {}};
+  Builder builder{installFiles, out, result, {}, {}, {}, {}, {}, {}, {}, {}, 0, {}, stop, {}, {}, levels};
   return builder.Build(mods, outfits, error);
 }
 

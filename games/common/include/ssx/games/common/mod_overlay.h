@@ -23,11 +23,17 @@
 // A mod can bring a course of its own (ModFiles::Course): what it has for the archive of one of the game's courses then changes
 // a copy of that, which the list has beside the game's, for its port to ride in place of it. The mods that change the game's
 // own course are in the copy too, under this one.
+//
+// Or any number of them, each a folder with its files straight in it and a "level.json" (FindLevels): these can have sounds,
+// cameras and details of their own as well. Whatever such a course leaves out is that of the game's course it is based on.
 #include "ssx/core/types.h"
 
 #include <map>
 #include <atomic>
+#include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ssx::games::common {
@@ -97,15 +103,43 @@ struct ModFiles {
     std::string archive = {};  // of the game's that it is made from ("data/models/gari.big"); empty for a mod without one
     std::string id = {}, name = {}, about = {};  // the mod's, for the player
     std::string screen = {}, banner = {};        // PNGs to show it by, a square one and a wide one, or empty
+
+    // Only of one from a folder of its own, where empty is what the game's has.
+    std::string code = {}, cameraOf = {};                    // LevelRules::Course's
+    std::string picture = {};                                // the PNG in the folder that `screen` and `banner` are to be cut from
+    std::vector<std::pair<std::string, std::string>> parts = {};    // for the archive: what comes after the code ("_sky.pbd"), and the file
+    std::vector<std::pair<std::string, std::string>> banks = {};    // sound banks: the game's name for one, or a new one, and the file
+    std::string bankList = {}, camera = {};                  // files
+    std::vector<std::pair<std::string, std::string>> details = {};  // for the list (games/common/port/mod_files.h)
   };
   Course course = {};
+  std::vector<Course> levels = {};
 };
+
+// How a game's courses are kept, for those that mods bring in a folder of their own.
+struct LevelRules {
+  struct Course {
+    std::string code, name;  // in the names of its files, lower case; for the player
+    std::string camera;      // its camera file in the install, lower case
+  };
+  std::vector<Course> courses;
+  std::string folder, bankFolder, bankArchive, bankList;  // in the install: "data/models/", "data/audio/", the archive in that and the list of banks
+  // See games/tricky/levels.h.
+  std::string (*checkCamera)(std::span<const u8> file) = nullptr;
+  std::string (*mergeBanks)(std::string_view game, std::string_view own, const std::string& code, std::vector<std::string>& notes) = nullptr;
+};
+
+// What a course's file is, by the end of its name ("_sky.pbd", ".ssf"), or null for another file.
+const char* LevelEnding(std::string_view name);
+
+// The courses in the folder of a mod's levels, each with "<mod>/<its folder>" for an id, or the mod's own if it is the only one.
+std::vector<ModFiles::Course> FindLevels(const LevelRules& rules, const ModOutfits::Folder& from, std::vector<std::string>& notes);
 
 // `mods`: the folders of the mods' files, in the order they are used in, a later one over the ones before. `out` is a folder for
 // the list ("files.txt") and what had to be made for it; it has to be there and empty. False (with `error`) if it can't be written.
 bool BuildModOverlay(const std::string& installFiles, const std::vector<ModFiles>& mods, const std::string& out, ModOverlay& result, std::string& error,
                      const std::atomic<bool>* stop = nullptr,  // once it is true this gives up
-                     const ModOutfits* outfits = nullptr);
+                     const ModOutfits* outfits = nullptr, const LevelRules* levels = nullptr);
 
 // The mark of picture `id`, and which one some pixels are marked with (0: none). See games/common/port/mod_files.h.
 constexpr size_t kPictureMark = 16;

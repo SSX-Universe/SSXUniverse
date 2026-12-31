@@ -144,6 +144,13 @@ const char* port_course_film(int beside)
     return name;
 }
 
+bool port_course_film_shown(const char* film, int& venue)
+{
+    const Course* const c = course(atoi(film + sizeof(kFilm) - 1));
+    venue = c ? c->venue : kVenueGaribaldi;
+    return c && c->mod->screen != 0;
+}
+
 bool port_is_course_film(const char* path) { return strncmp(path, kFilm, sizeof(kFilm) - 1) == 0; }
 
 void port_course_picture(const char* film, void* pixels)
@@ -185,20 +192,103 @@ const unsigned short* port_loading_course_name(const unsigned short* own) { retu
 
 namespace {
 
+const unsigned short* widened(const char* text)
+{
+    static unsigned short wide[30]; // as many as the game's screens have room for
+    size_t n = 0;
+    for (; *text && n + 1 < sizeof(wide) / sizeof(wide[0]); text++) wide[n++] = (unsigned char)*text;
+    wide[n] = 0;
+    return wide;
+}
+
 const unsigned short* name_of(int index, const unsigned short* own)
 {
     const Course* const c = course(index);
-    if (!c) return own;
-    static unsigned short name[30]; // as many as the game's screens have room for
-    size_t n = 0;
-    for (const char letter : c->mod->name) {
-        if (n + 1 < sizeof(name) / sizeof(name[0])) name[n++] = (unsigned char)letter;
+    return c ? widened(c->mod->name.c_str()) : own;
+}
+
+const char* detail_of(int index, const char* what)
+{
+    const Course* const c = course(index);
+    return c ? c->mod->own(what) : nullptr;
+}
+
+// Where the mod's own file for one of the game's is, or null.
+const std::string* swap_of(const char* path)
+{
+    const Course* const c = course(g_ridden);
+    if (!c) return nullptr;
+    const std::string key = port::GameFiles::normalise(path);
+    for (const auto& [game, own] : c->mod->swaps) {
+        if (game == key) return &own;
     }
-    name[n] = 0;
-    return name;
+    return nullptr;
 }
 
 } // namespace
+
+const unsigned short* port_loading_course_text(const char* what, const unsigned short* own)
+{
+    const char* const text = detail_of(port_loading_course(), what);
+    return text ? widened(text) : own;
+}
+
+bool port_loading_course_marker(float& across, float& down)
+{
+    if (const char* const at = detail_of(port_loading_course(), "marker")) return sscanf(at, "%f %f", &across, &down) == 2;
+    const char* const of = detail_of(port_loading_course(), "marker_of");
+    for (int venue = 0; of && venue < kVenueFe; venue++) {
+        const std::string archive = std::string("data/models/") + gVenueRecords[venue].ModelFile + ".big";
+        if (port::GameFiles::normalise(archive.c_str()) != of) continue;
+        across = gGameData.getMapX(venue);
+        down = gGameData.getMapY(venue);
+        return true;
+    }
+    return false;
+}
+
+void port_ridden_course_void(float& red, float& green, float& blue)
+{
+    int rgb[3];
+    const char* const colour = detail_of(g_ridden, "void");
+    if (!colour || sscanf(colour, "%d %d %d", &rgb[0], &rgb[1], &rgb[2]) != 3) return;
+    red = rgb[0] / 255.0f;
+    green = rgb[1] / 255.0f;
+    blue = rgb[2] / 255.0f;
+}
+
+int port_ridden_course_showoff_time(int own)
+{
+    const char* const time = detail_of(g_ridden, "showoff_time");
+    return time && atoi(time) > 0 ? atoi(time) : own;
+}
+
+bool port_ridden_course_medals(int points[3])
+{
+    const char* const medals = detail_of(g_ridden, "showoff_medals");
+    return medals && sscanf(medals, "%d %d %d", &points[0], &points[1], &points[2]) == 3;
+}
+
+const char* port_ridden_course_bank(const char* path)
+{
+    // Without the '|' the game looks among the files before it looks in its archives, where the mod's isn't.
+    if (*path != '|' || !swap_of(path + 1)) return path;
+    PORT_LOGI("mods: the sound bank %s is the mod's own", path + 1);
+    return path + 1;
+}
+
+int port_ridden_course_bank_size(int own)
+{
+    const Course* const c = course(g_ridden);
+    for (size_t i = 0; c && i < c->mod->swaps.size(); i++) {
+        const std::string& game = c->mod->swaps[i].first;
+        const port::GameFile* const file = game.size() > 4 && game.compare(game.size() - 4, 4, ".bnk") == 0 ? port::game_files().find(game.c_str()) : nullptr;
+        if (file && (int)file->size > own) own = (int)file->size;
+    }
+    return own;
+}
+
+bool port_ridden_course_camera() { return swap_of("data/camera/base.cml") != nullptr; }
 
 tCourseRecords* port_course_records() { return g_ridden >= 0 ? &g_records : nullptr; }
 

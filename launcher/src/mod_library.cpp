@@ -309,11 +309,12 @@ WorkshopMod ReadMod(const std::string& path) {
   m.onlyLooks = true;
   ModChanges changes;
   std::vector<std::string> pictures;
+  bool levels = false;
   for (const auto& e : zip.Entries()) {
     const std::string name = Lower(e.name);
     if (!name.starts_with(Lower(top))) continue;
     const std::string within = name.substr(top.size()), kind = within.substr(0, within.find('/') + 1);
-    if (kind != "files/" && kind != "outfits/" && kind != "boards/" && kind != "replacements/") continue;
+    if (kind != "files/" && kind != "outfits/" && kind != "boards/" && kind != "levels/" && kind != "replacements/") continue;
     m.files += IsModProgram(name) ? 0 : 1;
     if (kind == "replacements/") pictures.push_back(within.substr(within.rfind('/') + 1));
     if (kind == "files/" && !IsModProgram(name)) {
@@ -321,11 +322,12 @@ WorkshopMod ReadMod(const std::string& path) {
       if (!file.ends_with(".csv") && !file.ends_with(".add.inf")) changes.push_back(ChangedPlace(file));
       else if (zip.Read(e, kMostTable, bytes)) std::ranges::copy(ChangedWithin(file, {reinterpret_cast<const char*>(bytes.data()), bytes.size()}), std::back_inserter(changes));
     }
-    if (kind == "outfits/" || kind == "boards/") m.wears = true;
+    if (kind == "levels/") m.levels += within.ends_with("/level.json") ? 1 : 0, levels = true;
+    else if (kind == "outfits/" || kind == "boards/") m.wears = true;
     else if (IsTexture(within)) m.textures = true;
     else if (kind == "files/") m.onlyLooks = false;
   }
-  m.onlyLooks = m.onlyLooks && (m.wears || m.textures);
+  m.onlyLooks = m.onlyLooks && !levels && (m.wears || m.textures);
   m.changes = Sorted(std::move(changes));
   m.pack = !pictures.empty();
   if (m.pack) m.unplaced = std::make_shared<const std::vector<std::string>>(std::move(pictures));
@@ -430,7 +432,7 @@ std::vector<WorkshopMod> ModLibrary::List() {
       if (const auto files = courses_.find(gameId); files != courses_.end() && m.changes && !m.addsCourse) {
         if (const std::string course = OwnCourse(*m.changes, files->second); !course.empty()) {
           m.changes = std::make_shared<const ModChanges>(Besides(*m.changes, course));
-          m.addsCourse = true;
+          m.addsCourse = true, ++m.levels;
         }
       }
       now[path] = m;

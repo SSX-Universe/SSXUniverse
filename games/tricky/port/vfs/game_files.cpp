@@ -184,7 +184,15 @@ GameFile* GameFiles::find(const char* path) const
 {
     std::string key = normalise(path);
     const int course = m_course;
-    if (course >= 0 && key == m_courses[(size_t)course].archive) key = m_courses[(size_t)course].file;
+    if (course >= 0) {
+        const ModCourse& ridden = m_courses[(size_t)course];
+        if (key == ridden.archive) key = ridden.file;
+        for (const auto& [game, own] : ridden.swaps) {
+            if (key != game) continue;
+            key = own;
+            break;
+        }
+    }
     auto it = m_files.find(key);
     return it == m_files.end() ? nullptr : it->second.get();
 }

@@ -3,6 +3,7 @@
 add_library(ssx_game_tricky STATIC
   src/events.cpp
   src/importer.cpp
+  src/levels.cpp
   src/style_sounds.cpp
   src/options.cpp
 )

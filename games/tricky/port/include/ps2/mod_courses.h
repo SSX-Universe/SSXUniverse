@@ -21,6 +21,8 @@ void port_turn_course_wheel(int by);
 // The picture of the one in front (0) or beside it (-1, 1), as the name of a film that the screens of the wheel can play, or null
 // while the game's own wheel is shown, and beside the only one; and for what plays films: whether that is one, and then the picture's pixels.
 const char* port_course_film(int beside);
+// Whether the mod has a picture for that film. One without is shown by the film of the game's course, `venue`.
+bool port_course_film_shown(const char* film, int& venue);
 bool port_is_course_film(const char* path);
 void port_course_picture(const char* film, void* pixels);
 // The same for the picture of the course on the loading screen, if one of the mods' is ridden.
@@ -37,6 +39,20 @@ const unsigned short* port_ridden_course_name(const unsigned short* own);
 // The same for a loading screen, which can be up before its race starts, while the last one is still there.
 int port_loading_course();
 const unsigned short* port_loading_course_name(const unsigned short* own);
+
+// What a mod says of its course, for the loading screen and the race. What it leaves out is the game's course's, which is handed
+// in or left as it is. `what`: "difficulty", "location", "drop", "length".
+const unsigned short* port_loading_course_text(const char* what, const unsigned short* own);
+bool port_loading_course_marker(float& across, float& down); // on the map, from 0 to 1
+void port_ridden_course_void(float& red, float& green, float& blue); // the colour beyond the course, from 0 to 1
+int port_ridden_course_showoff_time(int own); // in hundredths of a second
+bool port_ridden_course_medals(int points[3]); // for gold, silver and bronze
+// The path to load a sound bank by: that of the mod's own, if it has one of the name.
+const char* port_ridden_course_bank(const char* path);
+// How much room the banks that are loaded in turns need, with the mod's own among them.
+int port_ridden_course_bank_size(int own);
+// Whether the mod's course has a camera file of its own; "data/camera/base" is then the one of the game's course.
+bool port_ridden_course_camera();
 
 // The records of the mod's course that is ridden, or null on the game's own; and keeping what a race changed in them.
 tCourseRecords* port_course_records();
