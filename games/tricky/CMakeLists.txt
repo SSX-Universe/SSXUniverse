@@ -14,16 +14,17 @@ ssx_target_defaults(ssx_game_tricky)
 # built by clang as a project of its own (games/tricky/module), as SSX 3's is. LLVM is the one games/ssx3 found
 # (SSX_LLVM_DIR). Built only where LLVM and the decomp are both there.
 set(tricky_llvm_version "")
-if(EXISTS "${SSX_LLVM_DIR}/clang++.exe")
-  execute_process(COMMAND "${SSX_LLVM_DIR}/clang++.exe" --version OUTPUT_VARIABLE clang_version ERROR_QUIET)
+set(tricky_clang "${SSX_LLVM_DIR}/clang++${CMAKE_EXECUTABLE_SUFFIX}")
+if(EXISTS "${tricky_clang}")
+  execute_process(COMMAND "${tricky_clang}" --version OUTPUT_VARIABLE clang_version ERROR_QUIET)
   string(REGEX MATCH "clang version ([0-9]+\\.[0-9]+\\.[0-9]+)" clang_version "${clang_version}")
   set(tricky_llvm_version "${CMAKE_MATCH_1}")
 endif()
 set(TRICKY_UPSTREAM_DIR "${CMAKE_SOURCE_DIR}/upstream/tricky" CACHE PATH "The SSX Tricky decomp clone")
 set(TRICKY_MODULE_TARGET "" CACHE INTERNAL "")
-if(NOT WIN32)
-  message(STATUS "SSX Tricky module: not built (only Windows is set up so far)")
-elseif(NOT EXISTS "${SSX_LLVM_DIR}/clang++.exe")
+if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(STATUS "SSX Tricky module: not built (only Windows and Linux are set up so far)")
+elseif(NOT EXISTS "${tricky_clang}")
   message(STATUS "SSX Tricky module: not built (no LLVM found)")
 elseif(NOT EXISTS "${TRICKY_UPSTREAM_DIR}/.git")
   message(STATUS "SSX Tricky module: not built (no decomp clone at ${TRICKY_UPSTREAM_DIR})")
@@ -39,6 +40,21 @@ else()
             --upstream "${TRICKY_UPSTREAM_DIR}"
     COMMENT "Preparing the SSX Tricky sources"
     VERBATIM)
+  if(WIN32)
+    set(tricky_module_file trickygame.dll)
+    set(tricky_module_tools
+      "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/clang-windows.cmake"
+      "-DSSX_LLVM_DIR=${SSX_LLVM_DIR}"
+      "-DSSX_LLVM_VERSION=${tricky_llvm_version}")
+    set(tricky_module_pdb_step
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/trickygame.pdb" "${CMAKE_BINARY_DIR}/pdb")
+  else()
+    set(tricky_module_file libtrickygame.so)
+    # --fresh: when another compiler is picked CMake starts over by itself, but forgets the other options.
+    set(tricky_module_tools --fresh
+      "-DCMAKE_C_COMPILER=${SSX_LLVM_DIR}/clang" "-DCMAKE_CXX_COMPILER=${SSX_LLVM_DIR}/clang++")
+    set(tricky_module_pdb_step "")  # its debug information is part of the file itself
+  endif()
   include(ExternalProject)
   ExternalProject_Add(tricky_module
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/module"
@@ -46,16 +62,14 @@ else()
     CMAKE_GENERATOR Ninja
     CMAKE_ARGS
       "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
-      "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/clang-windows.cmake"
-      "-DSSX_LLVM_DIR=${SSX_LLVM_DIR}"
-      "-DSSX_LLVM_VERSION=${tricky_llvm_version}"
+      ${tricky_module_tools}
       "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
       "-DTRICKY_GAME_DIR=${tricky_prepared}/game"
       "-DSSX_HOST_INCLUDE_DIR=${CMAKE_SOURCE_DIR}/host/include"
     BUILD_ALWAYS ON
     INSTALL_COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/app/modules" "${CMAKE_BINARY_DIR}/pdb"
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/trickygame.dll" "${CMAKE_BINARY_DIR}/app/modules"
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/trickygame.pdb" "${CMAKE_BINARY_DIR}/pdb"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/${tricky_module_file}" "${CMAKE_BINARY_DIR}/app/modules"
+      ${tricky_module_pdb_step}
     DEPENDS tricky_sources)
   set(TRICKY_MODULE_TARGET tricky_module CACHE INTERNAL "")
 endif()

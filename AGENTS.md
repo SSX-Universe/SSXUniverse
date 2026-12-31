@@ -80,7 +80,7 @@ build\windows-msvc-debug\tests\ssx_tests.exe          # all tests; pass a name f
 & "build\windows-msvc-debug\app\SSX Universe.exe" --screenshot=out.png --size=1920x1080 --select=2 --keys=right,down
 ```
 
-On Linux (run with clang 23 on Nobara 43, an x64 Fedora, and with GCC 15.2; the launcher, SSX Online, the tests and the SSX 3 module, not the other two; state: `docs/architecture.md`), with clang, CMake, Ninja, `dxc` on the PATH or in `SSX_DXC`, and the headers of libcurl, OpenSSL and [what SDL needs](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies). There is no preset yet:
+On Linux (run with clang 23 on Nobara 43, an x64 Fedora, and with GCC 15.2; the launcher, SSX Online, the tests and the modules of SSX 3 and SSX Tricky, not SSX (2000)'s; state: `docs/architecture.md`), with clang, CMake, Ninja, `dxc` on the PATH or in `SSX_DXC`, and the headers of libcurl, OpenSSL and [what SDL needs](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies). There is no preset yet:
 
 ```sh
 cmake -G Ninja -B build/linux -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DSSX_BUILD_TESTS=ON
@@ -89,7 +89,7 @@ build/linux/tests/ssx_tests
 "build/linux/app/SSX Universe"
 ```
 
-To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`) and install LLVM (clang 23 is the version checked against the game). Configuring finds it by itself: `SSX_LLVM_DIR` (a CMake or environment variable) when set, else clang++ on the PATH, else Visual Studio's own clang (its installer's "C++ Clang tools for Windows"), else `C:\Program Files\LLVM\bin`. An older clang gets a warning. On Linux it is `SSX_LLVM_DIR`, else the clang the launcher is built with, else the clang++ on the PATH, with `ld.lld` beside it, and the C++ library has to be there to link statically (`libstdc++-static` on Fedora). To pick one:
+To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`) and install LLVM (clang 23 is the version checked against the game). Configuring finds it by itself: `SSX_LLVM_DIR` (a CMake or environment variable) when set, else clang++ on the PATH, else Visual Studio's own clang (its installer's "C++ Clang tools for Windows"), else `C:\Program Files\LLVM\bin`. An older clang gets a warning. On Linux it is `SSX_LLVM_DIR`, else the clang the launcher is built with, else the clang++ on the PATH, with `ld.lld` beside it, and the C++ library has to be there to link statically (`libstdc++-static` on Fedora). SSX Tricky's module is built the same way once its decomp is in `upstream/tricky` (`git clone https://github.com/GlitcherOG/SSXTrickyDecomp upstream/tricky`). To pick one:
 
 ```powershell
 cmake --preset windows-msvc-debug -DSSX_LLVM_DIR="<LLVM>\bin"

@@ -6,6 +6,7 @@ project(trickygame LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)  # what a library is made of on Linux
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
 
 set(TRICKY_GAME_DIR "" CACHE PATH "The prepared game tree (<prepare.py --out>/game)")
@@ -40,7 +41,7 @@ target_compile_options(tricky_game_code PRIVATE
     -fno-threadsafe-statics
     -fno-c++-static-destructors
     # GCC-like member-function pointers, as in SSX 3's module.
-    "SHELL:-Xclang -fms-memptr-rep=virtual")
+    $<$<PLATFORM_ID:Windows>:SHELL:-Xclang -fms-memptr-rep=virtual>)
 target_include_directories(tricky_game_code PRIVATE ${TRICKY_PORT_DIR}/include ${TRICKY_PORT_DIR} ${SSX_HOST_INCLUDE_DIR})
 target_compile_definitions(tricky_game_code PRIVATE VERSION_US SKIP_ASM TRICKY_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS
     _HAS_EXCEPTIONS=0)
@@ -50,7 +51,8 @@ target_compile_definitions(tricky_game_code PRIVATE VERSION_US SKIP_ASM TRICKY_W
 set(missing_list "${TRICKY_PORT_DIR}/missing_symbols.txt")
 set(missing_asm "${CMAKE_CURRENT_BINARY_DIR}/missing.S")
 add_custom_command(OUTPUT "${missing_asm}"
-    COMMAND "${CMAKE_COMMAND}" "-DLIST=${missing_list}" "-DOUT=${missing_asm}" -P "${CMAKE_CURRENT_LIST_DIR}/missing.cmake"
+    COMMAND "${CMAKE_COMMAND}" "-DLIST=${missing_list}" "-DOUT=${missing_asm}" "-DELF=$<NOT:$<PLATFORM_ID:Windows>>"
+            -P "${CMAKE_CURRENT_LIST_DIR}/missing.cmake"
     DEPENDS "${missing_list}" "${CMAKE_CURRENT_LIST_DIR}/missing.cmake")
 
 add_library(trickygame SHARED
@@ -68,5 +70,13 @@ add_library(trickygame SHARED
 target_include_directories(trickygame PRIVATE ${TRICKY_PORT_DIR}/include ${SSX_HOST_INCLUDE_DIR})
 target_compile_definitions(trickygame PRIVATE TRICKY_WITH_GAME=1 _CRT_SECURE_NO_WARNINGS _HAS_EXCEPTIONS=0)
 target_compile_options(trickygame PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
-# /demangle:no: the names of missing symbols as port/missing_symbols.txt keeps them.
-target_link_options(trickygame PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/PDBALTPATH:trickygame.pdb" "LINKER:/demangle:no")
+if(WIN32)
+    # /demangle:no: the names of missing symbols as port/missing_symbols.txt keeps them.
+    target_link_options(trickygame PRIVATE -fuse-ld=lld "LINKER:/errorlimit:0" "LINKER:/DEBUG" "LINKER:/PDBALTPATH:trickygame.pdb" "LINKER:/demangle:no")
+else()
+    # As SSX 3's (games/ssx3/module/CMakeLists.txt): the module's own names stay its own, and so does its C++ library.
+    get_filename_component(SSX_MODULE_MAP "${CMAKE_CURRENT_LIST_DIR}/../../../cmake/game-module.map" ABSOLUTE)
+    target_link_options(trickygame PRIVATE -fuse-ld=lld "LINKER:--error-limit=0" "LINKER:-z,defs" "LINKER:-z,now"
+        "LINKER:-Bsymbolic" "LINKER:--version-script=${SSX_MODULE_MAP}" -static-libstdc++)
+    set_target_properties(trickygame PROPERTIES LINK_DEPENDS "${SSX_MODULE_MAP}")
+endif()
