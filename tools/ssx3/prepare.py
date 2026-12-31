@@ -251,6 +251,7 @@ def prepare(args):
     shutil.copytree(base, staging)
     git(['init', '-q'], staging)
     git(['config', 'core.ignorecase', 'false'], staging)
+    git(['config', 'maintenance.auto', 'false'], staging)  # it runs on in the background, and .git is moved below
     git(['add', '-A'], staging)
     git(['-c', 'user.name=prepare', '-c', 'user.email=prepare@localhost', 'commit', '-qm',
          f'base: upstream {commit}'], staging)
