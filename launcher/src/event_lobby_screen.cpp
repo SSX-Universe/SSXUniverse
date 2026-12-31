@@ -132,6 +132,8 @@ ui::WidgetId EventLobbyScreen::ReportId() { return ui::HashId("lobby_report"); }
 ui::WidgetId EventLobbyScreen::ReportPictureId(int number) { return ui::HashId("lobby_report_picture", number); }
 ui::WidgetId EventLobbyScreen::RemovePlayerId(int slot) { return ui::HashId("lobby_remove_player", slot); }
 ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
+ui::WidgetId EventLobbyScreen::EventTypeId() { return ui::HashId("lobby_event_type"); }
+ui::WidgetId EventLobbyScreen::EventEntryId(int index) { return ui::HashId("lobby_event_entry", index); }
 ui::WidgetId EventLobbyScreen::GhostId() { return ui::HashId("lobby_ghost"); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
 ui::WidgetId EventLobbyScreen::MapTabId(int tab) { return ui::HashId("lobby_map_tab", tab); }
@@ -627,6 +629,7 @@ std::vector<ui::InputSource> EventLobbyScreen::GuestSources() const {
 void EventLobbyScreen::OpenPanel(Panel panel) {
   panel_ = panel;
   focusPanel_ = true;
+  pickingEvent_ = false;
   // Pickers open on the tab of what is selected now.
   if (panel == Panel::MapPicker) pickerTab_ = std::clamp(ShownMap().tab, 0, CustomTab());
   if (panel == Panel::CharacterPicker) pickerTab_ = std::clamp(seats_[static_cast<size_t>(pickerSeat_)].character.tab, 0, CustomTab());
@@ -809,7 +812,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   // Everything behind a picker is inert while it is open.
   const bool enabled = ui.InteractionEnabled();
   const bool picker = panel == Panel::MapPicker || panel == Panel::CharacterPicker;
-  if (picker) ui.SetInteractionEnabled(false);
+  if (panel != Panel::EventSettings || Follows()) pickingEvent_ = false;
+  const bool listing = pickingEvent_;  // one opened this frame is drawn from the next one, too
+  if (picker || listing) ui.SetInteractionEnabled(false);
   if (panel == Panel::EventSettings) DrawEventSettings(f);
   else if (panel == Panel::Modifiers) DrawModifiers(f);
   else if (panel == Panel::Room) DrawRoom(f);
@@ -846,11 +851,12 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const bool backClicked = detail::CloseButton(f, theme_, CloseId(), close, ui::InteractFlags::NoFocus);
   ui.SetInteractionEnabled(enabled);
   if (panel == Panel::MapPicker) DrawMapPicker(f);
+  if (listing) DrawEventList(f);
   if (order_) result = *std::exchange(order_, std::nullopt);
   if (panel == Panel::CharacterPicker) DrawCharacterPicker(f);
 
   // Back closes an open panel first, then leaves the lobby.
-  if ((backClicked || (in.navCancel && !typing)) && panel == panel_) {
+  if ((backClicked || (in.navCancel && !typing && !listing)) && panel == panel_) {
     if (panel_ != Panel::None) ClosePanel();
     else result.action = LobbyAction::Back;
   }
@@ -954,7 +960,7 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
 void EventLobbyScreen::DrawEventSettings(Frame& f) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
-  const ui::WidgetId first = ui::HashId("lobby_event_type");
+  const ui::WidgetId first = EventTypeId();
   if (focusPanel_) {
     ui.SetFocus(fromPage_ ? ModifiersId() : first);
     focusPanel_ = fromPage_ = false;
@@ -965,15 +971,13 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
   c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2(kMargin * f.s, f.CapBaseline(theme_.fontSemiBold, px, (kListTop - 24) * f.s)),
                      theme_.textDim, Follows() ? "EVENT SETTINGS" + std::string(kDot) + (party_.roomHosts ? "The room sets them." : "Only the host can change them.") : "EVENT SETTINGS");
 
-  static const std::vector<std::string> kTypes = [] {
-    std::vector<std::string> v;
-    for (int i = 0; i < static_cast<int>(EventType::Count); ++i) v.push_back(EventTypeName(static_cast<EventType>(i)));
-    return v;
-  }();
   int row = 0;
+  if (Follows()) {  // who doesn't host sees what the host chose
+    DrawChosen(f, first, row++, "Event", EventTypeName(settings_.type));
+  } else if (ui::DropDownRow(ui, c, theme_, first, f.Row(row++), "Event", EventTypeName(settings_.type), pickingEvent_)) {
+    pickingEvent_ = focusList_ = true;
+  }
   if (kind_ == LobbyKind::SingleEvent) {
-    int type = static_cast<int>(settings_.type);
-    if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     if (settings_.type != EventType::Freeride) {
       static constexpr std::array kCounts{0, 1, 2, 3, 4, 5, 6, 8, 12, 16, 24, 32, 48, 64, 96, kMostOpponents};
       static const std::vector<std::string> kNames = [] {
@@ -984,11 +988,8 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
       int at = static_cast<int>(std::upper_bound(kCounts.begin(), kCounts.end(), settings_.opponents) - kCounts.begin()) - 1;
       if (ui::OptionRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", at, kNames)) settings_.opponents = kCounts[static_cast<size_t>(at)];
     }
-  } else {  // only between players; who doesn't host sees what the host chose
-    int type = static_cast<int>(settings_.type);
+  } else {  // only between players
     const ui::WidgetId opponents = ui::HashId("lobby_opponents");
-    if (Follows()) DrawChosen(f, first, row++, "Event", EventTypeName(settings_.type));
-    else if (ui::OptionRow(ui, c, theme_, first, f.Row(row++), "Event", type, kTypes)) SetEventType(static_cast<EventType>(type));
     if (settings_.type == EventType::Freeride) {
     } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(settings_.opponents));
     else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
@@ -1010,6 +1011,18 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (ui.FocusedId() == ModifiersId()) about = "Change the game for everybody: endless boost, giants, floaty jumps and more.";
   }
   EndSettings(f, first, row, about);
+}
+
+// The kinds of event under their row, over the ones below it.
+void EventLobbyScreen::DrawEventList(Frame& f) {
+  if (std::exchange(focusList_, false)) f.ui.SetFocus(EventEntryId(static_cast<int>(settings_.type)));
+  std::vector<std::string> names;
+  for (int i = 0; i < static_cast<int>(EventType::Count); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
+  const detail::DropDownPick pick = detail::DropDownList(f, theme_, Rect(kMargin, f.RowTop(0), kListWidth, f.rowHeight), names, static_cast<int>(settings_.type), &EventEntryId);
+  if (pick.entry >= 0) SetEventType(static_cast<EventType>(pick.entry));
+  if (!pick.close) return;
+  pickingEvent_ = false;
+  f.ui.SetFocus(EventTypeId());
 }
 
 // How the host keeps the party. The others see what the host has.

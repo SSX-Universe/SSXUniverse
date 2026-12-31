@@ -27,6 +27,11 @@ bool SliderRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetI
 bool OptionRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetId id, const Rect& row,
                std::string_view label, int& index, const std::vector<std::string>& options, bool enabled = true);
 
+// Shows what is chosen, and is for opening a list of what else there is, which the caller draws (`open` while it is there).
+// Returns true when activated.
+bool DropDownRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetId id, const Rect& row, std::string_view label,
+                 std::string_view value, bool open);
+
 // A plain action row. Returns true when activated.
 bool ButtonRow(Context& ctx, render::Canvas& canvas, const Theme& theme, WidgetId id, const Rect& row,
                std::string_view label, std::string_view hint = {});

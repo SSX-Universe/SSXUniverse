@@ -330,6 +330,8 @@ public:
   static ui::WidgetId CloseId();
   static ui::WidgetId SettingsDoneId();  // of the modifiers, too
   static ui::WidgetId ModifiersId();
+  static ui::WidgetId EventTypeId();  // the row that opens the drop-down of the kinds of event
+  static ui::WidgetId EventEntryId(int index);
   static ui::WidgetId RoomNameId();
   static ui::WidgetId RemoveId();  // the page to remove somebody on, for the host of a party on the server
   static ui::WidgetId RemovePlayerId(int slot);
@@ -353,6 +355,7 @@ private:
   void HandleSeats(const ui::InputFrame& in, bool enabled, ui::WidgetId focus, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
+  void DrawEventList(Frame& f);
   void DrawModifiers(Frame& f);
   void DrawRoom(Frame& f);
   void DrawRemove(Frame& f, LobbyResult& result);
@@ -454,6 +457,8 @@ private:
   bool keyboardNew_ = false;
   ui::WidgetId editing_ = ui::kNoWidget;
   bool focusPanel_ = false;          // just opened: put focus inside it
+  bool pickingEvent_ = false;        // the kinds of event are listed under their row
+  bool focusList_ = false;           // and have only just been
   int pickerTab_ = 0;
   int pickerSeat_ = 0;                         // who the character window is for
   ui::WidgetId focusBefore_ = ui::kNoWidget;  // where the host was when a guest opened it

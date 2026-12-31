@@ -1227,6 +1227,26 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   CHECK(lobby.PickMap("a") && lobby.PickMap("p") && lobby.MapName() == "Peak Jam");
   lobby.SetEventType(EventType::Race);
   CHECK(lobby.MapName() == "Peak Race");
+
+  // Picked from a list under its row, which Back closes without leaving the settings.
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::EventSettings));
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::EventTypeId());
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::EventEntryId(0));
+  h.Press(false, true, false, false, false);
+  CHECK(lobby.Settings().type == EventType::Race);
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(lobby.Settings().type == EventType::Slopestyle && lobby.MapName() == "Peak Jam");
+  CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::EventTypeId());
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  h.Press(false, false, false, false, false, true);
+  h.Frame();
+  CHECK(lobby.InEventSettings() && h.ctx.FocusedId() == EventLobbyScreen::EventTypeId() && lobby.Settings().type == EventType::Slopestyle);
 }
 
 SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {
