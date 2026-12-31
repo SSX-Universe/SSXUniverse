@@ -739,12 +739,14 @@ struct RaceStage::Set {
   }
 
   // Another game's course may have a gap that its own riders are always fast enough for. Who is put back before the same
-  // one over and over is put past it: a bit further ahead every time, as this game does for those who lag behind.
+  // one over and over is put past it: a bit further ahead every time, as this game does for those who lag behind. Not for
+  // pressing the reset button, which would take them down the course without riding.
   void HelpPast(Riding& me) {
     constexpr float kSame = 8000.0f, kFurther = 3000.0f;  // cm
     constexpr int kTries = 2;
     ride::cBoarderHandler& r = *me.rider;
     if (own || std::exchange(me.putBack, r.ControlState == ride::CS_ResetWait) || !me.putBack) return;
+    if (me.player && ride::inputCheckExactPressed(me.player->Input, ride::kIS_Reset)) return;
     me.again = std::abs(r.DistanceLeft - me.putBackLeft) < kSame ? me.again + 1 : 0;
     if (me.again == 0) me.putBackLeft = r.DistanceLeft;
     if (me.again > kTries) r.cResetWaitControlState::ResetDistanceLeft = std::max(r.DistanceLeft - kFurther * static_cast<float>(me.again - kTries), 0.0f);

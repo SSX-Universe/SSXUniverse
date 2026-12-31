@@ -44,8 +44,8 @@ void cResetControl::update(const tResetCmd& cmd)
             PathPos = StartsAt;
         } else {
             switchToResetPath();
-            if (!IsAutoReset && isHuman()) {
-                putFurtherOn(); // ONLINE: if they ask again and again
+            if (IsAutoReset) {
+                putFurtherOn(); // ONLINE: if it happens again and again
             }
         }
         const t4Vector heading = over ? StartsAlong : AIPath->getPathHeading(PathParam);
