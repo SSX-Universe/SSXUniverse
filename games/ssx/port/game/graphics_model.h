@@ -18,5 +18,8 @@ void draw_model_context(const char* data, const t4Matrix& toClip, const t4Vector
                         const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
                         const t4Matrix* lights);
 
+// While it is on, models are read again each time they are drawn, as their points change (object/objnodes.cpp).
+void set_model_bends(bool bends);
+
 } // namespace gfx
 } // namespace port
