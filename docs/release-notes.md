@@ -2,51 +2,38 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
-## Next
+## 0.0.6
 
 **New**
 
-- **Texture packs made for PCSX2** can be added in the Workshop, as the `.7z` they come in, a zip or a folder, and are used by SSX (2000), SSX Tricky and SSX 3.
-- **The Mod List shows which mods change the same things**, and which of them wins. A mod can say which others it needs.
-- **Painted clothes in SSX 3 itself.** What you paint in the Outfit Studio is now in Equip Gear too, right after the piece it was made from. You need to own that piece. Boards from the Board Studio are there as well, for every rider, after the game's boards of the same shape.
-- **SSX Tricky's level mods are courses of their own.** Press Circle on Select Venue for a wheel with all of them, beside the game's own. Each keeps its own best times and scores. A mod can bring several, each in a folder of its own with a small text file for its name, location, length, picture, loading screen icon, sounds, cameras and more. Level mods added in an earlier version still replace the game's courses: delete and add them again to have them on the wheel.
-- **Textures in SSX Online**: mods that change nothing but textures can be switched on in SSX Online's mod list. Only you see them.
-- **Chat in the lobby** of Online Play and Direct Connect: press M (Square or X on a controller) or click the box at the top right. Swearing, links, addresses and phone numbers are starred out for everybody. Room settings > Mute a player hides what somebody writes. In Online Play, Room settings > Report a player sends it to whoever runs the server. Settings > Games > SSX Online turns the chat off.
-- **Direct Connect takes up to 32 players** (Room settings > Most players), 16 before. Everything goes through the host's connection: for 32 riders it needs to upload about 10 Mbit/s, for 16 about 4 to 5.
-- **Knockdown (SSX OG)**, a new kind of event in SSX Online: SSX (2000) has all of it but no menu that leads to it. Shove the others off their boards on the way down; whoever has the most hits, less their own falls, wins. The computer riders go for everybody, and shoves are harder. A clock counts down to its end, when everybody's hits count wherever they are, and a table shows who is just before and after you. It is played as SSX (2000), on any map, with no ghosts or leaderboards.
-- **The launcher's own style has menu sounds**, as the games' styles do. They follow Settings > Audio > Sound effects.
+- **Texture packs made for PCSX2** can be added in the Workshop as they come, for SSX (2000), SSX Tricky and SSX 3.
+- **Level mods for SSX Tricky** get a wheel of their own: press Circle on Select Venue. Each course keeps its own best times and scores. Add older level mods again to get them on it.
+- **Painted clothes and boards in SSX 3 itself**, in Equip Gear. You need to own the piece, or a board of that type.
+- **Texture mods in SSX Online.** Only you see them.
+- **The Mod List shows which mods clash**, and which of them wins.
+- **Knockdown**, a new event in SSX Online from SSX (2000): shove the others off their boards. Most hits, less your own falls, wins.
+- **Chat in the lobby** of Online Play and Direct Connect: press M, or Square on a controller. Swearing and links are starred out. In Room settings you can mute a player, or report one in Online Play. It isn't private: whoever runs the server could read it.
+- **Menu sounds** in the launcher's own style.
 
 **Better, in the games**
 
-- SSX (2000) draws 15 to 20% more frames a second, and about a third more with 64 riders.
-- In mirrored races of SSX (2000), forward and back are no longer swapped in the starting gate.
+- SSX (2000) draws 15 to 20% more frames a second. Its fences no longer come apart, and World Circuit has Restart in the pause menu.
 - Texture filtering no longer crashes games on Windows 10.
-- Under Wine and Proton, SSX Universe uses Vulkan unless you pick another Graphics API.
-- SSX (2000)'s fences no longer come apart where riders hit them.
-- World Circuit in SSX (2000) has Restart in the pause menu, and there as on the results it starts the same heat again, no longer the quarter final.
+- Under Wine and Proton, Vulkan is used unless you pick another Graphics API.
 
 **Better, in SSX Online**
 
-- **Replays of party races on another game's map** no longer drift off, and such a run is no longer called not valid when it is.
-- A new best run says so in the corner as you finish, and again once it is on the leaderboards. It is sent at once, no longer only after you leave the race.
-- Coming to watch a race that is already on down a whole peak of SSX 3 (All Peak and the like), the mountain is there wherever the riders are, and no longer empty.
-- Whoever watches sees how long the others still have once somebody has finished, also when they came after that. The clock stops when who they watch is through, or the race is over.
-- A showoff as SSX (2000) against others no longer shows the medal for the points, whatever the place: medals are for riding alone, as in the game, and with others it is the place that counts.
-- Computer riders in a party only take the places that the players leave free: a room for 6 never has more than 6 riders.
-- Those who look after the server can take control of any room they are in, set its event and settings like a host, give that to another player and take it back (Room settings > Look after this party). Their rooms can have up to 32 players.
-- Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
-- The kind of event and the game are picked from drop-downs in the lobbies.
-- In a vote, Random is right below No vote, and each game's maps have a Random of their own, for any map of that game.
-- Watching the others, left and right go through them by place, from first to last.
-- Riders no longer start facing backwards further down SSX (2000)'s Pipedream when there are more than two: they line up in front of its gate.
-- The leaderboards start each game's maps with the runs played as that game: SSX 3's showed those of the game played last, often none, until Played as was changed. An answer that fails to come no longer puts the server's boards away.
-- Played as SSX (2000), riders who are put back on the track of All Peak no longer land kilometres further down.
-- The wheels that show how a party's vote went say below them which kind of event it is.
-- Riding as in SSX 3, whoever fell past the end of a side route on Gravitude was put back over the same drop for ever. They now come back further up, as in the game.
-- Riding as in SSX 3, whoever is put back on the course by the game again within five seconds is put a little further down each time, so that no place can hold you. The reset button doesn't do that, and no longer does with SSX Tricky's and SSX (2000)'s riding on other games' courses either.
-- Riding as in SSX Tricky or SSX (2000), a showoff on another game's course no longer shows 0 points for a longer run that finished in time.
-- Out of time in a showoff on your own, SSX Tricky's and SSX (2000)'s results say DNF in place of 0 points.
-- Races no longer freeze for up to a second and a half as they begin when the games are on a hard disk.
+- A new best run says so at the finish, and is sent at once.
+- Computer riders only take the places that players leave free.
+- Those who watch see how long the others still have, and left and right go through the riders by place.
+- The kind of event and the game are picked from drop-downs, and a vote can be Random for one game's maps.
+- Riders no longer get stuck where they are put back on the course, or face backwards on SSX (2000)'s Pipedream.
+- The leaderboards open on the right game's runs.
+- Showoffs on other games' courses no longer end with 0 points.
+- Replays of party races on another game's map no longer drift from what happened.
+- Races no longer freeze as they begin when the games are on a hard disk.
+
+0.0.6 is required for online play.
 
 ## 0.0.5
 
