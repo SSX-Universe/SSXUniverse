@@ -1,7 +1,7 @@
 #pragma once
-// How long a knockdown lasts on each course, in seconds. The game has no times for one, so these are ours, to change by feel: a
-// fifth more than the slowest of six riders needed to the bottom (31 December 2026), and at least a minute. Any other course gets
-// one by its length.
+// How long a knockdown lasts on each course, in seconds. The game has no times for one, so these are ours, to change by feel: well over
+// a third more than the slowest of six riders needed in a race to the bottom (31 December 2026), as fighting holds everybody up, and
+// at least a minute. Any other course gets one by its length.
 
 #include <algorithm>
 #include <cmath>
@@ -17,46 +17,46 @@ struct KnockdownTime {
 
 inline constexpr KnockdownTime kKnockdownTimes[] = {
     // SSX (2000)
-    {"ssx/course/snow", 210},
-    {"ssx/course/elysium", 450},
-    {"ssx/course/mesa", 330},
-    {"ssx/course/merquery", 310},
-    {"ssx/course/megaplex", 450},
-    {"ssx/course/aloha", 220},
-    {"ssx/course/pipe", 130},
-    {"ssx/course/untrack", 380},
+    {"ssx/course/snow", 250},
+    {"ssx/course/elysium", 520},
+    {"ssx/course/mesa", 380},
+    {"ssx/course/merquery", 360},
+    {"ssx/course/megaplex", 520},
+    {"ssx/course/aloha", 260},
+    {"ssx/course/pipe", 150},
+    {"ssx/course/untrack", 440},
     // SSX Tricky
-    {"tricky/course/gari", 280},
-    {"tricky/course/snow", 230},
-    {"tricky/course/elysium", 440},
-    {"tricky/course/mesa", 290},
-    {"tricky/course/merquer", 370},
-    {"tricky/course/megaple", 360},
-    {"tricky/course/aloha", 200},
-    {"tricky/course/alaska", 420},
-    {"tricky/course/pipe", 100},
-    {"tricky/course/untrack", 350},
+    {"tricky/course/gari", 330},
+    {"tricky/course/snow", 270},
+    {"tricky/course/elysium", 510},
+    {"tricky/course/mesa", 340},
+    {"tricky/course/merquer", 430},
+    {"tricky/course/megaple", 420},
+    {"tricky/course/aloha", 230},
+    {"tricky/course/alaska", 490},
+    {"tricky/course/pipe", 120},
+    {"tricky/course/untrack", 410},
     // SSX 3: races, slopestyles, big airs, half pipes, backcountry, whole peaks
-    {"ssx3/course/ARA1", 250},
-    {"ssx3/course/BRA2", 250},
-    {"ssx3/course/CRA3", 260},
-    {"ssx3/course/DRA4", 300},
-    {"ssx3/course/ERA5", 270},
-    {"ssx3/course/ASS1", 210},
-    {"ssx3/course/DSS2", 210},
-    {"ssx3/course/ESS3", 190},
+    {"ssx3/course/ARA1", 290},
+    {"ssx3/course/BRA2", 290},
+    {"ssx3/course/CRA3", 300},
+    {"ssx3/course/DRA4", 350},
+    {"ssx3/course/ERA5", 320},
+    {"ssx3/course/ASS1", 250},
+    {"ssx3/course/DSS2", 250},
+    {"ssx3/course/ESS3", 220},
     {"ssx3/course/ABA1", 60},
     {"ssx3/course/CBA2", 60},
     {"ssx3/course/EBA3", 60},
     {"ssx3/course/BHP1", 60},
     {"ssx3/course/CHP2", 60},
     {"ssx3/course/EHP3", 60},
-    {"ssx3/course/ABC1", 260},
-    {"ssx3/course/DBC2", 270},
-    {"ssx3/course/EBC3", 230},
-    {"ssx3/course/PEAK1", 990},
-    {"ssx3/course/PEAK2", 1490},
-    {"ssx3/course/PEAK3", 2200},
+    {"ssx3/course/ABC1", 300},
+    {"ssx3/course/DBC2", 320},
+    {"ssx3/course/EBC3", 270},
+    {"ssx3/course/PEAK1", 1140},
+    {"ssx3/course/PEAK2", 1720},
+    {"ssx3/course/PEAK3", 2530},
 };
 
 inline std::optional<double> KnockdownSeconds(std::string_view course, float metres) {

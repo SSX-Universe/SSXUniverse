@@ -212,6 +212,7 @@ public:
     /* 0x858C */ int mWipeoutSlideHandle; // unchecked; descriptive name
     // ONLINE: another machine moves them, and says so of them: that they punch, that they have waited behind the finish, and
     // that they spin, which the board leaves a streamer in.
+    int Quarry = -1; // ONLINE: whom a computer rider goes for in a knockdown
     bool Elsewhere = false, ElsewherePunches = false, ElsewhereWaits = false, ElsewhereSpins = false;
     unsigned int LastCommand = 0; // ONLINE: the command of the last step, and the control state it was for
     int CommandState = 0;

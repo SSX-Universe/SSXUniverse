@@ -394,6 +394,7 @@ bool OnlineView::InfoAsked() const {
 launcher::RaceInfo OnlineView::Info() const {
   launcher::RaceInfo info{.gameId = style_->GameId(), .courseId = courseId_, .game = {}, .map = {}, .event = {}, .more = {}, .ranked = !Freeride(), .riders = {}};
   info.event = std::string(rules_.mirrored ? "Mirror " : "") + online::EventKindName(rules_.kind);
+  if (rules_.kind == online::EventKind::Knockdown) info.pointsName = "Hits / falls";
   if (watching_) info.more.push_back("Replay");
   for (const online::EventOption& o : style_->Options()) {
     if (!o.modifier) continue;
@@ -405,7 +406,7 @@ launcher::RaceInfo OnlineView::Info() const {
   if (Freeride()) std::sort(all.begin(), all.end(), [](const Placed& a, const Placed& b) { return a.rider < b.rider; });
   for (const Placed& p : all) {
     launcher::RaceInfo::Rider r{.name = p.name, .characterId = p.me ? characterId_ : p.rider > 0 && p.rider <= others_.size() ? others_[p.rider - 1].characterId : std::string{}, .character = {},
-                                .points = std::to_string(p.points), .result = {}, .mine = p.me || (guests_ && p.rider <= guests_), .gone = !p.here || p.out};
+                                .points = rules_.kind == online::EventKind::Knockdown ? std::format("{} / {}", online::Knocks::Of(p.points).hits, online::Knocks::Of(p.points).falls) : std::to_string(p.points), .result = {}, .mine = p.me || (guests_ && p.rider <= guests_), .gone = !p.here || p.out};
     r.result = !p.here ? "Left" : p.out ? "DNF" : p.time ? TimeText(*p.time) : std::format("{:.0f} m to go", p.left);
     if (const online::PartyMember* m = party_ && !watching_ && p.here && (p.me || (p.rider > 0 && p.rider <= others_.size())) ? party_->Find(p.me ? party_->Me() : others_[p.rider - 1].id) : nullptr; m && !m->computer) {
       r.online = true, r.signal = static_cast<launcher::PartyPlayer::Signal>(m->signal), r.ping = m->ping < 0.0f ? -1 : static_cast<int>(m->ping * 1000.0f + 0.5f);
@@ -1157,7 +1158,7 @@ void OnlineView::Ride(float dt) {
       }
       if (!rode || others_[i].race->Phase() != online::RidePhase::Finished || others_[i].race->Out()) continue;
       if (rehearsing_ || Freeride()) continue;
-      log::Info("SSX Online: {} finished in {}", others_[i].name, TimeText(others_[i].race->Time()));
+      log::Info("SSX Online: {} finished in {}{}", others_[i].name, TimeText(others_[i].race->Time()), online::GoesByPoints(rules_.kind) ? " with " + online::PointsText(rules_.kind, at.points) : "");
       if (others_[i].hosted) party_->Finish(others_[i].race->Time(), at.points, others_[i].id);
     }
     if (race_ && limit_ && !checkpoints_.Places().empty()) PassCheckpoints();
@@ -1181,7 +1182,7 @@ void OnlineView::Ride(float dt) {
           bestNow_ = best_ > 0.0 && race_->Time() < best_;
           if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         }
-        log::Info("SSX Online: finished in {} with {} points", TimeText(race_->Time()), now.points);
+        log::Info("SSX Online: finished in {} with {}", TimeText(race_->Time()), online::PointsText(rules_.kind, now.points));
         FinishRun(race_->Time(), now.points);
         if (records_ && !characterId_.empty() && others_.size() <= online::kMostOpponentsKept) {
           const online::BestRun run{courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), run_ ? run_->when : static_cast<i64>(std::time(nullptr)), rules_.mirrored, riding_};

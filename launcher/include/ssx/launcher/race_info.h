@@ -16,6 +16,7 @@ struct RaceInfo {
   std::string game, map;                // for the player; found by the ids above where they are left empty (LauncherApp)
   std::string event;                    // the kind of event
   std::vector<std::string> more;        // what else is special about it, such as modifiers
+  std::string pointsName = "Points";    // what is above everybody's
   bool ranked = true;                   // someone is ahead of somebody else, unlike in a freeride
   struct Rider {
     std::string name, characterId;

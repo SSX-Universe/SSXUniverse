@@ -231,6 +231,20 @@ void cComputer::getCruiseCmd(tControlCmd* cmd)
         cmd->CruiseCmd.ShoveLeft = value ^ 1;
     }
     (this->*CurrentHandler)(cmd);
+    if (gRoster.Mode == kGameModePracticeKnockdown && Quarry >= 0 && HandlerIndex != kCruise_JumpSetup) { // ONLINE: catches up, or waits
+        const cBoarder* quarry = gApplication.getGame()->getRider(Quarry);
+        const float behind = DistanceLeft - quarry->DistanceLeft;
+        if (behind > 1000.0f) {
+            cmd->CruiseCmd.CruiseBrake = 0;
+            setupRecklessCrouch(cmd);
+        } else if (behind < -400.0f) {
+            cmd->CruiseCmd.BoostHeld = 0;
+            cmd->CruiseCmd.CruiseCrouch = 0;
+            if (Speed > 600.0f && Speed > quarry->Speed - 400.0f) {
+                cmd->CruiseCmd.CruiseBrake = kFullStick;
+            }
+        }
+    }
 }
 
 // Turns to the path shortly before he lands.
@@ -424,11 +438,12 @@ bool cComputer::checkForPunching(int* side)
     if (ExtraAnim == kExtraAnim_PunchLeft || ExtraAnim == kExtraAnim_PunchRight) {
         return false;
     }
-    if (gApplication.getGame()->AI->Tick % 60 != 0) {
+    const bool knockdown = gRoster.Mode == kGameModePracticeKnockdown; // ONLINE: about it, which is what that is for
+    if ((gApplication.getGame()->AI->Tick + (knockdown ? AIIndex * 7 : 0)) % (knockdown ? 24 : 60) != 0) {
         return false;
     }
     float roll = _AIrand() % 100;
-    if (20.0f < roll * (mAccuracy != 1.0f ? 1.0f - mAccuracy / 61.050213f : 0.0f)) {
+    if ((knockdown ? 60.0f : 20.0f) < roll * (mAccuracy != 1.0f ? 1.0f - mAccuracy / 61.050213f : 0.0f)) {
         return false;
     }
     if (gRoster.Mode == kGameModePracticeKnockdown) {
@@ -445,6 +460,9 @@ bool cComputer::checkForPunching(int* side)
     for (int i = 0; i < gApplication.getGame()->AI->NumberOfRidersAllocated; i++) {
         if (i != AIIndex && Slots[i].XYDist < 200.0f) {
             float across = minradian(Heading - Slots[i].Theta);
+            if (knockdown && static_cast<unsigned int>(gApplication.getGame()->getRider(i)->MotionState - MS_Wipeout) < 2) {
+                continue; // ONLINE
+            }
             if (0.523598790f < EA::Math::fAbs(across) && EA::Math::fAbs(across) < 2.61799383f) {
                 *side = 0.0f < across ? 1 : 0;
                 return true;
@@ -458,6 +476,14 @@ bool cComputer::checkForPunching(int* side)
 // other alone. value gets whether he is to be hit.
 bool cComputer::checkForTargets(int* value)
 {
+    if (gRoster.Mode == kGameModePracticeKnockdown) { // ONLINE: the one they go for, from further off
+        const float reach = mTargetID >= 0 ? 4000.0f : 3000.0f;
+        const bool near = Quarry >= 0 && Slots[Quarry].XYDist < reach && PathDistXY < (mTargetID >= 0 ? 900.0f : 700.0f) &&
+                          gApplication.getGame()->getRider(Quarry)->FinishTime < 0;
+        mTargetID = near ? Quarry : -1;
+        *value = 1;
+        return near;
+    }
     if (mTargetID >= 0) {
         if (Slots[mTargetID].XYDist > 750.0f || PathDistXY > 500.0f) {
             mTargetID = -1;
