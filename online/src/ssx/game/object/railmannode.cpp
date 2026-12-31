@@ -1928,7 +1928,9 @@ void cMeshAnimNode::init()
     for (int i = 0; i < 4; i++) {
         Qrot[i] = pose.Q;
         Angle[i] = frand(2.0f, 10.0f) * (1.0f / 60.0f);
-        Axis[i] = t4Vector(frand(-1.0f, 1.0f), frand(-1.0f, 1.0f), frand(-1.0f, 1.0f), 0.0f);
+        // ONLINE: one by one, last first as MSVC takes arguments; compilers choose their order, and all machines need the same.
+        const float alongZ = frand(-1.0f, 1.0f), alongY = frand(-1.0f, 1.0f), alongX = frand(-1.0f, 1.0f);
+        Axis[i] = t4Vector(alongX, alongY, alongZ, 0.0f);
         Axis[i] = !Axis[i];
     }
     for (int j = 0; j < model->NumMeshes; j++) {
