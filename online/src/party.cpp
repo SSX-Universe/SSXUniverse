@@ -519,7 +519,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
     }
     case kChat: {
       const std::string text = r.Text();
-      if (!who || !r.Ok() || text.size() > kChatMaxBytes) return;
+      if (!who || !r.Ok() || text.size() > kChatMaxBytes || Hidden(Me())) return;  // a room only passes it on
       std::vector<double>& lately = said_[from];
       std::erase_if(lately, [&](double at) { return now_ - at > kSaidWhile; });
       if (lately.size() >= kMostHeard) return;
