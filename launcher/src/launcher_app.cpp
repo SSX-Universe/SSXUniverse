@@ -465,12 +465,15 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
     const bool leave = settingsScreen_.Update(ui, canvas, settings_);
     ui.SetInteractionEnabled(true);
     const std::string uninstall = settingsScreen_.TakeUninstallRequest();
+    const std::string clearImage = settingsScreen_.TakeClearImageRequest();
     if (modal) {
       DrawDialog(ui, canvas);
     } else if (leave) {
       gameMenuSettings_ = false;
       ui.SetFocus(ui::HashId("game_menu", 1));  // back on Settings (Row kSettings)
       SaveIfChanged();
+    } else if (!clearImage.empty()) {
+      OpenMessage("Leave the game first", {"Its kept disc image can be cleared once no game is running."}, SettingsScreen::ClearImageId());
     } else if (!uninstall.empty()) {
       OpenMessage("Leave the game to uninstall", {"A game can't be uninstalled while it is running."},
                   SettingsScreen::UninstallId());
@@ -882,6 +885,24 @@ void LauncherApp::OpenConfirmUninstall(const std::string& gameId) {
   dialog_.lines.push_back("Deletes the game from the library, including the copy of the disc image kept");
   dialog_.lines.push_back("for rebuilds. Your original disc or ISO is not touched; you can install again from it.");
   dialog_.lines.push_back(std::format("Location: {}", platform::JoinPath(installer_->LibraryRoot(), gameId)));
+  focusDialog_ = true;
+}
+
+void LauncherApp::OpenConfirmClearImage(const std::string& gameId) {
+  const auto& entries = main_.Entries();
+  const auto e = std::find_if(entries.begin(), entries.end(), [&](const GameEntry& g) { return g.id == gameId; });
+  if (!installer_ || e == entries.end() || e->keptImageBytes == 0) return;
+  if (installer_->Busy()) {
+    OpenMessage("An install is running", {"Wait for it to finish, then try again."}, SettingsScreen::ClearImageId());
+    return;
+  }
+  dialog_ = {};
+  dialogReturnFocus_ = SettingsScreen::ClearImageId();
+  dialog_.kind = DialogKind::ConfirmClearImage;
+  dialog_.gameId = gameId;
+  dialog_.title = std::format("Clear {}'s kept disc image?", e->name);
+  dialog_.lines = {std::format("Frees {:.1f} GB. The game stays installed and plays as before.", static_cast<double>(e->keptImageBytes) / 1e9),
+                   "If a later version has to unpack it again, you'll need your own disc or image.", "Those are never touched."};
   focusDialog_ = true;
 }
 
@@ -1499,6 +1520,9 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       else if (f->cancelled) OpenMessage(std::format("{} install stopped", name), {"Nothing was installed. Your original is untouched."});
       else OpenMessage(std::format("{} install failed", name), {f->message});
     }
+    for (const std::string& name : installer_->TakeWithoutImage()) {
+      Note(name + " can be updated", "Install it again from your disc or image. Until then it stays as it was.", platform::NowSeconds());
+    }
     // Offer a supported disc as soon as it is inserted, unless something else is going on.
     if (dialog_.kind == DialogKind::None && screen_ == Screen::Main && !installer_->Busy()) {
       if (auto disc = installer_->TakeInsertedDisc(); disc && !installer_->IsInstalled(disc->identify.importer->GameId())) {
@@ -1549,10 +1573,13 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     const bool leave = settingsScreen_.Update(ui, canvas, settings_);
     ui.SetInteractionEnabled(true);
     const std::string uninstall = settingsScreen_.TakeUninstallRequest();
+    const std::string clearImage = settingsScreen_.TakeClearImageRequest();
     if (modal) {
       DrawDialog(ui, canvas);
     } else if (leave) {
       LeaveSettings(ui);
+    } else if (!clearImage.empty()) {
+      OpenConfirmClearImage(clearImage);
     } else if (!uninstall.empty()) {
       OpenConfirmUninstall(uninstall);
     }
@@ -2018,7 +2045,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   struct ButtonSpec {
     const char* label;
     bool primary;
-    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits, 11 update, 12 start anyway, 13 sign out everywhere, 14 delete the account
+    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits, 11 update, 12 start anyway, 13 sign out everywhere, 14 delete the account, 28 clear a kept disc image
   };
   std::vector<ButtonSpec> buttons;
   std::vector<std::string> lines = dialog_.lines;
@@ -2044,6 +2071,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::ConfirmUninstall:
       // The safe choice is the primary, focused button.
       buttons = {{"Cancel", true, 0}, {"Uninstall", false, 4}};
+      break;
+    case DialogKind::ConfirmClearImage:
+      buttons = {{"Cancel", true, 0}, {"Clear", false, 28}};
       break;
     case DialogKind::StartAnyway:
       buttons = {{"Wait", true, 0}, {"Start anyway", false, 12}};
@@ -2236,6 +2266,16 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       CloseDialog();
       ui.SetFocus(SettingsScreen::GameTabId(gameId));  // the Uninstall row goes away
       dialogReturnFocus_ = ui::kNoWidget;
+      break;
+    }
+    case 28: {
+      const std::string gameId = dialog_.gameId;
+      std::string error;
+      const bool ok = !installer_ || installer_->ClearKeptImage(gameId, error);
+      CloseDialog();
+      ui.SetFocus(SettingsScreen::GameTabId(gameId));  // the row goes away
+      dialogReturnFocus_ = ui::kNoWidget;
+      if (!ok) OpenMessage("The disc image couldn't be cleared", {error}, SettingsScreen::ClearImageId());
       break;
     }
     case 5:

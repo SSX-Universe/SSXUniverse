@@ -1020,6 +1020,11 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
       }
     });
   }
+  if (installed && game.keptImageBytes > 0) {
+    page.Button(ClearImageId(), "Clear kept disc image", std::format("Free {:.1f} GB", static_cast<double>(game.keptImageBytes) / 1e9),
+                "The game plays without it. A later version of SSX Universe that has to unpack the game again needs your disc or image then.",
+                [this, id = game.id] { clearImageRequest_ = id; });
+  }
   if (installed) {
     page.Button(UninstallId(), std::format("Uninstall {}", game.name), "Uninstall", "Deletes the game from the library, after asking. Your own disc or image is not touched, and saves stay.",
                 [this, id = game.id] { uninstallRequest_ = id; });

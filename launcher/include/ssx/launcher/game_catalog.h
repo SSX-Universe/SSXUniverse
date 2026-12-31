@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ssx/core/types.h"
+
 #include <string>
 #include <vector>
 
@@ -26,6 +28,7 @@ struct GameEntry {
   std::string versionLabel;  // installed version, e.g. "PlayStation 2 · NTSC-U"
   std::string logoPath;      // full logo extracted at install (TGA); empty = show the name as text
   std::string artDir;        // the install's art folder (install::kArt*); empty when not installed
+  u64 keptImageBytes = 0;    // what the kept copy of its disc image takes; 0: there is none
 };
 
 // The committed games plus SSX Online, all not installed. The install controller fills in

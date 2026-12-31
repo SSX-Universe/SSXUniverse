@@ -153,6 +153,9 @@ public:
   // SSX Online's rows on the Games page, and Vibration on Controls.
   enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed, Vibration, Ghost, SideBySide, ShareOutfits, GoOn, SendRuns, Direct, Chat };
   static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
+  // The same for the row that clears the kept disc image.
+  std::string TakeClearImageRequest() { return std::exchange(clearImageRequest_, std::string()); }
+  static ui::WidgetId ClearImageId() { return ui::HashId("game_clear_image"); }
   static ui::WidgetId UninstallId() { return ui::HashId("game_uninstall"); }
   // The rows of a game's tab on Controls that open a window, and the buttons in one. What resets asks to be pressed twice.
   static ui::WidgetId PadWindowId(int player = 1) { return ui::HashId("controls_pad", player); }
@@ -240,6 +243,7 @@ private:
   int gamesScroll_ = 0;                    // how far that list is scrolled, in virtual units
   ui::WidgetId gamesFocus_ = ui::kNoWidget;  // the focus the list last scrolled to
   std::string uninstallRequest_;
+  std::string clearImageRequest_;
   bool logsRequest_ = false;
   bool picturesRequest_ = false;
 };
