@@ -190,8 +190,8 @@ void SetGameOptionValue(GameOptionValues& values, std::string_view gameId, std::
 bool IsGameOptionKey(std::string_view key);
 
 struct Settings {
-  std::string launcherStyle = "default";  // the launcher's look: kDefaultStyle, kLastGameStyle or a game's id (ssx/launcher/style.h)
-  bool matchOnlineGame = false;            // SSX Online's menus look like the game picked there instead, if that has a look
+  std::string launcherStyle = "last_game";  // the launcher's look: kDefaultStyle, kLastGameStyle or a game's id (ssx/launcher/style.h)
+  bool matchOnlineGame = true;             // SSX Online's menus look like the game picked there instead, if that has a look
   bool showVersion = true;                 // the version and commit in the corner of the launcher's screens
   bool debugLog = false;                   // every run writes a log file
   static constexpr int kDiscordJoinOff = 0, kDiscordJoinAsk = 1, kDiscordJoinFriends = 2;

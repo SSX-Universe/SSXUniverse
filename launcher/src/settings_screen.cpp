@@ -500,7 +500,7 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
   std::string about = style == 1 ? "Follows the game you started last, and on the main screen the one you are on."
                                  : "The launcher's look. Games bring their own, made from your copy.";
   if (!ownStylesDir_.empty()) about += std::format(" Your own styles go in {}", ownStylesDir_);
-  page.Choice(ui::HashId("launcher_style"), "Launcher style", std::move(names), style, 0, std::move(about), [&settings, this, firstListed](int i) {
+  page.Choice(ui::HashId("launcher_style"), "Launcher style", std::move(names), style, 1, std::move(about), [&settings, this, firstListed](int i) {
     settings.launcherStyle = i == 0 ? kDefaultStyle : i == 1 ? kLastGameStyle : styles_[static_cast<size_t>(i - firstListed)].id;
   });
 

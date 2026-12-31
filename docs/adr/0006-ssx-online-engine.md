@@ -82,7 +82,7 @@ The owner asked for SSX Tricky's courses to be ridden with SSX 3 as the game, fo
 
 ## Amendment: a character's game can bring its own outfit screen (2026-12-25, project owner)
 
-SSX Online's menus follow the Launcher style setting, never a game, unless the player turns on Settings > Launcher > Match online game (asked for by the owner on 2026-12-28, off at first). The owner asked for one exception: a SSX Tricky character is dressed on a screen that looks like Tricky's. The same day they asked for SSX 3's own for its characters.
+SSX Online's menus follow the Launcher style setting, never a game, unless Settings > Launcher > Match online game is on (asked for by the owner on 2026-12-28; on at first since 2026-12-31, the owner's decision). The owner asked for one exception: a SSX Tricky character is dressed on a screen that looks like Tricky's. The same day they asked for SSX 3's own for its characters.
 
 - A game's content may have an `online::DressingRoom` (`dressing_room.h`): a stage as an `online::Course`, if it has one, its camera, who stands on it and in what light, and the menu as `HudQuad`s with the places that can be pressed. Which game does is its own affair; one without it keeps the launcher's screen, and so does one whose files can't be read.
 - SSX 3's has no stage: its menu is the game's (`game/fe/festatecharequip.cpp`, played from the player's `FE.LUI`), with the character as a picture between two of its layers (`DressingRoom::Layer`). Its lists have six rows and scroll; a row that is out of sight is still a place to go to (`Spot::shown`).
