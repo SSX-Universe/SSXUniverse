@@ -1,3 +1,4 @@
+#include "ssx/core/same_math.h"
 #include "ssx/online/race.h"
 
 #include <algorithm>
@@ -101,7 +102,7 @@ void ShownLeft::Step(float said, float speed, float seconds) {
     return;
   }
   const float on = left_ - std::max(speed, 0.0f) * seconds;
-  left_ = std::max(on + (said - on) * (1.0f - std::exp(-seconds / kEases)), 0.0f);
+  left_ = std::max(on + (said - on) * (1.0f - ssx::same::Exp(-seconds / kEases)), 0.0f);
 }
 
 }  // namespace ssx::online

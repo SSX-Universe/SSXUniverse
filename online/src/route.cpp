@@ -1,5 +1,6 @@
 // Following riders down a course. How it is done, and the distances, are from the SSX 3 decomp's path/basepath.cpp,
 // path/aipath.cpp, path/pathsys.cpp and ai/riderpath.cpp; any course with lines down it can use it.
+#include "ssx/core/same_math.h"
 #include "ssx/online/route.h"
 
 #include <algorithm>
@@ -76,7 +77,7 @@ bool LeadRound(RouteLine& line, Vec3 from, Vec3 to, std::span<const Vec3> around
   if (around.empty()) return false;
   constexpr float kHeight = 100.0f, kReach = 40.0f;  // m
   const auto side = [](Vec3 a, Vec3 b, Vec3 p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); };
-  const auto level = [](Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.y - b.y); };
+  const auto level = [](Vec3 a, Vec3 b) { return ssx::same::Hypot(a.x - b.x, a.y - b.y); };
   size_t through = 0;
   for (size_t i = 1; i < line.points.size() && through == 0; ++i) {
     const Vec3 a = line.points[i - 1], b = line.points[i];

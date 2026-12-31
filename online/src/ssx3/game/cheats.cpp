@@ -1,4 +1,5 @@
 // Copied from the SSX 3 port (games/ssx3/port/game/cheats.cpp).
+#include "ssx/core/same_math.h"
 #include "common.h"
 #include "cheats.h"
 
@@ -15,7 +16,7 @@ namespace ssx::online::ssx3::game {
 static void stand_up(cRider* rider)
 {
     const t4Vector pos = rider->Orientation.P;
-    const t4Vector front(cosf(rider->PathHeading), sinf(rider->PathHeading), 0.0f, 0.0f);
+    const t4Vector front(ssx::same::Cos(rider->PathHeading), ssx::same::Sin(rider->PathHeading), 0.0f, 0.0f);
     rider->putAt(pos, front, 0.0f, kAID_CruiseFwd);
     rider->cleanupAfterPutAt(false);
     rider->setControlState(CS_NaturalAir);
