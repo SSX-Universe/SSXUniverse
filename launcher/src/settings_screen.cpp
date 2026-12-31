@@ -949,6 +949,9 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
                 "Race against your best run of Single Event, there and in a party, where only you see it. In Single Event's lobby you can pick another one.", [&online](bool on) { online.ghost = on; });
     page.Choice(OnlineRowId(OnlineRow::SendRuns), "Send best runs", {"Off", "Ask", "On"}, online.sendRuns, first.sendRuns,
                 "Your best runs go to the server's leaderboards while you are signed in; from a party with how the others rode, without names. Ask does so when you open Online Play signed in, or after your next best run.", [&online](int i) { online.sendRuns = i; });
+    page.Toggle(OnlineRowId(OnlineRow::Chat), "Lobby chat", online.chat, first.chat,
+                "Read what the others in a party's lobby write, and write to them. Swearing, links and phone numbers are starred out. Room settings in the lobby can mute somebody.",
+                [&online](bool on) { online.chat = on; });
     page.Choice(OnlineRowId(OnlineRow::ShareOutfits), "Share modded outfits", {"Off", "Ask", "On"}, online.shareOutfits, first.shareOutfits,
                 "Players of a party who both share see each other's modded outfits and boards: in Direct Connect, and in Online Play when signed in. Nobody checks the pictures first, but you can report one in Online Play under Room settings.",
                 [&online](int i) { online.shareOutfits = i; });
@@ -983,6 +986,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
       online.ghost = first.ghost;
       online.shareOutfits = first.shareOutfits;
       online.sendRuns = first.sendRuns;
+      online.chat = first.chat;
       online.joinDirect = first.joinDirect;
       online.goOnWithoutHost = first.goOnWithoutHost;
     });

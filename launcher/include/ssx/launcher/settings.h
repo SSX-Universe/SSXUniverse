@@ -145,6 +145,7 @@ struct OnlineSettings {
   bool namesShowThrough = true;    // riders' names can be seen through what is in front of them
   bool metricSpeed = false;        // speeds in km/h, else in mph
   bool sideBySide = false;         // two players on one screen are left and right, else one above the other
+  bool chat = true;                // what players of a party say to each other is shown in its lobby, and this one can say something
   bool vibration = true;           // the controller shakes as the played game has it
   bool ghost = true;               // a single event is raced against an earlier run
   enum { kShareOff, kShareAsk, kShareOn };

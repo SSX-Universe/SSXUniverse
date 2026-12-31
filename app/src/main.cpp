@@ -5,6 +5,7 @@
 #include "discord_status.h"
 #include "event_types.h"
 #include "input_mapper.h"
+#include "chat_reports.h"
 #include "idle_watch.h"
 #include "launcher_sound.h"
 #include "online_view.h"
@@ -603,6 +604,9 @@ bool InjectKey(app::InputMapper& mapper, const std::string& key) {
     else if (rest == "-outfit") mapper.InjectGuest(app::NavAction::Extra, guest);
     else return false;
   }
+  else if (key.starts_with("type@")) mapper.InjectText(key.substr(5));
+  else if (key == "enter") mapper.InjectKey(platform::Key::Enter);
+  else if (key == "chat") mapper.Inject(app::NavAction::PickUp), mapper.InjectKey(platform::Key::M);  // as M does
   else if (key == "wheel-up") mapper.InjectWheel(1.0f);
   else if (key == "wheel-down") mapper.InjectWheel(-1.0f);
   else if (float x = 0, y = 0; std::sscanf(key.c_str(), "mouse-down@%f@%f", &x, &y) == 2) mapper.InjectMouse({x, y}, true);
@@ -2279,6 +2283,7 @@ int Run(Options opt) {
     return due > std::exchange(idleSaid, due) ? ui::Cue::Accept : cue;
   };
   bool onServer = false;  // the player is looking at Online Play
+  app::ChatReports chatReports;
   std::string controlOf;  // the room that this player was given control of
   int toldPing = -1;  // ms, of this player's party there
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
@@ -2807,7 +2812,10 @@ int Run(Options opt) {
                                   .event = app::AccountLink::EventName(app::TypeOf(event.kind, event.mirrored)), .name = room.name, .most = party->Room().most, .computers = std::min<int>(event.opponents, 8), .ping = toldPing});
     }
     for (const auto& [title, line] : partyLink.TakeNews()) app.Note(title, line, platform::NowSeconds());
-    if (!partyLink.Get()) sharesHere.reset();
+    if (!partyLink.Get()) sharesHere.reset(), chatReports.Clear();
+    for (const std::string& said : app.TakeSaid()) {
+      if (partyLink.Get()) partyLink.Get()->Say(said);
+    }
     if (const auto said = app.TakeShareAnswer()) sharesHere = *said;
     const int sharing = app.GetSettings().online.shareOutfits;
     const u32 sentBefore = outfitSharing.Revision();
@@ -2842,6 +2850,7 @@ int Run(Options opt) {
       }
       if (party && party->Racing() && party->Round() != partyRound) {
         partyRound = party->Round();
+        app.StopTyping(uiContext);
         partyScripted = false;
         app.LobbyUi().SetReady(false);  // that was for this race: the next one is another matter, however they leave it
         setMenu(false);
@@ -2879,6 +2888,15 @@ int Run(Options opt) {
         const auto same = [&](const auto& other) { return other.name == p.name; };
         const auto seat = std::find_if(seats.begin(), seats.end(), same);
         if (seat != seats.end() && std::count_if(partyView.players.begin(), partyView.players.end(), same) == 1) p.tag = seat->tag;
+      }
+      if (account->SignedIn()) {
+        std::vector<app::ChatReports::Player> here;
+        for (const online::PartyMember& m : partyLink.Get()->Members()) {
+          if (!m.computer) here.push_back({m.id, m.name, m.id == partyLink.Get()->Me(), m.slot});
+        }
+        const double now = platform::NowSeconds();
+        chatReports.Update(partyLink.Get()->Chat(), here, seats, now - account->SeatsAge(), now);
+        for (const app::ChatReports::Message& m : chatReports.All()) partyView.reportable.push_back({static_cast<int>(m.number), m.name, m.text, m.before});
       }
       partyView.powers = me.powers;
       // Whose own room it is can do all but hide in it. This goes by its name, which only shows the buttons: the server knows better.
@@ -3573,6 +3591,9 @@ int Run(Options opt) {
         break;
       case launcher::AppAction::OrderParty:
         if (account && partyLink.OnServer()) account->Order(serverParty, result.order, result.courseId, result.eventType, result.slot);
+        break;
+      case launcher::AppAction::ReportChat:
+        if (const auto m = chatReports.Find(static_cast<u32>(result.slot)); m && account && partyLink.OnServer()) account->ReportChat(serverParty, m->account, m->text, m->before, m->name);
         break;
       case launcher::AppAction::ReportPicture:
         if (app::OutfitSharing::Seen seen = outfitSharing.Report(result.slot); seen.number != 0 && account && partyLink.OnServer()) account->Report(serverParty, seen.what, std::move(seen.packed), seen.name);

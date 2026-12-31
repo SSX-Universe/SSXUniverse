@@ -277,6 +277,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
   out += std::format("online.metric_speed = {}\n", s.online.metricSpeed);
   out += std::format("online.side_by_side = {}\n", s.online.sideBySide);
+  out += std::format("online.chat = {}\n", s.online.chat);
   out += std::format("online.send_runs = {}\n", s.online.sendRuns);
   out += std::format("online.share_outfits = {}\n", s.online.shareOutfits);
   out += std::format("online.join_direct = {}\n", s.online.joinDirect);
@@ -400,6 +401,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.room_name") s.online.roomName = value;
     else if (key == "online.room_finish") ok = ParseInt(value, s.online.roomFinish);
     else if (key == "online.join_direct") ok = ParseBool(value, s.online.joinDirect);
+    else if (key == "online.chat") ok = ParseBool(value, s.online.chat);
     else if (key == "online.go_on_without_host") ok = ParseBool(value, s.online.goOnWithoutHost);
     else if (key == "online.ghost") ok = ParseBool(value, s.online.ghost);
     else if (key.starts_with("outfit.")) {
