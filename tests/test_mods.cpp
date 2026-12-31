@@ -36,6 +36,7 @@
 
 #include <bit>
 #include <chrono>
+#include <cstring>
 #include <format>
 #include <future>
 #include <string>
