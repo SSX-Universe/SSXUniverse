@@ -2135,7 +2135,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       buttons = {{"Cancel", true, 0}, {"Delete", false, 14}};
       break;
     case DialogKind::DeleteGhost:
-      buttons = {{"Cancel", true, 0}, {"Delete", false, 28}};
+      buttons = {{"Cancel", true, 0}, {"Delete", false, 29}};
       break;
     case DialogKind::ReplaceMod:
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
@@ -2312,7 +2312,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;
       break;
-    case 28:
+    case 29:
       deleteGhost_ = dialog_.sourcePath;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
