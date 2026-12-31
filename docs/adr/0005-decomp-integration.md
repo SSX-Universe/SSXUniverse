@@ -86,6 +86,9 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   - `run` waits for them, closes the game's files and returns. The host then unloads the library, which resets all of the decomp's global state, and gives the game's address space back;
   - the port's own allocations are on a heap of the module's, destroyed with it (`core/sys_alloc.h`): a Windows heap, and elsewhere a list of
     malloc's blocks;
+  - on Linux a thread ends with the system call and not `pthread_exit`, which would unwind it first and free into the game's heap (`core/threads.cpp`). A
+    detached thread's stack stays reserved, with a few pages in use. Nothing keeps the library loaded for a thread as Windows does, so the module
+    waits until each is gone from the process;
   - if a thread doesn't end within a few seconds, the launcher falls back to starting itself again in a new process, with the game's entry selected. That was the only way out at first.
 - Starting a game needs no new window or device.
 

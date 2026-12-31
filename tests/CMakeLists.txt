@@ -64,9 +64,10 @@ set_source_files_properties(test_online_ssx.cpp PROPERTIES INCLUDE_DIRECTORIES "
 set_source_files_properties(test_online_ssx_race.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/ssx/ride;${CMAKE_SOURCE_DIR}/online/src/ssx/game")
 set_source_files_properties(test_online_tricky.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/tricky;${CMAKE_SOURCE_DIR}/online/src/tricky/game")
 set_source_files_properties(test_online_tricky_ride.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/online/src/tricky/ride;${CMAKE_SOURCE_DIR}/online/src/tricky/game")
-# How SSX 3's module keeps its memory where Windows doesn't do it.
+# How SSX 3's module keeps its memory and ends its threads where Windows doesn't do it.
 if(NOT WIN32)
-  target_sources(ssx_tests PRIVATE test_ssx3_heap.cpp ${CMAKE_SOURCE_DIR}/games/ssx3/port/core/sys_alloc.cpp)
+  target_sources(ssx_tests PRIVATE test_ssx3_heap.cpp test_ssx3_threads.cpp
+    ${CMAKE_SOURCE_DIR}/games/ssx3/port/core/sys_alloc.cpp ${CMAKE_SOURCE_DIR}/games/ssx3/port/core/threads.cpp)
 endif()
 ssx_target_defaults(ssx_tests)
 
