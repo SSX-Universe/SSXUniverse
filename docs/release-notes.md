@@ -19,6 +19,8 @@ What each version brings to players, newest first. The text of a version is also
 
 - SSX (2000) draws 15 to 20% more frames a second, and about a third more with 64 riders.
 - In mirrored races of SSX (2000), forward and back are no longer swapped in the starting gate.
+- SSX (2000)'s fences no longer come apart where riders hit them.
+- World Circuit in SSX (2000) has Restart in the pause menu, and there as on the results it starts the same heat again, no longer the quarter final.
 
 **Better, in SSX Online**
 
