@@ -28,7 +28,7 @@ files/DATA/CHAR/MACTXP/board01.ssh      one file in it, which is better
 
 ## Courses in SSX Tricky
 
-A course's files in here **replace** the game's course: it keeps its place, name and picture in the menus, and its records. Of two mods that replace the same course, only one is used, by the order of the Mod List.
+A course's files in here **replace** the game's course: it keeps its place, name and picture in the menus, and its records. If two mods replace the same course, the one further down the Mod List wins. SSX Online doesn't use them.
 
 To add a course beside the game's, with a name, a picture and records of its own, make it a [level](Levels.md).
 
@@ -55,7 +55,7 @@ The games keep the colours of riders and boards darker than a PNG usually does. 
 | :---: | :---: | :---: |
 | 191 | 128 | 128 |
 
-Scale your colours down to that. The [studios](The-Studios.md) do it for you. For other textures, compare with the original: `--export-textures=<folder>` writes all of the installed games' as PNGs, as bright as a mod needs them.
+Scale your colours down to that. The [studios](The-Studios.md) do it for you. For other textures, compare with the original: start SSX Universe with `--export-textures=<folder>`, which writes all of the installed games' as PNGs, as bright as a mod needs them.
 
 ### See-through parts
 
@@ -69,6 +69,8 @@ A `.csv` file with the name of the game's `.LOC` file changes its texts. Each li
 index,hash,text
 12,,Drop In
 ```
+
+To find a text's number, start SSX Universe with `--export-text=<folder>`. It writes all of the installed games' texts as such tables.
 
 ## SSX 3's songs
 

@@ -11,7 +11,7 @@
 
 It goes to the list of its game and is **off** until you switch it on. If a mod with the same id is there already, you're asked whether to replace it.
 
-Older mods made for SSX Mod Manager, with a `ModInfo.json`, are converted as they are added. The original file stays as it is. Parts that are only for the PCSX2 emulator are left out.
+Older mods made for SSX Mod Manager, with a `ModInfo.json`, are converted as they are added. A level mod with a single course gets [a place of its own on the wheel](Levels.md). The original file stays as it is. Parts that are only for the PCSX2 emulator are left out.
 
 ## Texture packs made for PCSX2
 
@@ -42,6 +42,8 @@ The list tells you when mods that are on change the same things:
 - **Needs a mod**: it doesn't work without another mod that is off or that you don't have. Select it to see which.
 
 Put a texture pack made for PCSX2 last: it only covers the game's own textures and leaves those of other mods alone.
+
+A mod with courses says how many it **adds**. Those never overlap with anything: each is beside the game's own. Two mods that *replace* the same course do.
 
 ## When changes take effect
 

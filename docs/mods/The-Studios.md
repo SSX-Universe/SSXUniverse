@@ -12,8 +12,8 @@ The easiest way to make an outfit or a board. You paint it in the launcher, see 
 
 | Studio | SSX (2000) | SSX Tricky | SSX 3 |
 | --- | :---: | :---: | :---: |
-| Outfits | Yes | Yes | By the piece, for SSX Online |
-| Boards | Yes | Yes | Yes, for SSX Online |
+| Outfits | Yes | Yes | By the piece |
+| Boards | Yes | Yes | Yes |
 
 ## Choose a piece (SSX 3)
 
@@ -21,7 +21,7 @@ SSX 3's riders put their outfits together from pieces, so here you paint one pie
 
 Tops and bottoms share one texture, and so do gloves and boots. What belongs to the other piece is shown darker, and paint there has no effect.
 
-A piece can have its own **icon** for the list of clothes in SSX Online. **Pick** opens a PNG of yours, and **Capture** makes one from the painted piece alone, seen the way the rider is turned. Without one of yours, the studio captures it as you finalize.
+A piece can have its own **icon** for the lists of clothes. **Pick** opens a PNG of yours, and **Capture** makes one from the painted piece alone, seen the way the rider is turned. Without one of yours, the studio captures it as you finalize.
 
 ## Paint
 
@@ -41,7 +41,7 @@ With a controller, press Confirm on the picture to take the brush, and Back to p
 
 ## Make it a mod
 
-Give it a name and press **Finalize outfit** or **Finalize board**. The mod is added to the Mod List and switched on. To share it, send the zip from the game's Mods folder (**Mods folder** in the Mod List opens it).
+Give it a name and press **Finalize outfit** or **Finalize board**. The mod is added to the Mod List and switched on. It is also there in the game and in SSX Online: see how to wear [an outfit](Outfits.md#wearing-one) and how to ride [a board](Boards.md#riding-one). To share it, send the zip from the game's Mods folder (**Mods folder** in the Mod List opens it).
 
 Finalize again with the same name to replace it with a newer one.
 
