@@ -71,7 +71,7 @@ private:
   void Set(std::string_view courseId, EventType type);
   void Hold(online::PartyEvent event);  // as a race, if its game doesn't have that kind
   void ShowKept();  // has the lobby say what kind of event comes next
-  std::optional<Map> AnyMap(std::string_view notThis);
+  std::optional<Map> AnyMap(std::string_view notThis, std::string_view game = {});
   bool Busy() const;
 
   // Who that is while they are there.

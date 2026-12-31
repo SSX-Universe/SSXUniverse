@@ -19,7 +19,8 @@ What each version brings to players, newest first. The text of a version is also
 - Computer riders in a party only take the places that the players leave free: a room for 6 never has more than 6 riders.
 - Those who look after the server can take control of any room they are in, set its event and settings like a host, give that to another player and take it back (Room settings > Look after this party). Their rooms can have up to 32 players.
 - Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
-- The kind of event is picked from a drop-down in the lobbies' Event settings.
+- The kind of event and the game are picked from drop-downs in the lobbies.
+- In a vote, Random is right below No vote, and each game's maps have a Random of their own, for any map of that game.
 - Watching the others, left and right go through them by place, from first to last.
 - Riders no longer start facing backwards further down SSX (2000)'s Pipedream when there are more than two: they line up in front of its gate.
 - The leaderboards start each game's maps with the runs played as that game: SSX 3's showed those of the game played last, often none, until Played as was changed. An answer that fails to come no longer puts the server's boards away.

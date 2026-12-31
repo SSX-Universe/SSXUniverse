@@ -66,6 +66,8 @@ struct RoomWish {
 
 // In place of either in a vote: any that everybody has, whichever chance picks.
 inline constexpr const char* kAnyPick = "*";
+// Or, for a course, any of one game's: "ssx3/*".
+inline bool AnyCourse(std::string_view courseId) { return courseId == kAnyPick || courseId.ends_with("/*"); }
 
 // What one of the players would play next.
 struct PartyPick {
@@ -79,7 +81,7 @@ struct PartyPick {
 // always with NextPick::VoteRandom, every vote is a lot, and one is drawn.
 struct PartyVote {
   struct Choice {
-    std::string id;  // PartyEvent::playId or courseId, or kAnyPick
+    std::string id;  // PartyEvent::playId or courseId, or what AnyCourse knows
     EventKind kind = EventKind::Race;  // of a course
     u8 votes = 0;
     bool operator==(const Choice&) const = default;

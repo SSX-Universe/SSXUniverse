@@ -135,6 +135,7 @@ ui::WidgetId EventLobbyScreen::ReportPictureId(int number) { return ui::HashId("
 ui::WidgetId EventLobbyScreen::RemovePlayerId(int slot) { return ui::HashId("lobby_remove_player", slot); }
 ui::WidgetId EventLobbyScreen::ModifiersId() { return ui::HashId("lobby_modifiers"); }
 ui::WidgetId EventLobbyScreen::EventTypeId() { return ui::HashId("lobby_event_type"); }
+ui::WidgetId EventLobbyScreen::GameEntryId(int index) { return ui::HashId("lobby_game_entry", index); }
 ui::WidgetId EventLobbyScreen::EventEntryId(int index) { return ui::HashId("lobby_event_entry", index); }
 ui::WidgetId EventLobbyScreen::GhostId() { return ui::HashId("lobby_ghost"); }
 ui::WidgetId EventLobbyScreen::OptionId(const std::string& key) { return ui::HashId("lobby_option_" + key); }
@@ -328,9 +329,22 @@ void EventLobbyScreen::TakeVotes(const PartyPick& won, u32 chance) {
   if (!games.empty() && std::find(games.begin(), games.end(), game) == games.end()) game = games[chance % games.size()];
   PartyPick map = won.courseId.empty() ? PartyPick{{}, MapContentId(), OwnEvent()} : won;
   const std::optional<MapChoice> at = FindMap(map);
-  if (!maps.empty() && (!at || !EverybodyHas(at->tab))) map = maps[(chance >> 12) % maps.size()];
+  if (!maps.empty() && (!at || !EverybodyHas(at->tab))) {
+    std::vector<PartyPick> of;  // any of one game's
+    std::copy_if(maps.begin(), maps.end(), std::back_inserter(of), [&](const PartyPick& p) { return AnyGameOf(won) && FindMap(p)->tab == *AnyGameOf(won); });
+    const std::vector<PartyPick>& from = of.empty() ? maps : of;
+    map = from[(chance >> 12) % from.size()];
+  }
   taken_ = {};
   TakePick({game, map.courseId, map.event});
+}
+
+// Which game a vote for any map of one game is for.
+std::optional<int> EventLobbyScreen::AnyGameOf(const PartyPick& pick) const {
+  for (int i = 0; i < CustomTab(); ++i) {
+    if (pick.courseId == AnyMapOf(content_.games[static_cast<size_t>(i)].id)) return i;
+  }
+  return std::nullopt;
 }
 
 // For the list of players: the game and the map they voted for.
@@ -340,7 +354,8 @@ std::string EventLobbyScreen::VotedFor(const PartyPick& pick) const {
   if (game != content_.games.end()) said = game->name;
   else if (pick.gameId == kAnyPick) said = "any game";
   const LobbyMap* map = MapOf(pick);
-  const std::string on = map ? map->name : pick.courseId == kAnyPick ? "any map" : "";
+  const std::optional<int> of = AnyGameOf(pick);
+  const std::string on = map ? map->name : of ? "any " + TabName(*of) + " map" : pick.courseId == kAnyPick ? "any map" : "";
   if (!said.empty() && !on.empty()) said += ", ";
   return said + on;
 }
@@ -672,9 +687,9 @@ std::vector<ui::InputSource> EventLobbyScreen::GuestSources() const {
 void EventLobbyScreen::OpenPanel(Panel panel) {
   panel_ = panel;
   focusPanel_ = true;
-  pickingEvent_ = false;
+  pickingEvent_ = pickingGame_ = false;
   // Pickers open on the tab of what is selected now.
-  if (panel == Panel::MapPicker) pickerTab_ = std::clamp(ShownMap().tab, 0, CustomTab());
+  if (panel == Panel::MapPicker) pickerTab_ = std::clamp(Votes() ? AnyGameOf(pick_).value_or(ShownMap().tab) : ShownMap().tab, 0, CustomTab());
   if (panel == Panel::CharacterPicker) pickerTab_ = std::clamp(seats_[static_cast<size_t>(pickerSeat_)].character.tab, 0, CustomTab());
   pickerScroll_ = 0;
   pickerFocus_ = ui::kNoWidget;
@@ -856,7 +871,8 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const bool enabled = ui.InteractionEnabled();
   const bool picker = panel == Panel::MapPicker || panel == Panel::CharacterPicker;
   if (panel != Panel::EventSettings || Follows()) pickingEvent_ = false;
-  const bool listing = pickingEvent_;  // one opened this frame is drawn from the next one, too
+  if (panel != Panel::None || !GameChoices().can) pickingGame_ = false;
+  const bool listing = pickingEvent_ || pickingGame_;  // one opened this frame is drawn from the next one, too
   if (picker || listing) ui.SetInteractionEnabled(false);
   if (panel == Panel::EventSettings) DrawEventSettings(f);
   else if (panel == Panel::Modifiers) DrawModifiers(f);
@@ -895,7 +911,8 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const bool backClicked = detail::CloseButton(f, theme_, CloseId(), close, ui::InteractFlags::NoFocus);
   ui.SetInteractionEnabled(enabled);
   if (panel == Panel::MapPicker) DrawMapPicker(f);
-  if (listing) DrawEventList(f);
+  if (listing && pickingEvent_) DrawEventList(f);
+  else if (listing) DrawGameList(f);
   if (order_) result = *std::exchange(order_, std::nullopt);
   if (panel == Panel::CharacterPicker) DrawCharacterPicker(f);
 
@@ -916,6 +933,50 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   return result;
 }
 
+// What there is on the row of the game: in a vote no vote, any of them, and what everybody has. Map and characters stay when the
+// game changes: they mix across games.
+EventLobbyScreen::GameRow EventLobbyScreen::GameChoices() const {
+  const bool ownGame = !EveryGameHas(settings_.type);  // the event is only played as one game
+  GameRow row;
+  if (Votes()) {
+    const std::vector<std::string> ids = VoteGames();
+    row = {.label = "Vote: game", .names = {"No vote", "Random"}, .ids = {"", kAnyPick}, .can = !ids.empty() && !ownGame};
+    for (const std::string& id : ids) {
+      row.names.push_back(std::find_if(content_.games.begin(), content_.games.end(), [&](const LobbyGame& g) { return g.id == id; })->name);
+      row.ids.push_back(id);
+    }
+    const auto at = std::find(row.ids.begin(), row.ids.end(), pick_.gameId);
+    row.now = at != row.ids.end() ? static_cast<int>(at - row.ids.begin()) : 0;
+    return row;
+  }
+  for (const LobbyGame& g : content_.games) row.names.push_back(g.name), row.ids.push_back(g.id);
+  if (row.names.empty()) row.names.push_back("No games installed");
+  row.now = Proposes() ? ShownGame() : game_;
+  row.can = CurrentGame() && (Direct() || Proposes()) && !ownGame;
+  return row;
+}
+
+void EventLobbyScreen::DrawGameList(Frame& f) {
+  const GameRow row = GameChoices();
+  if (std::exchange(focusList_, false)) f.ui.SetFocus(GameEntryId(row.now));
+  const detail::DropDownPick picked = detail::DropDownList(f, theme_, Rect(kMargin, f.RowTop(0), kListWidth, f.rowHeight), row.names, row.now, &GameEntryId);
+  if (picked.entry >= 0) {
+    const std::string& id = row.ids[static_cast<size_t>(picked.entry)];
+    if (Votes()) {
+      pick_.gameId = id;
+    } else if (Proposes()) {
+      const PartyPick now = pick_.Empty() ? PartyPick{{}, MapContentId(), OwnEvent()} : pick_;
+      if (picked.entry != row.now) pick_ = {id, now.courseId, now.event};
+    } else if (picked.entry != game_) {
+      game_ = picked.entry;
+      gameChosen_ = true;
+    }
+  }
+  if (!picked.close) return;
+  pickingGame_ = false;
+  f.ui.SetFocus(ItemId(Item::Game));
+}
+
 void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
@@ -933,34 +994,19 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
   const Item top = !chooses ? Item::Character : ownGame ? Item::Map : Item::Game;  // the first row that can be changed
   ui.SetDefaultFocus(ItemId(top));
 
-  const bool haveGame = CurrentGame() != nullptr;
-
-  std::vector<std::string> games;
-  for (const LobbyGame& g : content_.games) games.push_back(g.name);
-  if (games.empty()) games.push_back("No games installed");
-  // Map and characters stay when the game changes: they mix across games.
-  if (Votes()) {
-    const std::vector<std::string> ids = VoteGames();
-    std::vector<std::string> names{"No vote"};
-    for (const std::string& id : ids) names.push_back(std::find_if(content_.games.begin(), content_.games.end(), [&](const LobbyGame& g) { return g.id == id; })->name);
-    names.push_back("Random");
-    const auto at = std::find(ids.begin(), ids.end(), pick_.gameId);
-    int choice = pick_.gameId == kAnyPick ? static_cast<int>(names.size()) - 1 : at != ids.end() ? static_cast<int>(at - ids.begin()) + 1 : 0;
-    if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Vote: game", choice, names, !ids.empty() && !ownGame)) {
-      pick_.gameId = choice == 0 ? std::string() : choice <= static_cast<int>(ids.size()) ? ids[static_cast<size_t>(choice - 1)] : kAnyPick;
-    }
-  } else if (int game = ShownGame(); Proposes()) {
-    const PartyPick now = pick_.Empty() ? PartyPick{{}, MapContentId(), OwnEvent()} : pick_;
-    if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game, games, haveGame && !ownGame)) pick_ = {content_.games[static_cast<size_t>(game)].id, now.courseId, now.event};
-  } else if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame && chooses && !ownGame)) {
-    gameChosen_ = true;
+  const GameRow game = GameChoices();
+  if (!game.can) {
+    int only = 0;
+    ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), game.label, only, {game.names[static_cast<size_t>(game.now)]}, false);
+  } else if (ui::DropDownRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), game.label, game.names[static_cast<size_t>(game.now)], pickingGame_)) {
+    pickingGame_ = focusList_ = true;
   }
 
   const MapChoice shown = ShownMap();
   const std::vector<LobbyMap>* const maps = TabMaps(shown.tab);
   const std::string map = maps && shown.index >= 0 && shown.index < static_cast<int>(maps->size()) ? (*maps)[static_cast<size_t>(shown.index)].name : std::string();
   std::string mapHint = map.empty() ? std::string(kEmDash) : map + kDot + TabName(shown.tab);
-  if (Votes() && !HasMap(pick_)) mapHint = pick_.courseId == kAnyPick ? "Random" : "No vote";
+  if (Votes() && !HasMap(pick_)) mapHint = AnyGameOf(pick_) ? "Random " + TabName(*AnyGameOf(pick_)) : pick_.courseId == kAnyPick ? "Random" : "No vote";
   else if (Follows() && !hasEvent_ && !(Proposes() && !pick_.Empty())) mapHint = !EventNotYet().empty() ? "One that can't be played yet" : "Not on this machine";
   if (int only = 0; !chooses) {
     ui::OptionRow(ui, c, theme_, ItemId(Item::Map), f.Row(1), "Map", only, {mapHint}, false);
@@ -1416,18 +1462,17 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
   const float s = f.s;
   SyncTabWithFocus(ui, &MapTabId);
   const std::vector<LobbyMap>& maps = *TabMaps(pickerTab_);
-  // Of them, those that this kind of event can be held on. In a vote with no vote first and any of them last.
-  constexpr int kNoVote = -1, kAny = -2;
+  // Of them, those that this kind of event can be held on. In a vote after no vote, any of them, and any of this game's.
+  constexpr int kNoVote = -1, kAny = -2, kAnyHere = -3;
   const bool votes = !staff_ && Votes() && !maps.empty();
   std::vector<int> listed;
-  if (votes) listed.push_back(kNoVote);
+  if (votes) listed = {kNoVote, kAny, kAnyHere};
   for (int i = 0; i < static_cast<int>(maps.size()); ++i) {
     if (maps[static_cast<size_t>(i)].onlyFreeride && !(staff_ ? staffKind_ == 2 : settings_.type == EventType::Freeride)) continue;
     if (staff_ || ListedFor(maps, i, settings_.type)) listed.push_back(i);
   }
-  if (votes) listed.push_back(kAny);
   const int count = static_cast<int>(listed.size());
-  const int mine = !votes ? 0 : pick_.courseId.empty() ? kNoVote : pick_.courseId == kAnyPick ? kAny : 0;  // of those two
+  const int mine = !votes ? 0 : pick_.courseId.empty() ? kNoVote : pick_.courseId == kAnyPick ? kAny : AnyGameOf(pick_) == pickerTab_ ? kAnyHere : 0;  // of those three
 
   if (focusPanel_) {
     // On the selected map if it is in this tab, else the first map, else the tab itself.
@@ -1489,12 +1534,13 @@ void EventLobbyScreen::DrawMapPicker(Frame& f) {
     const Rect rect = f.R(x + kPickerPad, ey, entryW, kPickerEntryHeight);
     const ui::WidgetId id = MapEntryId(i);
     const int index = listed[static_cast<size_t>(i)];
-    const LobbyMap map = index == kNoVote ? LobbyMap{.name = "No vote"} : index == kAny ? LobbyMap{.name = "Random", .detail = "Any map of any game", .contentId = kAnyPick} : maps[static_cast<size_t>(index)];
+    const LobbyMap map = index == kNoVote ? LobbyMap{.name = "No vote"} : index == kAny ? LobbyMap{.name = "Random", .detail = "Any map of any game", .contentId = kAnyPick}
+                         : index == kAnyHere ? LobbyMap{.name = "Random " + TabName(pickerTab_), .detail = "Any of these", .contentId = AnyMapOf(content_.games[static_cast<size_t>(pickerTab_)].id)} : maps[static_cast<size_t>(index)];
     // Entries just outside the view are there for focus to step onto, not for the mouse.
     const bool inView = i >= pickerScroll_ && i < pickerScroll_ + kPickerVisible;
     const ui::Interaction ia = ui.Interact(id, rect, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
     const bool chosen = index < 0 || mine < 0 ? index == mine : ShownMap() == MapChoice{pickerTab_, index} && (!votes || HasMap(pick_));
-    const bool lacking = votes && index >= 0 && !EverybodyHas(pickerTab_);  // somebody couldn't play it
+    const bool lacking = votes && (index >= 0 || index == kAnyHere) && !EverybodyHas(pickerTab_);  // somebody couldn't play it
     const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
     c.FillRect(rect, theme_.RowFill(theme_.Ink(0.03f + 0.08f * hot), hot), theme_.Round(10 * s));
     if (chosen) c.FillRect(Rect(rect.x, rect.y + 14 * s, 5 * s, rect.h - 28 * s), theme_.accent, 2.5f * s);
@@ -1738,10 +1784,11 @@ void EventLobbyScreen::DrawPreviews(Frame& f) {
   const std::string detail = MapDetail();
   if (Votes()) {  // what this player voted for: what it will be is only known at the start
     const LobbyMap* const map = MapOf(pick_);
-    const bool any = pick_.courseId == kAnyPick;
+    const std::optional<int> of = AnyGameOf(pick_);
+    const bool any = pick_.courseId == kAnyPick || of;
     const int votes = map || any ? VotesFor(pick_) : 0;
     const std::string label = votes > 0 ? std::format("YOUR VOTE{}{} VOTE{}", kDot, votes, votes == 1 ? "" : "S") : "YOUR VOTE";
-    card(kMargin + kPreviewWidth + kPreviewGap, label.c_str(), map ? map->name : any ? "Random" : "", map ? TabName(FindMap(pick_)->tab) + (map->detail.empty() ? "" : kDot + map->detail) : any ? "Any map of any game" : "", map ? map->image : "");
+    card(kMargin + kPreviewWidth + kPreviewGap, label.c_str(), map ? map->name : any ? "Random" : "", map ? TabName(FindMap(pick_)->tab) + (map->detail.empty() ? "" : kDot + map->detail) : of ? "Any map of " + TabName(*of) : any ? "Any map of any game" : "", map ? map->image : "");
     return;
   }
   card(kMargin + kPreviewWidth + kPreviewGap, "MAP", MapName(), detail.empty() ? MapSourceName() : MapSourceName() + kDot + detail, MapImage());

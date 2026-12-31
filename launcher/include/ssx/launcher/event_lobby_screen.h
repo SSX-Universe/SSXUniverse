@@ -342,6 +342,7 @@ public:
   static ui::WidgetId ModifiersId();
   static ui::WidgetId EventTypeId();  // the row that opens the drop-down of the kinds of event
   static ui::WidgetId EventEntryId(int index);
+  static ui::WidgetId GameEntryId(int index);
   static ui::WidgetId RoomNameId();
   static ui::WidgetId RemoveId();  // the page to remove somebody on, for the host of a party on the server
   static ui::WidgetId RemovePlayerId(int slot);
@@ -366,6 +367,15 @@ private:
   void DrawMenu(Frame& f, LobbyResult& result);
   void DrawEventSettings(Frame& f);
   void DrawEventList(Frame& f);
+  struct GameRow {
+    std::string label = "Game";
+    std::vector<std::string> names, ids;
+    int now = 0;
+    bool can = false;  // be changed
+  };
+  GameRow GameChoices() const;
+  void DrawGameList(Frame& f);
+  std::optional<int> AnyGameOf(const PartyPick& pick) const;
   // Those there are to pick, with their names: a game's own only where everybody has that game.
   std::vector<LobbyEvent> Events() const;
   bool GameHas(int game, EventType type) const;
@@ -472,6 +482,7 @@ private:
   bool keyboardNew_ = false;
   ui::WidgetId editing_ = ui::kNoWidget;
   bool focusPanel_ = false;          // just opened: put focus inside it
+  bool pickingGame_ = false;         // the same of the games
   bool pickingEvent_ = false;        // the kinds of event are listed under their row
   bool focusList_ = false;           // and have only just been
   int pickerTab_ = 0;

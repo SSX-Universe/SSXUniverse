@@ -1309,6 +1309,8 @@ SSX_TEST(PartiesVoteForWhatEverybodyHas) {
   std::vector<std::string> drawn;
   for (u32 chance = 0; chance < 2; ++chance) lobby.TakeVotes({kAnyPick, kAnyPick}, chance << 12), drawn.push_back(lobby.MapContentId());
   CHECK(drawn[0] != drawn[1]);
+  for (u32 chance = 0; chance < 4; ++chance) lobby.TakeVotes({"ssx3", AnyMapOf("ssx3")}, chance << 12), drawn.push_back(lobby.MapContentId());
+  CHECK(std::all_of(drawn.begin(), drawn.end(), [](const std::string& id) { return id.starts_with("ssx3/course/"); }));
 
   VoteReveal reveal;
   VoteResult vote{.maps = {{{{"", "ssx3/course/one"}, 1}, {{"", kAnyPick}, 1}}, 1}, .played = {"ssx3", "ssx3/course/two", EventType::Slopestyle}, .held = true};

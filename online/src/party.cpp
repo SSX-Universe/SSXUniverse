@@ -807,8 +807,8 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
     for (const PartyMember& m : members_) {
       const std::string& id = m.pick.*of;
       if (m.computer || id.empty()) continue;
-      const bool any = id == kAnyPick;
-      if (!any && (!EverybodyHas(course ? std::string_view(ContentGame(id)) : std::string_view(id)) || (course && !has(m.pick)))) continue;
+      const bool any = id == kAnyPick || (course && AnyCourse(id));
+      if (id != kAnyPick && (!EverybodyHas(course ? std::string_view(ContentGame(id)) : std::string_view(id)) || (course && !any && !has(m.pick)))) continue;
       const EventKind kind = course && !any ? m.pick.kind : EventKind::Race;
       auto at = std::find_if(c.choices.begin(), c.choices.end(), [&](const PartyVote::Choice& o) { return o.id == id && o.kind == kind; });
       if (at == c.choices.end()) at = c.choices.insert(at, {id, kind, 0});

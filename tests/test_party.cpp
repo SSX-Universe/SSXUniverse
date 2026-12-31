@@ -402,6 +402,13 @@ SSX_TEST(PartiesChooseWhatIsNext) {
   PartyVote vote = host.CountVotes(any, 7);
   CHECK(vote.courses.Won()->id == kAnyPick && vote.courses.Won()->votes == 2 && vote.courses.choices.size() == 3);
   CHECK(vote.plays.Won()->id == "game" && vote.plays.Won()->votes == 2);  // c has none
+  // Any of one game's counts only where everybody has that game.
+  host.SetPick(host.Turn(), {"game", "game/*"}), c.SetPick(c.Turn(), {"", "third/*"});
+  t.Run(1.0);
+  vote = host.CountVotes([](const PartyPick&) { return false; }, 7);
+  CHECK(vote.courses.choices.size() == 1 && vote.courses.Won()->id == "game/*");
+  host.SetPick(host.Turn(), {"game", kAnyPick}), c.SetPick(c.Turn(), {"", kAnyPick});
+  t.Run(1.0);
   // Drawn, what fewer voted for can win as well.
   host.SetRoom({.next = NextPick::VoteRandom});
   t.Run(0.5);
@@ -1029,6 +1036,7 @@ SSX_TEST(RoomsKeepTheirKindOfEvent) {
   // An admin's pick is for once, and the mountain only for a freeride.
   CHECK(keeper.Pick("ssx3/course/ARA1", "slopestyle"));
   CHECK(played({"ssx3", kAnyPick}).kind == EventKind::Slopestyle);
+  CHECK(ContentGame(played({"ssx3", "tricky/*"}).courseId) == "tricky" && ContentGame(played({"ssx3", "ssx3/*"}).courseId) == "ssx3");
   CHECK(a.Event().kind == EventKind::Race && a.Event().mirrored);  // the lobby says so at once
   // Changed during a race, it holds for the next, and the lobby after that race says so.
   keeper.Start();

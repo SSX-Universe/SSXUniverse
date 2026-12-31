@@ -68,11 +68,12 @@ void Keeper::Set(std::string_view courseId, EventType type) {
   Hold(event);
 }
 
-std::optional<Map> Keeper::AnyMap(std::string_view notThis) {
+std::optional<Map> Keeper::AnyMap(std::string_view notThis, std::string_view game) {
   std::vector<Map> can;
   for (const Map& m : maps_) {
-    if (m.kind != EventKind::Freeride && m.id != notThis && party_.EverybodyHas(online::ContentGame(m.id))) can.push_back(m);
+    if (m.kind != EventKind::Freeride && m.id != notThis && (game.empty() || online::ContentGame(m.id) == game) && party_.EverybodyHas(online::ContentGame(m.id))) can.push_back(m);
   }
+  if (can.empty() && !game.empty()) return AnyMap(notThis);
   return can.empty() ? std::nullopt : std::optional(can[chance_() % can.size()]);
 }
 
@@ -226,8 +227,9 @@ void Keeper::Begin(Party::Who who) {
     else if (!games.empty() && (play || !offered(event.playId))) event.playId = games[chance_() % games.size()];
     if (event.playId != party_.Event().playId) event.choices = ChoicesOf(event.playId);
     const auto* course = vote.courses.Won();
-    if (course && course->id != online::kAnyPick) event.courseId = course->id;
-    else if (const std::optional<Map> any = AnyMap(event.courseId)) event.courseId = any->id;
+    const bool ofOne = course && course->id != online::kAnyPick;  // a map, or any of one game's
+    if (ofOne && !online::AnyCourse(course->id)) event.courseId = course->id;
+    else if (const std::optional<Map> any = AnyMap(event.courseId, ofOne ? online::ContentGame(course->id) : std::string_view())) event.courseId = any->id;
   }
   if (!picked_ && Fits(event.courseId, keeps_.kind)) event.kind = keeps_.kind, event.mirrored = keeps_.mirrored;
   if (!HasEvent(event.playId, event.kind)) event.kind = EventKind::Race;
