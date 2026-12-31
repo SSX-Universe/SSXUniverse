@@ -167,6 +167,8 @@ void Sanitize(Settings& s) {
   s.graphics.uiScale = Nearest(kUiScales, s.graphics.uiScale);
   s.graphics.anisotropy = Nearest(kAnisotropies, s.graphics.anisotropy);
   s.graphics.renderScale = Nearest(kRenderScales, s.graphics.renderScale);
+  s.graphics.brightness = std::clamp(s.graphics.brightness, kLeastBrightness, kMostBrightness);
+  s.graphics.sharpness = std::clamp(s.graphics.sharpness, 0, 100);
 
   s.display.width = std::clamp(s.display.width, 640, 16384);
   s.controls.stickSensitivity = Nearest(kStickSensitivities, s.controls.stickSensitivity);
@@ -233,7 +235,9 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("graphics.ui_scale = {}\n", s.graphics.uiScale);
   out += std::format("graphics.show_fps = {}\n", s.graphics.showFps);
   out += std::format("graphics.texture_filtering = {}\n", s.graphics.anisotropy);
-  out += std::format("graphics.game_resolution = {}\n\n", s.graphics.renderScale);
+  out += std::format("graphics.game_resolution = {}\n", s.graphics.renderScale);
+  out += std::format("graphics.brightness = {}\n", s.graphics.brightness);
+  out += std::format("graphics.sharpness = {}\n\n", s.graphics.sharpness);
 
   out += std::format("display.mode = {}\n", WindowModeId(s.display.mode));
   out += std::format("display.width = {}\n", s.display.width);
@@ -337,6 +341,8 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "graphics.ui_scale") ok = ParseInt(value, s.graphics.uiScale);
     else if (key == "graphics.show_fps") ok = ParseBool(value, s.graphics.showFps);
     else if (key == "graphics.texture_filtering") ok = ParseInt(value, s.graphics.anisotropy);
+    else if (key == "graphics.brightness") ok = ParseInt(value, s.graphics.brightness);
+    else if (key == "graphics.sharpness") ok = ParseInt(value, s.graphics.sharpness);
     else if (key == "graphics.game_resolution") ok = ParseInt(value, s.graphics.renderScale);
     else if (key == "graphics.render_scale") {
       // From before there was Match display. 3 was what everybody had at first, so it isn't taken for a choice.

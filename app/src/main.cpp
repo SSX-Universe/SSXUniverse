@@ -2562,6 +2562,14 @@ int Run(Options opt) {
     if (onlineView) onlineView->SetStickSensitivity(sensitivity);
     platform::SetBackgroundControllers((game || onlineView) && app.GetSettings().controls.inBackground);
     if ((game || onlineView) && !menuOpen) input.Release();
+    // Nothing in a game or a race is pointed at, only on the in-game menu. Another window keeps the cursor in sight over this one.
+    window->ShowCursor(!(game || onlineView) || menuOpen || !window->HasFocus());
+    {
+      const launcher::GraphicsSettings& g = app.GetSettings().graphics;
+      const float brightness = static_cast<float>(g.brightness) / 100.0f, sharpness = static_cast<float>(g.sharpness) / 100.0f;
+      if (gamePlayer) gamePlayer->SetLook(brightness, sharpness);
+      if (onlineView) onlineView->SetDisplay(brightness, sharpness);
+    }
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
       slowPictures.EndFrame();

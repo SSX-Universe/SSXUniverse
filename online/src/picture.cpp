@@ -25,6 +25,7 @@ struct PostUniforms {
   float picture = 1.0f;
   float tintAdd[3] = {};
   float mirrored = 0.0f;
+  float look[4] = {0.0f, 1.0f, 1.0f, 0.0f};
 };
 
 }  // namespace
@@ -134,6 +135,7 @@ void Picture::Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTin
   u.picture = glow.picture;
   u.wide = glow.wide;
   u.widest = glow.widest;
+  std::copy_n(look_, 4, u.look);
   const float scale[3] = {tint.scale.x, tint.scale.y, tint.scale.z}, add[3] = {tint.add.x, tint.add.y, tint.add.z};
   std::copy_n(scale, 3, u.tintScale);
   std::copy_n(add, 3, u.tintAdd);

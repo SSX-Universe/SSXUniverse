@@ -93,6 +93,9 @@ public:
   void Prepare(rhi::CommandList& cl, const CameraView& view, const Rect& area, double time, float dt, size_t number = 0);
   // Draws the backbuffer's `area` (pixels) in passes of its own, the first view's of which clear all of it to black first.
   void Draw(rhi::CommandList& cl, const CameraView& view, const Rect& area);
+  // How the player wants pictures shown: `brightness` 1 as they are, less for darker, more lifts the dark parts and keeps
+  // white; `sharpness` 0 (as they are) to 1.
+  void SetDisplay(float brightness, float sharpness);
 
 private:
   struct Draws {

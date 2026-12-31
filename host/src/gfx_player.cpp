@@ -56,6 +56,7 @@ struct PostUniforms {
   float fill[4];
   i32 mode;
   float unused[3];
+  float look[4];
 };
 static_assert(sizeof(PostUniforms) % 16 == 0);
 
@@ -457,6 +458,7 @@ struct GfxPlayer::Impl {
   u64 rowCapacity = 0;
 
   int renderScale = 3;
+  float look[4] = {0.0f, 1.0f, 1.0f, 0.0f};  // as game_post.hlsl has it
   i32 frameWidth = 0, frameHeight = 0;     // the module's frame size
   bool depthReversed = false;              // the frame being played's depth_reversed
   u32 targetWidth = 0, targetHeight = 0;   // ours (frame * renderScale)
@@ -489,7 +491,7 @@ struct GfxPlayer::Impl {
   void RunTint(rhi::CommandList& cl, const SsxGfxPass& pass);
   void RunCapture(rhi::CommandList& cl, const SsxGfxPass& pass);
   void Copy(rhi::CommandList& cl, rhi::TextureHandle source, rhi::Format format, const float scale[4], const float add[3],
-            bool linear);
+            bool linear, bool looks = false);
   void Fill(rhi::CommandList& cl, rhi::Format format, const float colour[4]);
   // The frame's colour into frameCopy (outside a render pass).
   void CopyFrameAside(rhi::CommandList& cl);
@@ -1028,7 +1030,7 @@ void GfxPlayer::Impl::Fill(rhi::CommandList& cl, rhi::Format format, const float
 }
 
 void GfxPlayer::Impl::Copy(rhi::CommandList& cl, rhi::TextureHandle source, rhi::Format format, const float scale[4],
-                           const float add[3], bool linear) {
+                           const float add[3], bool linear, bool looks) {
   PipelineKey key;
   key.program = Program::Post;
   key.colour = format;
@@ -1038,7 +1040,8 @@ void GfxPlayer::Impl::Copy(rhi::CommandList& cl, rhi::TextureHandle source, rhi:
   PostUniforms u{};
   std::memcpy(u.scale, scale, sizeof(u.scale));
   if (add) std::memcpy(u.add, add, 3 * sizeof(float));
-  u.mode = 0;
+  u.mode = looks ? 4 : 0;
+  if (looks) std::memcpy(u.look, look, sizeof(u.look));
   cl.PushFragmentUniforms(0, &u, sizeof(u));
   cl.Draw(3, 0);
 }
@@ -1190,6 +1193,11 @@ bool GfxPlayer::Init() {
 
 void GfxPlayer::SetRenderScale(int scale) { impl_->renderScale = std::clamp(scale, 1, 8); }
 
+void GfxPlayer::SetLook(float brightness, float sharpness) {
+  impl_->look[0] = std::clamp(sharpness, 0.0f, 1.0f);
+  impl_->look[1] = 1.0f / std::max(brightness, 1.0f), impl_->look[2] = std::clamp(brightness, 0.0f, 1.0f);
+}
+
 int GfxPlayer::ScaleToFill(float width, float height) const {
   // Before the first frame its size isn't known. This is about that of the games of the PS2's time, and is put right with it.
   const float w = impl_->frameWidth > 0 ? static_cast<float>(impl_->frameWidth) : 640.0f;
@@ -1251,7 +1259,7 @@ void GfxPlayer::DrawPicture(rhi::CommandList& cl, float x, float y, float width,
   cl.SetViewport(x, y, width, height);
   cl.SetScissor(static_cast<i32>(x), static_cast<i32>(y), static_cast<u32>(width), static_cast<u32>(height));
   const float one[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-  s.Copy(cl, s.picture, s.device.GetBackbufferFormat(), one, nullptr, true);
+  s.Copy(cl, s.picture, s.device.GetBackbufferFormat(), one, nullptr, true, true);
   cl.SetViewport(0.0f, 0.0f, static_cast<float>(bw), static_cast<float>(bh));
   cl.SetScissor(0, 0, bw, bh);
 }

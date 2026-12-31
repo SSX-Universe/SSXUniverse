@@ -140,6 +140,7 @@ public:
     std::vector<std::string> hud;  // what is chosen of the played game's Style::LookOptions, as online::Hud::SetLook has it
   };
   void SetLook(const Look& look);
+  void SetDisplay(float brightness, float sharpness) { renderer_.SetDisplay(brightness, sharpness); }  // as CourseRenderer has it
   const char* GameId() const { return style_ ? style_->GameId() : ""; }  // whose style is played
   // The player's choice of button pictures, for the game's race display. They have to outlive the view.
   void SetButtons(render::ButtonImages* buttons) { buttons_ = buttons; }

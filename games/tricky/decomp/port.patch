@@ -11125,7 +11125,7 @@ index 1557278d..1bb7637d 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 1554f9ad..e41f3dd4 100644
+index 1554f9ad..3a626331 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -1,5 +1,8 @@
@@ -11214,7 +11214,7 @@ index 1554f9ad..e41f3dd4 100644
 +        tPauseMenuPage* page = &Pages[kPausePage_Options];
 +        int kept = 0;
 +        for (int i = 0; i < page->NumLines; i++) {
-+            if (page->Entries[i].Id == PAUSE_BRIGHTNESS || page->Entries[i].Id == PAUSE_SONG) {
++            if (page->Entries[i].Id == PAUSE_SONG) {
 +                page->Entries[kept++] = page->Entries[i];
 +            }
 +        }

@@ -22,6 +22,7 @@ cbuffer PostUniforms : register(b0, space3) {
   float picture;
   float3 tintAdd;
   float mirrored;    // step 2: 1 for left and right changed over
+  float4 look;       // step 2: the player's sharpening and brightness
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]] Texture2D<float4> source : register(t0, space2);
@@ -45,6 +46,23 @@ VSOutput VSMain(uint vertex : SV_VertexID) {
 
 float3 Tap(float2 uv) { return source.SampleLevel(sourceSampler, uv, 0).rgb; }
 
+// What the player has for every game's picture (Settings > Graphics), `look`: x sharpening 0..1, y the power of brightening,
+// z the factor of darkening.
+float3 Looks(float2 uv, float3 c, float4 look) {
+  if (look.x > 0.0) {
+    // From the four around it, a pixel of the picture away, or of the window where that is coarser. Kept to what is
+    // there already, so edges get no light or dark lines beside them.
+    float w, h;
+    source.GetDimensions(w, h);
+    const float2 step = max(1.0 / float2(w, h), fwidth(uv));
+    const float3 a = source.SampleLevel(sourceSampler, uv + float2(step.x, 0), 0).rgb, b = source.SampleLevel(sourceSampler, uv - float2(step.x, 0), 0).rgb;
+    const float3 d = source.SampleLevel(sourceSampler, uv + float2(0, step.y), 0).rgb, e = source.SampleLevel(sourceSampler, uv - float2(0, step.y), 0).rgb;
+    c = clamp(c + (c - (a + b + d + e) * 0.25) * look.x * 2.0, min(c, min(min(a, b), min(d, e))), max(c, max(max(a, b), max(d, e))));
+  }
+  return c;
+}
+float3 Lit(float3 c, float4 look) { return (look.y == 1.0 ? saturate(c) : pow(saturate(c), look.y)) * look.z; }
+
 float4 PSMain(VSOutput i) : SV_Target {
   if (step == 0) {
     float3 sum = 0.0;
@@ -64,8 +82,8 @@ float4 PSMain(VSOutput i) : SV_Target {
   if (step == 3) return float4(lerp(Tap(i.uv), wideCopy.SampleLevel(wideSampler, i.uv, 0).rgb, picture), 1.0);
   // Each stage is kept to what a picture can hold, as it is drawn on a console.
   if (mirrored > 0.0) i.uv.x = 1.0 - i.uv.x;
-  float3 c = Tap(i.uv);
+  float3 c = Looks(i.uv, Tap(i.uv), look);
   if (wide > 0.0) c = saturate(c * picture + wideCopy.SampleLevel(wideSampler, i.uv, 0).rgb * wide);
   if (widest > 0.0) c = saturate(c * picture + widestCopy.SampleLevel(widestSampler, i.uv, 0).rgb * widest);
-  return float4(saturate(saturate(c * tintScale) + tintAdd), 1.0);
+  return float4(Lit(saturate(c * tintScale) + tintAdd, look), 1.0);
 }

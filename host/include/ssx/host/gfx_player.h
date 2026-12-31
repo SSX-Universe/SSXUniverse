@@ -23,6 +23,9 @@ public:
 
   // The frame is drawn this many times its own size (1..8).
   void SetRenderScale(int scale);
+  // How DrawPicture shows the picture: `brightness` 1 as it is, less for darker, more lifts the dark parts and keeps white;
+  // `sharpness` 0 (as it is) to 1.
+  void SetLook(float brightness, float sharpness);
   // The smallest scale at which the game's frames have at least the pixels of a picture of this size, which it is to be
   // shown in.
   int ScaleToFill(float width, float height) const;

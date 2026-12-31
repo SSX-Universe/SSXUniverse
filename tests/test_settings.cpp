@@ -19,6 +19,8 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.graphics.showFps = true;
   s.debugLog = true;
   s.graphics.anisotropy = 8;
+  s.graphics.brightness = 130;
+  s.graphics.sharpness = 40;
   s.display.mode = platform::WindowMode::Fullscreen;
   s.display.width = 2560;
   s.display.height = 1440;

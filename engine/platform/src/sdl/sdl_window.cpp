@@ -291,6 +291,13 @@ public:
     else SDL_StopTextInput(window_);
   }
 
+  void ShowCursor(bool shown) override {
+    if (shown == cursorShown_) return;
+    cursorShown_ = shown;
+    if (shown) SDL_ShowCursor();
+    else SDL_HideCursor();
+  }
+
   void SetRumble(u32 gamepadId, float low, float high, double seconds) override {
     const auto it = gamepads_.find(static_cast<SDL_JoystickID>(gamepadId));
     if (it == gamepads_.end()) return;
@@ -506,6 +513,7 @@ private:
   std::atomic<bool> returned_{false};
   SDL_Window* window_ = nullptr;
   bool textInput_ = false;
+  bool cursorShown_ = true;
   std::unordered_map<SDL_JoystickID, SDL_Gamepad*> gamepads_;
   std::shared_ptr<DialogQueue> dialogs_ = std::make_shared<DialogQueue>();
 };

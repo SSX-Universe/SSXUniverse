@@ -163,9 +163,9 @@ struct SettingsScreen::PageRows {
       if (ui::ToggleRow(f.ui, f.canvas, screen.theme_, id, row, label, now)) set(now);
     });
   }
-  void Slider(ui::WidgetId id, std::string label, int& value, int first, int most, std::string what) {
-    Add(id, std::move(what), value != first, PercentText(first), [this, id, label = std::move(label), &value, most](const Rect& row) {
-      ui::SliderRow(f.ui, f.canvas, screen.theme_, id, row, label, value, 0, most, 5, "%");
+  void Slider(ui::WidgetId id, std::string label, int& value, int first, int most, std::string what, int least = 0) {
+    Add(id, std::move(what), value != first, PercentText(first), [this, id, label = std::move(label), &value, least, most](const Rect& row) {
+      ui::SliderRow(f.ui, f.canvas, screen.theme_, id, row, label, value, least, most, 5, "%");
     });
   }
   // `first` is the choice it has at first; -1 where that depends on the machine.
@@ -385,6 +385,11 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
               "Keeps snow, ice and signs sharp further away, where you look along them. Original blurs them as the consoles did. Changes games and SSX Online at once.",
               [&g](int i) { g.anisotropy = kAnisotropies[static_cast<size_t>(i)]; });
 
+  page.Slider(ui::HashId("gfx_brightness"), "Brightness", g.brightness, first.brightness, kMostBrightness,
+              "Lighter or darker, for every game and SSX Online. It takes the place of the games' own brightness options. Over 100% lifts the dark parts and leaves snow as it is.", kLeastBrightness);
+  page.Slider(ui::HashId("gfx_sharpness"), "Sharpening", g.sharpness, first.sharpness, 100,
+              "Makes edges clearer in games and SSX Online, most of all with a low game resolution. 0% leaves the picture as it is.");
+
   // Graphics API (SDL_GPU driver). Takes effect at the next start.
   std::vector<std::string> ids = {""}, names;
   for (const std::string& d : env_.gpuDrivers) ids.push_back(d);
@@ -397,6 +402,8 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
   page.Reset("Reset graphics settings", "Puts everything on this page back to how it was at first.", [&g, first] {
     g.renderScale = first.renderScale;
     g.anisotropy = first.anisotropy;
+    g.brightness = first.brightness;
+    g.sharpness = first.sharpness;
     g.gpuDriver = first.gpuDriver;
   });
   DrawLines(f, page);

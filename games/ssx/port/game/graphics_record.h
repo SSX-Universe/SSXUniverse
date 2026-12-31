@@ -111,7 +111,7 @@ void unported(const char* what);
 // Hands the frame to the host, cleared first to clearColour (0x00BBGGRR, the GS's raw values), its draws in the order
 // the PS2's draw state manager would have drawn them (cPS2DrawStateMan::SortDrawStates). The picture is
 // the pictureHeight lines from pictureTop on; above and below it the frame is cleared to black.
-// brightness: what the flip multiplied each colour by, 128 for 1.0 (the brightness setting and the screen's tint).
+// brightness: what the flip multiplied each colour by, 128 for 1.0 (the screen's tint; the brightness setting is the launcher's).
 // lastPicture: how much of the picture shown before shines through, 0 to 1. The game's fades and dissolves are made of
 // it: the flip laid the frame over what the screen still showed, with the filter's alpha.
 void present(unsigned int clearColour, int pictureTop, int pictureHeight, const float brightness[3], float lastPicture);

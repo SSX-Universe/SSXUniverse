@@ -22,11 +22,13 @@ const char* MenuActionLabel(MenuAction action);  // "Menu up", "Confirm", ... (U
 
 // Allowed values for option-style settings. Anything else in a settings file snaps to these.
 inline constexpr int kUnlimitedFrameRate = -1;  // games draw as fast as they can, VSync or not; menus keep the display's rate
-inline constexpr std::array<int, 8> kFrameLimits = {0, 30, 60, 120, 144, 165, 240, kUnlimitedFrameRate};  // 0 = the display's own rate
+inline constexpr std::array<int, 9> kFrameLimits = {0, 30, 60, 90, 120, 144, 165, 240, kUnlimitedFrameRate};  // 0 = the display's own rate
 inline constexpr std::array<int, 5> kUiScales = {75, 90, 100, 110, 125};              // percent
 
 inline constexpr std::array<int, 5> kAnisotropies = {1, 2, 4, 8, 16};
 inline constexpr std::array<int, 8> kRenderScales = {0, 1, 2, 3, 4, 5, 6, 8};          // times a game's own resolution; 0 = as fine as it is shown
+
+inline constexpr int kLeastBrightness = 50, kMostBrightness = 150;
 
 struct GraphicsSettings {
   // SDL_GPU driver: "vulkan", "direct3d12", "metal", or empty for automatic. Applies at the next start.
@@ -37,6 +39,8 @@ struct GraphicsSettings {
   bool showFps = false;
   int anisotropy = 1;   // samples along a texture seen at an angle, in games and SSX Online; 1 = none; one of kAnisotropies
   int renderScale = 0;  // a running game's picture is drawn this many times its own size, 0 = as many as the display shows; one of kRenderScales
+  int brightness = 100;  // percent, kLeastBrightness to kMostBrightness, of the picture of games and SSX Online; 100 = as it is
+  int sharpness = 0;     // percent; the same picture's edges made clearer; 0 = as it is
   bool operator==(const GraphicsSettings&) const = default;
 };
 
