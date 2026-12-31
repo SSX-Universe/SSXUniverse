@@ -432,6 +432,7 @@ private:
   online::CourseRoute route_;
   online::Vec3 start_, startDirection_;
   std::vector<online::Course::Start> starts_;
+  bool startsAhead_ = false;  // Course::startsAhead
   std::shared_ptr<const online::Moves> moves_;
   std::unique_ptr<online::Race> race_;        // none on a course without a route
   std::unique_ptr<online::RouteFollower> line_;  // for a script that steers along the course

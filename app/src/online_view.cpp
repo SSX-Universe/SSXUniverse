@@ -921,15 +921,15 @@ void OnlineView::LookAt(size_t player, std::optional<size_t> whom) {
   riders_->Watch(whom.value_or(player), player);
 }
 
-// Where the one in this place of so many sets off: where the course has it, with more rows behind if they don't all fit,
+// Where the one in this place of so many sets off: where the course has it, with more rows behind (or before) if they don't all fit,
 // or beside each other around its start.
 std::pair<online::Vec3, online::Vec3> OnlineView::StartOf(size_t place, size_t count) const {
   if (count > 1 && !from_ && !starts_.empty()) {
     constexpr float kRow = 2.5f, kSteepest = 5.0f;  // m; from one row to the next the ground goes up or down no more than that
     const online::Course::Start& at = starts_[place % starts_.size()];
-    const online::Vec3 back = online::Normalised({-at.direction.x, -at.direction.y, 0.0f}) * kRow;
+    const online::Vec3 next = online::Normalised({at.direction.x, at.direction.y, 0.0f}) * (startsAhead_ ? kRow : -kRow);
     online::Vec3 stands = at.place;
-    for (size_t row = place / starts_.size(); row > 0; --row) stands = ground_.Onto(stands + back, kSteepest);
+    for (size_t row = place / starts_.size(); row > 0; --row) stands = ground_.Onto(stands + next, kSteepest);
     return {stands, at.direction};
   }
   constexpr float kBetween = 1.6f, kBehind = 2.5f;  // m
@@ -1498,7 +1498,7 @@ OnlineView::State OnlineView::Update(float dt) {
         route_ = std::move(rules_.kind == online::EventKind::Slopestyle && course_.pointsRoute.Known() ? course_.pointsRoute : course_.route);
         start_ = course_.start;
         startDirection_ = course_.startDirection;
-        starts_ = std::move(course_.starts);
+        starts_ = std::move(course_.starts), startsAhead_ = course_.startsAhead;
         if (from_) std::tie(start_, startDirection_) = *from_;
         for (const online::Course::Start& at : starts_) log::Detail("SSX Online: somebody sets off at {:.2f},{:.2f},{:.2f}", at.place.x, at.place.y, at.place.z);
         log::Debug("SSX Online: the start is at {:.2f},{:.2f},{:.2f}, towards {:.3f},{:.3f}", start_.x, start_.y, start_.z, startDirection_.x, startDirection_.y);
@@ -2059,20 +2059,29 @@ void OnlineView::SpectateFrom(size_t player) {
 
 void OnlineView::WatchNext(size_t player, int way) {
   Seat& seat = seats_[player];
-  const size_t count = others_.size() + 1, from = seat.watched.value_or(player);
+  const size_t from = seat.watched.value_or(player);
   std::optional<size_t> next;
+  // By place, from the front to the back, as things stand now.
+  std::vector<size_t> places;
+  for (const Placed& p : Standings()) {
+    if (p.rider <= others_.size() && (p.me || p.rider > 0)) places.push_back(p.rider);
+  }
+  if (std::find(places.begin(), places.end(), from) == places.end()) places.insert(way > 0 ? places.begin() : places.end(), from);
+  const size_t count = places.size(), stands = static_cast<size_t>(std::find(places.begin(), places.end(), from) - places.begin());
+  const auto after = [&](size_t i) { return places[(stands + (way > 0 ? i : count - i)) % count]; };
   if (replay_) {  // anybody whom there is word of, and its player again
     ownCamera_ = true;
     size_t at = from;
-    do at = (at + count + static_cast<size_t>(way > 0 ? 1 : count - 1)) % count;
-    while (at != from && at != player && !Seen(others_[at - 1]));
+    for (size_t i = 1; i < count && at == from; ++i) {
+      if (const size_t who = after(i); who == player || Seen(others_[who - 1])) at = who;
+    }
     if (at == from) return;
     LookAt(player, at == player ? std::nullopt : std::optional(at));
-    log::Info("SSX Online: the replay follows {}", at == player ? "its player" : others_[at - 1].name);
+    log::Info("SSX Online: the replay follows {}, in place {} of {}", at == player ? "its player" : others_[at - 1].name, std::find(places.begin(), places.end(), at) - places.begin() + 1, count);
     return;
   }
   for (size_t i = 1; i < count && !next; ++i) {
-    const size_t at = (from + count + static_cast<size_t>(way > 0 ? i : count - i)) % count;
+    const size_t at = after(i);
     if (at != player && StillRiding(at) && (!spectates_ || Seen(others_[at - 1]))) next = at;
   }
   if (!next && (spectates_ || StillRiding(from))) return;  // the only one

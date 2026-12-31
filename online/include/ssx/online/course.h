@@ -227,6 +227,7 @@ struct Course {
   CourseRoute pointsRoute;  // a way of its own for events that go by points (EventKind::Slopestyle), if it has one
   Vec3 start;           // where riders set off
   Vec3 startDirection;  // and which way (unit length)
+  bool startsAhead = false;  // more riders than `starts` has places for stand in rows before those, as there is no room behind them
   struct Start {
     Vec3 place, direction;
   };
