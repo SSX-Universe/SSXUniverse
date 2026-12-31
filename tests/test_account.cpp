@@ -272,6 +272,16 @@ SSX_TEST(AnOldBuildIsToldWhichIsNeeded) {
     CHECK(s.Until([](const ServerView& v) { return v.wrongVersion && v.wants.empty() && !v.account.busy; }));
   }
   CHECK(s.link->View().account.kept && s.link->View().account.state == ServerAccount::State::NeedsName);
+
+  // The list of parties says so as well, although the server tells this version how it is doing.
+  s.server.Say("POST /v1/me", 200, R"({"name":"Mac"})");
+  s.link->Do({.action = ServerAction::SetName, .name = "Mac"});
+  CHECK(s.Reaches(ServerAccount::State::SignedIn));
+  s.server.Say("GET /v1/status", 200, R"({"players":7})");
+  s.server.Say("GET /v1/parties?compatibility=0", 403, R"({"error":"wrong_version","wants":"0.0.7"})");
+  const auto told = [](const ServerView& v) { return v.wrongVersion && v.wants == "0.0.7" && v.state == ServerView::State::Unreachable; };
+  CHECK(s.Until([&](const ServerView& v) { return s.link->ListParties(), told(v); }));
+  CHECK(s.Until([&](const ServerView&) { return s.server.Count("GET /v1/status") > 0; }) && told(s.link->View()));
 }
 
 SSX_TEST(OnlinePlayCanBeSwitchedOff) {

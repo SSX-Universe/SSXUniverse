@@ -477,7 +477,8 @@ struct AccountLink::Shared {
     out.kind = got.status == 200 ? Answer::Kind::Fine : Answer::Kind::Refused;
     if (const std::string* word = out.said.Text("error")) out.word = Shown(word, 32);
     if (out.kind == Answer::Kind::Refused) log::Warn("The official server said no: {} ({})", out.word, got.status);
-    TakesThis(out);
+    // It tells every version how it is doing, so an answer to that doesn't say that this one will do.
+    if (std::string_view(path) != "/v1/status" || out.word == "wrong_version") TakesThis(out);
     if (out.word == "offline" || IsAboutPlaying(method, path)) IsOffline(out.word == "offline");
     out.body = std::move(got.body);
     return out;
@@ -632,7 +633,7 @@ struct AccountLink::Shared {
       listAsked = false;
       listFrom = Now() + (a.kind == Answer::Kind::Fine ? kListEvery : kBoardRetry);
       if (Ended(a)) return;
-      if (a.kind == Answer::Kind::NoServer || a.word == "offline") return void(view.state = ServerView::State::Unreachable);
+      if (a.kind == Answer::Kind::NoServer || a.word == "offline" || a.word == "wrong_version") return void(view.state = ServerView::State::Unreachable);
       if (a.kind != Answer::Kind::Fine) return;
       view.state = ServerView::State::Online;
       view.hasParties = true;
