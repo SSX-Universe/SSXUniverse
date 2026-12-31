@@ -15,7 +15,8 @@
 
 namespace ssx::app {
 
-// The launcher's own sound: the menu music and sounds of the launcher style in use. The launcher's own look has none.
+// The launcher's own sound: the menu music and sounds of the launcher style in use. The launcher's own look has
+// sounds that are made here, and no music.
 // Files are read on a thread of their own, those of the other styles ahead of time, so that the music changes together
 // with the look.
 class LauncherSound {
@@ -42,11 +43,13 @@ private:
     size_t Bytes() const;
   };
   static Sounds Read(const std::string& dir, u64 stamp);
+  static Sounds MakeOwn();
   void Collect(const State& state);
 
   static constexpr int kRate = 48000;
   audio::Mixer mixer_{kRate};
   std::unordered_map<std::string, Sounds> read_;  // by the style's folder
+  const Sounds own_ = MakeOwn();                  // of the look without a style
   std::string reading_;                           // the folder being read, if any
   std::future<Sounds> reader_;
   std::string heard_;  // the style whose sounds are used, and its stamp

@@ -1,4 +1,4 @@
-#include "reel_sounds.h"
+#include "made_sounds.h"
 
 #include "ssx/core/types.h"
 
@@ -50,6 +50,30 @@ Sound MakeReelStop() {
     }
     return out;
   });
+}
+
+namespace {
+
+// A soft bell: a note, and two above it that are gone sooner.
+float Bell(float hz, float t, float fades) {
+  if (t < 0.0f) return 0.0f;
+  const float rises = std::min(1.0f, t / 0.003f);
+  return rises * (std::sin(kTurn * hz * t) * std::exp(-t * fades) + 0.22f * std::sin(kTurn * hz * 2.0f * t) * std::exp(-t * fades * 1.8f) +
+                  0.10f * std::sin(kTurn * hz * 4.07f * t) * std::exp(-t * fades * 4.0f));
+}
+
+}  // namespace
+
+// All from one chord, so that they go together however quickly they follow each other. Moving about is heard the most, so
+// it is the shortest and the quietest.
+Sound MakeMenuSound(ui::Cue cue) {
+  switch (cue) {
+    case ui::Cue::Move: return Make(0.09f, [](float t) { return 0.22f * Bell(783.99f, t, 55.0f); });
+    case ui::Cue::Change: return Make(0.09f, [](float t) { return 0.22f * Bell(1046.5f, t, 55.0f); });
+    case ui::Cue::Accept: return Make(0.42f, [](float t) { return 0.25f * Bell(783.99f, t, 16.0f) + 0.28f * Bell(1174.66f, t - 0.065f, 11.0f); });
+    case ui::Cue::Back: return Make(0.32f, [](float t) { return 0.25f * Bell(783.99f, t, 20.0f) + 0.25f * Bell(523.25f, t - 0.065f, 14.0f); });
+    default: return {};
+  }
 }
 
 }  // namespace ssx::app

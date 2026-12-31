@@ -12,6 +12,7 @@ What each version brings to players, newest first. The text of a version is also
 - **SSX Tricky's level mods are courses of their own.** They no longer replace the game's: press Circle on Select Venue for a wheel with all of them. Each keeps its own best times and scores. A mod can bring several, each in a folder of its own with a small text file for its name, location, length, picture, loading screen icon, sounds, cameras and more.
 - **Textures in SSX Online**: mods that change nothing but textures can be switched on in SSX Online's mod list. Only you see them.
 - **Knockdown (SSX OG)**, a new kind of event in SSX Online: SSX (2000) has all of it but no menu that leads to it. Shove the others off their boards on the way down; whoever has the most hits, less their own falls, wins. The computer riders go for everybody, and shoves are harder. A clock counts down to its end, when everybody's hits count wherever they are, and a table shows who is just before and after you. It is played as SSX (2000), on any map, with no ghosts or leaderboards.
+- **The launcher's own style has menu sounds**, as the games' styles do. They follow Settings > Audio > Sound effects.
 
 **Better, in the games**
 

@@ -6,7 +6,7 @@ set(ssx_app_sources
   src/frame_debug.cpp
   src/input_mapper.cpp
   src/launcher_sound.cpp
-  src/reel_sounds.cpp
+  src/made_sounds.cpp
   src/discord_status.cpp
   src/dressing_stage.cpp
   src/hud_quads.cpp

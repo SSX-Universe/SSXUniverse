@@ -72,4 +72,4 @@ Snow has `count` (up to 200), `size`, and `alpha` (0 to 1). With `cross-min` and
 
 ### `<sound for="" file="" gain=""/>` and `<music file="" gain=""/>`
 
-WAV files (16-bit PCM). `for` is `move`, `change`, `accept` or `back`. Music repeats while no game is running. `gain` is how loud: 1 as in the file, up to 2.
+WAV files (16-bit PCM). `for` is `move`, `change`, `accept` or `back`. Music repeats while no game is running. `gain` is how loud: 1 as in the file, up to 2. A style without sounds is silent: those of the launcher's own look stay with that look.
