@@ -1282,7 +1282,9 @@ int Run(Options opt) {
     for (const launcher::GameEntry& e : app.Main().Entries()) {
       if (e.kind == launcher::EntryKind::Game) games.push_back(e.id);
     }
-    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods));
+    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods,
+        [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); },
+        std::map<std::string, launcher::CourseFiles>{{"tricky", app::CourseFilesOf("tricky")}}));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
@@ -1298,6 +1300,9 @@ int Run(Options opt) {
   if (opt.settingsPage) app.OpenSettings(*opt.settingsPage);
   if (opt.openOnline || opt.leaderboards || opt.serverPreview) app.OpenOnline();
   if (opt.leaderboards) app.OpenLeaderboards();
+  const auto& chosenMods = app.GetSettings().mods;
+  if (opt.play.empty() && std::any_of(chosenMods.begin(), chosenMods.end(), [](const auto& of) { return std::any_of(of.second.begin(), of.second.end(), [](const launcher::ModChoice& m) { return m.enabled; }); }))
+    app.LookAtMods();  // so that neither a game nor SSX Online has to wait for it
   if (opt.workshop) {
     app.OpenWorkshop(static_cast<launcher::WorkshopPage>(opt.workshopPage));
     if (opt.workshopPreview) app.WorkshopUi().SetMods(PreviewMods(app.WorkshopUi().Content()));

@@ -225,13 +225,16 @@ Goal: modding the SSX games is easier here than anywhere else, without the proje
 - [x] Large textures, packed for the graphics card
 - [x] Exporting a game's texts and textures, as mods have them
 - [x] Outfit Studio and Board Studio, and what they make in SSX Online
+- [x] Painted pieces of clothing and boards in SSX 3 itself, in the lists of Equip Gear
 - [~] Characters (beta): riders made from pieces of all games' riders, for SSX Online. Left: closing the last gaps, colours of each piece, sharing one as a mod
 - [x] Texture packs made for PCSX2, taken in as texture packs of ours
 - [x] Texture packs in SSX Online: only mods that change nothing but textures
-- [ ] Painted pieces of clothing in SSX 3 itself
+- [ ] Pieces of clothing with models of their own in SSX 3, each described by a JSON file
 - [ ] Models as glTF, and sound as OGG Vorbis and WAV, loaded beside the games' own formats, and exported in them
+- [x] SSX Tricky's level mods as courses of their own, on a second wheel in Select Venue
+- [ ] Those in SSX Online too: Single Event, then parties
 - [ ] New outfits, characters and courses as mods, added to a game's own instead of replacing them. In SSX 3, saved outfits have to stay the same when mods add pieces
-- [ ] What a mod needs, and which don't go together
+- [x] What a mod needs, and which mods change the same things
 - [ ] Profiles, to switch whole setups
 - [ ] A warning about files in a mod that are the original game's
 

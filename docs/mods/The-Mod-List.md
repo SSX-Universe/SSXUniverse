@@ -19,6 +19,8 @@ A texture pack for the emulator can be added as it is: the `.7z`, a zip, or the 
 
 Switch it on in its game's list, and in **SSX Online**'s for the textures there. Pictures for the emulator's own things, such as films, aren't used.
 
+A pack has the tag **PCSX2 Texture Pack** in the list, which SSX Universe gives it. To make textures of your own, go by [their place in the game](Changing-Game-Files.md) instead.
+
 ## Filters
 
 The buttons over the list show only one kind of mod: outfits, boards, music, levels, textures or other, for each kind the game has. **On** and **Off** show only the mods that are switched on or off; press it again to see both. The numbers are still each mod's place in the whole order.
@@ -32,6 +34,14 @@ The buttons over the list show only one kind of mod: outfits, boards, music, lev
 To move one, drag it by the dots, or press **Square** (**M** on a keyboard), move it with up and down, and press Confirm to put it down.
 
 ![A mod being moved](images/moving.png)
+
+The list tells you when mods that are on change the same things:
+
+- **Overlaps**: another mod changes some of the same things. That is often fine. Select the mod to see which one it is, in how many things, and which of them wins.
+- **Overridden**: other mods win in everything this one changes, so you won't see anything of it. Move it further down, or switch it off.
+- **Needs a mod**: it doesn't work without another mod that is off or that you don't have. Select it to see which.
+
+Put a texture pack made for PCSX2 last: it only covers the game's own textures and leaves those of other mods alone.
 
 ## When changes take effect
 

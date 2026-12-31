@@ -1,6 +1,7 @@
 #include "piece_icon.h"
 
 #include "ssx/core/packed_image.h"
+#include "ssx/online/board.h"
 #include "ssx/online/course.h"
 
 #include <algorithm>
@@ -67,6 +68,19 @@ online::Figure PaintedPart(const online::Figure& figure, const online::Figure& m
     if (kept.indexCount > 0) out.parts.push_back(kept);
   }
   return out;
+}
+
+Image DrawBoardIcon(online::Figure board, u8 white) {
+  if (board.indices.empty()) return {};
+  const size_t indices = board.indices.size(), parts = board.parts.size();
+  const auto standing = online::StandBoard(board, white);
+  // It is there twice now, first with its base to the camera.
+  board.indices.erase(board.indices.begin(), board.indices.begin() + static_cast<std::ptrdiff_t>(indices));
+  board.parts.erase(board.parts.begin(), board.parts.begin() + static_cast<std::ptrdiff_t>(parts));
+  for (online::FigurePart& part : board.parts) part.firstIndex -= static_cast<u32>(indices);
+  online::Standing::State state = standing->Now();
+  state.camera.roll += 0.5f;
+  return DrawIcon(board, state);
 }
 
 Image DrawIcon(const online::Figure& figure, const online::Standing::State& state) {

@@ -85,7 +85,7 @@ void PictureLoader::Work() {
   for (;;) {
     work_.wait(lock, [&] { return stop_ || (!asked_.empty() && waiting_ < kMostWaiting); });
     if (stop_) return;
-    const PictureRequest request = std::move(asked_.front());
+    PictureRequest request = std::move(asked_.front());
     asked_.pop_front();
     busy_.insert(request.ticket);
     lock.unlock();
@@ -112,16 +112,21 @@ void PictureLoader::Work() {
   }
 }
 
-bool PictureLoader::Read(platform::PartReader& file, const PictureRequest& request, LoadedPicture& out) {
+bool PictureLoader::Read(platform::PartReader& file, PictureRequest& request, LoadedPicture& out) {
   Image image;
   std::vector<u8> bytes;
   float solid = request.alpha;
   PackedInfo info;
-  if (!file.Open(request.path)) return false;
-  bytes.resize(static_cast<size_t>(std::min<u64>(file.Size(), kPackedHeader)));
-  if (!bytes.empty() && file.ReadAt(0, bytes.data(), bytes.size()) && ReadPackedInfo(bytes, file.Size(), info)) {
+  const bool own = request.path.empty();
+  if (!own && !file.Open(request.path)) return false;
+  bytes.resize(own ? 0 : static_cast<size_t>(std::min<u64>(file.Size(), kPackedHeader)));
+  if (own) {
+    image = std::move(request.own);
+    if (image.Empty()) return false;
+    solid = 1;
+  } else if (!bytes.empty() && file.ReadAt(0, bytes.data(), bytes.size()) && ReadPackedInfo(bytes, file.Size(), info)) {
     // As the graphics card takes it: from the largest level there is room for.
-    const bool whole = packed_ && request.across >= 1 && request.down >= 1;
+    const bool whole = packed_ && request.across >= 1 && request.down >= 1 && request.layers.empty();
     u32 level = 0;
     {
       const std::lock_guard lock(mutex_);
@@ -149,6 +154,20 @@ bool PictureLoader::Read(platform::PartReader& file, const PictureRequest& reque
     bytes.resize(static_cast<size_t>(file.Size()));
     if (bytes.empty() || !file.ReadAt(0, bytes.data(), bytes.size()) || !platform::DecodePng(bytes, kLongestPicture, image) || image.Empty()) return false;
   }
+  const auto scale = [](float share) { return static_cast<u32>(std::lround(std::clamp(share, 0.0f, 1.0f) * 255.0f)); };
+  if (const u32 alpha = scale(solid); alpha != 255) {
+    for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>((image.rgba[i] * alpha + 127) / 255);
+  }
+  for (const PictureLayer& layer : request.layers) {
+    Image over;
+    if (file.Open(layer.path)) bytes.resize(static_cast<size_t>(file.Size()));
+    else bytes.clear();
+    if (bytes.empty() || !file.ReadAt(0, bytes.data(), bytes.size()) || !platform::DecodePng(bytes, kLongestPicture, over)) {
+      log::Warn("A mod's picture can't be read: {}", layer.path);
+      continue;
+    }
+    LayOver(image, over, layer.whole, static_cast<u8>(scale(request.alpha)));
+  }
   const float across = std::clamp(request.across, 0.01f, 1.0f), down = std::clamp(request.down, 0.01f, 1.0f);
   const auto whole = [](u32 part, float share) { return std::max(static_cast<u32>(std::lround(static_cast<float>(part) / share)), part); };
   for (;;) {
@@ -164,10 +183,6 @@ bool PictureLoader::Read(platform::PartReader& file, const PictureRequest& reque
       }
     }
     HalveImage(image);
-  }
-  const u32 alpha = static_cast<u32>(std::lround(std::clamp(solid, 0.0f, 1.0f) * 255.0f));
-  if (alpha != 255) {
-    for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>((image.rgba[i] * alpha + 127) / 255);
   }
   if (out.width == image.width && out.height == image.height) {
     out.pixels = std::move(image.rgba);

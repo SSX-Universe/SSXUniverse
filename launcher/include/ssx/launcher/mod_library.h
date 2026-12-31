@@ -1,13 +1,17 @@
 #pragma once
 
 #include "ssx/core/types.h"
+#include "ssx/launcher/mod_overlap.h"
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -19,6 +23,10 @@ namespace ssx::launcher {
 // What a mod is mostly about, which says on which page of the Workshop it is beside the list of all.
 enum class ModKind { Outfit, Board, Music, Level, Texture, Other };
 const char* ModKindName(ModKind kind);
+
+// The tag of a texture pack made for PCSX2. Only a mod with it has pictures in a folder "replacements", by that emulator's names: this
+// is how packs that were converted come, not a part of how mods are made (the owner's decision). In any letters, capital or small.
+inline constexpr const char* kTexturePackTag = "PCSX2 Texture Pack";
 
 struct WorkshopMod {
   std::string id;
@@ -42,6 +50,13 @@ struct WorkshopMod {
 
   // --- Of one read from a zip ---
   std::vector<std::string> gameVersions = {};  // the discs it was made for; empty for all
+  std::vector<std::string> requires_ = {};     // the ids of other mods that it needs ("requires")
+  std::shared_ptr<const ModChanges> changes = nullptr;  // what it changes, to compare with others (mod_overlap.h)
+  int levels = 0;                             // how many courses it brings, in folders of their own or as `addsCourse`
+  bool addsCourse = false;                    // it brings a course of its own (OwnCourse), which isn't in `changes`
+  bool pack = false;                          // it has pictures of a texture pack for PCSX2, and the tag (kTexturePackTag)
+  // The names of its pictures in a texture pack for PCSX2, which only the game's textures tell the places of. Null once they are in `changes`.
+  std::shared_ptr<const std::vector<std::string>> unplaced = nullptr;
   std::string fault = {};                      // why it can't be used, for the player; empty if it can
   std::string file = {};                       // the name of the zip, or of the folder it is instead, in its game's folder
   bool folder = false;                         // one that is being made: used as it is, and never deleted from here
@@ -102,17 +117,23 @@ enum class Conversion { NotOne, Converted, Refused };
 // `say` hears how far it is, 0 to 1, and says whether to go on.
 using ConvertMod = std::function<Conversion(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say)>;
 
+// Which of a game's textures the pictures of a pack (the path of its zip or folder) are for: paths as a mod has them ("data/char/mactxp.big/board01.ssh/2.png").
+// `files` is where the game is installed. It can take half a minute once, is remembered from then on, and gives up once `stop` is true.
+using PlacePictures = std::function<std::vector<std::string>(const std::string& gameId, const std::string& files, const std::string& pack, const std::atomic<bool>& stop)>;
+
 // The mods folder: a folder of zips (and folders, for who makes a mod) for each game, `<root>/<game id>/`. Reads and copies on a thread of its own, as a zip can be
 // big and the disk slow.
 class ModLibrary {
 public:
   // `convert`: for mods made for another program, tried on what is added.
-  ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert = {});
+  ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert = {}, PlacePictures place = {}, std::map<std::string, CourseFiles> courses = {});
   ~ModLibrary();  // a copy under way is given up
   ModLibrary(const ModLibrary&) = delete;
   ModLibrary& operator=(const ModLibrary&) = delete;
 
   std::string FolderOf(const std::string& gameId) const;
+
+  void SetInstalls(std::map<std::string, std::string> files);  // where each installed game's files are, by its id
 
   // What was asked for comes back from Take once it is done.
   void Refresh();                                    // looks at the folders again; zips that haven't changed aren't read again
@@ -142,12 +163,16 @@ private:
   void Ask(Job job);
   // On the thread:
   std::vector<WorkshopMod> List();
+  bool Place(const std::vector<WorkshopMod>& mods);  // the pictures of packs, where there is something to compare them with. Whether it did any
   Done AddNow(const Job& job);
+  void StopAhead();
   bool Copy(const std::string& from, const std::string& to);
 
   const std::string root_;
   const std::vector<std::string> gameIds_;
   const ConvertMod convert_;
+  const PlacePictures place_;
+  const std::map<std::string, CourseFiles> courses_;  // by game: of those whose mods can bring courses of their own
   std::map<std::string, WorkshopMod> read_;  // by path, with their stamps; the thread's
   int adding_ = 0;                            // the caller's
   bool refreshing_ = false;
@@ -157,7 +182,11 @@ private:
   std::condition_variable wake_;
   std::deque<Job> jobs_;
   std::vector<Done> done_;
-  bool stop_ = false;
+  std::map<std::string, std::string> installs_;
+  std::atomic<bool> stop_{false};
+  std::set<std::string> placed_;     // the stamps of the packs that were looked through ahead
+  std::atomic<bool> stopAhead_{false};
+  std::future<void> ahead_;          // looks through packs, beside everything else: it can take half a minute
   std::thread thread_;
 };
 

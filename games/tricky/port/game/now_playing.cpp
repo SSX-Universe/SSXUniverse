@@ -5,6 +5,7 @@
 #include "bx/appman.h"
 #include "main/game.h"
 #include "main/gamedata.h"
+#include "ps2/mod_courses.h"
 
 #include "port_game.h"
 
@@ -41,6 +42,7 @@ void port::tell_now_playing()
     if (mode == kGameModeLesson) return set_activity("Learning tricks");
     const char* what = mode_name(mode);
     const char* where = course >= 0 && course < (int)(sizeof(kCourses) / sizeof(kCourses[0])) ? kCourses[course] : nullptr;
+    if (port_ridden_course() >= 0) where = port_course_name(port_ridden_course());
     if (!what || !where) return set_activity(what);
     char text[96];
     snprintf(text, sizeof(text), "%s on %s", what, where);

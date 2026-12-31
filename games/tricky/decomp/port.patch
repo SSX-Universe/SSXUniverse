@@ -188,10 +188,18 @@ index 0bbd432f..ef0373c9 100644
  #ifdef __cplusplus
  }
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 9c827728..a1d2af2d 100644
+index 9c827728..aed0369b 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
-@@ -160,9 +160,11 @@ void cAI::shutdown()
+@@ -15,6 +15,7 @@
+ #include "main/game.h"
+ #include "ai/ai.h"
+ #include "common.h"
++#include "ps2/mod_courses.h" // PORT: the courses of mods
+ #include "bx/bxobjnode.h"
+ #include "bx/bxutil.h"
+ #include "sound/bxaudio.h"
+@@ -160,9 +161,11 @@ void cAI::shutdown()
      }
      for (int i = 0; i < NumberOfRidersAllocated; i++) {
          delete Boarders[i];
@@ -205,7 +213,7 @@ index 9c827728..a1d2af2d 100644
          Boarders[i] = 0;
      }
      for (int i = 0; i < 4; i++) {
-@@ -213,20 +215,27 @@ void cAI::resetRace(int load, int async)
+@@ -213,20 +216,27 @@ void cAI::resetRace(int load, int async)
              }
          }
      }
@@ -236,7 +244,19 @@ index 9c827728..a1d2af2d 100644
          IsEyesViewHeld[j] = false;
      }
      if (isLessonMode()) {
-@@ -335,8 +344,8 @@ void cAI::rankRiders(int place)
+@@ -312,6 +322,11 @@ void cAI::endLesson()
+ }
+ 
+ // Descriptive name: gives points the first, second or third value by place, and 0 from the fourth place on.
++#ifdef TRICKY_PORT // PORT: a mod can have its own for its course
++#define SHOWOFF_TIME(venue) port_ridden_course_showoff_time((venue)->ShowoffTime)
++#else
++#define SHOWOFF_TIME(venue) (venue)->ShowoffTime
++#endif
+ #define SET_POINTS_BY_PLACE(points, place, first, second, third) \
+     if ((place) == 0) {                                          \
+         (points) = (first);                                      \
+@@ -335,8 +350,8 @@ void cAI::rankRiders(int place)
  {
      tRaceResults& results = *gGameData.getResults();
      int i;
@@ -247,7 +267,7 @@ index 9c827728..a1d2af2d 100644
      int players[2]; // the riders the players steer
      players[1] = players[0] = -1;
      int count = 0;
-@@ -373,7 +382,10 @@ void cAI::rankRiders(int place)
+@@ -373,7 +388,10 @@ void cAI::rankRiders(int place)
          cBoarder* rider = Boarders[i];
          tRiderStats& stats = rider->RiderMetrix.Totals;
          if (place >= 0) {
@@ -259,7 +279,7 @@ index 9c827728..a1d2af2d 100644
              tRaceRoster* roster = gGameData.getRoster();
              if (roster->Mode == kGameModeCircuitShowoff || roster->Mode == kGameModePracticeShowoff) {
                  // The points of the first, second and third place and of all others, by the course. The first three are its
-@@ -402,6 +414,11 @@ void cAI::rankRiders(int place)
+@@ -402,10 +420,21 @@ void cAI::rankRiders(int place)
                      if (gGameData.getRoster()->Course == kVenueAlohaIceJam) {
                          SET_POINTS_BY_PLACE(stats.TotalPoints, place, 175000, 115000, 75000);
                      }
@@ -271,7 +291,17 @@ index 9c827728..a1d2af2d 100644
                      if (gGameData.getRoster()->Course == kVenueAlaska) {
                          SET_POINTS_BY_PLACE(stats.TotalPoints, place, 500000, 300000, 150000);
                      }
-@@ -940,10 +957,23 @@ void cCountdownHandler::OnLoseState(cAI& ai)
+                 }
++#ifdef TRICKY_PORT // PORT
++                int medals[3];
++                if (port_ridden_course_medals(medals)) {
++                    SET_POINTS_BY_PLACE(stats.TotalPoints, place, medals[0], medals[1], medals[2]);
++                }
++#endif
+             } else if (rider->Entry->SlotId < 0) {
+                 if (place == next) {
+                     next++;
+@@ -940,16 +969,29 @@ void cCountdownHandler::OnLoseState(cAI& ai)
  {
  }
  
@@ -296,14 +326,21 @@ index 9c827728..a1d2af2d 100644
          ai.IsEyesViewHeld[i] = false;
      }
      tRaceRoster* roster = gGameData.getRoster();
-@@ -985,6 +1015,25 @@ void cRaceHandler::OnUpdate(cAI& ai)
+     if (roster->Mode == kGameModePracticeShowoff || roster->Mode == kGameModeCircuitShowoff) {
+         tVenueRecord* venue = &gVenueRecords[roster->Course];
+-        ai.EventTimer = venue->ShowoffTime / 100.0f;
++        ai.EventTimer = SHOWOFF_TIME(venue) / 100.0f;
+     } else {
+         ai.EventTimer = 0.0f;
+     }
+@@ -985,6 +1027,25 @@ void cRaceHandler::OnUpdate(cAI& ai)
      } else {
          ai.EventTimer += 1.0f / 60.0f;
      }
 +#ifdef TRICKY_PORT // PORT: a test run's race that ends early (games/tricky/port/game/port_game.h)
 +    if (port::test_finish() > 0) {
 +        const float ran = (gGameData.Roster.Mode == kGameModePracticeShowoff || gGameData.Roster.Mode == kGameModeCircuitShowoff)
-+                              ? gVenueRecords[gGameData.Roster.Course].ShowoffTime / 100.0f - ai.EventTimer
++                              ? SHOWOFF_TIME(&gVenueRecords[gGameData.Roster.Course]) / 100.0f - ai.EventTimer
 +                              : ai.EventTimer;
 +        if (ran >= port::test_finish()) {
 +            // One after the other in the order they are in, so that everybody keeps their place.
@@ -2290,7 +2327,7 @@ index 9f6d5cd2..e4027c0d 100644
  
  // The rotation as a quaternion: from the trace when positive, otherwise from the largest diagonal term.
 diff --git a/src/camera/bxcamera.cpp b/src/camera/bxcamera.cpp
-index 059ab740..bdc607bb 100644
+index 059ab740..11633361 100644
 --- a/src/camera/bxcamera.cpp
 +++ b/src/camera/bxcamera.cpp
 @@ -91,13 +91,13 @@ void tCamTarget::update(int restart)
@@ -2504,6 +2541,50 @@ index 059ab740..bdc607bb 100644
              if (WipeoutAmount < 0.0f) {
                  WipeoutAmount = 0.0f;
              }
+@@ -1455,6 +1482,9 @@ int worldToStageArea(int area, t4Vector* position, float* angle)
+ 
+ // The rest of the unit's .data, at the end of the file.
+ void* gpTrackCameraFile = 0;
++#ifdef TRICKY_PORT // PORT
++void* gpBaseCameraFile = 0;
++#endif
+ int D_0033668C = 0; // nothing refers to it, as 0x336694 and 0x33669C
+ void* gpCommonCameraFile = 0;
+ int D_00336694 = 0;
+diff --git a/src/camera/camcontrol.cpp b/src/camera/camcontrol.cpp
+index 9e6f43e0..05de9a59 100644
+--- a/src/camera/camcontrol.cpp
++++ b/src/camera/camcontrol.cpp
+@@ -1,5 +1,6 @@
+ // Descriptive file name.
+ #include "common.h"
++#include "ps2/mod_courses.h" // PORT: the courses of mods
+ #include "gamedelete.h"
+ #include "camera/camfile.h"
+ #include "camera/camera.h"
+@@ -63,6 +64,9 @@ cCamControl::cCamControl(int bucket) : cBxObjNode(bucket)
+ cCamControl::~cCamControl()
+ {
+     freeCameraFile(&gpTrackCameraFile);
++#ifdef TRICKY_PORT // PORT
++    freeCameraFile(&gpBaseCameraFile);
++#endif
+     freeCameraFile(&gpCommonCameraFile);
+     freeCameraFile(&gpCameraScriptsFile);
+ }
+@@ -133,6 +137,12 @@ void loadCameraFiles()
+         sprintf(path, "data/camera/%s", name);
+         loadCameraFile(&gpTrackCameraFile, path);
+     }
++#ifdef TRICKY_PORT // PORT
++    gpBaseCameraFile = 0;
++    if (port_ridden_course_camera()) {
++        loadCameraFile(&gpBaseCameraFile, "data/camera/base");
++    }
++#endif
+     sprintf(path, "data/camera/%s", getCommonName());
+     loadCameraFile(&gpCommonCameraFile, path);
+     sprintf(path, "data/camera/%s", getScriptsName());
 diff --git a/src/camera/camdata.cpp b/src/camera/camdata.cpp
 index 8d2518d4..3f1ab15c 100644
 --- a/src/camera/camdata.cpp
@@ -2564,6 +2645,20 @@ index 699c488b..5ae99e5b 100644
  };
  // Descriptive name: a camera's record in a file.
  struct tCamDataPair : tCamData {
+diff --git a/src/camera/camfile.h b/src/camera/camfile.h
+index a2d28e55..942f6ff8 100644
+--- a/src/camera/camfile.h
++++ b/src/camera/camfile.h
+@@ -71,6 +71,9 @@ void* getNextRecord(void** file, void* data, int kind);
+ // The camera data files cCamControl loads (each global holds a loaded file).
+ // Descriptive name: the camera data of the current track.
+ extern void* gpTrackCameraFile;
++#ifdef TRICKY_PORT // PORT: that of the game's course, when a mod's has a file of its own; null if not
++extern void* gpBaseCameraFile;
++#endif
+ // Descriptive name: the camera data that all tracks share.
+ extern void* gpCommonCameraFile;
+ // Descriptive name: the camera scripts.
 diff --git a/src/camera/campath.cpp b/src/camera/campath.cpp
 index a035a3f5..8fec0d62 100644
 --- a/src/camera/campath.cpp
@@ -2580,6 +2675,55 @@ index a035a3f5..8fec0d62 100644
                  found = 1;
                  break;
              }
+diff --git a/src/camera/offlineobject.cpp b/src/camera/offlineobject.cpp
+index 73c9d080..13507a9f 100644
+--- a/src/camera/offlineobject.cpp
++++ b/src/camera/offlineobject.cpp
+@@ -27,11 +27,31 @@ void* cOfflineObject::find(const char* name, int kind)
+     if (data) {
+         return data;
+     }
++#ifdef TRICKY_PORT // PORT: what a mod's file for its course leaves out
++    data = findRecord(&gpBaseCameraFile, name, kind);
++    if (data) {
++        return data;
++    }
++#endif
+     data = findRecord(&gpCommonCameraFile, name, kind);
+     if (data) {
+         return data;
+     }
++#ifdef TRICKY_PORT // PORT: a mod's file can name what isn't there, and nobody looks whether it is
++    data = findRecord(&gpCameraScriptsFile, name, kind);
++    if (!data && gpBaseCameraFile) {
++        static int none[0x100]; // a path or a scene with nothing in it
++        if (kind == kCamFile_Camera) {
++            return getFirstRecord(&gpCommonCameraFile, kind);
++        }
++        if (kind == kCamFile_Path || kind == kCamFile_Scene) {
++            return none;
++        }
++    }
++    return data;
++#else
+     return findRecord(&gpCameraScriptsFile, name, kind);
++#endif
+ }
+ 
+ void* cOfflineObject::findOfNode(const char* name, const char* suffix, int kind)
+@@ -40,6 +60,12 @@ void* cOfflineObject::findOfNode(const char* name, const char* suffix, int kind)
+     if (data) {
+         return data;
+     }
++#ifdef TRICKY_PORT // PORT
++    data = findRecordOfNode(&gpBaseCameraFile, name, suffix, kind);
++    if (data) {
++        return data;
++    }
++#endif
+     data = findRecordOfNode(&gpCommonCameraFile, name, suffix, kind);
+     if (data) {
+         return data;
 diff --git a/src/fe/fe3dcharacter.cpp b/src/fe/fe3dcharacter.cpp
 index f8fc58ed..865ae6e2 100644
 --- a/src/fe/fe3dcharacter.cpp
@@ -2805,10 +2949,19 @@ index b0702932..7da1509e 100644
      int saved = graphics->GetDrawLayer();
      gShapeRenderer.setColour(Colour);
 diff --git a/src/fe/fe3dscene.cpp b/src/fe/fe3dscene.cpp
-index 672a148c..15c58773 100644
+index 672a148c..ae5a666f 100644
 --- a/src/fe/fe3dscene.cpp
 +++ b/src/fe/fe3dscene.cpp
-@@ -48,6 +48,12 @@
+@@ -1,5 +1,8 @@
+ // Descriptive file name (the real one isn't known).
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
+ #include "bx/core/hashname.h"
+ #include "gamedelete.h"
+ #include "ai/motionstates.h"
+@@ -48,6 +51,12 @@
  #include "fe/fe3dscenelist.h"
  #include "fe/fe3dinput.h"
  #include "util/loadstep.h"
@@ -2821,7 +2974,42 @@ index 672a148c..15c58773 100644
  
  
  void showCharactersAround(void* module, int a, int b, int c);
-@@ -644,6 +650,11 @@ void cFE3D::gainFocus()
+@@ -509,8 +518,34 @@ void tFE3DStage::showVenueMovie(char venue, int play)
+     }
+     if (static_cast<unsigned char>(venue) < kNumFEVenues) {
+         if (play) {
++#ifdef TRICKY_PORT // PORT: or a mod's picture, whose name nobody can say
++            const auto filmOf = [](const char* film) {
++                int course;
++                if (film && !port_course_film_shown(film, course)) {
++                    for (int i = 0; i < kNumFEVenues; i++) {
++                        if (kFrontEndVenueOrder[i] == course) return kVenueMovieFilenames[i];
++                    }
++                }
++                return film;
++            };
++            const char* film = filmOf(port_course_film(0));
++            cAppMan::TheAppMan->FE3D->VenueMovies[venue]->openMovie(film ? film : kVenueMovieFilenames[venue]);
++            cAppMan::TheAppMan->FE3D->VenueMovies[venue]->setVisible(true);
++            if (film) {
++                // The screens beside it can be seen too.
++                for (int side = -1; side <= 1; side += 2) {
++                    if (const char* beside = filmOf(port_course_film(side))) {
++                        cFE3DMovieGeometry* movie = cAppMan::TheAppMan->FE3D->VenueMovies[(venue + side + kNumFEVenues) % kNumFEVenues];
++                        movie->openMovie(beside);
++                        movie->setVisible(movie->Stream >= 0);
++                    }
++                }
++                return;
++            }
++#else
+             cAppMan::TheAppMan->FE3D->VenueMovies[venue]->openMovie(kVenueMovieFilenames[venue]);
+             cAppMan::TheAppMan->FE3D->VenueMovies[venue]->setVisible(true);
++#endif
+         }
+         cAppMan::TheAppMan->FE3D->Sound->sayVenueName(kFrontEndVenueOrder[venue]);
+     }
+@@ -644,6 +679,11 @@ void cFE3D::gainFocus()
      for (int i = 0; i < 2; i++) {
          Inputs[i]->VibrationFrames = 10;
      }
@@ -2833,7 +3021,19 @@ index 672a148c..15c58773 100644
      if (gGameData.NextScreen == NEXT_INTRO) {
          cFE3DStateVideo* intro = new ("f3dstvid", MEMF_FROMTOP) cFE3DStateVideo;
          intro->setFileName("data/video/ssxintro.mpc");
-@@ -871,7 +882,14 @@ int cFE3D::render()
+@@ -702,6 +742,11 @@ void cFE3D::Init()
+     VideoStreams = new ("VideoStreamMan", 0) cVideoStreamMan(2);
+     VideoStreams->CreateVideoStream(128, 128);
+     VideoStreams->CreateVideoStream(128, 128);
++#ifdef TRICKY_PORT // PORT: the wheel of the mods' courses shows three of them at a time
++    if (port_course_count() > 1) {
++        VideoStreams->CreateVideoStream(128, 128);
++    }
++#endif
+     cAppMan::TheAppMan->TitleFont->loadFont("data/fonts/title.sfn", 0);
+     cAppMan::TheAppMan->TitleFont->ScaleX = 1.4f;
+     cAppMan::TheAppMan->TitleFont->ScaleY = 1.3f;
+@@ -871,7 +916,14 @@ int cFE3D::render()
              Scene.render();
              renderPatches(&gCourseData);
              graphics->drawPatches();
@@ -2848,8 +3048,28 @@ index 672a148c..15c58773 100644
              gBucketMan.renderBucket(kBucket_Objects);
              gBucketMan.renderBucket(kBucket_Emitters);
          }
+@@ -904,6 +956,9 @@ void cFE3D::update()
+     if (Leaving) {
+         if (Leaving == 1) {
+             if (gGameData.IsReplayLoaded == 1) {
++#ifdef TRICKY_PORT // PORT: on the game's own course
++                port_start_race();
++#endif
+                 cAppMan::getAppMan()->startLoadModule(new ("GameLoad", MEMF_FROMTOP) cFELoadFromQuit(1));
+             } else if (gGameData.Roster.Mode == kGameModeLesson) {
+                 cAppMan::getAppMan()->startLoadModule(new ("GameLoad", MEMF_FROMTOP) cTrickTutorialLoad);
+@@ -960,6 +1015,9 @@ int cFE3D::getCharacterAt(char place)
+ 
+ void cFE3D::startRace()
+ {
++#ifdef TRICKY_PORT
++    port_start_race(); // PORT: on a mod's course, if Select Venue chose one
++#endif
+     gGameData.Roster.TimeToBeat = 0;
+     switch (gGameData.getRoster()->Mode) {
+     case kGameModePracticeFreeride:
 diff --git a/src/fe/fe3dstate.cpp b/src/fe/fe3dstate.cpp
-index ba771970..455a65a2 100644
+index ba771970..9975fcd4 100644
 --- a/src/fe/fe3dstate.cpp
 +++ b/src/fe/fe3dstate.cpp
 @@ -23,9 +23,18 @@
@@ -2864,14 +3084,14 @@ index ba771970..455a65a2 100644
  
  // Descriptive name: the size of kCommandIcons.
 +#ifdef TRICKY_PORT
-+#define NUM_COMMAND_ICONS 19
++#define NUM_COMMAND_ICONS 21
 +#else
  #define NUM_COMMAND_ICONS 17
 +#endif
  // Descriptive name: one of the buttons at the bottom of a screen, by the ID of its entry.
  struct tMenuCommand {
      /* 0x0 */ int ID;
-@@ -153,6 +162,13 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
+@@ -153,6 +162,17 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
              if (kCommandIcons[i].ID && (kCommandIcons[i].ID & commands)) {
                  cFE3DTextIcon* entry = new ("f3dBUTTON", 0) cFE3DTextIcon(this, Buttons, cAppMan::TheAppMan->MenuFont);
                  entry->setRightIcon(kCommandIcons[i].Picture, kCommandIcons[i].TextID);
@@ -2880,17 +3100,21 @@ index ba771970..455a65a2 100644
 +                    entry->setText("Mod outfits");
 +                } else if (kCommandIcons[i].ID == kCommand_MoreBoards) {
 +                    entry->setText("More boards");
++                } else if (kCommandIcons[i].ID == kCommand_ModCourses) {
++                    entry->setText("Mod courses");
++                } else if (kCommandIcons[i].ID == kCommand_GameCourses) {
++                    entry->setText("Game's courses");
 +                }
 +#endif
                  entry->ID = kCommandIcons[i].ID;
                  entry->setColour(COLOUR_WHITE);
                  static_cast<cFE3DWSingleLineText*>(entry->Entry)->Shadow = 1;
-@@ -165,9 +181,64 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
+@@ -165,9 +185,64 @@ void cFE3DState::createButtons(int commands, cFE3DWidget* parent)
          t4Vector size;
          Buttons->getSize(&size); // the size isn't used
          Buttons->setPosition(595.0f, 37.0f, 0.0f, 1.0f);
 +#ifdef TRICKY_PORT // PORT: room for a fourth
-+        if (getButton(kCommand_ModOutfits) || getButton(kCommand_MoreBoards)) {
++        if (getButton(kCommand_ModOutfits) || getButton(kCommand_MoreBoards) || getButton(kCommand_ModCourses)) {
 +            Buttons->Spacing = -1.0f;
 +            Buttons->format();
 +            Buttons->setPosition(595.0f, 32.0f, 0.0f, 1.0f);
@@ -2950,7 +3174,7 @@ index ba771970..455a65a2 100644
  // Descriptive name: adds one half of a panel's edge or area to the panel. type is the icon's class.
  #define ADD_PANEL_PIECE(panel, type, name, icon, picture, x, y, height, brightness) \
      icon = new (name, 0) type(this, panel);                                         \
-@@ -253,6 +324,17 @@ void cFE3DState::createFrame(int titleId, int commands, int duration)
+@@ -253,6 +328,17 @@ void cFE3DState::createFrame(int titleId, int commands, int duration)
      static_cast<cFE3DWText*>(HelpText)->setTextScale(0.8f);
      static_cast<cFE3DWText*>(HelpText)->setLineHeight(cAppMan::TheAppMan->MenuFont->MaxCharHeight);
      static_cast<cFE3DWGroup*>(BottomPanel)->addToEnd(HelpText);
@@ -2968,7 +3192,7 @@ index ba771970..455a65a2 100644
      TitlePanel->DrawLayer = 6;
      BottomPanel->DrawLayer = 6;
      addWidgetToEnd(TitlePanel);
-@@ -598,9 +680,20 @@ void cFE3DState::onUpdate()
+@@ -598,9 +684,20 @@ void cFE3DState::onUpdate()
      }
      if (isOpen() && (!scene->Camera || scene->Camera->isFinished())) {
          int handled = 0;
@@ -2989,27 +3213,31 @@ index ba771970..455a65a2 100644
                  ForwardFade = kFade_None;
                  startClosingForward();
                  RootGroup->skipActivity();
-@@ -810,6 +903,10 @@ tMenuCommand kCommandIcons[NUM_COMMAND_ICONS] = {
+@@ -810,6 +907,12 @@ tMenuCommand kCommandIcons[NUM_COMMAND_ICONS] = {
      { kCommand_Options, kFEPicture_Square, kSTROptions },
      { kCommand_Accept, kFEPicture_Cross, kSTRAccept },
      { kCommand_Tutorial, kFEPicture_Circle, kSTRTutorial },
 +#ifdef TRICKY_PORT
 +    { kCommand_ModOutfits, kFEPicture_Circle, kSTRTutorial },
 +    { kCommand_MoreBoards, kFEPicture_Circle, kSTRTutorial },
++    { kCommand_ModCourses, kFEPicture_Circle, kSTRTutorial },
++    { kCommand_GameCourses, kFEPicture_Circle, kSTRTutorial },
 +#endif
  };
  
  // Nothing refers to these: a number after the table, then a table of names.
 diff --git a/src/fe/fe3dstate.h b/src/fe/fe3dstate.h
-index 2433c59b..2a8faf8e 100644
+index 2433c59b..2684ffd5 100644
 --- a/src/fe/fe3dstate.h
 +++ b/src/fe/fe3dstate.h
-@@ -32,6 +32,10 @@ enum tMenuCommandId {
+@@ -32,6 +32,12 @@ enum tMenuCommandId {
      kCommand_Options = 0x2000,
      kCommand_Accept = 0x4000,
      kCommand_Tutorial = 0x8000,
 +#ifdef TRICKY_PORT
 +    kCommand_ModOutfits = 0x10000, // PORT: the outfits that mods bring
++    kCommand_ModCourses = 0x40000, // PORT: Select Venue's wheel of the courses that mods bring
++    kCommand_GameCourses = 0x80000, // PORT: and back to the game's own
 +    kCommand_MoreBoards = 0x20000, // PORT: every rider's boards, and the mods'
 +#endif
  };
@@ -3723,10 +3951,19 @@ index 2ba98152..6d7ebd33 100644
          cFE3DWGroup* group = new ("f3stopwgrp", 0) cFE3DWGroup(this, 0);
          cFE3DWSingleLineText* title = new ("controller options title", MEMF_FROMTOP)
 diff --git a/src/fe/fe3dstates_title.cpp b/src/fe/fe3dstates_title.cpp
-index ad009e43..5df267bf 100644
+index ad009e43..faa63812 100644
 --- a/src/fe/fe3dstates_title.cpp
 +++ b/src/fe/fe3dstates_title.cpp
-@@ -23,6 +23,9 @@
+@@ -1,5 +1,8 @@
+ // Descriptive file name (the real one isn't known).
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
+ #include "gamedelete.h"
+ #include "ai/motionstates.h"
+ #include "fe/fe3dscene.h"
+@@ -23,6 +26,9 @@
  #include "ui/menudrawing.h"
  #include "ui/overlaydefaults.h"
  #include "ui/overlaycolours.h"
@@ -3736,12 +3973,19 @@ index ad009e43..5df267bf 100644
  
  cFE3DStateTitle::cFE3DStateTitle()
  {
-@@ -1791,12 +1794,33 @@ cFE3DState* cFE3DStateVenueSel::createNextState()
+@@ -1791,25 +1797,136 @@ cFE3DState* cFE3DStateVenueSel::createNextState()
  {
      cFE3D* scene = cAppMan::TheAppMan->FE3D;
      gGameData.Roster.Course = static_cast<tVenue>(kFrontEndVenueOrder[getMenu()->Selected->ID]);
 +#ifdef TRICKY_PORT
-+    if (port::test_course() >= 0) { // PORT: a test run's course (games/tricky/port/game/port_game.h)
++    if (port::test_course() >= 100 && hasModCourses()) { // PORT: a test run's, of the mods'
++        port_show_course_wheel(true);
++        port_turn_course_wheel(port::test_course() - 100 - port_front_course());
++    }
++    if (port_course_wheel()) { // PORT: one of the mods', in place of the game's that it is made from
++        gGameData.Roster.Course = static_cast<tVenue>(port_course_venue(port_front_course()));
++        port_race_on_course(port_front_course());
++    } else if (port::test_course() >= 0 && port::test_course() < 100) { // PORT: a test run's course (games/tricky/port/game/port_game.h)
 +        gGameData.Roster.Course = static_cast<tVenue>(port::test_course());
 +    }
 +#endif
@@ -3750,6 +3994,72 @@ index ad009e43..5df267bf 100644
  }
  
 +#ifdef TRICKY_PORT
++// PORT: a name in the middle of its place however wide it is, made narrower if it would reach the arrows. The mods' names come
++// and go in the same entries, so their places can't go by them.
++class cPortVenueName : public cFE3DWSingleLineText {
++public:
++    cPortVenueName(cFE3DState* state, cFE3DWidget* parent, cFont* font) : cFE3DWSingleLineText(state, parent, font) {}
++    virtual void getSize(t4Vector* out)
++    {
++        cFE3DWSingleLineText::getSize(out);
++        out->x() = kRoom;
++    }
++    virtual void renderText()
++    {
++        t4Vector size;
++        cFE3DWSingleLineText::getSize(&size);
++        float x = Position.Vector.X;
++        float y = Position.Vector.Y;
++        float scale = TextScale;
++        if (size.Vector.X > kRoom) {
++            TextScale = scale * kRoom / size.Vector.X;
++            Position.Vector.Y += size.Vector.Y * (1.0f - TextScale / scale) * 0.5f;
++            size.Vector.X = kRoom;
++        }
++        Position.Vector.X += (kRoom - size.Vector.X) * 0.5f;
++        cFE3DWSingleLineText::renderText();
++        Position.Vector.X = x;
++        Position.Vector.Y = y;
++        TextScale = scale;
++    }
++    static constexpr float kRoom = 310.0f;
++};
++
++bool cFE3DStateVenueSel::hasModCourses()
++{
++    int mode = gGameData.getRoster()->Mode;
++    return port_course_count() > 0 && mode != kGameModeCircuitRace && mode != kGameModeCircuitShowoff;
++}
++
++// Puts what the wheel holds now on its screens: the names, the picture of the one in front, and the button to the other wheel.
++void cFE3DStateVenueSel::showWheel()
++{
++    bool mods = port_course_wheel();
++    cFE3DWidget* selected = Menu->Selected;
++    for (int i = 0; i < kNumFEVenues; i++) {
++        const char* name = mods ? port_course_name(port_front_course()) : gVenueRecords[kFrontEndVenueOrder[i]].Name;
++        static_cast<cFE3DWSingleLineText*>(VenueEntries[i])->setAsciiString(name);
++        // There is nowhere to turn to with only one.
++        VenueEntries[i]->setVisible(!mods || port_course_count() > 1 || VenueEntries[i] == selected);
++    }
++    Menu->Wrap = !mods || port_course_count() > 1;
++    Menu->placeArrows();
++    enableUnlockedVenues();
++    enableButtons(kCommand_Select | kCommand_Previous | kCommand_Options
++                  | (!hasModCourses() ? 0 : mods ? kCommand_GameCourses : kCommand_ModCourses));
++}
++
++void cFE3DStateVenueSel::onCircle(cFE3DWidget* widget)
++{
++    if (!hasModCourses()) {
++        return;
++    }
++    port_show_course_wheel(!port_course_wheel());
++    showWheel();
++    cAppMan::TheAppMan->FE3D->Stage.showVenueMovie(widget->ID, widget->Enabled);
++    showHelpText(widget);
++}
++
 +void cFE3DStateVenueSel::onUpdate()
 +{
 +    if (Unrestricted != port::option_on("unrestrict_tracks")) {
@@ -3769,18 +4079,118 @@ index ad009e43..5df267bf 100644
 +#endif
      for (int i = 0; i < kNumFEVenues; i++) {
          int unlocked = gGameData.isCourseOpen(gGameData.getRoster()->Mode, kFrontEndVenueOrder[i]);
++#ifdef TRICKY_PORT
++        if (port_course_wheel()) { // PORT: nothing has to be won for those
++            unlocked = 1;
++        }
++#endif
          VenueEntries[i]->setEnabled(unlocked);
+         // The venue's; read before the test, as in retail.
+         cFE3DMovieGeometry* movie = cAppMan::TheAppMan->FE3D->VenueMovies[i];
++#ifdef TRICKY_PORT // PORT: nor is it a venue of the game's, whose sign would be on it
++        signalInstance(movie, kTexFlipSignal_SetTexture, unlocked && !port_course_wheel() ? 1.0f : 0.0f);
++#else
+         signalInstance(movie, kTexFlipSignal_SetTexture, unlocked ? 1.0f : 0.0f);
++#endif
+     }
+ }
+ 
+ void cFE3DStateVenueSel::onCreateScreen()
+ {
+     cFE3D* scene = cAppMan::TheAppMan->FE3D;
++#ifdef TRICKY_PORT // PORT
++    if (!hasModCourses()) {
++        port_show_course_wheel(false);
++    }
++    createScreen(105.0f, kFETitleSelectVenue, kCommand_Select | kCommand_Previous | kCommand_Options
++                                                  | (hasModCourses() ? kCommand_ModCourses | kCommand_GameCourses : 0));
++#else
+     createScreen(105.0f, kFETitleSelectVenue, kCommand_Select | kCommand_Previous | kCommand_Options);
++#endif
+     Menu->setSound(kMenuSound_Move, kFESound_StageMove);
+     Menu->setSound(kMenuSound_Refused, kFESound_StageRefused);
+     Menu->setSound(kMenuSound_CircleRefused, kFESound_StageRefused);
+@@ -1822,8 +1939,14 @@ void cFE3DStateVenueSel::onCreateScreen()
+     for (int i = 0; i < kNumFEVenues; i++) {
+         tVenueRecord* record = &gVenueRecords[kFrontEndVenueOrder[i]];
+         const char* name = record->Name;
++#ifdef TRICKY_PORT // PORT
++        cFE3DWSingleLineText* item = hasModCourses()
++            ? new ("f3wsngltxt", 0) cPortVenueName(this, menu, cAppMan::TheAppMan->TitleFont)
++            : new ("f3wsngltxt", 0) cFE3DWSingleLineText(this, menu, cAppMan::TheAppMan->TitleFont);
++#else
+         cFE3DWSingleLineText* item = new ("f3wsngltxt", 0)
+             cFE3DWSingleLineText(this, menu, cAppMan::TheAppMan->TitleFont);
++#endif
+         VenueEntries[i] = item;
+         item->setTextScale(kMenuTextScale);
+         item->setAsciiString(name);
+@@ -1834,6 +1957,11 @@ void cFE3DStateVenueSel::onCreateScreen()
+     enableUnlockedVenues();
+     finishList();
+     Menu->setSelectedByIndex(scene->Camera->VenuePlace);
++#ifdef TRICKY_PORT // PORT
++    if (hasModCourses()) {
++        showWheel();
++    }
++#endif
+     CameraSkippable = 0;
+ }
+ 
+@@ -1888,9 +2016,20 @@ void cFE3DStateVenueSel::onSelectionChange(cFE3DWidget* previous, cFE3DWidget* n
+         // One further, or from the last venue on to the first.
+         if ((from < to && from == to - 1) || (to == 0 && (unsigned char)from == kNumFEVenues - 1)) {
+             camera->moveToNextVenue(id);
++#ifdef TRICKY_PORT // PORT: however many the mods' are, the next screen has the next one
++            if (port_course_wheel()) port_turn_course_wheel(1);
++#endif
+         } else {
+             camera->moveToPreviousVenue(id);
++#ifdef TRICKY_PORT // PORT
++            if (port_course_wheel()) port_turn_course_wheel(-1);
++#endif
++        }
++#ifdef TRICKY_PORT // PORT
++        if (port_course_wheel()) {
++            static_cast<cFE3DWSingleLineText*>(next)->setAsciiString(port_course_name(port_front_course()));
+         }
++#endif
+     }
+     cAppMan::TheAppMan->FE3D->Stage.showVenueMovie(next->ID, next->Enabled);
+     showHelpText(next);
+@@ -1901,6 +2040,18 @@ void cFE3DStateVenueSel::onSelectionChange(cFE3DWidget* previous, cFE3DWidget* n
+ void cFE3DStateVenueSel::showHelpText(cFE3DWidget* widget)
+ {
+     int track = kFrontEndVenueOrder[widget->ID];
++#ifdef TRICKY_PORT // PORT
++    if (port_course_wheel() && !*port_course_about(port_front_course())) {
++        setTextByID(HelpText, gGameData.getVenueHelpTextId(port_course_venue(port_front_course())));
++        return;
++    }
++    if (port_course_wheel()) {
++        unsigned short about[300];
++        widenText(about, port_course_about(port_front_course()));
++        static_cast<cFE3DWText*>(HelpText)->setUnicodeString(about);
++        return;
++    }
++#endif
+     if (widget->Enabled) {
+         setTextByID(HelpText, gGameData.getVenueHelpTextId(track));
+         return;
 diff --git a/src/fe/fe3dstates_title.h b/src/fe/fe3dstates_title.h
-index 9d7eae94..7fe82802 100644
+index 9d7eae94..1ecdb276 100644
 --- a/src/fe/fe3dstates_title.h
 +++ b/src/fe/fe3dstates_title.h
-@@ -317,6 +317,10 @@ public:
+@@ -317,6 +317,13 @@ public:
      void formatWidgets();
      void onSelectionChange(cFE3DWidget* previous, cFE3DWidget* next);
      void onStartClosingBack();
 +#ifdef TRICKY_PORT
 +    void onUpdate(); // PORT: follows the Unrestrict tracks setting while the screen is open
 +    bool Unrestricted;
++    void onCircle(cFE3DWidget* widget); // PORT: swaps the wheel for that of the mods' courses, and back
++    bool hasModCourses(); // PORT: not in the World Circuit, which goes by the game's own
++    void showWheel();
 +#endif
      // Descriptive name: Enables the venues that are unlocked in the game mode.
      void enableUnlockedVenues();
@@ -4093,6 +4503,35 @@ index d3b4163f..ba785457 100644
  {
      iSPCH_ClearCallbacks();
      iSPCH_ClearExtVecs();
+diff --git a/src/main/application.cpp b/src/main/application.cpp
+index 67c5deb7..d5864452 100644
+--- a/src/main/application.cpp
++++ b/src/main/application.cpp
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
+ #include "gamedelete.h"
+ #include "ai/motionstates.h"
+ #include "bx/appman.h"
+@@ -146,9 +149,16 @@ cGameModule* cApplication::CreateModule()
+         if (gGameData.NextScreen &
+             (NEXT_INTRO | NEXT_FRONT_END | NEXT_UNKNOWN_8 | NEXT_RIDER_SETUP | NEXT_VIDEO)) {
+             NextModule = kModule_Game;
++#ifdef TRICKY_PORT // PORT: no race is on, so no mod's course is ridden
++            port_race_on_course(-1);
++            port_start_race();
++#endif
+             return new ("FrontEnd", MEMF_ZERO) cFE3D(0);
+         }
+         // No video and no front end: straight on to the next race.
++#ifdef TRICKY_PORT // PORT: on the course that the list of the next venues chose, the game's or a mod's
++        port_start_race();
++#endif
+         gGameData.Roster.Course = gGameData.NextCourse;
+         gGameData.Roster.Mode = gGameData.NextMode;
+         gGameData.Roster.Count = gGameData.NextCount;
 diff --git a/src/main/courseresolve_common.cpp b/src/main/courseresolve_common.cpp
 index 091e20e1..f64d44d4 100644
 --- a/src/main/courseresolve_common.cpp
@@ -4317,10 +4756,16 @@ index 72acd3fa..73659e01 100644
  };
  
 diff --git a/src/main/game.cpp b/src/main/game.cpp
-index 6d287602..49a9f0b5 100644
+index 6d287602..6554fe50 100644
 --- a/src/main/game.cpp
 +++ b/src/main/game.cpp
-@@ -47,6 +47,9 @@
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/mod_courses.h" // PORT: the courses of mods
+ #include "gamedelete.h"
+ #include "main/game.h"
+ #include "bx/appman.h"
+@@ -47,6 +48,9 @@
  #include "ui/overlaydefaults.h"
  #include "memclass.h"
  #include "world/coursedata.h"
@@ -4330,7 +4775,17 @@ index 6d287602..49a9f0b5 100644
  // Descriptive name: The buckets (tBucket) in the order they are updated in.
  extern int kUpdateBuckets[11];
  // Descriptive name: The buckets the game updates while it is paused.
-@@ -600,11 +603,17 @@ void cGame::gainFocus()
+@@ -128,6 +132,9 @@ void cGame::Init()
+     CourseConf = &WorldConf->Configs[bracket(0, gGameData.Roster.Course, kNumCourses - 1)];
+     ClearColour = tRGB(CourseConf->ScreenColour[0] / 255.0f, CourseConf->ScreenColour[1] / 255.0f,
+                        CourseConf->ScreenColour[2] / 255.0f);
++#ifdef TRICKY_PORT // PORT
++    port_ridden_course_void(ClearColour.R, ClearColour.G, ClearColour.B);
++#endif
+     initWorld(AIWorld);
+     AI->init();
+     SideBySide = false;
+@@ -600,11 +607,17 @@ void cGame::gainFocus()
      }
      divideScreen(this);
      HasFocus = true;
@@ -4348,7 +4803,7 @@ index 6d287602..49a9f0b5 100644
      HasFocus = false;
      return 1;
  }
-@@ -615,6 +624,9 @@ void cGame::update()
+@@ -615,6 +628,9 @@ void cGame::update()
          if (HasStartedNextLoad) {
              return;
          }
@@ -4358,7 +4813,7 @@ index 6d287602..49a9f0b5 100644
          // The race is over: starts the loading screen for what comes next, once.
          cGameData* gameData = &gGameData;
          if (gameData->hasVideo()) {
-@@ -645,6 +657,9 @@ void cGame::update()
+@@ -645,6 +661,9 @@ void cGame::update()
          if (OnlyUpdateCameras) {
              updateCameras();
          } else {
@@ -4368,7 +4823,7 @@ index 6d287602..49a9f0b5 100644
              updateGame();
          }
      }
-@@ -658,12 +673,24 @@ int cGame::render()
+@@ -658,12 +677,24 @@ int cGame::render()
      if (!IsLeaving) {
          cAppMan::TheAppMan->TransitionMan->renderFade();
          renderGame(this);
@@ -4393,7 +4848,7 @@ index 6d287602..49a9f0b5 100644
          graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
          graphics->SetViewportOrthographic(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1000.0f);
          graphics->IdentityView();
-@@ -695,20 +722,39 @@ cBoarder* cGame::getRider(int index)
+@@ -695,20 +726,39 @@ cBoarder* cGame::getRider(int index)
      return AI->Boarders[index];
  }
  
@@ -4436,7 +4891,7 @@ index 6d287602..49a9f0b5 100644
      }
  }
  
-@@ -740,6 +786,11 @@ void cGame::updateGame()
+@@ -740,6 +790,11 @@ void cGame::updateGame()
          Replay->update();
      }
      updateBuckets();
@@ -4448,7 +4903,7 @@ index 6d287602..49a9f0b5 100644
      if (gMenuSystem.isActive()) {
          gMenuSystem.input();
      } else if (canPause()) {
-@@ -771,16 +822,23 @@ void cGame::updateGame()
+@@ -771,16 +826,23 @@ void cGame::updateGame()
              }
          }
      }
@@ -4475,7 +4930,7 @@ index 6d287602..49a9f0b5 100644
  
  void resetViewAndDepth()
 diff --git a/src/main/gamedata.cpp b/src/main/gamedata.cpp
-index e4ee29df..edfd7fdf 100644
+index e4ee29df..89787aec 100644
 --- a/src/main/gamedata.cpp
 +++ b/src/main/gamedata.cpp
 @@ -1,5 +1,6 @@
@@ -4499,7 +4954,25 @@ index e4ee29df..edfd7fdf 100644
      Options.OpenCourses =
          (1 << kVenueGaribaldi) | (1 << kVenueSnowdream) | (1 << kVenueElysiumAlps) | (1 << kVenueTrickTutorial);
      Options.OpenRiders = (1 << kFrontEndRiderOrder[0]) | (1 << kFrontEndRiderOrder[1]) |
-@@ -409,6 +417,12 @@ void cGameData::saveRecords()
+@@ -290,8 +298,17 @@ void cGameData::resetPlayerNames()
+     }
+ }
+ 
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
+ tRecordTable* cGameData::getRecords(int list, int course)
+ {
++#ifdef TRICKY_PORT // PORT: a mod's course has its own
++    if (tCourseRecords* records = course == Roster.Course ? port_course_records() : 0) {
++        return list == kRecordList_Race ? &records->Race : list == kRecordList_Showoff ? &records->Showoff
++             : list == kRecordList_TimedRace ? &records->TimedRace : 0;
++    }
++#endif
+     if (list == kRecordList_Race) {
+         return &Options.CourseRecords[course].Race;
+     }
+@@ -409,6 +426,12 @@ void cGameData::saveRecords()
  
  void cGameData::setupRoster()
  {
@@ -4512,7 +4985,7 @@ index e4ee29df..edfd7fdf 100644
      if (Roster.Course == kVenueTrickTutorial) {
          Roster.Mode = kGameModeLesson;
      }
-@@ -481,6 +495,9 @@ int cGameData::isCourseExcluded(int course)
+@@ -481,6 +504,9 @@ int cGameData::isCourseExcluded(int course)
      return (masks[Roster.Mode] >> course) & 1;
  }
  
@@ -4522,7 +4995,7 @@ index e4ee29df..edfd7fdf 100644
  bool cGameData::isCourseOpen(int mode, int course)
  {
      // The courses that each mode offers: all but those of isCourseExcluded.
-@@ -496,6 +513,11 @@ bool cGameData::isCourseOpen(int mode, int course)
+@@ -496,6 +522,11 @@ bool cGameData::isCourseOpen(int mode, int course)
          ~kCourses_Tutorial,                   // kGameModeDemo
          ~kCourses_None                        // kGameModeTest
      };
@@ -4534,7 +5007,7 @@ index e4ee29df..edfd7fdf 100644
      if (gCheatUnlockAll) {
          return (masks[mode] >> course) & 1;
      }
-@@ -768,10 +790,19 @@ void func_00164630()
+@@ -768,10 +799,19 @@ void func_00164630()
  {
  }
  
@@ -4554,7 +5027,32 @@ index e4ee29df..edfd7fdf 100644
      fillStats(&Slots[index], &gBoardInfo[setup->Rider][setup->Board], stats);
  }
  
-@@ -1133,7 +1164,7 @@ void cGameData::setupEvent()
+@@ -1046,6 +1086,11 @@ void cGameData::endRace()
+     int count = 0;
+     tRecordEntry entry;
+     tCourseRecords* record = &Options.CourseRecords[Roster.Course];
++#ifdef TRICKY_PORT // PORT
++    if (port_course_records()) {
++        record = port_course_records();
++    }
++#endif
+     switch (Roster.Mode) {
+     case kGameModePracticeShowoff:
+     case kGameModeCircuitShowoff:
+@@ -1075,6 +1120,12 @@ void cGameData::endRace()
+         break;
+     }
+     }
++#ifdef TRICKY_PORT // PORT: those of a mod's course aren't on the memory card
++    if (port_course_records()) {
++        port_keep_course_records();
++        return;
++    }
++#endif
+     if (count > 0) {
+         HasUnsavedChanges = true;
+     }
+@@ -1133,7 +1184,7 @@ void cGameData::setupEvent()
          setupComputers();
          break;
      case kGameModePracticeKnockdown:
@@ -4563,7 +5061,7 @@ index e4ee29df..edfd7fdf 100644
          setupRace();
          break;
      case kGameModePracticeShowoff:
-@@ -1203,7 +1234,7 @@ void cGameData::setupRandomRoster()
+@@ -1203,7 +1254,7 @@ void cGameData::setupRandomRoster()
      int keys[RIDER_COUNT];
      int i;
      Roster.HeatAndCourse = kHeat_None;
@@ -4572,7 +5070,7 @@ index e4ee29df..edfd7fdf 100644
      for (i = 0; i < RIDER_COUNT; i++) {
          riders[i] = i;
          keys[i] = BXrand();
-@@ -1231,7 +1262,7 @@ void cGameData::setupComputers()
+@@ -1231,7 +1282,7 @@ void cGameData::setupComputers()
      }
      SORT_shell(RIDER_COUNT, keys, riders);
      for (i = 0; i < Roster.Count; i++) {
@@ -4581,7 +5079,7 @@ index e4ee29df..edfd7fdf 100644
      }
      gpAggressionManager->setupRoster(Roster.Count, Roster.Entries, Slots);
      gRaceOpening.chooseForRace(Roster.Entries[0].Rider, Roster.Course, Roster.Mode, kHeat_None);
-@@ -1308,6 +1339,14 @@ void cGameData::setupRace()
+@@ -1308,6 +1359,14 @@ void cGameData::setupRace()
                      rider = static_cast<tRiderId>(i);
                  }
              }
@@ -4596,7 +5094,7 @@ index e4ee29df..edfd7fdf 100644
              weights[rider] = -1;
              riders[count] = rider;
              count++;
-@@ -1318,12 +1357,45 @@ void cGameData::setupRace()
+@@ -1318,12 +1377,45 @@ void cGameData::setupRace()
          tRiderId firstPlayer = riders[0];
          tRiderId rider;
          int slot;
@@ -4642,7 +5140,7 @@ index e4ee29df..edfd7fdf 100644
              playerPlace++;
          }
          if (Roster.Course == kVenueAlaska && (playerPlace == 2 || playerPlace == 3)) {
-@@ -1334,7 +1406,7 @@ void cGameData::setupRace()
+@@ -1334,7 +1426,7 @@ void cGameData::setupRace()
          if (rivals->Riders[0] != RIDER_COUNT) {
              int rivalPlace = -1;
              for (int i = 0; i < Roster.Count && rivalPlace == -1; i++) {
@@ -4651,7 +5149,7 @@ index e4ee29df..edfd7fdf 100644
                      rivalPlace = i;
                  }
              }
-@@ -1354,18 +1426,18 @@ void cGameData::setupRace()
+@@ -1354,18 +1446,18 @@ void cGameData::setupRace()
          if (rivals->Riders[1] != RIDER_COUNT) {
              int rivalPlace = -1;
              for (int i = 0; i < Roster.Count && rivalPlace == -1; i++) {
@@ -4675,7 +5173,7 @@ index e4ee29df..edfd7fdf 100644
                  }
                  // Puts the second rival right behind the player.
                  SWAP_PLACES(slots, riders, playerPlace + 1, rivalPlace, slot, rider);
-@@ -1500,3 +1572,17 @@ void cGameData::allocReplayFile()
+@@ -1500,3 +1592,17 @@ void cGameData::allocReplayFile()
      ReplayFileSize = kReplayFileSize;
      ReplayFile = REAL__MEM_alloc("Replay load", kReplayFileSize, MEMF_FROMTOP);
  }
@@ -4725,10 +5223,18 @@ index 5892c95e..7495d14b 100644
      void freeReplayFile();
      // Descriptive name: the rider the player had when the roster was last made, -1 for another player and 12 for none.
 diff --git a/src/main/gamedatarecords.cpp b/src/main/gamedatarecords.cpp
-index eeac4e93..10b1691b 100644
+index eeac4e93..0c36b711 100644
 --- a/src/main/gamedatarecords.cpp
 +++ b/src/main/gamedatarecords.cpp
-@@ -25,14 +25,14 @@ inline void* copyMemory(void* dest, const void* source, unsigned int size)
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
+ #include "main/game.h"
+ #include "ai/boarder.h"
+ #include "main/gamedata.h"
+@@ -25,14 +28,14 @@ inline void* copyMemory(void* dest, const void* source, unsigned int size)
  void cGameData::useReplayRoster()
  {
      IsReplayLoaded = true;
@@ -4745,7 +5251,27 @@ index eeac4e93..10b1691b 100644
          cAppMan::TheAppMan->Game->Replay->load(&savedReplay);
          freeReplayFile();
      }
-@@ -171,8 +171,16 @@ void cGameData::countRide(int rider, int course)
+@@ -115,6 +118,11 @@ void cGameData::resetTrickBooks()
+ // Keeps a rider's bests, and the course each was made on.
+ void cGameData::updateRiderRecords(int rider, tRiderStats results, int course)
+ {
++#ifdef TRICKY_PORT // PORT: the profile only knows the game's own courses
++    if (port_ridden_course() >= 0) {
++        return;
++    }
++#endif
+     if (Options.RiderProgress[rider].Bests.MostFrags.Value < results.NumFrags) {
+         Options.RiderProgress[rider].Bests.MostFrags.Value = results.NumFrags;
+         Options.RiderProgress[rider].Bests.MostFrags.Track = static_cast<tCourseId>(course);
+@@ -168,11 +176,24 @@ void cGameData::addShowoffScore(int rider, int course, int score)
+ 
+ void cGameData::countRide(int rider, int course)
+ {
++#ifdef TRICKY_PORT // PORT
++    if (port_ridden_course() >= 0) {
++        return;
++    }
++#endif
      Options.RiderProgress[rider].Bests.TimesRidden[course]++;
  }
  
@@ -4830,10 +5356,19 @@ index 95048439..e1b50e65 100644
      float centres[kPicturesPerPage] = {0.166f, 0.333f, 0.5f, 0.666f, 0.833f};
      float widths[kPicturesPerPage] = {90.0f, 90.0f, 90.0f, 90.0f, 90.0f};
 diff --git a/src/main/loadmodules.cpp b/src/main/loadmodules.cpp
-index 0268d78f..e123177e 100644
+index 0268d78f..0bfe98ba 100644
 --- a/src/main/loadmodules.cpp
 +++ b/src/main/loadmodules.cpp
-@@ -26,6 +26,9 @@
+@@ -1,5 +1,8 @@
+ // Descriptive file name (the real one isn't known).
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
+ #include "gamevecdelete.h"
+ #include "main/loadmodules.h"
+ #include "sound/bxaudio.h"
+@@ -26,6 +29,9 @@
  #include "ui/overlaydefaults.h"
  #include "ui/overlaycolours.h"
  #include "render/2drender.h"
@@ -4843,7 +5378,7 @@ index 0268d78f..e123177e 100644
  
  
  // Descriptive name: the table that LOCALE_getstr takes a text from. For ids that a call gives.
-@@ -202,6 +205,9 @@ int cFlakeSpinnerLoad::continueLoad()
+@@ -202,6 +208,9 @@ int cFlakeSpinnerLoad::continueLoad()
          void* fontFile;
          cFont& font = TitleFont;
          ASYNCFILE_release(LoadHandle, &fontFile, 0);
@@ -4853,7 +5388,7 @@ index 0268d78f..e123177e 100644
          font.linkFont(ps2_ptr_cast<const char*>(fontFile), 0, 0);
          font.ScaleX = 1.25f;
          font.ScaleY = 1.0f;
-@@ -217,6 +223,9 @@ int cFlakeSpinnerLoad::continueLoad()
+@@ -217,6 +226,9 @@ int cFlakeSpinnerLoad::continueLoad()
          void* fontFile;
          cFont& font = MenuFont;
          ASYNCFILE_release(LoadHandle, &fontFile, 0);
@@ -4863,23 +5398,35 @@ index 0268d78f..e123177e 100644
          font.linkFont(ps2_ptr_cast<const char*>(fontFile), 0, 0);
          font.ScaleX = 1.25f;
          font.ScaleY = 1.0f;
-@@ -436,8 +445,15 @@ void cFlakeSpinnerLoad::render()
+@@ -242,6 +254,11 @@ int cFlakeSpinnerLoad::continueLoad()
+                     REAL__MEM_free(pictureFile);
+                     pictureFile = PictureBuffer;
+                 }
++#ifdef TRICKY_PORT // PORT: the course's picture, of a mod's
++                if (libc__strcmp(LoadingPicture->Name, "ldtr") == 0) {
++                    port_course_banner(ps2_ptr_cast<SHAPE*>(SHAPE_pointer(pictureFile, 0)) + 1);
++                }
++#endif
+                 LoadingPicture->Texture =
+                     cAppMan::TheAppMan->GraphicsMan->AddTexture(ps2_ptr_cast<const SHAPE*>(SHAPE_pointer(pictureFile, 0)),
+                         LoadingPicture->Name, GM_TEXTYPE_DYNAMIC);
+@@ -436,8 +453,15 @@ void cFlakeSpinnerLoad::render()
          graphics->IdentityView();
          graphics->SetDrawLayer(LOAD_LAYER_BACKDROP);
          static_cast<cPS2GraphicsMan*>(cAppMan::TheAppMan->GraphicsMan)->SetLastPictureWeight(0.0f);
 +#ifdef TRICKY_PORT
 +        int stretched = port_ui_stretch_edges(1); // PORT: loading screens fill a wide picture
-         renderPictures();
-         renderTexts();
-+        port_ui_stretch_edges(stretched);
-+#else
 +        renderPictures();
 +        renderTexts();
++        port_ui_stretch_edges(stretched);
++#else
+         renderPictures();
+         renderTexts();
 +#endif
          graphics->SetDrawLayer(LOAD_LAYER_LOADING_TEXT);
          gShapeRenderer.setColour(tARGB(1.0f, 1.0f, 1.0f, 1.0f));
          if (LoadStage == kFlakeLoad_Finish) {
-@@ -488,8 +504,14 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+@@ -488,8 +512,14 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
      float y = 0.0f;
      for (int i = 0; i < 2; i++) {
          graphics->SetTexture(-1, 0);
@@ -4894,7 +5441,7 @@ index 0268d78f..e123177e 100644
          drawPictureScaled(&slots[kSlot_BackdropStep], x + 120.0f, y + 80.0f - height, PICTURE_UPSIDE_DOWN, 1.0f, 1.0f);
          graphics->SetTexture(-1, 0);
          gShapeRenderer.drawRect(x + 120.0f + width, y + 80.0f - height, 400.0f - width, height);
-@@ -507,7 +529,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+@@ -507,7 +537,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
      gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
      for (int i = 0; i < 2; i++) {
          graphics->SetTexture(-1, 0);
@@ -4906,7 +5453,7 @@ index 0268d78f..e123177e 100644
          drawPictureScaled(&slots[kSlot_BackdropStep], x + 120.0f, y + 400.0f, 0, 1.0f, 1.0f);
          graphics->SetTexture(-1, 0);
          gShapeRenderer.drawRect(x + 120.0f + width, y + 400.0f, 400.0f - width, height);
-@@ -516,7 +542,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
+@@ -516,7 +550,11 @@ void cFlakeSpinnerLoad::drawBackdrop(tOverlayPicture* slots)
          gShapeRenderer.drawRect(x + 520.0f + width, y + 400.0f, right - 520.0f - width, height);
          drawPictureScaled(&slots[kSlot_BackdropLast], x + right, y + 400.0f, 0, 1.0f, 1.0f);
          graphics->SetTexture(-1, 0);
@@ -4918,6 +5465,54 @@ index 0268d78f..e123177e 100644
          x += 8.0f;
          y -= 8.0f;
          gShapeRenderer.setColour(0.4f, 0.0f, 0.0f, 0.0f);
+@@ -832,6 +870,13 @@ void c1PTrackLoad::setupTexts()
+     copyText(Texts[kText_Location], gGameData.getLocationText(getLoadTrack()));
+     copyText(Texts[kText_VerticalDrop], gGameData.getVerticalDropText(getLoadTrack()));
+     copyText(Texts[kText_Length], gGameData.getLengthText(getLoadTrack()));
++#ifdef TRICKY_PORT // PORT: what a mod says of its course
++    copyText(Texts[kText_Track], port_loading_course_name(Texts[kText_Track]));
++    copyText(Texts[kText_Difficulty], port_loading_course_text("difficulty", Texts[kText_Difficulty]));
++    copyText(Texts[kText_Location], port_loading_course_text("location", Texts[kText_Location]));
++    copyText(Texts[kText_VerticalDrop], port_loading_course_text("drop", Texts[kText_VerticalDrop]));
++    copyText(Texts[kText_Length], port_loading_course_text("length", Texts[kText_Length]));
++#endif
+     widenText(Texts[kText_Rider], getRiderName(rider));
+     copyText(Texts[kText_Rank], gGameData.getRankText(gGameData.getSlotId(0)));
+     int chapters = countChapters(0);
+@@ -938,6 +983,13 @@ void c1PTrackLoad::renderPictures()
+         graphics->SetDrawLayer(LOAD_LAYER_MAP_MARKER);
+         gShapeRenderer.setColour(tARGB(1.0f, 1.0f, 1.0f, 1.0f));
+         float size = Timeline.getValue(kTiming_MapMarker);
++#ifdef TRICKY_PORT // PORT: a mod can say where its course is
++        float across, down;
++        if (port_loading_course_marker(across, down)) {
++            drawPictureScaled(&Slots[kSlot_MapMarker], width * across + 320.0f, height * down + 0.0f, PICTURE_CENTRED,
++                              size, size);
++        } else
++#endif
+         if (getLoadTrack() != kVenueUntracked) {
+             drawPictureScaled(&Slots[kSlot_MapMarker], width * gGameData.getMapX(getLoadTrack()) + 320.0f,
+                           height * gGameData.getMapY(getLoadTrack()) + 0.0f, PICTURE_CENTRED, size, size);
+@@ -1321,6 +1373,9 @@ void c1PFELoad::setupTexts()
+     }
+     SET_MODE_TEXT(Texts[kText_Mode], gGameData.Roster.Mode);
+     copyText(Texts[kText_Track], LOCALE_getstr(getTexts(), gGameData.getTrackNameId(gGameData.Roster.Course)));
++#ifdef TRICKY_PORT // PORT
++    copyText(Texts[kText_Track], port_loading_course_name(Texts[kText_Track]));
++#endif
+     copyText(Texts[kText_RiderLabel], appText(kLOAD_rider));
+     copyText(Texts[kText_ChapterLabel], appText(kLOAD_trickchapter));
+     copyText(Texts[kText_RankLabel], appText(kLOAD_ranking));
+@@ -1526,6 +1581,9 @@ void c2PFELoad::setupTexts()
+         break;
+     }
+     copyText(Texts[kText_Track], LOCALE_getstr(getTexts(), gGameData.getTrackNameId(gGameData.Roster.Course)));
++#ifdef TRICKY_PORT // PORT
++    copyText(Texts[kText_Track], port_loading_course_name(Texts[kText_Track]));
++#endif
+     copyText(Texts[kText_RiderLabel], appText(kLOAD_rider));
+     copyText(Texts[kText_RankLabel], appText(kLOAD_ranking));
+     copyText(Texts[kText_ChapterLabel], appText(kLOAD_trickchapter));
 diff --git a/src/main/raceopening.cpp b/src/main/raceopening.cpp
 index b21be229..a1eb2ec5 100644
 --- a/src/main/raceopening.cpp
@@ -4992,10 +5587,32 @@ index b21be229..a1eb2ec5 100644
      roster->OpeningEntry = entry;
      roster->Unknown91C = 0;
 diff --git a/src/main/raceprogress.cpp b/src/main/raceprogress.cpp
-index e1273a91..f18b31cd 100644
+index e1273a91..11dd63b2 100644
 --- a/src/main/raceprogress.cpp
 +++ b/src/main/raceprogress.cpp
-@@ -105,6 +105,14 @@ int getShowoffMedal(int score, int course)
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "ps2/mod_courses.h" // PORT: the courses of mods
+ #include "ai/boarder.h"
+ #include "bx/appman.h"
+ #include "ai/aimanager.h"
+@@ -92,6 +93,15 @@ tCourseOrder* findShowoffOrder(int course, int* index)
+ 
+ int getShowoffMedal(int score, int course)
+ {
++#ifdef TRICKY_PORT // PORT: a mod can have its own for its course
++    int points[3];
++    if (port_ridden_course_medals(points)) {
++        return score >= points[0]   ? kMedalGold
++               : score >= points[1] ? kMedalSilver
++               : score >= points[2] ? kMedalBronze
++                                    : kMedalNone;
++    }
++#endif
+     // Pipedream isn't one of the circuit's courses, so that kShowoffCourseOrder has no limits for it.
+     if (course == kVenuePipedream) {
+         if (score >= 800000) {
+@@ -105,6 +115,14 @@ int getShowoffMedal(int score, int course)
          }
          return kMedalNone;
      }
@@ -5010,7 +5627,7 @@ index e1273a91..f18b31cd 100644
      int index;
      tCourseOrder* order = findShowoffOrder(course, &index);
      for (int i = 0; i < 3; i++) {
-@@ -594,7 +602,7 @@ void cWorldCircuit::setupRace()
+@@ -594,7 +612,7 @@ void cWorldCircuit::setupRace()
  {
      int index;
      findRaceOrder(Roster->Course, &index);
@@ -5019,7 +5636,7 @@ index e1273a91..f18b31cd 100644
      Roster->HeatAndCourse = Heat + (index << 16);
      // Before the first heat: the riders that a heat's opening asks for can't be picked at random, there or in an earlier heat.
      if (Heat == kHeat_QuarterFinal) {
-@@ -630,8 +638,8 @@ void cWorldCircuit::setupRace()
+@@ -630,8 +648,8 @@ void cWorldCircuit::setupRace()
      gRaceOpening.reset();
      gRaceOpening.chooseForRace(Slot->Info->Rider, Roster->Course, Roster->Mode, Heat);
      tRaceRivals* rivals = gRaceOpening.getRivals();
@@ -5030,7 +5647,7 @@ index e1273a91..f18b31cd 100644
          riders[i] = RIDER_COUNT;
      }
      // The player starts between the first two rivals, and never third or fourth on Alaska.
-@@ -655,7 +663,7 @@ void cWorldCircuit::setupRace()
+@@ -655,7 +673,7 @@ void cWorldCircuit::setupRace()
          if (i != 0 && i != 1) {
              tRiderId rival = rivals->Riders[i];
              if (rival != RIDER_COUNT) {
@@ -5039,7 +5656,7 @@ index e1273a91..f18b31cd 100644
                      if (riders[j] == RIDER_COUNT) {
                          riders[j] = rival;
                          gRivalChoices[rival].InRace = RIVAL_NO;
-@@ -676,7 +684,7 @@ void cWorldCircuit::setupRace()
+@@ -676,7 +694,7 @@ void cWorldCircuit::setupRace()
          }
      }
      int used = 0;
@@ -5048,7 +5665,7 @@ index e1273a91..f18b31cd 100644
          if (riders[i] != RIDER_COUNT) {
              used |= 1 << riders[i];
          } else {
-@@ -703,7 +711,7 @@ void cWorldCircuit::setupRace()
+@@ -703,7 +721,7 @@ void cWorldCircuit::setupRace()
              used |= 1 << rider;
          }
      }
@@ -9994,10 +10611,35 @@ index 1eec8251..35bde981 100644
  // Monitors the sounds played from banks.
  class cBankMonitor : public cMonitor {
 diff --git a/src/sound/bxaudio.cpp b/src/sound/bxaudio.cpp
-index baca39cd..b477131a 100644
+index baca39cd..677fc222 100644
 --- a/src/sound/bxaudio.cpp
 +++ b/src/sound/bxaudio.cpp
-@@ -897,7 +897,7 @@ void cBXAudio::InGameLoad()
+@@ -1,5 +1,6 @@
+ // Descriptive file name (the real one isn't known).
+ #include "common.h"
++#include "ps2/mod_courses.h" // PORT: the courses of mods
+ #include "bx/core/hashname.h"
+ #include "gamevecdelete.h"
+ #include "gamedelete.h"
+@@ -481,11 +482,16 @@ void cBXAudio::UpdateAudio(int inGame, float seconds)
+ 
+ // Descriptive name: loads the sound bank that the entry `key` of the bank list names, if the entry just read, id, is
+ // that one. The loads of a race and of the front end use it 8 times.
++#ifdef TRICKY_PORT // PORT: a mod's course can have banks of its own
++#define BANK_PATH(file) const_cast<char*>(port_ridden_course_bank(file))
++#else
++#define BANK_PATH(file) file
++#endif
+ #define LOAD_LISTED_BANK(banks, id, key, base, name, file, bank) \
+     if (!stricmp_(id, key)) { \
+         banks.AssignString(key, name); \
+         sprintf(file, "%s%s", base, name); \
+-        BANK_SyncLoad(bank, file, 0); \
++        BANK_SyncLoad(bank, BANK_PATH(file), 0); \
+     }
+ 
+ // Sets the front end's sound up: its volume levels, the banks its section of the bank list names (the characters'
+@@ -897,7 +903,7 @@ void cBXAudio::InGameLoad()
      markLoadStep("InGameLoadStart");
      FileParser levels(kpAudioConfigFilename, MEMF_FROMTOP);
      ReadVolumeScaling(&levels, "IGLEVELSCALING", track);
@@ -10006,7 +10648,19 @@ index baca39cd..b477131a 100644
      MenuSoundHandle = -1;
      ClearBankUse();
      markLoadStep("InGameLoadA");
-@@ -1836,7 +1836,13 @@ void cBXAudio::WorldSound(tInstanceRecord* inst, int sound)
+@@ -973,7 +979,11 @@ void cBXAudio::InGameLoad()
+             }
+         }
+     }
++#ifdef TRICKY_PORT // PORT
++    BANK_AllocMem(SOUND_BANK_SWAP, port_ridden_course_bank_size(100 * 1024), 0, 0);
++#else
+     BANK_AllocMem(SOUND_BANK_SWAP, 100 * 1024, 0, 0);
++#endif
+     BANK_AllocMem(SOUND_BANK_MUSIC, 550 * 1024, 0, 0);
+     BANK_ShareBank(SOUND_BANK_MUSIC + 1, SOUND_BANK_MUSIC);
+     BANK_ShareBank(SOUND_BANK_MUSIC + 2, SOUND_BANK_MUSIC);
+@@ -1836,7 +1846,13 @@ void cBXAudio::WorldSound(tInstanceRecord* inst, int sound)
          OPTS_VolControl(GetCurrAppliedVolumePtr(keVolumeControl_SFX));
          OPTS_Position(&pos);
          OPTS_StaticPos();
@@ -10020,6 +10674,27 @@ index baca39cd..b477131a 100644
          OPTS_Viewport(GetClosestCamera(&pos));
          int handle = SFX_End();
          PlayHistoryAdd(ps2_ptr_cast<int>(inst), handle, mCounter + SOUND_REPEAT_DELAY, 0);
+@@ -2302,6 +2318,11 @@ void cBXAudio::FillBankNames(char* names)
+ 
+ int cBXAudio::LoadAmbienceBank(int index)
+ {
++#ifdef TRICKY_PORT // PORT: the list of a mod's course may not have the one that is asked for
++    if (index < 0 || index >= NumBankNames) {
++        return -1;
++    }
++#endif
+     int bank = SOUND_BANK_SWAP;
+     if (!BankLoaded[index]) {
+         switch (BANK_Status(bank)) {
+@@ -2321,7 +2342,7 @@ int cBXAudio::LoadAmbienceBank(int index)
+         return -1;
+     case EMPTY:
+         BankLoaded[index] = 1;
+-        BANK_AsyncLoad(bank, BankNames[index], MEMF_FROMTOP);
++        BANK_AsyncLoad(bank, BANK_PATH(BankNames[index]), MEMF_FROMTOP);
+         return -1;
+     }
+     return -1;
 diff --git a/src/sound/bxaudio.h b/src/sound/bxaudio.h
 index a75ab6cc..a69aaa91 100644
 --- a/src/sound/bxaudio.h
@@ -10191,12 +10866,15 @@ index d2fb5cfc..9603c15f 100644
              }
              handle = Pop(ScriptHandles);
 diff --git a/src/ui/hudoverlay.cpp b/src/ui/hudoverlay.cpp
-index fdde0395..4cd41b31 100644
+index fdde0395..729c6630 100644
 --- a/src/ui/hudoverlay.cpp
 +++ b/src/ui/hudoverlay.cpp
-@@ -1,6 +1,10 @@
+@@ -1,6 +1,13 @@
  // Descriptive file name (the real one isn't known).
  #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
  #include "stdio.h"
 +#include "ps2/riders.h"
 +#ifdef TRICKY_PORT
@@ -10205,7 +10883,7 @@ index fdde0395..4cd41b31 100644
  // Order matters for the match.
  #include "bx/appman.h"
  #include "object/objunknown346488.h"
-@@ -175,6 +179,50 @@ void getScoreColourAt(int index, tARGB* colour)
+@@ -175,6 +182,50 @@ void getScoreColourAt(int index, tARGB* colour)
  
  
  
@@ -10256,7 +10934,7 @@ index fdde0395..4cd41b31 100644
  
  cHUDOverlay::cHUDOverlay()
  {
-@@ -346,6 +394,12 @@ cHUDOverlay::cHUDOverlay()
+@@ -346,6 +397,12 @@ cHUDOverlay::cHUDOverlay()
          MedalPoints[0] = 800000;
          MedalPoints[1] = 500000;
          MedalPoints[2] = 250000;
@@ -10269,7 +10947,22 @@ index fdde0395..4cd41b31 100644
      } else {
          SET_MEDAL_POINTS(MedalPoints, course, kVenueGaribaldi, 55000, 40000, 25000)
          SET_MEDAL_POINTS(MedalPoints, course, kVenueSnowdream, 95000, 65000, 35000)
-@@ -745,9 +799,19 @@ void cHUDOverlay::renderBack()
+@@ -356,6 +413,14 @@ cHUDOverlay::cHUDOverlay()
+         SET_MEDAL_POINTS(MedalPoints, course, kVenueAlohaIceJam, 175000, 115000, 75000)
+         SET_MEDAL_POINTS(MedalPoints, course, kVenueAlaska, 500000, 300000, 150000)
+     }
++#ifdef TRICKY_PORT // PORT: a mod can have its own for its course
++    int medals[3];
++    if (port_ridden_course_medals(medals)) {
++        for (int i = 0; i < 3; i++) {
++            MedalPoints[i] = medals[i];
++        }
++    }
++#endif
+     // What each detail of the HUD shows: the same everywhere at first, then by the course, the number of riders and
+     // the kind of event.
+     int raceCourse = gGameData.getRoster()->getCourse();
+@@ -745,9 +810,19 @@ void cHUDOverlay::renderBack()
      if (cAppMan::TheAppMan->Game->OverlayMan->getPauseMenuOverlay()->isManagerActive()) {
          return;
      }
@@ -10289,7 +10982,7 @@ index fdde0395..4cd41b31 100644
      float scaleX = 640.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenWidth();
      float scaleY = 480.0f / cAppMan::TheAppMan->GraphicsMan->GetScreenHeight();
      for (int i = 0; i < cAppMan::TheAppMan->Game->NumViews; i++) {
-@@ -769,9 +833,19 @@ void cHUDOverlay::renderFront()
+@@ -769,9 +844,19 @@ void cHUDOverlay::renderFront()
      if (cAppMan::TheAppMan->Game->OverlayMan->getPauseMenuOverlay()->isManagerActive()) {
          return;
      }
@@ -10309,7 +11002,7 @@ index fdde0395..4cd41b31 100644
      cGraphicsMan* graphics = cAppMan::TheAppMan->GraphicsMan;
      graphics->SetDrawLayer(5); // nothing is drawn in it: drawText sets HUD_LAYER_TEXT
      float scaleX = 640.0f / graphics->GetScreenWidth();
-@@ -867,7 +941,11 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
+@@ -867,7 +952,11 @@ void cHUDOverlay::drawPictures(int index, float top, float left, float width, fl
                  rider->UberIconHeight = part * 40.0f;
                  float speed = (1.0f - rider->UberIconHeight / 40.0f) * 0.15f;
                  float spin = rider->UberIconSpin;
@@ -10321,7 +11014,7 @@ index fdde0395..4cd41b31 100644
                      rider->UberIconSpin = spin - speed;
                  }
                  if (spin <= -3.0f) {
-@@ -1359,6 +1437,24 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+@@ -1359,6 +1448,24 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
          alpha = 1.0f;
      }
      graphics->SetDrawLayer(HUD_LAYER_TEXT);
@@ -10346,7 +11039,7 @@ index fdde0395..4cd41b31 100644
      if (ShownParts & HUD_PLACE) {
          const tHUDEntry& entry = *getEntry(HUD_AT_PLACE);
          const tHUDEntry& suffix = *getEntry(HUD_AT_PLACE_SUFFIX);
-@@ -1371,13 +1467,17 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+@@ -1371,13 +1478,17 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
          } else {
              gShapeRenderer.setColour(alpha, 1.0f, 1.0f, 1.0f);
          }
@@ -10366,7 +11059,7 @@ index fdde0395..4cd41b31 100644
      }
      if (ShownParts & HUD_RACE_TIME) {
          if (cAppMan::TheAppMan->Game->AI->CurrentAIState != AIS_Countdown) {
-@@ -1494,13 +1594,11 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
+@@ -1494,13 +1605,11 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float
          font->textShadowed(entry.ScaleY + bounce, x, y - unitHeight, unit);
      }
      if ((ShownParts & (HUD_PLACE | HUD_MEDAL)) == HUD_PLACE) {
@@ -10428,10 +11121,19 @@ index 1557278d..1bb7637d 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 1554f9ad..33820857 100644
+index 1554f9ad..e41f3dd4 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
-@@ -43,6 +43,13 @@
+@@ -1,5 +1,8 @@
+ // Descriptive file name (the real one isn't known).
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
+ #include "gamedelete.h"
+ #include <stdio.h>
+ #include <string.h>
+@@ -43,6 +46,13 @@
  
  #include "ui/overlaycolours.h"
  #include "ui/overlaydefaults.h"
@@ -10445,7 +11147,7 @@ index 1554f9ad..33820857 100644
  
  // Descriptive name: adds a line to the menu below a results table. Two statements: always use it inside braces.
  #define ADD_MENU_LINE(id, textId)                                  \
-@@ -444,7 +451,13 @@ void cScreenOverlay::renderBackForView()
+@@ -444,7 +454,13 @@ void cScreenOverlay::renderBackForView()
                  graphics->PushViewport();
                  graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
                  graphics->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1000.0f);
@@ -10459,7 +11161,7 @@ index 1554f9ad..33820857 100644
                  graphics->PopViewport();
              }
          } else if ((Flags >> view) & 1) {
-@@ -464,7 +477,13 @@ void cScreenOverlay::renderFrontForView()
+@@ -464,7 +480,13 @@ void cScreenOverlay::renderFrontForView()
                  graphics->PushViewport();
                  graphics->SetViewportWindow(0.0f, 0.0f, graphics->GetScreenWidth(), graphics->GetScreenHeight());
                  graphics->SetViewportOrthographic(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1000.0f);
@@ -10473,7 +11175,7 @@ index 1554f9ad..33820857 100644
                  graphics->PopViewport();
              }
          } else if ((Flags >> view) & 1) {
-@@ -1162,7 +1181,11 @@ void cBackdropOverlay::drawMenu(float x, float y, int align, const unsigned shor
+@@ -1162,7 +1184,11 @@ void cBackdropOverlay::drawMenu(float x, float y, int align, const unsigned shor
      float left = x;
      float top = y;
      // The selected text grows and shrinks a little with each frame.
@@ -10485,7 +11187,21 @@ index 1554f9ad..33820857 100644
          if (gSelectedTextScale > 1.1f || gSelectedTextScale < 0.99f) {
              gSelectedTextScaleStep = -gSelectedTextScaleStep;
          }
-@@ -1454,6 +1477,18 @@ cPauseMenuOverlay::cPauseMenuOverlay()
+@@ -1303,8 +1329,13 @@ void cResultsOverlay::drawHeader(float y)
+     gShapeRenderer.scaleAlpha(TextAlpha);
+     top += 7.0f;
+     const void* texts = cAppMan::TheAppMan->TextTable;
++#ifdef TRICKY_PORT // PORT: or a mod's
++    TitleFont->textShadowed(0.78f, 116.0f, top,
++        port_ridden_course_name(LOCALE_getstr(texts, gGameData.getTrackNameId(gGameData.Roster.Course))));
++#else
+     TitleFont->textShadowed(0.78f, 116.0f, top,
+         LOCALE_getstr(texts, gGameData.getTrackNameId(gGameData.Roster.Course)));
++#endif
+ }
+ 
+ void cResultsOverlay::drawColumnDivider()
+@@ -1454,6 +1485,18 @@ cPauseMenuOverlay::cPauseMenuOverlay()
      setUpOptionsPage();
      PageDepth = -1;
      TrickInfo.Font = cAppMan::TheAppMan->MenuFont;
@@ -10504,7 +11220,7 @@ index 1554f9ad..33820857 100644
      gGameData.HasQuit = false;
      gGameData.HasNextEvent = 0;
      gGameData.HasNewRank = 0;
-@@ -1761,6 +1796,17 @@ void cPauseMenuOverlay::updateMainPage()
+@@ -1761,6 +1804,17 @@ void cPauseMenuOverlay::updateMainPage()
  {
      tPauseMenuPage* page = &Pages[kPausePage_Main];
      int buttons = getPressed(-1);
@@ -10522,7 +11238,7 @@ index 1554f9ad..33820857 100644
      if (buttons & (PAD_TRIANGLE | PAD_SELECT)) {
          playBackSound();
          if (TrickBookOpen) {
-@@ -2145,6 +2191,11 @@ void cCountdownOverlay::updateOverlay()
+@@ -2145,6 +2199,11 @@ void cCountdownOverlay::updateOverlay()
  
  void cCountdownOverlay::renderBack()
  {
@@ -10534,7 +11250,7 @@ index 1554f9ad..33820857 100644
      if (cAppMan::TheAppMan->Game->OverlayMan->isGamePaused()) {
          return;
      }
-@@ -2310,6 +2361,9 @@ void cPopFinishOverlay::renderBack()
+@@ -2310,6 +2369,9 @@ void cPopFinishOverlay::renderBack()
      if (Entries[view].Delay > 0) {
          return;
      }
@@ -10544,7 +11260,7 @@ index 1554f9ad..33820857 100644
      Entries[view].Alpha += 0.05f;
      if (Entries[view].Alpha > 1.0f) {
          Entries[view].Alpha = 1.0f;
-@@ -2404,13 +2458,18 @@ void cPopFinishOverlay::renderFront()
+@@ -2404,13 +2466,18 @@ void cPopFinishOverlay::renderFront()
          gShapeRenderer.setColour(COLOUR_YELLOW);
          gShapeRenderer.scaleAlpha(Entries[view].Alpha);
          int suffix;
@@ -10566,7 +11282,7 @@ index 1554f9ad..33820857 100644
      }
      // The time or the points.
      if (Entries[view].ResultText[0]) {
-@@ -2669,7 +2728,7 @@ void cRaceResultsOverlay::setupRaceResults()
+@@ -2669,7 +2736,7 @@ void cRaceResultsOverlay::setupRaceResults()
          setColumnHeader(4, appText(kOvTitleTime));
          NumColumns = 5;
      }
@@ -10575,7 +11291,7 @@ index 1554f9ad..33820857 100644
      // The menu below the table.
      ADD_MENU_LINE(RESULTS_CONTINUE, kOvOptionNextEvent);
      ADD_MENU_LINE(RESULTS_RESTART, kOvOptionRestart);
-@@ -2679,11 +2738,10 @@ void cRaceResultsOverlay::setupRaceResults()
+@@ -2679,11 +2746,10 @@ void cRaceResultsOverlay::setupRaceResults()
      setTitle(appText(kOvSingleEventResults));
      int i;
      // The table: place, name and time. The players' rows are yellow.
@@ -10591,7 +11307,7 @@ index 1554f9ad..33820857 100644
          unsigned short text[24];
          usprintf(text, "%d%s", place, appText(suffix));
          setColumnText(0, i, text);
-@@ -2699,7 +2757,7 @@ void cRaceResultsOverlay::setupRaceResults()
+@@ -2699,7 +2765,7 @@ void cRaceResultsOverlay::setupRaceResults()
              formatRaceTime(results->FinishTimes[entry], getColumnText(4, i));
          }
          if (ShowsMedalList && roster->Entries[entry].SlotId >= 0) {
@@ -10600,7 +11316,7 @@ index 1554f9ad..33820857 100644
              setMedalText();
          }
      }
-@@ -3149,13 +3207,16 @@ void cRaceResultsOverlay::renderFront()
+@@ -3149,13 +3215,16 @@ void cRaceResultsOverlay::renderFront()
              MenuFont->textShadowed(0.6f, gResultsColumnPositions[3], gResultsRowPositions[0] - 23.0f, text);
          }
          // The arrows beside the bars move to the side and start again.
@@ -10618,7 +11334,7 @@ index 1554f9ad..33820857 100644
              if (roster->Entries[entry].SlotId == -1) {
                  drawChangeBar(gResultsColumnPositions[2], gResultsRowPositions[i] + 3.0f,
                      results->Records[entry].AngerBefore[0], results->Records[entry].AngerAfter[0], time);
-@@ -3545,8 +3606,9 @@ void cNextRaceOverlay::setupNextRace()
+@@ -3545,8 +3614,9 @@ void cNextRaceOverlay::setupNextRace()
      }
      // A row for each rider that the game controls.
      int line = 0;
@@ -10630,7 +11346,7 @@ index 1554f9ad..33820857 100644
          if (roster->Entries[i].SlotId == -1) {
              setColumnText(0, line, roster->Entries[i].Name);
              gResultsRowColours[line] = kResultsColourNone;
-@@ -3594,6 +3656,14 @@ void cNextRaceOverlay::setupNextShowoff()
+@@ -3594,6 +3664,14 @@ void cNextRaceOverlay::setupNextShowoff()
          formatText(MedalPoints[1], format, text);
          sprintf(text, "%d", 250000);
          formatText(MedalPoints[2], format, text);
@@ -10645,7 +11361,23 @@ index 1554f9ad..33820857 100644
      } else {
          SET_MEDAL_POINTS(points, course, kVenueGaribaldi, "55000", "40000", "25000");
          SET_MEDAL_POINTS(points, course, kVenueSnowdream, "95000", "65000", "35000");
-@@ -3646,7 +3716,7 @@ void cNextRaceOverlay::renderBack()
+@@ -3607,6 +3685,15 @@ void cNextRaceOverlay::setupNextShowoff()
+             formatText(MedalPoints[i], format, points[i]);
+         }
+     }
++#ifdef TRICKY_PORT // PORT: a mod can have its own for its course
++    int medals[3];
++    if (port_ridden_course_medals(medals)) {
++        for (int i = 0; i < 3; i++) {
++            sprintf(text, "%d", medals[i]);
++            formatText(MedalPoints[i], format, text);
++        }
++    }
++#endif
+ }
+ 
+ void cNextRaceOverlay::setupNextTimedRace()
+@@ -3646,7 +3733,7 @@ void cNextRaceOverlay::renderBack()
      if (mode == kGameModeCircuitRace || mode == kGameModePracticeRace) {
          // How angry each rider of the computer is with the players.
          int line = 0;
@@ -10654,7 +11386,7 @@ index 1554f9ad..33820857 100644
              if (roster->Entries[i].SlotId == -1) {
                  int anger = roster->Entries[i].Opinions[gGameData.findEntry(0)].Anger;
                  int limit = roster->Entries[i].Opinions[gGameData.findEntry(0)].AngerLimit;
-@@ -5127,6 +5197,9 @@ void cPointDistributionOverlay::callbackWriteStart()
+@@ -5127,11 +5214,24 @@ void cPointDistributionOverlay::callbackWriteStart()
      SettingsWriteStart();
  }
  
@@ -10662,9 +11394,24 @@ index 1554f9ad..33820857 100644
 +namespace port { bool option_on(const char* key); }
 +#endif
  // Does not match yet, see doc/problematic_functions.md
++#ifdef TRICKY_PORT
++static const int kModCoursesOnPage = 10; // PORT: in its list
++#endif
  void cSelectNextVenueOverlay::onShow(int view)
  {
-@@ -5160,6 +5233,22 @@ void cSelectNextVenueOverlay::onShow(int view)
+     // Descriptive name: the texts of the venue lines.
++#ifdef TRICKY_PORT // PORT: there are up to 15 lines
++    static unsigned short texts[15][0x28];
++#else
+     static unsigned short texts[13][0x28];
++#endif
++#ifdef TRICKY_PORT // PORT
++    if (!SwapsCourses)
++#endif
+     cBackdropOverlay::onShow(view);
+     SelectedLine = 0;
+     int mode = gGameData.NextMode;
+@@ -5160,6 +5260,22 @@ void cSelectNextVenueOverlay::onShow(int view)
          NumVenues++;
          Venues[kNumShowoffVenues] = kVenuePipedream;
      }
@@ -10687,6 +11434,143 @@ index 1554f9ad..33820857 100644
      for (int i = 0; i < NumVenues; i++) {
          switch (Venues[i]) {
          case kVenueGaribaldi:
+@@ -5201,9 +5317,15 @@ void cSelectNextVenueOverlay::onShow(int view)
+         }
+     }
+     unsigned short (*text)[0x28] = texts;
++#ifdef TRICKY_PORT // PORT: a page of mods' courses can have more lines
++    for (int i = 0; i < 15; i++) {
++        LineTexts[i] = *text++;
++    }
++#else
+     for (int i = 0; i < NumLines; i++) {
+         LineTexts[i] = *text++;
+     }
++#endif
+     for (int i = 0; i < NumVenues; i++) {
+         VenueEnabled[i] = gGameData.isCourseOpen(mode, Venues[i]);
+     }
+@@ -5222,8 +5344,37 @@ void cSelectNextVenueOverlay::onShow(int view)
+     widenText(LineTexts[NumLines - 2], "");
+     copyText(LineTexts[NumLines - 1], appText(kOvOptionQuitCaps));
+     ListLeft -= width * 0.5f;
++#ifdef TRICKY_PORT // PORT: after a race on a mod's course those are listed, with that one selected
++    FirstModCourse = -1;
++    if (hasModCourses() && port_ridden_course() >= 0 && !SwapsCourses) {
++        SelectedLine = port_ridden_course() % kModCoursesOnPage;
++        showModCourses(port_ridden_course() - SelectedLine);
++    }
++#endif
+ }
+ 
++#ifdef TRICKY_PORT // PORT
++bool cSelectNextVenueOverlay::hasModCourses()
++{
++    return port_course_count() > 0 && gGameData.NextMode != kGameModeCircuitRace && gGameData.NextMode != kGameModeCircuitShowoff;
++}
++
++void cSelectNextVenueOverlay::showModCourses(int first)
++{
++    FirstModCourse = first;
++    NumVenues = port_course_count() - first < kModCoursesOnPage ? port_course_count() - first : kModCoursesOnPage;
++    NumLines = NumVenues + 2;
++    for (int i = 0; i < NumVenues; i++) {
++        char name[0x20];
++        snprintf(name, sizeof(name), "%s", port_course_name(first + i));
++        widenText(LineTexts[i], name);
++        VenueEnabled[i] = true;
++    }
++    widenText(LineTexts[NumLines - 2], "");
++    copyText(LineTexts[NumLines - 1], appText(kOvOptionQuitCaps));
++}
++#endif
++
+ void cSelectNextVenueOverlay::updateOverlay()
+ {
+     int leave = 0;
+@@ -5254,6 +5405,40 @@ void cSelectNextVenueOverlay::updateOverlay()
+         }
+     } else {
+         int buttons = getPressed(-1);
++#ifdef TRICKY_PORT // PORT
++        if ((buttons & PAD_CIRCLE) && hasModCourses()) {
++            playMoveSound();
++            if (FirstModCourse < 0) {
++                SelectedLine = 0;
++                showModCourses(0);
++            } else {
++                SwapsCourses = true;
++                onShow(-1);
++                SwapsCourses = false;
++            }
++            return;
++        }
++        if (FirstModCourse >= 0) { // on to the next page, or back to the one before
++            int last = (port_course_count() - 1) / kModCoursesOnPage * kModCoursesOnPage;
++            if ((buttons & PAD_DOWN) && SelectedLine == NumVenues - 1 && FirstModCourse < last) {
++                playMoveSound();
++                showModCourses(FirstModCourse + kModCoursesOnPage);
++                SelectedLine = 0;
++                buttons &= ~PAD_DOWN;
++            } else if ((buttons & PAD_DOWN) && SelectedLine == NumLines - 1) {
++                showModCourses(0);
++                SelectedLine = NumLines - 1;
++            } else if ((buttons & PAD_UP) && SelectedLine == 0 && FirstModCourse > 0) {
++                playMoveSound();
++                showModCourses(FirstModCourse - kModCoursesOnPage);
++                SelectedLine = NumVenues - 1;
++                buttons &= ~PAD_UP;
++            } else if ((buttons & PAD_UP) && SelectedLine == 0) {
++                showModCourses(last);
++                SelectedLine = 0;
++            }
++        }
++#endif
+         if (buttons & PAD_UP) {
+             playMoveSound();
+             SelectedLine--;
+@@ -5285,6 +5470,14 @@ void cSelectNextVenueOverlay::updateOverlay()
+             }
+         } else if ((buttons & PAD_X) && SelectedLine < NumLines - 2 && VenueEnabled[SelectedLine]) {
+             gGameData.NextCourse = Venues[SelectedLine];
++#ifdef TRICKY_PORT // PORT
++            if (FirstModCourse >= 0) {
++                gGameData.NextCourse = static_cast<tVenue>(port_course_venue(FirstModCourse + SelectedLine));
++                port_race_on_course(FirstModCourse + SelectedLine);
++            } else {
++                port_race_on_course(-1);
++            }
++#endif
+             gGameData.NextScreen = NEXT_RACE;
+             gGameData.resetRivalRace();
+             cAppMan::TheAppMan->Game->OverlayMan->hideOverlay(kOverlaySelectNextVenue, -1);
+@@ -5359,7 +5552,11 @@ void cSelectNextVenueOverlay::renderFront()
+     drawMenu(320.0f, y, MENU_CENTRED_X, 0, 0.92f, const_cast<const unsigned short**>(LineTexts), NumLines, SelectedLine,
+         PICTURE_X, 1, 1, VenueEnabled);
+     // The selected venue's picture; the lines behind the venues have none.
++#ifdef TRICKY_PORT // PORT: nor do the mods' courses
++    if (SelectedLine < NumVenues && FirstModCourse < 0) {
++#else
+     if (SelectedLine < NumVenues) {
++#endif
+         int picture = VenuePictures[SelectedLine];
+         if (VenueEnabled[SelectedLine]) {
+             drawPicture(picture, 116.0f, y, 0, 1.0f, 1.0f);
+@@ -5369,6 +5566,14 @@ void cSelectNextVenueOverlay::renderFront()
+     bool enabled = true;
+     drawMenu(600.0f - MenuFont->textExtent(appText(kPauseBack), 0, 0.73f), 430.0f, MENU_UP_TO_Y, 0, 0.73f, &prompt, 1,
+         -1, PICTURE_TRIANGLE, 1, 0, &enabled);
++#ifdef TRICKY_PORT // PORT
++    if (hasModCourses()) {
++        unsigned short wheel[20];
++        prompt = widenText(wheel, FirstModCourse < 0 ? "Mod courses" : "Game's courses");
++        drawMenu(600.0f - MenuFont->textExtent(prompt, 0, 0.73f), 408.0f, MENU_UP_TO_Y, 0, 0.73f, &prompt, 1, -1,
++            PICTURE_CIRCLE, 1, 0, &enabled);
++    }
++#endif
+     if (mode == kGameModeCircuitRace || mode == kGameModeCircuitShowoff) {
+         // In the world circuit the player's best medal at each venue.
+         gShapeRenderer.setColour(COLOUR_YELLOW);
 diff --git a/src/ui/overlayrecord.h b/src/ui/overlayrecord.h
 index dd401ad2..fd1cd0e7 100644
 --- a/src/ui/overlayrecord.h
@@ -10716,6 +11600,35 @@ index dd401ad2..fd1cd0e7 100644
 +#endif
 +
  #endif
+diff --git a/src/ui/popoverlays.h b/src/ui/popoverlays.h
+index b0b2de84..f00b3461 100644
+--- a/src/ui/popoverlays.h
++++ b/src/ui/popoverlays.h
+@@ -157,7 +157,11 @@ extern int gStatTitleIds[4];
+ // function at 0x1BE088, which calls cSaveOverlay's). The backdrop is at 0x570.
+ class cSelectNextVenueOverlay : public cSaveOverlay {
+ public:
++#ifdef TRICKY_PORT
++    cSelectNextVenueOverlay() { BackToResults = false; SwapsCourses = false; FirstModCourse = -1; } // PORT
++#else
+     cSelectNextVenueOverlay() { BackToResults = false; }
++#endif
+     virtual ~cSelectNextVenueOverlay() {}
+     // Descriptive name: Returns the overlay itself if it selects the next venue, else 0.
+     virtual cSelectNextVenueOverlay* getSelectNextVenueOverlay() { return this; }
+@@ -171,6 +175,12 @@ public:
+     virtual void renderFront();
+     // Descriptive name: Called when the manager starts to write a file; the overrides call SettingsWriteStart.
+     virtual void callbackWriteStart();
++#ifdef TRICKY_PORT // PORT: the courses that mods bring, in place of the game's, a page of them at a time
++    void showModCourses(int first);
++    bool hasModCourses();
++    int FirstModCourse; // on the page, -1 while the game's own are listed
++    bool SwapsCourses; // back to the game's own, while the list is up already
++#endif
+ 
+     // Descriptive name: The number of lines: the venues and two more.
+     /* 0x438 */ int NumLines;
 diff --git a/src/ui/replayoverlay.cpp b/src/ui/replayoverlay.cpp
 index 9e383613..c52566b0 100644
 --- a/src/ui/replayoverlay.cpp
@@ -11015,10 +11928,46 @@ index 60b13582..7ead144e 100644
      STREAM_destroy(Stream);
      sceMpegDelete(&Mpeg);
 diff --git a/src/video/videostreamman.cpp b/src/video/videostreamman.cpp
-index 3006d098..0cf2ec0e 100644
+index 3006d098..b5bb6e63 100644
 --- a/src/video/videostreamman.cpp
 +++ b/src/video/videostreamman.cpp
-@@ -288,6 +288,11 @@ int cVideoStreamMan::getMaterial(int slot)
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#ifdef TRICKY_PORT
++#include "ps2/mod_courses.h" // PORT: the courses of mods
++#endif
+ #include "gamedelete.h"
+ #include "video/videostreamman.h"
+ #include "bx/appman.h"
+@@ -92,6 +95,15 @@ void cVideoStream::OpenFile(const char* path, int loop, int framesPerSecond)
+     FramesPerSecond = framesPerSecond;
+     libc__strcpy_newlib_(Path, path);
+     Ended = 0;
++#ifdef TRICKY_PORT // PORT: the still picture of a mod's course, which the host shows for its mark
++    if (port_is_course_film(path)) {
++        MEM_fill(FrameShape + 1, 0, FrameSize);
++        port_course_picture(path, FrameShape + 1);
++        FrameReady = 1;
++        Ended = 1;
++        return;
++    }
++#endif
+     StreamRequest = STREAM_queuefile(Stream, Path, 0, 0);
+     LastFrameTick = 0;
+     UpdateTicks = 0;
+@@ -101,6 +113,11 @@ void cVideoStream::Stop()
+ {
+     if (FileOpen) {
+         FileOpen = 0;
++#ifdef TRICKY_PORT // PORT
++        if (port_is_course_film(Path)) {
++            return;
++        }
++#endif
+         STREAM_cancelrequest(Stream, StreamRequest);
+     }
+ }
+@@ -288,6 +305,11 @@ int cVideoStreamMan::getMaterial(int slot)
  
  void cVideoStreamMan::update()
  {

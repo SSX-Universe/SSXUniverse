@@ -30,6 +30,7 @@ constexpr double kCountdown = 3.0;       // seconds that are counted, where the 
 constexpr double kGoShows = 1.0;
 constexpr double kFinishShows = 2.9;     // seconds that the games' displays have the finish up before anything else
 constexpr double kLoadingShows = 3.0;    // the loading screen, at least: what has only just been loaded makes the first pictures slow
+constexpr double kDetailWaits = 5.0;     // and with what a texture pack has for the course on its way, up to this
 constexpr double kLooksAround = 1.5;     // of them, the course is drawn from all the way down it
 constexpr double kSettles = 1.0;         // that everybody sees the course for before the start they know, in a party once all have loaded
 constexpr double kBeforeStart = 60.0;    // a course's own time at the start of a party's race, the same for all of them
@@ -105,11 +106,14 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
     return;
   }
   loader_ = std::thread([this] {
-    games::common::WaitForShownPictures();
+    games::common::WaitForShownPictures(3.0);  // the first time with a pack can take a minute: then they come during the race
     const double start = platform::NowSeconds();
     const online::Content* own = ContentOf(courseId_);
     if (!own) error_ = "The course's game isn't there.";
-    ok_ = own && own->LoadCourseFor(courseId_, rules_.kind, course_, &error_);
+    {
+      const games::common::DetailLater later;  // a whole course's take a while: they show as they come
+      ok_ = own && own->LoadCourseFor(courseId_, rules_.kind, course_, &error_);
+    }
     if (ok_ && style_ && online::ContentGame(courseId_) != style_->GameId()) style_->AdaptCourse(course_);
     if (ok_ && online::ValidCourse(course_, &error_)) {
       ground_ = online::Ground(course_.ground, course_.solidShapes, course_.solids, course_.motions, course_.paths, course_.rails);
@@ -1572,7 +1576,7 @@ OnlineView::State OnlineView::Update(float dt) {
     readiedFor_ += std::min(dt, 0.1f);
     around_ = LookAround();
     calm_ = dt > kQuick || around_ ? 0 : calm_ + 1;
-    const bool slow = Settles() ? shownFor_ < kLoadingShows || around_ || (calm_ < kInARow && readiedFor_ < kLongest) : dt > kQuick && drawn_ < kMost;
+    const bool slow = Settles() ? shownFor_ < kLoadingShows || around_ || (calm_ < kInARow && readiedFor_ < kLongest) || (!renderer_.HasAllDetail() && shownFor_ < kDetailWaits) : dt > kQuick && drawn_ < kMost;
     if (drawn_ < kFewest || slow || (held_ && Live())) return State::Loading;
     if (Settles()) log::Debug("SSX Online: ready after {:.1f} s of the loading screen, {:.1f} of them for the first pictures", shownFor_, readiedFor_);
     readying_ = settles_ = false;

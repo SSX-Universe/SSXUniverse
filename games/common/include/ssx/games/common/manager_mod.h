@@ -1,5 +1,8 @@
 #pragma once
 
+#include "ssx/games/common/mod_overlay.h"
+
+#include <map>
 #include <string>
 
 namespace ssx::games::common {
@@ -9,7 +12,8 @@ namespace ssx::games::common {
 enum class ManagerMod { NotOne, Converted, Refused };
 
 // Writes such a mod to `zip` as one of ours (docs/plans/mod-format.md). What is for the PCSX2 emulator is left out. Refused says
-// why in `error`, for the player, and may leave a part of a zip behind.
-ManagerMod ConvertManagerMod(const std::string& path, const std::string& zip, std::string& error);
+// why in `error`, for the player, and may leave a part of a zip behind. `levels`, by game: one that brings another course in place
+// of one of these gets it in a folder of its own.
+ManagerMod ConvertManagerMod(const std::string& path, const std::string& zip, std::string& error, const std::map<std::string, LevelRules>& levels = {});
 
 }  // namespace ssx::games::common

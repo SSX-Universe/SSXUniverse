@@ -9,6 +9,8 @@
 #include "ssx/vfs/zip_writer.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <format>
 #include <set>
 #include <utility>
@@ -19,7 +21,8 @@ namespace {
 constexpr double kFormat = 1;                  // of mod.json
 constexpr u64 kMostJson = 64 * 1024;
 constexpr u64 kMostPicture = 8 * 1024 * 1024;  // of a PNG as it is in the zip
-constexpr size_t kMostTags = 8, kMostTag = 20;
+constexpr size_t kMostTags = 8, kMostTag = 20, kMostNeeds = 16;
+constexpr u64 kMostTable = 16 * 1024 * 1024;  // of texts or songs
 const char* const kGames[] = {"ssx", "tricky", "ssx3", "ontour", "blur", "ssx2012"};
 
 std::string Lower(std::string_view s) {
@@ -59,6 +62,12 @@ bool IsTexture(const std::string& name) {
   return digits > 0 && digits <= 6 && file.substr(std::min(digits, file.size())) == ".png" && std::count(name.begin(), name.end(), '/') > 1;
 }
 
+std::shared_ptr<const ModChanges> Sorted(ModChanges changes) {
+  std::sort(changes.begin(), changes.end());
+  changes.erase(std::unique(changes.begin(), changes.end()), changes.end());
+  return std::make_shared<const ModChanges>(std::move(changes));
+}
+
 constexpr const char* kAdding = "adding.part";  // what is being copied into a mods folder
 
 // What of mod.json there is goes into `m`; false with m.fault if it is of no use.
@@ -91,6 +100,11 @@ bool ReadDetails(std::string_view text, WorkshopMod& m) {
       const std::string word = tag.type == JsonValue::Type::String ? Clean(tag.text, kMostTag) : std::string();
       const auto same = [&](const std::string& t) { return Lower(t) == Lower(word); };
       if (!word.empty() && m.tags.size() < kMostTags && std::none_of(m.tags.begin(), m.tags.end(), same)) m.tags.push_back(word);
+    }
+  }
+  if (const JsonValue* needs = json.Find("requires")) {
+    for (const JsonValue& n : needs->items) {
+      if (n.type == JsonValue::Type::String && IsModId(n.text) && n.text != m.id && m.requires_.size() < kMostNeeds) m.requires_.push_back(n.text);
     }
   }
   if (const JsonValue* versions = json.Find("gameVersions")) {
@@ -295,32 +309,52 @@ WorkshopMod ReadMod(const std::string& path) {
   m.iconPng = picture("icon.png");
   m.picturePng = picture("picture.png");
   m.onlyLooks = true;
+  ModChanges changes;
+  std::vector<std::string> pictures;
+  bool levels = false, untagged = false;
+  const bool pack = std::any_of(m.tags.begin(), m.tags.end(), [](const std::string& t) { return Lower(t) == Lower(kTexturePackTag); });
   for (const auto& e : zip.Entries()) {
     const std::string name = Lower(e.name);
     if (!name.starts_with(Lower(top))) continue;
     const std::string within = name.substr(top.size()), kind = within.substr(0, within.find('/') + 1);
-    if (kind != "files/" && kind != "outfits/" && kind != "boards/" && kind != "replacements/") continue;
+    if (kind != "files/" && kind != "outfits/" && kind != "boards/" && kind != "levels/" && kind != "replacements/") continue;
+    if (kind == "replacements/" && !pack) {
+      untagged = true;
+      continue;
+    }
     m.files += IsModProgram(name) ? 0 : 1;
-    if (kind == "outfits/" || kind == "boards/") m.wears = true;
+    if (kind == "replacements/") pictures.push_back(within.substr(within.rfind('/') + 1));
+    if (kind == "files/" && !IsModProgram(name)) {
+      const std::string file = within.substr(kind.size());
+      if (!file.ends_with(".csv") && !file.ends_with(".add.inf")) changes.push_back(ChangedPlace(file));
+      else if (zip.Read(e, kMostTable, bytes)) std::ranges::copy(ChangedWithin(file, {reinterpret_cast<const char*>(bytes.data()), bytes.size()}), std::back_inserter(changes));
+    }
+    if (kind == "levels/") m.levels += within.ends_with("/level.json") ? 1 : 0, levels = true;
+    else if (kind == "outfits/" || kind == "boards/") m.wears = true;
     else if (IsTexture(within)) m.textures = true;
     else if (kind == "files/") m.onlyLooks = false;
   }
-  m.onlyLooks = m.onlyLooks && (m.wears || m.textures);
+  m.onlyLooks = m.onlyLooks && !levels && (m.wears || m.textures);
+  m.changes = Sorted(std::move(changes));
+  m.pack = !pictures.empty();
+  if (untagged && m.files == 0) m.fault = "It only has pictures by PCSX2's names, which SSX Universe takes from texture packs alone. Add the pack as it was made for the emulator.";
+  if (m.pack) m.unplaced = std::make_shared<const std::vector<std::string>>(std::move(pictures));
   return m;
 }
 
-ModLibrary::ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert)
-    : root_(std::move(root)), gameIds_(std::move(gameIds)), convert_(std::move(convert)) {
+ModLibrary::ModLibrary(std::string root, std::vector<std::string> gameIds, ConvertMod convert, PlacePictures place, std::map<std::string, CourseFiles> courses)
+    : root_(std::move(root)), gameIds_(std::move(gameIds)), convert_(std::move(convert)), place_(std::move(place)), courses_(std::move(courses)) {
   thread_ = std::thread([this] { Work(); });
 }
 
 ModLibrary::~ModLibrary() {
   {
     const std::lock_guard lock(mutex_);
-    stop_ = true;
+    stop_ = true, stopAhead_ = true;
   }
   wake_.notify_all();
   thread_.join();
+  if (ahead_.valid()) ahead_.wait();
 }
 
 std::string ModLibrary::FolderOf(const std::string& gameId) const { return platform::JoinPath(root_, gameId); }
@@ -331,6 +365,11 @@ void ModLibrary::Ask(Job job) {
     jobs_.push_back(std::move(job));
   }
   wake_.notify_all();
+}
+
+void ModLibrary::SetInstalls(std::map<std::string, std::string> files) {
+  const std::lock_guard lock(mutex_);
+  installs_ = std::move(files);
 }
 
 void ModLibrary::Refresh() {
@@ -364,6 +403,7 @@ void ModLibrary::Work() {
     jobs_.pop_front();
     lock.unlock();
     Done done;
+    if (job.what != Job::What::Refresh) StopAhead();  // it may have the file open
     if (job.what == Job::What::Refresh) {
       done.mods = List();
     } else if (job.what == Job::What::Add) {
@@ -374,8 +414,17 @@ void ModLibrary::Work() {
       done.what = !platform::IsDirectory(path) && platform::RemovePath(path) ? Done::What::Removed : Done::What::NotRemoved;
       done.why = "The file couldn't be deleted. Another program may have it open.";
     }
+    const std::vector<WorkshopMod> listed = job.what == Job::What::Refresh ? done.mods : std::vector<WorkshopMod>{};
     lock.lock();
     done_.push_back(std::move(done));
+    lock.unlock();
+    if (Done more; Place(listed)) {  // the list is shown meanwhile
+      more.mods = List();
+      lock.lock();
+      done_.push_back(std::move(more));
+      lock.unlock();
+    }
+    lock.lock();
   }
 }
 
@@ -390,6 +439,12 @@ std::vector<WorkshopMod> ModLibrary::List() {
       const auto had = read_.find(path);
       WorkshopMod m = had != read_.end() && had->second.stamp == stamp ? had->second : ReadMod(path);
       m.stamp = stamp;
+      if (const auto files = courses_.find(gameId); files != courses_.end() && m.changes && !m.addsCourse) {
+        if (const std::string course = OwnCourse(*m.changes, files->second); !course.empty()) {
+          m.changes = std::make_shared<const ModChanges>(Besides(*m.changes, course));
+          m.addsCourse = true, ++m.levels;
+        }
+      }
       now[path] = m;
       if (m.fault.empty() && m.gameId != gameId) m.fault = "It is for another game, so it belongs in that game's folder.";
       if (const auto [first, fresh] = ids.emplace(m.id, m.file); !fresh && m.fault.empty()) {
@@ -402,6 +457,59 @@ std::vector<WorkshopMod> ModLibrary::List() {
   }
   read_ = std::move(now);
   return mods;
+}
+
+void ModLibrary::StopAhead() {
+  if (!ahead_.valid()) return;
+  stopAhead_ = true;
+  ahead_.get();
+  stopAhead_ = false;
+}
+
+bool ModLibrary::Place(const std::vector<WorkshopMod>& mods) {
+  bool any = false;
+  std::vector<std::array<std::string, 4>> later;  // game, its files, the pack and its stamp
+  const bool busy = ahead_.valid() && ahead_.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+  for (const WorkshopMod& m : mods) {
+    if (!place_ || stop_ || !m.pack || !m.unplaced || !m.fault.empty()) continue;
+    const auto compares = [&](const WorkshopMod& o) { return o.gameId == m.gameId && o.file != m.file && o.textures && o.fault.empty(); };
+    // Without another to compare it with it is only looked through ahead, so that the first start with it doesn't have to wait.
+    const bool ahead = std::none_of(mods.begin(), mods.end(), compares);
+    if (ahead) {
+      const std::lock_guard lock(mutex_);
+      if (placed_.contains(m.stamp)) continue;
+    }
+    std::string files;
+    {
+      const std::lock_guard lock(mutex_);
+      if (const auto it = installs_.find(m.gameId); it != installs_.end()) files = it->second;
+    }
+    const auto own = read_.find(platform::JoinPath(FolderOf(m.gameId), m.file));
+    if (files.empty() || own == read_.end()) continue;
+    if (ahead) {
+      if (!busy) later.push_back({m.gameId, files, own->first, m.stamp});
+      continue;
+    }
+    const std::vector<std::string> places = place_(m.gameId, files, own->first, stop_);
+    if (stop_) break;
+    ModChanges changes = own->second.changes ? *own->second.changes : ModChanges{};
+    for (const std::string& path : places) changes.push_back(ChangedPlace(path));
+    own->second.changes = Sorted(std::move(changes));
+    own->second.unplaced = nullptr;
+    any = true;
+  }
+  if (!later.empty() && !stop_) {
+    StopAhead();  // it is done
+    ahead_ = std::async(std::launch::async, [this, later = std::move(later)] {
+      for (const auto& [gameId, files, pack, stamp] : later) {
+        if (stopAhead_) return;
+        place_(gameId, files, pack, stopAhead_);
+        const std::lock_guard lock(mutex_);
+        if (!stopAhead_) placed_.insert(stamp);
+      }
+    });
+  }
+  return any && !stop_;
 }
 
 bool ModLibrary::Copy(const std::string& from, const std::string& to) {

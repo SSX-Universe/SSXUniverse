@@ -26,6 +26,16 @@ files/DATA/CHAR/MACTXP.BIG              the whole archive
 files/DATA/CHAR/MACTXP/board01.ssh      one file in it, which is better
 ```
 
+## Courses in SSX Tricky
+
+A mod that brings the ground of **one** course (its `.pbd`) doesn't replace the game's course: it is added beside it. In Single Event and the other modes outside the World Circuit, **Circle** (Mod courses) on Select Venue shows the courses of the mods that are on, and Circle again the game's own. The list of the next venues, after a race, has the same button.
+
+- What the mod has for that course's archive is only used while its course is ridden. Everything else in the mod is used all the time.
+- The course goes by the mod's `name`, and shows its `picture.png`, or `icon.png` without one.
+- It has best times and scores of its own. The game's records, medals and what they open are left alone.
+- A mod that changes the ground of several courses replaces them, as before.
+- To say more about the course, such as its location and length, or to bring several courses in one mod, make it a [level](Levels.md).
+
 ## Texture files are folders too
 
 A `.SSH` file holds one or more pictures. Make a folder with its name and put PNGs in it, numbered from `0000`. Leave out the ones you didn't change.

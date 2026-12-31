@@ -55,6 +55,7 @@
 
 #include "graphics_native.h"
 #include "graphics_man_internal.h"
+#include "ps2/mod_items.h"
 
 using port::gfx::Vertex;
 
@@ -1798,6 +1799,7 @@ int cPS2GraphicsMan::AddTexture(const SHAPE* shape, const char* name, eGMTexLock
         k = bracket(-0x7FF, k, -0x87);
         SetTextureFilter(id, 5, 1, 0, k);
     }
+    port_texture_made(id, shape);
     return id;
 }
 
@@ -1874,6 +1876,7 @@ void cPS2GraphicsMan::SetNewTextureData(int textureId, const SHAPE* shape, bool 
     // with packed data read freed memory there as well).
     SetNewTextureData(textureId, data, shape->width, shape->height, shape->Unknown0C >> 28, texelFormat, clutFormat,
                       clut, copy || unpacked);
+    port_texture_made(textureId, shape);
     if (unpacked) {
         MEM_free(buffer);
     }

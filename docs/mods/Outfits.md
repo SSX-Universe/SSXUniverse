@@ -68,13 +68,15 @@ Outfits/
 `piece` is the game's number for the piece it was made from. The [Outfit Studio](The-Studios.md) writes it for you, so make the piece there and change its picture as you like.
 
 - Tops and bottoms share one texture in the game, and so do gloves and boots. In `Piece.png` everything that belongs to the other one is transparent, and only what is solid is painted. So a painted top goes with any bottoms.
-- `Icon.png` is optional: the small picture of the piece in SSX Online's list of clothes. A square of 256 x 256 with a transparent background fits best. Without it the original piece's icon is shown.
+- `Icon.png` is optional: the small picture of the piece in the lists of clothes. A square of 256 x 256 with a transparent background fits best. Without it the original piece's icon is shown.
 - For any other piece, a picture without transparency shines like the game's own. With it, the transparency says how much each place shines.
 - Boards are made in the [Board Studio](Boards.md).
 
 ## Wearing one
 
-**In the games:** pick the rider, open **Customize Outfit** and press **Circle**. The button is only there if a mod that is on has an outfit for that rider. The board is always your own. SSX 3 itself doesn't show painted pieces yet: they are for SSX Online.
+**In SSX (2000) and SSX Tricky:** pick the rider, open **Customize Outfit** and press **Circle**. The button is only there if a mod that is on has an outfit for that rider. The board is always your own.
+
+**In SSX 3:** open **Equip Gear**. A painted piece is in the same list as the game's own, right after the piece it was made from. You need to own that piece first. In split screen each player picks their own.
 
 **In SSX Online:** switch the mod on in the Workshop's **SSX Online** list too, as it has switches of its own. Then open **Outfits** in the lobby and press **Square**. On the plain outfit screen, mod outfits are listed after the game's. SSX 3's riders have painted pieces in the same lists as the game's, each after the piece it was made from.
 

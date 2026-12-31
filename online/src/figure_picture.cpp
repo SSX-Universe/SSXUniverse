@@ -117,7 +117,7 @@ static Image AsLight(Image image) {
 FigurePicture::Texture FigurePicture::MakeTexture(const Image& image, const char* name, bool solid) {
   const u32 levels = static_cast<u32>(std::bit_width(std::max(image.width, image.height)));
   Texture t;
-  if (image.detail && (t.handle = DetailRoom(device_).Make(image, solid, name, t.needsMipmaps))) return t;
+  if (const auto detail = ReadDetail(image); detail && (t.handle = DetailRoom(device_).Make(*detail, std::max(image.width, image.height), solid, name, t.needsMipmaps))) return t;
   t.handle = device_.CreateTexture({.width = image.width, .height = image.height, .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget,
                                     .mipLevels = levels, .debugName = name});
   if (!t.handle) return t;
