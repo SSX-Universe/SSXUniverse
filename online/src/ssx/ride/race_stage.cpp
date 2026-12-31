@@ -295,16 +295,17 @@ private:
     using Kind = RouteMark::Kind;
     Vec3 low = line.points.front(), high = low;
     const std::vector<RouteStep> steps = StepsOf(line);
+    float whole = 0.0f;  // cPath::getLength
     for (size_t i = 1; i < line.points.size(); ++i) {
       const Vec3 b = line.points[i], way = steps[i - 1].way;
       const float length = steps[i - 1].length;
       auto& node = nodes[index].emplace_back();
-      node.Dir = ride::t3Vector(way.x, way.y, way.z), node.Len = length * 100.0f;
+      node.Dir = ride::t3Vector(way.x, way.y, way.z), whole += node.Len = length * 100.0f;
       low = {std::min(low.x, b.x), std::min(low.y, b.y), std::min(low.z, b.z)};
       high = {std::max(high.x, b.x), std::max(high.y, b.y), std::max(high.z, b.z)};
     }
     for (const RouteMark& mark : line.marks) {
-      ride::tPathEventNode event{ride::PE_Null, 0, mark.from * 100.0f, mark.to * 100.0f};
+      ride::tPathEventNode event{ride::PE_Null, 0, mark.from * 100.0f, MarkEnd(line, mark, 100.0f, whole)};
       const int kmh = static_cast<int>(std::lround(std::clamp(mark.speed, 0.0f, 1000.0f) * 3.6f));
       switch (mark.kind) {
         case Kind::Jump: event.Type = ride::PE_Jump, event.Arg = kmh << 2 | (mark.spins ? 2 : 0) | (mark.flips ? 1 : 0); break;

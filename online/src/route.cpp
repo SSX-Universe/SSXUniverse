@@ -198,6 +198,13 @@ Vec3 RouteFollower::Heading() const {
   return Length(level) > 0.5f ? level : HeadingAlong(*line_, now_.along);
 }
 
+float MarkEnd(const RouteLine& line, const RouteMark& mark, float metre, float length) {
+  constexpr float kSame = 0.001f;
+  const float end = mark.to * metre;
+  const bool putsBack = mark.kind == RouteMark::Kind::Jump || mark.kind == RouteMark::Kind::ResetFrom || mark.kind == RouteMark::Kind::ResetTo;
+  return putsBack && std::abs(mark.to - LengthOf(line)) < kSame ? std::max(end, length) : end;
+}
+
 // cRider::switchToResetPath
 bool FindResetPlace(const CourseRoute& route, Vec3 at, Vec3& place, Vec3& heading) {
   const RouteLine* best = nullptr;

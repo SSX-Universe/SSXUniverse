@@ -255,6 +255,94 @@ void cRider::switchToResetPath()
     }
 }
 
+// ONLINE: a place on the way down, as how far it is from the finish.
+static float leftFrom(const cPathSys& paths, const t4Vector& place)
+{
+    float least = 1e37f;
+    float left = 0.0f;
+    for (int i = 0; i < paths.NumTrackPaths; i++) {
+        t4Vector on;
+        float away;
+        const float along = paths.TrackPaths[i].intersectPath(place, on, away, true);
+        const t4Vector to = place - on;
+        if (to * to < least) {
+            least = to * to;
+            left = paths.TrackPaths[i].BaseDistanceLeft - along;
+        }
+    }
+    return left;
+}
+
+// ONLINE: after switchToResetPath, for a player who has asked to be put back. If they had only just asked, they are put
+// further down than that time, along the reset paths: a little, so that nobody gets down faster by it than by riding.
+void cRider::putFurtherOn()
+{
+    const float kFurther = 1000.0f;
+    const float kStep = 100.0f;
+    const float kNearFinish = 2000.0f;
+    const int kMostSteps = 1000;
+    const cPathSys& paths = *SSXApp->Paths;
+    float left = leftFrom(paths, PathPos);
+    if (AskedAgain && AIPath) {
+        const float goal = ps2_min(left, PutBackLeft) - kFurther;
+        cAIPath* path = AIPath;
+        float param = PathParam;
+        // Not where whoever is put back is put elsewhere: those have nothing to stand on.
+        const auto fits = [&] {
+            for (int i = 0; i < path->NumEvents; i++) {
+                const tPathEventNode& event = path->Events[i];
+                const bool moves = event.Type == PE_Jump || event.Type == PE_ResetZoneStart || event.Type == PE_ResetZoneEnd;
+                if (moves && !(param < event.ParamStart) && !(event.ParamEnd < param)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        for (int step = 0; step < kMostSteps && goal > kNearFinish; step++) {
+            param += kStep;
+            if (param >= path->getLength()) {
+                // On to the nearest one that goes on from there.
+                const t4Vector end = path->getPathPos(path->getLength(), 0);
+                cAIPath* next = 0;
+                float least = 1e37f;
+                for (int i = 0; i < paths.NumAIPaths; i++) {
+                    cAIPath& other = paths.AIPaths[i];
+                    t4Vector on;
+                    float away;
+                    if (&other == path || !other.IsResetPath) {
+                        continue;
+                    }
+                    const float along = other.intersectPath(end, on, away, true);
+                    const t4Vector to = end - on;
+                    if (to * to < least && along + kFurther < other.getLength()) {
+                        least = to * to;
+                        next = &other;
+                        param = along;
+                    }
+                }
+                if (!next) {
+                    break;
+                }
+                path = next;
+            }
+            const t4Vector place = path->getPathPos(param, 0);
+            const float there = leftFrom(paths, place);
+            if (there <= goal && fits()) {
+                AIPath = path;
+                AIPathIntersect->NodeID = -1;
+                PathParam = param;
+                PathPos = place;
+                float ahead = param + kPathAheadDist;
+                IntersectPos = AIPath->getResetPos(ahead);
+                PrevPathParam = PathParam;
+                left = there;
+                break;
+            }
+        }
+    }
+    PutBackLeft = left;
+}
+
 void cRider::checkTrackPathEvents(float& dist, float& param, t4Vector& point)
 {
     int i;
