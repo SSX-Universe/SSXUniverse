@@ -84,7 +84,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - Leaving the game (Quit in the in-game menu, or Back and Start held for a second) ends it and unloads its module, and the launcher carries on in the same window. The decomp has no way to return from where it is, so the module's threads end where they wait:
   - every thread of the module is started and waits through `games/ssx3/port/core/threads.h`; once the host asks to quit, each ends at its next wait, and the game thread jumps back out of the game to the module's `run`;
   - `run` waits for them, closes the game's files and returns. The host then unloads the library, which resets all of the decomp's global state, and gives the game's address space back;
-  - the port's own allocations are on a heap of the module's, destroyed with it (`core/sys_alloc.h`);
+  - the port's own allocations are on a heap of the module's, destroyed with it (`core/sys_alloc.h`): a Windows heap, and elsewhere a list of
+    malloc's blocks;
   - if a thread doesn't end within a few seconds, the launcher falls back to starting itself again in a new process, with the game's entry selected. That was the only way out at first.
 - Starting a game needs no new window or device.
 
