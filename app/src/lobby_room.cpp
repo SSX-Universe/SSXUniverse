@@ -1,5 +1,7 @@
 #include "lobby_room.h"
 
+#include "frame_times.h"
+
 #include "ssx/core/log.h"
 #include "ssx/online/course_build.h"
 #include "ssx/platform/file.h"
@@ -88,6 +90,7 @@ void LobbyRoom::LoadNext() {
 }
 
 void LobbyRoom::AddFigure(Person& person) {
+  const MenuStep step("getting a rider ready to draw");
   const online::Content* own = ContentOf(person.shown.first);
   const online::Content* room = ContentOf(game_ < games_.size() ? games_[game_] + "/" : "");
   if (own && room && own->PaintWhite() != room->PaintWhite()) {
@@ -101,6 +104,7 @@ void LobbyRoom::AddFigure(Person& person) {
 }
 
 bool LobbyRoom::Refresh() {
+  const MenuStep step("getting the lobby's room ready to draw");
   figures_ = 0;
   if (!renderer_.SetCourse(room_.course)) return false;
   if (!thrown_.empty()) renderer_.SetSprayPictures(thrown_);

@@ -1680,6 +1680,7 @@ int Run(Options opt) {
     return content;
   };
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
+    const app::MenuStep step("opening a game for SSX Online");
     if (gameId == online::kMadeGame) {  // of every game that is here, with what mods have for it
       std::vector<online::BoardGame> games;
       for (const OnlineGame& g : kOnlineGames) {
@@ -2551,6 +2552,7 @@ int Run(Options opt) {
     }
     const double frameStart = platform::NowSeconds();
     const float dt = static_cast<float>(std::min(frameStart - last, 0.1));
+    if (frameStart - last > 0.05 && app.LobbyOpen()) log::Debug("Menu: a picture took {:.1f} ms", (frameStart - last) * 1000.0);
     last = frameStart;
     notePictures();
     showOnDiscord();
@@ -3233,6 +3235,7 @@ int Run(Options opt) {
     } else if (app.InLobby() && !onlineView) {
       std::string character = app.LobbyUi().CharacterContentId(0);
       if (online::ContentGame(character) == online::kMadeGame) character.clear();  // they have no outfits
+      const app::MenuStep step("the outfit screen read ahead");
       outfitsAhead.Update(character, outfitOf(character), ownOutfitScreen(character), contentOf, dt);
     } else if (!app.LobbyOpen() || onlineView) {
       outfitsAhead.Clear();
@@ -3349,7 +3352,10 @@ int Run(Options opt) {
     if (studio) studio->Draw(*cl);
     if (maker) maker->Draw(*cl);
     if (boardPictures) boardPictures->Draw(*cl);
-    if (lobbyShown) lobbyRoom->Draw(*cl, view, dt);
+    if (lobbyShown) {
+      const app::MenuStep step("drawing the lobby's room");
+      lobbyRoom->Draw(*cl, view, dt);
+    }
     rhi::RenderPassDesc pass;
     pass.colorLoad = lobbyShown || (outfitRoom && outfitRoom->FillsScreen()) ? rhi::LoadOp::Load : rhi::LoadOp::Clear;
     pass.clear = {0.0f, 0.0f, 0.0f, 1.0f};  // black bars outside the picture
