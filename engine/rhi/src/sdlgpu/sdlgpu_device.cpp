@@ -528,6 +528,9 @@ SDL_GPUSampler* SdlGpuDevice::MakeSampler(const SamplerDesc& desc) {
   if (desc.sharpAtAnAngle && canAnisotropy_ && anisotropy_ > 1 && desc.minFilter == Filter::Linear && desc.magFilter == Filter::Linear) {
     ci.enable_anisotropy = true;
     ci.max_anisotropy = static_cast<float>(anisotropy_);
+    // Direct3D 12 only knows this together with blended mipmaps before Windows 11 (AnisoFilterWithPointMipSupported), and
+    // drops the whole device over anything else. Where there are to be no mipmaps, max_lod keeps to the first one.
+    ci.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
     if (SDL_GPUSampler* made = SDL_CreateGPUSampler(device_, &ci)) return made;
     // Only for looks: a card that says it can and then refuses gets the plain kind, as drawing without a sampler crashes.
     log::Warn("No sampler with {}x anisotropic filtering: {}", anisotropy_, SDL_GetError());
