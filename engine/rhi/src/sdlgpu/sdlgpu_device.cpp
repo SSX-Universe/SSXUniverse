@@ -528,6 +528,11 @@ SDL_GPUSampler* SdlGpuDevice::MakeSampler(const SamplerDesc& desc) {
   if (desc.sharpAtAnAngle && canAnisotropy_ && anisotropy_ > 1 && desc.minFilter == Filter::Linear && desc.magFilter == Filter::Linear) {
     ci.enable_anisotropy = true;
     ci.max_anisotropy = static_cast<float>(anisotropy_);
+    if (SDL_GPUSampler* made = SDL_CreateGPUSampler(device_, &ci)) return made;
+    // Only for looks: a card that says it can and then refuses gets the plain kind, as drawing without a sampler crashes.
+    log::Warn("No sampler with {}x anisotropic filtering: {}", anisotropy_, SDL_GetError());
+    ci.enable_anisotropy = false;
+    ci.max_anisotropy = 0.0f;
   }
   return SDL_CreateGPUSampler(device_, &ci);
 }
