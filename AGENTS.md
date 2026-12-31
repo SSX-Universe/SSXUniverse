@@ -89,6 +89,8 @@ build/linux/tests/ssx_tests
 "build/linux/app/SSX Universe"
 ```
 
+What players get is an AppImage, built against Ubuntu 22.04's files so that it runs on older systems too: `docs/linux.md`. In one, `platform::GetBasePath` is read-only; get folders to write to from the platform layer alone.
+
 To build the SSX 3 module as well, clone the decomp into `upstream/ssx3` (`git clone https://github.com/GlitcherOG/SSX3Decomp upstream/ssx3`) and install LLVM (clang 23 is the version checked against the game). Configuring finds it by itself: `SSX_LLVM_DIR` (a CMake or environment variable) when set, else clang++ on the PATH, else Visual Studio's own clang (its installer's "C++ Clang tools for Windows"), else `C:\Program Files\LLVM\bin`. An older clang gets a warning. On Linux it is `SSX_LLVM_DIR`, else the clang the launcher is built with, else the clang++ on the PATH, with `ld.lld` beside it, and the C++ library has to be there to link statically (`libstdc++-static` on Fedora). The other two are built the same way once their decomps are in `upstream/tricky` (`git clone https://github.com/GlitcherOG/SSXTrickyDecomp upstream/tricky`) and `upstream/ssx` (`git clone https://github.com/GlitcherOG/SSXOGDecomp upstream/ssx`). To pick one:
 
 ```powershell

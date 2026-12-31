@@ -195,6 +195,21 @@ std::string DynamicLibraryFileName(const std::string& name) {
 #endif
 }
 
+std::string GetAppImagePath() {
+#if defined(__linux__) && !defined(__ANDROID__)
+  // Whatever an AppImage starts inherits these two, so they only count where this program lies in what it opened.
+  const char* const image = std::getenv("APPIMAGE");
+  const char* const opened = std::getenv("APPDIR");
+  if (!image || !opened || *image != '/' || *opened != '/') return {};
+  char buffer[4096];
+  const ssize_t n = readlink("/proc/self/exe", buffer, sizeof(buffer));
+  const std::string inside = std::string(opened) + "/";
+  return n > 0 && std::string_view(buffer, static_cast<size_t>(n)).starts_with(inside) ? std::string(image) : std::string();
+#else
+  return {};
+#endif
+}
+
 std::string GetExecutablePath() {
 #if defined(_WIN32)
   wchar_t buffer[32768];
@@ -202,6 +217,7 @@ std::string GetExecutablePath() {
   if (n == 0 || n >= std::size(buffer)) return {};
   return Narrow(buffer);
 #elif defined(__linux__) && !defined(__ANDROID__)
+  if (std::string image = GetAppImagePath(); !image.empty()) return image;
   char buffer[4096];
   const ssize_t n = readlink("/proc/self/exe", buffer, sizeof(buffer));
   return n > 0 && n < static_cast<ssize_t>(sizeof(buffer)) ? std::string(buffer, static_cast<size_t>(n)) : std::string();

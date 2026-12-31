@@ -1,4 +1,5 @@
 #include "ssx/platform/filesystem.h"
+#include "ssx/platform/process.h"
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -39,18 +40,27 @@ bool ReadFile(const std::string& path, std::vector<u8>& out) {
   return true;
 }
 
-std::string PortableDataPath(const std::string& base) {
+namespace {
+std::string PortableData(const std::string& marked, const std::string& base) {
   const auto toPath = [](const std::string& s) { return std::filesystem::path(reinterpret_cast<const char8_t*>(s.c_str())); };
   std::error_code ec;
-  if (!std::filesystem::is_regular_file(toPath(JoinPath(base, "portable.ini")), ec)) return {};
+  if (!std::filesystem::is_regular_file(toPath(JoinPath(marked, "portable.ini")), ec)) return {};
   // No falling back to the user's folders if this can't be made: portable means nothing is left there.
   const std::string data = JoinPath(base, "Data") + "/";
   std::filesystem::create_directories(toPath(data), ec);
   return data;
 }
+}  // namespace
+
+std::string PortableDataPath(const std::string& base) { return PortableData(base, base); }
+
+std::string PortableDataPath() {
+  const std::string image = GetAppImagePath();
+  return image.empty() ? PortableDataPath(GetBasePath()) : PortableData(GetBasePath(), image.substr(0, image.rfind('/')));
+}
 
 std::string GetUserDataPath() {
-  if (std::string portable = PortableDataPath(GetBasePath()); !portable.empty()) return portable;
+  if (std::string portable = PortableDataPath(); !portable.empty()) return portable;
   // %APPDATA%\SSX Universe\Launcher\ on Windows; the platform's equivalent elsewhere. A dev build has a name of its own.
   char* pref = SDL_GetPrefPath(SSX_DATA_NAME, "Launcher");
   if (!pref) return {};

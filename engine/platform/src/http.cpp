@@ -243,8 +243,16 @@ static bool Talk(const HttpAsk& ask, const HttpRules& rules, const std::function
   Taking taking{.request = request.get(), .rules = rules, .take = take, .anyStatus = answered != nullptr};
   const auto set = [&](CURLoption option, auto value) { whole = curl_easy_setopt(request.get(), option, value) == CURLE_OK && whole; };
   set(CURLOPT_CURLU, address.get());
-  set(CURLOPT_PROTOCOLS_STR, secure ? "https" : "http");
-  set(CURLOPT_REDIR_PROTOCOLS_STR, "https");
+  // Before libcurl 7.85 these two are only there as numbers, by names that newer headers warn about. The program is built with
+  // newer headers than the system may have, so which it is shows only here.
+  if (curl_version_info(CURLVERSION_NOW)->version_num >= 0x075500) {
+    set(CURLOPT_PROTOCOLS_STR, secure ? "https" : "http");
+    set(CURLOPT_REDIR_PROTOCOLS_STR, "https");
+  } else {
+    constexpr auto kProtocols = static_cast<CURLoption>(CURLOPTTYPE_LONG + 181), kRedirProtocols = static_cast<CURLoption>(CURLOPTTYPE_LONG + 182);
+    set(kProtocols, static_cast<long>(secure ? CURLPROTO_HTTPS : CURLPROTO_HTTP));
+    set(kRedirProtocols, static_cast<long>(CURLPROTO_HTTPS));
+  }
   set(CURLOPT_FOLLOWLOCATION, secure && !answered ? 1L : 0L);
   set(CURLOPT_MAXREDIRS, 10L);
   if (!secure) set(CURLOPT_PROXY, "");
@@ -252,7 +260,7 @@ static bool Talk(const HttpAsk& ask, const HttpRules& rules, const std::function
   set(CURLOPT_HTTPHEADER, headers.get());
   set(CURLOPT_NOSIGNAL, 1L);  // its time limits are not to use signals, which are the whole program's
   set(CURLOPT_CONNECTTIMEOUT, 10L);
-  set(CURLOPT_QUICK_EXIT, 1L);  // a name that is still being looked up doesn't hold up who stops it
+  curl_easy_setopt(request.get(), CURLOPT_QUICK_EXIT, 1L);  // a name that is still being looked up doesn't hold up who stops it; from 7.87 on
   // For as long as nothing moves, not for all of it: a large file may take a slow connection minutes.
   set(CURLOPT_LOW_SPEED_LIMIT, 1L);
   set(CURLOPT_LOW_SPEED_TIME, 15L);

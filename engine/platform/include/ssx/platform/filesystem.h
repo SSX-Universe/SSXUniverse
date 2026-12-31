@@ -13,8 +13,11 @@ std::string GetBasePath();
 
 // Portable mode: with a file named portable.ini (its contents don't matter) in `base`, the program's folder, everything
 // is kept in "Data" beside it instead of the user's folders. Returns that folder, with a trailing separator, or an
-// empty string when not portable. GetUserDataPath and GetLocalDataPath follow it.
+// empty string when not portable.
 std::string PortableDataPath(const std::string& base);
+// The running program's own, which GetUserDataPath and GetLocalDataPath follow. From an AppImage with a portable.ini in it,
+// Data is beside the AppImage.
+std::string PortableDataPath();
 
 // Per-user writable folder for settings and other launcher data, with a trailing
 // separator. Created if missing. Empty string if the platform has none.

@@ -372,7 +372,7 @@ std::string FileName(const std::string& path) {
 }
 
 std::string GetLocalDataPath() {
-  if (std::string portable = PortableDataPath(GetBasePath()); !portable.empty()) return portable;
+  if (std::string portable = PortableDataPath(); !portable.empty()) return portable;
   std::string base;
 #if defined(_WIN32)
   wchar_t buffer[MAX_PATH * 2];

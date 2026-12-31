@@ -89,6 +89,9 @@ else()
     # --fresh: when another compiler is picked CMake starts over by itself, but forgets the other options.
     set(ssx3_module_tools --fresh
       "-DCMAKE_C_COMPILER=${SSX_LLVM_DIR}/clang" "-DCMAKE_CXX_COMPILER=${SSX_LLVM_DIR}/clang++")
+    if(SSX_SYSROOT)
+      list(APPEND ssx3_module_tools "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" "-DSSX_SYSROOT=${SSX_SYSROOT}" "-DSSX_LLVM_DIR=${SSX_LLVM_DIR}")
+    endif()
   else()
     message(STATUS "SSX 3 module: built with clang ${SSX_LLVM_VERSION} from ${SSX_LLVM_DIR}")
     set(ssx3_module_file ssx3game.dll)

@@ -919,7 +919,8 @@ void StartLogFile(const Options& opt) {
   if (!g_logFile.Open(path)) {
     log::SetCopy(KeepLogLine);
     log::Error("The log file {} can't be written", path);
-    path = platform::JoinPath(platform::GetBasePath(), "ssxuniverse.log");  // the user data folder may be what is wrong
+    const std::string image = platform::GetAppImagePath();
+    path = platform::JoinPath(image.empty() ? platform::GetBasePath() : image.substr(0, image.rfind('/')), "ssxuniverse.log");  // the user data folder may be what is wrong
     if (!opt.logPath.empty()) return;
     log::SetCopy(nullptr);
     if (!g_logFile.Open(path)) return log::SetCopy(KeepLogLine);
@@ -978,7 +979,7 @@ int CantStart(const Options& opt, const std::string& why) {
 }
 
 int Run(Options opt) {
-  if (const std::string portable = platform::PortableDataPath(platform::GetBasePath()); !portable.empty()) {
+  if (const std::string portable = platform::PortableDataPath(); !portable.empty()) {
     log::Info("Portable: settings, saves and games are kept in {}", portable);
   }
 

@@ -12,8 +12,8 @@ Every dependency is pinned, but for the system's own libraries on Linux (below).
 
 From the system, on Linux only, and so not pinned: they are linked to as shared libraries and never shipped, so that the system keeps them safe and they know its certificates. Building needs their headers (`libcurl-devel` and `openssl-devel` on Fedora).
 
-- **[libcurl](https://curl.se/libcurl/)** (7.88 or later; tested with 8.15.0; curl licence, like MIT): web requests, as WinHTTP does them on Windows. Linux has no client of its own for them, and SDL has none.
-- **[OpenSSL's libcrypto](https://openssl-library.org/)** (3.0 or later; tested with 3.5.4; Apache-2.0, which goes with GPL-3.0): the signature of updates and what `platform::Protect` keeps, as BCrypt and DPAPI do it on Windows.
+- **[libcurl](https://curl.se/libcurl/)** (headers of 7.88 or later; runs with 7.81 and later, tested with 7.81.0, 8.5.0 and 8.15.0; curl licence, like MIT): web requests, as WinHTTP does them on Windows. Linux has no client of its own for them, and SDL has none.
+- **[OpenSSL's libcrypto](https://openssl-library.org/)** (3.0 or later; tested with 3.0.2 and 3.5.4; Apache-2.0, which goes with GPL-3.0): the signature of updates and what `platform::Protect` keeps, as BCrypt and DPAPI do it on Windows.
 
 Game sources and port code (ADR 0005):
 
@@ -24,6 +24,8 @@ Game sources and port code (ADR 0005):
 Build-time tools that are **not** vendored and must be installed by the developer:
 
 - **Vulkan SDK** (tested with 1.4.357.0): only for `dxc` (HLSL to SPIR-V and signed DXIL) and the Vulkan validation layer used by SDL_GPU's debug mode. No Vulkan library is linked.
+- **[AppImage runtime](https://github.com/AppImage/type2-runtime)** 20251108 (MIT; it has libfuse in it, LGPL-2.1, squashfuse, zstd and others with licences like MIT's), only for the Linux download: `tools/release/make_appimage.py` fetches it, held against its SHA-256, and puts it in front of our files as the program that opens them. Our own program isn't linked to any of it.
+- **Ubuntu 22.04's packages and the Ubuntu toolchain team's GCC 13** (`tools/linux/sysroot.lock`, each by its SHA-256), only to build that download against. Of them only GCC's C++ library goes into the program (GPL-3.0 with the runtime library exception), as it does from any compiler.
 - **LLVM** (clang, lld; tested with 23.1.7), only to build game modules from decomps (`SSX_LLVM_DIR`).
 - **Python 3** (tested with 3.13), only to prepare the SSX 3 sources (`tools/ssx3`).
 - **Visual Studio** with the C++ workload (tested with Visual Studio 18, MSVC 14.52). Its bundled CMake and Ninja are used.
