@@ -23,6 +23,9 @@ std::string JoinPath(std::string_view a, std::string_view b) {
 bool ReadFile(const std::string& path, std::vector<u8>& out) {
   out.clear();
   const std::filesystem::path fsPath(reinterpret_cast<const char8_t*>(path.c_str()));
+  // Linux opens a folder as well, and says that it is as large as a file can be.
+  std::error_code ec;
+  if (std::filesystem::is_directory(fsPath, ec)) return false;
   std::ifstream file(fsPath, std::ios::binary | std::ios::ate);
   if (!file) return false;
   const std::streamsize size = file.tellg();

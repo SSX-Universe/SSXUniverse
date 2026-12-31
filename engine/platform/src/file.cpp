@@ -159,6 +159,9 @@ bool FileReader::ReadAt(u64 offset, void* dst, size_t size) {
 #else
 bool FileReader::Open(const std::string& path) {
   Close();
+  // A folder opens as well here, and would say that it is as large as a file can be.
+  std::error_code ec;
+  if (std::filesystem::is_directory(ToPath(path), ec)) return false;
   impl_->stream.open(ToPath(path), std::ios::binary | std::ios::ate);
   if (!impl_->stream) return false;
   size_ = static_cast<u64>(impl_->stream.tellg());
