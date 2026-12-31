@@ -112,6 +112,7 @@ struct Texture {
     bool mipmapped = false;
     int hostWidth = 0;     // 2^TW x 2^TH
     int hostHeight = 0;
+    const std::vector<SsxGfxPictureLayer>* layers = nullptr; // what the mods have over it
 };
 
 // What a mesh command points to.
@@ -281,6 +282,7 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
     Texture* t = &s.textures[id];
     bool dirty;
     int width, height;
+    const std::vector<SsxGfxPictureLayer>* layers;
     {
         std::lock_guard<std::mutex> lock(s.texLock);
         if (!t->valid) {
@@ -290,6 +292,7 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
         t->dirty = false;
         width = t->width;
         height = t->height;
+        layers = t->layers;
     }
     // A free slot of the non-bind range holds the link to the next free slot instead of a record.
     tPS2TexInfo* info = texMan->m_pTexInfo[id].pTexInfo;
@@ -347,6 +350,14 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
         // The mods' picture that the host shows in place of the game's as soon as it has read it.
         if (const port::ModPicture* mod = decoded ? mod_picture_of(info) : nullptr) {
             port::set_mod_picture(c, *mod, (float)width / hostWidth, (float)height / hostHeight);
+        }
+        if (decoded && layers) {
+            if (!c.picture) {
+                port::set_mod_picture(c, port::ModPicture(), (float)width / hostWidth, (float)height / hostHeight);
+                c.picture = nullptr;
+            }
+            c.layers = layers->data();
+            c.layer_count = (uint32_t)layers->size();
         }
         push_texture_command(c);
     }
@@ -1226,6 +1237,18 @@ void texture_changed(int id)
     }
     std::lock_guard<std::mutex> lock(s.texLock);
     s.textures[id].dirty = true;
+}
+
+void texture_layers(int id, const std::vector<SsxGfxPictureLayer>* layers)
+{
+    State& s = S();
+    if (id < 0 || id >= kMaxTextures) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(s.texLock);
+    Texture& t = s.textures[id];
+    t.dirty = t.dirty || t.layers != layers;
+    t.layers = layers;
 }
 
 void texture_removed(int id)

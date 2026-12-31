@@ -347,6 +347,14 @@ SSX_TEST(ModPicturesStayWithinTheMemory) {
   host::PictureLoader none(0, true);
   CHECK_EQ(load(none, {1, file, 1, 1, 1, 32}).width, 32u);
 
+  // Laid over the game's own: as much as it is solid, or all of it with its alpha.
+  host::PictureRequest over{5, "", 1, 1, 0.5f, 64, {{file, false}}, {64, 32, std::vector<u8>(64 * 32 * 4, 100)}};
+  p = load(wide, over);
+  CHECK(p.width == 256 && p.height == 128 && p.pixels[0] == 178 && p.pixels[3] == 100);
+  over.ticket = 6, over.layers = {{bad, true}, {file, true}};
+  p = load(wide, over);
+  CHECK(p.width == 256 && p.pixels[0] == 200 && p.pixels[3] == 100);
+
   // Packed ahead: much the same colours, all levels, and a file that is cut short is refused.
   Image image{256, 128, {}};
   for (u32 y = 0; y < 128; ++y) {
@@ -583,7 +591,8 @@ SSX_TEST(ModsLieOverTheInstall) {
   mods = {};
   CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {}, out, result, error, nullptr, &pieces));
   CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods));
-  CHECK(mods.outfits.empty() && mods.files.empty());  // only SSX Online has a place for them
+  CHECK(mods.outfits.empty() && mods.files.empty() && mods.items.size() == 1);
+  if (mods.items.size() == 1) CHECK(mods.items[0].character == "mac" && mods.items[0].piece == 75 && mods.items[0].id == "b-mod/star" && mods.items[0].name == "Star" && mods.items[0].own("paint") && std::string(mods.items[0].own("paint")).ends_with("piece.PNG") && mods.items[0].own("icon") && !mods.items[0].own("model"));
   std::vector<std::string> notes;
   const std::vector<games::common::FoundOutfit> found = games::common::FindOutfits(pieces.rules, pieces.folders[0], notes);
   CHECK(found.size() == 1 && found[0].piece == 75 && found[0].pictures.size() == 1 && found[0].pictures[0].second.ends_with("piece.PNG") && found[0].icon.ends_with("Icon.png") && notes.size() == 1);

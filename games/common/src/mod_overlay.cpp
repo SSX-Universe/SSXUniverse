@@ -535,8 +535,13 @@ struct Builder {
   // The outfits of one mod, each with its lines for the list. False if a file can't be written.
   bool AddOutfits(const ModOutfits& outfits, const ModOutfits::Folder& from, std::string& list) {
     const OutfitRules& rules = outfits.rules;
-    if (rules.pieces) return true;  // for SSX Online alone: the game itself doesn't show them yet
     for (const FoundOutfit& outfit : FindOutfits(rules, from, result.notes)) {
+      if (rules.pieces) {  // nothing of the game's files changes: its port has the host lay them over the pieces' textures
+        list += std::format("item {}\t{}\t{}\t{}\nhas paint\t{}\n", outfit.character, outfit.piece, outfit.id, outfit.name, outfit.pictures.front().second);
+        if (!outfit.icon.empty()) list += std::format("has icon\t{}\n", outfit.icon);
+        ++result.outfits;
+        continue;
+      }
       const std::string dir = outfit.id.substr(from.mod.size() + 1);
       std::string wears;
       for (const auto& [t, png] : outfit.pictures) {

@@ -10,6 +10,10 @@
 //                                              number the game has for it; the port puts the mark into it as it arrives
 //   outfit <character>\t<id>\t<name>           one that the game is to list beside its own
 //   wears <part>\t<path>                       of the outfit before it: the file in place of the character's <part> ("suit")
+//   item <character>\t<piece>\t<id>\t<name>   another version of one of the game's pieces of clothing, by its number
+//   has <what>\t<value>                        of the item before it, where it differs from that piece: "paint", the PNG to lay
+//                                              over its texture, and "icon", the one for the lists. A port leaves out what it
+//                                              doesn't know, so that there can be more of these
 //   board <type>\t<id>\t<name>\t<path>        a board of one of the game's types, by its number, and its texture's file
 #pragma once
 
@@ -55,11 +59,27 @@ struct ModBoard {
     std::string id, name, file;
 };
 
+struct ModItem {
+    std::string character;
+    int piece = 0;
+    std::string id, name;
+    std::vector<std::pair<std::string, std::string>> has;
+    // What it has of its own, or null for what the game's piece has.
+    const char* own(const char* what) const
+    {
+        for (const auto& [key, value] : has) {
+            if (key == what) return value.c_str();
+        }
+        return nullptr;
+    }
+};
+
 struct ModList {
     std::vector<ModFile> files;
     std::vector<ModPicture> pictures; // by id, from 1
     std::vector<ModNumbered> numbered;
     std::vector<ModOutfit> outfits;
+    std::vector<ModItem> items;
     std::vector<ModBoard> boards;
 };
 
@@ -76,11 +96,21 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         const size_t space = line.find(' ');
         if (space == std::string::npos) continue;
         const std::string kind = line.substr(0, space);
-        if (kind == "board") {
+        if (kind == "board" || kind == "item" || kind == "has") {
             std::vector<std::string> parts(1);
             for (const char c : line.substr(space + 1)) {
                 if (c == '\t') parts.emplace_back();
                 else parts.back() += c;
+            }
+            if (kind == "has") {
+                if (parts.size() != 2 || out.items.empty()) return false;
+                out.items.back().has.emplace_back(parts[0], parts[1]);
+                continue;
+            }
+            if (kind == "item") {
+                if (parts.size() != 4 || parts[1].empty() || parts[1].size() > 5 || parts[1].find_first_not_of("0123456789") != std::string::npos) return false;
+                out.items.push_back({ parts[0], atoi(parts[1].c_str()), parts[2], parts[3], {} });
+                continue;
             }
             if (parts.size() != 4 || parts[0].size() != 1 || parts[0][0] < '0' || parts[0][0] > '9') return false;
             out.boards.push_back({ parts[0][0] - '0', parts[1], parts[2], parts[3] });

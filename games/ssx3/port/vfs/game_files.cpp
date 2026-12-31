@@ -114,11 +114,12 @@ bool GameFiles::add_mods(const std::string& list)
         m_files[normalise(m.path.c_str())] = std::move(file);
     }
     m_pictures = std::move(mods.pictures);
+    m_items = std::move(mods.items);
     for (const ModNumbered& n : mods.numbered) {
         if (n.archive == "data/worlds/bam.big") m_numbered[n.number] = n.id;
     }
     place();
-    PORT_LOGI("game files: mods change %zu files and %zu pictures", mods.files.size(), m_pictures.size());
+    PORT_LOGI("game files: mods change %zu files and %zu pictures, and have %zu pieces of clothing", mods.files.size(), m_pictures.size(), m_items.size());
     return true;
 }
 

@@ -218,7 +218,12 @@ Outfits/Star/Suit.png       and what else is changed
 Its riders choose each of hundreds of pieces, so an outfit is one of those, painted (the owner, 2026-12-29: whole outfits were tried and taken out).
 `outfit.json` has `piece`, the game's number for the one it goes over (`BoltID`), and there is one picture, `Piece.png`.
 
-- **For SSX Online alone.** How SSX 3 itself is to have them is still to be decided (the owner, 2026-12-29), so `BuildModOverlay` leaves them out.
+- **In SSX 3 itself** they are in the lists of Equip Gear, each after the piece it goes over (the owner's choice, 2026-12-31). Who doesn't own that
+  piece doesn't see them, and the shop is as it was. Only the two players wear them, each their own, never computer riders. What each has on is kept
+  in `mod_items.txt` of the game's saves (player, rider * 100000 + piece, id); the game's own saves only know the piece, which the rider has on
+  without the mod. No file of the game changes: `BuildModOverlay` writes `item` lines into its list, the port puts copies of the
+  piece's record into the list (`games/ssx3/port/game/mod_items.cpp`), and the host lays the paint over the texture, or over a texture
+  pack's picture for it (`SsxGfxTextureCommand::layers`).
 - **What shares a texture.** Tops and bottoms are on one sheet, and gloves and boots on another, one file for each pair. Where one ends isn't
   in the files, so `PlacesOf` (`online/src/ssx3/riders.cpp`) works it out from up to 6x6 of those: what is the piece's changes with it, the rest
   with the other. Checked by eye for all ten riders. The Studio cuts the picture to that, and it is laid over the sheet as far as it is opaque.
@@ -228,6 +233,19 @@ Its riders choose each of hundreds of pieces, so an outfit is one of those, pain
   original's. The studio's Capture draws it from the painted places of the figure (`app/src/piece_icon.cpp`). It is never sent to anybody.
 - The piece itself is put on by the game's rules, so who hasn't the mod sees that. One painted piece can be over each at a time.
 - An outfit's text ends with `^<mod>/<folder>` for each that is worn.
+
+**Pieces with more of their own (planned, asked for by the owner on 2026-12-31).** Models of their own, described by a JSON file as the game's
+bolt table (`BOLTPS2.DAT`) describes its pieces. What is there now is made for it:
+
+- An item is a whole record of that table (`tCharBolt`: models, texture, icon, weight, effect, name), copied from a piece of the game's with what
+  the mod has of its own put in. So far that is the name; the JSON's other fields go in at the same place (`port_add_mod_items`).
+- In the list, an `item` line is followed by any number of `has <what>` lines, now `paint` and `icon`. A port ignores what it doesn't know.
+- Such a piece still names one of the game's: that one's rules (what goes with what), place in the menus and ownership hold for it, and the saves
+  and those without the mod have that one. A save has room for the 525 pieces of each rider and no more, so ones that stand for themselves
+  would need `mod_items.txt` to keep whether they are owned and on as well.
+- Left to do: the places that read a worn piece's record from the table have to ask for the item's (`cRider::getEquippedBolts`,
+  `cFERider::loadModels`, `updateModelsLoad` and `loadTextures`), models as mods bring them have to be turned into the game's MPF files, and SSX Online
+  (`Clothes` in `online/src/ssx3/outfit.cpp`) has to do the same.
 
 ## Boards
 

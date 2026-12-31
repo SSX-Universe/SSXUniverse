@@ -87,6 +87,9 @@ public:
         if (it != m_numbered.end()) write_picture_mark(static_cast<uint8_t*>(pixels), it->second);
     }
 
+    // The versions of the game's pieces of clothing that mods have.
+    const std::vector<ModItem>& items() const { return m_items; }
+
     static std::string normalise(const char* path);
 
 private:
@@ -99,6 +102,7 @@ private:
 
     std::unordered_map<std::string, std::unique_ptr<GameFile>> m_sources; // what the pieces are of, by path
     std::vector<ModPicture> m_pictures;
+    std::vector<ModItem> m_items;
     std::unordered_map<uint32_t, uint32_t> m_numbered; // the world's textures (BAM.BIG): number -> picture, from 1
 
     std::mutex m_open_lock; // taken after a file's own lock

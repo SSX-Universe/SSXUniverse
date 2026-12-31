@@ -15,6 +15,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <vector>
+
 #include "ssx/host/host_api.h"
 
 // An environment switch (SSX3AR_NO_FOG, ...), looked up once per place it is used (getenv in a per-draw path showed in
@@ -191,6 +193,9 @@ void gs_to_clip(float x16, float y16, float z, Vertex& out);
 void texture_added(int textureId, int width, int height);
 void texture_changed(int textureId);
 void texture_removed(int textureId);
+
+// What of the mods' the host lays over a texture (SsxGfxTextureCommand::layers), or null; the list has to stay.
+void texture_layers(int textureId, const std::vector<SsxGfxPictureLayer>* layers);
 
 // The full-screen passes of a view for the next execute_frame (retail's GS passes in render/ps2glow and
 // render/ps2screentint), over its rectangle in GS frame pixels.

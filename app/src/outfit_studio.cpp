@@ -571,7 +571,7 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
   mod.gameId = setup_.gameId, mod.name = Trimmed(outfitName_), mod.author = setup_.author, mod.type = setup_.board ? "board" : "outfit";
   mod.id = launcher::NewModId(mod.author.empty() ? mod.type : mod.author, setup_.name + (setup_.board ? " board " : " ") + mod.name);
   mod.tags = {setup_.name.substr(0, 20)};
-  mod.description = setup_.board ? std::format("A {} board. Made in the Board Studio.", setup_.name) : setup_.clothes ? std::format("A piece of clothing for {} in SSX Online, listed with the game's own. Made in the Outfit Studio.", setup_.name) : std::format("An outfit for {}, on their Customize Outfit screen under Mod Outfits. Made in the Outfit Studio.", setup_.name);
+  mod.description = setup_.board ? std::format("A {} board. Made in the Board Studio.", setup_.name) : setup_.clothes ? std::format("A piece of clothing for {}, listed with the game's own. Made in the Outfit Studio.", setup_.name) : std::format("An outfit for {}, on their Customize Outfit screen under Mod Outfits. Made in the Outfit Studio.", setup_.name);
   // Of its own beside the game's (docs/plans/mod-format.md).
   std::string folder;
   for (const char c : mod.name) {

@@ -143,6 +143,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   `visible_centre`), as SSX (2000)'s lights and sun do; all 0 is as before. In SDL_GPU the vertex shader that counts the pixels
   does it; a CPU rasteriser counts them once for a draw and moves its corners.
 - Since version 24 a game says in a few words what the player is doing (`set_activity`), for the launcher to show.
+- Since version 28 it can also have pictures laid over that one or over its own pixels (`layers`), such as paint on a piece of clothing. The host
+  mixes them on the CPU as it reads them, so a software backend needs nothing for it.
 - Since version 23 a texture can name a mod's picture to be shown in its place (`SsxGfxTextureCommand::picture`), which the host
   reads by itself, so a large one never holds the game up; the game no longer gets its pixels (`mod_picture` is gone). For
   these the RHI has a packed format, `BC7_Unorm`, uploads to one level of a texture, and `Device::SupportsFormat`: in SDL_GPU they are the
