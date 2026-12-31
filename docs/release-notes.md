@@ -27,6 +27,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **Better, in SSX Online**
 
+- **Replays of party races on another game's map** no longer drift off, and such a run is no longer called not valid when it is.
 - A new best run says so in the corner as you finish, and again once it is on the leaderboards. It is sent at once, no longer only after you leave the race.
 - Coming to watch a race that is already on down a whole peak of SSX 3 (All Peak and the like), the mountain is there wherever the riders are, and no longer empty.
 - Whoever watches sees how long the others still have once somebody has finished, also when they came after that. The clock stops when who they watch is through, or the race is over.
