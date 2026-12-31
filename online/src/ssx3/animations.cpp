@@ -1,3 +1,4 @@
+#include "ssx/core/same_math.h"
 #include "animations.h"
 
 #include "bytes.h"
@@ -187,7 +188,7 @@ bool MendSkeleton(Skeleton& skeleton, std::string* error) {
           if (!std::isfinite(v[k]) || std::abs(v[k]) > 1e5f) v[k] = 0.0f;
         }
       }
-      const float turn = std::hypot(b.mQuaternion[0], b.mQuaternion[1], std::hypot(b.mQuaternion[2], b.mQuaternion[3]));
+      const float turn = ssx::same::Hypot(ssx::same::Hypot(b.mQuaternion[0], b.mQuaternion[1]), ssx::same::Hypot(b.mQuaternion[2], b.mQuaternion[3]));
       if (turn < 0.01f) b.mQuaternion[0] = b.mQuaternion[1] = b.mQuaternion[2] = 0.0f, b.mQuaternion[3] = 1.0f;
       for (u8& k : b.mFlipQuat) k &= 7;
       channels += ((b.mChanMask & 1) != 0 ? 3u : 0u) + ((b.mChanMask & 2) != 0 ? 3u : 0u);
@@ -295,8 +296,8 @@ std::shared_ptr<const RiderMoves> PlainMoves() {
     b.mFlipSourceChanID = static_cast<short>(part.bones.size());
     for (u8 k = 0; k < 4; ++k) b.mFlipQuat[k] = k, b.mFlipOffsetScale[k] = 1.0f;
     b.mOffset[0] = from.x, b.mOffset[1] = from.y, b.mOffset[2] = from.z, b.mOffset[3] = 1.0f;
-    b.mQuaternion[1] = std::sin(turnAxisY * 0.5f), b.mQuaternion[2] = std::sin(turnAxisZ * 0.5f);
-    b.mQuaternion[3] = std::cos((turnAxisY + turnAxisZ) * 0.5f);
+    b.mQuaternion[1] = ssx::same::Sin(turnAxisY * 0.5f), b.mQuaternion[2] = ssx::same::Sin(turnAxisZ * 0.5f);
+    b.mQuaternion[3] = ssx::same::Cos((turnAxisY + turnAxisZ) * 0.5f);
     std::array<u8, SkeletonPart::kBoneBytes> bytes;
     std::memcpy(bytes.data(), &b, bytes.size());
     part.bones.push_back(bytes);

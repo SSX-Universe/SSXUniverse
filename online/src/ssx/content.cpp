@@ -3,6 +3,7 @@
 // render/graphicsman.cpp, render/ps2graphicsman.cpp, intersect/intersect.cpp, path/) and its port
 // (games/ssx/port/game/graphics_patch.cpp, graphics_model.cpp, graphics_light.h). SSX Tricky grew out of this game, and its
 // reader (../tricky/content.cpp) is this one's neighbour.
+#include "ssx/core/same_math.h"
 #include "ssx/online/board.h"
 #include "ssx/online/ssx/content.h"
 
@@ -667,7 +668,7 @@ void AddWeather(int venue, i32 lens, i32 flake, Course& course) {
   if (conf.SunEnabled && lens >= 0) {
     constexpr float kDegrees = 0.0174532925f;
     const float heading = conf.SunHeading * kDegrees, pitch = conf.SunPitch * kDegrees;
-    online::CourseSun sun{.texture = lens, .direction = {std::cos(heading) * std::cos(pitch), std::sin(heading) * std::cos(pitch), std::sin(pitch)},
+    online::CourseSun sun{.texture = lens, .direction = {ssx::same::Cos(heading) * ssx::same::Cos(pitch), ssx::same::Sin(heading) * ssx::same::Cos(pitch), ssx::same::Sin(pitch)},
                           .colour = three(conf.SunRed, conf.SunGreen, conf.SunBlue), .strength = conf.SunAlpha, .size = conf.SunSize / conf.SunDistance,
                           .uvFrom = kWideGlow.from, .uvTo = kWideGlow.to, .zooms = true, .rayTexture = static_cast<i32>(course.textures.size()),
                           .rayColour = three(conf.RayRed, conf.RayGreen, conf.RayBlue), .rayStrength = conf.RayAlpha};
@@ -890,7 +891,7 @@ online::WaitingRoom::Ride HelicopterRide(const std::string& filesDir) {
   online::WaitingRoom::Ride ride{.seconds = kRound};
   for (size_t i = 0; i < kMoments; ++i) {
     const float t = kTurn * static_cast<float>(i) / static_cast<float>(kMoments);  // whole numbers of waves in a round
-    ride.moments.push_back({0.022f * std::sin(t * 2.0f) + 0.009f * std::sin(t * 5.0f + 1.0f), 0.0035f * std::sin(t) + 0.0015f * std::sin(t * 3.0f + 2.0f)});
+    ride.moments.push_back({0.022f * ssx::same::Sin(t * 2.0f) + 0.009f * ssx::same::Sin(t * 5.0f + 1.0f), 0.0035f * ssx::same::Sin(t) + 0.0015f * ssx::same::Sin(t * 3.0f + 2.0f)});
   }
   if (auto sound = HelicopterSound(filesDir)) ride.sounds.push_back({std::move(sound), kLoudness, 0.0f, kRound});
   return ride;
@@ -1063,7 +1064,7 @@ public:
     constexpr Vec3 kPlaces[] = {{0.0f, -0.7f}, {-0.95f, -0.65f}, {0.95f, -0.65f}, {0.48f, 0.5f}, {-0.48f, 0.5f}, {1.9f, -0.6f}, {-1.9f, -0.6f}, {1.43f, 0.5f}, {-1.43f, 0.5f}, {2.3f, 0.6f}};
     for (const Vec3 place : kPlaces) {
       const Vec3 at = middle + place, way = out.camera.position - at;
-      out.places.push_back({at, std::atan2(way.y, way.x)});
+      out.places.push_back({at, ssx::same::Atan2(way.y, way.x)});
     }
     course.start = out.places[0].at, course.startDirection = {0.0f, -1.0f, 0.0f};
     return online::ValidCourse(course, error);
