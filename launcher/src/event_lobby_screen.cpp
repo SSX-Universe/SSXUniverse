@@ -942,7 +942,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   ui.SetInteractionEnabled(enabled);
   if (panel == Panel::MapPicker) DrawMapPicker(f);
   if (listing && pickingEvent_) DrawEventList(f);
-  else if (listing && pickingGhost_) DrawGhostList(f, result);
+  else if (listing && pickingGhost_) DrawGhostList(f);
   else if (listing) DrawGameList(f);
   if (order_) result = *std::exchange(order_, std::nullopt);
   if (panel == Panel::CharacterPicker) DrawCharacterPicker(f);
@@ -1514,7 +1514,6 @@ void EventLobbyScreen::DrawGhost(Frame& f, int row, std::string& about) {
   ghostRow_ = row;
   if (ui::DropDownRow(f.ui, f.canvas, theme_, GhostId(), f.Row(row), "Ghost", index == 0 ? "Off" : index == 1 ? "My best" : (*at)->name, pickingGhost_)) {
     pickingGhost_ = focusList_ = true;
-    deletingGhost_ = false;
   }
   if (f.ui.FocusedId() != GhostId()) return;
   about = index == 0      ? "Race without a ghost of an earlier run."
@@ -1523,30 +1522,19 @@ void EventLobbyScreen::DrawGhost(Frame& f, int row, std::string& about) {
                           : "You have no ghost here yet. A run that makes your ten best is the ghost of the next race.";
 }
 
-// What there is to race against, or with `deletingGhost_` the player's own of them, one of which is to go.
-void EventLobbyScreen::DrawGhostList(Frame& f, LobbyResult& result) {
-  std::vector<const LobbyGhost*> all = Ghosts();
-  const auto others = std::find_if(all.begin(), all.end(), [](const LobbyGhost* g) { return g->shared; });
-  const bool own = others != all.begin();
-  if (deletingGhost_) all.erase(others, all.end());
-  std::vector<std::string> names;
-  if (!deletingGhost_) names = {"Off", "My best"};
-  int now = deletingGhost_ ? -1 : raceGhost_ ? 1 : 0;
+// What there is to race against.
+void EventLobbyScreen::DrawGhostList(Frame& f) {
+  const std::vector<const LobbyGhost*> all = Ghosts();
+  std::vector<std::string> names{"Off", "My best"};
+  int now = raceGhost_ ? 1 : 0;
   const std::string picked = PickedGhost();
   for (const LobbyGhost* g : all) {
-    if (!deletingGhost_ && raceGhost_ && g->file == picked) now = static_cast<int>(names.size());
-    names.push_back((deletingGhost_ ? "Delete " : "") + g->name);
+    if (raceGhost_ && g->file == picked) now = static_cast<int>(names.size());
+    names.push_back(g->name);
   }
-  if (!deletingGhost_ && own) names.push_back("Delete one of yours...");
-  if (std::exchange(focusList_, false)) f.ui.SetFocus(GhostEntryId(std::max(now, 0))), ghostScroll_ = std::max(now - 5, 0);
+  if (std::exchange(focusList_, false)) f.ui.SetFocus(GhostEntryId(now)), ghostScroll_ = std::max(now - 5, 0);
   const detail::DropDownPick pick = detail::LongDropDownList(f, theme_, Rect(kMargin, f.RowTop(ghostRow_), kListWidth, f.rowHeight), kListTop, names, now, &GhostEntryId, ghostScroll_);
-  if (deletingGhost_ && pick.entry >= 0) {
-    const LobbyGhost& g = *all[static_cast<size_t>(pick.entry)];
-    result.action = LobbyAction::DeleteGhost, result.file = g.file, result.name = g.name;
-  } else if (pick.entry >= 2 + static_cast<int>(all.size())) {
-    deletingGhost_ = focusList_ = true;
-    return;
-  } else if (pick.entry >= 0) {
+  if (pick.entry >= 0) {
     raceGhost_ = pick.entry > 0;
     pickedGhost_ = pick.entry > 1 ? all[static_cast<size_t>(pick.entry) - 2]->file : std::string();
   }

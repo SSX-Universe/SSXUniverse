@@ -171,6 +171,8 @@ Vec3 Into(const Placement& p, float size, Vec3 place) {
 constexpr Vec3 Wide(float r) { return {r, r, r}; }
 constexpr float kFloor = 0.8f;
 
+constexpr float kLongestRailPiece = 1e4f;  // m; longer is a damaged one: it would be over half the mountain
+
 }  // namespace
 
 Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape> shapes, std::span<const CourseSolid> solids,
@@ -208,18 +210,9 @@ Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape>
     if (rails_[rail].path < 0 || static_cast<size_t>(rails_[rail].path) >= paths_.size()) continue;
     for (const CoursePath::Piece& from : paths_[static_cast<size_t>(rails_[rail].path)].pieces) {
       const u32 index = static_cast<u32>(railPieces_.size());
-      RailPiece piece{.rail = rail, .c = from.c, .low = from.c[3], .high = from.c[3]};
-      constexpr int kParts = 16;
-      for (int i = 1; i <= kParts; ++i) {
-        const Vec3 at = OnCurve(piece.c, static_cast<float>(i) / kParts);
-        piece.low = Least(piece.low, at);
-        piece.high = Most(piece.high, at);
-      }
-      if (!(Length(piece.high - piece.low) < 1e4f)) continue;  // a damaged one: it would be over half the mountain
-      railPieces_.push_back(piece);
-      for (i32 x = Square(piece.low.x); x <= Square(piece.high.x); ++x) {
-        for (i32 y = Square(piece.low.y); y <= Square(piece.high.y); ++y) railSquares_[SquareKey(x, y)].push_back(index);
-      }
+      railPieces_.push_back({.rail = rail, .first = from.c, .c = from.c, .low = {}, .high = {}});
+      Reach(index);
+      if (const RailPiece& piece = railPieces_.back(); !(Length(piece.high - piece.low) < kLongestRailPiece)) railPieces_.pop_back();
     }
   }
 
@@ -245,6 +238,43 @@ Ground::Ground(std::span<const GroundPatch> patches, std::span<const SolidShape>
     }
   }
   MoveTo(0.0, 1.0 / 60.0);
+}
+
+void Ground::Reach(u32 index) {
+  RailPiece& piece = railPieces_[index];
+  piece.low = piece.high = piece.c[3];
+  constexpr int kParts = 16;
+  for (int i = 1; i <= kParts; ++i) {
+    const Vec3 at = OnCurve(piece.c, static_cast<float>(i) / kParts);
+    piece.low = Least(piece.low, at);
+    piece.high = Most(piece.high, at);
+  }
+  if (!(Length(piece.high - piece.low) < kLongestRailPiece)) return;
+  for (i32 x = Square(piece.low.x); x <= Square(piece.high.x); ++x) {
+    for (i32 y = Square(piece.low.y); y <= Square(piece.high.y); ++y) railSquares_[SquareKey(x, y)].push_back(index);
+  }
+}
+
+void Ground::PutRail(u32 index, const Placement& moved) {
+  if (index >= rails_.size()) return;
+  const auto known = movedRails_.find(index);
+  const Placement was = known != movedRails_.end() ? known->second : Placement{};
+  if (was.offset == moved.offset && was.x == moved.x && was.y == moved.y && was.z == moved.z) return;
+  // A turn and a way somewhere, and nothing else, whatever the course's game says.
+  if (!(std::abs(moved.offset.x) + std::abs(moved.offset.y) + std::abs(moved.offset.z) < 1e6f && Length(moved.x) + Length(moved.y) + Length(moved.z) < 4.0f)) return;
+  movedRails_[index] = moved;
+  for (u32 i = 0; i < railPieces_.size(); ++i) {
+    RailPiece& piece = railPieces_[i];
+    if (piece.rail != index) continue;
+    for (i32 x = Square(piece.low.x); x <= Square(piece.high.x); ++x) {
+      for (i32 y = Square(piece.low.y); y <= Square(piece.high.y); ++y) {
+        if (const auto square = railSquares_.find(SquareKey(x, y)); square != railSquares_.end()) std::erase(square->second, i);
+      }
+    }
+    for (size_t c = 0; c < 3; ++c) piece.c[c] = moved.Direction(piece.first[c]);
+    piece.c[3] = moved.Point(piece.first[3]);
+    Reach(i);
+  }
 }
 
 // Its box on the course, from that of its shape.

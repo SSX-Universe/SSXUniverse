@@ -1917,7 +1917,6 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             result.seat = lobby.seat;
           }
           break;
-        case LobbyAction::DeleteGhost: OpenDeleteGhost(lobby.file, lobby.name, EventLobbyScreen::GhostId()); break;
         case LobbyAction::Leaderboard: OpenLeaderboards(); break;
         case LobbyAction::None: break;
       }

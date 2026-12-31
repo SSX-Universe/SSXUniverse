@@ -709,8 +709,8 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", 2, 2, 2, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 3, 2, 2, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx", 2, 2, 3, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 3, 2, 3, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
     {"ssx3", 1, 1, 1, 0, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };

@@ -75,12 +75,14 @@ cRailModifier::cRailModifier(const tAddRailData& data, tInstanceRecord* instance
         cObjectInterface::getNash()->remnode(nash::kNodeType2, reinterpret_cast<nash::Node*>(segment), box);
         segment = segment->m_NextSeg;
     }
+    SSXApp->MovedRails.push_back(this); // ONLINE
 }
 
 // Loads the saved state and takes the spline's segments out of the collision tree.
 // Puts the spline's segments back into the collision tree and takes the rail's node out.
 cRailModifier::~cRailModifier()
 {
+    std::erase(SSXApp->MovedRails, this); // ONLINE
     cObjectInterface::getNash()->remnode(nash::kNodeType2, Node, BoundBox);
     delete Node;
     tSplineRecord* spline = cObjectInterface::getWorld()->getSplineResource(SplineId);

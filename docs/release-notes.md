@@ -6,7 +6,11 @@ What each version brings to players, newest first. The text of a version is also
 
 **Better, in SSX Online**
 
-- **The Ghost row in Single Event** is a drop-down, and you can delete your own ghosts there or on the leaderboards. It asks first, and the result stays.
+- **The Ghost row in Single Event** is a drop-down.
+- **You can delete your own ghosts** on the leaderboards. It asks first, and the result stays.
+- **Fallen trees and other rails on SSX 3's maps** can be ground as SSX Tricky as easily as in SSX 3, such as those on
+  Happiness. The board only has to be on them with either end, not with its middle. Older runs there as SSX Tricky or
+  SSX (2000) are marked with the version they are from.
 
 ## 0.0.6
 

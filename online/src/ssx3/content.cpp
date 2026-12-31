@@ -2031,9 +2031,10 @@ private:
         const auto path = records.paths.find(r.id);
         // The flags of cOverlapList::splineIntersect and cRailslideMotion::step.
         constexpr u32 kRail = 1, kSlippery = 4;
+      constexpr float kRailReach = 0.5f;  // cRider::isRailBoardIntersect's: many are trunks and pipes a metre wide
         const SceneScripts::Spline spline = records.scripts.OfSpline(r.id);
         if (r.type != WorldResourceType::Spline || path == records.paths.end() || (spline.flags & kRail) == 0) continue;
-        out.rails.push_back({path->second, KindOf(spline.surface, online::GroundKind::Metal), (spline.flags & kSlippery) != 0, static_cast<i32>(r.id)});
+        out.rails.push_back({path->second, KindOf(spline.surface, online::GroundKind::Metal), (spline.flags & kSlippery) != 0, static_cast<i32>(r.id), true, kRailReach});
       }
     }
     if (!sky) {

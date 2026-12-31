@@ -826,7 +826,7 @@ SSX_TEST(Ssx3CourseLoadsFromItsWorld) {
   }
   CHECK_EQ(course.paths.size(), 2u);
   CHECK_EQ(course.rails.size(), 1u);
-  if (course.rails.size() == 1) CHECK(course.rails[0].path == 1 && course.rails[0].slippery && course.rails[0].kind == GroundKind::PackedSnow);
+  if (course.rails.size() == 1) CHECK(course.rails[0].path == 1 && course.rails[0].slippery && course.rails[0].kind == GroundKind::PackedSnow && Near(course.rails[0].reach, 0.5f, 0.001f));
   // The patch and the one model that can be seen.
   CHECK_EQ(course.world.parts.size(), 2u);
   if (course.world.parts.size() != 2) return;
@@ -1316,6 +1316,12 @@ SSX_TEST(Ssx3RidersRide) {
   RailHit found;
   CHECK(railed.NearestRail({70, 166, -20}, 3, found) && Near(found.place.x, 70, 0.3f) && Near(found.direction.x, 0.958f, 0.01f) && found.rail == 0);
   CHECK(!railed.NearestRail({70, 180, -19}, 3, found) && !ground.NearestRail({70, 166, -19}, 3, found));
+  // One that is fixed to something goes with it, wherever that is, and back again.
+  Ground moved = railed;
+  moved.PutRail(0, {{0, 1, 0}, {-1, 0, 0}, {0, 0, 1}, {1000, 0, 0}});  // a quarter turn, and a way off
+  CHECK(moved.NearestRail({835, 71, -20}, 3, found) && Near(found.place.y, 71, 1.0f) && Near(found.direction.y, 0.958f, 0.01f) && !moved.NearestRail({70, 166, -20}, 3, found));
+  moved.PutRail(0, {});
+  CHECK(moved.NearestRail({70, 166, -20}, 3, found) && Near(found.place.x, 70, 0.3f) && !moved.NearestRail({835, 71, -20}, 3, found));
   for (const float turned : {0.0f, 1.0f}) {
     auto slider = style->NewRider(railed, kNoRoute, nullptr, {5, 165, 0}, {1, 0, 0});
     int steps = 0;

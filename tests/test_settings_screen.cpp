@@ -1250,7 +1250,7 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   h.Frame();
   CHECK(lobby.InEventSettings() && h.ctx.FocusedId() == EventLobbyScreen::EventTypeId() && lobby.Settings().type == EventType::Slopestyle);
 
-  // So is the ghost, however many there are. The player's own can be deleted, once they said so twice.
+  // So is the ghost, however many there are.
   std::vector<LeaderboardRun> runs;
   for (int i = 0; i < 30; ++i) {
     runs.push_back({lobby.MapContentId(), lobby.CurrentGame()->id, EventType::Slopestyle, "x/rider/r", "Rider", 60.0, 100u - i, 1, i == 29 ? "none.ghost" : std::format("{}.ghost", i), i >= 2, i >= 2 ? "Sam" : ""});
@@ -1274,19 +1274,26 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   open();
   take(3);
   CHECK_EQ(lobby.GhostFile(), std::string("1.ghost"));
-  open();
-  take(32);  // Delete one of yours
-  CHECK(!h.app->DialogOpen() && h.ctx.FocusedId() == EventLobbyScreen::GhostEntryId(0));
-  take(1);
-  CHECK(h.app->DialogOpen() && lobby.GhostFile() == "1.ghost");
+  // The player's own can be deleted on the leaderboards, once they said so twice.
+  LeaderboardScreen& boards = h.app->LeaderboardsUi();
+  h.app->OpenLeaderboards();
+  boards.OpenAt(runs[0].courseId, runs[0].type, runs[0].gameId);
+  h.Frame();
+  const auto ask = [&] {
+    h.ctx.SetFocus(LeaderboardScreen::RunId(1));
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    for (int i = 0; i < 6; ++i) h.Press(false, true, false, false, false);  // to the last of what can be done with it
+    h.Press(false, false, false, false, true);
+    h.Frame();
+  };
+  ask();
+  CHECK(h.app->DialogOpen());
   h.Press(false, false, false, false, true);  // Cancel has the focus
   h.Frame();
-  CHECK(!h.app->DialogOpen() && h.ctx.FocusedId() == EventLobbyScreen::GhostId());
-  open();
-  take(32);
-  take(1);
-  h.Press(true, false, false, false, false);
-  h.Press(false, false, true, false, false);  // to Delete, which is left of it
+  CHECK(!h.app->DialogOpen() && lobby.GhostFile() == "1.ghost");
+  ask();
+  h.Press(false, false, true, false, false);  // Delete, which is left of it
   AppResult deleted = h.Press(false, false, false, false, true);
   if (deleted.action == AppAction::None) deleted = h.Frame();
   CHECK(deleted.action == AppAction::RemoveGhost && deleted.ghost == "1.ghost" && h.Frame().action == AppAction::None);
