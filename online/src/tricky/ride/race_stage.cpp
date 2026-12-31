@@ -714,6 +714,13 @@ struct RaceStage::Set {
     if (me.again > kTries) r.ResetAhead = std::max(r.ResetAhead, kFurther * static_cast<float>(me.again - kTries));
   }
 
+  // What a showoff counts down from. Whoever finishes with none of it left has no points (doFinishEvent), so on another game's
+  // course it has to be that event's own, and not that of the course which the roster names in its place.
+  double ShowoffTime() const {
+    constexpr double kNoLimit = 36000.0;
+    return (own ? ShowoffSeconds(race.GameData.Roster.Course) : rules.seconds).value_or(kNoLimit);
+  }
+
   // cCountdownHandler and cRaceHandler.
   void StepRace(RidePhase phase, float waits) {
     ride::cAI& ai = race.AI;
@@ -725,7 +732,7 @@ struct RaceStage::Set {
       } else {
         begun = true;
         ai.CurrentAIState = ride::AIS_Race;
-        ai.EventTimer = showoff ? static_cast<float>(ShowoffSeconds(race.GameData.Roster.Course).value_or(0.0)) : 0.0f;
+        ai.EventTimer = showoff ? static_cast<float>(ShowoffTime()) : 0.0f;
         ai.Tick = 0;
         race.Random.seed(rules.seed), race.AIRandom.seed(rules.seed);
         for (const auto& r : riders) r->rider->launchFromGate();

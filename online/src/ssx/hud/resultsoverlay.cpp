@@ -455,7 +455,11 @@ int cRaceResultsOverlay::addShowoffStats(int column, int row)
     copyText(gResultsCells[column][row], appText(kResultBiggestAir));
     row = first;
     column += 2;
-    usprintf(gResultsCells[column][row], "%d", stats->Score);
+    if (gGameData.getResults()->Times[0] == kDidNotFinishTime) { // ONLINE: says why there are none
+        formatTime(kDidNotFinishTime, gResultsCells[column][row]);
+    } else {
+        usprintf(gResultsCells[column][row], "%d", stats->Score);
+    }
     row++;
     widenText(gResultsCells[column][row], "");
     row++;

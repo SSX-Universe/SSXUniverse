@@ -38,6 +38,7 @@ struct StageRules {
   u32 seed = 1;
   bool mirrored = false;  // EventRules::mirrored
   bool levelBoards = true;  // a player's board is as good as the best that rider has of its kind; else as the game has it
+  std::optional<double> seconds;  // how long the event lasts on another game's course, if it has a limit; the game's own have theirs
   bool plain = false;  // players have a computer rider's abilities, as in the game's demo races
   ea::Modifiers modifiers;
   bool running = false;  // without their boards, as the game's cheat has the players (gRidersWalk)
