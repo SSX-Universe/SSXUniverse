@@ -1190,6 +1190,9 @@ void OnlineView::Ride(float dt) {
           if (const auto place = records_->Add(run)) {
             log::Info("SSX Online: your {} best on this course", *place + 1);
             KeepGhost(run, before);
+            if (std::none_of(before.begin(), before.end(), [&](const online::BestRun& r) { return r.characterId == run.characterId && !online::Records::Better(run, r); })) {
+              newBest_ = NewBest{online::GhostFileName(run), characterId_, *place == 0, run.kind, run.time, run.points};
+            }
             if (!records_->Save()) log::Warn("SSX Online: the best runs can't be saved");
           }
         }
@@ -2226,7 +2229,7 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
     view.through = !StillRiding(whom);
     view.camera = riders_->CameraName(player);
     view.distance = view.length - std::clamp(LeftOf(whom).Left(), 0.0f, view.length);
-    view.time = view.clock;
+    view.time = std::min(view.clock, doneAt_.value_or(view.clock));  // it doesn't go on once the race is over
   }
   if (route_.laps.rounds > 0) {
     view.laps = route_.laps.rounds;
@@ -2240,6 +2243,7 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
       if (seat.watched ? all[i].rider == *seat.watched : isMe(all[i])) {
         view.place = static_cast<i32>(i) + 1;
         if (seat.watched && all[i].time) view.time = *all[i].time, view.distance = view.length;
+        else if (seat.watched && all[i].out) view.time = std::min(view.time, std::min(EndsAt().value_or(view.time), limit_.value_or(view.time)));
       } else if (isMe(all[i])) view.others.push_back(mine);
       else if (all[i].here) view.others.push_back(view.length - std::min((all[i].rider || !party_) && !all[i].time ? LeftOf(all[i].rider).Left() : all[i].left, view.length));
     }

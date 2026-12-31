@@ -2300,7 +2300,9 @@ int Run(Options opt) {
   };
   std::set<std::string> bests = bestRuns();
   u32 bestsOf = records.Changes();
-  const auto sendRuns = [&] {
+  std::map<std::string, std::string> newBests;  // those ridden since the program started that aren't on the server yet, with their results
+  // Those of `newBests` alone during a race, where the others would only keep the disk busy.
+  const auto sendRuns = [&](bool racing) {
     if (records.Changes() != bestsOf) {
       bestsOf = records.Changes();
       std::set<std::string> now = bestRuns();
@@ -2312,7 +2314,13 @@ int Run(Options opt) {
       }
       if (better && account->SignedIn() && app.GetSettings().online.sendRuns == launcher::OnlineSettings::kShareAsk) app.AskSendRuns();
     }
-    if (const std::string done = account->TakeSent(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
+    const std::optional<app::AccountLink::Sent> sent = account->TakeSent();
+    if (sent) {
+      const auto ridden = newBests.find(sent->name);
+      if (ridden != newBests.end() && sent->taken) app.Note("Uploaded to the leaderboards", ridden->second, platform::NowSeconds());
+      if (ridden != newBests.end()) newBests.erase(ridden);
+    }
+    if (const std::string done = sent ? sent->name : std::string(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
       std::string text;
       for (const std::string& line : sentRuns) text += line + "\n";
       platform::CreateDirectories(onlineSaves);
@@ -2321,7 +2329,7 @@ int Run(Options opt) {
     }
     if (app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOn || !account->CanSend()) return;
     for (const std::string& name : bests) {
-      if (sentRuns.contains(sentLine(name))) continue;
+      if (sentRuns.contains(sentLine(name)) || (racing && !newBests.contains(name))) continue;
       std::vector<u8> file;
       online::Ghost run;
       if (!platform::ReadFile(platform::JoinPath(ghostFolder, name), file) || !online::ReadGhost(file, run, nullptr)) {
@@ -2965,6 +2973,12 @@ int Run(Options opt) {
       const app::OnlineView::State state = onlineView->Update(dt);
       onlineTimes.Spent(app::FrameTimes::Race);
       showRecords();
+      if (const auto best = onlineView->TakeNewBest()) {
+        std::string result = best->kind == online::EventKind::Slopestyle ? launcher::PointsText(best->points) + " points" : launcher::RunTimeText(best->time);
+        app.Note(best->ofAll ? "New best run" : "New best run as " + nameOf(best->characterId), result, platform::NowSeconds());
+        newBests[best->ghost] = std::move(result);
+      }
+      if (account && !newBests.empty()) sendRuns(true);
       if (const auto verdict = onlineView->TakeVerdict()) {
         const online::Ghost& run = verdict->run;
         const bool points = run.rules.kind == online::EventKind::Slopestyle || (verdict->time && verdict->points != run.points);
@@ -3364,7 +3378,7 @@ int Run(Options opt) {
         app.OnGhostFetched(file, problem);
       }
       if (app.InLeaderboards()) app.LeaderboardsUi().SetOnline(boardsOf(app.LeaderboardsUi().Wanted()));
-      sendRuns();
+      sendRuns(false);
       if (const std::string link = account->TakeLink(); !link.empty()) openLink(link);
       if (!app.DialogOpen()) {
         if (auto said = account->TakeSaid()) {

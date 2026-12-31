@@ -1046,6 +1046,8 @@ SSX_TEST(LatecomersWatchInRooms) {
   for (Party* p : {&a, &b}) p->Loaded(0.0);
   t.Run(3.0, keep);
   CHECK(a.Racing() && b.Racing() && a.Clock());
+  a.Finish(*a.Clock(), 0);
+  t.Run(1.0, keep);
   // The room rides nowhere, so all they hear of is players they were only just told of.
   t.ahead.push_back(77.0);
   t.all.push_back(Party::Join(std::make_unique<FakeTransport>(t.net, u16{103}), {1, 100}, "Late", "v1"));
@@ -1055,4 +1057,5 @@ SSX_TEST(LatecomersWatchInRooms) {
   late.LookOn();
   t.Run(3.0, keep);
   CHECK(late.LooksOn() && late.Clock() && std::abs(*late.Clock() - *a.Clock()) < 0.1 && late.RiderOf(a.Me()) && late.RiderOf(b.Me()));
+  CHECK(a.EndsAt() && late.EndsAt() && std::abs(*late.EndsAt() - *a.EndsAt()) < 0.01);  // who was through before they came
 }

@@ -318,7 +318,7 @@ private:
     const RideShow* own = ShowOf(v.own ? v.own : v.details);
     hud::tHUDRoster& roster = data.Roster;
     roster.NumPlayers = static_cast<int>(std::clamp(v.standings.size(), size_t{1}, static_cast<size_t>(hud::kMaxHUDRiders)));
-    data.MedalPoints = v.event == online::EventKind::Slopestyle && hud_->MedalScores[0] > 0 ? hud_->MedalScores : nullptr;
+    data.MedalPoints = v.event == online::EventKind::Slopestyle && roster.NumPlayers == 1 && hud_->MedalScores[0] > 0 ? hud_->MedalScores : nullptr;
     hud::tHUDResults& r = data.Results;
     size_t mine = 0;
     for (int i = 0; i < roster.NumPlayers; ++i) {
@@ -385,6 +385,7 @@ private:
       a.Shapes.setColour(colour);
       a.Menu.textShadowed(size, right ? x - std::min(width, room) : x, y, wide);
     };
+    if (!v.through) TimeLeft(v, a.Margin >= 60.0f ? 60.0f : kTop + kRow * static_cast<float>(rows + 1) + 14.0f);  // below the table where it reaches the middle
     a.Graphics.SetDrawLayer(hud::HUD_LAYER_PICTURES);
     a.Shapes.setColour(0.45f, 0.1f, 0.1f, 0.1f);
     a.Shapes.drawRect(left - 8.0f, kTop - 5.0f, kWidth + 16.0f, kRow * static_cast<float>(rows + 1) + 10.0f);
@@ -417,14 +418,14 @@ private:
 
   // Somebody is through: how long the others have. The game waits for everybody, so it has nothing for this; the last ten
   // seconds are counted as a showoff's are.
-  void TimeLeft(const HudView& v) {
+  void TimeLeft(const HudView& v, float y = 60.0f) {
     if (v.endsIn < 0.0 || !std::isfinite(v.endsIn)) return;
     const int seconds = static_cast<int>(std::floor(std::min(v.endsIn, 3599.0)));
     unsigned short text[hud::kTextSize];
     Write(std::format("Time left {}:{:02}", seconds / 60, seconds % 60), text);
     app_->Graphics.SetDrawLayer(19);
     app_->Shapes.setColour(hud::kWhite);
-    Centred(1.0f, 60.0f, text);
+    Centred(1.0f, y, text);
   }
 
   // The game counts the hits and falls, but shows them only with the results: this player, who is before them and who is after.

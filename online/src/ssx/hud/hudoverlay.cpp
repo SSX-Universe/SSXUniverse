@@ -185,7 +185,7 @@ cHUDOverlay::cHUDOverlay()
         LowDetailParts |= HUD_CHECKPOINT | HUD_LAST_SECONDS;
         MediumDetailParts |= HUD_SHOWOFF_PARTS;
         HighDetailParts |= HUD_SHOWOFF_PARTS;
-        if (MedalScores[0] > 0) { // ONLINE: other courses have no medals
+        if (MedalScores[0] > 0 && gGameData.getRoster()->NumPlayers < 2) { // ONLINE: other courses have no medals; with others it goes by the place
             HighDetailParts |= HUD_MEDAL;
         }
         break;

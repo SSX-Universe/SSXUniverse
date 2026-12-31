@@ -12,6 +12,10 @@ What each version brings to players, newest first. The text of a version is also
 
 **Better, in SSX Online**
 
+- A new best run says so in the corner as you finish, and again once it is on the leaderboards. It is sent at once, no longer only after you leave the race.
+- Coming to watch a race that is already on down a whole peak of SSX 3 (All Peak and the like), the mountain is there wherever the riders are, and no longer empty.
+- Whoever watches sees how long the others still have once somebody has finished, also when they came after that. The clock stops when who they watch is through, or the race is over.
+- A showoff as SSX (2000) against others no longer shows the medal for the points, whatever the place: medals are for riding alone, as in the game, and with others it is the place that counts.
 - Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
 - The kind of event is picked from a drop-down in the lobbies' Event settings.
 - Watching the others, left and right go through them by place, from first to last.

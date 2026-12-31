@@ -110,7 +110,11 @@ public:
   // Sends a ghost for the leaderboards. Only when CanSend: one at a time, and a while after the server had no time for one.
   bool CanSend() const;
   void Send(std::string name, std::vector<u8> ghost);
-  std::string TakeSent();  // the name of one that the server took or turned down for good; empty: none
+  struct Sent {
+    std::string name;
+    bool taken = false;  // else the server turned it down for good
+  };
+  std::optional<Sent> TakeSent();
   // Gets the ghost of a run on a leaderboard (LeaderboardRun::onServer), to race it. One at a time: a new one replaces the last.
   // It is a stranger's file, as it came.
   void Fetch(const std::string& run);

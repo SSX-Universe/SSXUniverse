@@ -351,6 +351,18 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
         w.U32(round_);
         w.U64(Micro(*startsAt_));
         session_.Send(from, go, Delivery::Reliable);
+        // And who is through already, which was said before they came.
+        for (const PartyMember& m : members_) {
+          if (!m.races || !m.time) continue;
+          std::vector<u8> out;
+          net::Writer d(out);
+          d.U8(kDone);
+          d.U32(round_);
+          d.U8(m.id);
+          d.U32(static_cast<u32>(std::lround(*m.time * 1000.0)));
+          d.U32(m.points);
+          session_.Send(from, out, Delivery::Reliable);
+        }
       }
       if (stage_ != Stage::Loading) return;
       who->loaded = true;
@@ -406,7 +418,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       const net::PlayerId whose = r.U8();
       const double time = static_cast<double>(r.U32()) / 1000.0;
       const u32 points = r.U32();
-      if (whose != from && (from != computersBy_ || !IsComputer(whose))) return;
+      if (whose != from && (from != computersBy_ || !IsComputer(whose)) && !(fromHost && looksOn_)) return;
       PartyMember* about = Get(whose);
       if (!r.Ok() || round != round_ || !about || !about->races || about->time) return;
       about->time = time;

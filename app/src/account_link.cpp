@@ -368,7 +368,7 @@ struct AccountLink::Shared {
   bool boardAsked = false, boardsDown = false, boardsOffline = false, noName = false;  // one at a time
   bool sending = false, saidOtherVersion = false;
   double sendFrom = -1e9;  // not before
-  std::string sent;
+  std::optional<Sent> sent;
   std::string fetching;  // the run whose ghost the player waits for
   std::optional<Fetched> fetched;
   u32 lookSend = 0, lookGet = 0;  // the latest of each
@@ -801,7 +801,7 @@ struct AccountLink::Shared {
       if (Ended(a)) return;
       if (a.word == "struck") said = Said{"A run wasn't taken", {Why(a)}, {}};
       if (a.word == "other_version" && !std::exchange(saidOtherVersion, true)) said = Said{"A run wasn't taken", {"The server has another version of how this game rides.", "Your run stays on this computer."}, {}};
-      if (done) sent = name;
+      if (done) sent = Sent{name, a.kind == Answer::Kind::Fine};
       else sendFrom = Now() + kSendRetry;
     });
   }
@@ -922,7 +922,7 @@ bool AccountLink::CanSend() const {
   if (!SignedIn()) return false;
   const std::lock_guard lock(shared_->mutex);
   const Shared& s = *shared_;
-  return !s.sending && s.sent.empty() && Now() >= s.sendFrom;
+  return !s.sending && !s.sent && Now() >= s.sendFrom;
 }
 
 void AccountLink::Send(std::string name, std::vector<u8> ghost) {
@@ -960,9 +960,9 @@ std::optional<AccountLink::Fetched> AccountLink::TakeFetched() {
   return std::exchange(shared_->fetched, std::nullopt);
 }
 
-std::string AccountLink::TakeSent() {
+std::optional<AccountLink::Sent> AccountLink::TakeSent() {
   const std::lock_guard lock(shared_->mutex);
-  return std::exchange(shared_->sent, {});
+  return std::exchange(shared_->sent, std::nullopt);
 }
 
 std::string AccountLink::EventName(launcher::EventType type) { return EventWord(type); }

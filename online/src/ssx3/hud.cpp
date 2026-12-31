@@ -206,8 +206,8 @@ public:
     race.ByPoints = v.event == online::EventKind::Slopestyle;
     const auto mine = std::find_if(v.standings.begin(), v.standings.end(), [](const auto& p) { return p.me; });
     race.Points = mine != v.standings.end() ? static_cast<int>(std::min<u32>(mine->points, 99999999)) : 0;
-    // ONLINE: not over the picture of whom the player watches: it is for those who still ride.
-    race.EndOfRaceTimer = v.endsIn > 0.0 && !showing ? static_cast<int>(std::min(v.endsIn, 3600.0) * 60.0 + 0.999) : 0;
+    // ONLINE: for whom the player watches as well, while they still ride.
+    race.EndOfRaceTimer = v.endsIn > 0.0 && !(showing && v.through) ? static_cast<int>(std::min(v.endsIn, 3600.0) * 60.0 + 0.999) : 0;
     race.TimeLimitTicks = v.limit > 0.0 ? static_cast<int>(std::min(v.limit, 360000.0) * 60.0 + 0.5) : 0;
     if (v.starts && clock_ < 0.0 && clock_ > -1.0 && v.clock >= 0.0) hud_->handleEvent(6, nullptr);  // GO
     clock_ = v.clock;
