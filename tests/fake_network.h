@@ -36,7 +36,7 @@ struct FakeNetwork {
 
 class FakeTransport final : public net::Transport {
 public:
-  FakeTransport(FakeNetwork& network, u16 port) : network_(network), me_{1, port} {}
+  FakeTransport(FakeNetwork& network, u16 port, u32 ip = 1) : network_(network), me_{ip, port} {}
   void Send(const platform::NetAddress& to, std::span<const u8> packet) override { network_.Send(me_, to, packet); }
   bool Receive(platform::NetAddress& from, std::vector<u8>& packet) override {
     for (auto it = network_.flying.begin(); it != network_.flying.end(); ++it) {

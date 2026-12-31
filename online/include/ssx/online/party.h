@@ -121,6 +121,9 @@ struct PartyMember {
   // lost (0 to 1), and what that makes. The host's own is the one to the server, where there is one.
   float ping = -1.0f, loss = 0.0f;
   Signal signal = Signal::Good;
+  // Who they are to the official server (net::RelaySlot), as only the host sees it from where their packets come, and they can't
+  // choose it; below 0: not known, or the party isn't there.
+  int slot = -1;
 };
 
 // People who play an event together, over a net::Session: who is there and what they chose, then a race that begins for
@@ -192,6 +195,15 @@ public:
     std::vector<u8> what;
   };
   void SendNote(net::PlayerId to, std::span<const u8> what);
+  // What players say to each other in the lobby, as FilterChat has it, the latest last. It goes to who is here now.
+  struct Line {
+    net::PlayerId from = net::kNobody;
+    std::string name, text;
+    u32 number = 0;  // on this machine, from 1
+  };
+  bool Say(std::string_view text);  // false if nothing went out: there is nothing in it, or it is too soon (CanSay)
+  bool CanSay() const;
+  const std::vector<Line>& Chat() const { return chat_; }
   // What happened that players should hear of: somebody's connection got lost or came back, or there is another host.
   struct News {
     enum class Kind { Lost, Back, NewHost } kind;
@@ -305,6 +317,7 @@ private:
   void ComputersOut();
   bool IsComputer(net::PlayerId id) const;
   bool Goes(net::PlayerId to, std::span<const u8> data);
+  void AddLine(net::PlayerId from, const std::string& name, std::string text);
   void SetTurn(u32 turn);
   bool Hidden(net::PlayerId id) const { return room_.server && id == HostId(); }
   void Go(double at);
@@ -334,6 +347,10 @@ private:
   PartyPick myPick_;
   std::vector<std::string> myPlays_;
   PartyVote vote_;
+  std::vector<u8> toldSlots_;  // the last kSlots that went out
+  std::vector<Line> chat_;
+  u32 lines_ = 0;  // so far
+  std::map<net::PlayerId, std::vector<double>> said_;  // when each did lately
   u32 turn_ = 0;
   u32 judged_ = 0;                       // the last round that is over
   net::PlayerId winner_ = net::kNobody;  // of that one, as the host has it

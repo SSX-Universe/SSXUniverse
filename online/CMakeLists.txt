@@ -2,6 +2,7 @@
 # joins through the interfaces here, from its own folder, src/<title>/, which is a library of its own.
 # A party and what is sent in it, without graphics, sound or files: the room program (room/) has only this.
 add_library(ssx_party STATIC
+  src/chat.cpp
   src/course_motion.cpp
   src/ground.cpp
   src/options.cpp

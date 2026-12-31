@@ -2,6 +2,7 @@
 #include "test_framework.h"
 
 #include "../app/src/account_link.h"
+#include "../app/src/chat_reports.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 #include "ssx/platform/secret.h"
@@ -412,7 +413,7 @@ SSX_TEST(PartiesGoThroughTheServer) {
   s.server.Say("GET /v1/parties/mine/players", 200, R"({"players":[{"slot":2,"account":"a","name":"Mac","tags":["tester","admin"]},{"slot":3,"account":"b","name":"Zoe","tags":["king"]},{"slot":900}]})");
   std::vector<AccountLink::Seat> seats;
   CHECK(s.Until([&](const ServerView&) { return !(seats = s.link->Seats(*got)).empty(); }));
-  CHECK(seats == std::vector<AccountLink::Seat>({{2, "Mac", "Admin"}, {3, "Zoe", ""}}));
+  CHECK(seats == std::vector<AccountLink::Seat>({{2, "Mac", "Admin", "a"}, {3, "Zoe", "", "b"}}));
   s.server.Say("POST /v1/parties/mine/staff", 403, R"({"error":"no_power"})");
   s.link->Staff(*got, "hide", 3, "Zoe");
   CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && s.server.asked.back().json == R"({"do":"hide","slot":3})" && s.server.asked.back().session == "secret-session");
@@ -444,4 +445,40 @@ SSX_TEST(PartiesGoThroughTheServer) {
   s.server.Say("POST /v1/parties/mine/report?of=ssx3%2Frider%2Fmac", 200, "{}");
   s.link->Report(*got, "ssx3/rider/mac", {1, 2, 3}, "Zoe");
   CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && said->title == "Reported" && s.server.asked.back().json.size() == 3);
+  s.server.Say("POST /v1/parties/mine/report-chat", 200, "{}");
+  s.link->ReportChat(*got, "b", "say \"that\"", {"one", "two"}, "Zoe");
+  CHECK(s.Until([&](const ServerView&) { return (said = s.link->TakeSaid()).has_value(); }) && said->title == "Reported");
+  CHECK(s.server.asked.back().json == R"({"account":"b","text":"say \"that\"","before":["one","two"]})" && s.server.asked.back().session == "secret-session");
+}
+
+// A report has to be about the account of who wrote it, or there is none.
+SSX_TEST(ChatIsReportedOfTheRightAccount) {
+  using Player = app::ChatReports::Player;
+  app::ChatReports r;
+  const Player me{0, "Me", true}, zoe{1, "Zoe"}, mac{2, "Mac"};
+  std::vector<AccountLink::Seat> seats{{1, "Me", "", "a"}, {2, "Zoe", "", "b"}, {3, "Mac", "", "c"}, {4, "Guest", "", ""}};
+  std::vector<online::Party::Line> chat{{0, "Me", "mine", 1}, {1, "Zoe", "one", 2}, {2, "Mac", "other", 3}};
+  r.Update(chat, {me, zoe, mac}, seats, 5.0, 10.0);  // the server was asked before they came
+  CHECK(r.All().empty());
+  for (u32 n = 4; n < 10; ++n) chat.push_back({1, "Zoe", std::to_string(n), n});
+  r.Update(chat, {me, zoe, mac}, seats, 11.0, 12.0);
+  CHECK(r.All().size() == 8 && !r.Find(1) && r.Find(3)->account == "c" && r.Find(3)->before.empty());
+  CHECK(r.Find(9)->account == "b" && r.Find(9)->before == std::vector<std::string>({"5", "6", "7", "8"}));
+  // Who comes after them with the same id, or under the same name, isn't them; what they wrote still is theirs.
+  chat.push_back({1, "Kaori", "new", 10});
+  r.Update(chat, {me, {1, "Kaori"}, mac}, seats, 13.0, 14.0);
+  chat.push_back({3, "Zoe", "again", 11});
+  r.Update(chat, {me, {3, "Zoe"}, mac}, seats, 13.0, 15.0);
+  CHECK(!r.Find(10) && !r.Find(11) && r.Find(9)->account == "b");
+  r.Update(chat, {me, {3, "Zoe"}, {4, "Zoe"}, mac}, seats, 16.0, 17.0);  // two of them
+  CHECK(!r.Find(11));
+  r.Update({{1, "Zoe", "another party", 1}}, {me, zoe}, seats, 17.0, 18.0);
+  CHECK(r.All().empty());
+  // By the slot, whatever they call themselves; and who came in twice is still one.
+  r.Clear(), seats.push_back({7, "Mac", "", "c"});
+  r.Update({{1, "Mac", "not me", 1}, {2, "Mac", "me", 2}, {3, "Nobody", "guest", 3}}, {me, {1, "Mac", false, 2}, {2, "Mac", false, 3}, {3, "Nobody", false, 9}}, seats, 20.0, 20.0);
+  CHECK(r.All().size() == 2 && r.Find(1)->account == "b" && r.Find(2)->account == "c");
+  r.Clear();
+  r.Update({{2, "Mac", "me", 1}}, {me, mac}, seats, 20.0, 20.0);
+  CHECK(r.All().size() == 1 && r.All()[0].account == "c");
 }

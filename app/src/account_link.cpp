@@ -394,6 +394,7 @@ struct AccountLink::Shared {
   std::optional<AsksDirect> asksDirect;  // until the player has said whether they want to
   std::string seatsOf;  // the party
   double seatsFrom = -1e9;
+  double seatsAsked = -1e9;  // for the ones there are
   std::vector<Seat> seats;
   int changesToSend = 0;  // of the profile: until they are through, the player's word holds, not the server's
 
@@ -998,23 +999,29 @@ void AccountLink::Remove(const Ticket& party, int slot, const std::string& name)
 std::vector<AccountLink::Seat> AccountLink::Seats(const Ticket& party) {
   Shared& s = *shared_;
   const std::lock_guard lock(s.mutex);
-  if (s.seatsOf != party.party) s.seatsOf = party.party, s.seats.clear(), s.seatsFrom = -1e9;
+  if (s.seatsOf != party.party) s.seatsOf = party.party, s.seats.clear(), s.seatsFrom = s.seatsAsked = -1e9;
   if (party.party.empty() || s.session.empty() || Now() < s.seatsFrom) return s.seats;
   s.seatsFrom = Now() + kSeatsEvery;
   s.Add([party = party.party, whose = s.session](Shared& t, const Stop& stop) {
+    const double asked = Now();
     const Shared::Answer a = t.Ask("GET", ("/v1/parties/" + party + "/players").c_str(), {}, whose);
     t.Show(stop, [&] {
       const JsonValue* const list = a.kind == Shared::Answer::Kind::Fine ? a.said.Find("players") : nullptr;
       if (list && t.seatsOf == party) {
-        t.seats.clear();
+        t.seats.clear(), t.seatsAsked = asked;
         for (const JsonValue& p : list->items) {
-          if (Number(p, "slot") < 256.0 && t.seats.size() < 64) t.seats.push_back({static_cast<int>(Number(p, "slot")), Shown(p.Text("name"), 32), TagOf(p.Find("tags"))});
+          if (Number(p, "slot") < 256.0 && t.seats.size() < 64) t.seats.push_back({static_cast<int>(Number(p, "slot")), Shown(p.Text("name"), 32), TagOf(p.Find("tags")), Shown(p.Text("account"), 64)});
         }
       }
       t.Ended(a);
     });
   });
   return s.seats;
+}
+
+double AccountLink::SeatsAge() const {
+  const std::lock_guard lock(shared_->mutex);
+  return Now() - shared_->seatsAsked;
 }
 
 void AccountLink::Staff(const Ticket& party, const std::string& what, int slot, const std::string& name) {
@@ -1110,6 +1117,23 @@ void AccountLink::Report(const Ticket& party, const std::string& what, std::vect
     t.Show(stop, [&] {
       if (a.kind == Shared::Answer::Kind::Fine) t.said = Said{"Reported", {std::format("Whoever runs the server will look at what {} painted.", name), "You don't see it in this party any more."}, {}};
       else t.said = Said{"It couldn't be reported", {a.word == "too_many" ? "You have reported enough for today. Try again tomorrow." : Shared::Why(a), "You don't see it in this party any more, though."}, {}};
+      t.Ended(a);
+    });
+  });
+}
+
+void AccountLink::ReportChat(const Ticket& party, const std::string& whose, const std::string& text, const std::vector<std::string>& before, const std::string& name) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  if (s.session.empty() || party.party.empty() || whose.empty()) return;
+  std::string json = std::format("{{\"account\":{},\"text\":{}", JsonQuoted(whose), JsonQuoted(text));
+  for (size_t i = 0; i < before.size(); ++i) json += (i == 0 ? ",\"before\":[" : ",") + JsonQuoted(before[i]);
+  json += before.empty() ? "}" : "]}";
+  s.Add([path = "/v1/parties/" + party.party + "/report-chat", json, name, session = s.session](Shared& t, const Stop& stop) {
+    const Shared::Answer a = t.Ask("POST", path.c_str(), json, session);
+    t.Show(stop, [&] {
+      if (a.kind == Shared::Answer::Kind::Fine) t.said = Said{"Reported", {std::format("Whoever runs the server will look at what {} wrote.", name)}, {}};
+      else t.said = Said{"It couldn't be reported", {a.word == "too_many" ? "You have reported enough for today. Try again tomorrow." : a.word == "bad_request" ? "The server didn't take it." : Shared::Why(a), "You can mute them under Room settings."}, {}};
       t.Ended(a);
     });
   });

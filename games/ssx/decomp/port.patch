@@ -218,7 +218,7 @@ index 8de59cee..4820d78c 100644
  #ifdef __cplusplus
  }
 diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
-index 3e729408..6b7f77ca 100644
+index 3e729408..1e7af414 100644
 --- a/src/ai/ai.cpp
 +++ b/src/ai/ai.cpp
 @@ -6,6 +6,7 @@
@@ -354,7 +354,21 @@ index 3e729408..6b7f77ca 100644
          ai.IsReverseViewHeld[i] = 0;
      }
      tRaceRoster& settings = *gGameData.getRoster();
-@@ -1392,6 +1428,7 @@ void cGame::useOneView()
+@@ -1076,7 +1112,13 @@ void cEndRaceHandler::restartSameRace(cAI& ai)
+ void cEndRaceHandler::restart(cAI& ai)
+ {
+     gApplication.getGame()->Replay->stopAutoReplay();
++#ifdef SSX1_PORT
++    const int heat = gGameData.Circuit.Heat; // PORT: the heat just ridden again, where retail draws the first ones anew
++    gGameData.clearAllNew();
++    gGameData.Circuit.Heat = heat;
++#else
+     gGameData.clearAllNew();
++#endif
+     gGameData.setupRoster();
+     gApplication.getGame()->restartRiders();
+ }
+@@ -1392,6 +1434,7 @@ void cGame::useOneView()
  }
  
  // Gives a block back to the pool that it is in, or else to the heap.
@@ -362,7 +376,7 @@ index 3e729408..6b7f77ca 100644
  void operator delete[](void* block)
  {
      if (isInPool(&gMemPool, block)) {
-@@ -1414,6 +1451,7 @@ void operator delete(void* block)
+@@ -1414,6 +1457,7 @@ void operator delete(void* block)
          REAL__MEM_free(block);
      }
  }
@@ -5811,7 +5825,7 @@ index 90f5724e..a7dd1dca 100644
      } else {
          strcpy(title, "SSX Game/Options");
 diff --git a/src/main/raceprogress.cpp b/src/main/raceprogress.cpp
-index 53ca2875..86d6028a 100644
+index 53ca2875..990677f5 100644
 --- a/src/main/raceprogress.cpp
 +++ b/src/main/raceprogress.cpp
 @@ -31,7 +31,7 @@ struct tHeatKey {
@@ -5823,7 +5837,17 @@ index 53ca2875..86d6028a 100644
  extern const int kMedalPoints[4]; // what each medal is worth
  extern "C" void updateBoardAwards(cWorldCircuit* self, int amount);
  extern "C" void recordRaceRewards(cWorldCircuit* self, int before, int after, int medal);
-@@ -516,7 +516,7 @@ int setupEntry(cWorldCircuit* self, int player, int rider)
+@@ -174,6 +174,9 @@ int cWorldCircuit::hasOpenedUntracked()
+ void cWorldCircuit::setup()
+ {
+     const tGameMode& mode = Race->Mode; // held by reference: retail loads the enumerator before the store below
++#ifdef SSX1_PORT
++    if (static_cast<unsigned int>(Heat) < kNumCircuitRiders) // PORT: a heat that is ridden again starts with what it had
++#endif
+     StartBoost = 0.0f;
+     if (mode == kGameModeCircuitRace) {
+         if (static_cast<unsigned int>(Heat) < kNumCircuitRiders) {
+@@ -516,7 +519,7 @@ int setupEntry(cWorldCircuit* self, int player, int rider)
  void setupShowoff(cWorldCircuit* self)
  {
      tPlayerSlot* slot = self->Slot;
@@ -5832,7 +5856,7 @@ index 53ca2875..86d6028a 100644
      self->Race->NumPlayers = 1;
      slot->PadConfig = self->Options->PadConfigs[slot->Index];
      ps2_ptr_cast<cGameData*>(self)->setupRacePlayer(slot, player);
-@@ -572,7 +572,7 @@ void randomizeResults(cWorldCircuit* self)
+@@ -572,7 +575,7 @@ void randomizeResults(cWorldCircuit* self)
          self->Results->Times[i] = time + 30000;
          order[i] = i;
      }
@@ -7120,7 +7144,7 @@ index 00000000..5988e066
 +
 +#endif
 diff --git a/src/object/objnodes.cpp b/src/object/objnodes.cpp
-index e3de6183..fec422a9 100644
+index e3de6183..bb2907bc 100644
 --- a/src/object/objnodes.cpp
 +++ b/src/object/objnodes.cpp
 @@ -1,4 +1,7 @@
@@ -7131,7 +7155,17 @@ index e3de6183..fec422a9 100644
  #include "bx/appman.h"
  #include "bx/bxobjnode.h"
  #include "ui/overlaycolours.h"
-@@ -43,39 +46,27 @@ struct tFenceShort3 {
+@@ -24,6 +27,9 @@
+ #include "render/lightman.h"
+ #include "stdio.h"
+ #include "world/coursedata.h"
++#ifdef SSX1_PORT
++#include "game/graphics_model.h"
++#endif
+ // A texture coordinate and a normal in a mesh's packet, which tFenceMesh reads and writes (descriptive names).
+ struct tFenceShort2 {
+     tFenceShort2() {}
+@@ -43,39 +49,27 @@ struct tFenceShort3 {
  
  extern int kObjNodeDrawBuckets[13]; // the buckets to draw
  
@@ -7187,7 +7221,7 @@ index e3de6183..fec422a9 100644
          gBucketMan.renderBucket(kObjNodeDrawBuckets[i]);
      }
  }
-@@ -145,6 +136,9 @@ void renderGame(cGame* game)
+@@ -145,6 +139,9 @@ void renderGame(cGame* game)
          }
      }
  
@@ -7197,7 +7231,7 @@ index e3de6183..fec422a9 100644
      float fade = 0.0f;
      gGraphicsMan.SetTextureClamp(GM_CLAMP_REPEAT);
      gPS2GraphicsMan.ClearFlareQueues();
-@@ -164,7 +158,14 @@ void renderGame(cGame* game)
+@@ -164,7 +161,14 @@ void renderGame(cGame* game)
          layer = gGraphicsMan.getDrawLayer();
          gGraphicsMan.SetDrawLayer(2);
          cApplication& app = gApplication;
@@ -7212,7 +7246,7 @@ index e3de6183..fec422a9 100644
          gGraphicsMan.SetDrawLayer(layer);
          float amount = game->Views[game->CurrentView].View.LastPicture;
          if (fade < amount) {
-@@ -238,7 +239,12 @@ void cTerrainObjNode::render()
+@@ -238,7 +242,12 @@ void cTerrainObjNode::render()
          ASSERT(conf);
          range = now->NumViews >= 2 ? conf->SplitFarClip : conf->FarClip;
      }
@@ -7225,7 +7259,7 @@ index e3de6183..fec422a9 100644
      clipGroups(&gCourseData, *position, range);
      renderPatches(&gCourseData);
  }
-@@ -372,7 +378,7 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -372,7 +381,7 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      Material = mesh->Material;
      Unknown38 = mesh->Unknown28;
      ASSERT(mesh->ChainSize == 400);
@@ -7234,7 +7268,7 @@ index e3de6183..fec422a9 100644
      int n;
      t2Vector uvB[16];
      t2Vector uvA[16];
-@@ -382,14 +388,14 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -382,14 +391,14 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      uvA[15] = t2Vector(uv[2].X, uv[2].Y);
      t2Vector stepB = (uvB[15] - uvB[0]) * (1.0f / 15.0f);
      t2Vector stepA = (uvA[15] - uvA[0]) * (1.0f / 15.0f);
@@ -7251,7 +7285,7 @@ index e3de6183..fec422a9 100644
      top[0] = t4Vector(corners[3], corners[4], corners[5], 1.0f);
      base[0] = t4Vector(corners[0], corners[1], corners[2], 1.0f);
      top[15] = t4Vector(corners[9], corners[10], corners[11], 1.0f);
-@@ -408,8 +414,8 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -408,8 +417,8 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      // The packet data of the fence's own copy: two strips, of 12 columns and of 5 that share one.
      int c;
      mesh = file->Meshes[0];
@@ -7262,7 +7296,7 @@ index e3de6183..fec422a9 100644
      for (n = 11, c = 0; n >= 0; n--, c++) {
          uv[0] = tFenceShort2(static_cast<short>(uvA[c].Vector.X), static_cast<short>(uvA[c].Vector.Y));
          uv[1] = tFenceShort2(static_cast<short>(uvB[c].Vector.X), static_cast<short>(uvB[c].Vector.Y));
-@@ -431,7 +437,7 @@ tFenceColumn* tFenceMesh::getColumns()
+@@ -431,7 +440,7 @@ tFenceColumn* tFenceMesh::getColumns()
  {
      tMdrMesh* mesh = File->Meshes[0];
      ASSERT(mesh->ChainSize == 0x370);
@@ -7271,7 +7305,21 @@ index e3de6183..fec422a9 100644
  }
  
  // Draws the bent mesh in the place of the instance's own, with its material.
-@@ -515,7 +521,7 @@ void cGraphicsMan::SetViewportWindow(const tRect& rect)
+@@ -442,7 +451,13 @@ void tFenceMesh::render(const tInstanceRecord* inst, const t4Matrix* matrix)
+     mesh->Material = Material;
+     Materials = gCourseData.Materials;
+     mesh->Unknown28 = Unknown38;
++#ifdef SSX1_PORT
++    port::gfx::set_model_bends(true); // PORT: its points are new each time
++    drawModel(inst, matrix);
++    port::gfx::set_model_bends(false);
++#else
+     drawModel(inst, matrix);
++#endif
+     Materials = materials;
+ }
+ 
+@@ -515,7 +530,7 @@ void cGraphicsMan::SetViewportWindow(const tRect& rect)
  // Nothing calls it, and 0x40 is inside the viewport stack in this game: the matrices are at 0xD0.
  tDrawMatrix* cGraphicsMan::getMatrixStack()
  {
@@ -7281,7 +7329,7 @@ index e3de6183..fec422a9 100644
  
  cLensFlaresObjNode::~cLensFlaresObjNode()
 diff --git a/src/object/railmannode.cpp b/src/object/railmannode.cpp
-index 55a59aa7..3497103c 100644
+index 55a59aa7..49807b4b 100644
 --- a/src/object/railmannode.cpp
 +++ b/src/object/railmannode.cpp
 @@ -35,6 +35,19 @@ int bxStringHash(char* name);
@@ -7758,7 +7806,87 @@ index 55a59aa7..3497103c 100644
      if (ForceMax < 0.01f && EA::Math::fAbs(Force) < 0.01f) {
          expire(true);
          return;
-@@ -1765,13 +1810,13 @@ void cFlagNode::setupFlag()
+@@ -1623,6 +1668,14 @@ void cFenceNode::setForce(float force)
+     }
+ }
+ 
++#ifdef SSX1_PORT
++// PORT: the hardest hits bend a fence by 32768, one more than a mesh's coordinates go up to, and its middle came out on
++// the far side of it.
++static inline short toMeshUnits(float v) { return static_cast<short>(v < -32767.0f ? -32767.0f : v > 32767.0f ? 32767.0f : v); }
++#else
++static inline short toMeshUnits(float v) { return static_cast<short>(v); }
++#endif
++
+ // Draws the mesh when it is in view: twelve columns along the points and then five more from the twelfth on, each
+ // point moved by its offset (the offsets are taken from the last one back). Only a type 1 fence moves its base.
+ void cFenceNode::render()
+@@ -1646,12 +1699,12 @@ void cFenceNode::render()
+     if (Type == kFence_BothRows) {
+         for (i = 11; i >= 0; i--) {
+             point = *base + Offsets[i + 4];
+-            column->setBase(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                            static_cast<short>(point.Vector.Z));
++            column->setBase(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                            toMeshUnits(point.Vector.Z));
+             base++;
+             point = *top + Offsets[i + 4];
+-            column->setTop(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                           static_cast<short>(point.Vector.Z));
++            column->setTop(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                           toMeshUnits(point.Vector.Z));
+             top++;
+             column++;
+         }
+@@ -1659,35 +1712,35 @@ void cFenceNode::render()
+         top--;
+         for (i = 4; i >= 0; i--) {
+             point = *base + Offsets[i];
+-            column->setBase(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                            static_cast<short>(point.Vector.Z));
++            column->setBase(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                            toMeshUnits(point.Vector.Z));
+             base++;
+             point = *top + Offsets[i];
+-            column->setTop(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                           static_cast<short>(point.Vector.Z));
++            column->setTop(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                           toMeshUnits(point.Vector.Z));
+             top++;
+             column++;
+         }
+     } else {
+         for (i = 11; i >= 0; i--) {
+-            column->setBase(static_cast<short>(base->Vector.X), static_cast<short>(base->Vector.Y),
+-                            static_cast<short>(base->Vector.Z));
++            column->setBase(toMeshUnits(base->Vector.X), toMeshUnits(base->Vector.Y),
++                            toMeshUnits(base->Vector.Z));
+             base++;
+             point = *top + Offsets[i + 4];
+-            column->setTop(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                           static_cast<short>(point.Vector.Z));
++            column->setTop(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                           toMeshUnits(point.Vector.Z));
+             top++;
+             column++;
+         }
+         base--;
+         top--;
+         for (i = 4; i >= 0; i--) {
+-            column->setBase(static_cast<short>(base->Vector.X), static_cast<short>(base->Vector.Y),
+-                            static_cast<short>(base->Vector.Z));
++            column->setBase(toMeshUnits(base->Vector.X), toMeshUnits(base->Vector.Y),
++                            toMeshUnits(base->Vector.Z));
+             base++;
+             point = *top + Offsets[i];
+-            column->setTop(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                           static_cast<short>(point.Vector.Z));
++            column->setTop(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                           toMeshUnits(point.Vector.Z));
+             top++;
+             column++;
+         }
+@@ -1765,13 +1818,13 @@ void cFlagNode::setupFlag()
  // Moves the wave on, and expires when the time is up.
  void cFlagNode::update()
  {
@@ -7774,7 +7902,41 @@ index 55a59aa7..3497103c 100644
      if (Phase >= 1.0f) {
          Phase -= 1.0f;
      }
-@@ -1880,13 +1925,13 @@ cCrackedNode::cCrackedNode(const int bucket, cBxReplayFrame* data) : cController
+@@ -1816,12 +1869,12 @@ void cFlagNode::render()
+     int j;
+     for (j = 11; j >= 0; j--) {
+         point = *base + Offsets[j + 4];
+-        column->setBase(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                        static_cast<short>(point.Vector.Z));
++        column->setBase(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                        toMeshUnits(point.Vector.Z));
+         base++;
+         point = *top + Offsets[j + 4];
+-        column->setTop(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                       static_cast<short>(point.Vector.Z));
++        column->setTop(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                       toMeshUnits(point.Vector.Z));
+         top++;
+         column++;
+     }
+@@ -1829,12 +1882,12 @@ void cFlagNode::render()
+     top--;
+     for (j = 4; j >= 0; j--) {
+         point = *base + Offsets[j];
+-        column->setBase(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                        static_cast<short>(point.Vector.Z));
++        column->setBase(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                        toMeshUnits(point.Vector.Z));
+         base++;
+         point = *top + Offsets[j];
+-        column->setTop(static_cast<short>(point.Vector.X), static_cast<short>(point.Vector.Y),
+-                       static_cast<short>(point.Vector.Z));
++        column->setTop(toMeshUnits(point.Vector.X), toMeshUnits(point.Vector.Y),
++                       toMeshUnits(point.Vector.Z));
+         top++;
+         column++;
+     }
+@@ -1880,13 +1933,13 @@ cCrackedNode::cCrackedNode(const int bucket, cBxReplayFrame* data) : cController
  // Counts the node's times down; once its strength is used up it runs the instance's script or dies.
  void cCrackedNode::update()
  {
@@ -7790,7 +7952,7 @@ index 55a59aa7..3497103c 100644
          HitDelay--;
      }
      if (Strength <= 0.0f) {
-@@ -2019,7 +2064,7 @@ void cCrowdBoxNode::update()
+@@ -2019,7 +2072,7 @@ void cCrowdBoxNode::update()
          return;
      }
      if (StateActive) {
@@ -7799,7 +7961,7 @@ index 55a59aa7..3497103c 100644
              animate();
          }
      }
-@@ -2514,7 +2559,7 @@ cUVScrollTexFlipNode::cUVScrollTexFlipNode(const int bucket, cBxReplayFrame* dat
+@@ -2514,7 +2567,7 @@ cUVScrollTexFlipNode::cUVScrollTexFlipNode(const int bucket, cBxReplayFrame* dat
  void cUVScrollTexFlipNode::update()
  {
      if (StateFlipRate > 0.0f) {
@@ -7808,7 +7970,7 @@ index 55a59aa7..3497103c 100644
          if (StateFlipTime >= 1.0f) {
              StateFlipTime -= 1.0f;
              if (StateFlipRandom && TexFlip.getNumTextures() >= 2) {
-@@ -2622,7 +2667,7 @@ void cMeshAnimNode::init()
+@@ -2622,7 +2675,7 @@ void cMeshAnimNode::init()
          Axis[i] = !Axis[i];
      }
      tMdrModelFile* model = getWorldModel(Instance);
@@ -7817,7 +7979,7 @@ index 55a59aa7..3497103c 100644
      ASSERT(model->NumMeshes <= 32);
      for (int j = 0; j < model->NumMeshes; j++, meshes++) {
          const tMdrMesh* mesh = *meshes;
-@@ -2656,19 +2701,19 @@ static inline void rotateQuat(tquat& q, const t4Vector& axis, float angle)
+@@ -2656,19 +2709,19 @@ static inline void rotateQuat(tquat& q, const t4Vector& axis, float angle)
  // Counts the life down (going at zero), then spins the four rotations about their axes and lets the meshes fall.
  void cMeshAnimNode::update()
  {
@@ -7841,7 +8003,7 @@ index 55a59aa7..3497103c 100644
          }
      }
  }
-@@ -2818,7 +2863,7 @@ void cTrickTriggerNode::update()
+@@ -2818,7 +2871,7 @@ void cTrickTriggerNode::update()
          }
          expire(true);
      } else if (Life > 0) {
@@ -11400,7 +11562,7 @@ index c7b7a979..e703037e 100644
  };
  
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index eae0f5f3..850d56a6 100644
+index eae0f5f3..b6f61676 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -79,6 +79,23 @@ extern const int kMedalPictures[3];   // the pictures of the three medals (descr
@@ -11632,7 +11794,28 @@ index eae0f5f3..850d56a6 100644
      }
  }
  
-@@ -1866,9 +1938,19 @@ void cPauseMenuOverlay::drawMainMenu()
+@@ -1829,7 +1901,7 @@ void cPauseMenuOverlay::popMenu()
+     }
+ }
+ 
+-// Makes the main menu. A circuit has no restart.
++// Makes the main menu. A circuit has no restart in retail.
+ void cPauseMenuOverlay::setupMainMenu()
+ {
+     int mode = gRoster.Mode;
+@@ -1843,7 +1915,11 @@ void cPauseMenuOverlay::setupMainMenu()
+     int count = 0;
+     setPauseItem(menu->Items[count], PAUSE_CONTINUE, resume);
+     count++;
++#ifdef SSX1_PORT
++    { // PORT: a circuit has one too, which starts the same heat again
++#else
+     if (!(mode == kGameModeCircuitRace || mode == kGameModeCircuitShowoff)) {
++#endif
+         setPauseItem(menu->Items[count++], PAUSE_RESTART, restart);
+     }
+     setPauseItem(menu->Items[count++], PAUSE_OPTIONS, options);
+@@ -1866,9 +1942,19 @@ void cPauseMenuOverlay::drawMainMenu()
      drawDialogue(this, menu->Title, texts, menu->Count, menu->Selected, PICTURE_X);
  }
  
@@ -11652,7 +11835,7 @@ index eae0f5f3..850d56a6 100644
      tPauseMenu* menu = &Menus[kPausePage_Main];
      int buttons = getPressed(-1);
      if (buttons & (PAD_TRIANGLE | PAD_SELECT)) {
-@@ -1897,6 +1979,10 @@ void cPauseMenuOverlay::updateMainMenu()
+@@ -1897,6 +1983,10 @@ void cPauseMenuOverlay::updateMainMenu()
              setMessage(gAreYouSureText, 0, gYesText, 0, gNoText);
              break;
          case PAUSE_OPTIONS:
@@ -11663,7 +11846,7 @@ index eae0f5f3..850d56a6 100644
              pushMenu(kPausePage_Options);
              break;
          case PAUSE_QUIT:
-@@ -1962,8 +2048,10 @@ void cPauseMenuOverlay::setupOptionsMenu()
+@@ -1962,8 +2052,10 @@ void cPauseMenuOverlay::setupOptionsMenu()
              widest = width;
          }
      }
@@ -11674,7 +11857,7 @@ index eae0f5f3..850d56a6 100644
      int songs = gpBXAudio->getNumActiveSongs();
      gpBXAudio->MUSIC_SelectSong(0);
      widest = 0;
-@@ -1977,6 +2065,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
+@@ -1977,6 +2069,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
      gpBXAudio->MUSIC_SelectSong(0);
      setPauseOptionQ(menu->Items[count], PAUSE_SONG, label1, widest + 10.0f + 35.0f, songs, 1);
      count++;
@@ -11682,7 +11865,7 @@ index eae0f5f3..850d56a6 100644
      setPauseOptionQ(menu->Items[count], PAUSE_MASTER_VOLUME, label2, 249.0f, 50, 0);
      count++;
      setPauseOptionQ(menu->Items[count], PAUSE_SPEECH_VOLUME, label3, 249.0f, 50, 0);
-@@ -1985,6 +2074,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
+@@ -1985,6 +2078,7 @@ void cPauseMenuOverlay::setupOptionsMenu()
      count++;
      setPauseOptionQ(menu->Items[count], PAUSE_MUSIC_VOLUME, label5, 249.0f, 50, 0);
      count++;
@@ -11690,7 +11873,7 @@ index eae0f5f3..850d56a6 100644
      menu->Count = count;
      menu->Update = &cPauseMenuOverlay::updateOptionsMenu;
      menu->DrawBack = &cPauseMenuOverlay::drawOptionsMenuBack;
-@@ -2018,6 +2108,11 @@ void cPauseMenuOverlay::drawOptionsMenuBack()
+@@ -2018,6 +2112,11 @@ void cPauseMenuOverlay::drawOptionsMenuBack()
      x = menu->X + menu->Width - menu->ValuesWidth + 10.0f;
      tOverlayPicture* bar = getOverlayPicture(this, PICTURE_BAR);
      float offset = (line - bar->Height * 0.55f) * 0.5f;
@@ -11702,7 +11885,7 @@ index eae0f5f3..850d56a6 100644
      for (int i = 0; i < menu->Count; i++) {
          tPauseMenuItem* item = &menu->Items[i];
          if (item->Wraps == 0) {
-@@ -2026,9 +2121,9 @@ void cPauseMenuOverlay::drawOptionsMenuBack()
+@@ -2026,9 +2125,9 @@ void cPauseMenuOverlay::drawOptionsMenuBack()
              gShapeRenderer.setColour(1.0f, 1.0f, 0.2f, 0.2f);
              float from = x + 17.0f;
              float filled = part * 170.0f;
@@ -11714,7 +11897,7 @@ index eae0f5f3..850d56a6 100644
              drawPicture(this, PICTURE_BAR_END, x, top, 0, 1.0f, 0.55f);
              drawPicture(this, PICTURE_BAR_END, x + 170.0f + 17.0f + 17.0f, top, PICTURE_MIRRORED |
                          PICTURE_UPSIDE_DOWN | PICTURE_FROM_RIGHT, 1.0f, 0.55f);
-@@ -2268,16 +2363,16 @@ void cPopAsyncLoadOverlay::renderBack()
+@@ -2268,16 +2367,16 @@ void cPopAsyncLoadOverlay::renderBack()
      gGraphicsMan.SetDrawLayer(0x13);
      float size = fSin(time * EA::Math::kPi) * 0.5f;
      gShapeRenderer.setColour(1.0f, 0.0f, 0.0f, 0.0f);
@@ -11734,7 +11917,7 @@ index eae0f5f3..850d56a6 100644
  }
  
  // Adds a list of pictures to a view's finishing message, over the old end mark.
-@@ -2290,7 +2385,7 @@ void cPopFinishOverlay::addPopLines(const tPopLine* line, int view)
+@@ -2290,7 +2389,7 @@ void cPopFinishOverlay::addPopLines(const tPopLine* line, int view)
          count--;
      }
      while (line->Type != PICTURE_LIST_END) {
@@ -11743,7 +11926,7 @@ index eae0f5f3..850d56a6 100644
          lines[count].Type = line->Type;
          lines[count].OffsetY = line->OffsetY;
          lines[count].ScaleX = line->ScaleX * ScaleX;
-@@ -2342,6 +2437,55 @@ void cPopFinishOverlay::onShow(int arg)
+@@ -2342,6 +2441,55 @@ void cPopFinishOverlay::onShow(int arg)
  extern const tPopLine kMedalPopLines[3]; // the medals' lines
  extern const tPopLine kPlaceWordPopLines[3];
  extern const tPopLine* kPlacePopLines[];
@@ -11799,7 +11982,7 @@ index eae0f5f3..850d56a6 100644
  void cPopFinishOverlay::updateOverlay()
  {
      if (gApplication.getGame()->OverlayMan->isGamePaused()) {
-@@ -2378,7 +2522,7 @@ void cPopFinishOverlay::updateOverlay()
+@@ -2378,7 +2526,7 @@ void cPopFinishOverlay::updateOverlay()
              case kGameModeDemo: {
                  cBoarder* rider = gApplication.getGame()->getView(i)->Boarder;
                  ShowsLines[i] = kTrue;
@@ -11808,7 +11991,7 @@ index eae0f5f3..850d56a6 100644
                  addPopLines(kPlaceWordPopLines, i);
                  formatTime(rider->estimateFinishTime(), gViewPopText[i]);
                  break;
-@@ -2394,7 +2538,7 @@ void cPopFinishOverlay::updateOverlay()
+@@ -2394,7 +2542,7 @@ void cPopFinishOverlay::updateOverlay()
                          addPopLine(&kMedalPopLines[medal], i);
                      }
                  }
@@ -11817,7 +12000,7 @@ index eae0f5f3..850d56a6 100644
                  addPopLines(kPlaceWordPopLines, i);
                  formatTime(rider->estimateFinishTime(), gViewPopText[i]);
                  break;
-@@ -2561,7 +2705,7 @@ void cRaceResultsOverlay::setupRaceStandings()
+@@ -2561,7 +2709,7 @@ void cRaceResultsOverlay::setupRaceStandings()
      copyText(gResultsHeadings[2], text(kOvTitleWith));
      copyText(gResultsHeadings[3], text(kOvTitleTime));
      cResultsOverlay::NumColumns = 4;
@@ -11826,7 +12009,7 @@ index eae0f5f3..850d56a6 100644
      MessageY = 345.0f;
      MessageX = 320.0f;
  
-@@ -2622,9 +2766,10 @@ void cRaceResultsOverlay::setupRaceStandings()
+@@ -2622,9 +2770,10 @@ void cRaceResultsOverlay::setupRaceStandings()
          }
      }
  
@@ -11840,7 +12023,7 @@ index eae0f5f3..850d56a6 100644
          widenText(gResultsCells[1][i], roster->Players[rider].Name);
          widenText(gResultsCells[2][i],
                        (gRiderRecords + roster->Players[rider].RiderRecord)->Name);
-@@ -2632,7 +2777,7 @@ void cRaceResultsOverlay::setupRaceStandings()
+@@ -2632,7 +2781,7 @@ void cRaceResultsOverlay::setupRaceStandings()
          int player = roster->Players[rider].Rider;
          gResultsRowColours[i] = player == -1 ? kResultsColourNone : kResultsColourYellow;
          if (ShowsRaceMedal && player >= 0) {
@@ -11849,7 +12032,7 @@ index eae0f5f3..850d56a6 100644
              setupMedalMessage();
          }
      }
-@@ -2661,7 +2806,7 @@ void cRaceResultsOverlay::setupKnockdownResults()
+@@ -2661,7 +2810,7 @@ void cRaceResultsOverlay::setupKnockdownResults()
      copyText(gResultsHeadings[2], text(kOvTitleHits));
      copyText(gResultsHeadings[3], text(kOvTitleFalls));
      cResultsOverlay::NumColumns = 4;
@@ -11858,7 +12041,7 @@ index eae0f5f3..850d56a6 100644
      tRaceResults* results = gGameData.getResults();
      for (int i = 0; i < roster->NumPlayers; i++) {
          int place = results->Places[i];
-@@ -3030,18 +3175,19 @@ void cRaceResultsOverlay::renderBack()
+@@ -3030,18 +3179,19 @@ void cRaceResultsOverlay::renderBack()
                  gGraphicsMan.SetDrawLayer(7);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
                  for (int i = 0; i < NumWinners; i++) {
@@ -11881,7 +12064,7 @@ index eae0f5f3..850d56a6 100644
          gGraphicsMan.SetDrawLayer(6);
          float y = 145.0f;
          for (int i = 0; i < 3; i++) {
-@@ -3050,7 +3196,7 @@ void cRaceResultsOverlay::renderBack()
+@@ -3050,7 +3200,7 @@ void cRaceResultsOverlay::renderBack()
              } else {
                  gShapeRenderer.setColour(1.0f, 0.6f, 0.6f, 0.6f);
              }
@@ -11890,7 +12073,7 @@ index eae0f5f3..850d56a6 100644
              y += 40.0f;
          }
      } else {
-@@ -3136,7 +3282,7 @@ void cRaceResultsOverlay::renderFront()
+@@ -3136,7 +3286,7 @@ void cRaceResultsOverlay::renderFront()
          text.setScale(1.3f, 1.3f);
          text.Centred = 1;
          text.RightAligned = 0;
@@ -11899,7 +12082,7 @@ index eae0f5f3..850d56a6 100644
                             MessageY, 300.0f, 60.0f);
          text.addText(Message);
          text.wrapText();
-@@ -3408,7 +3554,7 @@ struct tNextRaceSettings {
+@@ -3408,7 +3558,7 @@ struct tNextRaceSettings {
  void cNextRaceOverlay::setupNextRace()
  {
      char* all = ps2_ptr_cast<char*>(&gGameData);
@@ -11908,7 +12091,7 @@ index eae0f5f3..850d56a6 100644
      HeadingX = 320.0f;
      Heading[0] = 0;
      if (settings.Mode == kGameModePracticeRace || settings.Mode == kGameModeDemo) {
-@@ -3420,8 +3566,8 @@ void cNextRaceOverlay::setupNextRace()
+@@ -3420,8 +3570,8 @@ void cNextRaceOverlay::setupNextRace()
          Description = text(kNextRaceDescriptions[round]);
      }
      copyText(gResultsHeadings[0], text(kOVTitleRiders));
@@ -11919,7 +12102,7 @@ index eae0f5f3..850d56a6 100644
          widenText(gResultsCells[0][i], settings.Riders[i].Name);
          gResultsRowColours[i] = settings.Riders[i].Rider == -1 ? kResultsColourNone : kResultsColourYellow;
      }
-@@ -3499,17 +3645,17 @@ void cNextRaceOverlay::renderBack()
+@@ -3499,17 +3649,17 @@ void cNextRaceOverlay::renderBack()
      int mode = gRoster.Mode;
      if (mode == kGameModeCircuitShowoff || mode == kGameModePracticeShowoff) {
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 35.0f / 255.0f);
@@ -11941,7 +12124,7 @@ index eae0f5f3..850d56a6 100644
              y += 40.0f;
          }
      }
-@@ -3544,7 +3690,7 @@ void cNextRaceOverlay::renderFront()
+@@ -3544,7 +3694,7 @@ void cNextRaceOverlay::renderFront()
          const unsigned short* third = LOCALE_getstr(gApplication.TextTable,
                                                      kShowoffLegendMult5);
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -11950,7 +12133,7 @@ index eae0f5f3..850d56a6 100644
          font->textShadowed(x, 182.0f, first);
          font->textShadowed(x, 252.0f, second);
          font->textShadowed(x, 322.0f, third);
-@@ -3553,7 +3699,7 @@ void cNextRaceOverlay::renderFront()
+@@ -3553,7 +3703,7 @@ void cNextRaceOverlay::renderFront()
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
          float y = 210.0f;
          for (int i = 0; i < 3; i++) {
@@ -11959,7 +12142,7 @@ index eae0f5f3..850d56a6 100644
              y += 40.0f;
          }
      }
-@@ -3729,7 +3875,7 @@ void cUnlockedOverlay::renderFront()
+@@ -3729,7 +3879,7 @@ void cUnlockedOverlay::renderFront()
      gGraphicsMan.BoarderRenderSetTexture(-1, 1);
      gGraphicsMan.SetBlendMode(GM_BLEND_ALPHA);
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -11968,7 +12151,7 @@ index eae0f5f3..850d56a6 100644
      int* headed = &TwoColumns;
      if (*headed == 0) {
          cFont* big = gApplication.getGame()->TitleFont;
-@@ -3752,12 +3898,12 @@ void cUnlockedOverlay::renderFront()
+@@ -3752,12 +3902,12 @@ void cUnlockedOverlay::renderFront()
              if (Names[i]) {
                  int nameWidth = big->textExtent(Names[i], 0, 1.2f);
                  gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 0.0f);
@@ -11983,7 +12166,7 @@ index eae0f5f3..850d56a6 100644
              }
              x += 280.0f;
          }
-@@ -3865,8 +4011,8 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3865,8 +4015,8 @@ void cHiScoreRecordOverlay::renderBack()
      drawPictureBox(this, 110.0f, 300.0f, 430.0f, 100.0f);
      gGraphicsMan.SetDrawLayer(7);
      if (gApplication.getGame()->AI->IsLoading == 0) {
@@ -11994,7 +12177,7 @@ index eae0f5f3..850d56a6 100644
      }
      if (BlinkOn) {
              cFont* font = gApplication.getGame()->TitleFont;
-@@ -3884,7 +4030,7 @@ void cHiScoreRecordOverlay::renderBack()
+@@ -3884,7 +4034,7 @@ void cHiScoreRecordOverlay::renderBack()
          int width = font->textExtent(Name, 0, 1.0f);
          Name[length] = 0;
          gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
@@ -12003,7 +12186,7 @@ index eae0f5f3..850d56a6 100644
                      0.8f);
      }
  }
-@@ -3922,13 +4068,13 @@ void cHiScoreRecordOverlay::renderFront()
+@@ -3922,13 +4072,13 @@ void cHiScoreRecordOverlay::renderFront()
      if (gApplication.getGame()->AI->IsLoading == 0) {
          y = 432.0f;
          for (int i = 0; i < 2; i++) {
@@ -12019,7 +12202,7 @@ index eae0f5f3..850d56a6 100644
      }
      gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
      int width = menuFont->textExtent(title, 0, 1.0f);
-@@ -4658,7 +4804,7 @@ extern "C" void overlaySetColourValues(float* colour, float a, float r, float g,
+@@ -4658,7 +4808,7 @@ extern "C" void overlaySetColourValues(float* colour, float a, float r, float g,
  // The unit's initialised data (retail's values; scripts/check_data.py compares them).
  unsigned short gViewPopText[2][16] = { 0 };
  
@@ -12028,7 +12211,7 @@ index eae0f5f3..850d56a6 100644
  
  const unsigned short* gHUDDetailTexts[4] = { 0 };
  
-@@ -4698,7 +4844,11 @@ tDigitShape gAltDigitShapes[10] = { 0 };
+@@ -4698,7 +4848,11 @@ tDigitShape gAltDigitShapes[10] = { 0 };
  
  tDigitShape gDigitShapes[10] = { 0 };
  

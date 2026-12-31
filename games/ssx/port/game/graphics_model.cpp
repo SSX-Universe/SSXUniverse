@@ -206,6 +206,8 @@ bool decode(const uint32_t* w, Context& out)
     return !out.batches.empty();
 }
 
+bool g_bends = false; // the model being drawn has new points each time: a fence that was hit, a flag
+
 Context* context_of(const char* data)
 {
     static Context* before = nullptr;
@@ -225,7 +227,7 @@ Context* context_of(const char* data)
             }
         }
     }
-    if (known && memcmp(known->check, w, sizeof known->check) == 0) {
+    if (known && !g_bends && memcmp(known->check, w, sizeof known->check) == 0) {
         known->lastFrame = frame_count();
         return before = known;
     }
@@ -426,6 +428,8 @@ static void draw_menu_button(const Context& context, const t4Matrix& toClip, con
     g_buttonDrawn = true;
 }
 
+void set_model_bends(bool bends) { g_bends = bends; }
+
 void draw_model_context(const char* data, const t4Matrix& modelToClip, const t4Vector& screenScale,
                         const t4Vector& screenOffset, const tPS2DrawState& state, bool textured, const t2Vector* uvOffset,
                         const t4Matrix* lights)
@@ -445,7 +449,7 @@ void draw_model_context(const char* data, const t4Matrix& modelToClip, const t4V
     load(toClip, net);
     screen_map(net, screenScale, screenOffset, clip);
     const Seen seen = box_seen(context->low, context->high, clip);
-    if (seen != Seen::kEdge) {
+    if (seen == Seen::kNot || (seen == Seen::kIn && !g_bends)) { // a mesh made for one picture isn't worth it
         if (seen == Seen::kIn) mesh_context(*context, clip, state, textured, du, dv, lights);
         set_model_distance(-1.0f);
         return;

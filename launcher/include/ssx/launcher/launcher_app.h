@@ -40,7 +40,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, PaintPiece, SaveCharacter, RemoveCharacter };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, ReportChat, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, PaintPiece, SaveCharacter, RemoveCharacter };
 
 // MakeCharacter: the player wants to change the character of theirs with characterId, or make a new one (empty); the app answers with
 // OpenCreator or OnNoStudio. DressPiece and PaintPiece (AppResult::row; answered with OpenClothes and OpenStudio) and SaveCharacter are what is asked for in there.
@@ -103,7 +103,7 @@ struct AppResult {
   std::string name = {};     // ExportGhost: what to call the file
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   bool anyway = false;    // StartParty: though not everybody is ready
-  int slot = 0;           // RemovePlayer: whom, by PartyPlayer::slot; ReportPicture: which, by PartyView::Painted::number; and `name`
+  int slot = 0;           // RemovePlayer: whom, by PartyPlayer::slot; ReportPicture, ReportChat: which, by its number in the PartyView; and `name`
   std::string order = {};  // OrderParty: LobbyResult::order, with courseId and eventType
   std::string link = {};  // OpenLink: a page for the system's browser
   std::string address = {};  // JoinParty: of a room that was picked from the list; empty for the one in the settings
@@ -259,6 +259,9 @@ public:
   void SetServerRoom(bool listed, int most) { serverRoom_ = {listed, most}; }
   // Asks, once the lobby shows, whether the best runs go to the server's leaderboards (OnlineSettings::sendRuns).
   void AskSendRuns() { askSendRuns_ = true; }
+  // What the player said in a party's lobby since, to be sent.
+  void StopTyping(ui::Context& ui) { lobby_.StopTyping(ui); }  // a race takes over from the lobby
+  std::vector<std::string> TakeSaid() { return lobby_.TakeSaid(); }
   // What the player said to PartyView::askSharing, once.
   std::optional<bool> TakeShareAnswer() { return std::exchange(shareAnswer_, std::nullopt); }
   // It couldn't be hosted or joined, or is over, with the reason.
@@ -343,7 +346,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, Question };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, Question };
   std::string copied_;
   std::optional<std::pair<std::string, bool>> answer_;  // Question
   struct Dialog {
@@ -494,6 +497,7 @@ private:
   int removePlayer_ = 0;    // reported likewise: whom, by their slot
   std::string removeName_;
   std::optional<int> report_;  // likewise: which picture
+  std::optional<int> reportChat_;  // and which line
   bool leaveParty_ = false;  // reported as AppAction::LeaveParty at the end of Update
   std::vector<GameEventLists> eventLists_;
   Settings settings_;

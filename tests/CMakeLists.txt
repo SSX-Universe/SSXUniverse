@@ -48,6 +48,7 @@ add_executable(ssx_tests
   test_update.cpp
   ${CMAKE_SOURCE_DIR}/app/src/account_link.cpp
   ${CMAKE_SOURCE_DIR}/app/src/button_prompts.cpp
+  ${CMAKE_SOURCE_DIR}/app/src/chat_reports.cpp
   ${CMAKE_SOURCE_DIR}/app/src/console.cpp
   ${CMAKE_SOURCE_DIR}/app/src/discord_status.cpp
   ${CMAKE_SOURCE_DIR}/app/src/input_mapper.cpp
