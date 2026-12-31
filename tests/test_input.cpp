@@ -74,6 +74,50 @@ SSX_TEST(HoldingTheDPadRepeatsInMenus) {
   CHECK_EQ(presses, 0);
 }
 
+SSX_TEST(OnePushIsOnePressInMenus) {
+  app::InputMapper input;
+  int presses = 0;
+  const auto frame = [&](const std::vector<Event>& events) {
+    input.BeginFrame();
+    for (const Event& e : events) input.OnEvent(e);
+    input.Update(1.0f / 60.0f);
+    if (input.Frame().navDown) ++presses;
+  };
+  const auto stick = [](float value) {
+    Event e;
+    e.type = EventType::GamepadAxisMotion;
+    e.gamepadId = 3;
+    e.gamepadAxis = platform::GamepadAxis::LeftY;
+    e.axisValue = value;
+    return e;
+  };
+  for (const float value : {0.62f, 0.58f, 0.63f, 0.5f, 0.61f, 0.1f}) frame({stick(value)});  // unsteady, near where a push begins
+  CHECK_EQ(presses, 1);
+  for (int i = 0; i < 10; ++i) frame({});
+  frame({stick(0.7f)});
+  CHECK_EQ(presses, 2);
+  frame({stick(0.0f)});
+  // A key played for the d-pad, a frame after it and a frame before.
+  Event key;
+  key.type = EventType::KeyDown;
+  key.key = Key::Down;
+  for (int i = 0; i < 10; ++i) frame({});
+  frame({Pad(EventType::GamepadButtonDown, GamepadButton::DPadDown)}), frame({key}), frame({Pad(EventType::GamepadButtonUp, GamepadButton::DPadDown)});
+  CHECK_EQ(presses, 3);
+  for (int i = 0; i < 10; ++i) frame({});
+  frame({key}), frame({Pad(EventType::GamepadButtonDown, GamepadButton::DPadDown)}), frame({Pad(EventType::GamepadButtonUp, GamepadButton::DPadDown)});
+  CHECK_EQ(presses, 4);
+  frame({key}), frame({key});  // the keyboard alone, however fast
+  CHECK_EQ(presses, 6);
+  // One controller that is there twice.
+  for (int i = 0; i < 10; ++i) frame({});
+  Event twin = Pad(EventType::GamepadButtonDown, GamepadButton::DPadDown);
+  twin.gamepadId += 1;
+  frame({Pad(EventType::GamepadButtonDown, GamepadButton::DPadDown), twin});
+  for (int i = 0; i < 40; ++i) frame({});
+  CHECK(presses >= 8 && presses <= 10);  // held, it repeats as one does
+}
+
 SSX_TEST(ShoulderButtonsAreTheHostsAlone) {
   app::InputMapper input;
   input.BeginFrame();

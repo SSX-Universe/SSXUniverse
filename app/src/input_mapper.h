@@ -47,6 +47,9 @@ public:
 private:
   void Fire(NavAction action, ui::InputSource source, bool repeat = false);
   void PressPad(NavAction direction, ui::InputSource pad);
+  // Whether it is the same press once more, from another device: Steam and the like can play keys for a controller's buttons,
+  // or be a second controller beside it, and the launcher then hears of both, a moment apart.
+  bool Doubled(NavAction action, ui::InputSource source);
 
   launcher::ControlSettings controls_;
   ui::InputFrame frame_;
@@ -62,6 +65,12 @@ private:
   // Each controller's axes that are pushed, by GamepadAxis, and which way.
   std::unordered_map<ui::InputSource, std::array<platform::PadInput, 8>> pushed_;
   std::vector<ui::InputSource> claimed_;
+  double now_ = 0.0;  // the time of all updates
+  struct Last {
+    ui::InputSource source = ui::kKeyboardSource;
+    double at = -1.0;
+  };
+  std::array<Last, 10> last_;  // by NavAction
 };
 
 }  // namespace ssx::app
