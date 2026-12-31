@@ -184,11 +184,27 @@ std::vector<games::common::Replacement> ReplacementsOf(const std::string& zip, c
   vfs::ZipReader from;
   std::string why;
   if (zip.empty() || !from.Open(zip, why)) return out;
+  std::map<std::string, games::common::PictureFacts> facts;  // by the file's name
+  for (const auto& e : from.Entries()) {
+    std::vector<u8> bytes;
+    const std::string low = Lower(e.name);
+    if (low.substr(low.find('/') + 1) != games::common::kPictureList || !from.Read(e, 16 << 20, bytes)) continue;
+    const std::string text(bytes.begin(), bytes.end());
+    for (size_t at = 0, end; (end = text.find('\n', at)) != std::string::npos; at = end + 1) {
+      const std::string line = text.substr(at, end - at);
+      const size_t space = line.find(' ');
+      unsigned width = 0, height = 0, r = 0, g = 0, b = 0;
+      if (space == std::string::npos || std::sscanf(line.c_str() + space, "%u %u %u %u %u", &width, &height, &r, &g, &b) != 5 || width == 0 || height == 0 || std::max(width, height) > 4096 || std::max({r, g, b}) > 255) continue;
+      facts[line.substr(0, space)] = {width, height, {static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b)}};
+    }
+  }
   for (const auto& e : from.Entries()) {
     const std::string low = Lower(e.name);
     const size_t at = low.starts_with("replacements/") ? 0 : low.find("/replacements/");
     if (at == std::string::npos || low.find('/') < at) continue;  // it may all be in one folder
+    const size_t had = out.size();
     if (u64 place = 0; from.Place(e, place)) add(e.name, platform::NameOfPart(zip, place, e.size));
+    if (const auto its = facts.find(low.substr(low.rfind('/') + 1)); its != facts.end() && out.size() > had) out.back().facts = its->second;
   }
   return out;
 }
@@ -322,7 +338,8 @@ PlacedPack PlacePack(const std::string& gameId, const std::string& files, const 
   platform::PartReader reader;
   for (auto& [by, size] : sizes) {
     if (stop) return {};
-    size = games::common::ReadPictureSize(reader, pack[by].place);
+    if (const games::common::PictureFacts& known = pack[by].facts; known.width > 0) size = {known.width, known.height};
+    else size = games::common::ReadPictureSize(reader, pack[by].place);
   }
   bool whole = !zip.empty() && its;  // what is in a folder may change at any time
   for (const games::common::ReplacedTexture& r : matched) {

@@ -157,7 +157,8 @@ Which of the game's textures they are for takes looking into each of them, so it
 the launcher sees the pack (`ModLibrary::Place`, `PlacePack` in `app/src/mod_files.cpp`), and kept in the mod cache as
 `<game id>.<hash>.pack`: a line for each texture with its archive, file and number, and where in the zip its picture is. SSX Online
 reads a course's pictures while the race goes on (`games::common::DetailLater`), and waits for them on its loading screen for 5
-seconds at most.
+seconds at most. What has to be known of each picture for it, its size and colour, is in the zip as `replacements.txt`, which converting writes:
+without that list the pictures themselves are read, which can take minutes.
 
 Which texture of the game each is for is worked out as it is used: `IndexTextures` reads every texture of the install once (a second to
 ten, kept in `Mod Cache/<game>.textures`) and works out what PCSX2 would call it (`texture_name.h`). One that has the right pixels under other

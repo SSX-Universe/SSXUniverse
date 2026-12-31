@@ -801,6 +801,8 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
   const auto write = [&](const std::string& serial) { platform::WriteFile(zip, Zip({{"SSX/" + serial + "/replacements/" + name, data}, {"SSX/" + serial + "/replacements/readme.txt", "x"}})); };
   write("SLUS-20326");
   CHECK(ConvertTexturePack(zip, ours, error) == TexturePack::Converted);
+  vfs::ZipReader made;
+  CHECK(made.Open(ours, error) && std::ranges::any_of(made.Entries(), [](const auto& e) { return e.name == kPictureList && e.size > 40; }));
   const WorkshopMod m = ReadMod(ours);
   CHECK(m.fault.empty() && m.name == "Sharp Snow" && m.gameId == "tricky" && m.kind == ModKind::Texture && m.files == 1 && m.onlyLooks && m.textures && !m.wears && m.pack);
   // Without the tag that it got, such pictures are of no use to a mod.

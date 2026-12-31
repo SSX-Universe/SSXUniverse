@@ -58,6 +58,8 @@ bool Middle(platform::PartReader& file, const std::string& place, std::array<u8,
   return true;
 }
 
+constexpr u32 kLongestSide = 4096;
+
 class Writer {
 public:
   std::string bytes;
@@ -217,6 +219,20 @@ std::vector<IndexedTexture> IndexTextures(const std::string& installFiles, const
   return all;
 }
 
+bool ReadPictureFacts(std::span<const u8> file, PictureFacts& out) {
+  Image image;
+  PackedInfo info;
+  if (ReadPackedInfo(file.first(std::min(file.size(), kPackedHeader)), file.size(), info)) {
+    const u32 last = info.levels - 1, width = info.width >> last, height = info.height >> last;
+    UnpackImage(file.subspan(static_cast<size_t>(PackedOffset(info, last)), static_cast<size_t>(PackedBytes(width, height))), width, height, image);
+    out = {info.width, info.height, Middle(image)};
+  } else {
+    if (!platform::DecodePng(file, kLongestSide, image) || image.Empty()) return false;
+    out = {image.width, image.height, Middle(image)};
+  }
+  return std::max(out.width, out.height) <= kLongestSide;
+}
+
 std::vector<ReplacedTexture> MatchReplacements(const std::vector<IndexedTexture>& textures, const std::vector<Replacement>& pack, const std::atomic<bool>* stop) {
   std::unordered_map<u64, std::vector<size_t>> byPixels;
   for (size_t i = 0; i < pack.size(); ++i) byPixels[pack[i].name.name.pixels].push_back(i);
@@ -241,7 +257,8 @@ std::vector<ReplacedTexture> MatchReplacements(const std::vector<IndexedTexture>
   }
   for (const size_t p : asked) {
     if (stop && *stop) return {};
-    if (std::array<u8, 3> middle{}; Middle(file, pack[p].place, middle)) colours.emplace(p, middle);
+    if (pack[p].facts.width > 0) colours.emplace(p, pack[p].facts.colour);
+    else if (std::array<u8, 3> middle{}; Middle(file, pack[p].place, middle)) colours.emplace(p, middle);
   }
   for (size_t t = 0; t < textures.size(); ++t) {
     const IndexedTexture& own = textures[t];
