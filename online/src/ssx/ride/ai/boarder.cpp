@@ -1679,13 +1679,16 @@ void cBoarder::addShowoffBoost(float value)
 // Counts a fall, and says whether the mode is the knockdown one.
 void cBoarder::recordWipeout()
 {
+    if (getMode() == kGameModePracticeKnockdown && FinishTime >= 0) {
+        return; // ONLINE: the results are up by then, and others may still be riding
+    }
     getScoring()->evWipeout(getMode() == kGameModePracticeKnockdown);
 }
 
 // Counts another rider knocked down, in the knockdown mode.
-void cBoarder::awardKnockdown()
+void cBoarder::awardKnockdown(const cBoarder* of)
 {
-    if (getMode() == kGameModePracticeKnockdown) {
+    if (getMode() == kGameModePracticeKnockdown && FinishTime < 0 && of->FinishTime < 0) { // ONLINE: as recordWipeout
         getScoring()->evFrag();
     }
 }

@@ -142,6 +142,8 @@ public:
 
   float Abilities(const EventChoices& choices, std::string_view) const override { return RulesFrom({.choices = choices}).abilities; }
 
+  // The game's code has it in full, but no menu that leads to it.
+  std::vector<OwnEvent> OwnEvents() const override { return {{EventKind::Knockdown, "Knockdown (SSX OG)"}}; }
   std::vector<EventOption> Options() const override {
     std::vector<EventOption> options = {{.key = "abilities", .name = "Rider abilities", .choices = {{"0", "As the game begins"}, {"50", "Halfway"}, {"100", "The most they can be"}}, .standard = "100"},
             {.key = "difficulty", .name = "Difficulty", .choices = {{"0", "Semi pro"}, {"1", "Pro"}, {"2", "Super pro"}}, .standard = "1", .forOpponents = true}};

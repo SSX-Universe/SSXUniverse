@@ -620,6 +620,9 @@ SSX_TEST(PartiesHaveComputerRiders) {
   CHECK(host.Standings()[0]->id == a.Me() && host.Standings()[0]->points == 5000);
   a.SetTimeLimit(*a.Clock()), host.SetTimeLimit(*host.Clock());
   CHECK(host.Out(*host.Find(a.Me())) && host.Standings()[0]->id == host.Me() && a.Standings()[0]->id == host.Me());
+  // A knockdown goes by hits less falls, which can be below nothing.
+  const auto worth = [](u16 hits, u16 falls) { return WorthOf(EventKind::Knockdown, Knocks{hits, falls}.Points()); };
+  CHECK(worth(3, 1) == 2 && worth(0, 4) == -4 && worth(9, 9) == worth(0, 0) && Knocks::Of(Knocks{7, 300}.Points()).falls == 300);
 }
 
 // What a machine heard of the others, given to a replay at the same steps, has them at the same places to the last bit, also
@@ -738,6 +741,11 @@ SSX_TEST(RoomsRunThemselves) {
       CHECK(room::IsModifier(o.key) == o.modifier);
     }
     CHECK(room::StandardChoices(game) == WriteChoices(standard));
+    const auto own = style->OwnEvents();
+    for (u8 k = 0; k < static_cast<u8>(EventKind::Count); ++k) {
+      const EventKind kind = static_cast<EventKind>(k);
+      CHECK(room::HasEvent(game, kind) == (EveryGameHas(kind) || std::any_of(own.begin(), own.end(), [&](const auto& e) { return e.kind == kind; })));
+    }
   }
 
   Together t(4);

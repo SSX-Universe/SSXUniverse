@@ -1147,12 +1147,14 @@ std::vector<const PartyMember*> Party::Standings() const {
     if (m.races) out.push_back(&m);
   }
   for (const PartyMember& m : gone_) out.push_back(&m);
-  const bool points = event_.kind == EventKind::Slopestyle;
+  const bool points = GoesByPoints(event_.kind);
   std::stable_sort(out.begin(), out.end(), [this, points](const PartyMember* a, const PartyMember* b) {
     if (points) {  // who has left is out of it, and before them come those who ran out of time, whatever they scored
       if (a->here != b->here) return a->here;
       const bool late = Out(*a);
-      return late != Out(*b) ? !late : a->points > b->points;
+      if (late != Out(*b)) return !late;
+      const i64 worth = WorthOf(event_.kind, a->points), other = WorthOf(event_.kind, b->points);
+      if (worth != other || event_.kind == EventKind::Slopestyle) return worth > other;  // in a knockdown many have the same: then as a race
     }
     if (a->time.has_value() != b->time.has_value()) return a->time.has_value();
     if (a->time) return *a->time < *b->time;

@@ -214,7 +214,8 @@ private:
     a.AI.NumberOfRidersAllocated = static_cast<int>(std::min(v.others.size() + 1, static_cast<size_t>(hud::kMaxHUDRiders)));
     a.GameData.IsMetric = v.metric, a.GameData.IsNewRecord = v.bestNow;
     hud::tHUDRoster& roster = a.GameData.Roster;
-    roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride : ride::kGameModePracticeRace;
+    roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride
+                  : v.event == online::EventKind::Knockdown ? ride::kGameModePracticeKnockdown : ride::kGameModePracticeRace;
     roster.Track = show ? show->venue : ride::kVenueNone;
     roster.Laps = show && show->marks ? std::clamp(show->marks->laps, 1, 99) : 1;
     roster.NumPlayers = a.AI.NumberOfRidersAllocated;
@@ -264,6 +265,7 @@ private:
     hud_->updateOverlay();
     Show(*hud_);
     TimeLeft(v);
+    Knocked(v);
     Gap(v);
     // cCountdownHandler: from 5 on, with a beep for each.
     constexpr float kCountsFrom = -300.0f;
@@ -328,7 +330,7 @@ private:
       entry.Rider = p.me ? 0 : -1;
       Write(p.name, entry.Name, hud::kLongestText);
       r.Times[i] = p.out || !p.here ? hud::kDidNotFinishTime : p.time ? Hundredths(*p.time) : -1;
-      r.Points[i] = static_cast<int>(std::min<u32>(p.points, 99999999));
+      r.Points[i] = v.event == online::EventKind::Knockdown ? static_cast<int>(p.points) : static_cast<int>(std::min<u32>(p.points, 99999999));
     }
     // Of more than the table holds, the last row is this player's.
     if (constexpr size_t kLast = hud::cResultsOverlay::kMostResults - 1; mine > kLast) r.Places[kLast] = static_cast<int>(mine), r.Ranks[kLast] = static_cast<int>(mine) + 1;
@@ -395,7 +397,8 @@ private:
       const float y = kTop + kRow * static_cast<float>(i + 1);
       const hud::tARGB colour = p.watched ? hud::kYellow : p.me ? hud::tARGB(1.0f, 0.6f, 0.8f, 1.0f) : hud::kWhite;
       const int time = p.time ? Hundredths(*p.time) : 0;
-      const std::string result = !p.here ? "Left" : p.out ? "DNF" : v.event == online::EventKind::Slopestyle ? std::to_string(p.points) : p.time ? std::format("{}:{:02}.{:02}", time / 6000, time / 100 % 60, time % 100)
+      const std::string result = !p.here ? "Left" : p.out ? "DNF" : v.event == online::EventKind::Slopestyle ? std::to_string(p.points)
+                                 : v.event == online::EventKind::Knockdown ? std::format("{} - {}", online::Knocks::Of(p.points).hits, online::Knocks::Of(p.points).falls) : p.time ? std::format("{}:{:02}.{:02}", time / 6000, time / 100 % 60, time % 100)
                                  : std::format("{} m", static_cast<int>(std::clamp(std::isfinite(p.left) ? p.left : 0.0f, 0.0f, 1e6f) + 0.5f));
       line(std::to_string(first + i + 1), left, y, 20.0f, false, colour);
       line(p.name, left + 24.0f, y, kWidth - 24.0f - 66.0f, false, colour);
@@ -421,6 +424,17 @@ private:
     app_->Graphics.SetDrawLayer(19);
     app_->Shapes.setColour(hud::kWhite);
     Centred(1.0f, 60.0f, text);
+  }
+
+  // The game counts them, but shows them only with the results.
+  void Knocked(const HudView& v) {
+    const RideShow* const show = ShowOf(v.details);
+    if (v.event != online::EventKind::Knockdown || !show) return;
+    unsigned short text[hud::kTextSize];
+    Write(std::format("Hits {}   Falls {}", show->score.NumFrags, show->score.NumDeaths), text);
+    app_->Graphics.SetDrawLayer(19);
+    app_->Shapes.setColour(hud::kWhite);
+    Centred(1.0f, 42.0f, text);
   }
 
   void Centred(float scale, float y, const unsigned short* text) { app_->Menu.textShadowed(scale, 320.0f - static_cast<float>(app_->Menu.textExtent(text, nullptr, scale)) * 0.5f, y, text); }

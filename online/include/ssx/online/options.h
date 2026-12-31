@@ -54,9 +54,24 @@ bool Modified(const std::vector<EventOption>& options, const EventChoices& choic
 
 // The kinds of event every SSX game has, on any course: a race to the finish, tricks for points on the way down, or a freeride,
 // which goes on for as long as its riders like. How a game plays one on a course of its own kind, such as a pipe, is up to its
-// style.
-enum class EventKind : u8 { Race, Slopestyle, Freeride, Count };
+// style. After those come the ones that only some games have (Style::OwnEvents), which no other is asked to play: a knockdown is
+// a ride to the finish that goes by who knocked down the most others and fell to them the least.
+enum class EventKind : u8 { Race, Slopestyle, Freeride, Knockdown, Count };
+constexpr bool EveryGameHas(EventKind kind) { return kind < EventKind::Knockdown; }
+// Whether runs are kept, as ghosts, replays and best runs.
+constexpr bool KeepsRuns(EventKind kind) { return kind == EventKind::Race || kind == EventKind::Slopestyle; }
 const char* EventKindName(EventKind kind);  // English, as the menus show it
+
+// What a knockdown goes by: it takes the place of the points (RiderState::points and wherever those go).
+struct Knocks {
+  u16 hits = 0, falls = 0;  // others knocked down, and knocked down by them
+  static Knocks Of(u32 points) { return {static_cast<u16>(points >> 16), static_cast<u16>(points)}; }
+  u32 Points() const { return static_cast<u32>(hits) << 16 | falls; }
+};
+// Whether an event goes by the riders' points and not their times, and what those are worth: the more the better.
+constexpr bool GoesByPoints(EventKind kind) { return kind == EventKind::Slopestyle || kind == EventKind::Knockdown; }
+i64 WorthOf(EventKind kind, u32 points);
+std::string PointsText(EventKind kind, u32 points);  // such as "3 hits, 1 fall"
 
 // What is played: the kind of event and the game's own options.
 struct EventRules {

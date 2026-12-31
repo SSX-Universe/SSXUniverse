@@ -20,6 +20,7 @@ std::vector<Map> AllMaps();
 const std::vector<std::string>& AllGames();  // PartyEvent::playId
 // The game's options as the lobby starts with them (EventOption::standard): this program has no style to ask.
 std::string StandardChoices(std::string_view playId);
+bool HasEvent(std::string_view playId, online::EventKind kind);  // Style::OwnEvents: whether it can be held as that game
 bool IsModifier(std::string_view key);  // EventOption::modifier
 
 // Events by the names that the server and the room program use for them.
@@ -62,6 +63,7 @@ private:
   void Begin(online::Party::Who who);
   void SeeWhoIsReady();
   void Set(std::string_view courseId, EventType type);
+  void Hold(online::PartyEvent event);  // as a race, if its game doesn't have that kind
   void ShowKept();  // has the lobby say what kind of event comes next
   std::optional<Map> AnyMap(std::string_view notThis);
   bool Busy() const;

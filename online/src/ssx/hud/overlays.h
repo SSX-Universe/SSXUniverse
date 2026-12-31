@@ -172,6 +172,7 @@ public:
     void updateOverlay();
     bool isEnabled(int prompt) const { return Prompts[prompt].Type != RESULTS_RESTART || CanRestart; }
     void setupRaceStandings();
+    void setupKnockdownResults();
     void setupShowoffResults();
     void setName(int column, int row, const unsigned short* name);
     int addShowoffStats(int column, int row);

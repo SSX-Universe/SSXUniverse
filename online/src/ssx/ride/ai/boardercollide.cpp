@@ -84,13 +84,13 @@ void cBoarder::checkOpponentCollisions()
             if (otherFell && !fell) {
                 mine->NumHits++;
                 if (static_cast<unsigned int>(MotionState - MS_Wipeout) >= 2) {
-                    awardKnockdown();
+                    awardKnockdown(other);
                     other->recordWipeout();
                 }
             } else if (fell && !otherFell) {
                 theirs->NumHits++;
                 if (static_cast<unsigned int>(other->MotionState - MS_Wipeout) >= 2) {
-                    other->awardKnockdown();
+                    other->awardKnockdown(this);
                     recordWipeout();
                 }
             } else if (fell && otherFell) {
@@ -172,7 +172,7 @@ void cBoarder::checkOpponentCollisions()
             }
             if (other->doOpponentCollision(this, theirs, normal, impulse * strength)) {
                 mine->ShovedDown = true; // ONLINE
-                awardKnockdown();
+                awardKnockdown(other);
                 other->recordWipeout();
             }
             gpBXAudio->Punch(this, other);

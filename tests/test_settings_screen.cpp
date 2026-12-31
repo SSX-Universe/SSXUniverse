@@ -1247,6 +1247,20 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   h.Press(false, false, false, false, false, true);
   h.Frame();
   CHECK(lobby.InEventSettings() && h.ctx.FocusedId() == EventLobbyScreen::EventTypeId() && lobby.Settings().type == EventType::Slopestyle);
+
+  // An event that only one game has is played as that game: picking it brings the game along, and another game goes back to a race.
+  for (launcher::GameEntry& e : h.app->Main().MutableEntries()) {
+    if (e.id == "ssx3" || e.id == "ssx") e.state = launcher::InstallState::Installed;
+  }
+  std::vector<launcher::GameEventLists> lists = {{.gameId = "ssx3", .maps = maps, .characters = {{.name = "Mac", .contentId = "ssx3/rider/mac"}}},
+                                                 {.gameId = "ssx", .maps = {{.name = "Own", .contentId = "o"}}, .characters = {{.name = "Zoe", .contentId = "ssx/rider/zoe"}}}};
+  lists[1].ownEvents = {{EventType::Knockdown, "Knockdown (its game)"}};
+  h.app->SetEventLists(std::move(lists));
+  h.Frame();
+  CHECK(lobby.PickGame("ssx3") && lobby.PickMap("p"));
+  lobby.SetEventType(EventType::Knockdown);
+  CHECK(lobby.Settings().type == EventType::Knockdown && lobby.CurrentGame()->id == "ssx" && lobby.MapName() == "Peak Race" && !lobby.NotKept().empty());
+  CHECK(lobby.PickGame("ssx3") && lobby.Settings().type == EventType::Race);
 }
 
 SSX_TEST(LobbyStartsAnEventOnTheMapsCourse) {

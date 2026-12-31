@@ -74,6 +74,7 @@ void VoteReveal::Show(const VoteResult& vote, const LobbyContent& content, const
   time_ = 0.0f;
   heard_ = {};
   reels_.clear();
+  event_ = vote.event;
   if (!vote.held) return;
   reels_.push_back(ReelOf(vote.games, true, vote.played, anyGames, vote.seed, vote.drawn, content, logos));
   reels_.push_back(ReelOf(vote.maps, false, vote.played, anyMaps, vote.seed + 1, vote.drawn, content, logos));
@@ -165,6 +166,10 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
     if (!now.detail.empty()) text(theme.fontSemiBold, 26, middle, under + 100, windowWidth, theme.textDim, now.detail);
     if (stopped) text(theme.fontSemiBold, 26, middle, under + 142, windowWidth, theme.textPrimary.WithAlpha(lands), reel.why);
   }
+  // Nobody votes on it, so it is there from the start.
+  const float under = kWindowTop + kWindowHeight, middle = f.W * 0.5f;
+  text(theme.fontBold, 34, middle, under + 214, wide, theme.textDim, "EVENT");
+  text(theme.fontBold, 46, middle, under + 264, wide, theme.textPrimary, EventTypeName(event_));
 }
 
 }  // namespace ssx::launcher

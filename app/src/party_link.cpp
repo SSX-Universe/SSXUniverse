@@ -189,7 +189,7 @@ launcher::VoteResult VoteOf(const online::Party& party) {
     return out;
   };
   const online::PartyEvent& event = party.Event();
-  return {.games = count(party.Vote().plays, true), .maps = count(party.Vote().courses, false), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .seed = party.Seed(), .held = party.Room().Votes(), .drawn = party.Room().next == online::NextPick::VoteRandom};
+  return {.games = count(party.Vote().plays, true), .maps = count(party.Vote().courses, false), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .event = TypeOf(event.kind, event.mirrored), .seed = party.Seed(), .held = party.Room().Votes(), .drawn = party.Room().next == online::NextPick::VoteRandom};
 }
 
 std::vector<std::pair<std::string, std::string>> PartyLink::TakeNews() {

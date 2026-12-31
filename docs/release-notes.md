@@ -8,11 +8,13 @@ What each version brings to players, newest first. The text of a version is also
 
 - **Texture packs made for PCSX2** can be added in the Workshop, as the `.7z` they come in, a zip or a folder, and are used by SSX (2000), SSX Tricky and SSX 3.
 - **Textures in SSX Online**: mods that change nothing but textures can be switched on in SSX Online's mod list. Only you see them.
+- **Knockdown (SSX OG)**, a new kind of event in SSX Online: SSX (2000) has all of it but no menu that leads to it. Shove the others off their boards on the way down; whoever has the most hits, less their own falls, wins. The computer riders go for everybody, and shoves are harder. It is played as SSX (2000), on any map, with no ghosts or leaderboards.
 
 **Better, in SSX Online**
 
 - Single Event waits a second at the start, after the loading screen and after a restart, before the countdown begins.
 - The kind of event is picked from a drop-down in the lobbies' Event settings.
+- The wheels that show how a party's vote went say below them which kind of event it is.
 - Riding as in SSX 3, whoever fell past the end of a side route on Gravitude was put back over the same drop for ever. They now come back further up, as in the game.
 - Riding as in SSX 3, whoever is put back on the course by the game again within five seconds is put a little further down each time, so that no place can hold you. The reset button doesn't do that, and no longer does with SSX Tricky's and SSX (2000)'s riding on other games' courses either.
 - Riding as in SSX Tricky or SSX (2000), a showoff on another game's course no longer shows 0 points for a longer run that finished in time.

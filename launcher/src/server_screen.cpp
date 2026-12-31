@@ -377,7 +377,7 @@ bool ServerScreen::DrawFilters(const Frame& f, const LobbyContent& content, ui::
 void ServerScreen::DrawFilterList(const Frame& f, const LobbyContent& content) {
   const bool events = filter_ == Filter::Event;
   std::vector<std::string> names = {"All"}, ids = {""};
-  for (int i = 0; events && i < static_cast<int>(EventType::Count); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
+  for (int i = 0; events && EveryGameHas(static_cast<EventType>(i)); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
   for (const LobbyGame& g : content.games) {
     if (!events && !g.listedOnly) names.push_back(g.name), ids.push_back(g.id);
   }

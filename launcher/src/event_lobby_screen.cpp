@@ -77,6 +77,7 @@ LobbyContent BuildLobbyContent(const std::vector<GameEntry>& entries, const std:
       g.characters = l.characters;
       g.options = l.options;
       g.boards = l.boards;
+      g.ownEvents = l.ownEvents;
       g.listedOnly = l.listedOnly;
       for (LobbyMap& m : g.maps) resolve(m.image);
       for (LobbyCharacter& c : g.characters) resolve(c.image);
@@ -102,6 +103,7 @@ const char* EventTypeName(EventType type) {
     case EventType::MirrorRace: return "Mirror Race";
     case EventType::MirrorSlopestyle: return "Mirror Slopestyle";
     case EventType::Freeride: return "Freeride";
+    case EventType::Knockdown: return "Knockdown";
     case EventType::Count: break;
   }
   return "";
@@ -169,6 +171,7 @@ static const char* AboutEvent(EventType type) {
     case EventType::MirrorRace: return "A race on the course turned round, left for right. It has a leaderboard of its own.";
     case EventType::MirrorSlopestyle: return "Tricks for points on the course turned round, left for right. It has a leaderboard of its own.";
     case EventType::Freeride: return "Ride for as long as you like, with no clock, no finish and no leaderboard.";
+    case EventType::Knockdown: return "Shove the others off their boards on the way down. Whoever has the most hits, less their own falls, wins.";
     default: return "";
   }
 }
@@ -190,7 +193,7 @@ bool HasMapForEach(const std::vector<LobbyMap>& maps, int index) {
 }
 
 // As the settings file has them.
-constexpr const char* kEventIds[] = {"race", "slopestyle", "mirror_race", "mirror_slopestyle", "freeride"};
+constexpr const char* kEventIds[] = {"race", "slopestyle", "mirror_race", "mirror_slopestyle", "freeride", "knockdown"};
 static_assert(std::size(kEventIds) == static_cast<size_t>(EventType::Count));
 
 void EventLobbyScreen::SetLastEvent(const OnlineSettings::LastEvent& last) {
@@ -206,8 +209,33 @@ OnlineSettings::LastEvent EventLobbyScreen::ThisEvent() const {
   return {game ? game->id : std::string(), MapContentId(), kEventIds[static_cast<size_t>(settings_.type)], settings_.opponents};
 }
 
+bool EventLobbyScreen::GameHas(int game, EventType type) const {
+  if (EveryGameHas(type)) return true;
+  if (game < 0 || game >= CustomTab()) return false;
+  const LobbyGame& g = content_.games[static_cast<size_t>(game)];
+  return !g.listedOnly && std::any_of(g.ownEvents.begin(), g.ownEvents.end(), [&](const LobbyEvent& e) { return e.type == type; });
+}
+
+std::vector<LobbyEvent> EventLobbyScreen::Events() const {
+  std::vector<LobbyEvent> all;
+  for (int i = 0; EveryGameHas(static_cast<EventType>(i)); ++i) all.push_back({static_cast<EventType>(i), EventTypeName(static_cast<EventType>(i))});
+  for (int i = 0; i < CustomTab(); ++i) {
+    const LobbyGame& g = content_.games[static_cast<size_t>(i)];
+    if (!g.listedOnly && EverybodyHas(i)) all.insert(std::prev(all.end()), g.ownEvents.begin(), g.ownEvents.end());  // the freeride stays last
+  }
+  return all;
+}
+
+void EventLobbyScreen::KeepEventToGame() {
+  if (!Follows() && !GameHas(game_, settings_.type)) settings_.type = EventType::Race;
+}
+
+// One that the game doesn't have brings its own game along.
 void EventLobbyScreen::SetEventType(EventType type) {
   settings_.type = type;
+  for (int i = 0; !GameHas(game_, type) && i < CustomTab(); ++i) {
+    if (GameHas(i, type)) game_ = i, gameChosen_ = true;
+  }
   if (const std::vector<LobbyMap>* maps = TabMaps(map_.tab)) map_.index = MapFor(*maps, map_.index, type);
 }
 
@@ -216,6 +244,7 @@ bool EventLobbyScreen::PickGame(const std::string& id) {
     if (content_.games[static_cast<size_t>(i)].id != id) continue;
     game_ = i;
     gameChosen_ = true;
+    KeepEventToGame();
     return true;
   }
   return false;
@@ -522,6 +551,7 @@ void EventLobbyScreen::SetContent(LobbyContent content) {
     }
   }
   PickCharacter(lastCharacter_);
+  if (CurrentGame()) KeepEventToGame();
   pickerTab_ = std::clamp(pickerTab_, 0, CustomTab());
 }
 
@@ -606,6 +636,7 @@ int EventLobbyScreen::PlayerCount() const {
 std::string EventLobbyScreen::NotKept() const {
   const bool online = kind_ == LobbyKind::Online;
   if (settings_.type == EventType::Freeride) return "No ghost or leaderboard in a freeride";
+  if (settings_.type == EventType::Knockdown) return "No ghost or leaderboard in a knockdown";
   if (Modified()) return "No ghost or leaderboard with modifiers on";
   if (Opponents() + (online ? static_cast<int>(party_.players.size()) - 1 : 0) > kMostOpponentsKept) return std::format("No ghost or leaderboard with more than {} opponents", kMostOpponentsKept);
   if (!online && PlayerCount() > 1) return "No ghost or online leaderboard in split screen";
@@ -909,6 +940,7 @@ void EventLobbyScreen::DrawMenu(Frame& f, LobbyResult& result) {
     if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game, games, haveGame)) pick_ = {content_.games[static_cast<size_t>(game)].id, now.courseId, now.event};
   } else if (ui::OptionRow(ui, c, theme_, ItemId(Item::Game), f.Row(0), "Game", game_, games, haveGame && chooses)) {
     gameChosen_ = true;
+    KeepEventToGame();
   }
 
   const MapChoice shown = ShownMap();
@@ -1001,7 +1033,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     if (o->modifier) modifiers = true;
     else DrawOption(f, *o, row++, about);
   }
-  if (kind_ == LobbyKind::SingleEvent && settings_.type != EventType::Freeride) DrawGhost(f, row++, about);
+  if (kind_ == LobbyKind::SingleEvent && OnLeaderboards(settings_.type)) DrawGhost(f, row++, about);
   if (modifiers && !MayModify()) {
     DrawChosen(f, ModifiersId(), row++, "Modifiers", party_.sets ? "Only if you pick" : "Only if the host picks");
     if (ui.FocusedId() == ModifiersId()) about = party_.sets ? "For rooms where Next map is on You pick (Room settings)." : "For rooms where Next map is on Host picks (Room settings).";
@@ -1015,11 +1047,13 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
 
 // The kinds of event under their row, over the ones below it.
 void EventLobbyScreen::DrawEventList(Frame& f) {
-  if (std::exchange(focusList_, false)) f.ui.SetFocus(EventEntryId(static_cast<int>(settings_.type)));
+  const std::vector<LobbyEvent> events = Events();
   std::vector<std::string> names;
-  for (int i = 0; i < static_cast<int>(EventType::Count); ++i) names.push_back(EventTypeName(static_cast<EventType>(i)));
-  const detail::DropDownPick pick = detail::DropDownList(f, theme_, Rect(kMargin, f.RowTop(0), kListWidth, f.rowHeight), names, static_cast<int>(settings_.type), &EventEntryId);
-  if (pick.entry >= 0) SetEventType(static_cast<EventType>(pick.entry));
+  for (const LobbyEvent& e : events) names.push_back(e.name);
+  const int now = static_cast<int>(std::find_if(events.begin(), events.end(), [&](const LobbyEvent& e) { return e.type == settings_.type; }) - events.begin());
+  if (std::exchange(focusList_, false)) f.ui.SetFocus(EventEntryId(now < static_cast<int>(events.size()) ? now : 0));
+  const detail::DropDownPick pick = detail::DropDownList(f, theme_, Rect(kMargin, f.RowTop(0), kListWidth, f.rowHeight), names, now, &EventEntryId);
+  if (pick.entry >= 0) SetEventType(events[static_cast<size_t>(pick.entry)].type);
   if (!pick.close) return;
   pickingEvent_ = false;
   f.ui.SetFocus(EventTypeId());
@@ -1199,7 +1233,7 @@ void EventLobbyScreen::DrawReport(Frame& f, LobbyResult& result) {
 std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {
   std::vector<const LobbyGhost*> found;
   const LobbyGame* game = CurrentGame();
-  if (!game || kind_ != LobbyKind::SingleEvent || settings_.type == EventType::Freeride) return found;
+  if (!game || kind_ != LobbyKind::SingleEvent || !OnLeaderboards(settings_.type)) return found;
   const std::string course = MapContentId();
   for (const LobbyGhost& g : ghosts_) {
     if (g.courseId == course && g.gameId == game->id && g.type == settings_.type) found.push_back(&g);

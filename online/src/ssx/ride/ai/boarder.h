@@ -109,7 +109,7 @@ public:
     void storeStance();
     void flagEventBoostPowerUp(float value);
     void putAtGate(int arg);
-    void awardKnockdown();
+    void awardKnockdown(const cBoarder* of);
     cBoarder();
     virtual ~cBoarder();
     virtual void update();

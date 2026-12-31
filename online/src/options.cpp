@@ -1,6 +1,7 @@
 #include "ssx/online/options.h"
 
 #include <algorithm>
+#include <format>
 
 namespace ssx::online {
 namespace {
@@ -16,9 +17,21 @@ const char* EventKindName(EventKind kind) {
     case EventKind::Race: return "Race";
     case EventKind::Slopestyle: return "Slopestyle";
     case EventKind::Freeride: return "Freeride";
+    case EventKind::Knockdown: return "Knockdown";
     case EventKind::Count: break;
   }
   return "";
+}
+
+i64 WorthOf(EventKind kind, u32 points) {
+  const Knocks k = Knocks::Of(points);
+  return kind == EventKind::Knockdown ? static_cast<i64>(k.hits) - k.falls : static_cast<i64>(points);
+}
+
+std::string PointsText(EventKind kind, u32 points) {
+  if (kind != EventKind::Knockdown) return std::format("{} points", points);
+  const Knocks k = Knocks::Of(points);
+  return std::format("{} hit{}, {} fall{}", k.hits, k.hits == 1 ? "" : "s", k.falls, k.falls == 1 ? "" : "s");
 }
 
 bool Modified(const std::vector<EventOption>& options, const EventChoices& choices) {
