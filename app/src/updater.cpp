@@ -14,6 +14,8 @@ namespace ssx::app {
 std::string UpdatePlatform() {
 #if defined(_WIN64) && defined(_M_X64)
   return "windows-x64";
+#elif defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+  return platform::GetAppImagePath().empty() ? "" : "linux-x64";  // a build that somebody made for themselves stays as it is
 #else
   return {};
 #endif
@@ -101,6 +103,11 @@ void Updater::DoDownload() {
   };
   // Whoever has renamed the program would get a second one beside it.
   const std::string program = platform::FileName(setup_.program);
+  // An AppImage is all there is, so it can have any name: it keeps the one it has, which Steam and the like start it by.
+  if (info_.OneFile()) {
+    if (!install::UpdatePath(program)) return give("Its file has a name that updates can't deal with. Give it a plain one");
+    info_.files[0].path = program;
+  }
   if (std::none_of(info_.files.begin(), info_.files.end(), [&](const install::UpdateFile& f) { return f.path == program; })) return give(std::format("The program is called {} here, which the update doesn't know", program));
   install::DropUpdate(folder);
   u64 unpacked = 0;
@@ -118,6 +125,7 @@ void Updater::DoDownload() {
   platform::RemovePath(zip);
   // The new program has to start on this machine before the old one makes way for it.
   const std::string fresh = platform::JoinPath(platform::JoinPath(install::UpdateFolder(folder), "new"), program);
+  platform::MakeExecutable(fresh);
   if (const auto code = platform::RunProcess(fresh, {"--is-version=" + info_.version}, 30.0); code != 0) return give("The new version doesn't start on this computer");
   if (stop_) return give("Stopped");
   log::Info("Update: version {} is here and checked", info_.version);

@@ -15,8 +15,7 @@ server, must not be able to send a program to every player.
 - **It is signed**: ECDSA on P-256 over the SHA-256 of `"SSX Universe update 1\n"` and the exact bytes of the JSON. The game checks that
   before it reads the JSON, with public keys built into it (up to two, so that one can be a spare). The system's own cryptography and https
   client do it (`engine/platform/src/http.cpp`, BCrypt and WinHTTP), so there is no new dependency.
-  On Linux they are libcurl and OpenSSL's libcrypto: the system's own as well, but new dependencies there (`third_party/README.md`). No updates
-  are looked for there yet.
+  On Linux they are libcurl and OpenSSL's libcrypto: the system's own as well, but new dependencies there (`third_party/README.md`).
 - **Only upwards, only when asked.** A version is three numbers; only a higher one of the same channel is offered, on the main screen with
   nothing running, and nothing is downloaded before the player presses Update. The look-up sends nothing about the player.
 - **A button** left of Discord looks for one when pressed; while there is one that was put off, it reads "Update now" and gets it. It is only there when updates come from somewhere.
@@ -25,6 +24,8 @@ server, must not be able to send a program to every player.
   program is started once with `--is-version=` to see that it runs on this computer; then each old file is renamed into `.ssx-update/old` and
   the new one into its place, the program last. A journal on the disk says what is being done, so the next start finishes or undoes it. The
   old files go once the new version has shown the launcher for a moment; if it doesn't get that far in two starts, the third puts the old one back.
+- **On Linux** (from 0.0.7) the package is the AppImage itself: its `files` list one file with the download's own size and hash. It takes the
+  place of the running one under the name that has, and the rest is as on Windows (`docs/linux.md`).
 - **A build for players** is configured with `SSX_RELEASE_BUILD=ON` and doesn't take `--update-from` and `--update-key`. Its address, public
   key and channel are built in: `SSX_UPDATE_FROM`, `SSX_UPDATE_KEY` and `SSX_UPDATE_CHANNEL`. The address stays the same wherever the zip
   is, since that is in the signed file: it only has to be https, and may lead on to another https address, as GitHub's do.
@@ -42,7 +43,7 @@ server, must not be able to send a program to every player.
 - A folder that can't be written to, such as one under Program Files, can't be updated: the launcher says so.
 - Several launchers open from one folder: the update asks to close the others first.
 - Going back to an older version is by hand. Windows may still warn of an unknown publisher; only a bought certificate changes that.
-- Windows only. Android can lead to the download page.
+- Windows and Linux. Android can lead to the download page.
 
 ## Trying it out
 

@@ -17,6 +17,9 @@
 #if defined(_WIN32)
 #include <windows.h>
 #include <winioctl.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace ssx::platform {
@@ -333,7 +336,11 @@ bool SyncFile(const std::string& path) {
   CloseHandle(file);
   return done;
 #else
-  return PathExists(path);  // nothing needs it there yet
+  const int file = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (file < 0) return false;
+  const bool done = fsync(file) == 0;
+  close(file);
+  return done;
 #endif
 }
 

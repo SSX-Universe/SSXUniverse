@@ -36,10 +36,12 @@ struct UpdateInfo {
   std::string date;
   std::string notes;                                // lines of plain text
   std::vector<std::pair<std::string, int>> importers;  // by game: those whose number went up have their installs made anew
-  std::string url;                                  // of the zip
+  std::string url;                                  // of the zip, or of the one file itself (OneFile)
   u64 size = 0;
   std::string sha256;
   std::vector<UpdateFile> files;
+  // The download isn't a zip but the only file there is, as an AppImage is.
+  bool OneFile() const { return files.size() == 1 && files[0].sha256 == sha256 && files[0].size == size; }
 };
 
 inline constexpr size_t kMostUpdateText = 256 * 1024;   // of update.json
@@ -62,6 +64,7 @@ bool ReadUpdate(std::string_view json, std::string_view platform, std::string_vi
 // The folder that an update is prepared in, inside the program's own so that files only have to be renamed.
 std::string UpdateFolder(const std::string& programFolder);
 // Unpacks the listed files of a zip into <UpdateFolder>/new, each held against its size and hash, and nothing else that is in it.
+// A download that is the one file (OneFile) is moved there.
 bool UnpackUpdate(const std::string& zip, const UpdateInfo& info, const std::string& programFolder, const std::atomic<bool>& stop, std::string& error);
 // Takes away what was prepared. Not for one that is swapped in.
 void DropUpdate(const std::string& programFolder);

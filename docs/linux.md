@@ -37,6 +37,13 @@ R=~/ssxu-sysroot/lib/x86_64-linux-gnu; $R/ld-linux-x86-64.so.2 --library-path $R
 - `portable.ini` is in it, so games, saves and settings are in `Data` beside the AppImage (`PortableDataPath()`).
 - Its beginning is the AppImage project's runtime, which needs no FUSE library, only the system's `fusermount3` or `fusermount`. Where those are missing, `--appimage-extract-and-run` still starts it.
 
-## Not there yet
+## Updates
 
-Updates by itself (ADR 0011): replacing that one file, and starting it again.
+As on Windows (ADR 0011): one `update.json`, signed once, has a package for each system, and a version takes the one for its own. The Linux one is
+
+```json
+{"platform": "linux-x64", "url": "https://…/SSX-Universe-0.0.7-x86_64.AppImage", "size": 1, "sha256": "…",
+ "files": [{"path": "SSX-Universe.AppImage", "size": 1, "sha256": "…"}]}
+```
+
+with the same size and hash twice, which is how the game knows that the download is the program itself and not a zip. The file keeps the name it has on the player's computer, whatever that is, so a Steam shortcut goes on working. Only an AppImage looks for updates, not a build of one's own.

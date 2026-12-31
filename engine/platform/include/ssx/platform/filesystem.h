@@ -26,6 +26,9 @@ std::string GetUserDataPath();
 // Joins two path fragments with a single '/'.
 std::string JoinPath(std::string_view a, std::string_view b);
 
+// Lets a file be started as a program. Does nothing on Windows, where every file can be.
+bool MakeExecutable(const std::string& path);
+
 // Reads a whole file. Paths are UTF-8. Returns false (and leaves `out` empty) on failure.
 bool ReadFile(const std::string& path, std::vector<u8>& out);
 

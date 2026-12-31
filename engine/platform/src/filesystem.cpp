@@ -21,6 +21,18 @@ std::string JoinPath(std::string_view a, std::string_view b) {
   return out;
 }
 
+bool MakeExecutable(const std::string& path) {
+#if defined(_WIN32)
+  (void)path;
+  return true;
+#else
+  using std::filesystem::perms;
+  std::error_code ec;
+  std::filesystem::permissions(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), perms::owner_exec | perms::group_exec | perms::others_exec, std::filesystem::perm_options::add, ec);
+  return !ec;
+#endif
+}
+
 bool ReadFile(const std::string& path, std::vector<u8>& out) {
   out.clear();
   const std::filesystem::path fsPath(reinterpret_cast<const char8_t*>(path.c_str()));

@@ -137,6 +137,17 @@ SSX_TEST(AnUpdateGoesInWholeOrNotAtAll) {
     CHECK(old() && tidy());
   }
 
+  // An AppImage: the download is the program itself.
+  start();
+  const UpdateInfo zipped = info;
+  f.Put("u.zip", program);
+  info.size = program.size(), info.sha256 = HashOf(program), info.files = {{"P.exe", program.size(), HashOf(program)}};
+  CHECK(info.OneFile() && !zipped.OneFile());
+  CHECK(swap() && f.Get("P.exe") == program && f.Get("modules/a.dll") == "old module");
+  CHECK(ConfirmUpdate(f.path) && tidy());
+  f.Put("u.zip", "other bytes");
+  CHECK(!UnpackUpdate(f.At("u.zip"), info, f.path, stop, error));
+
   // A download that isn't what it was said to be, or lacks a file, changes nothing.
   start();
   info.files[1].sha256 = HashOf("other");
