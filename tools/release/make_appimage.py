@@ -75,6 +75,7 @@ def main() -> int:
         (folder / ".DirIcon").symlink_to("ssx-universe.png")
         shutil.copy(source / "LICENSE", folder / "LICENSE.txt")
         (folder / "portable.ini").write_text(PORTABLE)
+        shutil.copy(source / "recomplauncher.json", folder / "recomplauncher.json")  # docs/recomplauncher.md
 
         if f"{version} (".encode() not in (folder / "SSX Universe").read_bytes():
             print(f"The program isn't version {version}")

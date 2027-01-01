@@ -22,7 +22,9 @@ def main() -> int:
         print(__doc__)
         return 2
     app, version, out = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
-    files = {"SSX Universe.exe": app / "SSX Universe.exe", "LICENSE.txt": pathlib.Path(__file__).resolve().parents[2] / "LICENSE"}
+    source = pathlib.Path(__file__).resolve().parents[2]
+    files = {"SSX Universe.exe": app / "SSX Universe.exe", "LICENSE.txt": source / "LICENSE"}
+    files["recomplauncher.json"] = source / "recomplauncher.json"  # docs/recomplauncher.md
     files.update({f"modules/{m}.dll": app / "modules" / f"{m}.dll" for m in MODULES})
     data = {name: path.read_bytes() for name, path in files.items()}
     data["portable.ini"] = PORTABLE.encode()
