@@ -14,6 +14,7 @@
 #include "ssx/games/common/song_list.h"
 #include "ssx/games/common/texture_index.h"
 #include "ssx/games/common/texture_pack.h"
+#include "ssx/games/common/xbox_shape.h"
 #include "ssx/games/tricky/levels.h"
 #include "ssx/launcher/mod_downloads.h"
 #include "ssx/launcher/mod_library.h"
@@ -1007,4 +1008,27 @@ SSX_TEST(ListsOfModsToDownloadAreRead) {
   CHECK(list.mods[0].source == "two" && list.mods[1].source == "one" && list.mods[1].size == 5 && list.mods[1].kind == ModKind::Board);  // the same id of two sources, the newest first
   CHECK(ReadModCatalog(json, true, list, error) && list.mods.size() == 3);
   for (const char* bad : {"", "[]", "{}", R"({"format":1,"sources":[],"mods":[]})", R"({"format":2,"mods":[]})", R"({"format":2,"sources":[],"mods":{}})"}) CHECK(!ReadModCatalog(bad, false, list, error) && !error.empty());
+}
+
+SSX_TEST(XboxTexturesAreRead) {
+  const auto file = [](u8 type, int width, int height, const std::string& pixels, const std::string& palette = {}) {
+    const auto record = [](u8 kind, int w, int h, const std::string& data, bool last) {
+      return static_cast<char>(kind) + LittleEndian(last ? 0 : data.size() + 16, 3) + LittleEndian(static_cast<u64>(w), 2) + LittleEndian(static_cast<u64>(h), 2) + std::string(8, '\0') + data;
+    };
+    return "SHPX" + LittleEndian(0, 4) + LittleEndian(1, 4) + "GIMX" + "st_b" + LittleEndian(24, 4) + record(type, width, height, pixels, palette.empty()) + (palette.empty() ? "" : record(42, 256, 1, palette, true));
+  };
+  std::vector<games::common::XboxShape> out;
+  // A block of red and blue with the two between them, a row each.
+  const std::string block = LittleEndian(0xF800, 2) + LittleEndian(0x001F, 2) + std::string("\x00\x55\xAA\xFF", 4);
+  CHECK(games::common::ReadXboxShapeFile(AsBytes(file(96, 4, 4, block)), out) && out.size() == 1 && out[0].name == "st_b" && out[0].image.width == 4);
+  const auto at = [&](size_t x, size_t y) { return std::vector<int>(out[0].image.rgba.begin() + static_cast<std::ptrdiff_t>((y * out[0].image.width + x) * 4), out[0].image.rgba.begin() + static_cast<std::ptrdiff_t>((y * out[0].image.width + x) * 4 + 4)); };
+  CHECK(at(0, 0) == std::vector<int>({255, 0, 0, 255}) && at(3, 1) == std::vector<int>({0, 0, 255, 255}) && at(0, 2) == std::vector<int>({170, 0, 85, 255}) && at(0, 3) == std::vector<int>({85, 0, 170, 255}));
+  // Indexed, in the Xbox's order of pixels: 0 1 4 5 and 2 3 6 7 are its rows.
+  std::string palette;
+  for (int i = 0; i < 256; ++i) palette += LittleEndian(static_cast<u64>(i) | 0x80000000u, 4);
+  CHECK(games::common::ReadXboxShapeFile(AsBytes(file(123, 4, 2, std::string("\0\1\2\3\4\5\6\7", 8), palette)), out) && !out[0].image.Empty());
+  CHECK(at(1, 0) == std::vector<int>({0, 0, 1, 128}) && at(2, 0)[2] == 4 && at(0, 1)[2] == 2 && at(3, 1)[2] == 7);
+  // Cut short anywhere, it is refused or has no picture.
+  const std::string whole = file(123, 4, 2, std::string(8, 'x'), palette);
+  for (size_t n = 0; n < whole.size(); n += 7) CHECK(!games::common::ReadXboxShapeFile(AsBytes(whole.substr(0, n)), out) || out[0].image.Empty());
 }

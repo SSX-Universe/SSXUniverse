@@ -1,6 +1,7 @@
 #include "iso_builder.h"
 #include "ssx/core/sha1.h"
 #include "ssx/install/console_disc.h"
+#include "ssx/install/xbox_image.h"
 #include "ssx/install/identify.h"
 #include "ssx/install/install_job.h"
 #include "ssx/install/library.h"
@@ -622,6 +623,11 @@ SSX_TEST(DiscsOfOtherConsolesSayWhatTheyAre) {
   WriteBytes(path, box);
   disc = install::ReadConsoleDisc(path);
   CHECK(disc && disc->console == install::Console::Xbox && disc->id == "TS-007" && disc->title == "Test Game");
+  {
+    install::XboxImage files;
+    std::vector<u8> program;
+    CHECK(files.Open(path) && files.Files().size() == 2 && files.Find("A.BIG") && files.Find("default.xbe") && files.Read(*files.Find("default.xbe"), program) && program.size() == 2048 && program[0] == 'X');
+  }
 
   // A damaged one is still one, without its name, and never read past its end.
   box[kFolder + 2] = 0xFE, box[kFolder + 3] = 0xFF;

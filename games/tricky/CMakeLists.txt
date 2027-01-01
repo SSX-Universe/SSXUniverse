@@ -6,6 +6,7 @@ add_library(ssx_game_tricky STATIC
   src/levels.cpp
   src/style_sounds.cpp
   src/options.cpp
+  src/xbox_textures.cpp
 )
 target_include_directories(ssx_game_tricky PUBLIC include)
 target_link_libraries(ssx_game_tricky PUBLIC ssx_install PRIVATE ssx_game_common)

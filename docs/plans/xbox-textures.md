@@ -3,6 +3,9 @@
 For Install Extras (`GameImporter::Extras`). Found out on 2027-01-02 from the owner's image of SSX Tricky (USA) for the Xbox, with
 SSX-Library's `OldShapeHandler`, `TrickyXboxMXF` and `BDHandler` as the guide. SSX 3 and SSX On Tour haven't been looked at.
 
+Built: Install Extras makes the mod from the USA disc (EA-004) in about 12 seconds (`games/tricky/src/xbox_textures.cpp`, `GameImporter::MakeExtra`), with the colours, bump
+and gloss maps of riders and boards and the colours and bump maps of the courses. Not yet: bump maps showing on snow, and the reflection of the screen (`xbox.txt`).
+
 ## What is on the disc
 
 Texture files are `.xsh` ("SHPX"), the same container as the PS2's `.ssh` with other kinds of picture: 96 is DXT1, 97 DXT3, 109 BGRA4444,
@@ -60,6 +63,9 @@ the light maps wait.
 | Light maps | left out |
 | Menus | left out where they show the Xbox or its controller |
 
+- **Each picture is held against the PS2's** as it is converted, by what of it can be seen there, and left out if it is another one. On the USA disc no number has moved
+  to another picture. 37 course pictures differ, 36 of them only where the PS2's is see-through; picture 101 of Mesablanca is other art and is left out.
+  What can be seen through is the PS2's in courses, as some things are cut out differently there.
 - The names come from the player's own disc and install, compared as it is converted. What has no place on the PS2 is left out with a line in the log, and
   so are pictures that are the same as the PS2's.
 - **What reflects:** the boots of Brodi, JP, Kaori, Luther, Mac, Marisol and Moby, and Moby's suit, mostly on the most detailed models. The PS2's

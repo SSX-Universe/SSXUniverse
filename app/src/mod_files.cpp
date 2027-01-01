@@ -2,6 +2,7 @@
 
 #include "piece_icon.h"
 #include "screenshot.h"
+#include "ssx/core/json.h"
 #include "ssx/core/log.h"
 #include "ssx/core/packed_image.h"
 #include "ssx/games/common/ea_archive.h"
@@ -21,6 +22,7 @@
 #include "ssx/games/tricky/events.h"
 #include "ssx/games/tricky/levels.h"
 #include "ssx/games/tricky/textures.h"
+#include "ssx/install/console_disc.h"
 #include "ssx/online/course_build.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/platform/file_part.h"
@@ -28,6 +30,7 @@
 #include "ssx/platform/png.h"
 #include "ssx/vfs/file_set.h"
 #include "ssx/vfs/zip_reader.h"
+#include "ssx/vfs/zip_writer.h"
 
 #include <algorithm>
 #include <chrono>
@@ -432,7 +435,34 @@ games::common::LevelRules LevelRulesOf(const std::string& gameId) {
 
 }  // namespace
 
-launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say) {
+launcher::Conversion ConvertExtraDisc(const std::vector<const install::GameImporter*>& games, const std::string& path, const std::string& zipPath, std::string& error, const std::function<bool(float)>& say,
+                                      const std::map<std::string, std::string>& installs) {
+  using launcher::Conversion;
+  const auto disc = install::ReadConsoleDisc(path);
+  if (!disc) return Conversion::NotOne;
+  for (const install::GameImporter* const game : games) {
+    for (const install::ExtraDisc& extra : game->Extras()) {
+      if (!extra.ready || extra.console != disc->console || std::find(extra.discs.begin(), extra.discs.end(), disc->id) == extra.discs.end()) continue;
+      const auto files = installs.find(game->GameId());
+      if (files == installs.end()) return error = std::format("Install {} from its PS2 disc first: this is added to it.", game->GameName()), Conversion::Refused;
+      const std::string console = install::ConsoleName(disc->console);
+      const std::string json = std::format("{{\n  \"format\": 2,\n  \"id\": {},\n  \"game\": {},\n  \"name\": {},\n  \"version\": \"1\",\n  \"type\": \"texture\",\n  \"tags\": [{}],\n  \"description\": {}\n}}\n", JsonQuoted(extra.mod), JsonQuoted(game->GameId()),
+                                           JsonQuoted(std::format("{} Textures", console)), JsonQuoted(console), JsonQuoted(std::format("The {} version's {}, made from your own disc. It's for you alone: please don't share it.", console, extra.adds)));
+      vfs::ZipWriter zip;
+      bool good = zip.Open(zipPath) && zip.Add("mod.json", {reinterpret_cast<const u8*>(json.data()), json.size()});
+      const auto started = std::chrono::steady_clock::now();
+      install::ExtraContext ctx{path, files->second, [&](const std::string& name, const Image& picture) { return good = good && zip.Add(name, PngOf({picture.width, picture.height, picture.rgba}), true); }, say, {}};
+      const bool made = game->MakeExtra(extra, ctx);
+      if (!good || (made && !zip.Close())) return error = "It couldn't be written. Is the disk full?", Conversion::Refused;
+      if (!made) return error = ctx.error, Conversion::Refused;
+      log::Info("{} made for {} from a disc in {:.1f} s", extra.mod, game->GameId(), std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+      return Conversion::Converted;
+    }
+  }
+  return error = "There is nothing to install from this disc yet.", Conversion::Refused;
+}
+
+launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say, const std::map<std::string, std::string>&) {
   using games::common::TexturePack;
   if (const TexturePack pack = games::common::ConvertTexturePack(path, zip, error, say); pack != TexturePack::NotOne)
     return pack == TexturePack::Refused ? launcher::Conversion::Refused : launcher::Conversion::Converted;

@@ -119,8 +119,8 @@ std::vector<ModPlace> FindMods(const std::string& folder);
 
 // Turns a mod made for another program into a zip of ours, if it is one. Refused says why in `error`, for the player.
 enum class Conversion { NotOne, Converted, Refused };
-// `say` hears how far it is, 0 to 1, and says whether to go on.
-using ConvertMod = std::function<Conversion(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say)>;
+// `say` hears how far it is, 0 to 1, and says whether to go on. `installs`: where each installed game's files are, by its id.
+using ConvertMod = std::function<Conversion(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say, const std::map<std::string, std::string>& installs)>;
 
 // Which of a game's textures the pictures of a pack (the path of its zip or folder) are for: paths as a mod has them ("data/char/mactxp.big/board01.ssh/2.png").
 // `files` is where the game is installed. It can take half a minute once, is remembered from then on, and gives up once `stop` is true.

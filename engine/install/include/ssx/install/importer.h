@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/core/types.h"
+#include "ssx/core/image.h"
 #include "ssx/install/console_disc.h"
 #include "ssx/vfs/iso9660.h"
 
@@ -32,6 +33,17 @@ struct ExtraDisc {
   std::string adds;    // "textures"
   std::string mod;     // the id of the mod that is made of it, by which the launcher knows that it is there
   bool ready = false;  // false: the launcher says that it can't be installed yet
+  std::vector<std::string> discs = {};  // the ids (ConsoleDisc::id) of those it can be made from, each read from a real one
+};
+
+// What GameImporter::MakeExtra gets.
+struct ExtraContext {
+  std::string image;  // of the other console's disc: the player's own, only read
+  std::string files;  // the installed game's
+  // Takes one of the mod's pictures, by its place in it, with white at 255 (docs/plans/mod-format.md); false if it can't be written.
+  std::function<bool(const std::string& name, const Image& picture)> put;
+  std::function<bool(float)> say;  // hears how far it is, 0 to 1, and says whether to go on
+  std::string error;               // for the player
 };
 
 // Launcher art an importer may produce in ImportContext::artDir (uncompressed TGA, see
@@ -79,6 +91,8 @@ public:
   virtual bool Unpack(ImportContext& ctx) const = 0;
   // Discs of other consoles that Install Extras lists for this game.
   virtual std::vector<ExtraDisc> Extras() const { return {}; }
+  // Makes the pictures of the mod for one of those with a console. On a thread of its own; false with ctx.error, or once it is told to stop.
+  virtual bool MakeExtra(const ExtraDisc&, ExtraContext& ctx) const { return ctx.error = "It can't be installed yet.", false; }
 };
 
 // Copies files from the image into ctx.outputDir, keeping folder structure. `include`

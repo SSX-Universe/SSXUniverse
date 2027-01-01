@@ -937,9 +937,18 @@ void LauncherApp::OpenExtras() {
   focusDialog_ = true;
 }
 
-// Which game it is goes by what the disc says of itself, for the player to tell, until such discs have been seen.
 void LauncherApp::OnExtrasDisc(const install::ConsoleDisc& disc, const std::string& path) {
   log::Info("Install Extras: {} disc {}, \"{}\"", install::ConsoleName(disc.console), disc.id, disc.title);
+  for (const install::GameImporter* game : installer_ ? installer_->Importers() : std::vector<const install::GameImporter*>{}) {
+    for (const install::ExtraDisc& e : game->Extras()) {
+      if (!modLibrary_ || !e.ready || e.console != disc.console || std::find(e.discs.begin(), e.discs.end(), disc.id) == e.discs.end()) continue;
+      if (!installer_->InstalledVersion(game->GameId())) return OpenMessage(std::format("{} isn't installed", game->GameName()), {"Install it from its PS2 disc first: this is added to it."});
+      if (modLibrary_->Busy()) return;
+      if (dialog_.kind != DialogKind::Extras) OpenExtras();  // which shows how far it is
+      extraAsked_ = path;
+      return modLibrary_->Add(path, false);
+    }
+  }
   OpenMessage("Extras can't be installed yet", {std::format("{} disc: {}{}", install::ConsoleName(disc.console), disc.title.empty() ? "no name on it" : disc.title, disc.id.empty() ? "" : std::format("  ({})", disc.id)),
                                                 "It can be read, but installing from it comes in a later version.", std::format("File: {}", platform::FileName(path))});
 }
@@ -2213,7 +2222,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       buttons = {{"Choose file\xE2\x80\xA6", true, 5}, {"Close", false, 0}, {"Workshop", false, 30, true}};
       if (modLibrary_ && modLibrary_->Busy()) {  // a large pack takes most of a minute
         const int far = static_cast<int>(modLibrary_->Converted() * 100.0f);
-        lines = {far > 0 ? std::format("Adding the texture pack... {}%", far) : std::string("Adding the texture pack...")};
+        lines = {far > 0 ? std::format("Adding the textures... {}%", far) : std::string("Adding the textures...")};
       }
       break;
     case DialogKind::ConfirmInstall:

@@ -13,6 +13,7 @@
 #include "ssx/platform/filesystem.h"
 
 #include "style_sounds.h"
+#include "xbox_textures.h"
 
 #include <algorithm>
 #include <cmath>
@@ -313,7 +314,9 @@ public:
   const char* GameName() const override { return "SSX Tricky"; }
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
   // No such disc has been looked at yet.
-  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.tricky-xbox"}, {std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("tricky"), true}}; }
+  // EA-004: the USA disc, from its program's certificate.
+  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.tricky-xbox", true, {"EA-004"}}, {std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("tricky"), true}}; }
+  bool MakeExtra(const install::ExtraDisc&, install::ExtraContext& ctx) const override { return MakeXboxTextures(ctx); }
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: every file on the disc as it is, the logos and a first launcher style.

@@ -7,6 +7,7 @@ add_library(ssx_install STATIC
   src/library.cpp
   src/prepare.cpp
   src/update.cpp
+  src/xbox_image.cpp
 )
 target_include_directories(ssx_install PUBLIC include)
 target_link_libraries(ssx_install PUBLIC ssx_vfs)

@@ -22,6 +22,7 @@ add_library(ssx_game_common STATIC
   src/ps2_skin.cpp
   src/style_sound.cpp
   src/vector_font.cpp
+  src/xbox_shape.cpp
 )
 target_include_directories(ssx_game_common PUBLIC include)
 target_link_libraries(ssx_game_common PUBLIC ssx_core ssx_vfs PRIVATE ssx_platform)

@@ -564,11 +564,16 @@ ModLibrary::Done ModLibrary::AddNow(const Job& job) {
     ~Tidy() { platform::RemovePath(file); }
   } tidy{converted};
   if (convert_ && platform::CreateDirectories(root_)) {
+    std::map<std::string, std::string> installs;
+    {
+      const std::lock_guard lock(mutex_);
+      installs = installs_;
+    }
     const Conversion made = convert_(job.path, converted, done.why, [this](float far) {
       converted_ = far;
       const std::lock_guard lock(mutex_);
       return !stop_;
-    });
+    }, installs);
     converted_ = 0.0f;
     if (made == Conversion::Refused) return done;
     if (made == Conversion::Converted) from = converted;

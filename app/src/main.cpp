@@ -1331,7 +1331,11 @@ int Run(Options opt) {
     for (const launcher::GameEntry& e : app.Main().Entries()) {
       if (e.kind == launcher::EntryKind::Game) games.push_back(e.id);
     }
-    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods,
+    app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games),
+        [](const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say, const std::map<std::string, std::string>& installs) {
+          const launcher::Conversion disc = app::ConvertExtraDisc(Importers(), path, zip, error, say, installs);
+          return disc == launcher::Conversion::NotOne ? app::ConvertOtherMods(path, zip, error, say, installs) : disc;
+        },
         [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetCachePath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); }));
     const ServerPlace listed = OfficialServer(opt);  // which gathers the lists of all sources of mods (ADR 0004)
     app.SetModDownloads(std::make_unique<launcher::ModDownloads>(launcher::ModDownloads::Setup{.list = listed.address.empty() ? std::string() : listed.address + "/v1/site/mods", .thisMachine = listed.here,
