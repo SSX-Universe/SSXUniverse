@@ -24,6 +24,7 @@ struct LoadingEvent {
   std::string courseId, course;  // its content id, and its name in UTF-8
   std::string riderId, rider;
   EventKind kind = EventKind::Race;
+  bool mirrored = false;
   CourseFacts facts;
   Image riderPicture;  // as lists show it; may be empty
 };

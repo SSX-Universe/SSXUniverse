@@ -90,7 +90,7 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
   }
   for (std::string& character : opponents) others_.emplace_back().characterId = std::move(character);
   if (ghost) {
-    const bool fits = style_ && !guests_ && !Freeride() && ghost->courseId == courseId_ && ghost->gameId == style_->GameId() && ghost->rules.kind == rules_.kind &&
+    const bool fits = style_ && !guests_ && !Freeride() && ghost->courseId == courseId_ && ghost->gameId == style_->GameId() && online::BoardOf(ghost->rules.kind) == online::BoardOf(rules_.kind) &&
                       ghost->rules.mirrored == rules_.mirrored && ghost->stepsPerSecond == static_cast<u32>(std::lround(1.0 / style_->StepSeconds()));
     if (fits) {
       rival_ = std::make_unique<Rival>();
@@ -1183,6 +1183,7 @@ void OnlineView::Ride(float dt) {
     }
     const online::RiderState& now = Me();
     if (race_) {
+      if (race_->Phase() != online::RidePhase::Finished) toBeat_ = NowToBeat();
       race_->Step(now.board.offset, now.velocity);
       if (rehearsing_ && !rival_->finish && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->finish = {race_->Time(), now.points};
       if (spectates_) {}
@@ -1452,6 +1453,11 @@ void OnlineView::Rehearse() {
   SwapRival();
   rehearsing_ = led_ = false;
   ReadyRace();
+}
+
+double OnlineView::NowToBeat() const {
+  if (rules_.kind != online::EventKind::TimeChallenge || watching_ || rehearsing_) return 0.0;
+  return rival_ && rival_->ridden && look_.ghost ? rival_->run.time : best_;
 }
 
 // By where this player is on the course: when the ghost was there, or how many points it had.
@@ -1742,7 +1748,7 @@ void OnlineView::DrawOverlay(render::Canvas& canvas, const ui::Theme& theme, Vec
 void OnlineView::SetRecords(online::Records* records) {
   // A game with modifiers is another game: its runs are neither held against the best nor kept.
   records_ = online::Modified(style_->Options(), rules_.choices) ? nullptr : records;
-  if (!records_ || rules_.kind != online::EventKind::Race) return;
+  if (!records_ || (rules_.kind != online::EventKind::Race && rules_.kind != online::EventKind::TimeChallenge)) return;
   for (const online::BestRun& run : records_->Best(courseId_, rules_.kind, style_->GameId(), rules_.mirrored)) best_ = best_ > 0.0 ? std::min(best_, run.time) : run.time;
 }
 
@@ -2258,7 +2264,12 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
       else if (all[i].here) view.others.push_back(view.length - std::min((all[i].rider || !party_) && !all[i].time ? LeftOf(all[i].rider).Left() : all[i].left, view.length));
     }
   }
-  const Gap gap = player ? Gap{} : ToRival();
+  view.toBeat = toBeat_;
+  Gap gap = player ? Gap{} : ToRival();
+  if (gap.text.empty() && toBeat_ > 0.0 && race.Phase() == online::RidePhase::Finished && !race.Out() && !seat.watched) {
+    const double late = race.Time() - toBeat_;
+    gap = {std::format("{:+.2f}", std::abs(late) < 0.005 ? 0.0 : late), late <= 0.0};
+  }
   view.gap = gap.text, view.ahead = gap.ahead;
   view.course = courseName_;
   const auto tellAll = [&] {
@@ -2343,6 +2354,7 @@ void OnlineView::DrawRace(render::Canvas& canvas, const ui::Theme& theme, Vec2 s
     return;
   }
   text(theme.fontBold, 64, Vec2(right, 110.0f * s), 1.0f, TimeText(race_->Time()), white);
+  if (toBeat_ > 0.0) text(theme.fontSemiBold, 34, Vec2(right, 60.0f * s), 1.0f, "To beat " + TimeText(toBeat_), gold);
   const float speed = online::Length(shown_.velocity) * (look_.metricSpeed ? 3.6f : 2.236936f);
   const std::string_view unit = look_.metricSpeed ? "km/h" : "mph";
   text(theme.fontBold, 84, Vec2(right - canvas.MeasureText(theme.fontSemiBold, 32 * s, unit) - 14.0f * s, 1000.0f * s), 1.0f, std::format("{:.0f}", speed), white);

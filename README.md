@@ -41,7 +41,7 @@ They aren't emulated: each runs as native code built from a decompilation of the
 
 Take a rider from one game down a course from another: riders bring their own game's way of riding, tricks and scoring with them. You can use everything from the games you have installed.
 
-- **Race, Slopestyle or Freeride**, against up to 128 computer riders.
+- **Race, Slopestyle or Freeride**, against up to 128 computer riders, or a **Time Challenge** alone.
 - **Up to four players on one screen.**
 - **Direct Connect** to host a party or join one by address. It has mostly been tried on one PC, so tell us how it goes over the internet.
 - **Online Play** on the official server: find a party, create your own, or join a friend's by its code. Finding and creating parties needs you to sign in with Discord.

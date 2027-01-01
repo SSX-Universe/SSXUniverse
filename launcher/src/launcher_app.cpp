@@ -1840,7 +1840,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
               const std::string character = lobby_.CharacterContentId(i);
               result.guests.push_back({lobby_.Seat(i).source, character, lobby_.GuestOutfit(i, character)});
             }
-            result.opponents = lobby_.Settings().type == EventType::Freeride ? 0 : lobby_.Settings().opponents;
+            result.opponents = WithoutOpponents(lobby_.Settings().type) ? 0 : lobby_.Settings().opponents;
             result.eventType = lobby_.Settings().type;
             result.choices = lobby_.Choices();
             result.ghost = lobby_.GhostFile();

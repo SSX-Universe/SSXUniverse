@@ -37,7 +37,11 @@ bool Number(std::string_view text, T& out) {
 }
 
 // An event as the file has it.
-std::string EventWord(EventKind kind, bool mirrored) { return std::string(mirrored ? "Mirror" : "") + EventKindName(kind); }
+std::string EventWord(EventKind kind, bool mirrored) {
+  std::string word = std::string(mirrored ? "Mirror" : "") + EventKindName(kind);
+  std::erase(word, ' ');
+  return word;
+}
 
 bool ValidId(std::string_view id) {
   return !id.empty() && id.size() <= kLongestId && std::none_of(id.begin(), id.end(), [](char c) { return static_cast<unsigned char>(c) <= ' '; });
@@ -87,7 +91,7 @@ void Records::Read(std::string_view text) {
     BestRun run{std::string(w[0]), std::string(w[2])};
     u32 ms = 0;
     bool known = false;
-    for (const EventKind kind : {EventKind::Race, EventKind::Slopestyle}) {
+    for (const EventKind kind : {EventKind::Race, EventKind::Slopestyle, EventKind::TimeChallenge}) {
       for (const bool mirrored : {false, true}) {
         if (w[1] == EventWord(kind, mirrored)) run.kind = kind, run.mirrored = mirrored, known = true;
       }
@@ -117,7 +121,7 @@ std::string Records::Write() const {
 }
 
 std::optional<size_t> Records::Add(const BestRun& run) {
-  if (!ValidId(run.courseId) || !ValidId(run.characterId) || !ValidId(run.gameId) || !(run.time > 0.0 && run.time <= kLongestTime) || (run.kind != EventKind::Race && run.kind != EventKind::Slopestyle)) return std::nullopt;
+  if (!ValidId(run.courseId) || !ValidId(run.characterId) || !ValidId(run.gameId) || !(run.time > 0.0 && run.time <= kLongestTime) || !KeepsRuns(run.kind)) return std::nullopt;
   const auto same = [&](const BestRun& r) { return r.courseId == run.courseId && r.kind == run.kind && r.mirrored == run.mirrored && r.gameId == run.gameId; };
   size_t place = 0, count = 0;
   for (const BestRun& r : runs_) {
@@ -126,11 +130,12 @@ std::optional<size_t> Records::Add(const BestRun& run) {
     if (!Better(run, r)) ++place;
   }
   if (place >= kKept) return std::nullopt;
-  // In with those of its course, in order, so that the file reads best first.
-  auto at = std::find_if(runs_.begin(), runs_.end(), [&](const BestRun& r) { return same(r) && Better(run, r); });
+  // In with those of its board, in order, so that all of it reads best first.
+  const auto beside = [&](const BestRun& r) { return r.courseId == run.courseId && BoardOf(r.kind) == BoardOf(run.kind) && r.mirrored == run.mirrored && r.gameId == run.gameId; };
+  auto at = std::find_if(runs_.begin(), runs_.end(), [&](const BestRun& r) { return beside(r) && Better(run, r); });
   if (at == runs_.end()) {
-    at = std::find_if(runs_.rbegin(), runs_.rend(), same).base();
-    if (count == 0) at = runs_.end();
+    const auto last = std::find_if(runs_.rbegin(), runs_.rend(), beside);
+    at = last == runs_.rend() ? runs_.end() : last.base();
   }
   runs_.insert(at, run);
   ++changes_;
@@ -138,13 +143,13 @@ std::optional<size_t> Records::Add(const BestRun& run) {
     const auto last = std::find_if(runs_.rbegin(), runs_.rend(), same);
     runs_.erase(std::next(last).base());
   }
-  return place;
+  return static_cast<size_t>(std::count_if(runs_.begin(), runs_.end(), [&](const BestRun& r) { return beside(r) && !Better(run, r); })) - 1;  // the run itself aside
 }
 
 std::vector<BestRun> Records::Best(std::string_view courseId, EventKind kind, std::string_view gameId, bool mirrored) const {
   std::vector<BestRun> best;
   for (const BestRun& r : runs_) {
-    if (r.courseId == courseId && r.kind == kind && r.mirrored == mirrored && r.gameId == gameId) best.push_back(r);
+    if (r.courseId == courseId && BoardOf(r.kind) == BoardOf(kind) && r.mirrored == mirrored && r.gameId == gameId) best.push_back(r);
   }
   return best;
 }

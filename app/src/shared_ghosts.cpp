@@ -70,7 +70,7 @@ bool SharedGhosts::Refresh() {
     else log::Warn("SSX Online: {} is no ghost: {}", name, error);
   }
   std::stable_sort(entries_.begin(), entries_.end(), [](const Entry& a, const Entry& b) {
-    if (a.run.rules.kind != b.run.rules.kind) return a.run.rules.kind < b.run.rules.kind;
+    if (const auto of = online::BoardOf(a.run.rules.kind), other = online::BoardOf(b.run.rules.kind); of != other) return of < other;
     if (a.run.rules.kind == online::EventKind::Slopestyle && a.run.points != b.run.points) return a.run.points > b.run.points;
     return a.run.time < b.run.time;
   });

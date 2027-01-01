@@ -4,8 +4,15 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**New**
+
+- **Time Challenge**, a new event in SSX Online, for every game and map, alone or with others in a room: beat your best time or a
+  ghost's, starting with a full boost meter. The times are among those of Race on the leaderboards, on your computer only for
+  now, and either can be ridden against the other's ghosts.
+
 **Better, in SSX Online**
 
+- **Loading screens** of SSX (2000) and SSX 3 say which event it is under the map's name, and all three say if it is mirrored.
 - **The Ghost row in Single Event** is a drop-down.
 - **Split screen:** the other players' sticks and D-pads no longer change their character in the lobby. Square (or X) still
   opens the list of characters for them.

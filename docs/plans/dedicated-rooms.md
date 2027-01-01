@@ -43,7 +43,8 @@ comes after it. With Next map on "You pick" they choose the game and map in the 
 | It takes too long | It ends at the time limit of the riders' game, however long. Without one, 15 minutes after anybody last got 50 m nearer to the finish; a freeride after 10 minutes |
 | Only who controls it picks (`pick`) | It waits until they have |
 | Its maps, if nothing else is said | A random one of the votes (`random`) |
-| Knockdown | Only while SSX (2000) is played, else a race. It has no word for `--event` or `pick` yet, as the server doesn't know it, and is told to it as a race |
+| Knockdown | Only while SSX (2000) is played, else a race. |
+| Time challenge | No computer riders. It has no word for `--event` or `pick` yet, as the server doesn't know it, and is told to it as a race |
 | No votes | A map by chance that everybody has, not the last one, and never a freeride |
 
 - What is picked for it holds for the next event only, in a room that votes. Picked during a race, it comes after it.

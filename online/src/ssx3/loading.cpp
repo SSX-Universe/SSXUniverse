@@ -116,9 +116,11 @@ public:
     const std::string_view kind = own && code.size() == 4 ? std::string_view(code).substr(1, 2) : std::string_view();
     load_.Mode = event.kind == online::EventKind::Freeride ? game::kGAMEMODE_FREERIDE
                  : event.kind == online::EventKind::Race   ? game::kGAMEMODE_RACE
+                 : event.kind == online::EventKind::TimeChallenge ? game::kGAMEMODE_TIMECHALLENGE
                  : kind == "BA"                             ? game::kGAMEMODE_BIGAIR
                  : kind == "HP"                             ? game::kGAMEMODE_HALFPIPE
                                                             : game::kGAMEMODE_SLOPESTYLE;
+    event_ = std::string(event.mirrored ? "Mirror " : "") + (load_.Mode == game::kGAMEMODE_BIGAIR ? "Big Air" : load_.Mode == game::kGAMEMODE_HALFPIPE ? "Super Pipe" : online::EventKindName(event.kind));
     const Words words(filesDir);
     locale_.Read(words);
     for (const game::tUIScreenData& screen : w.UI.Screens) locale_.Remember(screen.mData);
@@ -163,6 +165,11 @@ public:
     w.Margin = std::max(v.width - 640.0f, 0.0f) * 0.5f;
     w.Graphics.Quads.clear();
     w.UI.render2D();
+    // Which event it is, under the course's name, where the game has nothing.
+    w.Graphics.SetDrawLayer(19);
+    text_.setScale(0.66f, 0.66f);
+    text_.Color = game::tARGB(1.0f, 0.0f, 0.0f, 0.0f);
+    text_.text(67.5f, 116.0f, event_.c_str());
     if (!v.says.empty()) {
       w.Graphics.SetDrawLayer(19);
       text_.setScale(0.75f, 0.75f);  // in place of the game's word for it, as that is
@@ -197,6 +204,7 @@ private:
   Locale locale_;
   NoInput input_;
   game::tHUDLoad load_;
+  std::string event_;
   std::unique_ptr<game::cHUDWorld> world_ = std::make_unique<game::cHUDWorld>();
   game::cGameLoadState* shown_ = nullptr;  // the stack's
   float fade_ = 1.0f;

@@ -275,6 +275,7 @@ public:
     w.Graphics.State = {};
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
     Gap(v);
+    ToBeat(v);
     Lap(v);
     Lines(v);
     TakeQuads(w, out);
@@ -580,6 +581,21 @@ private:
     if (finished) numbers_.centertext(320.0f, 268.0f, gap.c_str());
     else numbers_.text(hud_->mTimeEnd.x + 12.0f, hud_->mTimeEnd.y, gap.c_str());
     numbers_.setScale(1.0f, 1.0f);
+  }
+
+  // What is left of the time to beat, under the clock's height in the middle, green and then red: SSX Tricky's way (cHUDOverlay), as
+  // this game has none.
+  void ToBeat(const HudView& v) const {
+    if (v.toBeat <= 0.0 || v.watching || v.phase != online::RidePhase::Riding || !hud_->mClockShown) return;
+    const double left = v.LeftToBeat();
+    const int hundredths = static_cast<int>(std::min(std::abs(left), 5999.0) * 100.0);
+    const std::string time = std::format("{}{}:{:02}.{:02}", left < 0.0 ? "-" : "", hundredths / 6000, hundredths / 100 % 60, hundredths % 100);
+    constexpr float kSize = 1.0f;
+    world_->Graphics.SetDrawLayer(27);
+    numbers_.setScale(kSize, kSize);
+    numbers_.Color = left > 0.0 ? game::tARGB(1.0f, 0.35f, 1.0f, 0.45f) : game::tARGB(1.0f, 1.0f, 0.4f, 0.35f);
+    // From where it always begins, so that it stands still.
+    numbers_.text(320.0f - numbers_.textExtent(kSize, kSize, "0:00.00", nullptr, false) * 0.5f, 96.0f, time.c_str());
   }
 
   // Its own courses all go straight down, so the game has nothing for this either: right of its clock, under the gap to a ghost.

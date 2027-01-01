@@ -201,7 +201,9 @@ private:
     a.AI.NumberOfRidersAllocated = static_cast<int>(std::min(v.others.size() + 1, static_cast<size_t>(hud::kMaxHUDRiders)));
     a.GameData.Options.Settings.UseMph = !v.metric;
     hud::tHUDRoster& roster = a.GameData.Roster;
-    roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride : ride::kGameModePracticeRace;
+    roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride
+                  : v.event == online::EventKind::TimeChallenge && v.others.empty() ? ride::kGameModePracticeTimedRace : ride::kGameModePracticeRace;  // with others it is their race as well
+    roster.TimeToBeat = v.watching ? 0 : Hundredths(v.toBeat);
     roster.Course = show ? show->venue : ride::kVenueNone;
     roster.HasLaps = show && show->marks && show->marks->laps > 1;
     roster.Count = a.AI.NumberOfRidersAllocated;
@@ -407,7 +409,7 @@ private:
 
   // To the ghost, which the game has none of: right of the race's time, and at the finish above.
   void Gap(const HudView& v) {
-    if (v.gap.empty()) return;
+    if (v.gap.empty() || (finish_ && !results_ && v.toBeat > 0.0 && v.others.empty())) return;  // the game's own finish of a timed race has it
     unsigned short text[hud::kTextSize];
     Write(v.gap, text);
     app_->Graphics.SetDrawLayer(hud::DRAW_LAYER_TOP);

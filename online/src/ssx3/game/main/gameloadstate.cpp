@@ -77,6 +77,9 @@ void cGameLoadState::widgetCreateQP(cUIThing* widget)
         title = "Title Quick SP";
         kind = "et_SP";
         break;
+    case kGAMEMODE_TIMECHALLENGE:
+        kind = "et_TChal"; // under a race's title: the game's own is for its backcountry
+        break;
     default:
         break;
     }

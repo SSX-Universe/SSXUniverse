@@ -449,6 +449,7 @@ private:
   std::unique_ptr<online::RouteFollower> line_;  // for a script that steers along the course
   online::Vec3 followedFrom_;                    // where it was a while ago, to see that it is stuck
   double best_ = 0.0;                         // the best time on the course, in seconds; 0 for none
+  double toBeat_ = 0.0;                       // and the one to beat in this time challenge, which stays when it is beaten
   online::Records* records_ = nullptr;
   bool bestNow_ = false;                      // and whether this race beat an earlier one
   std::optional<NewBest> newBest_;
@@ -511,6 +512,7 @@ private:
     std::string text;
     bool ahead = false;
   };
+  double NowToBeat() const;  // in a time challenge that player 1 is still riding: the time to beat, 0 for none
   Gap ToRival() const;  // nothing to say: empty
   void SwapRival();  // the race's riders and rules for those of the ghost's, and back
   void Rehearse();   // some of it

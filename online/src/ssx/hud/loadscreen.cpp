@@ -35,6 +35,7 @@ public:
     float Seconds = 0.0f, Fade = 1.0f;
     cTextBlock Text;
     unsigned short Course[kTextSize] = {}; // ONLINE: empty for a picture that says it
+    unsigned short Event[kTextSize] = {}; // ONLINE: which event it is, under the course's name
     unsigned short Status[kTextSize] = {}; // ONLINE: what there is to wait for
 };
 
@@ -103,6 +104,9 @@ void cTrackLoad::drawBackground()
         gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
         TitleFont->textShadowed(scale, 80.0f, 50.0f, Course);
     }
+    gShapeRenderer.setColour(1.0f, 1.0f, 0.8f, 0.0f);
+    TitleFont->textShadowed(1.0f, Course[0] ? 80.0f : 0.125f * (640.0f + 2.0f * margin) - margin, 92.0f, Event); // where the pictures' names begin
+    gShapeRenderer.setColour(1.0f, 1.0f, 1.0f, 1.0f);
     Text.draw();
 }
 
@@ -226,6 +230,7 @@ public:
     screen_->Font = &app_->Menu, screen_->TitleFont = &app_->Title;
     screen_->Texture = Add(std::move(turning)), screen_->Background = Add(std::move(background));
     if (!own) Write(screen_->Course, ea::Wide(event.course));
+    Write(screen_->Event, ea::Wide(std::string(event.mirrored ? "Mirror " : "") + (event.kind == EventKind::Slopestyle ? "Showoff" : EventKindName(event.kind))));  // as this game calls it
     if (!platform::ReadFile(platform::JoinPath(filesDir, "DATA/LANG/AMERICAN.LOC"), language_)) return fail("DATA/LANG/AMERICAN.LOC");
     if (event.kind != EventKind::Race) tips_.push_back(515);
     tips_.insert(tips_.end(), std::begin(kTips), std::end(kTips));

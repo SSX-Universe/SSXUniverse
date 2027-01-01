@@ -104,6 +104,7 @@ const char* EventTypeName(EventType type) {
     case EventType::MirrorSlopestyle: return "Mirror Slopestyle";
     case EventType::Freeride: return "Freeride";
     case EventType::Knockdown: return "Knockdown";
+    case EventType::TimeChallenge: return "Time Challenge";
     case EventType::Count: break;
   }
   return "";
@@ -179,6 +180,7 @@ static const char* AboutEvent(EventType type) {
     case EventType::MirrorSlopestyle: return "Tricks for points on the course turned round, left for right. It has a leaderboard of its own.";
     case EventType::Freeride: return "Ride for as long as you like, with no clock, no finish and no leaderboard.";
     case EventType::Knockdown: return "Shove the others off their boards on the way down. Whoever has the most hits, less their own falls, wins. Always played as the game it is from.";
+    case EventType::TimeChallenge: return "Beat your best time, or a ghost's. No computer riders, and everybody starts with a full boost meter.";
     default: return "";
   }
 }
@@ -209,7 +211,7 @@ bool ListedFor(const std::vector<LobbyMap>& maps, int index, EventType type) {
 }
 
 // As the settings file has them.
-constexpr const char* kEventIds[] = {"race", "slopestyle", "mirror_race", "mirror_slopestyle", "freeride", "knockdown"};
+constexpr const char* kEventIds[] = {"race", "slopestyle", "mirror_race", "mirror_slopestyle", "freeride", "knockdown", "time_challenge"};
 static_assert(std::size(kEventIds) == static_cast<size_t>(EventType::Count));
 
 void EventLobbyScreen::SetLastEvent(const OnlineSettings::LastEvent& last) {
@@ -234,7 +236,7 @@ bool EventLobbyScreen::GameHas(int game, EventType type) const {
 
 std::vector<LobbyEvent> EventLobbyScreen::Events() const {
   std::vector<LobbyEvent> all;
-  for (int i = 0; EveryGameHas(static_cast<EventType>(i)); ++i) all.push_back({static_cast<EventType>(i), EventTypeName(static_cast<EventType>(i))});
+  for (const EventType type : kEveryGamesEvents) all.push_back({type, EventTypeName(type)});
   for (int i = 0; i < CustomTab(); ++i) {
     const LobbyGame& g = content_.games[static_cast<size_t>(i)];
     if (!g.listedOnly && EverybodyHas(i)) all.insert(std::prev(all.end()), g.ownEvents.begin(), g.ownEvents.end());  // the freeride stays last
@@ -496,7 +498,8 @@ std::map<std::string, std::string> EventLobbyScreen::Choices() const {
 std::string EventLobbyScreen::EventSummary() const {
   if (kind_ == LobbyKind::SingleEvent) {
     const std::string on = ModifierSummary();
-    return (Opponents() == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
+    return (settings_.type == EventType::TimeChallenge ? std::string(EventTypeName(settings_.type))
+            : Opponents() == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
                                      : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, Opponents(), Opponents() == 1 ? "" : "s")) +
            (on.empty() ? on : kDot + on);
   }
@@ -675,6 +678,7 @@ std::string EventLobbyScreen::NotKept() const {
   if (Opponents() + (online ? static_cast<int>(party_.players.size()) - 1 : 0) > kMostOpponentsKept) return std::format("No ghost or leaderboard with more than {} opponents", kMostOpponentsKept);
   if (online && Opponents() + static_cast<int>(party_.players.size()) > kMostServerPlayers) return std::format("No online leaderboard with more than {} riders", kMostServerPlayers);
   if (!online && PlayerCount() > 1) return "No ghost or online leaderboard in split screen";
+  if (settings_.type == EventType::TimeChallenge) return "Time challenges aren't on the online leaderboards yet";
   if (CharacterContentId(0).starts_with(kCustomCharacterIds)) return "No online leaderboard with a custom character";
   if (online) {
     for (const PartyPlayer& p : party_.players) {
@@ -1094,7 +1098,7 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
     pickingEvent_ = focusList_ = true;
   }
   if (kind_ == LobbyKind::SingleEvent) {
-    if (settings_.type != EventType::Freeride) {
+    if (!WithoutOpponents(settings_.type)) {
       static constexpr std::array kCounts{0, 1, 2, 3, 4, 5, 6, 8, 12, 16, 24, 32, 48, 64, 96, kMostOpponents};
       static const std::vector<std::string> kNames = [] {
         std::vector<std::string> v;
@@ -1478,7 +1482,7 @@ std::vector<const LobbyGhost*> EventLobbyScreen::Ghosts() const {
   if (!game || kind_ != LobbyKind::SingleEvent || !OnLeaderboards(settings_.type)) return found;
   const std::string course = MapContentId();
   for (const LobbyGhost& g : ghosts_) {
-    if (g.courseId == course && g.gameId == game->id && g.type == settings_.type) found.push_back(&g);
+    if (g.courseId == course && g.gameId == game->id && BoardOf(g.type) == BoardOf(settings_.type)) found.push_back(&g);
   }
   return found;
 }

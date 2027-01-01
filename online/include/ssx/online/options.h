@@ -56,10 +56,14 @@ bool Modified(const std::vector<EventOption>& options, const EventChoices& choic
 // which goes on for as long as its riders like. How a game plays one on a course of its own kind, such as a pipe, is up to its
 // style. After those come the ones that only some games have (Style::OwnEvents), which no other is asked to play: a knockdown is
 // a ride to the finish that goes by who knocked down the most others and fell to them the least.
-enum class EventKind : u8 { Race, Slopestyle, Freeride, Knockdown, Count };
-constexpr bool EveryGameHas(EventKind kind) { return kind < EventKind::Knockdown; }
+// A time challenge is a race without computer riders, off with a full boost meter, against each player's own best time so far or a ghost's.
+enum class EventKind : u8 { Race, Slopestyle, Freeride, Knockdown, TimeChallenge, Count };
+constexpr bool EveryGameHas(EventKind kind) { return kind != EventKind::Knockdown; }
+constexpr bool HasComputers(EventKind kind) { return kind != EventKind::Freeride && kind != EventKind::TimeChallenge; }  // whether computer riders can be in it
+// The event whose board its runs are on: a time challenge is a race against the clock.
+constexpr EventKind BoardOf(EventKind kind) { return kind == EventKind::TimeChallenge ? EventKind::Race : kind; }
 // Whether runs are kept, as ghosts, replays and best runs.
-constexpr bool KeepsRuns(EventKind kind) { return kind == EventKind::Race || kind == EventKind::Slopestyle; }
+constexpr bool KeepsRuns(EventKind kind) { return kind == EventKind::Race || kind == EventKind::Slopestyle || kind == EventKind::TimeChallenge; }
 const char* EventKindName(EventKind kind);  // English, as the menus show it
 
 // What a knockdown goes by: it takes the place of the points (RiderState::points and wherever those go).

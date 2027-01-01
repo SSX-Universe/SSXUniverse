@@ -185,6 +185,11 @@ void cPopFinishOverlay::updateOverlay()
                 }
                 break;
             }
+            case kGameModePracticeTimedRace: // ONLINE: ridden alone, so there is no place
+                if (gApplication.getGame()->getView(i)->Boarder->FinishTime > 0) {
+                    formatTime(gApplication.getGame()->getView(i)->Boarder->FinishTime, ViewPopText[i]);
+                }
+                break;
             case kGameModePracticeRace:
             case kGameModeDemo: {
                 cBoarder* rider = gApplication.getGame()->getView(i)->Boarder;

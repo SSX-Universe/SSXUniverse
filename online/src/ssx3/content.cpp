@@ -1857,7 +1857,7 @@ private:
     for (const games::ssx3::EventCourse& c : games::ssx3::EventCourses()) {
       if (!peak && top == c.code) out.name = c.name;
     }
-    const bool racing = kind != online::EventKind::Slopestyle, showing = kind != online::EventKind::Race && !freely;
+    const bool racing = kind != online::EventKind::Slopestyle, showing = kind != online::EventKind::Race && kind != online::EventKind::TimeChallenge && !freely;
     const std::vector<PeakLeg> race = freely ? FreeLegs(world.SectionNames(), whole ? std::vector<std::string>{top, "DBC2", "ABC1"} : std::vector{top}) : racing ? PeakLegs(peak, false) : std::vector<PeakLeg>{}, points = showing ? PeakLegs(peak, true) : std::vector<PeakLeg>{};
     std::vector<std::string_view> sections;
     for (const auto* legs : {&race, &points}) {

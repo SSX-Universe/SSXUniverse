@@ -173,7 +173,7 @@ Each title gets its own ADR for how it is hosted.
 An entry in the game list with an engine of its own (ADR 0006). Players choose the game they ride as, the map, their rider and the event apart from each other. The working list is [online-todo.md](docs/online-todo.md).
 
 - [x] Courses, riders, outfits, riding, tricks, scoring, race displays, sound and music of SSX (2000), SSX Tricky and SSX 3, in any mix
-- [x] Race, Slopestyle and Freeride, mirrored too, with modifiers, and SSX 3's whole mountain in a freeride
+- [x] Race, Slopestyle, Freeride and Time Challenge, mirrored too (but the last), with modifiers, and SSX 3's whole mountain in a freeride
 - [x] Single Event against up to 128 computer riders, and up to four players on one screen
 - [x] Parties by direct connection, also going on when the host leaves
 - [x] The official server (ADR 0012): signing in with Discord, finding, creating and joining parties, also by code, through a relay that keeps players' addresses to itself

@@ -1224,6 +1224,57 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float 
             }
         }
     }
+    if (gGameData.Roster.TimeToBeat > 0) { // ONLINE: ShownParts & HUD_TIME_TO_BEAT; there may be no time yet, and with others the rest is as in a race
+        const tHUDEntry& entry = *getEntry(HUD_AT_TIME_TO_BEAT);
+        if (entry.ScaleX > 0.0f && (layout == HUD_LAYOUT_FULL || layout == HUD_LAYOUT_LEFT)) {
+            // How much is left of the time to beat: green, and red below zero. The last ten seconds pulse.
+            int target = gGameData.Roster.TimeToBeat;
+            // ONLINE: there is always one view
+            if (boarder->getRaceTime() >= 0) {
+                target -= boarder->getRaceTime();
+            }
+            float fade = 1.0f;
+            float scale = entry.ScaleX;
+            if (boarder->FinishTime >= 0) {
+                fade = alpha;
+            }
+            if (layout != HUD_LAYOUT_FULL || boarder->FinishTime < 0) {
+                float seconds = target / 100.0f;
+                if (seconds > 0.0f && seconds < 10.0f) {
+                    float part = seconds - static_cast<int>(seconds);
+                    if (part < 0.5f) {
+                        scale += part * 2.0f * 0.7f;
+                    } else {
+                        scale += (1.0f - part) * 2.0f * 0.7f;
+                    }
+                }
+                unsigned short text[kTextSize];
+                tRect extent;
+                formatSignedTime(target, text);
+                if (seconds > 0.0f) {
+                    gShapeRenderer.setColour(fade, 0.0f, 0.85f, 0.0f);
+                } else {
+                    gShapeRenderer.setColour(fade, 0.9f, 0.1f, 0.1f);
+                }
+                if (entry.Flags & PICTURE_CENTRED) {
+                    font->textExtent(text, &extent, scale);
+                    float x = left + entry.X;
+                    float y = top + entry.Y;
+                    if (entry.Flags & PICTURE_CENTRED_X) {
+                        x -= extent.W * 0.5f;
+                    }
+                    if (entry.Flags & PICTURE_CENTRED_Y) {
+                        y -= extent.H * 0.5f;
+                    }
+                    font->textShadowed(scale, x, y, text);
+                } else {
+                    float grown = scale - entry.ScaleX;
+                    font->textShadowed(scale, left + entry.X - grown * 65.0f, top + entry.Y - grown * 10.0f - scale,
+                        text);
+                }
+            }
+        }
+    }
     if (ShownParts & HUD_SPEED) {
         char speedText[16];
         char unit[16];

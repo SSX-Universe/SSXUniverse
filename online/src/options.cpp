@@ -18,6 +18,7 @@ const char* EventKindName(EventKind kind) {
     case EventKind::Slopestyle: return "Slopestyle";
     case EventKind::Freeride: return "Freeride";
     case EventKind::Knockdown: return "Knockdown";
+    case EventKind::TimeChallenge: return "Time Challenge";
     case EventKind::Count: break;
   }
   return "";

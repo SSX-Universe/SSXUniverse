@@ -21,6 +21,7 @@ constexpr double kComesIn = 10.0;     // for who was given control to be seen in
 // Of a race without a time limit: that long after anybody last got nearer to the finish. Down All Peaks takes some 25 minutes.
 constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
 
+// A time challenge isn't among them, as the server doesn't know it yet: it is told of one as a race.
 struct Named {
   const char* name;
   EventType type;
@@ -201,7 +202,7 @@ void Keeper::BeAsItWas() {
 }
 
 void Keeper::AskComputers(online::PartyEvent& event, net::PlayerId by) {
-  std::vector<std::string> riders = by == net::kNobody || event.kind == EventKind::Freeride ? std::vector<std::string>{} : party_.Offered(by, event.playId);
+  std::vector<std::string> riders = by == net::kNobody || !online::HasComputers(event.kind) ? std::vector<std::string>{} : party_.Offered(by, event.playId);
   const auto& members = party_.Members();
   const auto players = static_cast<size_t>(std::count_if(members.begin(), members.end(), [](const online::PartyMember& m) { return !m.computer; }));
   if (const size_t free = party_.Room().most - std::min<size_t>(players, party_.Room().most); riders.size() > free) riders.resize(free);

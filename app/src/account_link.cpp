@@ -121,7 +121,7 @@ std::optional<launcher::EventType> EventOf(const std::string* word) {
   using enum launcher::EventType;
   if (!word) return std::nullopt;
   return *word == "race" ? std::optional(Race) : *word == "slopestyle" ? std::optional(Slopestyle) : *word == "mirror-race" ? std::optional(MirrorRace)
-       : *word == "mirror-slopestyle" ? std::optional(MirrorSlopestyle) : *word == "freeride" ? std::optional(Freeride) : *word == "knockdown" ? std::optional(Knockdown) : std::nullopt;
+       : *word == "mirror-slopestyle" ? std::optional(MirrorSlopestyle) : *word == "freeride" ? std::optional(Freeride) : *word == "knockdown" ? std::optional(Knockdown) : *word == "time-challenge" ? std::optional(TimeChallenge) : std::nullopt;
 }
 
 // What the server's owner made somebody, by the tag that says most.
@@ -173,7 +173,7 @@ void Read(const JsonValue& profile, ServerAccount& account) {
 
 const char* EventWord(launcher::EventType type) {
   using enum launcher::EventType;
-  // Knockdown has none: the official server doesn't know it yet, and takes no word that it doesn't know.
+  // Knockdown and the time challenge have none: the official server doesn't know them yet, and takes no word that it doesn't know.
   return type == Race ? "race" : type == Slopestyle ? "slopestyle" : type == MirrorRace ? "mirror-race" : type == MirrorSlopestyle ? "mirror-slopestyle" : type == Freeride ? "freeride" : "";
 }
 

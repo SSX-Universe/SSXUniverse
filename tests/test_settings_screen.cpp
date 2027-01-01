@@ -1314,6 +1314,13 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   lobby.SetEventType(EventType::Knockdown);
   CHECK(lobby.Settings().type == EventType::Knockdown && lobby.CurrentGame()->id == "ssx" && lobby.MapName() == "Peak Race" && !lobby.NotKept().empty());
   CHECK(!lobby.PickGame("ssx3") && lobby.CurrentGame()->id == "ssx" && lobby.Settings().type == EventType::Knockdown);
+  // A time challenge is every game's, ridden alone.
+  lobby.SetEventType(EventType::TimeChallenge);
+  CHECK(lobby.PickGame("ssx3") && lobby.Settings().type == EventType::TimeChallenge && lobby.Opponents() == 0 && !lobby.NotKept().empty());
+  CHECK_EQ(lobby.ThisEvent().event, std::string("time_challenge"));
+  launcher::EventLobbyScreen party(ui::Theme{}, launcher::LobbyKind::Online);
+  party.SetLastEvent(lobby.ThisEvent());
+  CHECK(party.Settings().type == EventType::TimeChallenge && party.Opponents() == 0);
   lobby.SetEventType(EventType::Race);
   CHECK(lobby.PickGame("ssx3") && lobby.CurrentGame()->id == "ssx3");
 }

@@ -13,12 +13,17 @@
 
 namespace ssx::launcher {
 
-// The kinds of event, as the menus list them: those of every SSX game, without a leaderboard last, then those that only some have
-// (LobbyGame::ownEvents).
-enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride, Knockdown, Count };
-constexpr bool EveryGameHas(EventType type) { return type < EventType::Knockdown; }
+// The kinds of event. A room's is told on the network by its number, so new ones go at the end.
+enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride, Knockdown, TimeChallenge, Count };
+// Those of every SSX game, as the menus list them; the others are LobbyGame::ownEvents.
+inline constexpr EventType kEveryGamesEvents[] = {EventType::Race, EventType::Slopestyle, EventType::MirrorRace, EventType::MirrorSlopestyle, EventType::TimeChallenge, EventType::Freeride};
+constexpr bool EveryGameHas(EventType type) { return type != EventType::Knockdown; }
+constexpr bool WithoutOpponents(EventType type) { return type == EventType::Freeride || type == EventType::TimeChallenge; }  // no computer riders
 constexpr bool ByPoints(EventType type) { return type == EventType::Slopestyle || type == EventType::MirrorSlopestyle; }
-constexpr bool OnLeaderboards(EventType type) { return type < EventType::Freeride; }
+constexpr bool OnLeaderboards(EventType type) { return type < EventType::Freeride || type == EventType::TimeChallenge; }
+// The event whose board it is on: a time challenge's runs are among the races'.
+constexpr EventType BoardOf(EventType type) { return type == EventType::TimeChallenge ? EventType::Race : type; }
+constexpr bool OnServersLeaderboards(EventType type) { return type < EventType::Freeride; }
 // Of the two that a map can be for, race or slopestyle, the one that this is held like.
 constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType::Slopestyle : EventType::Race; }
 
