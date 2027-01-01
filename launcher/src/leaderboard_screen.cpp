@@ -406,14 +406,15 @@ void LeaderboardScreen::DrawOpenChoice(const LeaderboardFrame& f) {
     }
     std::vector<Ask> asks;
     const LeaderboardRun& run = *runs[static_cast<size_t>(run_)];
-    if (canRace_) {
+    if (canRace_ && !(run.ghost.empty() && run.onServer.empty())) {
       asks.insert(asks.end(), {Ask::Race, Ask::Watch});
       names.insert(names.end(), {"Race this ghost", "Watch replay"});
       // One of another version doesn't ride the same any more, whether it was honest or not.
       if (run.version.empty() && run.onServer.empty()) asks.push_back(Ask::Validate), names.push_back("Validate run");
     }
-    if (!run.shared && !run.ghost.empty()) asks.insert(asks.end(), {Ask::Export, Ask::Remove}), names.insert(names.end(), {"Save as a file", "Delete ghost"});
-    else if (run.shared && run.onServer.empty()) asks.push_back(Ask::Remove), names.push_back(sure_ ? "Select again to remove it" : "Remove");
+    if (!run.shared && !run.ghost.empty()) asks.push_back(Ask::Export), names.push_back("Save as a file");
+    if (!run.shared) asks.push_back(Ask::Remove), names.push_back("Delete run");
+    else if ( run.onServer.empty()) asks.push_back(Ask::Remove), names.push_back(sure_ ? "Select again to remove it" : "Remove");
     const detail::DropDownPick pick = detail::DropDownList(f, theme_, openAt_, names, -1, &EntryId);
     if (pick.entry >= 0 && asks[static_cast<size_t>(pick.entry)] == Ask::Remove && run.shared && !sure_) {
       sure_ = true;
@@ -584,7 +585,7 @@ void LeaderboardScreen::DrawBoard(const LeaderboardFrame& f) {
       ui.LinkNav(RunId(i), ui::NavDirection::Left, MapId(map_));
       ui.LinkNav(RunId(i), ui::NavDirection::Up, i > 0 ? RunId(i - 1) : FirstChoiceOnRight());
       ui.LinkNav(RunId(i), ui::NavDirection::Down, i + 1 < count ? RunId(i + 1) : BackId());
-      if (ia.clicked && (!runs[static_cast<size_t>(i)]->ghost.empty() || (canRace_ && !runs[static_cast<size_t>(i)]->onServer.empty()))) {
+      if (ia.clicked && (!runs[static_cast<size_t>(i)]->shared || !runs[static_cast<size_t>(i)]->ghost.empty() || (canRace_ && !runs[static_cast<size_t>(i)]->onServer.empty()))) {
         // Its menu goes under it, or as low as there is room for.
         constexpr float kMenu = 440.0f, kRoom = 290.0f;
         open_ = Choice::Run, run_ = i, sure_ = false;

@@ -129,6 +129,14 @@ public:
     std::string problem;  // why there is none, for the player
   };
   std::optional<Fetched> TakeFetched();
+  // Takes one of this player's runs off the leaderboards: by LeaderboardRun::onServer, or else by what it is, which also finds one that
+  // still waits for its check. One that isn't there counts as done.
+  void Delete(const launcher::LeaderboardRun& run);
+  struct Deleted {
+    launcher::LeaderboardRun run;
+    std::string problem;  // why it is still there, for the player
+  };
+  std::optional<Deleted> TakeDeleted();
   std::string TakeLink();  // a page to open in the browser now; empty: none
 
 private:

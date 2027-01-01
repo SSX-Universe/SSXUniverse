@@ -16,7 +16,7 @@ What each version brings to players, newest first. The text of a version is also
 - **The Ghost row in Single Event** is a drop-down.
 - **Split screen:** the other players' sticks and D-pads no longer change their character in the lobby. Square (or X) still
   opens the list of characters for them.
-- **You can delete your own ghosts** on the leaderboards. It asks first, and the result stays.
+- **You can delete your own runs** on the leaderboards, result and ghost. It asks first. If you are signed in, the run goes from the online leaderboard as well.
 - **Fallen trees and other rails on SSX 3's maps** can be ground as SSX Tricky as easily as in SSX 3, such as those on
   Happiness. The board only has to be on them with either end, not with its middle. Older runs there as SSX Tricky or
   SSX (2000) are marked with the version they are from.

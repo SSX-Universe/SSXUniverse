@@ -663,11 +663,12 @@ void LauncherApp::SetLeaderboards(std::vector<LeaderboardRun> runs) {
   leaderboards_.SetRuns(std::move(runs));
 }
 
-void LauncherApp::OpenDeleteGhost(const std::string& file, const std::string& name, ui::WidgetId returnFocus) {
-  OpenMessage("Delete this ghost?", {name, "You can't get it back. The result stays on your leaderboard."}, returnFocus);
-  if (settings_.online.sendRuns == OnlineSettings::kShareOn) dialog_.lines.push_back("If it was uploaded already, it stays on the server.");
-  dialog_.kind = DialogKind::DeleteGhost;
-  dialog_.sourcePath = file;
+void LauncherApp::OpenDeleteRun(const LeaderboardRun& run, ui::WidgetId returnFocus) {
+  OpenMessage("Delete this run?", {GhostName(run), run.ghost.empty() ? "You can't get it back." : "You can't get it back, or its ghost."}, returnFocus);
+  if (leaderboards_.SignedIn()) dialog_.lines.push_back("It is taken off the online leaderboard as well.");
+  else if (settings_.online.sendRuns == OnlineSettings::kShareOn) dialog_.lines.push_back("If it was uploaded, it stays online. Sign in to delete it there too.");
+  dialog_.kind = DialogKind::DeleteRun;
+  deleteRun_ = run;
 }
 
 void LauncherApp::OnGhostExported(const std::string& path) {
@@ -1214,6 +1215,7 @@ void LauncherApp::NoteEvent() {
 void LauncherApp::OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& result) {
   using Ask = LeaderboardScreen::Ask;
   const LeaderboardRun& run = asked.run;
+  if (asked.what == Ask::Remove && !run.shared) return OpenDeleteRun(run, leaderboards_.LastRunId());
   if (run.ghost.empty()) {
     if (run.onServer.empty()) return;
     fetching_ = asked;
@@ -1236,7 +1238,6 @@ void LauncherApp::OnRunAsked(const LeaderboardScreen::Asked& asked, AppResult& r
     focusStart_ = true;
     return;
   }
-  if (asked.what == Ask::Remove && !run.shared) return OpenDeleteGhost(run.ghost, GhostName(run), leaderboards_.LastRunId());
   result.action = asked.what == Ask::Watch ? AppAction::WatchRun : asked.what == Ask::Validate ? AppAction::ValidateRun : asked.what == Ask::Export ? AppAction::ExportGhost : AppAction::RemoveGhost;
   result.ghost = run.ghost;
   if (asked.what != Ask::Export) return;
@@ -1984,9 +1985,10 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     }
   }
 
-  if (!deleteGhost_.empty() && result.action == AppAction::None) {
-    result.action = AppAction::RemoveGhost;
-    result.ghost = std::exchange(deleteGhost_, {});
+  if (deletes_ && result.action == AppAction::None) {
+    deletes_ = false;
+    result.action = AppAction::RemoveRun;
+    result.run = std::exchange(deleteRun_, {});
   }
   if (std::exchange(startParty_, false) && party_.host && party_.state == PartyView::State::Open && screen_ == Screen::Lobby && result.action == AppAction::None) {
     result.action = AppAction::StartParty;
@@ -2104,7 +2106,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::DeleteAccount:
       buttons = {{"Cancel", true, 0}, {"Delete", false, 14}};
       break;
-    case DialogKind::DeleteGhost:
+    case DialogKind::DeleteRun:
       buttons = {{"Cancel", true, 0}, {"Delete", false, 28}};
       break;
     case DialogKind::ReplaceMod:
@@ -2273,7 +2275,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 28:
-      deleteGhost_ = dialog_.sourcePath;
+      deletes_ = true;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;

@@ -1296,7 +1296,7 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   h.Press(false, false, true, false, false);  // Delete, which is left of it
   AppResult deleted = h.Press(false, false, false, false, true);
   if (deleted.action == AppAction::None) deleted = h.Frame();
-  CHECK(deleted.action == AppAction::RemoveGhost && deleted.ghost == "1.ghost" && h.Frame().action == AppAction::None);
+  CHECK(deleted.action == AppAction::RemoveRun && deleted.run.ghost == "1.ghost" && h.Frame().action == AppAction::None);
   runs.erase(runs.begin() + 1);
   h.app->SetLeaderboards(runs);
   CHECK_EQ(lobby.GhostFile(), std::string("0.ghost"));  // the best again
