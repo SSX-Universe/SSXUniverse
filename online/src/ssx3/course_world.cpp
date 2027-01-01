@@ -570,14 +570,72 @@ void CourseWorld::FindSkies() {
   }
 }
 
-void CourseWorld::Follow(const game::t4Vector& at, std::span<const int> route) {
+namespace {
+// Where a part of the mountain is, or for one of the ways between two locations, which one it goes to: from a peak's lodge to its
+// courses, and from a race course or the backcountry down to the next lodge. -1 for what is neither.
+int LocationOfPart(int part) {
+  const auto& all = game::cSectionMan::mLocationMap;
+  if (part < 0 || part >= static_cast<int>(std::size(game::cBELibrary::sectionDB))) return -1;
+  const game::eBESectionType type = game::cBELibrary::sectionDB[part].type;
+  if (type == game::kSECTIONTYPE_COURSE || type == game::kSECTIONTYPE_HUB) {
+    for (int i = 0; i < game::kLOCATION_DEBUG; ++i) {
+      if (all[i].iBESectionID[0] == part) return i;
+    }
+  }
+  if (type != game::kSECTIONTYPE_SPOKE) return -1;
+  for (int i = 0; i < game::kLOCATION_HUB_A; ++i) {
+    const game::tLocationMap& course = all[i];
+    const bool backcountry = i == game::kLOCATION_ABC1 || i == game::kLOCATION_DBC2 || i == game::kLOCATION_EBC3;
+    if (course.iBESectionID[1] == part && !backcountry) return i;
+    if (course.iBESectionID[backcountry ? 1 : 2] != part) continue;
+    for (int hub = game::kLOCATION_HUB_A; hub < game::kLOCATION_DEBUG; ++hub) {
+      if (std::find(std::begin(all[hub].iBESectionID), std::end(all[hub].iBESectionID), part) != std::end(all[hub].iBESectionID)) return hub;
+    }
+  }
+  return -1;
+}
+}  // namespace
+
+bool CourseWorld::FollowOn(int part, bool keeps) {
+  const int to = LocationOfPart(part), now = static_cast<int>(sections_->mBELocationID);
+  if (to < 0) return false;
+  const bool onTheWay = game::cBELibrary::sectionDB[part].type == game::kSECTIONTYPE_SPOKE;
+  // Steps down the way to the next location. What they come from goes as that one is loaded, so it must be behind them: the
+  // scripts stand two and a half seconds or more down the way, and those that go over six more, when all of it is in.
+  constexpr int kLoad = 150, kGoOver = kLoad + 360;
+  onTheWay_ = onTheWay ? onTheWay_ + 1 : 0;
+  const bool busy = sections_->getNextActiveEvent(nullptr) != nullptr;
+  const auto been = std::find_if(been_.begin(), been_.end(), [&](const Been& b) { return b.location == to; });
+  const auto mode = been != been_.end() ? static_cast<game::eSectionManMode>(been->mode) : game::kSMMode_Default;
+  if (to == now) {
+    if (!sections_->mbLocationIsActivated && (!onTheWay || (!busy && onTheWay_ >= kGoOver))) {
+      log::Info("SSX Online: the world goes over to location {}, which the rider watched {}", to, onTheWay ? "is on the way to" : "is on");
+      sections_->activate(static_cast<game::eBELocationID>(to), mode);
+    }
+    return true;
+  }
+  const game::tLocationMap& here = game::cSectionMan::mLocationMap[now];
+  const bool ahead = onTheWay && sections_->mbLocationIsActivated && std::find(std::begin(here.iBESectionID), std::end(here.iBESectionID), part) != std::end(here.iBESectionID);
+  if (busy || (ahead && onTheWay_ < kLoad)) return true;
+  if (keeps) KeepAll();
+  log::Info("SSX Online: location {} is {}, as the rider watched is on part {}", to, ahead ? "brought in" : "gone over to", part);
+  if (ahead) sections_->load(static_cast<game::eBELocationID>(to), mode);
+  else sections_->activate(static_cast<game::eBELocationID>(to), mode);
+  sections_->tiggerskyswap();
+  return true;
+}
+
+void CourseWorld::Follow(const game::t4Vector& at, std::span<const int> route, int part, bool keeps) {
+  if (sections_ && FollowOn(part, keeps)) return;
   if (!sections_ || !sections_->mbLocationIsActivated || On(sections_->mBELocationID, at)) return;
   if (sections_->getNextActiveEvent(nullptr)) return;  // a part that is still on its way in or out can't be turned round
   // The latest of them that they are on: places where two meet are left to the one gone on to.
   for (auto b = been_.rbegin(); b != been_.rend(); ++b) {
     if (b->location == sections_->mBELocationID || !On(b->location, at)) continue;
     log::Info("SSX Online: the world goes over to location {}, where the rider watched is", b->location);
+    if (keeps) KeepAll();
     sections_->activate(static_cast<game::eBELocationID>(b->location), static_cast<game::eSectionManMode>(b->mode));
+    sections_->tiggerskyswap();
     return;
   }
   if (On(sections_->mBELocationID, at, true)) return;  // on its way out of what is there
@@ -589,6 +647,7 @@ void CourseWorld::Follow(const game::t4Vector& at, std::span<const int> route) {
       const int location = route.empty() ? i : route[static_cast<size_t>(i)];
       if (location < 0 || location >= kLocations || location == sections_->mBELocationID || !On(location, at, ways)) continue;
       log::Info("SSX Online: the world goes over to location {}, where this race hasn't been but the rider watched is", location);
+      if (keeps) KeepAll();
       sections_->activate(static_cast<game::eBELocationID>(location), been_.empty() ? game::kSMMode_None : static_cast<game::eSectionManMode>(been_.back().mode));
       sections_->tiggerskyswap();
       return;

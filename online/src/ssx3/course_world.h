@@ -82,7 +82,10 @@ public:
   // (`at`, cm), as the course's scripts would have it for this player there (cSectionMan::activate). Somebody between two
   // leaves it as it is. Who came to watch a race that is on has been on none of them: then it is one of the `route`, the
   // locations the event goes through (all, if it is empty).
-  void Follow(const game::t4Vector& at, std::span<const int> route);
+  // `part`: of the mountain (eBESectionID), that is under them; then the next location is brought in on the way to it, as the
+  // scripts do it for who rides there, so that nobody has to wait for it. Below 0 if that isn't known: it is found by `at` then, once
+  // they are there. `keeps`: somebody still rides elsewhere, so nothing may go that was there.
+  void Follow(const game::t4Vector& at, std::span<const int> route, int part = -1, bool keeps = false);
   // The world goes over to a location (eBELocationID; below 0 for the one the race began on), as the game's transport does it
   // (cSectionMan::load), and what is around `at` (cm) is waited for.
   void GoTo(int location, const game::t4Vector& at, int view = 0);
@@ -108,6 +111,8 @@ public:
                           online::CourseGlow* glow, online::CourseTint* tint);
 
 private:
+  bool FollowOn(int part, bool keeps);
+  int onTheWay_ = 0;  // for how many steps who is watched has been on the way out of a location
   // Until no part of the mountain is on its way in or out: before then no other can be gone to.
   void Settle();
   // Has the painter say how the course looks at its start, at once instead of fading to it.

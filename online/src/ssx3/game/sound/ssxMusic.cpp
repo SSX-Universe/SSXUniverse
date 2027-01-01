@@ -4,6 +4,11 @@
 
 namespace ssx::online::ssx3::game {
 
+cSoundRider* cSSXAudio::GetMusicRider()
+{
+    return SoundWorld->Watched > 0 && SoundWorld->Watched < SoundWorld->getNumRiders() ? SoundWorld->getRider(SoundWorld->Watched) : GetFocusRider(-1);
+}
+
 // Updates the wind and the music for the focus rider's air time, every frame (devvy: UpdateAirTimeVolume). The air
 // time is the predictor's total for a finished prediction, kept while gLongJumpPredicted (a long jump is on) is set. Above
 // 4 s with the song ducking to loops (and no big-air, halfpipe or rider music event) the music follows too. Outside
@@ -12,7 +17,7 @@ namespace ssx::online::ssx3::game {
 // overlay was armed) and the music volume comes back.
 void cSSXAudio::UpdateMusic()
 {
-    cSoundRider* rider = GetFocusRider(-1);
+    cSoundRider* rider = GetMusicRider();
     float airTime;
     if (rider->getMotionState() == MS_Air) {
         if (rider->getAirPredictor()->isSimDone()) {
@@ -121,7 +126,7 @@ void cSSXAudio::StartEventMusic(int unknown1)
     Unknown62A4 = CurrentSong;
     GetMusicSys()->MUSIC_SetLoopEnabled(1);
     GetMusicSys()->MUSIC_EventIfChanged(unknown1);
-    ResetMusicLevel(GetFocusRider(-1));
+    ResetMusicLevel(GetMusicRider());
 }
 
 // Steps a random number of songs on, ending on another song than Unknown62A4 where it can.
@@ -160,7 +165,7 @@ void cSSXAudio::UpdateMusicFadeIn()
         Unknown6288 = 2;
         Unknown628C = 0;
     }
-    cSoundRider* rider = GetFocusRider(-1);
+    cSoundRider* rider = GetMusicRider();
     int length = 0x320;
     int level = GetCharacterLevel(rider);
     if (level == 1) {
@@ -222,12 +227,12 @@ void cSSXAudio::EnterMusicZone(int code, cSoundRider* rider)
     if (mMusicZone != code) {
         bool owner = false;
         if (mMusicZoneOwner == -1) {
-            if (rider == GetFocusRider(-1)) {
+            if (rider == GetMusicRider()) {
                 owner = true;
                 mMusicZoneOwner = 0;
             }
         } else {
-            owner = rider == GetFocusRider(-1);
+            owner = rider == GetMusicRider();
         }
         if (owner) {
             if (mMusicZone) {
@@ -243,7 +248,7 @@ void cSSXAudio::EnterMusicZone(int code, cSoundRider* rider)
 void cSSXAudio::ExitMusicZone(int code, cSoundRider* rider)
 {
     if (mLastExitedMusicZone != code) {
-        if (mMusicZoneOwner != -1 && rider == GetFocusRider(-1)) {
+        if (mMusicZoneOwner != -1 && rider == GetMusicRider()) {
             if (mMusicZone == code) {
                 mLastExitedMusicZone = code;
             } else {
@@ -259,7 +264,7 @@ bool cSSXAudio::ReleaseMusicZone(cSoundRider* rider)
     if (rider == 0) {
         mMusicZoneOwner = -1;
         released = true;
-    } else if (mMusicZoneOwner != -1 && rider == GetFocusRider(-1)) {
+    } else if (mMusicZoneOwner != -1 && rider == GetMusicRider()) {
         mMusicZoneOwner = -1;
         released = true;
     }

@@ -165,6 +165,11 @@ private:
     for (size_t p = 0; p < now.players.size(); ++p) {
       if (static_cast<int>(p) + 1 < count) app_.Race.Riders[p + 1].RaceRanking = std::clamp(now.players[p].place > 0 ? now.players[p].place : now.players[p].standing, 1, count) - 1;
     }
+    app_.Race.Watched = 0;
+    if (now.watched && static_cast<int>(now.watched->other) + 1 < count && now.others[now.watched->other]) {
+      app_.Race.Watched = static_cast<int>(now.watched->other) + 1;
+      app_.Race.Riders[app_.Race.Watched].RaceRanking = std::clamp(now.watched->standing, 1, count) - 1;
+    }
     HearAll(now, app_.Race);
   }
   // What there is to know of any game's rider.

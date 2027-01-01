@@ -206,6 +206,11 @@ private:
     for (int v = 1; v < app_.Race.NumViews; ++v) {
       if (static_cast<size_t>(v) <= now.players.size() && v < count) came(v, now.players[static_cast<size_t>(v - 1)].place);
     }
+    app_.Race.Watched = 0;
+    if (now.watched && static_cast<int>(now.watched->other) + 1 < count && now.others[now.watched->other]) {
+      app_.Race.Watched = static_cast<int>(now.watched->other) + 1;
+      app_.Race.Riders[app_.Race.Watched].RaceRanking = std::clamp(now.watched->standing, 1, count) - 1;
+    }
     HearAll(now, app_.Race);
   }
 

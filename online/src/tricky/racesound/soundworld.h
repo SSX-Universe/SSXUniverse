@@ -118,9 +118,13 @@ enum { kMostViews = 4 }; // ONLINE: as many as play at one window, where the gam
 struct cSoundGame {
     cSoundBoarder* getRider(int index) { return &Riders[index]; }
     tSoundView* getView(int index) { return &Views[index]; }
+    int Watched = 0; // ONLINE: who is watched instead of the only player here, by their number; 0 for nobody
     // The leader of those whose views there are.
     bool isFocusRider(int id) const
     {
+        if (Watched > 0) {
+            return id == Watched;
+        }
         int leader = 0, best = 30000;
         for (int i = 0; i < NumViews; i++) {
             const cSoundBoarder* rider = Views[i].Boarder;

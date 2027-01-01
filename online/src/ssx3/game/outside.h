@@ -534,6 +534,7 @@ public:
     void UpdateAudioWorldPainter(cRider* rider);
     class cWorldPainterQuery *MusicQuery = 0, *MixQuery = 0; // of the world that is there (CourseWorld::Use)
     int PaintedMix = -2, PaintedType = -2, PaintedValue = -2;
+    void PaintAnew(); // somebody else is listened to: what is asked for there is said at once, whatever it was before
 };
 inline cSoundNotes sSoundNotes;
 inline cSoundNotes* const gSSXAudio = &sSoundNotes;
@@ -872,8 +873,11 @@ public:
     };
     std::vector<tSplash> Splashes;
     bool LensWiped[cGameViewMan::kMostViews] = {};
-    // ONLINE: with several views, the part of the mountain that each rider was last on (visualfx/renderstateman.cpp); -1 for none.
+    // ONLINE: the part of the mountain that each rider was last on (visualfx/renderstateman.cpp); -1 for none.
     int PaintedSection[PORT_MAX_RIDERS]; // set by Stage: a constructor here would leave all the rest of this unset
+    // ONLINE: with one view, the rider it goes by while that isn't its own player (Stage::Followed), for the course's colours,
+    // weather and music; -1 for its own. Nobody's ride may ask for it.
+    int Followed = -1;
 };
 extern cSSXApp* SSXApp; // the race that is worked on
 

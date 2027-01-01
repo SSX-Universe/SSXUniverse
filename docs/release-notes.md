@@ -6,6 +6,12 @@ What each version brings to players, newest first. The text of a version is also
 
 - In a Time Challenge the time to beat no longer covers the trick points as SSX 3. No score, trick points or point sounds in one any more, in any of the games.
 - A Time Challenge as SSX Tricky shows the clock while there is no time to beat yet.
+- Watching somebody on an SSX 3 peak is smooth where one part of the mountain leads to the next, and the music, the colours, the sky, the weather and the sounds go by where they are.
+- As SSX 3, a combo that is still on as you cross the finish counts. Its points were left out of the result.
+- The name over a ghost is smaller.
+- Online Play has a button for the SSX Universe Discord.
+- An online lobby no longer shows the split-screen places behind it while Chat is off.
+- In a party on the official server, guests can read the chat but have to sign in to write, and the lobby shows who is a guest.
 
 ## 0.0.7
 

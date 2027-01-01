@@ -233,6 +233,7 @@ struct cSoundWorld {
     cSoundLibrary* Library = 0;
     cSSXAudio* Audio = 0; // what plays the course's own sounds
     cSoundRider Rider;
+    int Watched = 0; // the rider whom the music goes by while the only player here watches somebody, by their number; 0 for the player
     std::deque<cSoundRider> Others; // a deque: the sound system keeps pointers to them
     bool Paused = false;
     cWorldSound WorldSound;          // the places on the course that sound
