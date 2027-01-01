@@ -175,9 +175,11 @@ bool ensure_texture(int id)
                       tex.TexelFormat, tex.Width, tex.Height);
         return false;
     }
-    rec.seeThrough = mod && !mod->path.empty(); // it may be
+    // By the game's own, also under a mod's picture: one taken for see-through without being it is drawn in two
+    // (split_see_through), and then lies over what the game dims it with. A mark is in the first 16 bytes, up to 32 pixels.
+    rec.seeThrough = false;
     rec.maps = mod && (!mod->bump.empty() || !mod->gloss.empty());
-    for (size_t i = 3; i < px.size() && !rec.seeThrough; i += 4) rec.seeThrough = px[i] < 0x80;
+    for (size_t i = mod && !mod->path.empty() ? 32 * 4 + 3 : 3; i < px.size() && !rec.seeThrough; i += 4) rec.seeThrough = px[i] < 0x80;
     rec.format = tex.TexelFormat;
     SsxGfxTextureCommand create = {};
     create.op = SSX_GFX_TEXTURE_CREATE;

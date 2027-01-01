@@ -106,7 +106,7 @@ By the paths of the install, whatever case they are in. A file there replaces th
 - **Which number is which:** `--export-textures=<folder>` writes the textures of all installed games as PNGs, by the paths that a mod
   has them under. It takes a few minutes for all three.
 - **How bright:** in a mod of format 2, pictures are as in any paint program: white is 255, and so is solid. The games have many of their own
-  darker, to be lit beyond that (`TextureWhite` in `games/<title>/textures.h`, by the folder: 128 or 191); the list says so of a
+  darker, to be lit beyond that (`TextureWhite` in `games/<title>/textures.h`, by the folder: 128, 191, or 204 in SSX Tricky's screens); the list says so of a
   picture (`dim`) and the host's shader makes up for it, so none of its detail is lost. What is worn is copied at the game's brightness
   first (`WornFolder`), as the studios, SSX Online and sharing have it so. Format 1, which the studios and the Mod Manager's conversion still
   write, and texture packs for PCSX2 are used as they are.

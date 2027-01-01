@@ -4,7 +4,7 @@ For Install Extras (`GameImporter::Extras`). Found out on 2027-01-02 from the ow
 SSX-Library's `OldShapeHandler`, `TrickyXboxMXF` and `BDHandler` as the guide. SSX 3 and SSX On Tour haven't been looked at.
 
 Built: Install Extras makes the mod from the USA disc (EA-004) in about 12 seconds (`games/tricky/src/xbox_textures.cpp`, `GameImporter::MakeExtra`), with the colours, bump
-and gloss maps of riders and boards and the colours and bump maps of the courses. Not yet: bump maps showing on snow, and the reflection of the screen (`xbox.txt`).
+and gloss maps of riders and boards, the colours and bump maps of the courses, and the menus, loading screens, race display, trick book and crowd (`data/textures`). Not yet: bump maps showing on snow, and the reflection of the screen (`xbox.txt`).
 
 ## What is on the disc
 
@@ -65,7 +65,11 @@ the light maps wait.
 
 - **Each picture is held against the PS2's** as it is converted, by what of it can be seen there, and left out if it is another one. On the USA disc no number has moved
   to another picture. 37 course pictures differ, 36 of them only where the PS2's is see-through; picture 101 of Mesablanca is other art and is left out.
-  What can be seen through is the PS2's in courses, as some things are cut out differently there.
+- **Screens** (`data/textures`): the same pictures in the same places, less coarsely coloured. White is 255 there and 204 on the PS2 (128 in `hud` and the crowd), which
+  `TextureWhite` knows. What stays the PS2's: the sheets with a controller's buttons (`hudgame` 2, `hudtrick` 2, `hud` 2, `fe_1` 2, `loading` 2) and the "Basic controls" picture
+  (`splash`), as the Xbox's buttons are others in other places; and 175 of the trick book's 360 photos, as the trick lists differ (`trickdef.dat`) and those show other tricks. The
+  particles are left out: the same shapes, stored more coarsely.
+- What can be seen through is the PS2's, as some things are cut out differently on the Xbox.
 - The names come from the player's own disc and install, compared as it is converted. What has no place on the PS2 is left out with a line in the log, and
   so are pictures that are the same as the PS2's.
 - **What reflects:** the boots of Brodi, JP, Kaori, Luther, Mac, Marisol and Moby, and Moby's suit, mostly on the most detailed models. The PS2's

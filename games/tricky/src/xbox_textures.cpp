@@ -55,7 +55,11 @@ struct Archive {
   std::vector<u8> bytes;
   std::vector<common::BigMember> members;
 
-  bool Read() { return common::ReadC0fbArchive(bytes, members) || common::ReadBigArchive(bytes, members); }
+  // `alone`: the name of a file that is in no archive, which is then the only one here.
+  bool Read(const std::string& alone) {
+    if (!alone.empty()) return members = {{alone, 0, static_cast<u32>(bytes.size())}}, true;
+    return common::ReadC0fbArchive(bytes, members) || common::ReadBigArchive(bytes, members);
+  }
   // A file in it, unpacked into `room` if it is packed.
   std::span<const u8> File(const common::BigMember& m, std::vector<u8>& room) const {
     const std::span<const u8> stored = common::BigMemberData(bytes, m);
@@ -94,15 +98,18 @@ float Apart(const Image& ours, int white, const Image& theirs) {
 }  // namespace
 
 bool MakeXboxTextures(install::ExtraContext& ctx) {
-  // Most pairs are within 6: the same picture, packed in another way. What is further apart is other art, made for the Xbox's own models.
-  constexpr float kSame = 14.0f;
+  // The same picture, packed in another way, is within 10, and nearly always within 6. What is further apart is other art, such as a sheet
+  // with the Xbox's buttons or a photo of another trick.
+  constexpr float kSame = 11.0f;
   install::XboxImage disc;
   if (!disc.Open(ctx.image)) return ctx.error = "It can't be read as an Xbox disc.", false;
   std::vector<const install::XboxImage::File*> archives;
   u64 whole = 0, done = 0;
   for (const auto& f : disc.Files()) {
     const std::string name = Lower(f.path);
-    if (name != "data/char/texxbx.big" && !(name.starts_with("data/models/") && name.ends_with(".big"))) continue;
+    // Menus, loading screens, the race display and the crowd. The particles are the same there, only stored more coarsely.
+    const bool screens = name.starts_with("data/textures/") && (name.ends_with(".xsh") || name.ends_with("/xboxload.big")) && !name.ends_with("/particle.xsh");
+    if (name != "data/char/texxbx.big" && !(name.starts_with("data/models/") && name.ends_with(".big")) && !screens) continue;
     archives.push_back(&f);
     whole += f.size;
   }
@@ -112,16 +119,21 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
     std::string place = Lower(file->path);
     const bool worn = place.starts_with("data/char/");
     if (worn) place = "data/char/texps2.big";
+    if (place == "data/textures/xboxload.big") place = "data/textures/ps2load.big";
+    const bool loose = place.ends_with(".xsh");
+    if (loose) place = place.substr(0, place.size() - 4) + ".ssh";
+    const std::string alone = loose ? Lower(file->path) : "";
     std::string upper = place;
     for (char& c : upper) c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 32) : c;
     Archive ours, theirs;
     std::vector<u8> ourRoom, theirRoom;
-    if (!platform::ReadFile(platform::JoinPath(ctx.files, upper), ours.bytes) || !ours.Read()) {
-      log::Warn("Xbox textures: the install has no {} to go with", upper);
+    if (!platform::ReadFile(platform::JoinPath(ctx.files, upper), ours.bytes) || !ours.Read(loose ? place : "")) {
+      log::Info("Xbox textures: the PS2 version has no {}", upper);
+      ++without;
       done += file->size;
       continue;
     }
-    if (!disc.Read(*file, theirs.bytes) || !theirs.Read()) return ctx.error = std::format("{} on the disc is damaged.", file->path), false;
+    if (!disc.Read(*file, theirs.bytes) || !theirs.Read(alone)) return ctx.error = std::format("{} on the disc is damaged.", file->path), false;
     size_t at = 0;
     for (const common::BigMember& m : theirs.members) {
       if (!ctx.say(whole ? static_cast<float>(static_cast<double>(done + file->size * u64{at++} / theirs.members.size()) / static_cast<double>(whole)) : 0.0f)) return false;
@@ -141,8 +153,8 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
         log::Warn("Xbox textures: {} can't be read", name);
         continue;
       }
-      const int white = TextureWhite(place, stem + ".ssh");
-      const std::string folder = "files/" + upper.substr(0, upper.size() - 4) + "/" + stem.substr(stem.rfind('/') + 1) + "/";
+      const int white = TextureWhite(loose ? "" : place, stem + ".ssh");
+      const std::string folder = "files/" + upper.substr(0, upper.size() - 4) + "/" + (loose ? "" : stem.substr(stem.rfind('/') + 1) + "/");
       for (size_t i = 0; i < pictures.size(); ++i) {
         Image& picture = pictures[i].image;
         if (picture.Empty()) {
@@ -157,7 +169,9 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
           ++made;
           continue;
         }
-        if (i >= shapes.size() || shapes[i].image.Empty()) {
+        // Sheets of buttons have another name there, and buttons in other places.
+        if (i >= shapes.size() || shapes[i].image.Empty() || (place.starts_with("data/textures/") && shapes[i].shortName != kind)) {
+          log::Info("Xbox textures: picture {} of {} has no place in the PS2 version", i, name);
           ++without;
           continue;
         }
@@ -166,7 +180,7 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
           for (size_t p = 3; p < mine.rgba.size(); p += 4) mine.rgba[p] = static_cast<u8>(std::min(mine.rgba[p] * 2, 255));
         }
         if (const float apart = Apart(mine, white, picture); apart > kSame) {
-          log::Info("Xbox textures: picture {} of {} is another one there ({:.0f}), so the PS2's stays", i, name, apart);
+          log::Detail("Xbox textures: picture {} of {} is another one there ({:.0f}), so the PS2's stays", i, name, apart);
           ++other;
           continue;
         } else {
