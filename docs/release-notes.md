@@ -13,7 +13,7 @@ What each version brings to players, newest first. The text of a version is also
 **New**
 
 - **Field of view** for SSX (2000), SSX Tricky, SSX 3 and SSX Online, a slider for each on Settings > Games. It changes while you play.
-- **Download mods** in the Workshop: a list of mods by game and kind, which the launcher downloads, checks and adds for you.
+- **Download mods** in the Workshop: a list of mods by game and kind, which the launcher downloads, checks and adds for you. It starts out empty: the first mods come soon, without an update.
 - Online Play has a button for the SSX Universe Discord.
 - After a crash there is a log of it in the `Logs` folder, also with Debug log off.
 
