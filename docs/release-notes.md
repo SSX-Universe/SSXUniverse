@@ -25,7 +25,8 @@ What each version brings to players, newest first. The text of a version is also
 - Loading screens say which event you're playing, and whether it's mirrored.
 - You can delete your own runs on the leaderboards, result and ghost. It asks first, and if you are signed in, the run goes from the online leaderboard too.
 - In Single Event, the ghost is picked from a drop-down.
-- Fallen trees and other rails on SSX 3's maps, such as Happiness, are as easy to grind as SSX Tricky as they are in SSX 3. Older runs there as SSX Tricky or SSX (2000) are marked with their version.
+- Fallen trees and other rails on SSX 3's maps, such as Happiness, are as easy to grind as SSX Tricky as they are in SSX 3.
+- Older runs as SSX Tricky or SSX (2000) on other games' maps are marked with their version.
 - In split screen, the other players' sticks and D-pads no longer change their character in the lobby. Square (or X) still opens the character list.
 - Online Play tells you when your version is too old for it.
 
