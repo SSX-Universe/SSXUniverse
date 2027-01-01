@@ -155,7 +155,7 @@ std::vector<launcher::ListedRoom> PartyLink::Rooms(double now) {
   finder_->Update(now);
   std::vector<launcher::ListedRoom> out;
   for (const net::RoomFinder::Found& f : finder_->Rooms()) {
-    if (f.room.event >= static_cast<u8>(launcher::EventType::Count)) continue;
+    if (f.room.event >= static_cast<u8>(launcher::EventType::Count) || !launcher::ForParties(static_cast<launcher::EventType>(f.room.event))) continue;
     out.push_back({.id = platform::ToString(f.address), .name = f.room.name, .host = f.room.host, .gameId = f.room.playId, .courseId = f.room.courseId, .type = static_cast<launcher::EventType>(f.room.event),
                    .players = f.room.players, .most = f.room.most, .raceOn = f.room.racing, .otherVersion = f.room.compatibility != kCompatibility, .ping = f.ping});
     if (launcher::ListedRoom& r = out.back(); r.name == OwnRoomName(r.host)) r.host.clear();  // it says so already

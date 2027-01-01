@@ -32,7 +32,7 @@ std::string StandardChoices(std::string_view playId) {
   return online::WriteChoices({{"abilities", playId == "ssx3" ? "11" : "100"}});
 }
 
-bool HasEvent(std::string_view playId, EventKind kind) { return online::EveryGameHas(kind) || (kind == EventKind::Knockdown && playId == "ssx"); }
+bool HasEvent(std::string_view playId, EventKind kind) { return online::ForParties(kind) && (online::EveryGameHas(kind) || playId == "ssx"); }
 
 bool IsModifier(std::string_view key) { return key != "abilities" && key != "difficulty"; }
 

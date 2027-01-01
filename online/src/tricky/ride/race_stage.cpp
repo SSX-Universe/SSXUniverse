@@ -486,6 +486,7 @@ struct RaceStage::Set {
       race.AI.NumberOfPlayersAllocated += computer ? 0 : 1;
       race.GameData.setupEntry(static_cast<int>(i), who[i].joints->rider, who[i].joints->rides, who[i].joints->goofy, computer ? 0.0f : std::clamp(rules.abilities, 0.0f, 1.0f), !computer && !rules.plain, rules.levelBoards);
       roster.Entries[i].BoardKind = static_cast<ride::tBoardKind>(who[i].joints->kind);  // which can be of another rider's board, or a mod's
+      if (rules.kind == EventKind::TimeChallenge) roster.Entries[i].StartBoost = 1.0f;  // cGameData::setupTimedRace
       if (who[i].joints->cheat) race.GameData.setupCheatCharacter(static_cast<int>(i));
       roster.Entries[i].Scale = me.size = who[i].joints->size * rules.modifiers.size;  // another game's rider is as large as they are, whoever they ride as
       if (computer) {

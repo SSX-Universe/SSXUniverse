@@ -813,6 +813,15 @@ void cPopFinishOverlay::updateOverlay()
                     }
                     break;
                 }
+                case kGameModePracticeTimedRace: {
+                    int time = cAppMan::TheAppMan->Game->getView(i)->Boarder->FinishTime;
+                    Entries[i].MedalPicture = -1;
+                    Entries[i].ShowsTime = time > 0 && gGameData.Roster.TimeToBeat > 0; // ONLINE: there may be no time yet
+                    if (time > 0 && !Entries[i].ShowsTime) {
+                        formatRaceTime(time, Entries[i].ResultText);
+                    }
+                    break;
+                }
                 default: {
                     cBoarder* boarder = cAppMan::TheAppMan->Game->getView(i)->Boarder;
                     if (boarder->FinishTime == 0) { // ONLINE: whoever ran out of time has no place, and is told so
@@ -881,7 +890,35 @@ void cPopFinishOverlay::renderFront()
     if (Entries[view].Delay > 0) {
         return;
     }
-    // The place, or that the race is over or its time is up.
+    // A timed race: the time, and how far it is from the one to beat.
+    if (gGameData.Roster.Mode == kGameModePracticeTimedRace && Entries[view].ShowsTime) {
+        gShapeRenderer.setColour(COLOUR_YELLOW);
+        gShapeRenderer.scaleAlpha(Entries[view].Alpha);
+        TitleFont->textCentred(2.1f, 320.0f, 158.0f, appText(kOvFinish));
+        int time = cAppMan::TheAppMan->Game->getCurrentView()->Boarder->FinishTime;
+        unsigned short score[kTextSize];
+        formatSignedTime(time, score);
+        gShapeRenderer.setColour(COLOUR_WHITE);
+        gShapeRenderer.scaleAlpha(Entries[view].Alpha);
+        TitleFont->textRight(1.05f, 305.0f, 220.0f, score);
+        int difference = time - gGameData.Roster.TimeToBeat;
+        unsigned short text[kTextSize];
+        formatSignedTime(difference, text);
+        if (difference >= 0) {
+            gShapeRenderer.setColour(COLOUR_RED);
+            unsigned short plus[kTextSize];
+            plus[0] = '+';
+            std::copy(text, text + kTextSize - 1, plus + 1);
+            gShapeRenderer.scaleAlpha(Entries[view].Alpha);
+            TitleFont->textShadowed(0.90000004f, 335.0f, 223.0f, plus);
+        } else {
+            gShapeRenderer.setColour(COLOUR_GREEN);
+            gShapeRenderer.scaleAlpha(Entries[view].Alpha);
+            TitleFont->textShadowed(0.90000004f, 335.0f, 223.0f, text);
+        }
+        return;
+    }
+    // Else the place, or that the race is over or its time is up.
     if (!Entries[view].ShowsPlace) {
         gShapeRenderer.setColour(COLOUR_YELLOW);
         gShapeRenderer.scaleAlpha(Entries[view].Alpha);

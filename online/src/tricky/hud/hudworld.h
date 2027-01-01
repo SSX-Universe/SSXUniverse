@@ -109,6 +109,7 @@ struct tHUDRoster {
     int getMode() const { return Mode; }
     int Mode = kGameModePracticeRace;
     int Course = kVenueNone;
+    int TimeToBeat = 0; // ONLINE: 0 for none
     bool HasLaps = false;
     int Count = 1;
     tRosterEntry Entries[kMaxHUDRiders];

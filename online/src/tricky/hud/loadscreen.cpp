@@ -32,7 +32,7 @@ namespace {
 enum {
     kLOAD_difficulty = 0x11D, kLOAD_length = 0x11E, kLOAD_location = 0x11F, kLOAD_rider = 0x121, kLOAD_verticaldrop = 0x124,
     kOVLoading = 0x175, kLOAD_freeridesubheading = 0xE2A, kLOAD_practice = 0xE2B, kLOAD_racesubheading = 0xE2C,
-    kLOAD_showoffsubheading = 0xE2D, kLOAD_singleevent = 0xE71,
+    kLOAD_showoffsubheading = 0xE2D, kLOAD_singleevent = 0xE71, kLOAD_timedracesubheading = 0xE72,
 };
 
 // render/drawlayers.h
@@ -689,7 +689,8 @@ public:
     const bool race = event.kind == EventKind::Race, freeride = event.kind == EventKind::Freeride;
     const auto word = [&](c1PTrackLoad::tText to, u32 id) { Write(to, LanguageText(language, id)); };
     word(c1PTrackLoad::kText_Title, freeride ? hud::kLOAD_practice : hud::kLOAD_singleevent);
-    word(c1PTrackLoad::kText_Mode, race ? hud::kLOAD_racesubheading : freeride ? hud::kLOAD_freeridesubheading : hud::kLOAD_showoffsubheading);
+    word(c1PTrackLoad::kText_Mode, event.kind == EventKind::TimeChallenge ? hud::kLOAD_timedracesubheading : race ? hud::kLOAD_racesubheading : freeride ? hud::kLOAD_freeridesubheading : hud::kLOAD_showoffsubheading);
+    if (event.mirrored) Write(c1PTrackLoad::kText_Mode, u"mirror " + std::u16string(LanguageText(language, race ? hud::kLOAD_racesubheading : hud::kLOAD_showoffsubheading)));
     word(c1PTrackLoad::kText_DifficultyLabel, hud::kLOAD_difficulty);
     word(c1PTrackLoad::kText_LocationLabel, hud::kLOAD_location);
     word(c1PTrackLoad::kText_VerticalDropLabel, hud::kLOAD_verticaldrop);

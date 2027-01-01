@@ -173,7 +173,7 @@ void Read(const JsonValue& profile, ServerAccount& account) {
 
 const char* EventWord(launcher::EventType type) {
   using enum launcher::EventType;
-  // Knockdown has none: the official server doesn't know it yet, and takes no word that it doesn't know.
+  // Knockdown and the time challenge have none: the official server doesn't know them yet, and takes no word that it doesn't know.
   return type == Race ? "race" : type == Slopestyle ? "slopestyle" : type == MirrorRace ? "mirror-race" : type == MirrorSlopestyle ? "mirror-slopestyle" : type == Freeride ? "freeride" : "";
 }
 

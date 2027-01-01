@@ -172,6 +172,7 @@ cHUDOverlay::cHUDOverlay()
         MediumDetailParts &= ~(HUD_PROGRESS | HUD_PLACE);
         HighDetailParts &= ~(HUD_PROGRESS | HUD_PLACE);
         break;
+    case kGameModePracticeTimedRace: // ONLINE: nothing is left of what the game showed of one
     case kGameModePracticeRace:
         MediumDetailParts |= HUD_RACE_PARTS;
         HighDetailParts |= HUD_RACE_PARTS;
@@ -328,6 +329,7 @@ void cHUDOverlay::updateOverlay()
     }
     switch (gGameData.getRoster()->Mode) {
     case kGameModePracticeFreeride:
+    case kGameModePracticeTimedRace: // ONLINE: nothing is left of what the game showed of one
     case kGameModePracticeRace:
         break;
     case kGameModePracticeKnockdown: // ONLINE

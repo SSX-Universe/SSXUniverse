@@ -530,6 +530,7 @@ struct RaceStage::Set {
       entry.BoardKind = static_cast<ride::tBoardKind>(parts.kind);  // which every rider here has chosen, the computer's too
       entry.HeadModelId = parts.rider <= ride::kRiderElise ? parts.rider : -1;  // only for whose hair moves by itself
       entry.Scale = me.size = parts.size * rules.modifiers.size;  // another game's rider is as large as they are, whoever they ride as
+      if (rules.kind == EventKind::TimeChallenge) entry.StartBoost = 1.0f;  // as SSX Tricky has it; nothing is left of this game's own
       entry.WalksWithoutBoard = rules.running ? ride::kTrue : ride::kFalse;
       if (computer) {
         me.rider = std::make_unique<ride::cComputer>();

@@ -3342,6 +3342,11 @@ SSX_TEST(OnlineKeepsBestRuns) {
   CHECK(records.Best("g/course/a", EventKind::Race, "g")[0].time == 61.0 && records.Best("g/course/a", EventKind::Race, "g", true).size() == 1);
   CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::Slopestyle, 85.0, 500, "g", 0, true}) == 0u);
   CHECK(!records.Add({"g/course/a", "g/rider/x", EventKind::Freeride, 60.0, 0, "g"}));
+  // A time challenge is on the race's board, but takes no race's place there, as only those go to the server.
+  CHECK(records.Add({"g/course/a", "g/rider/x", EventKind::TimeChallenge, 61.5, 0, "g", 4000}) == 1u);
+  const auto both = records.Best("g/course/a", EventKind::Race, "g");
+  CHECK(both.size() == Records::kKept + 1 && both[0].time == 61.0 && both[1].kind == EventKind::TimeChallenge && records.Best("g/course/a", EventKind::TimeChallenge, "g") == both);
+  CHECK(ssx::online::GhostFileName(records.All().back()).find(' ') == std::string::npos);
 
   Records again;
   again.Read(records.Write() + "nonsense\ng/course/c Race g/rider/x notanumber 0\ng/course/c downhill g/rider/x 100 0\ng/course/c Race g/rider/x 100 0 g\n"

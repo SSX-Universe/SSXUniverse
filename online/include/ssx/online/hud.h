@@ -67,6 +67,8 @@ struct HudView {
   double clock = 0.0;    // seconds since the start, below zero before it; goes on after the finish
   double time = 0.0;     // the rider's, which stops at the finish
   double best = 0.0;     // and the best so far, 0 for none
+  double toBeat = 0.0;   // in a time challenge the time to beat, the best's or a ghost's; 0 for none
+  double LeftToBeat() const { return toBeat - (clock < 0.0 ? 0.0 : time); }  // below zero once it is missed
   // After the finish, somebody else still riding: the results wait. What is said below of the rider is then about that one,
   // while `phase` is still this player's.
   bool watching = false;

@@ -715,6 +715,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   model->compile(false);
   r->loadRider(model);
   r->setBoostMode(rules_.modifiers.BoostMode);
+  if (rules_.kind == online::EventKind::TimeChallenge) r->setInitialBoost(1.0f);  // as cAI::applyPlayerRulesCustom, and as SSX Tricky has it
   r->setWipeoutRecoveryMode(rules_.modifiers.RecoveryMode);
   for (game::tOpponentInfo& other : r->Opponents) other = {}, other.XYDist = 1.0e10f;  // until cAI::InitGroupAI
   r->initAlways();

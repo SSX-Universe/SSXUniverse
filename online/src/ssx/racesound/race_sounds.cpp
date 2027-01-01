@@ -391,7 +391,7 @@ private:
     const bool fallen = now.rider.fallen && now.phase == RidePhase::Riding;
     if (fallen && !fell_ && !now.talkedOver) audio.SayWipeout(me);
     fell_ = fallen;
-    if ((now.event != EventKind::Race && now.event != EventKind::Knockdown) || now.talkedOver) return;
+    if ((now.event != EventKind::Race && now.event != EventKind::Knockdown && now.event != EventKind::TimeChallenge) || now.talkedOver) return;
     if (!halfway_ && now.phase == RidePhase::Riding && now.done >= 0.5f) halfway_ = true, audio.SayPathRemark(game::PE_StandingRemark);
     if (!finished_ && now.phase == RidePhase::Finished) finished_ = true, audio.SayPathRemark(game::PE_FinishLine);
   }

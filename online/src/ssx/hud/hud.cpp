@@ -215,7 +215,8 @@ private:
     a.GameData.IsMetric = v.metric, a.GameData.IsNewRecord = v.bestNow;
     hud::tHUDRoster& roster = a.GameData.Roster;
     roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride
-                  : v.event == online::EventKind::Knockdown ? ride::kGameModePracticeKnockdown : ride::kGameModePracticeRace;
+                  : v.event == online::EventKind::Knockdown ? ride::kGameModePracticeKnockdown
+                  : v.event == online::EventKind::TimeChallenge ? ride::kGameModePracticeTimedRace : ride::kGameModePracticeRace;
     roster.Track = show ? show->venue : ride::kVenueNone;
     roster.Laps = show && show->marks ? std::clamp(show->marks->laps, 1, 99) : 1;
     roster.NumPlayers = a.AI.NumberOfRidersAllocated;
@@ -268,6 +269,7 @@ private:
     TimeLeft(v);
     Knocked(v);
     Gap(v);
+    ToBeat(v);
     // cCountdownHandler: from 5 on, with a beep for each.
     constexpr float kCountsFrom = -300.0f;
     if (v.starts && !counting_ && v.clock < 0.0 && app_->AI.EventTimer > kCountsFrom) counting_ = true, countdown_->onShow(-1);
@@ -465,13 +467,28 @@ private:
 
   void Centred(float scale, float y, const unsigned short* text) { app_->Menu.textShadowed(scale, 320.0f - static_cast<float>(app_->Menu.textExtent(text, nullptr, scale)) * 0.5f, y, text); }
 
+  // What is left of the time to beat, under the clock's height in the middle, green and then red: SSX Tricky's way (cHUDOverlay), as
+  // this game has none.
+  void ToBeat(const HudView& v) {
+    if (v.toBeat <= 0.0 || v.watching || v.phase != RidePhase::Riding) return;
+    const double left = v.LeftToBeat();
+    const int hundredths = static_cast<int>(std::min(std::abs(left), 5999.0) * 100.0);
+    const std::string time = std::format("{}{}:{:02}.{:02}", left < 0.0 ? "-" : "", hundredths / 6000, hundredths / 100 % 60, hundredths % 100);
+    unsigned short text[hud::kTextSize], steady[hud::kTextSize];
+    Write(time, text), Write(std::string_view("0:00.00"), steady);
+    app_->Graphics.SetDrawLayer(19);
+    app_->Shapes.setColour(1.0f, left > 0.0 ? 0.6f : 2.0f, left > 0.0 ? 2.0f : 0.6f, 0.5f);  // twice as bright as the letters, which are grey
+    // From where it always begins, so that it stands still.
+    app_->Menu.textShadowed(1.3f, 320.0f - static_cast<float>(app_->Menu.textExtent(steady, nullptr, 1.3f)) * 0.5f, 100.0f, text);
+  }
+
   // To the ghost, which the game has none of: right of the race's time, and at the finish above.
   void Gap(const HudView& v) {
     if (v.gap.empty()) return;
     unsigned short text[hud::kTextSize];
     Write(v.gap, text);
     app_->Graphics.SetDrawLayer(19);
-    app_->Shapes.setColour(1.0f, v.ahead ? 0.6f : 1.0f, v.ahead ? 1.0f : 0.6f, 0.55f);
+    app_->Shapes.setColour(1.0f, v.ahead ? 0.8f : 2.0f, v.ahead ? 2.0f : 0.8f, 0.7f);  // twice as bright as the letters, which are grey
     if (results_ || finish_) Centred(1.1f, 86.0f, text);
     else if (hud_ && hud_->TimeScale > 0.0f) app_->Menu.textShadowed(hud_->TimeScale * 0.8f, hud_->TimeEnd + 12.0f, hud_->TimeTop, text);
   }

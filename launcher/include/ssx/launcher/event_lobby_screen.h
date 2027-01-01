@@ -318,7 +318,7 @@ public:
   int PickerSeat() const { return pickerSeat_; }
   void SetGuestButtons(render::ButtonImages* buttons) { guestButtons_ = buttons; }  // for what guests can press
   const EventSettings& Settings() const { return settings_; }
-  int Opponents() const { return settings_.type == EventType::Freeride ? 0 : std::min(settings_.opponents, Free()); }
+  int Opponents() const { return WithoutOpponents(settings_.type) ? 0 : std::min(settings_.opponents, Free()); }
   int Free() const;  // places for computer riders: in a party, those that the players leave
   int MostPlayers() const;  // that this player may set
   // Goes to the same map listed for that kind, if there is one (MapFor).
