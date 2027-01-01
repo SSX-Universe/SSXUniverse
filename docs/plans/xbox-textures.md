@@ -28,8 +28,10 @@ From the materials and the shaders in the program:
 
 - **Riders.** A material (`.mxf`) names five textures: colour, one that is never used, bump, gloss, and `envr`. Bump maps are normal maps in
   tangent space (x, y, z as 0 to 255). Light is worked out for each pixel from one direction, `N.L`, over the lamps' light at each vertex. The
-  shine is `(N.H)^8`, or `^16` in the other of the two shaders, times the gloss map's colour. Over that lies a reflection, a sphere map found with the vertex's normal (not the bumped one), times the gloss map: with the second shader it takes the place of the
-  rider's own colour the more, the brighter the gloss. Boards have gloss and no bump map.
+  shine is `(N.H)^8`, or `^16` in the other of the two shaders, times the gloss map's colour. A material that names `envr`
+  (a few suits and boots) also reflects **what is on the screen**: the name is only a switch, and the program takes the picture last shown
+  (`GetBackBuffer(-1)`) as the texture, found by where the vertex's normal points as seen by the camera (not the bumped one), times the gloss map.
+  A second shader, for a whole rider, mixes it over their own colour the more, the brighter the gloss; what turns it on isn't known. Boards have gloss and no bump map.
 - **Snow.** Each patch names a texture, a bump map and a light map. A texture always has the same bump map, so one can go by its texture.
   The colour times the light map is darkened by how far the bumped surface is turned from the sun. There is no shine in that shader.
 - **Models on a course** have neither.
@@ -43,9 +45,9 @@ From the materials and the shaders in the program:
 3. **Lighting for each pixel**, in the host (`SsxGfxSkin`, `game_skin.hlsl`): the direction of the light and the eye, a tangent for each
    vertex (from the texture's coordinates, as the PS2's models have none), and two more textures in the draw. The port says which
    light; the host does the sum.
-4. **The reflection through the gloss map.** The reflection itself is there: the PS2 version draws a picture over the rider by where the
-   normal points (`SsxGfxSkin::sphere`, pictures in `SPECMAP.SSH`), as strongly everywhere on a material. It is a picture on the Xbox too,
-   never what is really around the rider. New is only that the gloss map says where and in what colour.
+4. **The reflection of the screen.** The PS2 version reflects a fixed picture of the course (`SPECMAP.SSH`, `SsxGfxSkin::sphere`), which we
+   have. For the Xbox's, the last picture shown has to be a texture (`SSX_GFX_PASS_GRAB` makes one), through the gloss map, in place of
+   the PS2's on those materials.
 5. **The same for snow patches**, with the tangent from the patch itself. Bump maps need their smaller sizes, or snow flickers far away.
 6. **A switch** in the game's Graphics options, live as the others.
 
