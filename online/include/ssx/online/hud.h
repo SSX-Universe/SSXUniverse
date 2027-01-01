@@ -100,6 +100,7 @@ struct HudView {
   // "+350" for points. Empty for none.
   std::string gap;
   bool ahead = false;
+  std::optional<double> behind;  // the same in seconds, below zero for ahead, while racing a ghost's time
   std::vector<std::string> lines;        // what else to say, at the bottom; UTF-8
   // How much of the way somebody has behind them, 0 to 1.
   float Done(const HudPlaced& p) const { return p.time ? 1.0f : length > 0.0f && std::isfinite(p.left) ? std::clamp(1.0f - p.left / length, 0.0f, 1.0f) : 0.0f; }

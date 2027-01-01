@@ -1485,8 +1485,8 @@ OnlineView::Gap OnlineView::ToRival() const {
   const double started = rival_->run.party ? -rival_->run.party->startedAt : counted_ ? style_->StartSeconds() : 0.0;
   const double then = std::max(static_cast<double>(there + 1) * style_->StepSeconds() - started, 0.0);
   const double gap = finished ? race_->Time() - rival_->run.time : race_->Clock() - then;
-  if (finished) return {std::format("{:+.2f}", std::abs(gap) < 0.005 ? 0.0 : gap), gap <= 0.0};
-  return {std::abs(gap) < 0.05 ? "0.0" : std::format("{:+.1f}", gap), gap < 0.05};
+  if (finished) return {std::format("{:+.2f}", std::abs(gap) < 0.005 ? 0.0 : gap), gap <= 0.0, gap};
+  return {std::abs(gap) < 0.05 ? "0.0" : std::format("{:+.1f}", gap), gap < 0.05, gap};
 }
 
 std::optional<online::RiderState> OnlineView::RivalNow() const {
@@ -2280,7 +2280,7 @@ online::HudView OnlineView::Told(size_t player, const online::RiderState& rider)
     const double late = race.Time() - toBeat_;
     gap = {std::format("{:+.2f}", std::abs(late) < 0.005 ? 0.0 : late), late <= 0.0};
   }
-  view.gap = gap.text, view.ahead = gap.ahead;
+  view.gap = gap.text, view.ahead = gap.ahead, view.behind = gap.seconds;
   view.course = courseName_;
   const auto tellAll = [&] {
     for (Placed& p : Standings()) {
