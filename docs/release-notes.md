@@ -25,7 +25,7 @@ What each version brings to players, newest first. The text of a version is also
 - As SSX 3, a combo that is still on as you cross the finish counts.
 - The name over a ghost is smaller.
 - The lobby no longer shows the split-screen places behind it while Chat is off.
-- In Online Play, guests can read the chat but have to sign in to write, and the lobby shows who is a guest.
+- Guests can join a room in Online Play by its code, without signing in. They can read the chat but have to sign in to write, and the lobby shows who is a guest.
 
 0.0.8 is required for online play.
 
