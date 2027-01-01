@@ -261,6 +261,7 @@ SSX_TEST(GamesArePreparedOnce) {
     said.clear();
     return install::Prepare(library, {&importer}, discs, [&](const std::string& line) { said.push_back(line); });
   };
+  CHECK(prepare({}) == 1 && prepare({{"any", dir.Str("library")}}) == 1 && !platform::PathExists(ready));  // nothing to play
   CHECK(prepare({{"testgame", dir.Str("other.iso")}}) == 1 && said[1].starts_with("wrong-input testgame ") && !platform::PathExists(ready));
   CHECK(prepare({{"testgame", dir.Str("disc.iso")}}) == 0 && said.back().starts_with("progress 1 ") && platform::PathExists(ready));
   const auto paths = install::InstallPaths::For(library, "testgame", "test-ntsc");
@@ -270,6 +271,11 @@ SSX_TEST(GamesArePreparedOnce) {
   // A disc of whichever game, also beside the same one under its name.
   CHECK(prepare({{"any", dir.Str("other.iso")}}) == 1 && said[1].starts_with("wrong-input any "));
   CHECK(prepare({{"any", dir.Str("disc.iso")}}) == 0 && said.back() == "progress 1 Already built");
+  // The library in place of a disc, and the player's image linked where the file is: it must come through whole.
+  const auto before = ReadBytes(dir.Str("disc.iso"));
+  platform::RemovePath(ready);
+  std::filesystem::create_hard_link(dir.Str("disc.iso"), ready);
+  CHECK(prepare({{"any", library}}) == 0 && ReadBytes(ready).size() < 100 && ReadBytes(dir.Str("disc.iso")) == before);
   platform::RemovePath(paths.manifest);
   CHECK(prepare({{"testgame", dir.Str("disc.iso")}, {"any", dir.Str("disc.iso")}}) == 0 && platform::PathExists(paths.manifest));
 

@@ -38,6 +38,7 @@ int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter
   for (const PrepareDisc& disc : discs) {
     const auto asked = std::find_if(importers.begin(), importers.end(), [&](const GameImporter* i) { return disc.gameId == i->GameId(); });
     const bool any = disc.gameId == kAnyGame;
+    if (any && platform::IsDirectory(disc.path)) continue;  // the library itself: RecompLauncher found kPreparedFile there, so no disc was asked for
     if (asked == importers.end() && !any) return say("There is no game called " + OneLine(disc.gameId) + "."), 2;
     const IdentifyResult found = IdentifyFile(disc.path, importers);
     if (found.status != IdentifyStatus::Supported || (!any && found.importer != *asked)) {
@@ -73,7 +74,13 @@ int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter
     return false;
   };
   if (work.empty()) {
-    if (!platform::PathExists(ready) && !finish()) return 1;
+    if (library.Installed().empty()) {
+      platform::RemovePath(ready);
+      return say("No game is set up yet. Choose your disc."), 1;
+    }
+    // Always anew: RecompLauncher can have put a disc there under that name (`into` in recomplauncher.json). WriteFile puts a
+    // new file in its place, so a link to the player's image is only taken away, never written through.
+    if (!finish()) return 1;
     say("progress 1 Already built");
     return 0;
   }

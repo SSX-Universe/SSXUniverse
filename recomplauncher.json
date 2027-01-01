@@ -25,10 +25,13 @@
     {
       "id": "any",
       "label": "Your copy of any one of the three games for PlayStation 2, USA: its .iso, or its .bin or .cue",
-      "help": "SSX (2000), SSX Tricky or SSX 3. Nothing is copied again if that game is set up already.",
+      "help": "SSX (2000), SSX Tricky or SSX 3. Only needed while none of them is set up yet.",
       "optional": true,
       "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
-      "check": { "ids": ["SLUS-20095", "SLUS-20326", "SLUS-20772"] }
+      "check": { "ids": ["SLUS-20095", "SLUS-20326", "SLUS-20772"] },
+      "into": "recompdata/Library",
+      "name": "ready.txt",
+      "contains": ["ready.txt"]
     }
   ],
   "prepare": {
