@@ -6,7 +6,7 @@ The file has to be in every release: `tools/release/make_zip.py` puts it beside 
 
 ## What is different when it starts the program
 
-All of it goes by `RECOMPLAUNCHER=1`, which it sets. Without that, nothing changes.
+All of it goes by `RECOMPLAUNCHER=1`, which it sets. Without that, nothing changes, but for one thing: started by itself with a `recompdata` folder beside it, the program goes on using that, so that nobody loses their games and saves by leaving RecompLauncher. A `Data` folder of our own (with `portable.ini`) goes before it.
 
 - **One folder for everything:** games, saves, settings, mods, logs and the rest go in the folder that `RECOMPLAUNCHER_DATA` names, also where there is a `portable.ini` (`platform::RecompLauncherDataPath`). What can be made again goes in `cache` there (`platform::GetCachePath`). Get folders only from the platform layer, so that this stays so.
 - **The sign-in to SSX Online** is in that folder too, and on Linux so is the key it is kept with, which is otherwise in the user's own data. Neither is listed in `saves`, so neither gets into backups or cloud saves: the player signs in again on another computer.

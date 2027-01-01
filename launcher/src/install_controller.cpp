@@ -279,7 +279,7 @@ void InstallController::Update(std::vector<GameEntry>& entries) {
       f.ok = status.stage == install::JobStage::Done;
       f.cancelled = status.stage == install::JobStage::Cancelled;
       f.message = status.message;
-      if (f.ok && platform::StartedByRecompLauncher()) install::MarkPrepared(library_.Root());
+      if (f.ok && !platform::RecompLauncherDataPath().empty()) install::MarkPrepared(library_.Root());
       finished_ = std::move(f);
       job_.reset();
       library_.Scan(importers_);

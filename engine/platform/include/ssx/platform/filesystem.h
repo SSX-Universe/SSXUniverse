@@ -13,7 +13,8 @@ std::string GetBasePath();
 
 // Portable mode: with a file named portable.ini (its contents don't matter) in `base`, the program's folder, everything
 // is kept in "Data" beside it instead of the user's folders. Returns that folder, with a trailing separator, or an
-// empty string when not portable.
+// empty string when not portable. A "recompdata" there, from when RecompLauncher started the program, goes on being used
+// instead, also without a portable.ini, unless portable mode has a Data already.
 std::string PortableDataPath(const std::string& base);
 // The running program's own, which GetUserDataPath and GetLocalDataPath follow. From an AppImage with a portable.ini in it,
 // Data is beside the AppImage.
@@ -21,7 +22,7 @@ std::string PortableDataPath();
 
 // Whether RecompLauncher started the program (docs/recomplauncher.md). It installs the new versions itself, and everything the
 // program writes has to be in the folder it gives, RecompLauncherDataPath, with a trailing separator, which goes before portable
-// mode. That one is empty without it.
+// mode. Started without it, that is a folder it left beside the program, as in PortableDataPath, or empty.
 bool StartedByRecompLauncher();
 std::string RecompLauncherDataPath();
 

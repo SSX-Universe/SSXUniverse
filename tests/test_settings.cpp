@@ -173,5 +173,13 @@ SSX_TEST(PortableIniKeepsDataBesideTheProgram) {
   const std::string data = platform::PortableDataPath(base);
   CHECK(data == base + "Data/");
   CHECK(std::filesystem::is_directory(data));
+
+  // What RecompLauncher had it use goes on being used, but never in place of a Data of our own.
+  std::filesystem::create_directories(base + "recompdata");
+  CHECK(platform::PortableDataPath(base) == data);
+  std::filesystem::remove_all(data);
+  CHECK(platform::PortableDataPath(base) == base + "recompdata/" && !std::filesystem::exists(data));
+  std::filesystem::remove(base + "portable.ini");
+  CHECK(platform::PortableDataPath(base) == base + "recompdata/");
   std::filesystem::remove_all(dir);
 }
