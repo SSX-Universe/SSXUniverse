@@ -283,7 +283,7 @@ The right-hand column is a starting suggestion, not a decision. What has been de
 | Render feature ceiling | SSX (2012) needs far more than the PS2 games; SDL_GPU has no geometry or tessellation shaders and no bindless resources | Check its renderer against SDL_GPU early; a native backend behind the RHI is the fallback (ADR 0002) |
 | Motion input mapping | SSX Blur was designed around Wii motion controls | Motion and pointer sources in the input layer; decide the default when Blur is scheduled |
 | Image formats | GameCube, Xbox, PSP and Wii images are all different containers | As importers need them |
-| Install Extras | The Xbox versions' textures as mods, and the Mario pack from SSX On Tour's GameCube disc. The page and telling the discs apart are there | Needs an image of each disc to work from |
+| Install Extras | The Xbox versions' textures as mods, and the Mario pack from SSX On Tour's GameCube disc. The page and telling the discs apart are there | SSX Tricky's Xbox textures are looked into: `docs/plans/xbox-textures.md`. The others need an image of each disc |
 | Keeping the installed image | It takes disk space, but allows rebuilding without the disc | Kept, as now; let players delete it |
 | Checking runs on the leaderboards | Without it, a run is taken at its word | Riding each run again with the program, away from the public server |
 | Script language | Decides what script mods are written in | Lua 5.4 or Luau, both sandboxed |

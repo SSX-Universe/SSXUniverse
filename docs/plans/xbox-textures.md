@@ -1,0 +1,51 @@
+# Plan: textures from the Xbox versions
+
+For Install Extras (`GameImporter::Extras`). Found out on 2027-01-02 from the owner's image of SSX Tricky (USA) for the Xbox, with
+SSX-Library's `OldShapeHandler`, `TrickyXboxMXF` and `BDHandler` as the guide. SSX 3 and SSX On Tour haven't been looked at. Nothing of it is
+built yet, and nothing here is decided.
+
+## What is on the disc
+
+Texture files are `.xsh` ("SHPX"), the same container as the PS2's `.ssh` with other kinds of picture: 96 is DXT1, 97 DXT3, 109 BGRA4444,
+120 BGR565, 123 eight bits with a palette (42), 125 BGRA. 109, 120 and 123 are in the Xbox's own order (Morton), 125 is in plain rows. The
+highest four bits of the header's last number are how many smaller sizes follow. Colours are at full brightness, where the PS2's are at half.
+
+| | Against the PS2 version |
+|---|---|
+| Riders and boards (`texxbx.big`) | All 319 are there under the same names, twice as wide and high (suits 512, the rest 256) |
+| Courses | All 1447, by the same numbers and at the same size; all but a few the same picture |
+| Skies | All 275, the same size |
+| Light maps (`_l`) | Same places, but made for another sum: the PS2 takes light away (`SsxGfxDraw::lightmap`), the Xbox multiplies. No gain: leave them out |
+| Menus | Same size. Those with a controller on them show the Xbox's, and the trick book has other photos: leave both out |
+| Bump maps | Only here: `_b.xsh` of each course, and `st_b`, `bt_b`, `hd_b`, `hm_b` in a rider's files |
+| Gloss maps | Only here: `st_g`, `bt_g`, `hd_g`, `hm_g`, `bd_g`, 128 wide, in colour |
+
+A few course textures are other pictures, such as the moving water of Alaska. In trees and fences only the colour behind what is see-through differs.
+
+## How the Xbox uses them
+
+From the materials and the shaders in the program:
+
+- **Riders.** A material (`.mxf`) names five textures: colour, one that is never used, bump, gloss, and `envr`. Bump maps are normal maps in
+  tangent space (x, y, z as 0 to 255). Light is worked out for each pixel from one direction, `N.L`, over the lamps' light at each vertex. The
+  shine is `(N.H)^8`, or `^16` in the other of the two shaders, times the gloss map's colour. Over that lies a reflection, a sphere map found with the vertex's normal (not the bumped one), times the gloss map: with the second shader it takes the place of the
+  rider's own colour the more, the brighter the gloss. Boards have gloss and no bump map.
+- **Snow.** Each patch names a texture, a bump map and a light map. A texture always has the same bump map, so one can go by its texture.
+  The colour times the light map is darkened by how far the bumped surface is turned from the sun. There is no shine in that shader.
+- **Models on a course** have neither.
+
+## What we would need
+
+1. **Bigger textures.** There already: a texture mod does it. Riders' alpha is no trouble: only the boots' files have any on either
+   disc.
+2. **More than one picture for a texture.** A mod has to be able to give a texture a bump and a gloss map, such as `0000.bump.png` and
+   `0000.gloss.png` beside `0000.png`. That makes them every mod's to use, not this one's alone.
+3. **Lighting for each pixel**, in the host (`SsxGfxSkin`, `game_skin.hlsl`): the direction of the light and the eye, a tangent for each
+   vertex (from the texture's coordinates, as the PS2's models have none), and two more textures in the draw. The port says which
+   light; the host does the sum.
+4. **Shine and reflection through the gloss map**, in place of the PS2's own pass for it, or it would shine twice.
+5. **The same for snow patches**, with the tangent from the patch itself. Bump maps need their smaller sizes, or snow flickers far away.
+6. **A switch** in the game's Graphics options, live as the others.
+
+For the RHI these are two more textures with samplers in the fragment shader, which SDL_GPU has and a CPU rasteriser can do, at a price: it
+may leave them out.
