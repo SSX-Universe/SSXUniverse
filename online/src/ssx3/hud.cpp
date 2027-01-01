@@ -203,7 +203,7 @@ public:
     const double time = std::clamp(v.time, 0.0, 360000.0);
     race.EventTimerTick = static_cast<int>(time * 60.0 + 1e-6);
     race.TimeMs = static_cast<int>(time * 1000.0 + 1e-6);
-    race.ByPoints = v.event == online::EventKind::Slopestyle;
+    race.ByPoints = v.event == online::EventKind::Slopestyle, race.NoPoints = v.event == online::EventKind::TimeChallenge;
     race.Knocks[0] = 0;
     const auto mine = std::find_if(v.standings.begin(), v.standings.end(), [](const auto& p) { return p.me; });
     race.Points = mine != v.standings.end() ? static_cast<int>(std::min<u32>(mine->points, 99999999)) : 0;

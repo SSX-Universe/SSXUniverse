@@ -110,6 +110,7 @@ struct tHUDRoster {
     int Mode = kGameModePracticeRace;
     int Course = kVenueNone;
     int TimeToBeat = 0; // ONLINE: 0 for none
+    bool NoPoints = false; // ONLINE: a time challenge with others, which has the rest of a race
     bool HasLaps = false;
     int Count = 1;
     tRosterEntry Entries[kMaxHUDRiders];

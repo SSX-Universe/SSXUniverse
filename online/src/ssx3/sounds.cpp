@@ -778,6 +778,7 @@ public:
     Enter(stage);
     library_.clock += now.step;
     world_->Race = now.event == online::EventKind::Race;
+    countsPoints_ = now.event != online::EventKind::TimeChallenge;
     world_->TalkedOver = now.talkedOver;
     world_->Freeride = now.event == online::EventKind::Freeride && location_ >= 0;
     world_->Rider.RaceRanking = now.standing - 1;
@@ -1124,7 +1125,9 @@ private:
       case game::kSC_TurboDeny: a.TurboDeny(r); break;
       case game::kSC_BoostBar: a.BoostBar(r, c.a, 0.0f); break;
       case game::kSC_Tweak: a.Tweak(r); break;
-      case game::kSC_PointsEvent: a.PointsEvent(r, c.b); break;
+      case game::kSC_PointsEvent:
+        if (countsPoints_) a.PointsEvent(r, c.b);  // the race display doesn't count them either then
+        break;
       case game::kSC_MaxPowerEvent: a.MaxPowerEvent(r); break;
       case game::kSC_LoseMaxPowerEvent: a.LoseMaxPowerEvent(r); break;
       case game::kSC_UberRailDeny: a.UberRailDeny(r); break;
@@ -1193,6 +1196,7 @@ private:
   std::set<std::tuple<int, u32, int>> heardCalls_;  // for the debug log
   std::set<u32> attached_;  // the sections' banks the world has now, which outlast a race
   int tmp_ = 0;                       // for the debug log
+  bool countsPoints_ = true;
   std::vector<std::vector<u8>> areaFiles_;          // the course's, checked, which the areas point into
   std::vector<game::tInstanceAudio> areas_;
   int identity_ = kNobodysVoice, group_ = 0, location_ = -1;

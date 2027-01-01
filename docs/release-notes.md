@@ -2,6 +2,11 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+- In a Time Challenge the time to beat no longer covers the trick points as SSX 3. No score, trick points or point sounds in one any more, in any of the games.
+- A Time Challenge as SSX Tricky shows the clock while there is no time to beat yet.
+
 ## 0.0.7
 
 **New**

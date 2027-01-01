@@ -204,6 +204,7 @@ private:
     roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride
                   : v.event == online::EventKind::Knockdown ? ride::kGameModePracticeKnockdown
                   : v.event == online::EventKind::TimeChallenge && v.others.empty() ? ride::kGameModePracticeTimedRace : ride::kGameModePracticeRace;  // with others it is their race as well
+    roster.NoPoints = v.event == online::EventKind::TimeChallenge;
     roster.TimeToBeat = v.watching ? 0 : Hundredths(v.toBeat);
     roster.Course = show ? show->venue : ride::kVenueNone;
     roster.HasLaps = show && show->marks && show->marks->laps > 1;

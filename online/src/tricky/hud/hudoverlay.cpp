@@ -280,6 +280,11 @@ cHUDOverlay::cHUDOverlay()
         HighParts = HUD_DEMO;
         break;
     }
+    if (gGameData.Roster.NoPoints) { // ONLINE: what a timed race leaves out, with others as well
+        const unsigned int points = HUD_POINTS | HUD_TRICK_POINTS | HUD_COMBO_BONUS | HUD_AIR_BONUS;
+        MediumParts &= ~points;
+        HighParts &= ~points;
+    }
     MediumParts |= HUD_TRICK_POINTS_BOX;
     HighParts |= HUD_TRICK_POINTS_BOX;
     LowParts |= HUD_TRICK_POINTS_BOX;
@@ -1199,7 +1204,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float 
         font->textShadowed(suffix.ScaleX, x, y, appText(suffixes[place - 1]));
     }
     TimeScale = 0.0f; // ONLINE
-    if (ShownParts & HUD_RACE_TIME) {
+    if ((ShownParts & HUD_RACE_TIME) || (gGameData.Roster.Mode == kGameModePracticeTimedRace && gGameData.Roster.TimeToBeat <= 0)) { // ONLINE: there may be no time to beat yet, which would leave none at all
         if (cAppMan::TheAppMan->Game->AI->CurrentAIState != AIS_Countdown) {
             const tHUDEntry& entry = *getEntry(HUD_AT_RACE_TIME);
             if (entry.ScaleX > 0.0f) {

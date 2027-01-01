@@ -102,6 +102,7 @@ struct cHUDGame {
 struct tHUDRoster {
     int Mode = kGameModePracticeRace;
     int Track = kVenueNone;
+    bool NoPoints = false; // ONLINE: a time challenge
     int Laps = 1;
     int NumPlayers = 1;
     tHUDPlayer Players[kMaxHUDRiders];
