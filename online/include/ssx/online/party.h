@@ -203,6 +203,8 @@ public:
   };
   bool Say(std::string_view text);  // false if nothing went out: there is nothing in it, or it is too soon (CanSay)
   bool CanSay() const;
+  // Whose lines aren't shown here, by PartyMember::slot: guests on the official server only read.
+  void SetOnlyRead(std::set<int> slots) { onlyRead_ = std::move(slots); }
   // The host's: off, it passes on nothing that anybody says, whatever their game is, and what was said meanwhile is gone.
   // Nobody is told.
   void SetChatPasses(bool on) { chatPasses_ = on; }
@@ -355,6 +357,7 @@ private:
   std::vector<Line> chat_;
   bool chatPasses_ = true;
   u32 lines_ = 0;  // so far
+  std::set<int> onlyRead_;
   std::map<net::PlayerId, std::vector<double>> said_;  // when each did lately
   u32 turn_ = 0;
   u32 judged_ = 0;                       // the last round that is over

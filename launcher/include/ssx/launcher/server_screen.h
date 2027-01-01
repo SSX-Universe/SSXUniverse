@@ -61,7 +61,7 @@ struct ServerView {
   bool asksDirect = false;          // to join a room on somebody's own machine: JoinDirect or DropDirect is the answer
 };
 
-enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, JoinDirect, DropDirect, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetGuestName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount };
+enum class ServerAction { None, Back, DirectConnect, QuickMatch, CreateParty, JoinCode, JoinParty, JoinDirect, DropDirect, Refresh, SignIn, OpenSignIn, CancelSignIn, SetName, SetGuestName, SetProfile, GetData, SignOut, SignOutEverywhere, DeleteAccount, OpenDiscord };
 
 struct ServerResult {
   ServerAction action = ServerAction::None;
@@ -84,7 +84,7 @@ std::string SanitizeCode(std::string_view text);  // in capitals, without what n
 
 // Online Play, through the official server:
 //   top right   how the server is doing, and how many are playing
-//   left        Quick Match, Create Party, Join by Code
+//   left        Quick Match, Create Party, Join by Code, and the way to our Discord server
 //   right       the open parties, by kind of event and game; or the code to put in; or the new party's settings
 //   bottom      who is signed in, which leads to their profile and account, and Back
 // Guests can only join by code; for everything else they are asked to sign in.
@@ -104,6 +104,7 @@ public:
   static ui::WidgetId QuickMatchId();
   static ui::WidgetId CreateId();
   static ui::WidgetId CodeId();
+  static ui::WidgetId DiscordId();
   static ui::WidgetId DirectId();      // shown while there is no server
   static ui::WidgetId RefreshId();
   static ui::WidgetId EventFilterId();  // which parties to list: each opens a drop-down

@@ -998,7 +998,8 @@ void LauncherApp::OnServerChoice(ui::Context& ui, const ServerResult& choice) {
   switch (choice.action) {
     case ServerAction::None:
     case ServerAction::Refresh: return;  // what is listed comes in every frame
-    case ServerAction::OpenSignIn: return;  // the app's, see UpdateScreens
+    case ServerAction::OpenSignIn:
+    case ServerAction::OpenDiscord: return;  // the app's, see UpdateScreens
     case ServerAction::SetGuestName:
       settings_.online.username = choice.name;
       SaveIfChanged();
@@ -1919,6 +1920,9 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
             focusDialog_ = true;
           }
           break;
+        case LobbyAction::SignInToChat:
+          OpenMessage("Sign in to chat", {"Guests can read what the others write, but not write themselves.", "Leave the party and sign in with Discord on Online Play to chat."}, EventLobbyScreen::ChatId());
+          break;
         case LobbyAction::ReportChat:
           for (const PartyView::Reportable& p : party_.reportable) {
             if (p.number != lobby.slot) continue;
@@ -1983,6 +1987,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       }
       // What the app asks the server; the rest is about the screens, or asked about first.
       using enum ServerAction;
+      if (server.action == ServerAction::OpenDiscord) result.action = AppAction::OpenDiscord;
       const bool there = !server_.preview && server_.state != ServerView::State::NotOpen;
       if (there && server.action == JoinCode && server_.account.state != ServerAccount::State::SignedIn && server_.guests && settings_.online.username.empty()) {
         serverScreen_.AskGuestName();  // what the others see
