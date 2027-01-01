@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,9 +26,9 @@ struct KnownVersion {
 };
 
 // What another console's disc of a game has that its PS2 disc doesn't, for who owns that one as well: made into a mod on
-// their machine, from their own disc.
+// their machine, from their own disc. Or a texture pack that players made for PCSX2, from the file they downloaded.
 struct ExtraDisc {
-  Console console = Console::Xbox;
+  std::optional<Console> console;  // none: a texture pack
   std::string adds;    // "textures"
   std::string mod;     // the id of the mod that is made of it, by which the launcher knows that it is there
   bool ready = false;  // false: the launcher says that it can't be installed yet

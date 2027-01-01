@@ -6,7 +6,8 @@ What each version brings to players, newest first. The text of a version is also
 
 **New**
 
-- **Install Extras**, under the Workshop: lists the games that Xbox and GameCube discs will be able to add something to, and whether it is installed. Nothing can be installed from them yet.
+- **Install Extras**, under the Workshop: installs Bl4ckH4nd's texture packs for SSX (2000), SSX Tricky and SSX 3 from the files you downloaded, and switches them on and off. What Xbox and GameCube discs will add is listed too, but can't be installed yet.
+- New texture packs for PCSX2 go to the top of the Mod List, so that your other mods show over them.
 
 **Changed**
 

@@ -27,6 +27,8 @@ const char* ModKindName(ModKind kind);
 // The tag of a texture pack made for PCSX2. Only a mod with it has pictures in a folder "replacements", by that emulator's names: this
 // is how packs that were converted come, not a part of how mods are made (the owner's decision). In any letters, capital or small.
 inline constexpr const char* kTexturePackTag = "PCSX2 Texture Pack";
+// The tag of what was made from a game's Xbox disc (docs/plans/xbox-textures.md).
+inline constexpr const char* kXboxTag = "Xbox";
 
 struct WorkshopMod {
   std::string id;
@@ -78,7 +80,10 @@ inline constexpr const char* kOnlineMods = "online";
 bool IsModId(std::string_view id);
 
 // Puts a game's mods in the player's order and switches them on as they chose. Ones they have no choice of yet come after, by
-// name, and are off; ones that can't be used come last. Mods of other games stay where they are.
+// name, and are off, but for those with a BaseOrder, which go to the top; ones that can't be used come last. Mods of other games stay where they are.
+// Mods that redo a whole game are what all others go over, as the one further down wins: 0 for what was made from its Xbox
+// disc, 1 for a texture pack for PCSX2, and 2 for any other.
+int BaseOrder(const WorkshopMod& mod);
 void ArrangeMods(std::vector<WorkshopMod>& mods, const std::string& gameId, const std::vector<ModChoice>& choices);
 std::vector<ModChoice> ChoicesOf(const std::vector<WorkshopMod>& mods, const std::string& gameId);
 

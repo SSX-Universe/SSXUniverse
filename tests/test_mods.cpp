@@ -217,6 +217,17 @@ SSX_TEST(ThePlayersOrderOfModsHolds) {
   for (const WorkshopMod& m : mods) order += m.id + (m.enabled ? "+ " : " ");
   CHECK_EQ(order, std::string("c+ x a b d zip:broken "));
   CHECK((ChoicesOf(mods, "ssx3") == std::vector<ModChoice>{{"c", true}, {"a", false}, {"b", false}, {"d", false}}));
+  // What redoes a whole game goes to the top as it comes, and stays where the player moves it.
+  const auto tagged = [&](const char* id, const char* tag) {
+    WorkshopMod m = mod(id, "ssx3");
+    m.tags = {tag};
+    return m;
+  };
+  mods = {mod("a", "ssx3"), tagged("pack", kTexturePackTag), tagged("moved", kTexturePackTag), tagged("xbox", kXboxTag), mod("b", "ssx3")};
+  ArrangeMods(mods, "ssx3", {{"b", true}, {"moved", true}});
+  order.clear();
+  for (const WorkshopMod& m : mods) order += m.id + (m.enabled ? "+ " : " ");
+  CHECK_EQ(order, std::string("xbox pack b+ moved+ a "));
   // Edited by hand, what is wrong is left out.
   const Settings s = ParseSettings("mods.ssx3 = +a.b, c.d, -A, +../x, -e, +a.b,\nmods.No = +a\n");
   CHECK(s.mods.size() == 1 && s.mods.at("ssx3") == (std::vector<ModChoice>{{"a.b", true}, {"e", false}}));

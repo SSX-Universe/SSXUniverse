@@ -26,12 +26,12 @@ constexpr std::pair<const char*, const char*> kSerials[] = {{"slus-20095", "ssx"
 
 // Packs whose name isn't in them, by the SHA-256 of the file they are handed out as.
 struct Known {
-  const char *sha256, *author, *name;
+  const char *game, *sha256, *author, *name;
 };
 constexpr Known kKnown[] = {
-    {"b58f6e55444a0c3fc39cc439ba19ada712696c58079656428cec6538a807c87e", "Bl4ckH4nd", "Bl4ckH4nd SSX Texture Pack"},
-    {"38049ae022c6bc22aec3a458a0ccad280988d7e91cbb00dd13fb5ad7e0522a36", "Bl4ckH4nd", "Bl4ckH4nd SSX Tricky Texture Pack"},
-    {"69f6f778cec89ecf22e508e604aef5cf5e6c9d7ef6db4cd292e8d585102ac3ea", "Bl4ckH4nd", "Bl4ckH4nd SSX 3 Texture Pack"},
+    {"ssx", "b58f6e55444a0c3fc39cc439ba19ada712696c58079656428cec6538a807c87e", "Bl4ckH4nd", "Bl4ckH4nd SSX Texture Pack"},
+    {"tricky", "38049ae022c6bc22aec3a458a0ccad280988d7e91cbb00dd13fb5ad7e0522a36", "Bl4ckH4nd", "Bl4ckH4nd SSX Tricky Texture Pack"},
+    {"ssx3", "69f6f778cec89ecf22e508e604aef5cf5e6c9d7ef6db4cd292e8d585102ac3ea", "Bl4ckH4nd", "Bl4ckH4nd SSX 3 Texture Pack"},
 };
 
 std::string Lower(std::string s) {
@@ -83,7 +83,16 @@ std::string Slug(const std::string& s) {
   return out.empty() ? "pack" : out;
 }
 
+std::string IdOf(const std::string& author, const std::string& name) { return (author.empty() ? "pcsx2" : Slug(author)) + "." + Slug(name); }
+
 }  // namespace
+
+std::string KnownPackMod(std::string_view game) {
+  for (const Known& k : kKnown) {
+    if (game == k.game) return IdOf(k.author, k.name);
+  }
+  return {};
+}
 
 TexturePack ConvertTexturePack(const std::string& path, const std::string& zipPath, std::string& error, const std::function<bool(float)>& say) {
   const auto refuse = [&](std::string why) { return error = std::move(why), TexturePack::Refused; };
@@ -120,7 +129,7 @@ TexturePack ConvertTexturePack(const std::string& path, const std::string& zipPa
       if (hash == k.sha256) name = k.name, author = k.author;
     }
   }
-  std::string json = std::format("{{\n  \"format\": 1,\n  \"id\": \"{}.{}\",\n  \"game\": \"{}\",\n  \"name\": {},\n", author.empty() ? "pcsx2" : Slug(author), Slug(name), game, JsonQuoted(name));
+  std::string json = std::format("{{\n  \"format\": 1,\n  \"id\": \"{}\",\n  \"game\": \"{}\",\n  \"name\": {},\n", IdOf(author, name), game, JsonQuoted(name));
   if (!author.empty()) json += std::format("  \"author\": {},\n", JsonQuoted(author));
   json += "  \"type\": \"texture\",\n  \"tags\": [\"PCSX2 Texture Pack\"],\n  \"description\": \"A texture pack made for the PCSX2 emulator.\"\n}\n";
 

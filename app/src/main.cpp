@@ -3739,7 +3739,7 @@ int Run(Options opt) {
         break;
       case launcher::AppAction::BrowseForExtras:
         if (opt.background) log::Info("Would ask for a disc with extras");  // test runs only say so
-        else if (!window->ShowOpenFileDialog({{"Disc images (.iso, .gcm)", "iso;gcm"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
+        else if (!window->ShowOpenFileDialog({{"Disc images and texture packs (.iso, .gcm, .7z, .zip)", "iso;gcm;7z;zip"}, {"All files", "*"}})) app.OnFilePickerUnavailable();
         break;
       case launcher::AppAction::BrowseForMods:
         if (opt.background) log::Info("Would ask for mods");  // test runs only say so

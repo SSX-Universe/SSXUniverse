@@ -351,7 +351,7 @@ void LauncherScreen::DrawLogo(Frame& f) {
   } else if (e.kind == EntryKind::Workshop) {
     subtitle = "MODS  \xC2\xB7  OUTFITS";
   } else if (e.kind == EntryKind::Extras) {
-    subtitle = "FROM OTHER CONSOLES' DISCS";
+    subtitle = "FROM DISCS AND TEXTURE PACKS";
   } else {
     subtitle = std::format("{}  \xC2\xB7  {}", e.year, StatusText(e));
     if (e.state == InstallState::Installed && !e.versionLabel.empty()) subtitle += "  \xC2\xB7  " + Upper(e.versionLabel);

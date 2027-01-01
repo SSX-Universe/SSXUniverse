@@ -150,11 +150,33 @@ bool IsModId(std::string_view id) {
          std::all_of(id.begin(), id.end(), [&](char c) { return plain(c) || c == '.' || c == '-'; });
 }
 
-void ArrangeMods(std::vector<WorkshopMod>& mods, const std::string& gameId, const std::vector<ModChoice>& choices) {
+int BaseOrder(const WorkshopMod& mod) {
+  const auto tagged = [&](const char* tag) { return std::any_of(mod.tags.begin(), mod.tags.end(), [&](const std::string& t) { return Lower(t) == Lower(tag); }); };
+  return tagged(kXboxTag) ? 0 : tagged(kTexturePackTag) ? 1 : 2;
+}
+
+void ArrangeMods(std::vector<WorkshopMod>& mods, const std::string& gameId, const std::vector<ModChoice>& chosen) {
   std::vector<WorkshopMod> own;
   std::vector<size_t> places;
   for (size_t i = 0; i < mods.size(); ++i) {
     if (mods[i].gameId == gameId) places.push_back(i), own.push_back(std::move(mods[i]));
+  }
+  // New ones that others go over get their place at the top, after those of their kind there.
+  std::vector<ModChoice> choices = chosen;
+  std::vector<const WorkshopMod*> base;
+  for (const WorkshopMod& m : own) {
+    if (BaseOrder(m) < 2 && m.fault.empty() && std::none_of(choices.begin(), choices.end(), [&](const ModChoice& c) { return c.id == m.id; })) base.push_back(&m);
+  }
+  std::sort(base.begin(), base.end(), [](const WorkshopMod* a, const WorkshopMod* b) { return std::pair(BaseOrder(*a), Lower(a->name)) < std::pair(BaseOrder(*b), Lower(b->name)); });
+  for (const WorkshopMod* m : base) {
+    size_t at = 0;
+    for (size_t i = 0; i < choices.size(); ++i) {
+      const auto it = std::find_if(own.begin(), own.end(), [&](const WorkshopMod& o) { return o.id == choices[i].id; });
+      if (it == own.end()) continue;  // gone
+      if (BaseOrder(*it) > BaseOrder(*m)) break;
+      at = i + 1;
+    }
+    choices.insert(choices.begin() + static_cast<std::ptrdiff_t>(at), {m->id, false});
   }
   const auto place = [&](const WorkshopMod& m) {
     if (!m.fault.empty()) return choices.size() + 1;

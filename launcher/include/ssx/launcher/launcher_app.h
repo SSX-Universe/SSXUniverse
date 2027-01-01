@@ -369,6 +369,7 @@ private:
     };
     std::vector<Extra> extras;  // Extras: a row each, in place of notes
     int scroll = 0;     // how far, in units of the layout
+    ui::WidgetId lastFocus = ui::kNoWidget;  // Extras: the row in focus is kept in view
     std::string copy;   // Message: what its button copies
     bool copied = false;
     std::string gameId;
@@ -394,6 +395,7 @@ private:
   void LeavePaint(bool save);
   bool SavePainted();  // and says so, or why not
   void ListMods();
+  void SwitchMod(const std::string& gameId, const std::string& id, bool on);
   void AddMod(const std::string& path);  // as the player has them, in the Workshop
   void OnWorkshopAsked(const WorkshopScreen::Asked& asked);
   void OpenDeleteRun(const LeaderboardRun& run, ui::WidgetId returnFocus);
@@ -501,6 +503,8 @@ private:
   bool modsNew_ = false;                            // since they were listed last
   bool forgetModPictures_ = false;
   double modsLooked_ = -10.0;                       // when the folders were last looked at
+  std::string extraAsked_;  // the file that was last given to Install Extras as a texture pack
+  std::pair<std::string, std::string> extraAdded_;  // and its game and id, to be switched on once it is listed
   std::pair<std::string, std::string> modAdded_;    // game and id, to be shown once it is listed
   render::ButtonImages* hintButtons_ = nullptr;
   bool boardsOverLobby_ = false;  // else they were opened from SSX Online's menu

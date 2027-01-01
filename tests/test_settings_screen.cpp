@@ -951,6 +951,17 @@ SSX_TEST(ModsArePickedInTheWorkshop) {
       h.Press(false, false, false, false, true);  // Keep mine, then OK
     }
     CHECK(!h.app->DialogOpen());
+
+    // A texture pack given to Install Extras: on, over the mod that was there, and the pop-up stays.
+    const std::string pack = platform::JoinPath(root, "pack");
+    platform::CreateDirectories(platform::JoinPath(pack, "replacements"));
+    platform::WriteFile(platform::JoinPath(pack, "mod.json"), "{\"format\": 1, \"id\": \"a.pack\", \"name\": \"Pack\", \"game\": \"ssx3\", \"tags\": [\"PCSX2 Texture Pack\"]}");
+    h.app->MutableSettings().mods["ssx3"] = {{"a.made", true}};
+    h.app->OpenExtras();
+    h.Frame();
+    h.app->OnFileDropped(pack);
+    CHECK(soon([&] { return h.app->MutableSettings().mods["ssx3"] == std::vector<ModChoice>{{"a.pack", true}, {"a.made", true}}; }));
+    CHECK(h.app->DialogOpen());
   }
   std::error_code ec;
   std::filesystem::remove_all(root, ec);

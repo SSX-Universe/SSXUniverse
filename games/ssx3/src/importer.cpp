@@ -4,6 +4,7 @@
 
 #include "ssx/core/image.h"
 #include "ssx/core/log.h"
+#include "ssx/games/common/texture_pack.h"
 #include "ssx/games/common/ea_big.h"
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/vector_font.h"
@@ -266,7 +267,7 @@ public:
   const char* GameName() const override { return "SSX 3"; }
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
   // No such disc has been looked at yet.
-  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.ssx3-xbox"}}; }
+  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.ssx3-xbox"}, {std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("ssx3"), true}}; }
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: extract every file on the disc as-is. What the decomp needs is not known yet,

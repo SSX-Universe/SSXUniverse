@@ -927,10 +927,10 @@ void LauncherApp::OpenExtras() {
   dialogReturnFocus_ = ui::kNoWidget;
   dialog_.kind = DialogKind::Extras;
   dialog_.title = "Install Extras";
-  dialog_.lines = {"Adds what other consoles' versions have, from an image of your own disc."};
+  dialog_.lines = {"From an image of your own disc, or a texture pack you downloaded."};
   for (const install::GameImporter* game : installer_ ? installer_->Importers() : std::vector<const install::GameImporter*>{}) {
     for (const install::ExtraDisc& e : game->Extras()) {
-      dialog_.extras.push_back({std::string(game->GameId()), std::string(game->GameName()), std::format("{} version: {}", install::ConsoleName(e.console), e.adds), e.mod, e.ready});
+      dialog_.extras.push_back({game->GameId(), game->GameName(), e.console ? std::format("{} version: {}", install::ConsoleName(*e.console), e.adds) : e.adds, e.mod, e.ready});
     }
   }
   LookAtMods();  // for which of them are installed
@@ -1137,6 +1137,16 @@ void LauncherApp::ListMods() {
   workshop_.SetMods(std::move(mods));
 }
 
+void LauncherApp::SwitchMod(const std::string& gameId, const std::string& id, bool on) {
+  std::vector<ModChoice> choices = ChoicesOf(workshop_.Mods(), gameId);
+  const auto it = std::find_if(choices.begin(), choices.end(), [&](const ModChoice& c) { return c.id == id; });
+  if (it == choices.end()) return;
+  it->enabled = on;
+  settings_.mods[gameId] = std::move(choices);
+  SaveIfChanged();
+  ListMods();
+}
+
 void LauncherApp::UpdateMods(ui::Context& ui) {
   if (!modLibrary_) return;
   if (screen_ == Screen::Workshop && ui.Time() - modsLooked_ > 2.0) {  // zips put into the folder or taken out meanwhile
@@ -1147,12 +1157,21 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
   std::vector<ModLibrary::Done> done = std::exchange(modsWaiting_, {});
   for (ModLibrary::Done& d : modLibrary_->Take()) done.push_back(std::move(d));
   for (ModLibrary::Done& d : done) {
+    const bool overExtras = dialog_.kind == DialogKind::Extras;
+    const ui::WidgetId back = overExtras ? ui::kNoWidget : ui.FocusedId();
     const bool downloaded = std::find(downloaded_.begin(), downloaded_.end(), d.path) != downloaded_.end();
-    if (DialogOpen() && d.what != What::Listed && d.what != What::Added && d.what != What::Removed) {
+    if (DialogOpen() && !overExtras && d.what != What::Listed && d.what != What::Added && d.what != What::Removed) {
       modsWaiting_.push_back(std::move(d));
       continue;
     }
     const std::string version = d.mod.version.empty() ? std::string("another version") : "version " + d.mod.version;
+    // One that was there before and was deleted is new again: to the top with it.
+    if (d.what == What::Added && BaseOrder(d.mod) < 2 && std::none_of(foundMods_.begin(), foundMods_.end(), [&](const WorkshopMod& m) { return m.gameId == d.mod.gameId && m.id == d.mod.id; })) {
+      for (const std::string& list : {d.mod.gameId, std::string(kOnlineMods)}) {
+        if (const auto it = settings_.mods.find(list); it != settings_.mods.end()) std::erase_if(it->second, [&](const ModChoice& c) { return c.id == d.mod.id; });
+      }
+      SaveIfChanged();
+    }
     if (d.what == What::Listed) {
       foundMods_ = std::move(d.mods);
       modsNew_ = true;
@@ -1163,24 +1182,29 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       const bool installed = std::any_of(games.begin(), games.end(), [&](const LobbyGame& g) { return g.id == d.mod.gameId; });
       Note("Downloaded " + d.mod.name, installed ? "It's in the Mod List" : "It's in the Mod List once its game is installed", platform::NowSeconds());
       modLibrary_->Refresh();
+    } else if (d.what == What::Added && !extraAsked_.empty() && d.path == extraAsked_) {
+      extraAsked_.clear();
+      extraAdded_ = {d.mod.gameId, d.mod.id};
+      Note("Installed " + d.mod.name, "It's on, at the top of the Mod List", platform::NowSeconds());
+      modLibrary_->Refresh();
     } else if (d.what == What::Added) {
       modAdded_ = {d.mod.gameId, d.mod.id};
       modLibrary_->Refresh();
     } else if (d.what == What::Exists) {
       dialog_ = {};
-      dialogReturnFocus_ = screen_ == Screen::Creator ? CharacterCreatorScreen::PaintId(creatorScreen_.Piece()) : ui.FocusedId();
+      dialogReturnFocus_ = screen_ == Screen::Creator ? CharacterCreatorScreen::PaintId(creatorScreen_.Piece()) : back;
       dialog_.kind = DialogKind::ReplaceMod;
       dialog_.title = std::format("Replace {}?", d.mod.name);
       dialog_.lines = {std::format("You have {}. This is {}.", d.had.empty() ? std::string("it already") : "version " + d.had, version), "It keeps its place in the list, and stays on or off."};
       dialog_.sourcePath = d.path;
       focusDialog_ = true;
     } else if (d.what == What::Refused) {
-      OpenMessage("This mod can't be added", {d.why, std::format("File: {}", platform::FileName(d.path))}, ui.FocusedId());
+      OpenMessage("This mod can't be added", {d.why, std::format("File: {}", platform::FileName(d.path))}, back);
       if (downloaded) std::erase(downloaded_, d.path), modDownloads_->Forget(d.path);
     } else if (d.what == What::Removed) {
       modLibrary_->Refresh();
     } else {
-      OpenMessage("The mod can't be removed", {d.why, std::format("File: {}", d.mod.file)}, ui.FocusedId());
+      OpenMessage("The mod can't be removed", {d.why, std::format("File: {}", d.mod.file)}, back);
     }
   }
   if (modsNew_ && !newOutfit_.second.empty() && newOutfit_ == modAdded_) {  // after the others, so that it wins
@@ -1197,9 +1221,13 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
     SaveIfChanged();
   }
   // One that is being dragged isn't taken out of the player's hand, nor the focus from a message.
-  if (modsNew_ && !workshop_.Carrying() && !DialogOpen()) {
+  if (modsNew_ && !workshop_.Carrying() && (!DialogOpen() || dialog_.kind == DialogKind::Extras)) {
     modsNew_ = false;
     ListMods();
+    if (const auto there = std::find_if(foundMods_.begin(), foundMods_.end(), [&](const WorkshopMod& m) { return m.gameId == extraAdded_.first && m.id == extraAdded_.second; }); there != foundMods_.end()) {
+      SwitchMod(extraAdded_.first, extraAdded_.second, true);
+      extraAdded_ = {};
+    }
     if (const auto [game, id] = std::exchange(modAdded_, {}); !id.empty()) {
       const auto& games = workshop_.Content().games;
       if (std::none_of(games.begin(), games.end(), [&](const LobbyGame& g) { return g.id == game; })) {
@@ -1527,6 +1555,7 @@ void LauncherApp::AddMod(const std::string& path) {
     if (const WorkshopMod m = ReadMod(path); m.fault.empty() && !m.onlyLooks) return OpenMessage("SSX Online only takes textures, outfits and boards", {"This mod changes more than that, so it can only be added to its game's own list.", std::format("File: {}", platform::FileName(path))},
                        WorkshopScreen::ImportId());
   }
+  extraAsked_.clear();
   modLibrary_->Add(path, false);
 }
 
@@ -1547,14 +1576,18 @@ void LauncherApp::OnFileChosen(const std::string& path) {
 void LauncherApp::OnFilePickerUnavailable() {
   if (screen_ == Screen::Studio) return OpenMessage("Can't open a file picker here", {"Drop a PNG onto this window instead."}, studio_ && studio_->Sheet() ? PaintScreen::OpenId() : studioAsked_ == OutfitStudioScreen::kIconRow ? OutfitStudioScreen::PickIconId() : OutfitStudioScreen::RowId(studioAsked_));
   if (screen_ == Screen::Workshop) return OpenMessage("Can't open a file picker here", {"Drop the mod's zip or folder onto this window instead,", "or put its zip in the Mods folder."}, WorkshopScreen::ImportId());
-  if (dialog_.kind == DialogKind::Extras) return OpenMessage("Can't open a file picker here", {"Open Install Extras and drag the disc image (.iso) onto this window instead."});
+  if (dialog_.kind == DialogKind::Extras) return OpenMessage("Can't open a file picker here", {"Open Install Extras and drag the disc image or texture pack onto this window instead."});
   OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso or .bin) onto this window instead,", "or put the disc in your disc drive."});
 }
 
 void LauncherApp::OnFileDropped(const std::string& path) {
   if (dialog_.kind == DialogKind::Extras) {
     if (const auto disc = install::ReadConsoleDisc(path)) return OnExtrasDisc(*disc, path);
-    return OpenMessage("There are no extras in this file", {"It isn't an image of an Xbox or GameCube disc.", "Compressed images have to be turned into an .iso first.", std::format("File: {}", platform::FileName(path))});
+    if (modLibrary_ && (Lower(path).ends_with(".7z") || Lower(path).ends_with(".zip") || (platform::IsDirectory(path) && IsPackFolder(path)))) {
+      extraAsked_ = path;
+      return modLibrary_->Add(path, false);
+    }
+    return OpenMessage("There are no extras in this file", {"It isn't an image of an Xbox or GameCube disc, nor a texture pack.", "Compressed images have to be turned into an .iso first.", std::format("File: {}", platform::FileName(path))});
   }
   if (screen_ == Screen::Studio) {
     if (!DialogOpen()) picture_ = {studioScreen_.PictureRow(), path};
@@ -2158,7 +2191,8 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
   struct ButtonSpec {
     const char* label;
     bool primary;
-    int action;  // 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits, 11 update, 12 start anyway, 13 sign out everywhere, 14 delete the account, 28 clear a kept disc image
+    int action;  // 30 the Workshop, 0 close, 1 install from source, 2 install from detected disc, 3 stop install, 4 uninstall, 5 browse, 6 leave the party, 8 and 9 stop painting, 10 share outfits, 11 update, 12 start anyway, 13 sign out everywhere, 14 delete the account, 28 clear a kept disc image
+    bool left = false;  // on the other side from the rest
   };
   std::vector<ButtonSpec> buttons;
   std::vector<std::string> lines = dialog_.lines;
@@ -2176,7 +2210,11 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       break;
     }
     case DialogKind::Extras:
-      buttons = {{"Choose image\xE2\x80\xA6", true, 5}, {"Close", false, 0}};
+      buttons = {{"Choose file\xE2\x80\xA6", true, 5}, {"Close", false, 0}, {"Workshop", false, 30, true}};
+      if (modLibrary_ && modLibrary_->Busy()) {  // a large pack takes most of a minute
+        const int far = static_cast<int>(modLibrary_->Converted() * 100.0f);
+        lines = {far > 0 ? std::format("Adding the texture pack... {}%", far) : std::string("Adding the texture pack...")};
+      }
       break;
     case DialogKind::ConfirmInstall:
       buttons = {{"Install", true, 1}, {"Cancel", false, 0}};
@@ -2284,9 +2322,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     }
   }
   const std::vector<Dialog::Extra>& extras = dialog_.extras;
+  const float bareH = 70 + 64 + 24 + static_cast<float>(lines.size()) * lineH + 40 + 76 + 56;
   const float step = extras.empty() ? lineH : 104.0f;  // one line of notes, or one row
   const float notesH = static_cast<float>(extras.empty() ? notes.size() : extras.size()) * step;
-  const float bareH = 70 + 64 + 24 + static_cast<float>(lines.size()) * lineH + 40 + 76 + 56;
   // As much of them as there is room for; the rest scrolls.
   const float notesView = std::min(notesH, std::max(3.0f, std::floor((f.H - 200.0f - bareH - kNotesGap) / step)) * step);
   const float panelH = bareH + (notesH <= 0.0f ? 0.0f : kNotesGap + notesView);
@@ -2311,7 +2349,70 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     y += lineH;
   }
   const int notesMost = static_cast<int>(std::ceil(notesH - notesView));
-  if (notesH > 0.0f) {
+  int extraPressed = -1;
+  if (!extras.empty()) {  // a list as others are: the wheel, the bar, or moving the focus, whose row is kept in view
+    y += kNotesGap;
+    const int count = static_cast<int>(extras.size()), viewH = static_cast<int>(notesView), rowH = static_cast<int>(step);
+    const float rowW = panelW - 2 * pad - (notesMost > 0 ? kNotesBar : 0.0f);
+    const Rect view = f.R(panelX + pad, y, panelW - 2 * pad, notesView);
+    const auto idOf = [](int i) { return ui::HashId("dialog_extra", i); };
+    if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && view.Contains(in.mousePos)) dialog_.scroll -= static_cast<int>(std::lround(in.wheel * step));
+    if (const ui::WidgetId focus = ui.FocusedId(); focus != dialog_.lastFocus) {
+      dialog_.lastFocus = focus;
+      for (int i = 0; ui.UsingNav() && i < count; ++i) {
+        if (idOf(i) == focus) dialog_.scroll = std::clamp(dialog_.scroll, (i + 1) * rowH - viewH, i * rowH);
+      }
+    }
+    dialog_.scroll = std::clamp(dialog_.scroll, 0, notesMost);
+    const ui::WidgetId bar = ui::HashId("dialog_scroll");
+    ui::ScrollBar(ui, canvas, theme_, bar, f.R(panelX + panelW - pad - 8, y, 8, notesView - 12), dialog_.scroll, viewH, viewH + notesMost);
+    const float shown = ui.Animate(ui::HashId("dialog_scrolled"), static_cast<float>(dialog_.scroll), ui.IsDragging(bar) ? 60.0f : 18.0f);
+    canvas.PushClip(f.R(panelX + pad - 4, y - 4, panelW - 2 * pad + 8, notesView));
+    ui.SetPointerArea(view);
+    for (int i = 0; i < count; ++i) {
+      const Dialog::Extra& e = extras[static_cast<size_t>(i)];
+      const float rowY = y - shown + static_cast<float>(i) * step;
+      const bool inView = i * rowH >= dialog_.scroll && (i + 1) * rowH <= dialog_.scroll + viewH, above = i * rowH < dialog_.scroll;
+      const Rect row = f.R(panelX + pad, rowY, rowW, step - 12);
+      // Those out of view are thin lines at its edges for the focus to step onto, so that none lies over the buttons.
+      const Rect at = inView ? row : f.R(panelX + pad, above ? y - 4 : y + notesView, rowW, 2);
+      const ui::WidgetId id = idOf(i);
+      const ui::Interaction ia = ui.Interact(id, at, inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
+      if (ia.clicked) extraPressed = i;
+      if (i > 0) ui.LinkNav(id, ui::NavDirection::Up, idOf(i - 1));
+      ui.LinkNav(id, ui::NavDirection::Down, i + 1 < count ? idOf(i + 1) : ui::HashId("dialog_button", 0));
+      const float hot = ui.Animate(id ^ 0x5BD1E995u, ia.focused ? 1.0f : 0.0f);
+      if (rowY + step < y || rowY > y + notesView) continue;
+      canvas.FillRect(row, theme_.RowFill(theme_.Ink(0.06f + 0.05f * hot), hot), theme_.Round(10 * s));
+      if (ia.focused && ui.UsingNav() && !theme_.FillsFocus()) canvas.StrokeRect(row, theme_.accent, 2 * s, theme_.Round(10 * s));
+      const auto& mods = workshop_.Mods();
+      const auto mod = std::find_if(mods.begin(), mods.end(), [&](const WorkshopMod& m) { return m.gameId == e.gameId && m.id == e.mod; });
+      const bool there = mod != mods.end(), usable = there && mod->fault.empty(), on = usable && mod->enabled;
+      const std::string_view state = usable ? (on ? "ON" : "OFF") : there ? "Can't be used" : e.ready ? "Not installed" : "Coming later";
+      const float namePx = 32 * s, whatPx = 26 * s, statePx = 28 * s;
+      float right = (panelX + pad + rowW - 28) * s;
+      const float middle = rowY + (step - 12) * 0.5f, left = (panelX + pad + 28) * s;
+      if (usable) {
+        const float slid = ui.Animate(id ^ 0x27D4EB2Fu, on ? 1.0f : 0.0f);
+        const Rect pill(right - 88 * s, (middle - 20) * s, 88 * s, 40 * s);
+        canvas.FillRect(pill, theme_.OnRow(Color::Lerp(theme_.Ink(0.18f), theme_.accent, slid), hot), 20 * s);
+        canvas.FillCircle(Vec2(pill.x + 20 * s + slid * (pill.w - 40 * s), pill.Center().y), 15 * s, theme_.FillsFocus() ? Color::Lerp(Color(1, 1, 1, 1), theme_.focusFill, hot * slid) : Color(1, 1, 1, 1));
+        right = pill.x - 18 * s;
+      }
+      const float stateW = canvas.MeasureText(theme_.fontSemiBold, statePx, state), room = right - stateW - 24 * s - left;
+      canvas.DrawTextBaseline(theme_.fontSemiBold, namePx, Vec2(left, f.CapBaseline(theme_.fontSemiBold, namePx, (rowY + 30) * s)), theme_.OnRow(theme_.textPrimary, hot),
+                              detail::FitText(canvas, theme_.fontSemiBold, namePx, e.game, room));
+      canvas.DrawTextBaseline(theme_.fontSemiBold, whatPx, Vec2(left, f.CapBaseline(theme_.fontSemiBold, whatPx, (rowY + 65) * s)), theme_.OnRow(theme_.textDim, hot),
+                              detail::FitText(canvas, theme_.fontSemiBold, whatPx, e.what, room));
+      canvas.DrawTextBaseline(theme_.fontSemiBold, statePx, Vec2(right - stateW, f.CapBaseline(theme_.fontSemiBold, statePx, middle * s)), theme_.OnRow(theme_.textDim, hot), state);
+    }
+    ui.ClearPointerArea();
+    canvas.PopClip();
+    // From any of the buttons up to the lowest row in view.
+    const int lowest = std::min(count, (dialog_.scroll + viewH) / rowH) - 1;
+    for (int b = 0; b < static_cast<int>(buttons.size()); ++b) ui.LinkNav(ui::HashId("dialog_button", b), ui::NavDirection::Up, idOf(std::max(lowest, 0)));
+  }
+  if (!notes.empty()) {
     y += kNotesGap;
     const Rect view = f.R(panelX + pad, y, panelW - 2 * pad, notesView);
     const ui::InputFrame& in = ui.Input();
@@ -2323,22 +2424,6 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     ui::ScrollBar(ui, canvas, theme_, bar, f.R(panelX + panelW - pad - 8, y, 8, notesView), dialog_.scroll, static_cast<int>(notesView), static_cast<int>(notesView) + notesMost);
     const float shown = ui.Animate(ui::HashId("dialog_scrolled"), static_cast<float>(dialog_.scroll), ui.IsDragging(bar) ? 60.0f : 18.0f);
     canvas.PushClip(view);
-    for (size_t i = 0; i < extras.size(); ++i) {
-      const Dialog::Extra& e = extras[i];
-      const float rowY = y - shown + static_cast<float>(i) * step, rowW = panelW - 2 * pad - (notesMost > 0 ? kNotesBar : 0.0f);
-      canvas.FillRect(f.R(panelX + pad, rowY, rowW, step - 12), theme_.Ink(0.06f), theme_.Round(10 * s));
-      const bool installed = std::any_of(foundMods_.begin(), foundMods_.end(), [&](const WorkshopMod& m) { return m.gameId == e.gameId && m.id == e.mod; });
-      const std::string_view state = installed ? "Installed" : e.ready ? "Not installed" : "Coming later";
-      const float namePx = 32 * s, whatPx = 26 * s, statePx = 28 * s;
-      const float stateW = canvas.MeasureText(theme_.fontSemiBold, statePx, state);
-      const float right = (panelX + pad + rowW - 28) * s, left = (panelX + pad + 28) * s, room = right - stateW - 24 * s - left;
-      canvas.DrawTextBaseline(theme_.fontSemiBold, namePx, Vec2(left, f.CapBaseline(theme_.fontSemiBold, namePx, (rowY + 30) * s)), theme_.textPrimary,
-                              detail::FitText(canvas, theme_.fontSemiBold, namePx, e.game, room));
-      canvas.DrawTextBaseline(theme_.fontSemiBold, whatPx, Vec2(left, f.CapBaseline(theme_.fontSemiBold, whatPx, (rowY + 65) * s)), theme_.textDim,
-                              detail::FitText(canvas, theme_.fontSemiBold, whatPx, e.what, room));
-      canvas.DrawTextBaseline(theme_.fontSemiBold, statePx, Vec2(right - stateW, f.CapBaseline(theme_.fontSemiBold, statePx, (rowY + (step - 12) * 0.5f) * s)),
-                              installed ? theme_.accent : theme_.textDim, state);
-    }
     for (size_t i = 0; i < notes.size(); ++i) {
       const float lineY = y - shown + static_cast<float>(i) * lineH;
       if (lineY + lineH < y || lineY > y + notesView) continue;
@@ -2365,15 +2450,22 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       focusDialog_ = false;
     }
     // Laid out right to left so the primary button sits on the right.
-    if (ui::Button(ui, canvas, theme_, id, f.R(bx, by, buttonW, buttonH), buttons[i].label, buttons[i].primary)) {
+    if (ui::Button(ui, canvas, theme_, id, f.R(buttons[i].left ? panelX + pad : bx, by, buttonW, buttonH), buttons[i].label, buttons[i].primary)) {
       pressed = buttons[i].action;
     }
-    bx -= buttonW + gap;
+    if (!buttons[i].left) bx -= buttonW + gap;
   }
   if (hintButtons_) {
-    std::vector<detail::ButtonHint> hints = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, buttons.size() > 1 ? "Cancel" : "Close"}};
-    if (notesMost > 0) hints.push_back({render::PromptButton::Up, "Scroll", render::PromptButton::Down});
+    std::vector<detail::ButtonHint> hints = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, dialog_.kind != DialogKind::Extras && buttons.size() > 1 ? "Cancel" : "Close"}};
+    if (notesMost > 0 && extras.empty()) hints.push_back({render::PromptButton::Up, "Scroll", render::PromptButton::Down});
     detail::DrawHints(f, theme_, *hintButtons_, panelX + 8.0f, panelY + panelH + 36.0f, panelW, Color(1, 1, 1, 0.9f), hints);
+  }
+  if (extraPressed >= 0) {  // switches the mod, as in the Mod List, or asks for its file
+    const Dialog::Extra e = extras[static_cast<size_t>(extraPressed)];
+    const auto& mods = workshop_.Mods();
+    const auto mod = std::find_if(mods.begin(), mods.end(), [&](const WorkshopMod& m) { return m.gameId == e.gameId && m.id == e.mod; });
+    if (mod != mods.end() && mod->fault.empty()) SwitchMod(e.gameId, e.mod, !mod->enabled);
+    else if (mod == mods.end() && e.ready) pressed = 5;
   }
   if (ui.Input().navCancel && pressed < 0) pressed = dialog_.kind == DialogKind::JoinDirect ? 24 : 0;  // Back always closes without doing anything
 
@@ -2415,6 +2507,10 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       if (!ok) OpenMessage("The disc image couldn't be cleared", {error}, SettingsScreen::ClearImageId());
       break;
     }
+    case 30:
+      CloseDialog();
+      OpenWorkshop();
+      break;
     case 5:
       browseRequested_ = true;  // the dialog stays open; a chosen image replaces it
       break;
@@ -2426,7 +2522,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case 7:
       if (modLibrary_) modLibrary_->Add(dialog_.sourcePath, true);
       CloseDialog();
-      ui.SetFocus(dialogReturnFocus_);
+      ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
       break;
     case 29:

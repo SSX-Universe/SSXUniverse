@@ -31,6 +31,8 @@ The buttons over the list show only one kind of mod: outfits, boards, music, lev
 
 ![Two mods change the sky and the lower one is used](images/order.svg)
 
+New mods are added at the bottom. Textures from an Xbox disc and texture packs for PCSX2 go to the top instead, in that order, so that your other mods show over them. You can move them like any other.
+
 To move one, drag it by the dots, or press **Square** (**M** on a keyboard), move it with up and down, and press Confirm to put it down.
 
 ![A mod being moved](images/moving.png)
