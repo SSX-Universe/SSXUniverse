@@ -2,21 +2,32 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
-## Next
+## 0.0.8 (hotfix)
+
+**Fixed for RecompLauncher**
+
+- SSX Online can be started from it, and so can our launcher, with the Workshop and the memory cards.
+- It only asks for a disc when the game isn't installed there yet.
+- Started without RecompLauncher, that copy keeps its games and saves.
+
+**New**
 
 - **Field of view** for SSX (2000), SSX Tricky, SSX 3 and SSX Online, a slider for each on Settings > Games. It changes while you play.
-- **Download mods** in the Workshop: a list of mods by game and kind, from any number of sources, which the launcher downloads, checks and adds for you.
-- **RecompLauncher:** SSX Online can be started from it, and so can our launcher, with the Workshop and the memory cards. A disc is only asked for when the game isn't installed there yet. Started without RecompLauncher, that copy keeps its games and saves.
-- After a crash there is a log of it in the `Logs` folder, also with Debug log off.
-- Boards and outfits from another game should no longer turn into noise in SSX Online now and then.
-- In a Time Challenge the time to beat no longer covers the trick points as SSX 3. No score, trick points or point sounds in one any more, in any of the games.
-- A Time Challenge as SSX Tricky shows the clock while there is no time to beat yet.
-- Watching somebody on an SSX 3 peak is smooth where one part of the mountain leads to the next, and the music, the colours, the sky, the weather and the sounds go by where they are.
-- As SSX 3, a combo that is still on as you cross the finish counts. Its points were left out of the result.
-- The name over a ghost is smaller.
+- **Download mods** in the Workshop: a list of mods by game and kind, which the launcher downloads, checks and adds for you.
 - Online Play has a button for the SSX Universe Discord.
-- An online lobby no longer shows the split-screen places behind it while Chat is off.
-- In a party on the official server, guests can read the chat but have to sign in to write, and the lobby shows who is a guest.
+- After a crash there is a log of it in the `Logs` folder, also with Debug log off.
+
+**Better, in SSX Online**
+
+- Boards and outfits from another game should no longer turn into noise now and then.
+- Time Challenges have no score, trick points or point sounds any more. As SSX 3, the time to beat no longer covers anything, and as SSX Tricky, the clock shows while there is no time to beat yet.
+- Watching somebody on an SSX 3 peak is smooth where one part of the mountain leads to the next, and the music, the colours, the sky, the weather and the sounds go by where they are.
+- As SSX 3, a combo that is still on as you cross the finish counts.
+- The name over a ghost is smaller.
+- The lobby no longer shows the split-screen places behind it while Chat is off.
+- In Online Play, guests can read the chat but have to sign in to write, and the lobby shows who is a guest.
+
+0.0.8 is required for online play.
 
 ## 0.0.7
 
