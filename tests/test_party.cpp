@@ -756,7 +756,7 @@ SSX_TEST(RoomsRunThemselves) {
     const auto own = style->OwnEvents();
     for (u8 k = 0; k < static_cast<u8>(EventKind::Count); ++k) {
       const EventKind kind = static_cast<EventKind>(k);
-      CHECK(room::HasEvent(game, kind) == (ForParties(kind) && (EveryGameHas(kind) || std::any_of(own.begin(), own.end(), [&](const auto& e) { return e.kind == kind; }))));
+      CHECK(room::HasEvent(game, kind) == (EveryGameHas(kind) || std::any_of(own.begin(), own.end(), [&](const auto& e) { return e.kind == kind; })));
     }
   }
 

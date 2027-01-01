@@ -3688,7 +3688,7 @@ int Run(Options opt) {
         if (wish.event || wish.room) party->Wish(std::move(wish));
       }
       const online::EventRules rules = app::RulesOf(lobby.Settings().type, {});
-      const int opponents = rules.kind == online::EventKind::Freeride ? 0 : partyScripted ? opt.onlineOpponents : lobby.Opponents();
+      const int opponents = !online::HasComputers(rules.kind) ? 0 : partyScripted ? opt.onlineOpponents : lobby.Opponents();
       const online::PartyEvent event{lobby.CurrentGame()->id, lobby.MapContentId(), online::WriteChoices(partyScripted ? opt.onlineChoices : lobby.Choices()),
                                      rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored};
       if (!startAsked) party->SetEvent(event);

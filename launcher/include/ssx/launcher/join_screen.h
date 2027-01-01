@@ -18,7 +18,6 @@ enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride,
 // Those of every SSX game, as the menus list them; the others are LobbyGame::ownEvents.
 inline constexpr EventType kEveryGamesEvents[] = {EventType::Race, EventType::Slopestyle, EventType::MirrorRace, EventType::MirrorSlopestyle, EventType::TimeChallenge, EventType::Freeride};
 constexpr bool EveryGameHas(EventType type) { return type != EventType::Knockdown; }
-constexpr bool ForParties(EventType type) { return type != EventType::TimeChallenge; }  // the others are for one machine alone
 constexpr bool WithoutOpponents(EventType type) { return type == EventType::Freeride || type == EventType::TimeChallenge; }  // no computer riders
 constexpr bool ByPoints(EventType type) { return type == EventType::Slopestyle || type == EventType::MirrorSlopestyle; }
 constexpr bool OnLeaderboards(EventType type) { return type < EventType::Freeride || type == EventType::TimeChallenge; }

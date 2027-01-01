@@ -216,7 +216,7 @@ private:
     hud::tHUDRoster& roster = a.GameData.Roster;
     roster.Mode = showoff ? ride::kGameModePracticeShowoff : v.event == online::EventKind::Freeride ? ride::kGameModePracticeFreeride
                   : v.event == online::EventKind::Knockdown ? ride::kGameModePracticeKnockdown
-                  : v.event == online::EventKind::TimeChallenge ? ride::kGameModePracticeTimedRace : ride::kGameModePracticeRace;
+                  : v.event == online::EventKind::TimeChallenge && v.others.empty() ? ride::kGameModePracticeTimedRace : ride::kGameModePracticeRace;
     roster.Track = show ? show->venue : ride::kVenueNone;
     roster.Laps = show && show->marks ? std::clamp(show->marks->laps, 1, 99) : 1;
     roster.NumPlayers = a.AI.NumberOfRidersAllocated;

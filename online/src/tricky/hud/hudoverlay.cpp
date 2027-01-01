@@ -1224,7 +1224,7 @@ void cHUDOverlay::drawText(int index, float top, float left, float width, float 
             }
         }
     }
-    if ((ShownParts & HUD_TIME_TO_BEAT) && gGameData.Roster.TimeToBeat > 0) { // ONLINE: there may be no time yet
+    if (gGameData.Roster.TimeToBeat > 0) { // ONLINE: ShownParts & HUD_TIME_TO_BEAT; there may be no time yet, and with others the rest is as in a race
         const tHUDEntry& entry = *getEntry(HUD_AT_TIME_TO_BEAT);
         if (entry.ScaleX > 0.0f && (layout == HUD_LAYOUT_FULL || layout == HUD_LAYOUT_LEFT)) {
             // How much is left of the time to beat: green, and red below zero. The last ten seconds pulse.

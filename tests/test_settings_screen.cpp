@@ -1320,7 +1320,7 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   CHECK_EQ(lobby.ThisEvent().event, std::string("time_challenge"));
   launcher::EventLobbyScreen party(ui::Theme{}, launcher::LobbyKind::Online);
   party.SetLastEvent(lobby.ThisEvent());
-  CHECK(party.Settings().type == EventType::Race);  // not with others
+  CHECK(party.Settings().type == EventType::TimeChallenge && party.Opponents() == 0);
   lobby.SetEventType(EventType::Race);
   CHECK(lobby.PickGame("ssx3") && lobby.CurrentGame()->id == "ssx3");
 }

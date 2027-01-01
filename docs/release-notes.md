@@ -6,7 +6,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **New**
 
-- **Time Challenge**, a new event in SSX Online's Single Event, for every game and map: ride alone against your best time or a
+- **Time Challenge**, a new event in SSX Online, for every game and map, alone or with others in a room: beat your best time or a
   ghost's, starting with a full boost meter. The times are among those of Race on the leaderboards, on your computer only for
   now, and either can be ridden against the other's ghosts.
 

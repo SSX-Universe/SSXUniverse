@@ -270,7 +270,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       const u64 begins = r.U64();
       u32 heeded = 0;
       if (!r.AtEnd()) room.keeper = r.U8(), room.listed = static_cast<Listed>(r.U8()), heeded = r.U32();  // rooms of 0.0.3 don't say
-      if (!fromHost || !r.Ok() || !ForParties(event.kind) || event.opponents > kMostComputers || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
+      if (!fromHost || !r.Ok() || event.kind >= EventKind::Count || event.opponents > kMostComputers || event.choices.size() > kLongestChoices || event.playId.size() > kLongestId || event.courseId.size() > kLongestId) return;
       if (event != event_) {
         for (PartyMember& m : members_) m.ready = m.ready && m.id == from;
         ready_ = false;
@@ -292,7 +292,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       std::vector<std::string> plays;
       for (int count = r.U8(); count > 0 && plays.size() <= kMostPlays; --count) plays.push_back(r.Text());
       if (plays.size() > kMostPlays || std::any_of(plays.begin(), plays.end(), [](const std::string& p) { return p.size() > kLongestId; })) return;
-      if (!r.Ok() || character.size() > kLongestId || !ValidOutfit(outfit) || pick.playId.size() > kLongestId || pick.courseId.size() > kLongestId || !ForParties(pick.kind)) return;
+      if (!r.Ok() || character.size() > kLongestId || !ValidOutfit(outfit) || pick.playId.size() > kLongestId || pick.courseId.size() > kLongestId || pick.kind >= EventKind::Count) return;
       who->pick = turn == turn_ ? std::move(pick) : PartyPick{};
       who->plays = std::move(plays);
       who->characterId = std::move(character);
@@ -340,7 +340,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
         }
         c->won = r.U8();
         if (!r.Ok() || c->choices.size() > kMostPlayers || (!c->choices.empty() && !c->Won()) ||
-            std::any_of(c->choices.begin(), c->choices.end(), [](const PartyVote::Choice& o) { return o.id.empty() || o.id.size() > kLongestId || !ForParties(o.kind); })) return;
+            std::any_of(c->choices.begin(), c->choices.end(), [](const PartyVote::Choice& o) { return o.id.empty() || o.id.size() > kLongestId || o.kind >= EventKind::Count; })) return;
       }
       if (!fromHost || !r.Ok() || computers.size() > kMostComputers ||
           std::any_of(computers.begin(), computers.end(), [](const std::string& c) { return c.size() > kLongestId; })) return;
@@ -488,7 +488,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
         PartyEvent& e = wish.event.emplace();
         e.playId = r.Text(), e.courseId = r.Text(), e.choices = r.Text();
         e.kind = static_cast<EventKind>(r.U8()), e.mirrored = r.U8() != 0;
-        if (!ForParties(e.kind) || e.playId.size() > kLongestId || e.courseId.size() > kLongestId || e.choices.size() > kLongestChoices) return;
+        if (e.kind >= EventKind::Count || e.playId.size() > kLongestId || e.courseId.size() > kLongestId || e.choices.size() > kLongestChoices) return;
       }
       if (which & 2) {
         PartyRoom& room = wish.room.emplace();

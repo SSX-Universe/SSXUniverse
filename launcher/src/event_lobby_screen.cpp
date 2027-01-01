@@ -180,7 +180,7 @@ static const char* AboutEvent(EventType type) {
     case EventType::MirrorSlopestyle: return "Tricks for points on the course turned round, left for right. It has a leaderboard of its own.";
     case EventType::Freeride: return "Ride for as long as you like, with no clock, no finish and no leaderboard.";
     case EventType::Knockdown: return "Shove the others off their boards on the way down. Whoever has the most hits, less their own falls, wins. Always played as the game it is from.";
-    case EventType::TimeChallenge: return "Alone against the best time so far, or a ghost's, starting with a full boost meter.";
+    case EventType::TimeChallenge: return "Beat your best time, or a ghost's. No computer riders, and everybody starts with a full boost meter.";
     default: return "";
   }
 }
@@ -218,7 +218,7 @@ void EventLobbyScreen::SetLastEvent(const OnlineSettings::LastEvent& last) {
   if (!last_.game.empty() || gameChosen_ || mapChosen_) return;
   last_ = last;
   for (size_t i = 0; i < std::size(kEventIds); ++i) {
-    if (last.event == kEventIds[i] && (kind_ == LobbyKind::SingleEvent || ForParties(static_cast<EventType>(i)))) settings_ = {static_cast<EventType>(i), std::clamp(last.opponents, 0, kind_ == LobbyKind::SingleEvent ? kMostOpponents : kMaxOpponents)};
+    if (last.event == kEventIds[i]) settings_ = {static_cast<EventType>(i), std::clamp(last.opponents, 0, kind_ == LobbyKind::SingleEvent ? kMostOpponents : kMaxOpponents)};
   }
 }
 
@@ -236,9 +236,7 @@ bool EventLobbyScreen::GameHas(int game, EventType type) const {
 
 std::vector<LobbyEvent> EventLobbyScreen::Events() const {
   std::vector<LobbyEvent> all;
-  for (const EventType type : kEveryGamesEvents) {
-    if (kind_ == LobbyKind::SingleEvent || ForParties(type)) all.push_back({type, EventTypeName(type)});
-  }
+  for (const EventType type : kEveryGamesEvents) all.push_back({type, EventTypeName(type)});
   for (int i = 0; i < CustomTab(); ++i) {
     const LobbyGame& g = content_.games[static_cast<size_t>(i)];
     if (!g.listedOnly && EverybodyHas(i)) all.insert(std::prev(all.end()), g.ownEvents.begin(), g.ownEvents.end());  // the freeride stays last
