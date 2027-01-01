@@ -40,11 +40,8 @@ From the materials and the shaders in the program:
 
 1. **Bigger textures.** There already: a texture mod does it. Riders' alpha is no trouble: only the boots' files have any on either
    disc.
-2. **More than one picture for a texture.** A mod has to be able to give a texture a bump and a gloss map, such as `0000.bump.png` and
-   `0000.gloss.png` beside `0000.png`. That makes them every mod's to use, not this one's alone.
-3. **Lighting for each pixel**, in the host (`SsxGfxSkin`, `game_skin.hlsl`): the direction of the light and the eye, a tangent for each
-   vertex (from the texture's coordinates, as the PS2's models have none), and two more textures in the draw. The port says which
-   light; the host does the sum.
+2. **Bump and gloss maps in mods**, `0000_b.png` and `0000_g.png` beside `0000.png`, for every mod: [bump-and-gloss.md](bump-and-gloss.md).
+3. **Lighting for each pixel**, in the host: there too.
 4. **The reflection of the screen.** The PS2 version reflects a fixed picture of the course (`SPECMAP.SSH`, `SsxGfxSkin::sphere`), which we
    have. For the Xbox's, the last picture shown has to be a texture (`SSX_GFX_PASS_GRAB` makes one), through the gloss map, in place of
    the PS2's on those materials.
