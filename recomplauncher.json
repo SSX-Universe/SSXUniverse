@@ -21,11 +21,20 @@
       "label": "Your copy of SSX 3 for PlayStation 2, USA (SLUS-20772): its .iso, or its .bin or .cue",
       "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
       "check": { "ids": ["SLUS-20772"] }
+    },
+    {
+      "id": "any",
+      "label": "Your copy of SSX, SSX Tricky or SSX 3, if none of them is set up yet",
+      "help": "Not needed once one of the games is set up. Each game has a setup of its own too.",
+      "role": "update",
+      "optional": true,
+      "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
+      "check": { "ids": ["SLUS-20095", "SLUS-20326", "SLUS-20772"] }
     }
   ],
   "prepare": {
     "program": ["SSX Universe.exe", "SSX-Universe-x86_64.AppImage"],
-    "args": ["--prepare", "--disc=ssx:{input:ssx}", "--disc=tricky:{input:tricky}", "--disc=ssx3:{input:ssx3}"],
+    "args": ["--prepare", "--disc=ssx:{input:ssx}", "--disc=tricky:{input:tricky}", "--disc=ssx3:{input:ssx3}", "--disc=any:{input:any}"],
     "label": "Copying and unpacking your disc",
     "done": ["{data}/Library/ready.txt"],
     "keeps_copy": true
@@ -37,7 +46,8 @@
     { "id": "ssx", "name": "SSX", "console": "ps2", "args": ["--play=ssx"], "opens": "game", "inputs": ["ssx"] },
     { "id": "tricky", "name": "SSX Tricky", "console": "ps2", "args": ["--play=tricky"], "opens": "game", "inputs": ["tricky"] },
     { "id": "ssx3", "name": "SSX 3", "console": "ps2", "args": ["--play=ssx3"], "opens": "game", "inputs": ["ssx3"] },
-    { "id": "online", "name": "SSX Online", "args": ["--online"], "opens": "launcher" }
+    { "id": "online", "name": "SSX Online", "args": ["--online"], "opens": "launcher", "inputs": ["any"] },
+    { "id": "launcher", "name": "SSX Universe Launcher", "args": ["--launcher"], "opens": "launcher", "inputs": ["any"] }
   ],
   "saves": [
     "{data}/Saves",

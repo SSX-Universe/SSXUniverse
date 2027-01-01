@@ -267,6 +267,12 @@ SSX_TEST(GamesArePreparedOnce) {
   CHECK(platform::PathExists(paths.manifest));
   CHECK(prepare({{"testgame", dir.Str("disc.iso")}}) == 0 && said.size() == 2 && said[1] == "progress 1 Already built");
 
+  // A disc of whichever game, also beside the same one under its name.
+  CHECK(prepare({{"any", dir.Str("other.iso")}}) == 1 && said[1].starts_with("wrong-input any "));
+  CHECK(prepare({{"any", dir.Str("disc.iso")}}) == 0 && said.back() == "progress 1 Already built");
+  platform::RemovePath(paths.manifest);
+  CHECK(prepare({{"testgame", dir.Str("disc.iso")}, {"any", dir.Str("disc.iso")}}) == 0 && platform::PathExists(paths.manifest));
+
   // A newer importer, and the player's image is gone.
   importer.version = 2, importer.changes = "new";
   CHECK(prepare({}) == 0 && ReadBytes(platform::JoinPath(paths.files, "SYSTEM.CNF")) == Bytes("new"));

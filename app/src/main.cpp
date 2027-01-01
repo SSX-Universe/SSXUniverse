@@ -357,6 +357,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.prepare = true;
     } else if (StartsWith(arg, "--disc=", v) && v.find(':') != std::string::npos) {
       opt.discs.push_back({v.substr(0, v.find(':')), v.substr(v.find(':') + 1)});
+    } else if (arg == "--launcher") {
+      // The main screen, as without any options: for RecompLauncher, which wants to know what it starts (docs/recomplauncher.md).
     } else if (arg == "--online") {
       opt.openOnline = true;
     } else if (arg == "--single-event") {

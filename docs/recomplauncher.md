@@ -11,7 +11,7 @@ All of it goes by `RECOMPLAUNCHER=1`, which it sets. Without that, nothing chang
 - **One folder for everything:** games, saves, settings, mods, logs and the rest go in the folder that `RECOMPLAUNCHER_DATA` names, also where there is a `portable.ini` (`platform::RecompLauncherDataPath`). What can be made again goes in `cache` there (`platform::GetCachePath`). Get folders only from the platform layer, so that this stays so.
 - **The sign-in to SSX Online** is in that folder too, and on Linux so is the key it is kept with, which is otherwise in the user's own data. Neither is listed in `saves`, so neither gets into backups or cloud saves: the player signs in again on another computer.
 - **No updates of our own:** SSX Universe doesn't look for any, and the version in the corner says who brings them.
-- **Quit in the in-game menu ends the program** when it was started with `--play`, rather than going to our launcher. SSX Online has an entry of its own, which opens our launcher, with the Workshop and the settings.
+- **Quit in the in-game menu ends the program** when it was started with `--play`, rather than going to our launcher. SSX Online and our launcher have entries of their own (`--online`, `--launcher`): the launcher has the Workshop, the memory cards and all settings, and a game started from it goes back to it.
 - **No console window** opens for the options it starts us with.
 
 ## Setting up a game
@@ -23,6 +23,10 @@ It runs the program once without a window for each game, and again after each ne
 ```
 
 This is `install::Prepare` (`engine/install/prepare.h`), which uses the same install jobs as the launcher. It prints `progress <0 to 1> <text>`, and `wrong-input <game> <reason>` for a disc that isn't that game's. What is ready stays as it is. What an older importer made is unpacked again from the kept image, so the player's own may be gone (`keeps_copy`). It can be stopped at any time and run again. `Library/ready.txt` is written last.
+
+`--disc=any:<image>` takes a disc of whichever game.
+
+**SSX Online and the launcher have to list an input,** though they need none: as we have a `prepare` step, it plays nothing that wasn't set up, and it offers no setup for an entry without inputs (its page then only says that the game asks for the copy itself). So they share the optional input `any`. Its role is `update`, not `game`: RecompLauncher takes the first input of any other role but `key` for the game's copy, and then insists on it even if it is optional (`main_input` in its `profile.rs`, 0.95.0-beta.3).
 
 An option to try it without RecompLauncher: `--library=<scratch>`.
 

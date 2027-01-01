@@ -8,8 +8,10 @@
 
 namespace ssx::install {
 
+inline constexpr const char* kAnyGame = "any";  // for a disc of whichever game
+
 struct PrepareDisc {
-  std::string gameId;
+  std::string gameId;  // or kAnyGame
   std::string path;  // a disc image; never changed
 };
 
