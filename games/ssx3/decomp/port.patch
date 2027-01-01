@@ -13979,7 +13979,7 @@ index 4d3da250..ecb28e1b 100644
      /* 0x6C */ int iNextLocation; // PSP 0x228
      /* 0x70 */ int iNextHeat; // PSP 0x21C
 diff --git a/src/main/gamerender.cpp b/src/main/gamerender.cpp
-index 1486b35a..8aebb832 100644
+index 1486b35a..e02e305d 100644
 --- a/src/main/gamerender.cpp
 +++ b/src/main/gamerender.cpp
 @@ -1,5 +1,8 @@
@@ -14149,6 +14149,19 @@ index 1486b35a..8aebb832 100644
          frustumintersector.cellscrossing[frustumintersector.numcellscrossing].pCell = &cell;
          frustumintersector.cellscrossing[frustumintersector.numcellscrossing].uVisMask = mask;
          frustumintersector.numcellscrossing++;
+@@ -520,10 +498,10 @@ bool cGame::render()
+         cCamera* camera = ViewMan->getCurrentView();
+         cGraphicsMan::TheGraphicsMan->SetViewportWindow(ViewMan->m_ViewRect[view], true);
+         cGraphicsMan::TheGraphicsMan->SetView(camera->CamMat);
+-        cGraphicsMan::TheGraphicsMan->SetViewportPerspective(camera->View, 1.0f, camera->Far);
++        cGraphicsMan::TheGraphicsMan->SetViewportPerspective(port_field_of_view(camera->View), 1.0f, camera->Far);
+         cGraphicsMan::TheGraphicsMan->SetPixelTest(GM_DEPTH_GREATER_EQUAL, GM_ATEST_GREATER, 0xD);
+         SkyBox->render();
+-        cGraphicsMan::TheGraphicsMan->SetViewportPerspective(camera->View, camera->Near, camera->Far);
++        cGraphicsMan::TheGraphicsMan->SetViewportPerspective(port_field_of_view(camera->View), camera->Near, camera->Far);
+         cGraphicsMan::TheGraphicsMan->RenderFullScreenEffects(view);
+         cGraphicsMan::TheGraphicsMan->SetDrawLayer(4);
+         cGraphicsMan::TheGraphicsMan->SetTexture(
 @@ -534,7 +512,13 @@ bool cGame::render()
          cGraphicsMan::TheGraphicsMan->SetDrawLayer(4);
          tBoundBox box;
@@ -14195,6 +14208,15 @@ index 1486b35a..8aebb832 100644
      return true;
  }
  
+@@ -750,7 +737,7 @@ void cGame::renderVideo()
+         ViewMan->m_uiCurrentView = view;
+         cCamera* camera = ViewMan->getCurrentView();
+         cGraphicsMan::TheGraphicsMan->SetViewportWindow(ViewMan->m_ViewRect[view], true);
+-        cGraphicsMan::TheGraphicsMan->SetViewportPerspective(camera->View, camera->Near, camera->Far);
++        cGraphicsMan::TheGraphicsMan->SetViewportPerspective(port_field_of_view(camera->View), camera->Near, camera->Far);
+         cGraphicsMan::TheGraphicsMan->SetView(camera->CamMat);
+         cGraphicsMan::TheGraphicsMan->SetTexture(
+             cGraphicsMan::TheGraphicsMan->getEffectTexMap(cGraphicsMan::TheGraphicsMan->m_SpecularTextureId[eRSCamera0]), 1);
 @@ -782,9 +769,11 @@ void cGame::renderVideo()
      cDepthFog::Enable() = 0;
      cGraphicsMan::TheGraphicsMan->DrawFrame();
@@ -30417,10 +30439,18 @@ index 98815bd3..5627e195 100644
  
  // The $I stub of the unit's static initialiser: GCC emits it last, and config/static_inits.txt gives it this name.
 diff --git a/src/visualfx/avalanche.cpp b/src/visualfx/avalanche.cpp
-index efbcbd2b..8fdd1991 100644
+index efbcbd2b..cce0e067 100644
 --- a/src/visualfx/avalanche.cpp
 +++ b/src/visualfx/avalanche.cpp
-@@ -362,8 +362,8 @@ void tAvalancheNode::calculate(tAvalanche* avalanche)
+@@ -27,6 +27,7 @@
+ #include "filesys.h"
+ #include "be/be.h"
+ #include "be/beintnewrace.h"
++#include "ps2/tick.h" // PORT
+ #include <stdio.h>
+ 
+ // The smaller of a and b, evaluating them again (retail recomputes the extents).
+@@ -362,8 +363,8 @@ void tAvalancheNode::calculate(tAvalanche* avalanche)
              }
          }
          // g++ min/max: retail uses min.s/max.s.
@@ -30431,7 +30461,7 @@ index efbcbd2b..8fdd1991 100644
          t4Vector lastPosition = position;
          tARGB colour;
          tARGB lightMapColour;
-@@ -413,7 +413,7 @@ void tAvalancheNode::calculate(tAvalanche* avalanche)
+@@ -413,7 +414,7 @@ void tAvalancheNode::calculate(tAvalanche* avalanche)
                      } else {
                          angle = cAvalanche::m_RotationalVelocityScale * ~velocity / (radius * (2.0f * EA::Math::kPi));
                      }
@@ -30440,7 +30470,7 @@ index efbcbd2b..8fdd1991 100644
                  }
              }
  
-@@ -458,7 +458,7 @@ void tAvalancheNode::calculate(tAvalanche* avalanche)
+@@ -458,7 +459,7 @@ void tAvalancheNode::calculate(tAvalanche* avalanche)
                  } else {
                      angle = cAvalanche::m_RotationalVelocityScale * ~velocity / (radius * (2.0f * EA::Math::kPi));
                  }
@@ -30449,7 +30479,7 @@ index efbcbd2b..8fdd1991 100644
              }
              velocity *= 1.0f - cAvalanche::m_VelocityDamping;
              fixVelocity(velocity);
-@@ -554,7 +554,7 @@ bool tActiveAvalancheNode::update(float currTime)
+@@ -554,7 +555,7 @@ bool tActiveAvalancheNode::update(float currTime)
          colour = data.colour;
          if (m_node->getBaseType() != 2 && m_node->m_hasEmitter) {
              m_emitter.m_emitter.Cr0.Vector.W = m_emitterAlphaScale;
@@ -30458,7 +30488,7 @@ index efbcbd2b..8fdd1991 100644
          }
      } else if (m_node->getBaseType() != 2) {
          end(false);
-@@ -598,7 +598,7 @@ void tActiveAvalanche::update()
+@@ -598,7 +599,7 @@ void tActiveAvalanche::update()
      if (!isActive()) {
          return;
      }
@@ -30467,7 +30497,16 @@ index efbcbd2b..8fdd1991 100644
  
      bool stillActive = false;
      int i = 0;
-@@ -1292,7 +1292,7 @@ tAvalanchePositionalData cAvalanche::getAvalancheDataByPosition(t3Vector pos)
+@@ -889,7 +890,7 @@ void cAvalanche::render()
+         *texid = -1;
+         cGameViewMan* viewMan = SSXApp->getGame()->ViewMan;
+         graphics->SetViewportWindow(viewMan->m_ViewRect[viewMan->getCurrentViewNum()], true);
+-        graphics->SetViewportPerspective(camera->View, camera->Near, camera->Far);
++        graphics->SetViewportPerspective(port_field_of_view(camera->View), camera->Near, camera->Far);
+         graphics->SetView(camera->CamMat);
+         if (m_Enable) {
+             for (int i = 0; i < 16; i++) {
+@@ -1292,7 +1293,7 @@ tAvalanchePositionalData cAvalanche::getAvalancheDataByPosition(t3Vector pos)
                      if (dist < 225000000.0f) {
                          data.m_averagePosition += node->m_position;
                          data.m_averageScale += node->m_objectScale;

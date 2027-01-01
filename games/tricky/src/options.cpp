@@ -58,6 +58,9 @@ const std::vector<Option>& Options() {
       {"camera", "Camera", false, {{"board", "First person"}, {"near", "Near"}, {"far", "Far"}, {"overhead", "Overhead"}},
        "near", kDisplay,
        "Where the camera is during an event."},
+      // How wide the race's cameras see, whichever there is and however fast it goes (port_field_of_view in the port).
+      {"field_of_view", "Field of view", false, {}, "100", kDisplay,
+       "How much of the course the camera sees during an event, as a share of the game's own. Higher makes everything look smaller and faster.", "", false, 0, {}, 70, 150},
       // Marking highlights and choosing cameras in a replay, or only watching it.
       {"replay_controls", "Full replay controls", true, {}, "", kDisplay,
        "Lets you mark highlights and choose cameras in replays, not only watch them."},

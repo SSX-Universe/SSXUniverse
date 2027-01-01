@@ -6,7 +6,7 @@
   Mod List is changed by dragging it. The Mod List comes first. The Workshop's pages for music, levels and
   textures are hidden until then, and Outfits is to become the place where outfits are made, not chosen.
 - **Decided before** ([ADR 0004](../adr/0004-mod-system.md)): a mod is a zip in `Mods/<game id>/` of the user data; its files lie over
-  the install, which never changes; no native code; the launcher downloads no mods.
+  the install, which never changes; no native code; the launcher downloads mods only from listed sources.
 - **Decided (the owner, 2026-12-28):** an archive can be a folder with only the files to change, a texture file a folder of numbered
   PNGs, whole ones work as well, and a mod can be a folder instead of a zip while it is being made. Texts are changed by a CSV
   (index, hash, text). Mods made for SSX Mod Manager are converted when they are added; what is for the PCSX2 emulator is left out.

@@ -1,6 +1,7 @@
 #include "ssx/install/library.h"
 
 #include "ssx/core/log.h"
+#include "ssx/install/prepare.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
@@ -84,7 +85,9 @@ void Library::Scan(const std::vector<const GameImporter*>& importers) {
     for (const KnownVersion& v : importer->Versions()) {
       const InstallPaths paths = InstallPaths::For(root_, importer->GameId(), v.versionId);
       std::vector<u8> bytes;
-      if (!platform::ReadFile(paths.manifest, bytes)) continue;
+      // RecompLauncher can have put the player's disc there under that name, for --prepare to replace (docs/recomplauncher.md).
+      const auto stamp = platform::StampOf(paths.manifest);
+      if (!stamp || stamp->size > 64 * 1024 || !platform::ReadFile(paths.manifest, bytes)) continue;
       auto m = ParseManifest(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
       if (!m || m->gameId != importer->GameId() || m->versionId != v.versionId) {
         log::Warn("Ignoring unreadable install record {}", paths.manifest);
@@ -105,6 +108,7 @@ std::vector<Manifest> Library::FindAll(std::string_view gameId) const {
 
 bool RemoveInstall(const std::string& libraryRoot, const Manifest& manifest, std::string& error) {
   const InstallPaths paths = InstallPaths::For(libraryRoot, manifest.gameId, manifest.versionId);
+  platform::RemovePath(platform::JoinPath(libraryRoot, kPreparedFile));
   if (!platform::RemovePath(paths.manifest)) {
     error = "The install record could not be deleted. Is the game folder open in another program?";
     return false;

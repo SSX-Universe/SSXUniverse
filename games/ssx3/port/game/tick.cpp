@@ -1,5 +1,6 @@
 // The game's update rate (ps2/tick.h): 60 in the front end, the launcher's Frame rate setting (60 to 240) in a race.
 #include <atomic>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -539,6 +540,12 @@ bool port_mirror_mode()
 int port_rider_lod(int lod)
 {
     return port::option_is("rider_detail", "original") ? lod : 0;
+}
+
+float port_field_of_view(float half)
+{
+    const int percent = port::option_int("field_of_view", 100);
+    return percent < 70 || percent > 150 || percent == 100 ? half : atanf(tanf(half) * (float)percent / 100.0f);
 }
 
 float port_render_distance()

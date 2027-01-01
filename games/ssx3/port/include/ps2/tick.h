@@ -98,6 +98,9 @@ bool port_mirror_mode();
 int port_rider_lod(int lod);
 // How many times the PS2's distance scenery is drawn to, and streamed in for (Settings > Games > Render distance).
 float port_render_distance();
+// The Field of view setting: half the angle a race's camera sees from side to side, in radians, from the game's own. What the
+// setting widens is the picture, not the angle, so that it does the same to every camera.
+float port_field_of_view(float half);
 // Whether the default playlist may play any of its songs anywhere, not only those meant for the kind of event.
 bool port_any_music();
 // Whether a race's computer riders may be anyone, the hidden characters included.

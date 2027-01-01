@@ -55,6 +55,9 @@ const std::vector<Option>& Options() {
        "Shows the HUD, the menus and all text twice as bright. The original shows them quite dim."},
       {"speed_units", "Speed units", false, {{"mph", "mph"}, {"kmh", "km/h"}}, "mph", kDisplay,
        "What the speed in the HUD is shown in."},
+      // How wide the race's cameras see, whichever there is and however fast it goes (port_field_of_view in the port).
+      {"field_of_view", "Field of view", false, {}, "100", kDisplay,
+       "How much of the course the camera sees during an event, as a share of the game's own. Higher makes everything look smaller and faster.", "", false, 0, {}, 70, 150},
       // Marking highlights and choosing cameras in a replay ("Advanced"), or only watching it.
       {"replay_controls", "Full replay controls", false, {}, "", kDisplay,
        "Lets you mark highlights and choose cameras in replays, not only watch them."},

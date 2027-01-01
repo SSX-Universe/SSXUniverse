@@ -22,6 +22,10 @@ std::string OneLine(std::string text) {
 
 }  // namespace
 
+bool MarkPrepared(const std::string& libraryRoot) {
+  return platform::CreateDirectories(libraryRoot) && platform::WriteFile(platform::JoinPath(libraryRoot, kPreparedFile), "The games in this folder are ready to play.\n");
+}
+
 int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter*>& importers, const std::vector<PrepareDisc>& discs,
             const std::function<void(const std::string&)>& say) {
   say("progress 0.01 Checking your games");
@@ -37,20 +41,24 @@ int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter
   };
   for (const PrepareDisc& disc : discs) {
     const auto asked = std::find_if(importers.begin(), importers.end(), [&](const GameImporter* i) { return disc.gameId == i->GameId(); });
-    if (asked == importers.end()) return say("There is no game called " + OneLine(disc.gameId) + "."), 2;
+    const bool any = disc.gameId == kAnyGame;
+    // Not a disc but where RecompLauncher found that the game is there (`into` in recomplauncher.json), so it asked for none.
+    if (platform::IsDirectory(disc.path) && (any ? !library.Installed().empty() : library.Find(disc.gameId) != nullptr)) continue;
+    if (asked == importers.end() && !any) return say("There is no game called " + OneLine(disc.gameId) + "."), 2;
     const IdentifyResult found = IdentifyFile(disc.path, importers);
-    if (found.status != IdentifyStatus::Supported || found.importer != *asked) {
-      const std::string why = OneLine(found.importer ? std::format("This is {}. Choose your copy of {}.", found.importer->GameName(), (*asked)->GameName()) : found.message);
+    if (found.status != IdentifyStatus::Supported || (!any && found.importer != *asked)) {
+      const std::string why = OneLine(found.importer && !any ? std::format("This is {}. Choose your copy of {}.", found.importer->GameName(), (*asked)->GameName()) : found.message);
       say(std::format("wrong-input {} {}", disc.gameId, why));
       say(why);
       return 1;
     }
-    const std::vector<Manifest> there = library.FindAll(disc.gameId);
+    const std::vector<Manifest> there = library.FindAll(found.importer->GameId());
     const auto same = std::find_if(there.begin(), there.end(), [&](const Manifest& m) { return m.versionId == found.version->versionId; });
-    const InstallPaths paths = InstallPaths::For(libraryRoot, disc.gameId, found.version->versionId);
+    const InstallPaths paths = InstallPaths::For(libraryRoot, found.importer->GameId(), found.version->versionId);
     const bool whole = same != there.end() && platform::PathExists(paths.files);
-    if (whole && (same->importerVersion >= (*asked)->ImporterVersion() || platform::PathExists(paths.image))) continue;  // ready, or see below
-    add(JobKind::Install, *asked, *found.version, disc.path);
+    if (whole && (same->importerVersion >= found.importer->ImporterVersion() || platform::PathExists(paths.image))) continue;  // ready, or see below
+    const bool twice = std::any_of(work.begin(), work.end(), [&](const InstallRequest& r) { return r.importer == found.importer && r.version.versionId == found.version->versionId; });
+    if (!twice) add(JobKind::Install, found.importer, *found.version, disc.path);
   }
   for (const Manifest& m : library.Installed()) {
     for (const GameImporter* importer : importers) {
@@ -66,12 +74,18 @@ int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter
 
   const std::string ready = platform::JoinPath(libraryRoot, kPreparedFile);
   const auto finish = [&] {
-    if (platform::CreateDirectories(libraryRoot) && platform::WriteFile(ready, "The games in this folder are ready to play.\n")) return true;
+    if (MarkPrepared(libraryRoot)) return true;
     say(std::format("Could not write in {}.", libraryRoot));
     return false;
   };
   if (work.empty()) {
-    if (!platform::PathExists(ready) && !finish()) return 1;
+    if (library.Installed().empty()) {
+      platform::RemovePath(ready);
+      return say("No game is set up yet. Choose your disc."), 1;
+    }
+    // Always anew: RecompLauncher can have put a disc there under that name (`into` in recomplauncher.json). WriteFile puts a
+    // new file in its place, so a link to the player's image is only taken away, never written through.
+    if (!finish()) return 1;
     say("progress 1 Already built");
     return 0;
   }
@@ -89,7 +103,9 @@ int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter
       if (status.stage == JobStage::Done) break;
       if (status.Finished()) {
         // A kept image that can't be unpacked any more is made anew from the player's, where there is one.
-        const auto disc = std::find_if(discs.begin(), discs.end(), [&](const PrepareDisc& d) { return d.gameId == work[i].importer->GameId(); });
+        const auto disc = std::find_if(discs.begin(), discs.end(), [&](const PrepareDisc& d) {
+          return d.gameId == work[i].importer->GameId() || (d.gameId == kAnyGame && IdentifyFile(d.path, importers).importer == work[i].importer);
+        });
         if (copies || disc == discs.end()) return say(OneLine(status.message)), 1;
         work[i].kind = JobKind::Install, work[i].sourcePath = disc->path;
         work[i].sourceName = disc->path.substr(disc->path.find_last_of("/\\") + 1);

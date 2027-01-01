@@ -83,6 +83,9 @@ const std::vector<Option>& Options() {
        "Shows the race clock, the finish and the results to a thousandth of a second. The original shows whole seconds."},
       {"camera", "Camera", false, {{"near", "Near"}, {"mid", "Mid"}, {"far", "Far"}}, "mid", kDisplay,
        "Where the camera is during an event."},
+      // How wide the race's cameras see, whichever there is and however fast it goes (port_field_of_view in the port).
+      {"field_of_view", "Field of view", false, {}, "100", kDisplay,
+       "How much of the course the camera sees during an event, as a share of the game's own. Higher makes everything look smaller and faster.", "", false, 0, {}, 70, 150},
       {"arcade_sounds", "Arcade sounds", true, {}, "", kSound,
        "Arcade-style effects and speech on top of the other sounds, as the game's own option had it."},
       {"dj_speech", "DJ speech", true, {}, "", kSound,

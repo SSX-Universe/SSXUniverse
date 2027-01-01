@@ -54,8 +54,18 @@ bool ReadFile(const std::string& path, std::vector<u8>& out) {
 }
 
 namespace {
+// `marked` has the portable.ini, and the data is in `base`: two folders only for an AppImage.
+std::string LeftByRecompLauncher(const std::string& marked, const std::string& base) {
+  const auto toPath = [](const std::string& s) { return std::filesystem::path(reinterpret_cast<const char8_t*>(s.c_str())); };
+  std::error_code ec;
+  if (!std::filesystem::is_directory(toPath(JoinPath(base, "recompdata")), ec)) return {};
+  const bool ours = std::filesystem::is_regular_file(toPath(JoinPath(marked, "portable.ini")), ec) && std::filesystem::is_directory(toPath(JoinPath(base, "Data")), ec);
+  return ours ? std::string() : JoinPath(base, "recompdata") + "/";
+}
+
 std::string PortableData(const std::string& marked, const std::string& base) {
   const auto toPath = [](const std::string& s) { return std::filesystem::path(reinterpret_cast<const char8_t*>(s.c_str())); };
+  if (std::string left = LeftByRecompLauncher(marked, base); !left.empty()) return left;
   std::error_code ec;
   if (!std::filesystem::is_regular_file(toPath(JoinPath(marked, "portable.ini")), ec)) return {};
   // No falling back to the user's folders if this can't be made: portable means nothing is left there.
@@ -74,7 +84,10 @@ bool StartedByRecompLauncher() {
 
 std::string RecompLauncherDataPath() {
   const char* const given = StartedByRecompLauncher() ? SDL_getenv("RECOMPLAUNCHER_DATA") : nullptr;
-  if (!given || !*given) return {};
+  if (!given || !*given) {
+    const std::string image = GetAppImagePath();
+    return LeftByRecompLauncher(GetBasePath(), image.empty() ? GetBasePath() : image.substr(0, image.rfind('/')));
+  }
   const std::string data = JoinPath(given, "");
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::path(reinterpret_cast<const char8_t*>(data.c_str())), ec);

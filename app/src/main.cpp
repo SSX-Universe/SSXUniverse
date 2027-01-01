@@ -357,6 +357,8 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.prepare = true;
     } else if (StartsWith(arg, "--disc=", v) && v.find(':') != std::string::npos) {
       opt.discs.push_back({v.substr(0, v.find(':')), v.substr(v.find(':') + 1)});
+    } else if (arg == "--launcher") {
+      // The main screen, as without any options: for RecompLauncher, which wants to know what it starts (docs/recomplauncher.md).
     } else if (arg == "--online") {
       opt.openOnline = true;
     } else if (arg == "--single-event") {
@@ -1282,7 +1284,7 @@ int Run(Options opt) {
     const auto addGameOptions = [&](const char* gameId, const auto& options) {
       launcher::GameOptionList list{gameId, {}};
       for (const auto& o : options) {
-        launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0', o.about, platform::PadInputFromId(o.input), o.layoutOf};
+        launcher::GameOption option{o.key, o.label, o.defaultValue, {}, o.defaultChoice, o.category, *o.input != '\0', o.controls || *o.input != '\0', o.about, platform::PadInputFromId(o.input), o.layoutOf, {}, o.least, o.most};
         for (const auto& label : o.labels) option.labels.push_back({label.id, label.label});
         if (option.isKey) keyInputs[gameId].emplace_back(o.key, o.input);
         for (const auto& choice : o.choices) option.choices.push_back({choice.id, choice.label});
@@ -1329,6 +1331,9 @@ int Run(Options opt) {
     }
     app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods,
         [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetCachePath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); }));
+    const ServerPlace listed = OfficialServer(opt);  // which gathers the lists of all sources of mods (ADR 0004)
+    app.SetModDownloads(std::make_unique<launcher::ModDownloads>(launcher::ModDownloads::Setup{.list = listed.address.empty() ? std::string() : listed.address + "/v1/site/mods", .thisMachine = listed.here,
+        .folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), ".downloads")}));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
@@ -1443,7 +1448,7 @@ int Run(Options opt) {
     for (const launcher::GameOptionList& list : gameOptionLists) {
       if (list.gameId != gameId) continue;
       for (const launcher::GameOption& o : list.options) {
-        const std::string fallback = o.choices.empty() && !o.isKey ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
+        const std::string fallback = o.choices.empty() && !o.isKey && o.most == 0 ? (o.defaultValue ? "true" : "false") : o.defaultChoice;
         options.emplace_back(o.key, o.layoutOf ? launcher::GameLayout(app.GetSettings().gameOptions, list, o.layoutOf).own
                                                : launcher::GameOptionText(app.GetSettings().gameOptions, gameId, o.key, fallback));
       }
@@ -3098,7 +3103,7 @@ int Run(Options opt) {
         if (!idle.OnEvent(e, platform::NowSeconds())) onlineView->OnEvent(e);
       }
       const launcher::OnlineSettings& look = app.GetSettings().online;
-      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, look.ghost, look.sideBySide, {}};
+      app::OnlineView::Look seen{static_cast<float>(look.renderDistance), look.fullRiderDetail, look.namesShowThrough, look.metricSpeed, look.ghost, look.sideBySide, static_cast<float>(look.fieldOfView) / 100.0f, {}};
       for (const launcher::GameOptionList& list : onlineLooks) {
         if (list.gameId != onlineView->GameId()) continue;
         for (const launcher::GameOption& o : list.options) {

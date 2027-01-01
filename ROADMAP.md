@@ -247,7 +247,11 @@ Goal: modding the SSX games is easier here than anywhere else, without the proje
 - [ ] A runtime for each session that leaves nothing behind
 - [ ] What a script can hear of (a race's start, a landed trick, the finish), read and do, for each title
 
-No mod browser or downloads in the launcher: mods come from wherever players share them.
+**Downloads.** Download mods in the Workshop lists the mods of any number of sources, which the official server gathers (ADR 0004). The mods stay where their authors put them.
+
+- [~] The page, with our own public list as the first source. Left: switching the list on for everybody
+- [ ] Lists of other SSX decomp and recomp projects
+- [ ] Pictures of the mods, and a search
 
 ## Phase 14: Speedrunning support
 
@@ -296,7 +300,7 @@ The right-hand column is a starting suggestion, not a decision. What has been de
 | The decomps move on, and patches stop applying | Pinned commits, few edits, and the shim for everything else |
 | Online play brings hosting cost, moderation and legal exposure | No game assets over the wire, addresses kept by the relay, reports and removal, and the owner's yes for every change to the server |
 | What strangers send reaches the game | Every packet and file is checked before use. The room program should be fuzzed |
-| Mods shared online could contain the original game's files | The launcher never downloads or sends mods; a warning about such files is planned |
+| Mods shared online could contain the original game's files | The launcher never sends mods, and only downloads what a source lists, whose entries are looked at by people; a warning about such files is planned |
 | Speedrun results are not trusted if timing or behaviour differs | Document differences per game; records in run files; agree allowed features with communities |
 | Discs may use copy protection or be unreadable | Normal reads only, no circumvention. Images are the other way in |
 | The software backend is too slow for the games | Launcher and test reference first; games are a stretch goal |

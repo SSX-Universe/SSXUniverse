@@ -187,6 +187,7 @@ void Sanitize(Settings& s) {
   if (OnlineSettings::LastEvent& last = s.online.last; !IsGameOptionKey(last.game) || !IsCharacterId(last.course) || !IsGameOptionKey(last.event)) last = {};
   s.online.last.opponents = std::clamp(s.online.last.opponents, 0, kMostOpponents);
   s.online.renderDistance = Nearest(kRenderDistances, s.online.renderDistance);
+  s.online.fieldOfView = std::clamp(s.online.fieldOfView, kLeastFieldOfView, kMostFieldOfView);
   s.online.roomPlayers = std::clamp(s.online.roomPlayers, kFewestRoomPlayers, kMostRoomPlayers);
   s.online.roomFinish = Nearest(kFinishTimes, s.online.roomFinish);
   s.online.roomNext = static_cast<NextEvent>(std::clamp(static_cast<int>(s.online.roomNext), 0, static_cast<int>(NextEvent::Count) - 1));
@@ -277,6 +278,7 @@ std::string SerializeSettings(const Settings& s) {
     out += std::format("online.last_game = {}\nonline.last_course = {}\nonline.last_event = {}\nonline.last_opponents = {}\n", last.game, last.course, last.event, last.opponents);
   }
   out += std::format("online.render_distance = {}\n", s.online.renderDistance);
+  out += std::format("online.field_of_view = {}\n", s.online.fieldOfView);
   out += std::format("online.full_rider_detail = {}\n", s.online.fullRiderDetail);
   out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
   out += std::format("online.metric_speed = {}\n", s.online.metricSpeed);
@@ -394,6 +396,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.last_event") s.online.last.event = std::string(value);
     else if (key == "online.last_opponents") ok = ParseInt(value, s.online.last.opponents);
     else if (key == "online.render_distance") ok = ParseInt(value, s.online.renderDistance);
+    else if (key == "online.field_of_view") ok = ParseInt(value, s.online.fieldOfView);
     else if (key == "online.full_rider_detail") ok = ParseBool(value, s.online.fullRiderDetail);
     else if (key == "online.names_show_through") ok = ParseBool(value, s.online.namesShowThrough);
     else if (key == "online.vibration") ok = ParseBool(value, s.online.vibration);

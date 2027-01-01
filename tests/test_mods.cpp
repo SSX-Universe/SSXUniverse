@@ -15,6 +15,7 @@
 #include "ssx/games/common/texture_index.h"
 #include "ssx/games/common/texture_pack.h"
 #include "ssx/games/tricky/levels.h"
+#include "ssx/launcher/mod_downloads.h"
 #include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/platform/file_part.h"
@@ -956,4 +957,23 @@ SSX_TEST(ModsBringLevelsInFolders) {
   std::string ring = CameraFile(true);
   ring[32] = 32, ring[33] = ring[34] = ring[35] = 0;
   CHECK(!check(ring).empty());
+}
+
+// The list of mods to download comes from a server, which has it from others: what is wrong in it is left out alone.
+SSX_TEST(ListsOfModsToDownloadAreRead) {
+  const std::string sum(64, 'a');
+  const auto entry = [&](const std::string& source, const std::string& id, const std::string& url, const std::string& size, const std::string& sha, const std::string& day = "2027-01-01") {
+    return std::format(R"({{"source":"{}","id":"{}","game":"ssx3","type":"board","name":"N {}","author":"A","version":"1","description":"D","updated":"{}","file":{{"url":"{}","size":{},"sha256":"{}"}}}})", source, id, id, day, url, size, sha);
+  };
+  const std::string ok = "https://example.com/a.zip";
+  const std::string json = R"({"format":2,"sources":[{"id":"one","name":"One","url":"https://example.com"},{"id":"two","name":"Two"},{"id":"two","name":"Again"},{"id":"?","name":"Bad"},{"id":"else","name":"Else","works":false}],"mods":[)" + entry("else", "z", ok, "5", sum) + "," + entry("one", "a.b", ok, "5", sum) + "," + entry("two", "a.b", ok, "5", sum, "2027-01-02") + "," +
+                           entry("one", "a.b", ok, "7", sum) + "," + entry("three", "c", ok, "5", sum) + "," + entry("one", "../c", ok, "5", sum) + "," + entry("one", "d", "http://example.com/a.zip", "5", sum) + "," + entry("one", "e", "file:///c:/a.zip", "5", sum) + "," +
+                           entry("one", "f", ok, "-5", sum) + "," + entry("one", "g", ok, "1e300", sum) + "," + entry("one", "h", ok, "5", "aa") + "," + entry("one", "i", "http://127.0.0.1:1/a.zip", "5", sum) + ",7]}";
+  ModCatalog list;
+  std::string error;
+  CHECK(ReadModCatalog(json, false, list, error));
+  CHECK(list.sources.size() == 2 && list.Source("two")->name == "Two" && list.mods.size() == 2 && list.leftOut == 10);
+  CHECK(list.mods[0].source == "two" && list.mods[1].source == "one" && list.mods[1].size == 5 && list.mods[1].kind == ModKind::Board);  // the same id of two sources, the newest first
+  CHECK(ReadModCatalog(json, true, list, error) && list.mods.size() == 3);
+  for (const char* bad : {"", "[]", "{}", R"({"format":1,"sources":[],"mods":[]})", R"({"format":2,"mods":[]})", R"({"format":2,"sources":[],"mods":{}})"}) CHECK(!ReadModCatalog(bad, false, list, error) && !error.empty());
 }

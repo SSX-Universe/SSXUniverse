@@ -53,6 +53,7 @@ struct GameOption {
   platform::PadInput plays = platform::PadInput::Unknown;  // isKey: what of a controller the key stands for
   int layoutOf = 0;                       // the choice of how the controls of player 1 or 2 are laid out
   std::vector<GameOptionChoice> labels;   // isKey: what it does under another layout, by the layout's id
+  int least = 0, most = 0;                // with a `most`: a slider in percent between these two, defaultChoice at first
 };
 // The key chosen for an option that is one; a stored one that isn't a key any more counts as the default.
 platform::Key GameOptionKey(const GameOptionValues& values, std::string_view gameId, const GameOption& option);
@@ -151,7 +152,7 @@ public:
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
   static constexpr std::string_view kLauncherTab = "launcher";
   // SSX Online's rows on the Games page, and Vibration on Controls.
-  enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed, Vibration, Ghost, SideBySide, ShareOutfits, GoOn, SendRuns, Direct, Chat };
+  enum class OnlineRow { RenderDistance, RiderDetail, Names, Speed, Vibration, Ghost, SideBySide, ShareOutfits, GoOn, SendRuns, Direct, Chat, FieldOfView };
   static ui::WidgetId OnlineRowId(OnlineRow row) { return ui::HashId("online_setting", static_cast<int>(row)); }
   // The same for the row that clears the kept disc image.
   std::string TakeClearImageRequest() { return std::exchange(clearImageRequest_, std::string()); }

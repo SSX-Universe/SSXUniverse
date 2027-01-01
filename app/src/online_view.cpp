@@ -1278,7 +1278,10 @@ void OnlineView::Ride(float dt) {
   else if (!replay_) Spectate();
   else EndReplay();
   const auto between = [&](const online::RiderState& before, const online::RiderState& now) {
-    return !StepByStep() ? online::Between(before, now, static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : now;
+    online::RiderState out = !StepByStep() ? online::Between(before, now, static_cast<float>(std::clamp(stepsDue_, 0.0, 1.0))) : now;
+    // Only of the pictures: what the riders' steps see stays as their game has it.
+    if (look_.fieldOfView != 1.0f) out.camera.fieldOfView = 2.0f * std::atan(std::tan(out.camera.fieldOfView * 0.5f) * look_.fieldOfView);
+    return out;
   };
   shown_ = between(before_, Me());
   for (size_t i = 0; i < others_.size(); ++i) {

@@ -5,6 +5,7 @@
 #include "ssx/ui/widgets.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <functional>
@@ -166,6 +167,13 @@ struct SettingsScreen::PageRows {
   void Slider(ui::WidgetId id, std::string label, int& value, int first, int most, std::string what, int least = 0) {
     Add(id, std::move(what), value != first, PercentText(first), [this, id, label = std::move(label), &value, least, most](const Rect& row) {
       ui::SliderRow(f.ui, f.canvas, screen.theme_, id, row, label, value, least, most, 5, "%");
+    });
+  }
+  // The same for a value that is kept elsewhere.
+  void Slider(ui::WidgetId id, std::string label, int value, int first, int least, int most, std::string what, std::function<void(int)> set) {
+    Add(id, std::move(what), value != first, PercentText(first), [this, id, label = std::move(label), value, least, most, set = std::move(set)](const Rect& row) {
+      int now = value;
+      if (ui::SliderRow(f.ui, f.canvas, screen.theme_, id, row, label, now, least, most, 5, "%")) set(now);
     });
   }
   // `first` is the choice it has at first; -1 where that depends on the machine.
@@ -970,6 +978,8 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
     page.Heading("HUD and camera");
     page.Choice(OnlineRowId(OnlineRow::Speed), "Speed units", {"mph", "km/h"}, online.metricSpeed ? 1 : 0, first.metricSpeed ? 1 : 0, "What the speed in the HUD is shown in.",
                 [&online](int i) { online.metricSpeed = i == 1; });
+    page.Slider(OnlineRowId(OnlineRow::FieldOfView), "Field of view", online.fieldOfView, first.fieldOfView, kMostFieldOfView,
+                "How much of the course the camera sees, as a share of what the game you play as shows. Higher makes everything look smaller and faster.", kLeastFieldOfView);
     page.Toggle(OnlineRowId(OnlineRow::Names), "Names show through things", online.namesShowThrough, first.namesShowThrough,
                 "Riders' names can be seen through whatever is in front of them.", [&online](bool on) { online.namesShowThrough = on; });
     page.Choice(OnlineRowId(OnlineRow::SideBySide), "Split screen for two", {"Top and bottom", "Side by side"}, online.sideBySide ? 1 : 0, first.sideBySide ? 1 : 0,
@@ -986,6 +996,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
         for (const GameOption& o : list.options) values.erase(std::format("{}.{}", list.gameId, OnlineLookKey(o.key)));
       }
       online.renderDistance = first.renderDistance;
+      online.fieldOfView = first.fieldOfView;
       online.fullRiderDetail = first.fullRiderDetail;
       online.namesShowThrough = first.namesShowThrough;
       online.metricSpeed = first.metricSpeed;
@@ -1160,9 +1171,19 @@ void SettingsScreen::AddOptions(PageRows& page, const GameEntry& game, GameOptio
   }
 }
 
-// One of a game's options, on or off or one of its choices, saved under `key`.
+// One of a game's options, on or off, a slider or one of its choices, saved under `key`.
 void SettingsScreen::AddGameOption(PageRows& page, const std::string& gameId, const GameOption& o, const std::string& key, GameOptionValues& values) {
   const ui::WidgetId id = GameOptionId(gameId, key);
+  if (o.most > 0) {
+    const auto number = [&o](const std::string& text) {
+      int n = o.least;
+      std::from_chars(text.data(), text.data() + text.size(), n);
+      return std::clamp(n, o.least, o.most);
+    };
+    page.Slider(id, o.label, number(GameOptionText(values, gameId, key, o.defaultChoice)), number(o.defaultChoice), o.least, o.most, o.about,
+                [&values, gameId, key](int n) { SetGameOptionText(values, gameId, key, std::to_string(n)); });
+    return;
+  }
   if (o.choices.empty()) {
     page.Toggle(id, o.label, GameOptionValue(values, gameId, key, o.defaultValue), o.defaultValue, o.about, [&values, gameId, key](bool on) { SetGameOptionValue(values, gameId, key, on); });
     return;
