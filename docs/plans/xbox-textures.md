@@ -29,12 +29,45 @@ From the materials and the shaders in the program:
 - **Riders.** A material (`.mxf`) names five textures: colour, one that is never used, bump, gloss, and `envr`. Bump maps are normal maps in
   tangent space (x, y, z as 0 to 255). Light is worked out for each pixel from one direction, `N.L`, over the lamps' light at each vertex. The
   shine is `(N.H)^8`, or `^16` in the other of the two shaders, times the gloss map's colour. A material that names `envr`
-  (a few suits and boots) also reflects **what is on the screen**: the name is only a switch, and the program takes the picture last shown
+  (the boots of seven riders and one suit) also reflects **what is on the screen**: the name is only a switch, and the program takes the picture last shown
   (`GetBackBuffer(-1)`) as the texture, found by where the vertex's normal points as seen by the camera (not the bumped one), times the gloss map.
   A second shader, for a whole rider, mixes it over their own colour the more, the brighter the gloss; what turns it on isn't known. Boards have gloss and no bump map.
 - **Snow.** Each patch names a texture, a bump map and a light map. A texture always has the same bump map, so one can go by its texture.
   The colour times the light map is darkened by how far the bumped surface is turned from the sun. There is no shine in that shader.
 - **Models on a course** have neither.
+
+## The mod made from the disc
+
+The owner's decisions (2027-01-02): it is tagged, what only it needs goes by that tag, converting puts everything in the PS2 version's places, and
+the light maps wait.
+
+- **The tag is `Xbox`**, and converting gives it, as the PCSX2 packs get theirs. Only pictures of a mod with it get the Xbox's own
+  handling: the reflection of the screen, and later its light maps. Everything else in it is as in any mod: `NNNN.png`, `NNNN_b.png` and `NNNN_g.png`
+  ([bump-and-gloss.md](bump-and-gloss.md)). `BuildModOverlay` notes it with each picture (`xbox <id>`), so where another mod's
+  picture wins, that one is shown without it.
+- **Converting maps it all back to the PS2 version's files**, so that the mod has nothing of the Xbox's formats or names, and the game and the other mods
+  need to know nothing of them:
+
+| On the Xbox's disc | In the mod |
+| --- | --- |
+| A rider's or a board's texture (319 of 319 have theirs) | the same texture's folder in the PS2's archive, `0000.png` |
+| `st_b`, `bt_b`, `hd_b`, `hm_b` | `0000_b.png` of that rider's suit, boots, head and headwear, for every outfit |
+| `st_g`, `bt_g`, `hd_g`, `hm_g`, `bd_g` | `0000_g.png` in the same way, and of the boards |
+| A course's textures, by their numbers, and its sky | the same numbers in the PS2's file |
+| A course's bump maps, which its patches name | `NNNN_b.png` of the texture those patches have |
+| Materials that name `envr` | `xbox.txt` in the mod: the textures that reflect |
+| Light maps | left out |
+| Menus | left out where they show the Xbox or its controller |
+
+- The names come from the player's own disc and install, compared as it is converted. What has no place on the PS2 is left out with a line in the log, and
+  so are pictures that are the same as the PS2's.
+- **What reflects:** the boots of Brodi, JP, Kaori, Luther, Mac, Marisol and Moby, and Moby's suit, mostly on the most detailed models. The PS2's
+  models mark Moby's suit alone, so it can't go by those: hence the list. On the Xbox only some of the triangles with a texture reflect, and the
+  list knows textures, so the gloss map has to keep the rest matt. If it shows where it shouldn't, converting can work out from the
+  Xbox's model which part of the picture it is for.
+- **Light maps, for now:** the PS2's stay. The Xbox multiplies by its own, where the PS2 takes away and then multiplies, so its
+  pictures under the PS2's sum would be wrong. Later either the tag switches the sum, or converting works out what gives the same with the PS2's.
+- It is made on the player's machine from their disc image, and is for them alone: never shared, nor on any list of mods.
 
 ## What we would need
 
