@@ -521,7 +521,8 @@ void cSSXAudio::CROWD_Stop(int handle, float fadeTime)
         int instance;
         int slot;
         CROWD_SplitHandle(handle, &instance, &slot);
-        mpCrowdInstances[instance].StopSlot(slot, fadeTime);
+        if (tCrowdInstance* crowd = CrowdOf(instance)) // ONLINE: checked
+            crowd->StopSlot(slot, fadeTime);
     }
 }
 
@@ -531,32 +532,42 @@ void cSSXAudio::CROWD_SetVolume(int handle, int value)
         int instance;
         int slot;
         CROWD_SplitHandle(handle, &instance, &slot);
-        mpCrowdInstances[instance].SetSlotVolume(slot, value);
+        if (tCrowdInstance* crowd = CrowdOf(instance)) // ONLINE: checked
+            crowd->SetSlotVolume(slot, value);
     }
+}
+
+// ONLINE: the crowd of a view, or none. Who has no view of their own (-1) is seen in, and so cheered by, the first one's, as in
+// SSX Tricky's.
+tCrowdInstance* cSSXAudio::CrowdOf(int view)
+{
+    if (view == -1)
+        view = 0;
+    return mpCrowdInstances && view >= 0 && view < mNumInstances ? &mpCrowdInstances[view] : 0;
 }
 
 void cSSXAudio::CROWD_PlayTrick(int intensity, int instance)
 {
-    if (mpCrowdInstances)
-        mpCrowdInstances[instance].PlayTrick(intensity);
+    if (tCrowdInstance* crowd = CrowdOf(instance))
+        crowd->PlayTrick(intensity);
 }
 
 void cSSXAudio::CROWD_PlayFall(int intensity, int instance)
 {
-    if (mpCrowdInstances)
-        mpCrowdInstances[instance].PlayFall(intensity);
+    if (tCrowdInstance* crowd = CrowdOf(instance))
+        crowd->PlayFall(intensity);
 }
 
 void cSSXAudio::CROWD_StartAnticipate(int instance)
 {
-    if (mpCrowdInstances)
-        mpCrowdInstances[instance].StartAnticipate();
+    if (tCrowdInstance* crowd = CrowdOf(instance))
+        crowd->StartAnticipate();
 }
 
 void cSSXAudio::CROWD_StopAnticipate(int instance)
 {
-    if (mpCrowdInstances)
-        mpCrowdInstances[instance].StopAnticipate();
+    if (tCrowdInstance* crowd = CrowdOf(instance))
+        crowd->StopAnticipate();
 }
 
 void cSSXAudio::CROWD_Open()
@@ -566,11 +577,12 @@ void cSSXAudio::CROWD_Open()
 
 int cSSXAudio::CROWD_Play(int unknown)
 {
-    if (!mpCrowdInstances)
+    tCrowdInstance* crowd = CrowdOf(OPTS_GetViewport());
+    if (!crowd)
         return -1;
-    int slot = mpCrowdInstances[OPTS_GetViewport()].AddSound(*this, unknown);
+    int slot = crowd->AddSound(*this, unknown);
     if (slot >= 0)
-        slot = (slot << 8) | OPTS_GetViewport();
+        slot = (slot << 8) | static_cast<int>(crowd - mpCrowdInstances);
     OPTS_Close();
     return slot;
 }
@@ -590,9 +602,8 @@ void cSSXAudio::UpdateSwellCallback(cBankMonitorInstance* monitor, float delta)
 
 int cSSXAudio::GetInstanceIntensity(int instance)
 {
-    if (instance < mNumInstances)
-        return mpCrowdInstances[instance].mLevel;
-    return 0;
+    const tCrowdInstance* crowd = CrowdOf(instance);
+    return crowd ? crowd->mLevel : 0;
 }
 
 cSSXAudio* gpCrowdSys = 0;
