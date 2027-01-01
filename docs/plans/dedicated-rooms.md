@@ -12,7 +12,7 @@ One piece of code (`room/`) runs in two programs:
 | **Somebody's own** | `"SSX Universe.exe" --room --game ssx3 --most 6 --next vote`, on any PC | The account that is signed in there |
 
 A room keeps to one kind of event on every map, also where that map's game has it for another: `--event` (`race`, which is usual, `slopestyle`,
-`mirror-race`, `mirror-slopestyle` or `freeride`). Whoever made the room changes it in Event settings, whoever picks the maps, and an
+`mirror-race`, `mirror-slopestyle`, `freeride`, `knockdown` or `time-challenge`). Whoever made the room changes it in Event settings, whoever picks the maps, and an
 admin with `event`. What an admin picks with `pick` is of its own kind, for once.
 
 Options, for both: `--game` (`ssx`, `tricky` or `ssx3`: what it begins with), `--most` (riders, 2 to 6 on the server), `--next`
@@ -44,7 +44,7 @@ comes after it. With Next map on "You pick" they choose the game and map in the 
 | Only who controls it picks (`pick`) | It waits until they have |
 | Its maps, if nothing else is said | A random one of the votes (`random`) |
 | Knockdown | As any game, on any map that is listed for a race or for points |
-| Time challenge | No computer riders. It has no word for `--event` or `pick` yet, as the server doesn't know it, and is told to it as a race |
+| Time challenge | As any game, on any map that is listed for a race or for points, without computer riders |
 | No votes | A map by chance that everybody has, not the last one, and never a freeride |
 
 - What is picked for it holds for the next event only, in a room that votes. Picked during a race, it comes after it.
@@ -61,7 +61,7 @@ Lines on its input and output. `--version` prints `party <number>`, `online::kPa
 | To it | |
 | --- | --- |
 | `ticket <address:port> <connection> <sendKey> <receiveKey>` | First: the host's way into the relay, in hex |
-| `pick <course id> <event>` | `race`, `slopestyle`, `mirror-race`, `mirror-slopestyle` or `freeride` |
+| `pick <course id> <event>` | `race`, `slopestyle`, `mirror-race`, `mirror-slopestyle`, `freeride`, `knockdown` or `time-challenge` |
 | `event <event>` | What the room keeps to from then on |
 | `owner <slot> <most>` | Who made the room is in it, in that slot of the relay, and moves its computer riders. They can set it to that many players, 6 without the number |
 | `keeper <slot> <most>` | An admin took control of the room or gave it to that player: until they leave they have what its owner has. `keeper 0` takes it back. A room that is nobody's is then again as it was started |

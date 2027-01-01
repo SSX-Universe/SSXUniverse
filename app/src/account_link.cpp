@@ -163,8 +163,9 @@ void Read(const JsonValue& profile, ServerAccount& account) {
   account.runs.clear();
   const JsonValue* places = profile.Find("places");
   for (const JsonValue& p : places ? places->items : std::vector<JsonValue>{}) {
-    const auto event = EventOf(p.Text("event"));
+    auto event = EventOf(p.Text("event"));
     if (!event) continue;
+    if (Yes(p, "timeChallenge") && *event == launcher::BoardOf(launcher::EventType::TimeChallenge)) event = launcher::EventType::TimeChallenge;
     account.runs.push_back({.courseId = Shown(p.Text("course"), 64), .gameId = Shown(p.Text("game"), 32), .riderId = Shown(p.Text("rider"), 64), .type = *event,
                             .place = static_cast<int>(std::min(Number(p, "place"), 1e9)), .of = static_cast<int>(std::min(Number(p, "of"), 1e9)), .time = Number(p, "time"),
                             .points = static_cast<u32>(Number(p, "points")), .old = Yes(p, "old")});
@@ -173,8 +174,8 @@ void Read(const JsonValue& profile, ServerAccount& account) {
 
 const char* EventWord(launcher::EventType type) {
   using enum launcher::EventType;
-  // Knockdown and the time challenge have none: the official server doesn't know them yet, and takes no word that it doesn't know.
-  return type == Race ? "race" : type == Slopestyle ? "slopestyle" : type == MirrorRace ? "mirror-race" : type == MirrorSlopestyle ? "mirror-slopestyle" : type == Freeride ? "freeride" : "";
+  return type == Race ? "race" : type == Slopestyle ? "slopestyle" : type == MirrorRace ? "mirror-race" : type == MirrorSlopestyle ? "mirror-slopestyle" : type == Freeride ? "freeride"
+       : type == Knockdown ? "knockdown" : type == TimeChallenge ? "time-challenge" : "";
 }
 
 // 64 hex digits.
@@ -248,6 +249,7 @@ i64 TimeOf(const std::string* text) {
 // A run on one of the server's leaderboards.
 launcher::LeaderboardRun RunOf(const JsonValue& from, const launcher::BoardAsk& ask, std::string course) {
   launcher::LeaderboardRun run{.courseId = std::move(course), .gameId = ask.gameId, .type = ask.type, .characterId = Shown(from.Text("rider"), 64), .character = {}, .time = Number(from, "time"), .points = static_cast<u32>(Number(from, "points")), .when = TimeOf(from.Text("received"))};
+  if (Yes(from, "timeChallenge") && ask.type == launcher::BoardOf(launcher::EventType::TimeChallenge)) run.type = launcher::EventType::TimeChallenge;
   run.shared = !Yes(from, "me");
   run.player = Shown(from.Text("name"), 32);
   if (Yes(from, "old")) {
@@ -894,7 +896,7 @@ launcher::OnlineBoards AccountLink::LookAt(const launcher::BoardAsk& ask) {
   const std::lock_guard lock(s.mutex);
   Boards out{.state = Boards::State::SignIn, .ask = ask};
   if (s.session.empty() || s.view.account.state == ServerAccount::State::Banned) return out;
-  const std::string about = std::format("game={}&event={}{}", InAddress(ask.gameId), EventWord(ask.type), ask.riderId.empty() ? std::string() : "&rider=" + InAddress(ask.riderId));
+  const std::string about = std::format("game={}&event={}{}", InAddress(ask.gameId), EventWord(launcher::BoardOf(ask.type)), ask.riderId.empty() ? std::string() : "&rider=" + InAddress(ask.riderId));
   const std::string bests = "/v1/boards?" + about, runs = "/v1/boards/runs?course=" + InAddress(ask.courseId) + "&" + about;
   for (const std::string& path : {runs, bests}) {
     const auto known = s.boards.find(path);

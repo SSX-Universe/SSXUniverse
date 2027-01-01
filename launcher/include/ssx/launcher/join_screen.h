@@ -24,7 +24,6 @@ constexpr bool ByPoints(EventType type) { return type == EventType::Slopestyle |
 constexpr bool OnLeaderboards(EventType type) { return type < EventType::Freeride || type == EventType::TimeChallenge; }
 // The event whose board it is on: a time challenge's runs are among the races'.
 constexpr EventType BoardOf(EventType type) { return type == EventType::TimeChallenge ? EventType::Race : type; }
-constexpr bool OnServersLeaderboards(EventType type) { return type < EventType::Freeride; }
 // Of the two that a map can be for, race or slopestyle, the one that this is held like.
 constexpr EventType MapEvent(EventType type) { return ByPoints(type) ? EventType::Slopestyle : EventType::Race; }
 

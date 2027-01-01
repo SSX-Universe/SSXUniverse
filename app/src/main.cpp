@@ -2306,8 +2306,8 @@ int Run(Options opt) {
   const auto bestRuns = [&] {
     std::set<std::string> boards, names;
     for (const online::BestRun& r : records.All()) {  // each board's best first
-      if (!launcher::OnServersLeaderboards(app::TypeOf(r.kind, r.mirrored)) || besideMade.contains(online::GhostFileName(r))) continue;
-      if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(r.kind), r.mirrored, r.gameId, r.characterId)).second) continue;
+      if (!launcher::OnLeaderboards(app::TypeOf(r.kind, r.mirrored)) || besideMade.contains(online::GhostFileName(r))) continue;
+      if (!boards.insert(std::format("{} {} {} {} {}", r.courseId, static_cast<int>(online::BoardOf(r.kind)), r.mirrored, r.gameId, r.characterId)).second) continue;
       if (!OtherVersion(r.riding, r.gameId, r.courseId, r.mirrored).empty()) continue;
       if (online::ContentGame(r.characterId) == online::kMadeGame) continue;  // the server doesn't know them, and how they are built may change the ride
       if (std::string name = online::GhostFileName(r); platform::PathExists(platform::JoinPath(ghostFolder, name))) names.insert(std::move(name));
@@ -3017,7 +3017,7 @@ int Run(Options opt) {
       if (const auto best = onlineView->TakeNewBest()) {
         std::string result = best->kind == online::EventKind::Slopestyle ? launcher::PointsText(best->points) + " points" : launcher::RunTimeText(best->time);
         app.Note(best->ofAll ? "New best run" : "New best run as " + nameOf(best->characterId), result, platform::NowSeconds());
-        if (launcher::OnServersLeaderboards(app::TypeOf(best->kind, false))) newBests[best->ghost] = std::move(result);
+        if (launcher::OnLeaderboards(app::TypeOf(best->kind, false))) newBests[best->ghost] = std::move(result);
       }
       if (account && !newBests.empty()) sendRuns(true);
       if (const auto verdict = onlineView->TakeVerdict()) {

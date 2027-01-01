@@ -29,7 +29,7 @@ std::string ReadSetup(std::span<const std::string> args, Setup& setup) {
       else return "--next is vote, random or pick";
     } else if (name == "--event") {
       const std::optional<EventType> event = EventNamed(value);
-      if (!event) return "--event is race, slopestyle, mirror-race, mirror-slopestyle or freeride";
+      if (!event) return "--event is race, slopestyle, mirror-race, mirror-slopestyle, freeride, knockdown or time-challenge";
       setup.event = *event;
     } else if (name == "--port") {
       int port = 0;

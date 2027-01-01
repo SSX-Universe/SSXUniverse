@@ -21,13 +21,13 @@ constexpr double kComesIn = 10.0;     // for who was given control to be seen in
 // Of a race without a time limit: that long after anybody last got nearer to the finish. Down All Peaks takes some 25 minutes.
 constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
 
-// A time challenge isn't among them, as the server doesn't know it yet: it is told of one as a race.
 struct Named {
   const char* name;
   EventType type;
 };
 constexpr Named kEvents[] = {{"race", {EventKind::Race, false}}, {"slopestyle", {EventKind::Slopestyle, false}}, {"mirror-race", {EventKind::Race, true}},
-                             {"mirror-slopestyle", {EventKind::Slopestyle, true}}, {"freeride", {EventKind::Freeride, false}}, {"knockdown", {EventKind::Knockdown, false}}};
+                             {"mirror-slopestyle", {EventKind::Slopestyle, true}}, {"freeride", {EventKind::Freeride, false}}, {"knockdown", {EventKind::Knockdown, false}},
+                             {"time-challenge", {EventKind::TimeChallenge, false}}};
 
 }  // namespace
 

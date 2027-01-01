@@ -649,7 +649,6 @@ std::string EventLobbyScreen::NotKept() const {
   if (Opponents() + (online ? static_cast<int>(party_.players.size()) - 1 : 0) > kMostOpponentsKept) return std::format("No ghost or leaderboard with more than {} opponents", kMostOpponentsKept);
   if (online && Opponents() + static_cast<int>(party_.players.size()) > kMostServerPlayers) return std::format("No online leaderboard with more than {} riders", kMostServerPlayers);
   if (!online && PlayerCount() > 1) return "No ghost or online leaderboard in split screen";
-  if (settings_.type == EventType::TimeChallenge) return "Time challenges aren't on the online leaderboards yet";
   if (CharacterContentId(0).starts_with(kCustomCharacterIds)) return "No online leaderboard with a custom character";
   if (online) {
     for (const PartyPlayer& p : party_.players) {
