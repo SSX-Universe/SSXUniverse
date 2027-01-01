@@ -782,6 +782,33 @@ SSX_TEST(InstallControllerUninstallsOffTheUiThread) {
   CHECK(std::filesystem::exists(lib.original));
 }
 
+SSX_TEST(AKeptDiscImageCanBeClearedAndTheGameStays) {
+  FakeLibrary lib;
+  const auto paths = install::InstallPaths::For(lib.root.string(), "ssx3", "ps2-ntsc-u");
+  {
+    InstallController installer(lib.root.string(), {&games::ssx3::Importer()});
+    installer.Start(false);
+    CHECK_EQ(installer.KeptImageBytes("ssx3"), u64{15});
+    std::string error;
+    CHECK(installer.ClearKeptImage("ssx3", error) && error.empty());
+    CHECK(installer.IsInstalled("ssx3") && installer.KeptImageBytes("ssx3") == 0 && !std::filesystem::exists(paths.image));
+  }
+  // A version that would unpack it again leaves it as it is, and says so once.
+  std::vector<u8> bytes;
+  CHECK(platform::ReadFile(paths.manifest, bytes));
+  auto m = install::ParseManifest(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+  CHECK(m.has_value());
+  if (!m) return;
+  m->importerVersion = 1;
+  platform::WriteFile(paths.manifest, install::SerializeManifest(*m));
+  InstallController installer(lib.root.string(), {&games::ssx3::Importer()});
+  installer.Start(false);
+  CHECK(!installer.Busy() && installer.IsInstalled("ssx3"));
+  CHECK_EQ(installer.TakeWithoutImage().size(), size_t{1});
+  CHECK(installer.TakeWithoutImage().empty());
+  CHECK(std::filesystem::exists(platform::JoinPath(paths.files, "DUMMY.BIN")) && std::filesystem::exists(lib.original));
+}
+
 SSX_TEST(UninstallAsksFirstAndCancelKeepsTheGame) {
   FakeLibrary lib;
   InstallController installer(lib.root.string(), {&games::ssx3::Importer()});
@@ -792,6 +819,8 @@ SSX_TEST(UninstallAsksFirstAndCancelKeepsTheGame) {
   h.Frame();
   h.Frame();
   h.Press(false, false, false, true, false);  // side bar -> SSX 3 tab
+  h.Press(false, true, false, false, false);  // -> Clear kept disc image
+  CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::ClearImageId());
   h.Press(false, true, false, false, false);  // -> Uninstall
   h.Press(false, false, false, false, true);
   CHECK(h.app->DialogOpen());

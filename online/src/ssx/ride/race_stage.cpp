@@ -1,3 +1,4 @@
+#include "ssx/core/same_math.h"
 #include "race_stage.h"
 
 #include "ai/boarderanim.h"
@@ -614,7 +615,7 @@ struct RaceStage::Set {
     me.from = path;
     r.initAlways();
     if (!atGate) {
-      r.putAt(at, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), std::atan2(me.setup.direction.y, me.setup.direction.x), 0.0f, 0);
+      r.putAt(at, t4Vector(0.0f, 0.0f, 0.0f, 0.0f), ssx::same::Atan2(me.setup.direction.y, me.setup.direction.x), 0.0f, 0);
       r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
       r.setMotionState(ride::MS_Static);
     }
@@ -677,7 +678,7 @@ struct RaceStage::Set {
         if (r.MotionState == ride::MS_Wipeout) r.putAt(t4Vector(r.Position), t4Vector(r.Velocity), r.Heading, 0.0f, 0);
         break;
       case Kind::Shift: r.Position += Way4(gift.by, 100.0f), r.moveFromCollision(Way4(gift.by, 100.0f)); break;
-      case Kind::Move: r.putAt(Place4(gift.place.offset), t4Vector(0.0f, 0.0f, 0.0f, 0.0f), std::atan2(gift.place.y.y, gift.place.y.x), 0.0f, 0); break;
+      case Kind::Move: r.putAt(Place4(gift.place.offset), t4Vector(0.0f, 0.0f, 0.0f, 0.0f), ssx::same::Atan2(gift.place.y.y, gift.place.y.x), 0.0f, 0); break;
       case Kind::Reset: r.resetToPath(kResetHeight); break;
       case Kind::Points: r.flagEventAddPoints(static_cast<int>(gift.amount)); break;
       case Kind::Multiplier: r.flagEventTrickMultiplier(gift.amount); break;
@@ -732,9 +733,9 @@ struct RaceStage::Set {
     r.setPaths(race.Paths->getMainPath(), path);
     r.DistanceLeft = r.MinDistanceLeft = r.TrackPath->BaseDistanceLeft;
     r.LapsLeft = me.laps;
-    const float heading = std::atan2(me.goesAlong.y, me.goesAlong.x);
+    const float heading = ssx::same::Atan2(me.goesAlong.y, me.goesAlong.x);
     constexpr float kSpeed = 833.33331f;  // cm/s, as cBoarder::putAtPath has it
-    const t4Vector way(std::cos(heading) * kSpeed, std::sin(heading) * kSpeed, 0.0f, 0.0f);
+    const t4Vector way(ssx::same::Cos(heading) * kSpeed, ssx::same::Sin(heading) * kSpeed, 0.0f, 0.0f);
     r.putAt(at, way, heading, kResetHeight, 0);
     r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
     if (r.ViewIndex >= 0) ride::stopScript(race.Game.getView(r.ViewIndex)->Camera), ride::restartView(race.Game.getView(r.ViewIndex)->Camera);  // the finish has a camera of its own
@@ -820,7 +821,7 @@ void RaceStage::Correct(size_t rider, const Correction& to) {
   ride::cBoarder& r = *s.riders[rider]->rider;
   if (r.ControlState == ride::CS_ResetWait || r.MotionState == ride::MS_Static) return;
   t4Vector by = Way4(to.by, 100.0f), velocity = Way4(to.velocity, 100.0f);
-  const float heading = std::hypot(to.velocity.x, to.velocity.y) > 1.0f ? std::atan2(to.velocity.y, to.velocity.x) : r.Heading;
+  const float heading = ssx::same::Hypot(to.velocity.x, to.velocity.y) > 1.0f ? ssx::same::Atan2(to.velocity.y, to.velocity.x) : r.Heading;
   if (to.far || (r.MotionState == ride::MS_Wipeout && !to.fallen)) {  // on their feet, as cZBoostNode::update
     if (to.far) ride::resetHandlerEffects(s.riders[rider]->rider.get());
     return r.putAt(r.Position + by, velocity, 0, heading, 0.0f);
@@ -937,7 +938,7 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
   }
   if (posed) r.updateCollideInfo();  // for whoever runs into them or shoves them
   r.updateBoardCorners();
-  r.Heading = std::atan2(-state->board.y.x, state->board.y.y);
+  r.Heading = ssx::same::Atan2(-state->board.y.x, state->board.y.y);
   r.Side = Way4(state->board.x), r.Forward = Way4(state->board.y), r.Up = Way4(state->board.z);
   s.race.enter();
   r.updateTrackPath();
@@ -958,7 +959,7 @@ void RaceStage::Place(size_t rider, const RiderState* state, const RiderWord* wo
   r.ElsewherePunches = word->punches, r.ElsewhereWaits = word->waits;
   if (word->finished && r.FinishTime < 0) r.FinishTime = s.race.AI.Tick;
   r.SurfaceType = word->surface;
-  r.SlipDir = t4Vector(std::cos(word->slip), std::sin(word->slip), 0.0f, 0.0f);
+  r.SlipDir = t4Vector(ssx::same::Cos(word->slip), ssx::same::Sin(word->slip), 0.0f, 0.0f);
   r.DigForce = word->dig, r.Lean.X = word->lean, r.LastLandSpeed = word->landSpeed;
   me.rider->setInAirSec(word->sinceTouch);
   me.calls = word->calls;
@@ -987,7 +988,7 @@ RiderWord RaceStage::Word(size_t rider) const {
   w.boosts = r.SpeedBoostSec > 0.0f || r.BoostWarp > kBoostHigh ? 3 : r.BoostWarp > kBoostMedium ? 2 : r.BoostWarp > 0.0f ? 1 : 0;
   w.brakes = r.Brake.X > 0.7f ? 1 : r.Brake.X < -0.7f ? -1 : 0;
   w.surface = r.SurfaceType;
-  w.slip = std::atan2(r.SlipDir.Vector.Y, r.SlipDir.Vector.X), w.dig = r.DigForce, w.lean = r.Lean.X, w.landSpeed = r.LastLandSpeed;
+  w.slip = ssx::same::Atan2(r.SlipDir.Vector.Y, r.SlipDir.Vector.X), w.dig = r.DigForce, w.lean = r.Lean.X, w.landSpeed = r.LastLandSpeed;
   w.sinceTouch = r.getInAirSec();
   for (const ride::tHeard& h : s.race.Audio.Heard) {
     if (h.Rider == static_cast<int>(rider)) w.calls.push_back({static_cast<int>(h.What), h.Number, h.Amount});

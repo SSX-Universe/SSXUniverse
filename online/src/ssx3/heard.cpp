@@ -3,6 +3,7 @@
 #include "ssx/net/wire.h"
 #include "ssx/online/style.h"
 
+#include "common.h"
 #include "ai/rider.h"
 #include "outside.h"
 #include "util/surfprop.h"

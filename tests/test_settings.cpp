@@ -19,7 +19,9 @@ SSX_TEST(SettingsRoundTripThroughText) {
   s.graphics.showFps = true;
   s.debugLog = true;
   s.graphics.anisotropy = 8;
-  s.display.mode = platform::WindowMode::Borderless;
+  s.graphics.brightness = 130;
+  s.graphics.sharpness = 40;
+  s.display.mode = platform::WindowMode::Fullscreen;
   s.display.width = 2560;
   s.display.height = 1440;
   s.display.aspectRatio = "4:3";
@@ -124,12 +126,12 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
 
 SSX_TEST(LauncherStyleRoundTripsAndKeepsGamesNotInstalled) {
   Settings s;
-  CHECK(s.launcherStyle == "default");
+  CHECK(s.launcherStyle == "last_game" && s.matchOnlineGame);
   s.launcherStyle = "ssx3";
   CHECK(ParseSettings(SerializeSettings(s)).launcherStyle == "ssx3");
-  CHECK(ParseSettings("launcher.style = \n").launcherStyle == "default");
-  s.launcherStyle = "last_game";
-  s.matchOnlineGame = true;
+  CHECK(ParseSettings("launcher.style = \n").launcherStyle == "last_game");
+  s.launcherStyle = "default";
+  s.matchOnlineGame = false;
   s.lastGame = "tricky";
   CHECK(ParseSettings(SerializeSettings(s)) == s);
   CHECK(ParseSettings("launcher.last_game = ../x\n").lastGame.empty());

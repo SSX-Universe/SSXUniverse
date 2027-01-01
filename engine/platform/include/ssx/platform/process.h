@@ -8,14 +8,18 @@
 
 namespace ssx::platform {
 
-// The running executable (UTF-8), or empty.
+// The running executable (UTF-8), or empty. From an AppImage it is that file, which is what can be started again and
+// replaced; what is in it is at GetBasePath, and read-only.
 std::string GetExecutablePath();
+
+// The AppImage the program runs from (Linux), or empty.
+std::string GetAppImagePath();
 
 // Starts a program with these arguments (UTF-8; argument 0 is not included) and does not wait for it.
 bool StartProcess(const std::string& executable, const std::vector<std::string>& args);
 
 // The same, but waits for its end and gives what it returned; nothing if it doesn't start or takes longer, when it is stopped.
-// Windows only.
+// Windows and Linux.
 std::optional<int> RunProcess(const std::string& executable, const std::vector<std::string>& args, double seconds);
 
 // How many processes run this very file, this one included. 0 where the system doesn't say.

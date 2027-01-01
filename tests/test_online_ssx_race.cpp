@@ -185,7 +185,7 @@ SSX_TEST(SsxSoundsTakeNoHarmFromFiles) {
       show->sounding.rider = static_cast<int>(random() % 12), show->sounding.speaker = static_cast<int>(random() % 12), show->sounding.airTotal = 3.0f;
       me.details = show;
       if (step % 2 == 0) other.details = show;
-      sounds->Step({.rider = me, .ear = ear, .clock = step / 60.0 - 3.0, .step = 1.0f / 60.0f, .starts = seed != 2, .event = seed == 3 ? EventKind::Slopestyle : EventKind::Race, .others = others}, stage);
+      sounds->Step({.rider = me, .ear = ear, .starts = seed != 2, .clock = step / 60.0 - 3.0, .step = 1.0f / 60.0f, .event = seed == 3 ? EventKind::Slopestyle : EventKind::Race, .others = others}, stage);
       if (step % 50 == 0) sounds->Play(static_cast<i32>(step / 50) - 1, stage), sounds->Pause(step % 100 == 0, stage);
       stage.Render(out.data(), 133);
       if (step == 700) sounds->Begin(stage);  // again

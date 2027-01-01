@@ -90,7 +90,9 @@ void cMeshAnimNode::init()
     tModelRecord* model = Instance->m_pModel;
     for (int i = 0; i < model->m_iNumMeshes; i++) {
         Angle[i] = AngVel * worldFrand(0.5f, 1.0f);
-        Axis[i] = t4Vector(worldFrand(-1.0f, 1.0f), worldFrand(-1.0f, 1.0f), worldFrand(-1.0f, 1.0f), 0.0f);
+        // ONLINE: one by one, last first as MSVC takes arguments; compilers choose their order, and all machines need the same.
+        const float alongZ = worldFrand(-1.0f, 1.0f), alongY = worldFrand(-1.0f, 1.0f), alongX = worldFrand(-1.0f, 1.0f);
+        Axis[i] = t4Vector(alongX, alongY, alongZ, 0.0f);
         Axis[i] = !Axis[i];
     }
     for (int j = 0; j < model->m_iNumMeshes; j++) {

@@ -71,6 +71,21 @@ private:
 
 // Which part of the launcher held a running game's picture up, for the log: each one that takes much longer than the rest
 // do. What the game itself was slow at it says in its own words.
+// Says in the log when something the menus wait for takes long enough to be seen as a hitch. Put one around it.
+class MenuStep {
+public:
+  explicit MenuStep(const char* what) : what_(what) {}
+  MenuStep(const MenuStep&) = delete;
+  MenuStep& operator=(const MenuStep&) = delete;
+  ~MenuStep() {
+    if (const double took = platform::NowSeconds() - began_; took > 0.012) log::Debug("Menu: {} took {:.1f} ms", what_, took * 1000.0);
+  }
+
+private:
+  const char* what_;
+  double began_ = platform::NowSeconds();
+};
+
 class SlowPictures {
 public:
   enum Part : size_t { Events, Shaking, Game, Display, Playing, Overlay, Sending, Limit, Rest, Count };

@@ -2,6 +2,7 @@
 // into an online::Course. What the pieces are drawn, lit and hit by is as in the decomp (render/ps2graphicsman.cpp,
 // intersect/intersect.cpp, object/instancenode.cpp, path/) and its port (games/tricky/port/game/graphics_patch.cpp,
 // graphics_model.cpp, graphics_light.h).
+#include "ssx/core/same_math.h"
 #include "ssx/online/board.h"
 #include "ssx/online/tricky/content.h"
 
@@ -827,7 +828,7 @@ void AddWeather(int venue, i32 lens, i32 flake, Course& course) {
   if (conf.SunEnabled && lens >= 0) {
     constexpr float kDegrees = 0.0174532925f;
     const float heading = conf.SunHeading * kDegrees, pitch = conf.SunPitch * kDegrees;
-    online::CourseSun sun{.texture = lens, .direction = {std::cos(heading) * std::cos(pitch), std::sin(heading) * std::cos(pitch), std::sin(pitch)},
+    online::CourseSun sun{.texture = lens, .direction = {ssx::same::Cos(heading) * ssx::same::Cos(pitch), ssx::same::Sin(heading) * ssx::same::Cos(pitch), ssx::same::Sin(pitch)},
                           .colour = three(conf.SunRed, conf.SunGreen, conf.SunBlue), .strength = conf.SunAlpha, .size = conf.SunSize / conf.SunDistance,
                           .uvFrom = kWideGlow.from, .uvTo = kWideGlow.to, .zooms = true, .rayTexture = static_cast<i32>(course.textures.size()),
                           .rayColour = three(conf.RayRed, conf.RayGreen, conf.RayBlue), .rayStrength = conf.RayAlpha};

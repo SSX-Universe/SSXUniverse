@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include "ssx/core/math.h"
 #include "ssx/online/course.h"
 #include "ssx/rhi/device.h"
@@ -29,6 +30,10 @@ public:
   void Show(rhi::CommandList& cl, const CourseGlow& glow, const CourseTint& tint, const Rect& area, bool mirrored = false, bool over = false);
   // How much of the picture shown before stays in the next one, 0 to 1. With several views to a window it has to be 0.
   void SetLast(float share) { last_ = share; }
+  // As CourseRenderer::SetDisplay.
+  void SetDisplay(float brightness, float sharpness) {
+    look_[0] = std::clamp(sharpness, 0.0f, 1.0f), look_[1] = 1.0f / std::max(brightness, 1.0f), look_[2] = std::clamp(brightness, 0.0f, 1.0f);
+  }
 
 private:
   static constexpr u32 kCopies = 4;
@@ -44,6 +49,7 @@ private:
   u32 newest_ = 0;
   bool hasLast_ = false;
   float last_ = 0.0f;
+  float look_[4] = {0.0f, 1.0f, 1.0f, 0.0f};  // as course_post.hlsl has it
   u32 width_ = 0, height_ = 0;
 };
 

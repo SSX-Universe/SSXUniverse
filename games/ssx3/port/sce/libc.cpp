@@ -18,13 +18,6 @@ void func_00418910(void* block) { port::arena_free(block); }
 void func_00409940(void) {}
 void func_003FF4A8(int arg) { (void)arg; }
 
-// bsearch.
-void* bsearch(const void* key, const void* base, size_t count, size_t size,
-                    int (*compare)(const void* a, const void* b))
-{
-    return bsearch(key, base, count, size, compare);
-}
-
 // ecvt: `digits` significant digits of value, the decimal point's position and the sign. Like newlib's, zero
 // gives "000..." with the point after the first digit. The buffer is static, as ecvt's is.
 char* func_00418D48(double value, int digits, int* point, int* sign)

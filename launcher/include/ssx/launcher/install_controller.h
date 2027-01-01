@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace ssx::launcher {
@@ -53,6 +54,14 @@ public:
   // worker thread. Refused (false) while an install or another uninstall is running, or if
   // the game is not installed. The result arrives through TakeFinished.
   bool Uninstall(std::string_view gameId);
+  // Bytes that the kept copies of a game's disc image take, 0 without one. As of the last scan of the library.
+  u64 KeptImageBytes(std::string_view gameId) const;
+  // Deletes those copies, for the space: the game is played from its unpacked files. Without one, unpacking it again as a
+  // later version may need takes the player's disc or image (TakeWithoutImage). Refused (false, with `error`) while an install
+  // or an uninstall is running, or if a copy is in use.
+  bool ClearKeptImage(std::string_view gameId, std::string& error);
+  // Names of games found at the start that this version would unpack again, but whose image was cleared. Each only once.
+  std::vector<std::string> TakeWithoutImage() { return std::exchange(withoutImage_, {}); }
   // Game id being uninstalled, empty if none.
   const std::string& RemovingGameId() const { return removingId_; }
   bool Busy() const { return job_ != nullptr || !queue_.empty() || !removingId_.empty(); }
@@ -83,7 +92,7 @@ private:
   bool Queued(std::string_view gameId) const;
   void StartNext();
   void StopCleaning();
-  void RefreshArt();  // re-reads which installed games have extracted logos
+  void RefreshArt();  // re-reads which installed games have extracted logos, and what their kept images take
   const install::KnownVersion* VersionFor(const install::GameImporter* importer, std::string_view versionId) const;
 
   std::vector<const install::GameImporter*> importers_;
@@ -92,6 +101,9 @@ private:
   std::deque<install::InstallRequest> queue_;
   std::optional<Finished> finished_;
   std::vector<std::pair<std::string, std::string>> logos_;  // gameId -> full logo path
+
+  std::vector<std::pair<std::string, u64>> images_;         // gameId -> size of a kept disc image
+  std::vector<std::string> withoutImage_;
 
   // Uninstall runs on a joinable thread: deleting a few GB can take a while, and shutdown
   // waits for it rather than leaving a half-deleted folder behind.

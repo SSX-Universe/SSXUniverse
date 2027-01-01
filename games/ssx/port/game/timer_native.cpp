@@ -14,11 +14,12 @@
 #include "ps2/tick.h"
 #include "../core/threads.h"
 
+extern void (*tmrsub[8])(void); // the timer clients (realcore/system/ps2/addtimer.cpp)
+
 extern "C" {
 
-// inittmr.cpp's data, with the same meanings: the timer clients and the timer's state. The rate and the tick counts
+// inittmr.cpp's data, with the same meanings: the timer's state. The rate and the tick counts
 // are declared in realtimer.h.
-void (*tmrsub[8])(void) = {0};
 int hTimerId = 0;
 unsigned short uSecTime = 0;
 volatile int ticks = 0;

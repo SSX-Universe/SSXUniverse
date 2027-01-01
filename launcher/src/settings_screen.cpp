@@ -163,9 +163,9 @@ struct SettingsScreen::PageRows {
       if (ui::ToggleRow(f.ui, f.canvas, screen.theme_, id, row, label, now)) set(now);
     });
   }
-  void Slider(ui::WidgetId id, std::string label, int& value, int first, int most, std::string what) {
-    Add(id, std::move(what), value != first, PercentText(first), [this, id, label = std::move(label), &value, most](const Rect& row) {
-      ui::SliderRow(f.ui, f.canvas, screen.theme_, id, row, label, value, 0, most, 5, "%");
+  void Slider(ui::WidgetId id, std::string label, int& value, int first, int most, std::string what, int least = 0) {
+    Add(id, std::move(what), value != first, PercentText(first), [this, id, label = std::move(label), &value, least, most](const Rect& row) {
+      ui::SliderRow(f.ui, f.canvas, screen.theme_, id, row, label, value, least, most, 5, "%");
     });
   }
   // `first` is the choice it has at first; -1 where that depends on the machine.
@@ -385,6 +385,11 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
               "Keeps snow, ice and signs sharp further away, where you look along them. Original blurs them as the consoles did. Changes games and SSX Online at once.",
               [&g](int i) { g.anisotropy = kAnisotropies[static_cast<size_t>(i)]; });
 
+  page.Slider(ui::HashId("gfx_brightness"), "Brightness", g.brightness, first.brightness, kMostBrightness,
+              "Lighter or darker, for every game and SSX Online. It takes the place of the games' own brightness options. Over 100% lifts the dark parts and leaves snow as it is.", kLeastBrightness);
+  page.Slider(ui::HashId("gfx_sharpness"), "Sharpening", g.sharpness, first.sharpness, 100,
+              "Makes edges clearer in games and SSX Online, most of all with a low game resolution. 0% leaves the picture as it is.");
+
   // Graphics API (SDL_GPU driver). Takes effect at the next start.
   std::vector<std::string> ids = {""}, names;
   for (const std::string& d : env_.gpuDrivers) ids.push_back(d);
@@ -397,6 +402,8 @@ void SettingsScreen::DrawGraphics(Frame& f, GraphicsSettings& g) {
   page.Reset("Reset graphics settings", "Puts everything on this page back to how it was at first.", [&g, first] {
     g.renderScale = first.renderScale;
     g.anisotropy = first.anisotropy;
+    g.brightness = first.brightness;
+    g.sharpness = first.sharpness;
     g.gpuDriver = first.gpuDriver;
   });
   DrawLines(f, page);
@@ -500,7 +507,7 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
   std::string about = style == 1 ? "Follows the game you started last, and on the main screen the one you are on."
                                  : "The launcher's look. Games bring their own, made from your copy.";
   if (!ownStylesDir_.empty()) about += std::format(" Your own styles go in {}", ownStylesDir_);
-  page.Choice(ui::HashId("launcher_style"), "Launcher style", std::move(names), style, 0, std::move(about), [&settings, this, firstListed](int i) {
+  page.Choice(ui::HashId("launcher_style"), "Launcher style", std::move(names), style, 1, std::move(about), [&settings, this, firstListed](int i) {
     settings.launcherStyle = i == 0 ? kDefaultStyle : i == 1 ? kLastGameStyle : styles_[static_cast<size_t>(i - firstListed)].id;
   });
 
@@ -1019,6 +1026,11 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
         if (!o.controls) settings.gameOptions.erase(std::format("{}.{}", id, o.key));
       }
     });
+  }
+  if (installed && game.keptImageBytes > 0) {
+    page.Button(ClearImageId(), "Clear kept disc image", std::format("Free {:.1f} GB", static_cast<double>(game.keptImageBytes) / 1e9),
+                "The game plays without it. A later version of SSX Universe that has to unpack the game again needs your disc or image then.",
+                [this, id = game.id] { clearImageRequest_ = id; });
   }
   if (installed) {
     page.Button(UninstallId(), std::format("Uninstall {}", game.name), "Uninstall", "Deletes the game from the library, after asking. Your own disc or image is not touched, and saves stay.",

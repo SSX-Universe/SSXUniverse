@@ -6,11 +6,16 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iterator>
+#include <string_view>
+#include <thread>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -19,6 +24,8 @@
 #else
 #include <dlfcn.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
+#include <spawn.h>
 #include <unistd.h>
 
 #include <map>
@@ -195,6 +202,21 @@ std::string DynamicLibraryFileName(const std::string& name) {
 #endif
 }
 
+std::string GetAppImagePath() {
+#if defined(__linux__) && !defined(__ANDROID__)
+  // Whatever an AppImage starts inherits these two, so they only count where this program lies in what it opened.
+  const char* const image = std::getenv("APPIMAGE");
+  const char* const opened = std::getenv("APPDIR");
+  if (!image || !opened || *image != '/' || *opened != '/') return {};
+  char buffer[4096];
+  const ssize_t n = readlink("/proc/self/exe", buffer, sizeof(buffer));
+  const std::string inside = std::string(opened) + "/";
+  return n > 0 && std::string_view(buffer, static_cast<size_t>(n)).starts_with(inside) ? std::string(image) : std::string();
+#else
+  return {};
+#endif
+}
+
 std::string GetExecutablePath() {
 #if defined(_WIN32)
   wchar_t buffer[32768];
@@ -202,6 +224,7 @@ std::string GetExecutablePath() {
   if (n == 0 || n >= std::size(buffer)) return {};
   return Narrow(buffer);
 #elif defined(__linux__) && !defined(__ANDROID__)
+  if (std::string image = GetAppImagePath(); !image.empty()) return image;
   char buffer[4096];
   const ssize_t n = readlink("/proc/self/exe", buffer, sizeof(buffer));
   return n > 0 && n < static_cast<ssize_t>(sizeof(buffer)) ? std::string(buffer, static_cast<size_t>(n)) : std::string();
@@ -320,6 +343,36 @@ bool ReadConsoleLine(std::string& line) {
   return any;
 }
 
+#if defined(__linux__) && !defined(__ANDROID__)
+namespace {
+// 0 or less if it doesn't start. It gets none of our open files, and nothing that says which AppImage we came from.
+pid_t Spawn(const std::string& executable, const std::vector<std::string>& args) {
+  std::vector<char*> argv{const_cast<char*>(executable.c_str())};
+  for (const std::string& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+  argv.push_back(nullptr);
+  std::vector<char*> env;
+  for (char** e = environ; *e; ++e) {
+    const std::string_view text(*e);
+    if (!text.starts_with("APPIMAGE=") && !text.starts_with("APPDIR=") && !text.starts_with("ARGV0=") && !text.starts_with("OWD=")) env.push_back(*e);
+  }
+  // Where it had to be unpacked to start, as there is no FUSE, the next one has to be as well.
+  const char* const opened = std::getenv("APPDIR");
+  char unpack[] = "APPIMAGE_EXTRACT_AND_RUN=1";
+  if (!GetAppImagePath().empty() && std::string_view(opened).find("/appimage_extracted_") != std::string_view::npos) env.push_back(unpack);
+  env.push_back(nullptr);
+  posix_spawn_file_actions_t files;
+  posix_spawn_file_actions_init(&files);
+  posix_spawn_file_actions_addclosefrom_np(&files, 3);
+  pid_t child = 0;
+  const int error = posix_spawn(&child, executable.c_str(), &files, nullptr, argv.data(), env.data());
+  posix_spawn_file_actions_destroy(&files);
+  if (error == 0) return child;
+  log::Error("Could not start {} ({})", executable, std::strerror(error));
+  return 0;
+}
+}  // namespace
+#endif
+
 bool StartProcess(const std::string& executable, const std::vector<std::string>& args) {
 #if defined(_WIN32)
   const std::wstring exe = Widen(executable);
@@ -335,6 +388,8 @@ bool StartProcess(const std::string& executable, const std::vector<std::string>&
   CloseHandle(pi.hThread);
   CloseHandle(pi.hProcess);
   return true;
+#elif defined(__linux__) && !defined(__ANDROID__)
+  return Spawn(executable, args) > 0;
 #else
   (void)executable;
   (void)args;
@@ -363,6 +418,21 @@ std::optional<int> RunProcess(const std::string& executable, const std::vector<s
   CloseHandle(pi.hThread);
   CloseHandle(pi.hProcess);
   return ended ? std::optional<int>(static_cast<int>(code)) : std::nullopt;
+#elif defined(__linux__) && !defined(__ANDROID__)
+  const pid_t child = Spawn(executable, args);
+  if (child <= 0) return std::nullopt;
+  const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+  int status = 0;
+  for (;;) {
+    const pid_t ended = waitpid(child, &status, WNOHANG);
+    if (ended == child) return WIFEXITED(status) ? std::optional<int>(WEXITSTATUS(status)) : std::nullopt;
+    if (ended < 0 && errno != EINTR) return std::nullopt;
+    if (std::chrono::steady_clock::now() >= end) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  kill(child, SIGKILL);
+  waitpid(child, &status, 0);
+  return std::nullopt;
 #else
   (void)executable, (void)args, (void)seconds;
   return std::nullopt;
@@ -383,6 +453,19 @@ int CountProcesses(const std::string& executable) {
     DWORD length = static_cast<DWORD>(std::size(path));
     if (QueryFullProcessImageNameW(process, 0, path, &length) && CompareStringOrdinal(path, static_cast<int>(length), wanted.c_str(), static_cast<int>(wanted.size()), TRUE) == CSTR_EQUAL) ++count;
     CloseHandle(process);
+  }
+  return count;
+#elif defined(__linux__) && !defined(__ANDROID__)
+  // Of an AppImage that is its runtime, of which each one that is open has one process.
+  std::error_code ec;
+  const std::filesystem::path wanted = std::filesystem::canonical(executable, ec);
+  if (ec) return 0;
+  int count = 0;
+  for (auto it = std::filesystem::directory_iterator("/proc", ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+    const std::string name = it->path().filename().string();
+    if (name.find_first_not_of("0123456789") != std::string::npos) continue;
+    std::error_code notOurs;  // another user's
+    if (std::filesystem::read_symlink(it->path() / "exe", notOurs) == wanted && !notOurs) ++count;
   }
   return count;
 #else

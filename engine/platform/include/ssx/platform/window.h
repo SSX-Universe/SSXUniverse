@@ -74,6 +74,9 @@ public:
   // typed characters arrive as TextInput events. Cheap to call every frame.
   virtual void SetTextInput(bool enabled) = 0;
 
+  // Whether the mouse's cursor is seen over the window. Cheap to call every frame.
+  virtual void ShowCursor(bool shown) = 0;
+
   // Runs a controller's motors, the strong slow one (`low`) and the weak fast one (`high`), each 0 to 1, until the next
   // call or for `seconds`. Does nothing for a controller without motors or one that is gone.
   virtual void SetRumble(u32 gamepadId, float low, float high, double seconds) = 0;

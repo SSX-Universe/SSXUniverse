@@ -210,7 +210,7 @@ Goal: a CPU rasteriser behind the same RHI, for fallback and as a reference that
 - [x] Signed updates from within the launcher (ADR 0011)
 - [~] Android (ADR 0008): the launcher and SSX 3 run in the emulator, with a controller or touch. Real phones, the other games and signing in are left, in [its list](docs/android-todo.md)
 - [ ] A code-signing certificate for Windows. The owner's decision
-- [ ] Linux and Steam Deck, with a package for them
+- [~] Linux and Steam Deck: one AppImage for x64 ([docs/linux.md](docs/linux.md)). It updates itself. A release of it is left
 - [ ] macOS, through SDL_GPU's Metal
 - [~] Accessibility: buttons and keys can be changed and the UI scaled. Left: colour contrast, subtitles
 - [ ] Other targets, as demand and the decomps allow

@@ -13,15 +13,30 @@ std::string GetBasePath();
 
 // Portable mode: with a file named portable.ini (its contents don't matter) in `base`, the program's folder, everything
 // is kept in "Data" beside it instead of the user's folders. Returns that folder, with a trailing separator, or an
-// empty string when not portable. GetUserDataPath and GetLocalDataPath follow it.
+// empty string when not portable.
 std::string PortableDataPath(const std::string& base);
+// The running program's own, which GetUserDataPath and GetLocalDataPath follow. From an AppImage with a portable.ini in it,
+// Data is beside the AppImage.
+std::string PortableDataPath();
+
+// Whether RecompLauncher started the program (docs/recomplauncher.md). It installs the new versions itself, and everything the
+// program writes has to be in the folder it gives, RecompLauncherDataPath, with a trailing separator, which goes before portable
+// mode. That one is empty without it.
+bool StartedByRecompLauncher();
+std::string RecompLauncherDataPath();
 
 // Per-user writable folder for settings and other launcher data, with a trailing
 // separator. Created if missing. Empty string if the platform has none.
 std::string GetUserDataPath();
 
+// For what can be made again at any time, with a trailing separator: GetLocalDataPath, or "cache" in RecompLauncher's folder.
+std::string GetCachePath();
+
 // Joins two path fragments with a single '/'.
 std::string JoinPath(std::string_view a, std::string_view b);
+
+// Lets a file be started as a program. Does nothing on Windows, where every file can be.
+bool MakeExecutable(const std::string& path);
 
 // Reads a whole file. Paths are UTF-8. Returns false (and leaves `out` empty) on failure.
 bool ReadFile(const std::string& path, std::vector<u8>& out);

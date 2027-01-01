@@ -40,6 +40,8 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - The module is built by clang with SSX3AR's settings, as a CMake project of its own (`games/ssx3/module`), run from the main build as an external project. The settings are: `-fno-strict-aliasing -fwrapv -ffp-contract=off`, the general member-pointer representation, and the PS2 compatibility header force-included.
 - `SSX_LLVM_DIR` names LLVM's bin folder, through a cache variable or an environment variable. It is a local setting.
 - The launcher itself stays on MSVC.
+- On Linux clang builds both. The C++ library is linked into the module, as on Windows and Android: the game
+  replaces `operator new` and `delete`, and what a shared C++ library allocated with the system's would be freed with the game's.
 
 **Memory.** Revised: this first kept every address the game could see below 2 GB (the module linked at a fixed base, 0x10000000, and a low window the launcher reserved at start-up), so the game's 32-bit pointers held real addresses. That emulated the PS2's address space more than the game needs, and it is gone:
 
@@ -84,7 +86,11 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
 - Leaving the game (Quit in the in-game menu, or Back and Start held for a second) ends it and unloads its module, and the launcher carries on in the same window. The decomp has no way to return from where it is, so the module's threads end where they wait:
   - every thread of the module is started and waits through `games/ssx3/port/core/threads.h`; once the host asks to quit, each ends at its next wait, and the game thread jumps back out of the game to the module's `run`;
   - `run` waits for them, closes the game's files and returns. The host then unloads the library, which resets all of the decomp's global state, and gives the game's address space back;
-  - the port's own allocations are on a heap of the module's, destroyed with it (`core/sys_alloc.h`);
+  - the port's own allocations are on a heap of the module's, destroyed with it (`core/sys_alloc.h`): a Windows heap, and elsewhere a list of
+    malloc's blocks;
+  - on Linux a thread ends with the system call and not `pthread_exit`, which would unwind it first and free into the game's heap (`core/threads.cpp`). A
+    detached thread's stack stays reserved, with a few pages in use. Nothing keeps the library loaded for a thread as Windows does, so the module
+    waits until each is gone from the process;
   - if a thread doesn't end within a few seconds, the launcher falls back to starting itself again in a new process, with the game's entry selected. That was the only way out at first.
 - Starting a game needs no new window or device.
 

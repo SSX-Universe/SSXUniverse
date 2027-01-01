@@ -1,3 +1,4 @@
+#include "ssx/core/same_math.h"
 #include "ssx/online/course_motion.h"
 
 #include <algorithm>
@@ -70,8 +71,8 @@ void CoursePath::At(float distance, Vec3& place, Vec3& direction) const {
 }
 
 Placement FromAngles(Vec3 place, Vec3 angles) {
-  const float sx = std::sin(angles.x), cx = std::cos(angles.x), sy = std::sin(angles.y), cy = std::cos(angles.y);
-  const float sz = std::sin(angles.z), cz = std::cos(angles.z);
+  const float sx = ssx::same::Sin(angles.x), cx = ssx::same::Cos(angles.x), sy = ssx::same::Sin(angles.y), cy = ssx::same::Cos(angles.y);
+  const float sz = ssx::same::Sin(angles.z), cz = ssx::same::Cos(angles.z);
   return {{cy * cz, -cy * sz, sy},
           {sx * sy * cz + cx * sz, cx * cz - sx * sy * sz, -sx * cy},
           {sx * sz - cx * sy * cz, cx * sz * sy + sx * cz, cx * cy},
@@ -88,8 +89,8 @@ void EvaluateMotions(const std::vector<CourseMotion>& motions, const std::vector
       const CoursePath& path = paths[static_cast<size_t>(m.path)];
       Vec3 place, along;
       path.At(static_cast<float>(std::fmod(m.distance + m.speed * time, static_cast<double>(path.length))), place, along);
-      const float tilt = m.tilts ? std::atan2(along.z, std::hypot(along.x, along.y)) : 0.0f;
-      const float turn = m.turns ? -std::atan2(along.y, along.x) : 0.0f;
+      const float tilt = m.tilts ? ssx::same::Atan2(along.z, ssx::same::Hypot(along.x, along.y)) : 0.0f;
+      const float turn = m.turns ? -ssx::same::Atan2(along.y, along.x) : 0.0f;
       at = Combine(FromAngles({}, {0.0f, 0.0f, m.heading}), FromAngles(place, {0.0f, tilt, turn}));
     }
     if (m.keyed) {
@@ -123,8 +124,8 @@ ClothPoints ClothAt(const CourseCloth& cloth, double time, float windNow) {
     Vec3 moved = cloth.windy * (loose * wind) + cloth.calm * (loose * (1.0f - wind));
     for (size_t k = 0; k < 2; ++k) {
       const float angle = phase[k] + along * kTurn * cloth.waves[k].frequency;
-      if (!both && !cloth.sideways) gathered[k] += size[k] * loose * std::cos(angle);
-      moved = moved + Vec3{size[k] * loose * std::sin(angle), gathered[k], 0.0f};
+      if (!both && !cloth.sideways) gathered[k] += size[k] * loose * ssx::same::Cos(angle);
+      moved = moved + Vec3{size[k] * loose * ssx::same::Sin(angle), gathered[k], 0.0f};
     }
     column[last ? kClothColumns - 1 - i : i] = moved;
   }
@@ -140,7 +141,7 @@ ClothPoints ClothAt(const CourseCloth& cloth, double time, float windNow) {
         p = p + column[i];
         for (size_t k = 2; k < 4 && along > 0.0f; ++k) {
           const float angle = phase[k] + (along + down) * 0.5f * cloth.waves[k].frequency * kTurn;
-          const float s = size[k] * std::sin(angle), c = size[k] * std::cos(angle);
+          const float s = size[k] * ssx::same::Sin(angle), c = size[k] * ssx::same::Cos(angle);
           p = p + Vec3{loose * s, (loose + down) * 0.5f * c, (k == 2 ? down : 1.0f - down) * s};
         }
       }

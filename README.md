@@ -8,10 +8,14 @@
   <a href="docs/mods/README.md"><img src="docs/images/button-modding.svg" alt="Modding guide" height="44"></a>
 </p>
 
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
 SSX Universe plays the PlayStation 2 SSX games natively on your PC, from your own discs. Pick a game, press Play, and it starts in the same window, with sharp graphics, wide screens and high frame rates. **SSX Online** brings their courses and riders together in one place, to race alone or with others.
 
 > [!NOTE]
-> **Early in development, on Windows only so far.** [Download the latest version](https://github.com/SSX-Universe/SSXUniverse/releases/latest) and unpack it; from then on the launcher offers updates itself. No game content is included. You need your own copy of each game.
+> **Early in development, and made for Windows so far.** [Download the latest version](https://github.com/SSX-Universe/SSXUniverse/releases/latest) for Windows and unpack it; from then on the launcher offers updates itself. On Linux you can build all of it yourself. No game content is included. You need your own copy of each game.
 
 ![The launcher in the look of SSX 3, with three games installed](docs/images/launcher.png)
 
@@ -82,6 +86,7 @@ These versions are supported so far, all PlayStation 2, NTSC-U:
 - Games: `%LOCALAPPDATA%\SSX Universe\Library`
 - Settings: `%APPDATA%\SSX Universe\Launcher\settings.cfg`, a text file that you can edit
 - **Portable:** with a file named `portable.ini` beside the program, everything is in `Data` beside it instead. Downloads after 0.0.2 come with one
+- **From [RecompLauncher](https://recomplauncher.com):** everything is in `recompdata`, in the folder it installed SSX Universe to. It brings new versions itself
 
 </details>
 
@@ -103,7 +108,7 @@ cmake --build --preset windows-msvc-debug
 & "build\windows-msvc-debug\app\SSX Universe.exe"
 ```
 
-This builds the launcher and SSX Online. The games themselves also need LLVM and the sources of their decompilations, which are kept apart from this repository; [AGENTS.md](AGENTS.md) has the steps, the tests and all options for test runs.
+This builds the launcher and SSX Online. On Linux it takes Clang, CMake and Ninja; the commands are in [AGENTS.md](AGENTS.md#commands). The games themselves also need LLVM and the sources of their decompilations, which are kept apart from this repository; [AGENTS.md](AGENTS.md) has the steps, the tests and all options for test runs.
 
 ## For contributors
 

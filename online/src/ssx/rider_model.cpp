@@ -1,3 +1,4 @@
+#include "ssx/core/same_math.h"
 #include "rider_model.h"
 
 #include "ssx/core/log.h"
@@ -327,7 +328,7 @@ constexpr std::pair<std::string_view, BodyPart> kBodyParts[] = {
 
 // Its rows are what the bone's own axes are there.
 Placement BonePlace(Vec3 at, Vec3 angles) {
-  const float sx = std::sin(angles.x), cx = std::cos(angles.x), sy = std::sin(angles.y), cy = std::cos(angles.y), sz = std::sin(angles.z), cz = std::cos(angles.z);
+  const float sx = ssx::same::Sin(angles.x), cx = ssx::same::Cos(angles.x), sy = ssx::same::Sin(angles.y), cy = ssx::same::Cos(angles.y), sz = ssx::same::Sin(angles.z), cz = ssx::same::Cos(angles.z);
   return {{cy * cz, -cy * sz, sy}, {sx * sy * cz + cx * sz, cx * cz - sx * sy * sz, -sx * cy}, {sx * sz - cx * sy * cz, cx * sz * sy + sx * cz, cx * cy}, at * kMetres};
 }
 

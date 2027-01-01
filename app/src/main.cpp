@@ -57,6 +57,7 @@
 #include "ssx/host/game_session.h"
 #include "ssx/host/gfx_player.h"
 #include "ssx/install/library.h"
+#include "ssx/install/prepare.h"
 #include "ssx/launcher/install_controller.h"
 #include "ssx/launcher/launcher_app.h"
 #include "ssx/platform/filesystem.h"
@@ -188,6 +189,8 @@ struct Options {
   bool workshop = false, workshopPreview = false;  // start in the Workshop, also with made-up mods (testing)
   int workshopPage = 0;
   bool memoryCards = false;     // start on the memory cards (testing)
+  bool prepare = false;         // only get the games ready, without a window (docs/recomplauncher.md)
+  std::vector<install::PrepareDisc> discs;  // for it
   std::string stylesPath;      // the player's own launcher styles; empty = <user data>/Styles
   std::string savesPath;       // empty = <user data>/Saves; each game writes in <saves>/<game id>/
   std::vector<std::pair<int, u32>> gameKeys;  // scripted game presses: (game frame, SSX_PAD_* button) (testing)
@@ -278,6 +281,8 @@ void PrintUsage() {
       "  --log                   also write the log to a file: a new one for each run in Logs, in the user data folder\n"
       "  --log=PATH              or to this one\n"
       "  --log-details           log the play-by-play too: each time a controller shakes, what a course sounds like, ...\n"
+      "  --prepare               only get the games in the library ready, without a window, and say how far that is\n"
+      "  --disc=GAME:PATH        with it: install that game from this disc image first, if it isn't yet\n"
       "  --background            never show the window, take the focus or use a controller (for test runs)\n"
       "  --mute                  a running game plays no sound\n"
       "  --workshop              start in the Workshop; --workshop-preview=N on its page N, with made-up mods\n"
@@ -348,6 +353,10 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.libraryPath = v;
     } else if (StartsWith(arg, "--install=", v)) {
       opt.installPath = v;
+    } else if (arg == "--prepare") {
+      opt.prepare = true;
+    } else if (StartsWith(arg, "--disc=", v) && v.find(':') != std::string::npos) {
+      opt.discs.push_back({v.substr(0, v.find(':')), v.substr(v.find(':') + 1)});
     } else if (arg == "--online") {
       opt.openOnline = true;
     } else if (arg == "--single-event") {
@@ -657,7 +666,8 @@ void DrawLabel(render::Canvas& canvas, render::FontId font, Vec2 size, const std
 // frame counter, so every screenshot says what built it. Not localised, like the label.
 void DrawVersion(render::Canvas& canvas, render::FontId font, Vec2 size) {
   if (font == render::kInvalidFont) return;
-  const std::string text = std::string("SSX Universe ") + kBuildVersion;
+  static const bool kept = platform::StartedByRecompLauncher();
+  const std::string text = std::string("SSX Universe ") + kBuildVersion + (kept ? "  \xC2\xB7  RecompLauncher keeps it up to date" : "");
   const float s = size.y / 1080.0f, px = 22.0f * s, pad = 8.0f * s;
   const float w = canvas.MeasureText(font, px, text), x = size.x - w - pad * 2.0f, y = size.y - px - pad * 2.0f;
   canvas.FillRect(Rect(x - pad, y, w + pad * 2.0f, px + pad), Color(0.0f, 0.0f, 0.0f, 0.5f), 4.0f * s);
@@ -839,6 +849,7 @@ bool g_startAgain = false;
 // Where updates come from and who signs them: what the build was made with (SSX_UPDATE_FROM and SSX_UPDATE_KEY,
 // app/CMakeLists.txt), or what a test run says. None without either.
 std::optional<app::Updater::Setup> UpdateSource(const Options& opt) {
+  if (platform::StartedByRecompLauncher()) return std::nullopt;  // which brings them itself
   app::Updater::Setup setup{.from = {}, .keys = {}, .thisMachine = false, .channel = "test", .running = kVersionNumber, .program = platform::GetExecutablePath()};
   std::string keys;
 #ifdef SSX_UPDATE_FROM
@@ -919,7 +930,8 @@ void StartLogFile(const Options& opt) {
   if (!g_logFile.Open(path)) {
     log::SetCopy(KeepLogLine);
     log::Error("The log file {} can't be written", path);
-    path = platform::JoinPath(platform::GetBasePath(), "ssxuniverse.log");  // the user data folder may be what is wrong
+    const std::string image = platform::GetAppImagePath();
+    path = platform::JoinPath(image.empty() ? platform::GetBasePath() : image.substr(0, image.rfind('/')), "ssxuniverse.log");  // the user data folder may be what is wrong
     if (!opt.logPath.empty()) return;
     log::SetCopy(nullptr);
     if (!g_logFile.Open(path)) return log::SetCopy(KeepLogLine);
@@ -977,9 +989,15 @@ int CantStart(const Options& opt, const std::string& why) {
   return 1;
 }
 
+std::vector<const install::GameImporter*> Importers() {
+  return {&games::ssx::Importer(), &games::tricky::Importer(), &games::ssx3::Importer(), &games::ontour::Importer()};
+}
+
+std::string LibraryPath(const Options& opt) { return opt.libraryPath.empty() ? platform::JoinPath(platform::GetLocalDataPath(), "Library") : opt.libraryPath; }
+
 int Run(Options opt) {
-  if (const std::string portable = platform::PortableDataPath(platform::GetBasePath()); !portable.empty()) {
-    log::Info("Portable: settings, saves and games are kept in {}", portable);
+  if (const std::string portable = platform::PortableDataPath(); !portable.empty()) {
+    log::Info("{}: settings, saves and games are kept in {}", platform::RecompLauncherDataPath().empty() ? "Portable" : "From RecompLauncher", portable);
   }
 
   // --- Settings ---
@@ -1078,9 +1096,8 @@ int Run(Options opt) {
 
   log::Debug("Startup: the game library");
   // Game library and installs. Each hosted game contributes its importer.
-  std::string libraryPath = opt.libraryPath;
-  if (libraryPath.empty()) libraryPath = platform::JoinPath(platform::GetLocalDataPath(), "Library");
-  launcher::InstallController installer(libraryPath, {&games::ssx::Importer(), &games::tricky::Importer(), &games::ssx3::Importer(), &games::ontour::Importer()});
+  const std::string libraryPath = LibraryPath(opt);
+  launcher::InstallController installer(libraryPath, Importers());
   installer.Start(opt.watchDiscs);
   if (const bool texts = !opt.exportText.empty(); texts || !opt.exportTextures.empty()) {
     int count = 0;
@@ -1284,7 +1301,7 @@ int Run(Options opt) {
       if (e.kind == launcher::EntryKind::Game) games.push_back(e.id);
     }
     app.SetModLibrary(std::make_unique<launcher::ModLibrary>(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), std::move(games), app::ConvertOtherMods,
-        [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); }));
+        [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetCachePath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); }));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
@@ -1543,7 +1560,7 @@ int Run(Options opt) {
   };
   // Mods that are on are unpacked, and laid over the game's files in a list, before it starts: at once when they have been before.
   const std::string dataFolder = opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath;
-  const std::string cacheFolder = platform::JoinPath(opt.savesPath.empty() ? platform::GetLocalDataPath() : opt.savesPath, "Mod Cache");
+  const std::string cacheFolder = platform::JoinPath(opt.savesPath.empty() ? platform::GetCachePath() : opt.savesPath, "Mod Cache");
   std::unique_ptr<app::ModsAhead> modsAhead;  // the game that is waiting for them
   int modsEntry = -1;
   const auto prepareMods = [&](const std::string& gameId) {
@@ -1678,6 +1695,7 @@ int Run(Options opt) {
     return content;
   };
   const auto contentOf = [&](const std::string& gameId) -> std::unique_ptr<online::Content> {
+    const app::MenuStep step("opening a game for SSX Online");
     if (gameId == online::kMadeGame) {  // of every game that is here, with what mods have for it
       std::vector<online::BoardGame> games;
       for (const OnlineGame& g : kOnlineGames) {
@@ -2558,6 +2576,7 @@ int Run(Options opt) {
     }
     const double frameStart = platform::NowSeconds();
     const float dt = static_cast<float>(std::min(frameStart - last, 0.1));
+    if (frameStart - last > 0.05 && app.LobbyOpen()) log::Debug("Menu: a picture took {:.1f} ms", (frameStart - last) * 1000.0);
     last = frameStart;
     notePictures();
     showOnDiscord();
@@ -2569,6 +2588,14 @@ int Run(Options opt) {
     if (onlineView) onlineView->SetStickSensitivity(sensitivity);
     platform::SetBackgroundControllers((game || onlineView) && app.GetSettings().controls.inBackground);
     if ((game || onlineView) && !menuOpen) input.Release();
+    // Nothing in a game or a race is pointed at, only on the in-game menu. Another window keeps the cursor in sight over this one.
+    window->ShowCursor(!(game || onlineView) || menuOpen || !window->HasFocus());
+    {
+      const launcher::GraphicsSettings& g = app.GetSettings().graphics;
+      const float brightness = static_cast<float>(g.brightness) / 100.0f, sharpness = static_cast<float>(g.sharpness) / 100.0f;
+      if (gamePlayer) gamePlayer->SetLook(brightness, sharpness);
+      if (onlineView) onlineView->SetDisplay(brightness, sharpness);
+    }
     if (game) {
       // A game has the window: its picture, its controls. Closing the window ends the process with it.
       slowPictures.EndFrame();
@@ -2787,6 +2814,7 @@ int Run(Options opt) {
       if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
       else if (menuAction == launcher::GameMenuAction::Quit) {
         leaveGame();
+        if (platform::StartedByRecompLauncher() && !opt.play.empty()) running = false;  // back to where it was picked
         continue;
       }
       ++frame;
@@ -3232,6 +3260,7 @@ int Run(Options opt) {
     } else if (app.InLobby() && !onlineView) {
       std::string character = app.LobbyUi().CharacterContentId(0);
       if (online::ContentGame(character) == online::kMadeGame) character.clear();  // they have no outfits
+      const app::MenuStep step("the outfit screen read ahead");
       outfitsAhead.Update(character, outfitOf(character), ownOutfitScreen(character), contentOf, dt);
     } else if (!app.LobbyOpen() || onlineView) {
       outfitsAhead.Clear();
@@ -3348,7 +3377,10 @@ int Run(Options opt) {
     if (studio) studio->Draw(*cl);
     if (maker) maker->Draw(*cl);
     if (boardPictures) boardPictures->Draw(*cl);
-    if (lobbyShown) lobbyRoom->Draw(*cl, view, dt);
+    if (lobbyShown) {
+      const app::MenuStep step("drawing the lobby's room");
+      lobbyRoom->Draw(*cl, view, dt);
+    }
     rhi::RenderPassDesc pass;
     pass.colorLoad = lobbyShown || (outfitRoom && outfitRoom->FillsScreen()) ? rhi::LoadOp::Load : rhi::LoadOp::Clear;
     pass.clear = {0.0f, 0.0f, 0.0f, 1.0f};  // black bars outside the picture
@@ -3752,13 +3784,20 @@ int main(int argc, char** argv) {
   // Started by hand with options, it says what it does in a console. --select alone is from RestartLauncher.
   const bool byHand = std::any_of(args.begin(), args.end(), [](const std::string& a) { return !a.starts_with("--select="); });
   const bool background = std::find(args.begin(), args.end(), "--background") != args.end();
-  if (byHand) platform::UseConsole(!background);
+  const bool quiet = background || platform::StartedByRecompLauncher() || std::find(args.begin(), args.end(), "--prepare") != args.end();
+  if (byHand) platform::UseConsole(!quiet);
   Options opt;
   if (!ParseOptions(std::move(args), opt)) return 2;
   if (opt.logDetails) log::SetMinLevel(log::Level::Detail);
   log::SetCopy(KeepLogLine);
   SayWhereCrashesAre(opt);
   if (opt.log) StartLogFile(opt);
+  if (opt.prepare) {
+    return install::Prepare(LibraryPath(opt), Importers(), opt.discs, [](const std::string& line) {
+      std::printf("%s\n", line.c_str());
+      std::fflush(stdout);
+    });
+  }
   const std::string program = platform::GetExecutablePath();
   g_updated = install::StartAfterUpdate(app::Updater::FolderOf(program), kVersionNumber);
   if (g_updated.what == install::UpdateStart::GoBack) return platform::StartProcess(program, ArgsToStartAgain(opt)) ? 0 : 1;

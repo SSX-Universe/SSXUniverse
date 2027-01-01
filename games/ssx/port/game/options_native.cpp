@@ -69,7 +69,7 @@ struct tRow {
 constexpr int kRowUpdates = 8;
 tRow g_rows[] = {
     {{"game_screen", "Save, load and credits", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false},
-    {{"pause_screen", "Brightness and song", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false},
+    {{"pause_screen", "Choose the song", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false},
 };
 constexpr int kRows = sizeof(g_rows) / sizeof(g_rows[0]);
 

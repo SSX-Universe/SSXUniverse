@@ -291,6 +291,10 @@ bool UnpackUpdate(const std::string& zip, const UpdateInfo& info, const std::str
     }
     if (Sha256::ToHex(hash.Finish()) != info.sha256) return error = "The download isn't what it should be", false;
   }
+  if (info.OneFile()) {
+    const std::string to = At(fresh, info.files[0].path);
+    return (platform::CreateDirectories(to.substr(0, to.find_last_of("/\\"))) && platform::RenamePath(zip, to) && platform::SyncFile(to)) || (error = "The files can't be written. Is there room on the disk?", false);
+  }
   vfs::ZipReader reader;
   if (!reader.Open(zip, error)) return false;
   for (const UpdateFile& f : info.files) {

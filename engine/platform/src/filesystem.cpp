@@ -1,4 +1,6 @@
 #include "ssx/platform/filesystem.h"
+#include "ssx/platform/file.h"
+#include "ssx/platform/process.h"
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -20,9 +22,24 @@ std::string JoinPath(std::string_view a, std::string_view b) {
   return out;
 }
 
+bool MakeExecutable(const std::string& path) {
+#if defined(_WIN32)
+  (void)path;
+  return true;
+#else
+  using std::filesystem::perms;
+  std::error_code ec;
+  std::filesystem::permissions(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), perms::owner_exec | perms::group_exec | perms::others_exec, std::filesystem::perm_options::add, ec);
+  return !ec;
+#endif
+}
+
 bool ReadFile(const std::string& path, std::vector<u8>& out) {
   out.clear();
   const std::filesystem::path fsPath(reinterpret_cast<const char8_t*>(path.c_str()));
+  // Linux opens a folder as well, and says that it is as large as a file can be.
+  std::error_code ec;
+  if (std::filesystem::is_directory(fsPath, ec)) return false;
   std::ifstream file(fsPath, std::ios::binary | std::ios::ate);
   if (!file) return false;
   const std::streamsize size = file.tellg();
@@ -36,18 +53,47 @@ bool ReadFile(const std::string& path, std::vector<u8>& out) {
   return true;
 }
 
-std::string PortableDataPath(const std::string& base) {
+namespace {
+std::string PortableData(const std::string& marked, const std::string& base) {
   const auto toPath = [](const std::string& s) { return std::filesystem::path(reinterpret_cast<const char8_t*>(s.c_str())); };
   std::error_code ec;
-  if (!std::filesystem::is_regular_file(toPath(JoinPath(base, "portable.ini")), ec)) return {};
+  if (!std::filesystem::is_regular_file(toPath(JoinPath(marked, "portable.ini")), ec)) return {};
   // No falling back to the user's folders if this can't be made: portable means nothing is left there.
   const std::string data = JoinPath(base, "Data") + "/";
   std::filesystem::create_directories(toPath(data), ec);
   return data;
 }
+}  // namespace
+
+std::string PortableDataPath(const std::string& base) { return PortableData(base, base); }
+
+bool StartedByRecompLauncher() {
+  const char* const started = SDL_getenv("RECOMPLAUNCHER");
+  return started && std::string_view(started) == "1";
+}
+
+std::string RecompLauncherDataPath() {
+  const char* const given = StartedByRecompLauncher() ? SDL_getenv("RECOMPLAUNCHER_DATA") : nullptr;
+  if (!given || !*given) return {};
+  const std::string data = JoinPath(given, "");
+  std::error_code ec;
+  std::filesystem::create_directories(std::filesystem::path(reinterpret_cast<const char8_t*>(data.c_str())), ec);
+  return data;
+}
+
+std::string GetCachePath() {
+  const std::string given = RecompLauncherDataPath();
+  return given.empty() ? GetLocalDataPath() : JoinPath(given, "cache/");
+}
+
+std::string PortableDataPath() {
+  if (std::string given = RecompLauncherDataPath(); !given.empty()) return given;
+  const std::string image = GetAppImagePath();
+  return image.empty() ? PortableDataPath(GetBasePath()) : PortableData(GetBasePath(), image.substr(0, image.rfind('/')));
+}
 
 std::string GetUserDataPath() {
-  if (std::string portable = PortableDataPath(GetBasePath()); !portable.empty()) return portable;
+  if (std::string portable = PortableDataPath(); !portable.empty()) return portable;
   // %APPDATA%\SSX Universe\Launcher\ on Windows; the platform's equivalent elsewhere. A dev build has a name of its own.
   char* pref = SDL_GetPrefPath(SSX_DATA_NAME, "Launcher");
   if (!pref) return {};

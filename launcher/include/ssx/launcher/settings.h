@@ -22,11 +22,13 @@ const char* MenuActionLabel(MenuAction action);  // "Menu up", "Confirm", ... (U
 
 // Allowed values for option-style settings. Anything else in a settings file snaps to these.
 inline constexpr int kUnlimitedFrameRate = -1;  // games draw as fast as they can, VSync or not; menus keep the display's rate
-inline constexpr std::array<int, 8> kFrameLimits = {0, 30, 60, 120, 144, 165, 240, kUnlimitedFrameRate};  // 0 = the display's own rate
+inline constexpr std::array<int, 9> kFrameLimits = {0, 30, 60, 90, 120, 144, 165, 240, kUnlimitedFrameRate};  // 0 = the display's own rate
 inline constexpr std::array<int, 5> kUiScales = {75, 90, 100, 110, 125};              // percent
 
 inline constexpr std::array<int, 5> kAnisotropies = {1, 2, 4, 8, 16};
 inline constexpr std::array<int, 8> kRenderScales = {0, 1, 2, 3, 4, 5, 6, 8};          // times a game's own resolution; 0 = as fine as it is shown
+
+inline constexpr int kLeastBrightness = 50, kMostBrightness = 150;
 
 struct GraphicsSettings {
   // SDL_GPU driver: "vulkan", "direct3d12", "metal", or empty for automatic. Applies at the next start.
@@ -37,6 +39,8 @@ struct GraphicsSettings {
   bool showFps = false;
   int anisotropy = 1;   // samples along a texture seen at an angle, in games and SSX Online; 1 = none; one of kAnisotropies
   int renderScale = 0;  // a running game's picture is drawn this many times its own size, 0 = as many as the display shows; one of kRenderScales
+  int brightness = 100;  // percent, kLeastBrightness to kMostBrightness, of the picture of games and SSX Online; 100 = as it is
+  int sharpness = 0;     // percent; the same picture's edges made clearer; 0 = as it is
   bool operator==(const GraphicsSettings&) const = default;
 };
 
@@ -60,7 +64,7 @@ inline constexpr std::array<AspectRatioPreset, 8> kAspectRatios = {{
 float AspectRatioValue(std::string_view id);
 
 struct DisplaySettings {
-  platform::WindowMode mode = platform::WindowMode::Windowed;
+  platform::WindowMode mode = platform::WindowMode::Borderless;
   std::string aspectRatio = "fill";  // one of kAspectRatios[].id
   int width = 1600;  // windowed size, or the exclusive fullscreen resolution
   int height = 900;
@@ -190,8 +194,8 @@ void SetGameOptionValue(GameOptionValues& values, std::string_view gameId, std::
 bool IsGameOptionKey(std::string_view key);
 
 struct Settings {
-  std::string launcherStyle = "default";  // the launcher's look: kDefaultStyle, kLastGameStyle or a game's id (ssx/launcher/style.h)
-  bool matchOnlineGame = false;            // SSX Online's menus look like the game picked there instead, if that has a look
+  std::string launcherStyle = "last_game";  // the launcher's look: kDefaultStyle, kLastGameStyle or a game's id (ssx/launcher/style.h)
+  bool matchOnlineGame = true;             // SSX Online's menus look like the game picked there instead, if that has a look
   bool showVersion = true;                 // the version and commit in the corner of the launcher's screens
   bool debugLog = false;                   // every run writes a log file
   static constexpr int kDiscordJoinOff = 0, kDiscordJoinAsk = 1, kDiscordJoinFriends = 2;

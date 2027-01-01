@@ -11,6 +11,7 @@
 //   graphics_3d.cpp (what the glow and tint settings do), visualfx/lensfx.cpp, sunfx.cpp, fog.cpp, snowfall.cpp,
 //   object/effectmodifier.cpp and render/particle.cpp (halos, sun, clouds, snow, particles), object/splinemodifier.cpp,
 //   keyframeanim.cpp, flagnode.cpp and uvscrollmodifier.cpp (what moves).
+#include "ssx/core/same_math.h"
 #include "../more_boards.h"
 #include "../outfit_paint.h"
 #include "ssx/online/ssx3/content.h"
@@ -1105,7 +1106,7 @@ Vec3 SunDirection(float pitch, float yaw) {
   }
   pitch *= kRadians;
   yaw *= kRadians;
-  return {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)};
+  return {ssx::same::Cos(yaw) * ssx::same::Cos(pitch), ssx::same::Sin(yaw) * ssx::same::Cos(pitch), ssx::same::Sin(pitch)};
 }
 
 // The number of its picture is left in `texture`, for the caller to look up.
@@ -1795,7 +1796,7 @@ public:
     constexpr online::Vec3 kPlaces[] = {{-0.9f, 0.1f}, {0.7f, -0.3f}, {-0.8f, -0.7f}, {0.8f, 0.5f}, {-0.8f, 0.9f}, {0.7f, -1.0f}, {0.0f, 0.35f}, {0.0f, -0.6f}};
     for (const online::Vec3 place : kPlaces) {
       const online::Vec3 at = middle + place, way = out.camera.position - at;
-      out.places.push_back({at, std::atan2(way.y, way.x)});
+      out.places.push_back({at, ssx::same::Atan2(way.y, way.x)});
     }
     course.start = out.places[0].at, course.startDirection = {-1.0f, 0.0f, 0.0f};
     return online::ValidCourse(course, error);

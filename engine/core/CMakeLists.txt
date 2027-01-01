@@ -3,6 +3,7 @@ add_library(ssx_core STATIC
   src/json.cpp
   src/log.cpp
   src/packed_image.cpp
+  src/same_math.cpp
   src/sha1.cpp
   src/sha256.cpp
   src/sound.cpp

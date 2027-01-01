@@ -17,6 +17,9 @@
 #if defined(_WIN32)
 #include <windows.h>
 #include <winioctl.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace ssx::platform {
@@ -159,6 +162,9 @@ bool FileReader::ReadAt(u64 offset, void* dst, size_t size) {
 #else
 bool FileReader::Open(const std::string& path) {
   Close();
+  // A folder opens as well here, and would say that it is as large as a file can be.
+  std::error_code ec;
+  if (std::filesystem::is_directory(ToPath(path), ec)) return false;
   impl_->stream.open(ToPath(path), std::ios::binary | std::ios::ate);
   if (!impl_->stream) return false;
   size_ = static_cast<u64>(impl_->stream.tellg());
@@ -330,7 +336,11 @@ bool SyncFile(const std::string& path) {
   CloseHandle(file);
   return done;
 #else
-  return PathExists(path);  // nothing needs it there yet
+  const int file = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (file < 0) return false;
+  const bool done = fsync(file) == 0;
+  close(file);
+  return done;
 #endif
 }
 
@@ -369,7 +379,7 @@ std::string FileName(const std::string& path) {
 }
 
 std::string GetLocalDataPath() {
-  if (std::string portable = PortableDataPath(GetBasePath()); !portable.empty()) return portable;
+  if (std::string portable = PortableDataPath(); !portable.empty()) return portable;
   std::string base;
 #if defined(_WIN32)
   wchar_t buffer[MAX_PATH * 2];

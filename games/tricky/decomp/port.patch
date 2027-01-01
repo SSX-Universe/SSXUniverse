@@ -63,10 +63,10 @@ index d6157cd2..270172d4 100644
  
  #endif /* GAMEDELETE_H */
 diff --git a/include/gamesock_libc.h b/include/gamesock_libc.h
-index 232af74f..fd30b1e4 100644
+index 232af74f..adbb8b56 100644
 --- a/include/gamesock_libc.h
 +++ b/include/gamesock_libc.h
-@@ -5,9 +5,9 @@
+@@ -5,12 +5,12 @@
  extern "C" {
  #endif
  
@@ -78,7 +78,11 @@ index 232af74f..fd30b1e4 100644
 +void* memmove(void* dest, const void* src, size_t size);
  int atoi(const char* text);
  double libc__atof(const char* text);
- int vsprintf(char* dest, const char* format, char* args);
+-int vsprintf(char* dest, const char* format, char* args);
++int vsprintf(char* dest, const char* format, va_list args); // PORT: a char* only on the PS2 and on Windows
+ void* libc__malloc(unsigned int size);
+ void* libc__realloc(void* data, unsigned int size);
+ void libc__free(void* data);
 diff --git a/include/gamevecdelete.h b/include/gamevecdelete.h
 index d3b26fe9..00745e7c 100644
 --- a/include/gamevecdelete.h
@@ -11121,7 +11125,7 @@ index 1557278d..1bb7637d 100644
      int getLayout() { return gHUDLayout; }
      // Descriptive name: Sets the layout of the display.
 diff --git a/src/ui/overlayman.cpp b/src/ui/overlayman.cpp
-index 1554f9ad..e41f3dd4 100644
+index 1554f9ad..3a626331 100644
 --- a/src/ui/overlayman.cpp
 +++ b/src/ui/overlayman.cpp
 @@ -1,5 +1,8 @@
@@ -11210,7 +11214,7 @@ index 1554f9ad..e41f3dd4 100644
 +        tPauseMenuPage* page = &Pages[kPausePage_Options];
 +        int kept = 0;
 +        for (int i = 0; i < page->NumLines; i++) {
-+            if (page->Entries[i].Id == PAUSE_BRIGHTNESS || page->Entries[i].Id == PAUSE_SONG) {
++            if (page->Entries[i].Id == PAUSE_SONG) {
 +                page->Entries[kept++] = page->Entries[i];
 +            }
 +        }

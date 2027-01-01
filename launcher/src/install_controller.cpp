@@ -132,12 +132,42 @@ bool InstallController::Uninstall(std::string_view gameId) {
   return true;
 }
 
+u64 InstallController::KeptImageBytes(std::string_view gameId) const {
+  u64 bytes = 0;
+  for (const auto& [id, size] : images_) {
+    if (id == gameId) bytes += size;
+  }
+  return bytes;
+}
+
+bool InstallController::ClearKeptImage(std::string_view gameId, std::string& error) {
+  if (Busy()) {
+    error = "Wait for the install to finish, then try again.";
+    return false;
+  }
+  StopCleaning();
+  bool ok = true;
+  for (const install::Manifest& m : library_.FindAll(gameId)) {
+    const auto paths = install::InstallPaths::For(library_.Root(), m.gameId, m.versionId);
+    if (!platform::PathExists(paths.image)) continue;
+    // Out of the way at once, and deleted on the cleaner's thread: a file of gigabytes can take a while.
+    if (install::SetAside(paths, paths.image).empty()) ok = false;
+    else log::Info("Cleared the kept disc image of {} {}", m.gameId, m.versionId);
+  }
+  if (!ok) error = "It is in use. Close other copies of SSX Universe and try again.";
+  RefreshArt();
+  StartNext();
+  return ok;
+}
+
 void InstallController::RefreshArt() {
   logos_.clear();
+  images_.clear();
   for (const install::Manifest& m : library_.Installed()) {
     const auto paths = install::InstallPaths::For(library_.Root(), m.gameId, m.versionId);
     const std::string logo = platform::JoinPath(paths.art, install::kArtLogoFull);
     if (platform::PathExists(logo)) logos_.emplace_back(m.gameId, logo);
+    if (const auto image = platform::StampOf(paths.image)) images_.emplace_back(m.gameId, image->size);
   }
 }
 
@@ -152,6 +182,11 @@ void InstallController::Start(bool watchDiscs) {
     const install::GameImporter* importer = ImporterFor(m.gameId);
     const install::KnownVersion* version = VersionFor(importer, m.versionId);
     if (!importer || !version || m.importerVersion >= importer->ImporterVersion()) continue;
+    if (KeptImageBytes(m.gameId) == 0) {  // cleared by the player: what is installed stays as it is
+      log::Warn("{} was installed by importer v{}, current v{}, and has no kept disc image to rebuild it from", importer->GameName(), m.importerVersion, importer->ImporterVersion());
+      withoutImage_.push_back(importer->GameName());
+      continue;
+    }
     log::Info("Rebuilding {} (installed by importer v{}, current v{})", importer->GameName(), m.importerVersion,
               importer->ImporterVersion());
     install::InstallRequest r;
@@ -289,11 +324,13 @@ void InstallController::Update(std::vector<GameEntry>& entries) {
         if (id == e.id) e.logoPath = path;
       }
       e.artDir = install::InstallPaths::For(library_.Root(), m->gameId, m->versionId).art;
+      e.keptImageBytes = KeptImageBytes(e.id);
     } else {
       e.state = InstallState::NotInstalled;
       e.versionLabel.clear();
       e.logoPath.clear();
       e.artDir.clear();
+      e.keptImageBytes = 0;
     }
   }
 }

@@ -118,7 +118,7 @@ struct tRow {
 constexpr int kRowUpdates = 8; // of a race's, at up to 240 a second, against its menus' 60
 tRow g_rows[] = {
     {{"game_screen", "Save, load and credits", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false},
-    {{"pause_screen", "Brightness and song", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false},
+    {{"pause_screen", "Choose the song", nullptr, SSX_CHEAT_MENU_ROW, nullptr, nullptr}, 0, false},
 };
 
 bool take_row(tRow& row)

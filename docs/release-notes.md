@@ -9,6 +9,20 @@ What each version brings to players, newest first. The text of a version is also
 - **Time Challenge**, a new event in SSX Online, for every game and map, alone or with others in a room: beat your best time or a
   ghost's, starting with a full boost meter. The times are among those of Race on the leaderboards, on your computer only for
   now, and either can be ridden against the other's ghosts.
+- **SSX Universe for Linux**, as one AppImage for Ubuntu 22.04, the Steam Deck and newer systems. It updates itself as the Windows
+  version does. Thanks to boziroland, who did much of the work.
+- **RecompLauncher support:** it can install SSX Universe, set up SSX, SSX Tricky and SSX 3 from your own disc images, start
+  them, and keep everything up to date. Nothing changes if you don't use it.
+- **Brightness, sharpening and 90 FPS** in the settings.
+- **Clear a game's kept disc image** to save space, on Settings > Games. The game can still be played.
+
+**Better, in the launcher**
+
+- Borderless is the usual window mode, and the launcher takes on the style of the game you played last. Both only where you
+  haven't chosen yourself.
+- One press in the menus no longer counts twice.
+- The mouse cursor is hidden over a running game.
+- Online Play says so when your version is too old for it.
 
 **Better, in SSX Online**
 

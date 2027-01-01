@@ -35,7 +35,7 @@ particles, runs only on the updates that fall on a sixtieth of a second. `--fram
 
 ## What we have
 
-- **The decomp:** `GlitcherOG/SSXOGDecomp` (private), built from 3f194f84 (`games/ssx/decomp/upstream.lock`), cloned into `upstream/ssx`. NTSC-U `SLUS_200.95`, the version
+- **The decomp:** `GlitcherOG/SSXOGDecomp`, built from 3f194f84 (`games/ssx/decomp/upstream.lock`), cloned into `upstream/ssx`. NTSC-U `SLUS_200.95`, the version
   `games/ssx` identifies and unpacks already.
 - 5,749 of 5,752 functions match retail, so the decomp itself is seldom the reason when something misbehaves. The three left are
   the memory card box at the start and the two that write text (`drawMessageBox`, `cFont::text`).

@@ -988,6 +988,10 @@ void CourseRenderer::Draw(rhi::CommandList& cl, const CameraView& view, const Re
   picture_->Show(cl, shot_ ? coursePicture_->Shot().glow : around_.glow, shot_ ? coursePicture_->Shot().tint : around_.tint, area, mirrored_, view_ > 0);
 }
 
+void CourseRenderer::SetDisplay(float brightness, float sharpness) {
+  if (picture_) picture_->SetDisplay(brightness, sharpness);
+}
+
 void CourseRenderer::SetLastPicture(float share) {
   if (picture_) picture_->SetLast(share);
 }

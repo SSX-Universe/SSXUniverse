@@ -2,6 +2,7 @@
 #ifndef EAMATH_H
 #define EAMATH_H
 
+#include "ssx/core/same_math.h"
 #include <math.h>
 #include <string.h>
 #include "common.h"
@@ -24,8 +25,8 @@ float fSin(float x);
 float fCos(float x);
 void fSinCos(float angle, float& sine, float& cosine);
 
-inline float fExp(float x) { return expf(x); }
-inline float fLog(float x) { return logf(x); }
+inline float fExp(float x) { return ssx::same::Exp(x); }
+inline float fLog(float x) { return ssx::same::Log(x); }
 // The arc cosine, as pi/2 less the arc sine (EA::Math::fACos in the PSP build is a real function; the PS2 inlines it).
 inline float fACos(float x) { return kPi / 2.0f - fASin(x); }
 inline float fAbs(float x) { return fabsf(x); }

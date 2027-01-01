@@ -1,5 +1,7 @@
 #include "input_mapper.h"
 
+#include "ssx/core/log.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -32,6 +34,21 @@ void InputMapper::BeginFrame() {
   frame_.claimedNav.clear();
 }
 
+bool InputMapper::Doubled(NavAction action, ui::InputSource source) {
+  constexpr double kApart = 0.08;  // sooner after the other than two hands press
+  Last& last = last_[static_cast<size_t>(action)];
+  const bool key = source == ui::kKeyboardSource;
+  const bool soon = source != last.source && last.at >= 0.0 && now_ - last.at < kApart;
+  // A key that repeats while a controller holds the same way.
+  const bool held = key && std::any_of(sticks_.begin(), sticks_.end(), [&](const auto& s) { return s.second.heldDirection == static_cast<int>(action) && std::find(claimed_.begin(), claimed_.end(), s.first) == claimed_.end(); });
+  if (soon || held) {
+    log::Debug("Menu: left out a press of {} that another one plays as well", key ? "the keyboard" : "a controller");
+    return true;
+  }
+  last = {source, now_};
+  return false;
+}
+
 void InputMapper::Fire(NavAction action, ui::InputSource source, bool repeat) {
   if (std::find(claimed_.begin(), claimed_.end(), source) != claimed_.end()) {
     if (action > NavAction::Extra) return;  // tabs and lists are the host's
@@ -39,6 +56,7 @@ void InputMapper::Fire(NavAction action, ui::InputSource source, bool repeat) {
     frame_.claimedNav.push_back({source, static_cast<ui::NavButton>(static_cast<int>(action))});
     return;
   }
+  if (source < kScriptedGuest && Doubled(action, source)) return;
   frame_.navSource = source;
   frame_.navRepeat = repeat;
   switch (action) {
@@ -178,6 +196,7 @@ void InputMapper::OnEvent(const platform::Event& e) {
 }
 
 void InputMapper::Update(float dt) {
+  now_ += dt;
   const float deadzone = static_cast<float>(controls_.stickDeadzone) / 100.0f;
   // Menus need a deliberate push, but never less than just past the deadzone.
   const float threshold = std::max(0.6f, deadzone + 0.15f);
@@ -186,9 +205,19 @@ void InputMapper::Update(float dt) {
     const float x = std::fabs(stick.x) < deadzone ? 0.0f : stick.x;
     const float y = std::fabs(stick.y) < deadzone ? 0.0f : stick.y;
 
+    // A stick that is held stays so until it is well on its way back, or one resting near where a push begins would push
+    // again and again.
+    const float letGo = std::max(threshold - 0.25f, deadzone);
+    const auto still = [&](NavAction way) {
+      const float along = way == NavAction::Up ? -y : way == NavAction::Down ? y : way == NavAction::Left ? -x : x;
+      const float across = way == NavAction::Up || way == NavAction::Down ? std::fabs(x) : std::fabs(y);
+      return stick.heldDirection == static_cast<int>(way) && along > letGo && !(across > threshold && across > along);
+    };
     int direction = stick.pad;
     if (direction >= 0) {
       // The d-pad, which is more deliberate than the stick beside it.
+    } else if (still(NavAction::Up) || still(NavAction::Down) || still(NavAction::Left) || still(NavAction::Right)) {
+      direction = stick.heldDirection;
     } else if (std::fabs(y) > threshold && std::fabs(y) >= std::fabs(x)) {
       direction = static_cast<int>(y < 0 ? NavAction::Up : NavAction::Down);
     } else if (std::fabs(x) > threshold) {

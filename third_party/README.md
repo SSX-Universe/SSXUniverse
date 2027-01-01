@@ -1,6 +1,6 @@
 # Third-party components
 
-Every dependency is pinned. Add new ones only with a stated reason and a licence check (see AGENTS.md).
+Every dependency is pinned, but for the system's own libraries on Linux (below). Add new ones only with a stated reason and a licence check (see AGENTS.md).
 
 | Component | Version | Licence | How it is brought in | Used for |
 |-----------|---------|---------|----------------------|----------|
@@ -9,6 +9,11 @@ Every dependency is pinned. Add new ones only with a stated reason and a licence
 | [stb_truetype.h, stb_image_write.h](https://github.com/nothings/stb) | commit `6b5799bae8a1fe3792691ef4b72ae26434c3e799` | Public domain / MIT | Vendored in `third_party/stb/` | Glyph rasterisation; PNG screenshots |
 | [SSX-Library](https://github.com/GlitcherOG/SSX-Library) | commit `2284c864b7065dc6d977220c8cdb309baa6a98c3` | GPL-3.0 | Git submodule at `third_party/SSX-Library` (not built; C#) | Reference for SSX file formats; ported code names its source files (`games/common/`). Its MicroTalk decoder comes from vgmstream (ISC; the notice is in `games/common/src/ea_microtalk.cpp`) |
 | [Barlow Condensed](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) (Regular, SemiBold, Bold) | google/fonts commit `06bfe0d62a98375cb09c942fa18e68bd32cff057` | SIL Open Font License 1.1 (`assets/fonts/OFL.txt`) | Vendored in `assets/fonts/` | Launcher UI text |
+
+From the system, on Linux only, and so not pinned: they are linked to as shared libraries and never shipped, so that the system keeps them safe and they know its certificates. Building needs their headers (`libcurl-devel` and `openssl-devel` on Fedora).
+
+- **[libcurl](https://curl.se/libcurl/)** (headers of 7.88 or later; runs with 7.81 and later, tested with 7.81.0, 8.5.0 and 8.15.0; curl licence, like MIT): web requests, as WinHTTP does them on Windows. Linux has no client of its own for them, and SDL has none.
+- **[OpenSSL's libcrypto](https://openssl-library.org/)** (3.0 or later; tested with 3.0.2 and 3.5.4; Apache-2.0, which goes with GPL-3.0): the signature of updates and what `platform::Protect` keeps, as BCrypt and DPAPI do it on Windows.
 
 Game sources and port code (ADR 0005):
 
@@ -19,6 +24,8 @@ Game sources and port code (ADR 0005):
 Build-time tools that are **not** vendored and must be installed by the developer:
 
 - **Vulkan SDK** (tested with 1.4.357.0): only for `dxc` (HLSL to SPIR-V and signed DXIL) and the Vulkan validation layer used by SDL_GPU's debug mode. No Vulkan library is linked.
+- **[AppImage runtime](https://github.com/AppImage/type2-runtime)** 20251108 (MIT; it has libfuse in it, LGPL-2.1, squashfuse, zstd and others with licences like MIT's), only for the Linux download: `tools/release/make_appimage.py` fetches it, held against its SHA-256, and puts it in front of our files as the program that opens them. Our own program isn't linked to any of it.
+- **Ubuntu 22.04's packages and the Ubuntu toolchain team's GCC 13** (`tools/linux/sysroot.lock`, each by its SHA-256), only to build that download against. Of them only GCC's C++ library goes into the program (GPL-3.0 with the runtime library exception), as it does from any compiler.
 - **LLVM** (clang, lld; tested with 23.1.7), only to build game modules from decomps (`SSX_LLVM_DIR`).
 - **Python 3** (tested with 3.13), only to prepare the SSX 3 sources (`tools/ssx3`).
 - **Visual Studio** with the C++ workload (tested with Visual Studio 18, MSVC 14.52). Its bundled CMake and Ninja are used.

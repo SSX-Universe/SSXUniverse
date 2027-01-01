@@ -16,7 +16,20 @@ ssx_target_defaults(ssx_game_ssx3)
 # See docs/adr/0005-decomp-integration.md.
 # LLVM is found by itself: SSX_LLVM_DIR (or the environment variable of that name) when set, else clang++ on the PATH,
 # else Visual Studio's own clang (the installer's "C++ Clang tools for Windows"), else LLVM's usual install folder.
-set(SSX_LLVM_DIR "$ENV{SSX_LLVM_DIR}" CACHE PATH "LLVM's bin folder (clang++, lld-link) for game modules built with clang")
+# On Linux: SSX_LLVM_DIR, else the clang the launcher is built with, else clang++ on the PATH.
+set(ssx_llvm_dir_help "LLVM's bin folder (clang++, and lld-link or ld.lld) for game modules built with clang")
+set(SSX_LLVM_DIR "$ENV{SSX_LLVM_DIR}" CACHE PATH "${ssx_llvm_dir_help}")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EXISTS "${SSX_LLVM_DIR}/clang++")
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    set(ssx_path_clang "${CMAKE_CXX_COMPILER}")
+  else()
+    find_program(ssx_path_clang clang++ NO_CACHE)
+  endif()
+  if(ssx_path_clang)
+    get_filename_component(path_clang_dir "${ssx_path_clang}" DIRECTORY)
+    set(SSX_LLVM_DIR "${path_clang_dir}" CACHE PATH "${ssx_llvm_dir_help}" FORCE)
+  endif()
+endif()
 if(WIN32 AND NOT EXISTS "${SSX_LLVM_DIR}/clang++.exe")
   set(llvm_candidates "")
   find_program(ssx_path_clang clang++ NO_CACHE)
@@ -40,22 +53,23 @@ if(WIN32 AND NOT EXISTS "${SSX_LLVM_DIR}/clang++.exe")
   list(APPEND llvm_candidates "${program_files}/LLVM/bin")
   foreach(dir IN LISTS llvm_candidates)
     if(EXISTS "${dir}/clang++.exe" AND EXISTS "${dir}/lld-link.exe" AND EXISTS "${dir}/llvm-ar.exe")
-      set(SSX_LLVM_DIR "${dir}" CACHE PATH "LLVM's bin folder (clang++, lld-link) for game modules built with clang" FORCE)
+      set(SSX_LLVM_DIR "${dir}" CACHE PATH "${ssx_llvm_dir_help}" FORCE)
       break()
     endif()
   endforeach()
 endif()
 set(SSX_LLVM_VERSION "")
-if(EXISTS "${SSX_LLVM_DIR}/clang++.exe")
-  execute_process(COMMAND "${SSX_LLVM_DIR}/clang++.exe" --version OUTPUT_VARIABLE clang_version ERROR_QUIET)
+set(ssx_clang "${SSX_LLVM_DIR}/clang++${CMAKE_EXECUTABLE_SUFFIX}")
+if(EXISTS "${ssx_clang}")
+  execute_process(COMMAND "${ssx_clang}" --version OUTPUT_VARIABLE clang_version ERROR_QUIET)
   string(REGEX MATCH "clang version ([0-9]+\\.[0-9]+\\.[0-9]+)" clang_version "${clang_version}")
   set(SSX_LLVM_VERSION "${CMAKE_MATCH_1}")
 endif()
 set(SSX3_UPSTREAM_DIR "${CMAKE_SOURCE_DIR}/upstream/ssx3" CACHE PATH "The SSX 3 decomp clone")
 set(SSX3_MODULE_TARGET "" CACHE INTERNAL "")
-if(NOT WIN32 AND NOT ANDROID)
-  message(STATUS "SSX 3 module: not built (only Windows and Android are set up so far)")
-elseif(WIN32 AND NOT EXISTS "${SSX_LLVM_DIR}/clang++.exe")
+if(NOT WIN32 AND NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(STATUS "SSX 3 module: not built (only Windows, Linux and Android are set up so far)")
+elseif(NOT ANDROID AND NOT EXISTS "${ssx_clang}")
   message(STATUS "SSX 3 module: not built (no LLVM found: install it, or set SSX_LLVM_DIR to its bin folder)")
 elseif(NOT EXISTS "${SSX3_UPSTREAM_DIR}/.git")
   message(STATUS "SSX 3 module: not built (no decomp clone at ${SSX3_UPSTREAM_DIR})")
@@ -68,6 +82,16 @@ else()
     set(ssx3_module_tools
       "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" "-DANDROID_ABI=${ANDROID_ABI}"
       "-DANDROID_PLATFORM=${ANDROID_PLATFORM}" "-DANDROID_STL=c++_static")
+  elseif(NOT WIN32)
+    message(STATUS "SSX 3 module: built with clang ${SSX_LLVM_VERSION} from ${SSX_LLVM_DIR}")
+    set(ssx3_module_file libssx3game.so)
+    set(ssx3_module_dir module)
+    # --fresh: when another compiler is picked CMake starts over by itself, but forgets the other options.
+    set(ssx3_module_tools --fresh
+      "-DCMAKE_C_COMPILER=${SSX_LLVM_DIR}/clang" "-DCMAKE_CXX_COMPILER=${SSX_LLVM_DIR}/clang++")
+    if(SSX_SYSROOT)
+      list(APPEND ssx3_module_tools "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" "-DSSX_SYSROOT=${SSX_SYSROOT}" "-DSSX_LLVM_DIR=${SSX_LLVM_DIR}")
+    endif()
   else()
     message(STATUS "SSX 3 module: built with clang ${SSX_LLVM_VERSION} from ${SSX_LLVM_DIR}")
     set(ssx3_module_file ssx3game.dll)
@@ -77,7 +101,7 @@ else()
       "-DSSX_LLVM_DIR=${SSX_LLVM_DIR}"
       "-DSSX_LLVM_VERSION=${SSX_LLVM_VERSION}")
   endif()
-  if(WIN32 AND SSX_LLVM_VERSION VERSION_LESS 23)
+  if(NOT ANDROID AND SSX_LLVM_VERSION VERSION_LESS 23)
     # Only clang 23 has been checked against the game: an older one may build a module that plays differently.
     message(WARNING "SSX 3 module: clang ${SSX_LLVM_VERSION} hasn't been tried; clang 23 is the one checked")
   endif()
@@ -112,8 +136,8 @@ else()
       "-DSSX3_GAME_DIR=${ssx3_prepared}/game"
       "-DSSX_HOST_INCLUDE_DIR=${CMAKE_SOURCE_DIR}/host/include"
     BUILD_ALWAYS ON
-    # The module goes beside the program; its debug information (part of the file itself on Android) goes in pdb/ with
-    # the program's.
+    # The module goes beside the program; its debug information (part of the file itself on Linux and Android) goes in
+    # pdb/ with the program's.
     INSTALL_COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/app/modules" "${CMAKE_BINARY_DIR}/pdb"
       COMMAND "${CMAKE_COMMAND}" -E copy_if_different "<BINARY_DIR>/${ssx3_module_file}" "${CMAKE_BINARY_DIR}/app/modules"
       ${ssx3_module_pdb_step}
