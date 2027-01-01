@@ -745,6 +745,7 @@ public:
     began_ = false, talks_ = false;
     done_.clear();
     painted_.reset();
+    watched_ = 0, watches_ = false;
     remarks_.clear();
     clock_ = 0.0;
     ticks_ = 0.0f;
@@ -778,26 +779,30 @@ public:
     Enter(stage);
     library_.clock += now.step;
     world_->Race = now.event == online::EventKind::Race;
+    countsPoints_ = now.event != online::EventKind::TimeChallenge;
     world_->TalkedOver = now.talkedOver;
     world_->Freeride = now.event == online::EventKind::Freeride && location_ >= 0;
     world_->Rider.RaceRanking = now.standing - 1;
     Look(now, show);
     Others(now);
+    Watches(now);
     if (!began_) {  // cSSXAudio::StartEvent's, as for the game's single events and multiplayer
       audio_->BeginAllRiderSound();
       if (world_->Location >= 0) audio_->PlayPAVenueIntro();
     }
     HearCourse();
     Race(now);
+    FollowWatched();
     for (const RideNoise::Call& call : show.noise.calls) Tell(call, world_->Rider);
     for (size_t i = 0; i < heard_.size(); ++i) {
       for (const RideNoise::Call& call : heard_[i]) Tell(call, world_->Others[i]);
     }
     RunOn(now.step);
     // cSSXAudio::UpdateAudioWorldPainter, each step of the ride; not before the gate opens or after the finish, when the song
-    // follows the race.
-    if (painted_ && now.phase == online::RidePhase::Riding && now.clock >= 0.0 && std::find(done_.begin(), done_.end(), true) == done_.end()) {
-      audio_->ReactToWPMusicEvent(audio_->GetFocusRider(-1), painted_->type, painted_->value);
+    // follows the race, unless it is somebody's who is watched.
+    const bool rides = now.phase == online::RidePhase::Riding && std::find(done_.begin(), done_.end(), true) == done_.end();
+    if (painted_ && now.clock >= 0.0 && (now.watched ? now.watched->rides : rides)) {
+      audio_->ReactToWPMusicEvent(audio_->GetMusicRider(), painted_->type, painted_->value);
       audio_->ReactToWPMixEvent(painted_->mix);
     }
     talks_ = audio_->IsDJTalking() != 0;
@@ -927,6 +932,42 @@ private:
     world_->State = rides(now) || std::any_of(now.players.begin(), now.players.end(), rides) ? 4 : 0;
     LookFrom(now.ear, 0);
   }
+  // Who is watched, if anybody is: the music goes by how they ride, and the race is on for as long as they do.
+  void Watches(const online::SoundMoment& now) {
+    world_->Watched = 0;
+    watches_ = false;
+    if (!now.watched || now.watched->other >= world_->Others.size() || now.watched->other >= now.others.size()) return;
+    const online::RiderState* const them = now.others[now.watched->other];
+    if (!them) return;
+    world_->Watched = static_cast<int>(now.watched->other) + 1;
+    watches_ = now.watched->rides;
+    if (watches_) world_->State = 4;
+    game::cSoundRider& r = world_->Others[now.watched->other];
+    const online::RiderFlight& f = them->flight;
+    if (constexpr float kGravity = 9.81f; r.Motion == game::MS_Air && !r.AirPredictor.SimDone && f.landsIn > 0.0f && f.since < 60.0f) {
+      // Their own machine's guess, which comes along for how they are shown.
+      r.AirPredictor.SimDone = true;
+      r.AirPredictor.CurAirTime = f.since, r.AirPredictor.TotalAirTime = f.since + f.landsIn;
+      r.AirPredictor.ApexTime = f.since + std::max(them->velocity.z / kGravity, 0.0f);
+    }
+  }
+  // After this player's finish the song has come to its end part: it goes on as in a race for whoever is watched, from the part of
+  // the course they are on (Painted), and to its end again with them.
+  void FollowWatched() {
+    const int whom = watches_ ? world_->Watched : 0;
+    if (whom == watched_) return;
+    log::Debug("SSX 3: the music goes by rider {}{}", world_->Watched, whom ? "" : ", who doesn't ride any more");
+    watched_ = whom;
+    if (!whom) {
+      audio_->MUSIC_EventIfChanged(10);  // OnFinishEvent's
+      return;
+    }
+    painted_.reset();
+    audio_->ReleaseMusicZone(nullptr);
+    if (audio_->mSongPlaying) audio_->MUSIC_EventIfChanged(0);
+    else audio_->StartEventMusic(0);
+  }
+
   // What of a player here only the game's local human has.
   static void HearOwn(game::cSoundRider& r, const RideShow& show, online::RidePhase phase) {
     const RideNoise& n = show.noise;
@@ -1124,7 +1165,9 @@ private:
       case game::kSC_TurboDeny: a.TurboDeny(r); break;
       case game::kSC_BoostBar: a.BoostBar(r, c.a, 0.0f); break;
       case game::kSC_Tweak: a.Tweak(r); break;
-      case game::kSC_PointsEvent: a.PointsEvent(r, c.b); break;
+      case game::kSC_PointsEvent:
+        if (countsPoints_) a.PointsEvent(r, c.b);  // the race display doesn't count them either then
+        break;
       case game::kSC_MaxPowerEvent: a.MaxPowerEvent(r); break;
       case game::kSC_LoseMaxPowerEvent: a.LoseMaxPowerEvent(r); break;
       case game::kSC_UberRailDeny: a.UberRailDeny(r); break;
@@ -1193,6 +1236,7 @@ private:
   std::set<std::tuple<int, u32, int>> heardCalls_;  // for the debug log
   std::set<u32> attached_;  // the sections' banks the world has now, which outlast a race
   int tmp_ = 0;                       // for the debug log
+  bool countsPoints_ = true;
   std::vector<std::vector<u8>> areaFiles_;          // the course's, checked, which the areas point into
   std::vector<game::tInstanceAudio> areas_;
   int identity_ = kNobodysVoice, group_ = 0, location_ = -1;
@@ -1203,7 +1247,9 @@ private:
   std::vector<online::Remark> remarks_;
   bool dj_ = true;  // whether the player wants to hear him
   bool talks_ = false;  // the DJ does
-  std::optional<Painted> painted_;  // what the course asks for where this player is
+  std::optional<Painted> painted_;  // what the course asks for where this player is, or who is watched for them
+  bool watches_ = false;  // somebody else who still rides is watched
+  int watched_ = 0;       // whom the music has gone over to, by their number; 0 for this player
   size_t players_ = 1;       // at this window
   bool began_ = false;
   std::vector<bool> done_;   // of the players here, who has finished

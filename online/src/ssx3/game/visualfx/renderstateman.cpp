@@ -97,9 +97,17 @@ void cRenderStateMan::update(eRenderStateQueryId id, float x, float y, float z)
     if (!SSXApp->getGame()->getNash()->isWorld()) { // ONLINE
         onlineUpdateWind(id, x, y);
     }
-    // ONLINE: with several views, each by the part of the mountain that its own rider is on, not all by the first one's.
+    // ONLINE: with several views, each by the part of the mountain that its own rider is on, not all by the first one's; with
+    // one that watches somebody else, its camera by the part that one is on. So are riders whom another machine moves, whose
+    // ride asks nothing of this; what one that is ridden here finds stays as it is, whoever is watched.
     const unsigned int current = cWorldPainterMan::m_iCurrSection;
-    if (cGameViewMan* views = SSXApp->getGame()->ViewMan; views && views->NumViews > 1) {
+    cGameViewMan* views = SSXApp->getGame()->ViewMan;
+    cAI* riders = SSXApp->getGame()->getAI();
+    if (views && views->NumViews == 1 && SSXApp->Followed >= 0 && static_cast<unsigned int>(id) >= eRSCamera0) {
+        if (SSXApp->PaintedSection[SSXApp->Followed] >= 0) {
+            cWorldPainterMan::m_iCurrSection = SSXApp->PaintedSection[SSXApp->Followed];
+        }
+    } else if (views && (views->NumViews > 1 || (id < eRSCamera0 && riders->getRider(id) && riders->getRider(id)->Elsewhere))) {
         cRider* rider = id < eRSCamera0 ? SSXApp->getGame()->getAI()->getRider(id)
                                         : views->getView(id - eRSCamera0)->getChaseController()->getTarget()->getRider();
         if (rider && SSXApp->PaintedSection[rider->getAIIndex()] >= 0) {

@@ -627,6 +627,11 @@ void OnlineView::Sound(const online::RiderState& now, online::RidePhase phase) {
     online::SoundMoment moment{.rider = now, .ear = ear, .phase = phase, .starts = counted_ && race_,
                                      .clock = race_ ? race_->Clock() : steps_ * step, .step = static_cast<float>(step), .event = rules_.kind, .place = place,
                                      .others = othersHeard_, .players = playersHeard_, .leftAndRight = LeftAndRight(), .standing = standing, .done = race_ ? race_->Done() : 0.0f};
+    if (const std::optional<size_t> whom = guests_ || one ? std::nullopt : seats_[0].watched; whom && *whom > 0 && *whom <= others_.size()) {
+      const auto all = Standings();
+      const auto at = std::find_if(all.begin(), all.end(), [&](const Placed& p) { return p.rider == *whom; });
+      moment.watched = {.other = *whom - 1, .rides = StillRiding(*whom), .standing = at != all.end() ? static_cast<i32>(at - all.begin()) + 1 : 1};
+    }
     for (const auto& voices : voices_) moment.talkedOver = moment.talkedOver || voices->Talks();
     const bool announcer = moment.talkedOver;
     sounds_->Step(moment, stage_);
@@ -1169,8 +1174,8 @@ void OnlineView::Ride(float dt) {
       }
       if (!rode || others_[i].race->Phase() != online::RidePhase::Finished || others_[i].race->Out()) continue;
       if (rehearsing_ || Freeride()) continue;
-      log::Info("SSX Online: {} finished in {}{}", others_[i].name, TimeText(others_[i].race->Time()), online::GoesByPoints(rules_.kind) ? " with " + online::PointsText(rules_.kind, at.points) : "");
-      if (others_[i].hosted) party_->Finish(others_[i].race->Time(), at.points, others_[i].id);
+      log::Info("SSX Online: {} finished in {}{}", others_[i].name, TimeText(others_[i].race->Time()), online::GoesByPoints(rules_.kind) ? " with " + online::PointsText(rules_.kind, at.points + at.pointsToCome) : "");
+      if (others_[i].hosted) party_->Finish(others_[i].race->Time(), at.points + at.pointsToCome, others_[i].id);
     }
     if (race_ && limit_ && !checkpoints_.Places().empty()) PassCheckpoints();
     // Out of time: who hasn't finished a minute after the first is done, or within the event's limit.
@@ -1186,7 +1191,10 @@ void OnlineView::Ride(float dt) {
     if (race_) {
       if (race_->Phase() != online::RidePhase::Finished) toBeat_ = NowToBeat();
       race_->Step(now.board.offset, now.velocity);
-      if (rehearsing_ && !rival_->finish && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->finish = {race_->Time(), now.points};
+      // A run of 0.0.7 or earlier has the points without those that came at the finish.
+      const online::Ghost* const again = rehearsing_ ? &rival_->run : check_.get();
+      const u32 points = now.points + (again && again->points == now.points ? 0 : now.pointsToCome);
+      if (rehearsing_ && !rival_->finish && race_->Phase() == online::RidePhase::Finished && !race_->Out()) rival_->finish = {race_->Time(), points};
       if (spectates_) {}
       else if (Freeride()) RideOn(0);
       else if (phase == online::RidePhase::Riding && race_->Phase() == online::RidePhase::Finished && !race_->Out() && !rehearsing_) {
@@ -1194,10 +1202,10 @@ void OnlineView::Ride(float dt) {
           bestNow_ = best_ > 0.0 && race_->Time() < best_;
           if (bestNow_ || best_ == 0.0) best_ = race_->Time();
         }
-        log::Info("SSX Online: finished in {} with {}", TimeText(race_->Time()), online::PointsText(rules_.kind, now.points));
-        FinishRun(race_->Time(), now.points);
+        log::Info("SSX Online: finished in {} with {}", TimeText(race_->Time()), online::PointsText(rules_.kind, points));
+        FinishRun(race_->Time(), points);
         if (records_ && !characterId_.empty() && others_.size() <= online::kMostOpponentsKept) {
-          const online::BestRun run{courseId_, characterId_, rules_.kind, race_->Time(), now.points, std::string(style_->GameId()), run_ ? run_->when : static_cast<i64>(std::time(nullptr)), rules_.mirrored, riding_};
+          const online::BestRun run{courseId_, characterId_, rules_.kind, race_->Time(), points, std::string(style_->GameId()), run_ ? run_->when : static_cast<i64>(std::time(nullptr)), rules_.mirrored, riding_};
           const std::vector<online::BestRun> before = records_->Best(courseId_, rules_.kind, style_->GameId(), rules_.mirrored);
           if (const auto place = records_->Add(run)) {
             log::Info("SSX Online: your {} best on this course", *place + 1);
@@ -1209,7 +1217,7 @@ void OnlineView::Ride(float dt) {
           }
         }
         run_.reset();
-        if (party_) party_->Finish(race_->Time(), now.points);
+        if (party_) party_->Finish(race_->Time(), points);
       }
     }
     if (Rival* const kept = rehearsing_ ? rival_.get() : run_ || (coming_ && coming_->ridden) ? coming_.get() : nullptr; kept && race_ && kept->left.size() < kept->track.Steps()) {
@@ -1810,7 +1818,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
   const online::Hud* const hud = seats_[0].hud.get();  // in the letters of the game that is played
   const HudFit fit(size);
   // `nameSeen` is 0 while they are behind something, if names don't show through.
-  const auto tag = [&](const std::string& name, const online::RiderState* r, float& nameSeen, float strength) {
+  const auto tag = [&](const std::string& name, const online::RiderState* r, float& nameSeen, float strength, float smaller = 1.0f) {
     constexpr float kOverHead = 0.45f, kTall = 1.8f, kFar = 150.0f;  // m
     // Over whatever of them is highest, crouched or upside down.
     online::Vec3 top = r->board.offset + online::Vec3{0, 0, kTall};
@@ -1835,7 +1843,7 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
       if (nameSeen <= 0.0f) return;
     }
     const Vec2 at(size.x * 0.5f + online::Dot(to, right) * (rules_.mirrored ? -away : away) / depth, size.y * 0.5f - online::Dot(to, up) * away / depth);
-    const float px = std::clamp(30.0f * 12.0f / depth, 17.0f, 34.0f) * size.y / 1080.0f, seen = std::clamp((kFar - depth) / 40.0f, 0.0f, 1.0f) * nameSeen * strength;
+    const float px = std::clamp(30.0f * 12.0f / depth, 17.0f, 34.0f) * smaller * size.y / 1080.0f, seen = std::clamp((kFar - depth) / 40.0f, 0.0f, 1.0f) * nameSeen * strength;
     hudQuads_.clear();
     if (hud && hud->Name(name, Vec2((at.x - fit.left) / fit.scale, (at.y - fit.top) / fit.scale), px / fit.scale, hudQuads_)) {
       for (online::HudQuad& q : hudQuads_) q.colour.a *= seen;
@@ -1855,7 +1863,8 @@ void OnlineView::DrawNames(render::Canvas& canvas, const ui::Theme& theme, Vec2 
     const std::string result = rules_.kind == online::EventKind::Slopestyle ? std::to_string(rival_->run.points) : TimeText(rival_->run.time);
     const bool aged = rival_->old && (!rival_->run.party || rival_->run.riding != riding_);  // one from a party is led for want of the others
     const std::string number = online::VersionNumber(rival_->run.madeBy);
-    tag((aged ? number.empty() || rival_->run.riding == riding_ ? "Old ghost  " : "Version " + number + " ghost  " : rival_->run.player.empty() ? "Ghost  " : rival_->run.player + "'s ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost));
+    constexpr float kGhost = 0.7f;  // more words than a name, and less to look at than those who are there
+    tag((aged ? number.empty() || rival_->run.riding == riding_ ? "Old ghost  " : "Version " + number + " ghost  " : rival_->run.player.empty() ? "Ghost  " : rival_->run.player + "'s ghost  ") + result, &*ghost, rival_->nameSeen, RivalSeen(*ghost), kGhost);
   }
 }
 

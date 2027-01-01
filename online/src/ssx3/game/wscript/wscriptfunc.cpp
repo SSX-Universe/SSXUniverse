@@ -20,6 +20,7 @@
 #include "object/modifierblock.h"
 #include "object/physicsmodifier.h"
 #include "outside.h"
+#include "ssx/core/log.h"
 #include "ai/rider.h"
 #include "ai/player.h"
 #include "luno/lunotable.h"
@@ -1464,6 +1465,9 @@ static inline void sectionCommand(int location, int cmd, int modeNum)
     cSectionMan* sectionMan = SSXApp->getGame()->getSectionMan();
     eSectionManMode mode = GetScriptSectionMode(modeNum);
     eBELocationID locationID = race->getLocationIDFromScript(location);
+    // ONLINE
+    log::Debug("SSX 3: a script {} location {}, set off by rider {} on part {}", cmd == 0 ? "loads" : cmd == 2 ? "goes over to" : cmd == 5 ? "changes the sky at" : "says something of",
+               cmd == 5 ? static_cast<int>(sectionMan->mBELocationID) : static_cast<int>(locationID), cWScriptMan::TheWScriptMan->Being, sectionMan->getBESectionIDFromWorldSectionID(static_cast<int>(GetScriptRider()->PatchRID.m_Section)));
     switch (cmd) {
     case 0:
         sectionMan->load(locationID, mode);

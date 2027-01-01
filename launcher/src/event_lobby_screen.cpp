@@ -787,14 +787,16 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   if (kind_ == LobbyKind::Online && (!page || panel == Panel::Room || panel == Panel::Mute || panel == Panel::Report)) f.rowHeight = 56.0f, f.rowGap = 6.0f;  // one row more
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
   const bool reachable = ui.InteractionEnabled();
-  if (!CanChat() && (chatEditing_ != ui::kNoWidget || chatKeyboard_.IsOpen())) StopTyping(ui), chatKeyboard_ = {};
+  if ((!CanChat() || party_.onlyReads) && (chatEditing_ != ui::kNoWidget || chatKeyboard_.IsOpen())) StopTyping(ui), chatKeyboard_ = {};
   const bool noRoomName = panel != Panel::Room || Guest();
   if (noRoomName) {
     if (editing_ != ui::kNoWidget) StopTyping(ui);
     keyboard_ = {};
   }
   const bool nothingTyped = reachable && editing_ == ui::kNoWidget && chatEditing_ == ui::kNoWidget && !KeyboardOpen();
-  if (const bool wants = in.navPickUp && panel != Panel::MapPicker && panel != Panel::CharacterPicker && !pickingEvent_ && !pickingGame_; nothingTyped && CanChat() && (wants || ui.AcceptedByNav(ChatId()))) {
+  if (const bool wants = in.navPickUp && panel != Panel::MapPicker && panel != Panel::CharacterPicker && !pickingEvent_ && !pickingGame_; nothingTyped && CanChat() && (wants || ui.AcceptedByNav(ChatId())) && party_.onlyReads) {
+    result.action = LobbyAction::SignInToChat;
+  } else if (nothingTyped && CanChat() && (wants || ui.AcceptedByNav(ChatId()))) {
     if (ui.RawInput().keyPressed == platform::Key::Unknown) {
       focusBefore_ = ui.FocusedId();
       chatKeyboard_.Open(draft_, true);
@@ -876,9 +878,9 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   else DrawMenu(f, result);
   if (!page) DrawPreviews(f);  // their pages need the room
   if (kind_ == LobbyKind::Online) DrawParty(f);
-  chatEnd_ = 0.0f;
-  if (CanChat()) DrawChat(f);
   else DrawLobby(f, online);
+  chatEnd_ = 0.0f;
+  if (CanChat() && DrawChat(f)) result.action = LobbyAction::SignInToChat;
   const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
   if (Guest()) {
     if (ui::Button(ui, canvas, theme_, StartId(), start, ready_ ? "Not ready" : "Ready", !ready_)) ready_ = !ready_ && CanPlay() && notYet.empty();
@@ -1349,7 +1351,7 @@ void EventLobbyScreen::Say() {
 
 // What is said, top right, where neither the list of players nor the names over their heads begin yet: the latest, over the box to
 // write in.
-void EventLobbyScreen::DrawChat(Frame& f) {
+bool EventLobbyScreen::DrawChat(Frame& f) {
   render::Canvas& c = f.canvas;
   const float s = f.s;
   constexpr float kTop = 92.0f, kBox = 46.0f, kLine = 29.0f, kPad = 12.0f;
@@ -1399,9 +1401,17 @@ void EventLobbyScreen::DrawChat(Frame& f) {
   }
   const bool was = chatEditing_ != ui::kNoWidget;
   const Rect box = f.R(x, kTop + high, width, kBox);
-  ui::TextField(f.ui, c, theme_, ChatId(), box, draft_, "Say something", kChatMaxChars, chatEditing_);
   f.ui.LinkNav(ChatId(), ui::NavDirection::Down, StartId());
   f.ui.LinkNav(ChatId(), ui::NavDirection::Left, panel_ == Panel::None ? ItemId(Item::Character) : SettingsDoneId());
+  if (party_.onlyReads) {
+    const ui::Interaction ia = f.ui.Interact(ChatId(), box);
+    const float hot = f.ui.Animate(ChatId() ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
+    c.FillRect(box, theme_.RowFill(theme_.Ink(0.05f + 0.09f * hot), hot), theme_.Round(8 * s));
+    if (ia.focused && f.ui.UsingNav()) c.StrokeRect(box, theme_.accent, 2 * s, theme_.Round(8 * s));
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((x + kPad) * s, f.CapBaseline(theme_.fontSemiBold, px, box.y + box.h * 0.5f)), theme_.OnRow(theme_.textDim, hot), "Sign in to chat");
+    return ia.clicked;
+  }
+  ui::TextField(f.ui, c, theme_, ChatId(), box, draft_, "Say something", kChatMaxChars, chatEditing_);
   if (was && chatEditing_ == ui::kNoWidget) {
     // Enter sends, and they can go on; without anything to send it ends that, like Esc and a press elsewhere.
     if (f.ui.RawInput().keyPressed == platform::Key::Enter && draft_.find_first_not_of(' ') != std::string::npos) Say(), chatEditing_ = ChatId();
@@ -1412,6 +1422,7 @@ void EventLobbyScreen::DrawChat(Frame& f) {
     const float small = 20 * s, w = c.MeasureText(theme_.fontSemiBold, small, wait);
     c.DrawTextBaseline(theme_.fontSemiBold, small, Vec2(box.x + box.w - w - 4 * s, box.y + box.h + 22 * s), theme_.textDim, wait);
   }
+  return false;
 }
 
 // What others wrote here and what was seen of what they painted: as many of the latest as there is room for.

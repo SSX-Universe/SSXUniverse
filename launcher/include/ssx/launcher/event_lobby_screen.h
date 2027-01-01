@@ -153,7 +153,7 @@ struct LobbySeat {
 };
 
 // Start: in a party, the host's only. Ready itself is kept by the screen.
-enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, ReportChat, HidePicture, Order, CloseParty, Watch };
+enum class LobbyAction { None, Back, Start, Outfits, Leaderboard, RemovePlayer, ReportPicture, ReportChat, SignInToChat, HidePicture, Order, CloseParty, Watch };
 // Order: `order` for a room that no player hosts, "pick" (with the map and the kind of event), "start" or "end",
 // and who has control of it: "take", "give" (to whom is in `slot`) or "release".
 struct LobbyResult {
@@ -371,7 +371,7 @@ private:
   void DrawMenu(Frame& f, LobbyResult& result);
   bool CanMute() const { return CanChat() && party_.players.size() > 1; }
   void DrawMute(Frame& f);
-  void DrawChat(Frame& f);
+  bool DrawChat(Frame& f);  // whether somebody who only reads it pressed on it
   void Say();
   void DrawEventSettings(Frame& f);
   void DrawEventList(Frame& f);

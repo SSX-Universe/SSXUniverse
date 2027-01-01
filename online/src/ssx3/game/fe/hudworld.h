@@ -66,6 +66,7 @@ public:
     int EventTimerTick = 0, CountdownTicksLeft = 0;
     int TimeMs = 0; // the rider's, which is exact here
     bool ByPoints = false; // whether the event is won by points
+    bool NoPoints = false; // a time challenge, where points are nothing to ride for
     int Points = 0; // the rider's
     int EndOfRaceTimer = 0; // ticks left for those still riding, once somebody has finished
     int TimeLimitTicks = 0; // how long the event lasts; 0 for no limit

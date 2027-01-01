@@ -1176,5 +1176,10 @@ SSX_TEST(PartiesChat) {
   Together relay(3, 0);
   relay.Run(4.0);
   CHECK(relay.all[1]->Find(relay.all[2]->Me())->slot == 101 && relay.all[2]->Find(relay.all[1]->Me())->slot == 100);
+  relay.all[1]->SetOnlyRead({101});  // a guest there
+  const size_t had = relay.all[1]->Chat().size();
+  CHECK(relay.all[2]->Say("I shouldn't") && relay.all[0]->Say("I may"));
+  relay.Run(1.0);
+  CHECK(relay.all[1]->Chat().size() == had + 1);
   CHECK(t.all[1]->Find(t.all[2]->Me())->slot == -1 && t.all[0]->Find(t.all[2]->Me())->slot == -1);
 }

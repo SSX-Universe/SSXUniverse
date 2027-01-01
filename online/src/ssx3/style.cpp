@@ -97,6 +97,9 @@ public:
     ShowNoise(show->noise);
     const auto& totals = r.RiderMetrix->getTotals();
     state_.points = static_cast<u32>(std::max(totals.TotalPoints, 0));
+    // cRiderMetrix::evFinishRace, which has its turn a step after the race is over.
+    const game::cRiderMetrix& tricks = *r.RiderMetrix;
+    state_.pointsToCome = !r.isPastFinishLine() && !stage_.Knockdown() && tricks.NumCombos >= 2 ? static_cast<u32>(std::max(tricks.ComboPoints, 0)) : 0;
     if (stage_.Knockdown()) {
       const auto count = [](int n) { return static_cast<u16>(std::clamp(n, 0, 0xFFFF)); };
       state_.points = online::Knocks{count(totals.NumFrags), count(totals.NumDeaths)}.Points();

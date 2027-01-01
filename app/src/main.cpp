@@ -2327,6 +2327,7 @@ int Run(Options opt) {
   };
   bool onServer = false;  // the player is looking at Online Play
   app::ChatReports chatReports;
+  std::map<net::PlayerId, double> hereSince;  // in a party on the server, by this clock
   std::string controlOf;  // the room that this player was given control of
   int toldPing = -1;  // ms, of this player's party there
   app::AccountLink::Ticket serverParty;  // the one this player is in there, while partyLink.OnServer()
@@ -2901,7 +2902,7 @@ int Run(Options opt) {
                                   .event = app::AccountLink::EventName(app::TypeOf(event.kind, event.mirrored)), .name = room.name, .most = party->Room().most, .computers = std::min<int>(event.opponents, 8), .ping = toldPing});
     }
     for (const auto& [title, line] : partyLink.TakeNews()) app.Note(title, line, platform::NowSeconds());
-    if (!partyLink.Get()) sharesHere.reset(), chatReports.Clear();
+    if (!partyLink.Get()) sharesHere.reset(), chatReports.Clear(), hereSince.clear();
     for (const std::string& said : app.TakeSaid()) {
       if (partyLink.Get()) partyLink.Get()->Say(said);
     }
@@ -2970,6 +2971,7 @@ int Run(Options opt) {
       partyView.players.push_back({.name = std::format("Pretend {}", i + 2), .characterId = opt.lobbyCrowdAs.empty() ? riders[static_cast<size_t>(i + 1) % riders.size()] : opt.lobbyCrowdAs, .ready = i % 3 != 2, .canPlay = i % 5 != 4, .ping = 20 + i * 37});
     }
     // What the server says of who is there. Names are what each game says of itself, so a tag goes only to the one who has that name.
+    if (account && partyLink.OnServer() && partyLink.Get()) partyView.onlyReads = !account->SignedIn();
     if (account && partyLink.OnServer() && partyLink.Get() && !serverParty.party.empty()) {
       const launcher::ServerAccount me = account->View().account;
       const std::vector<app::AccountLink::Seat> seats = account->Seats(serverParty);
@@ -2978,12 +2980,25 @@ int Run(Options opt) {
         const auto seat = std::find_if(seats.begin(), seats.end(), same);
         if (seat != seats.end() && std::count_if(partyView.players.begin(), partyView.players.end(), same) == 1) p.tag = seat->tag;
       }
+      // The server only tells of those with an account. Guests can call themselves anything, also what somebody else is called, so
+      // that is known by their place there, once the server was asked after they came.
+      const double now = platform::NowSeconds(), asked = now - account->SeatsAge();
+      std::set<int> guests;
+      size_t at = 0;
+      for (const online::PartyMember& m : partyLink.Get()->Members()) {
+        if (m.computer || at >= partyView.players.size()) continue;
+        launcher::PartyPlayer& p = partyView.players[at++];
+        const double since = hereSince.try_emplace(m.id, now).first->second;
+        if (seats.empty() || m.slot <= 0 || asked < since + 1.0) continue;
+        if (std::none_of(seats.begin(), seats.end(), [&](const app::AccountLink::Seat& s) { return s.slot == m.slot; })) p.tag = "Guest", guests.insert(m.slot);
+      }
+      std::erase_if(hereSince, [&](const auto& one) { return !partyLink.Get()->Find(one.first); });
+      partyLink.Get()->SetOnlyRead(std::move(guests));
       if (account->SignedIn()) {
         std::vector<app::ChatReports::Player> here;
         for (const online::PartyMember& m : partyLink.Get()->Members()) {
           if (!m.computer) here.push_back({m.id, m.name, m.id == partyLink.Get()->Me(), m.slot});
         }
-        const double now = platform::NowSeconds();
         chatReports.Update(partyLink.Get()->Chat(), here, seats, now - account->SeatsAge(), now);
         for (const app::ChatReports::Message& m : chatReports.All()) partyView.reportable.push_back({static_cast<int>(m.number), m.name, m.text, m.before});
       }

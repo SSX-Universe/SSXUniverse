@@ -186,9 +186,16 @@ private:
     std::optional<size_t> watched;  // who is looked at, once Watch was asked for: the world follows them (CourseWorld::Follow)
     online::CameraView eye;         // with StageRules::courseOnly
     std::optional<game::t4Vector> was;  // where the rider was a step ago (cm)
+    std::optional<size_t> followed;     // Followed(), as of the last step
+    int part = -1, since = 0;           // the part of the mountain (eBESectionID) under that one, and how many steps ago it was seen
   };
   std::vector<View> views_;
   void PointCameras();
+  // Who is followed instead of this machine's only player: whoever is watched, or, where another game rides, is next to the
+  // camera. All that goes by where the game's own player is (its colours and weather, the music, which parts of the mountain
+  // are there) goes by them then, but never anything that reaches a ride.
+  std::optional<size_t> Followed() const;
+  void GoWith();  // what of that is found out once a step is done
   StageRules rules_;
   int mode_ = game::kGAMEMODE_RACE, event_ = game::kGAMEEVENT_RACE;
   void NewStep();

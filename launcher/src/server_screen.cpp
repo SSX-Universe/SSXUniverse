@@ -60,6 +60,7 @@ ui::WidgetId ServerScreen::QuickMatchId() { return ui::HashId("server_quick"); }
 ui::WidgetId ServerScreen::RoomNameId() { return ui::HashId("server_room_name"); }
 ui::WidgetId ServerScreen::CreateId() { return ui::HashId("server_create"); }
 ui::WidgetId ServerScreen::CodeId() { return ui::HashId("server_code"); }
+ui::WidgetId ServerScreen::DiscordId() { return ui::HashId("server_discord"); }
 ui::WidgetId ServerScreen::DirectId() { return ui::HashId("server_direct"); }
 ui::WidgetId ServerScreen::RefreshId() { return ui::HashId("server_refresh"); }
 ui::WidgetId ServerScreen::EventFilterId() { return ui::HashId("server_event"); }
@@ -177,7 +178,8 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
   };
   const Choice choices[] = {{QuickMatchId(), "Quick Match", server.offline ? "Not right now" : guest ? "Sign in first" : server.hasParties || !online ? "Into the first party with room" : "Not open yet", false, guest || server.offline},
                             {CreateId(), "Create Party", server.offline ? "Not right now" : guest ? "Sign in first" : server.hasParties || !online ? "Your event, your rules" : "Not open yet", panel_ == Panel::Create, guest || server.offline},
-                            {CodeId(), "Join by Code", server.offline ? "Not right now" : guest && !server.guests ? "Sign in first" : "A friend's party", panel_ == Panel::Code, (guest && !server.guests) || server.offline}};
+                            {CodeId(), "Join by Code", server.offline ? "Not right now" : guest && !server.guests ? "Sign in first" : "A friend's party", panel_ == Panel::Code, (guest && !server.guests) || server.offline},
+                            {DiscordId(), "SSX Universe Discord", "Find others to play with", false, false}};
   constexpr int kChoices = static_cast<int>(std::size(choices));
   const float choiceH = std::min(124.0f, (f.bottom - kPageTop - (kChoices - 1) * kGap) / kChoices);
   for (int i = 0; i < kChoices; ++i) {
@@ -192,7 +194,8 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
     f.Say(theme_.fontBold, 42, kMargin + 30, y + choiceH * 0.36f, left - 50, theme_.OnRow(c.locked ? theme_.textDim : theme_.textPrimary, hot), c.name);
     f.Say(theme_.fontSemiBold, 24, kMargin + 30, y + choiceH * 0.72f, left - 50, theme_.OnRow(theme_.textDim, hot), c.about);
     if (ia.clicked) {
-      if (signingIn) focusNext_ = OpenSignInId();  // that first
+      if (c.id == DiscordId()) result.action = ServerAction::OpenDiscord;  // also while they sign in, or the server is off
+      else if (signingIn) focusNext_ = OpenSignInId();  // that first
       else if (c.locked) panel_ = Panel::Parties, focusNext_ = naming ? NameId() : banned || server.offline ? DirectId() : SignInId();
       else if (c.id == QuickMatchId()) result.action = ServerAction::QuickMatch;
       else if (c.open) ShowPanel(Panel::Parties);
@@ -203,7 +206,9 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
   ui.LinkNav(CreateId(), ui::NavDirection::Up, QuickMatchId());
   ui.LinkNav(CreateId(), ui::NavDirection::Down, CodeId());
   ui.LinkNav(CodeId(), ui::NavDirection::Up, CreateId());
-  ui.LinkNav(CodeId(), ui::NavDirection::Down, BackId());
+  ui.LinkNav(CodeId(), ui::NavDirection::Down, DiscordId());
+  ui.LinkNav(DiscordId(), ui::NavDirection::Up, CodeId());
+  ui.LinkNav(DiscordId(), ui::NavDirection::Down, BackId());
 
   // --- The panel, on the right ---
   ui::WidgetId into = ui::kNoWidget;  // where Right leads from the left side, and Up from Back
@@ -250,8 +255,8 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
       else if (guest) panel_ = Panel::Parties, focusNext_ = naming ? NameId() : banned ? DirectId() : SignInId();
       else ShowPanel(panel_ == Panel::Account || panel_ == Panel::Name ? Panel::Parties : Panel::Account);
     }
-    ui.LinkNav(CodeId(), ui::NavDirection::Down, AccountId());
-    ui.LinkNav(AccountId(), ui::NavDirection::Up, CodeId());
+    ui.LinkNav(DiscordId(), ui::NavDirection::Down, AccountId());
+    ui.LinkNav(AccountId(), ui::NavDirection::Up, DiscordId());
     ui.LinkNav(AccountId(), ui::NavDirection::Right, BackId());
   }
 
@@ -263,7 +268,7 @@ ServerResult ServerScreen::Update(ui::Context& ui, render::Canvas& canvas, const
     else if (panel_ != Panel::Parties) ShowPanel(Panel::Parties);  // out of the panel first
     else result.action = ServerAction::Back;
   }
-  ui.LinkNav(BackId(), ui::NavDirection::Left, online ? AccountId() : CodeId());
+  ui.LinkNav(BackId(), ui::NavDirection::Left, online ? AccountId() : DiscordId());
   ui.SetInteractionEnabled(enabled);
   if (filtering) DrawFilterList(f, content);
 

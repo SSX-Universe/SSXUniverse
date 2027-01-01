@@ -33,7 +33,9 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 
 | Item | Notes |
 | --- | --- |
-| Time challenges on the server | This side sends and shows them (party number 47). They need the server's update, which goes live together with the first version that has them; until then it refuses them for good (`not_counted`), so no build for players may come out before it. SSX 3 also has one against a single rival, which isn't here. |
+| Time challenges on the server | Live since 0.0.7. SSX 3 also has one against a single rival, which isn't here. |
+| Delete run: say that it can't be sent again | The question (`LauncherApp::OpenDeleteRun`) says that it can't be undone, but not that the server refuses that run from then on. |
+| A run that rides differently since 0.0.6 | One of 110 on the server: Aloha as SSX (2000), slopestyle, run 9d99d00c562bb82e, from 148.3 s. The riding number was left alone. Find what changed. |
 | Maps with their own game's sounds | Asked for by the owner (27 December): a map should sound as in the game it is from, whichever game is played on it. In some places the played game's nearest equivalent is heard instead. |
 | Settings per game for the lobby's look | Asked for by the owner (26 December). Which settings is to be asked before starting. |
 | Player icons all alike | Asked for by the owner (23 December): the players' icons should all be of one kind, everybody's a head. The disc has no pictures of SSX (2000)'s sixteen extra riders, whose first letter is shown. |

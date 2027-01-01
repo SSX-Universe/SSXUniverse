@@ -1051,6 +1051,15 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     if (input(i).phase == RidePhase::Finished && !me.rider->isPastFinishLine()) me.rider->doFinishEvent();
   }
   Follow();
+  if (views_.size() == 1) {
+    View& view = views_[0];
+    if (const std::optional<size_t> now = Followed(); now != view.followed) {
+      view.followed = now, view.part = -1, view.since = 0;
+      app_->Followed = now ? static_cast<int>(*now) : -1;
+      game::sSoundNotes.PaintAnew();
+      game::cRenderStateMan::resetQueries(game::eRSCamera0);  // the picture is another one at once, and so are its colours
+    }
+  }
 
   app_->Current = -1;
   ++s.clock.Tick, ++s.clock.TimerTick;
@@ -1061,10 +1070,12 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
     if (views_.empty() && !riders_.empty()) s.world->Focus(riders_[0].rider->Orientation.P, kFar);
     // With several players all that they have been on is there (KeepAll).
     const View* const only = views_.size() == 1 ? &views_[0] : nullptr;
-    if (only && only->watched && *only->watched < riders_.size()) s.world->Follow(riders_[*only->watched].rider->Orientation.P, route_);
+    // A replay's player still rides, who needs what is under them (`!done`).
+    if (only && only->followed) s.world->Follow(riders_[*only->followed].rider->Orientation.P, route_, only->part, !done);
+    else if (only && only->watched && *only->watched < riders_.size()) s.world->Follow(riders_[*only->watched].rider->Orientation.P, route_);
     constexpr float kBesides = 10000.0f;  // cm: then somebody else is looked at
     if (sinceBack_ > 0) --sinceBack_;  // the camera is only on its way there
-    else if (rules_.courseOnly && only && ~(only->camera->getPosition() - riders_[0].rider->Orientation.P) > kBesides) s.world->Follow(only->camera->getPosition(), route_);
+    else if (rules_.courseOnly && only && !only->followed && ~(only->camera->getPosition() - riders_[0].rider->Orientation.P) > kBesides) s.world->Follow(only->camera->getPosition(), route_);
     s.world->Update();
     // The countdown is three seconds; who is set down on the course has no gate.
     if (waits && !riders_.empty()) waited_ = true;
@@ -1146,11 +1157,12 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
       const bool far = ~(first.Orientation.P - *view.was) > kFarOff;
       if (goal && (goal->away * 100.0f < kExactly || (far && goal->away * 100.0f < kNearIt))) s.world->GoTo(goal->location, first.Orientation.P, static_cast<int>(v)), sinceBack_ = 30;
     }
-    if (s.world) s.world->GoOn(first.Orientation.P, putBack, static_cast<int>(v));
+    if (s.world && !view.followed) s.world->GoOn(first.Orientation.P, putBack, static_cast<int>(v));
     view.was = first.Orientation.P;
-    if (v == 0 && first.PatchRID != game::tResourceID::Invalid() && static_cast<int>(first.PatchRID.m_Section) != section_) {
-      section_ = static_cast<int>(first.PatchRID.m_Section);
-      game::noteWorld(game::kSC_Section, first.PatchRID.m_Section, first.SectionID, nullptr);
+    const game::cPlayer& heard = view.followed ? *riders_[*view.followed].rider : first;
+    if (v == 0 && heard.PatchRID != game::tResourceID::Invalid() && static_cast<int>(heard.PatchRID.m_Section) != section_) {
+      section_ = static_cast<int>(heard.PatchRID.m_Section);
+      game::noteWorld(game::kSC_Section, heard.PatchRID.m_Section, view.followed ? s.game.sectionOfWorld(heard.PatchRID.m_Section) : first.SectionID, nullptr);
     }
   }
   app_->Current = -1;
@@ -1158,7 +1170,7 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
   told_ = true;
   met_.clear();
 
-  if (rules_.courseOnly) return PointCameras();
+  if (rules_.courseOnly) return GoWith(), PointCameras();
   for (size_t v = 0; v < views_.size(); ++v) {
     const View& view = views_[v];
     // The camera goes by the way the snow under them faces, not by how the board turns in the air, and by the zones they
@@ -1168,9 +1180,42 @@ void Stage::Step(std::span<const online::RideInput> inputs) {
       them->rider->GroundNormal = them->rider->LastGroundNormal = them->snowUp;
       s.zones.checkCollisions(*them->rider, static_cast<int>(v));
     }
+    if (v == 0) GoWith();
     view.camera->update();
   }
   if (!views_.empty()) ThrowUp();
+}
+
+std::optional<size_t> Stage::Followed() const {
+  if (views_.size() != 1) return {};
+  const View& view = views_[0];
+  if (!rules_.courseOnly) return view.watched && *view.watched != view.rider && *view.watched < riders_.size() ? view.watched : std::nullopt;
+  constexpr float kBesides = 10000.0f;  // cm, as Step has it
+  const game::t4Vector eye = view.camera->getPosition();
+  if (sinceBack_ > 0 || !(~(eye - riders_[view.rider].rider->Orientation.P) > kBesides)) return {};
+  std::optional<size_t> nearest;
+  float least = kBesides;
+  for (size_t i = 0; i < riders_.size(); ++i) {
+    if (i == view.rider || !riders_[i].there) continue;
+    const float away = ~(eye - riders_[i].rider->Orientation.P);
+    if (away < least) least = away, nearest = i;
+  }
+  return nearest;
+}
+
+void Stage::GoWith() {
+  if (views_.size() != 1 || !views_[0].followed) return;
+  View& view = views_[0];
+  Riding& them = riders_[*view.followed];
+  constexpr int kLongest = 300;  // steps, five seconds in the air or over nothing: then it is found again by where they are
+  if (const game::tResourceID under = them.rider->PatchRID; under != game::tResourceID::Invalid()) {
+    view.part = set_->game.sectionOfWorld(under.m_Section), view.since = 0;
+    app_->PaintedSection[*view.followed] = static_cast<int>(under.m_Section);
+  } else if (++view.since > kLongest) {
+    view.part = -1;
+  }
+  // Theirs is the only ride that says it itself.
+  if (them.setup.by == online::MovedBy::Elsewhere && !rules_.courseOnly) game::sSoundNotes.UpdateAudioWorldPainter(them.rider.get());
 }
 
 // The ground under somebody whom another machine moves, as their own ride finds it there (cGroundMotion::setupGroundVectors

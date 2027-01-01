@@ -108,6 +108,7 @@ public:
     void PauseSFX();
     void ResumeSFX();
     cSoundRider* GetFocusRider(int view);
+    cSoundRider* GetMusicRider(); // ONLINE: whom the music goes by: GetFocusRider(-1), or who is watched
     int GetClosestCamera(const t4Vector* position);
     int GetClosestCamera(const cSoundRider* rider);
     void PanPlayer(const cSoundRider* rider);

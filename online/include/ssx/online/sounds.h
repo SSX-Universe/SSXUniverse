@@ -6,6 +6,7 @@
 #include "ssx/online/style.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -39,6 +40,14 @@ struct SoundMoment {
   // Somebody of the other game who talks over the race, an announcer or a DJ, is speaking or just about to (`Talks` of the one, for
   // the other): whoever does here waits, so that there is never more than one of them.
   bool talkedOver = false;
+  // Who this machine's only player looks at instead of themself, once through or only here to watch: what follows a race, above all its
+  // music, follows that one. Without a value it is the player.
+  struct Watched {
+    size_t other = 0;     // in `others`
+    bool rides = false;   // and hasn't finished yet
+    i32 standing = 1;     // in the standings now, from 1
+  };
+  std::optional<Watched> watched = {};
 };
 
 // Something a rider from another game has to say, which their own game has the words for (RiderVoices).

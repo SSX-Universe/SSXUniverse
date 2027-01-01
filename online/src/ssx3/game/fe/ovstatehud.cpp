@@ -373,6 +373,10 @@ void cOVStateHUD1P::onUpdate()
     t2Vector small;
     mRenderFlags = HUDWorld->Layout->EventHUDElem[cBENewRaceInterface::newRace.cGameEvent] | (mRenderFlags & 0x70000);
     // ONLINE: scores of earlier heats and point targets are left out, as is what there is to do for opponents but places.
+    // ONLINE: nor the score, a trick's points or its combo in a time challenge, as SSX Tricky has it.
+    if (HUDWorld->Race.NoPoints) {
+        mRenderFlags &= ~0x4000402;
+    }
     int mode = cBENewRaceInterface::newRace.cGameMode;
     if (HUDWorld->Race.NumberOfRidersAllocated < 2) {
         mRenderFlags &= ~1;

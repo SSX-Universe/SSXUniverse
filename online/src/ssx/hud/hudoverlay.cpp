@@ -191,6 +191,10 @@ cHUDOverlay::cHUDOverlay()
         }
         break;
     }
+    if (gGameData.getRoster()->NoPoints) { // ONLINE: as in SSX Tricky's timed race
+        MediumDetailParts &= ~(HUD_POINTS | HUD_TRICK_POINTS);
+        HighDetailParts &= ~(HUD_POINTS | HUD_TRICK_POINTS);
+    }
 }
 
 // Looks again for the places on the course that the progress bar marks.

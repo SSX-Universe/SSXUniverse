@@ -15,6 +15,7 @@
 #include "main/sectionman.h"
 #include "world/world.h"
 #include "world/wscriptcache.h"
+#include "worldpainter/worldpainterman.h"
 #include "worldpainter/worldpainterquery.h"
 #include "ssx/core/log.h"
 
@@ -72,26 +73,40 @@ void cSoundNotes::PlayBumpSpeech(cRider* attacker, cRider* victim, int arg3, int
 
 // cSSXAudio's of that name (sound/ssxAudio.cpp); what comes of it is the sounds' (../sounds.cpp).
 // ONLINE: with several players here only for the first of them in the race, whom the mix and the music go by in the game too
-// (GetFocusRider(-1)).
+// (GetFocusRider(-1)), and while somebody else is watched for them, on the part of the mountain that they are on.
 void cSoundNotes::UpdateAudioWorldPainter(cRider* pRider)
 {
-    if (!pRider->isLocalHuman() || !MusicQuery || !MixQuery) {
+    const int followed = SSXApp->Followed;
+    if ((followed >= 0 ? pRider->AIIndex != followed : !pRider->isLocalHuman()) || !MusicQuery || !MixQuery) {
         return;
     }
     cAI* ai = SSXApp->Game->AI;
-    for (int i = 0; i < ai->getNumRiders(); i++) {
+    for (int i = 0; i < ai->getNumRiders() && followed < 0; i++) {
         cRider* other = ai->getRider(i);
         if (other && other != pRider && other->isLocalHuman() && (other->RaceRanking < pRider->RaceRanking || (other->RaceRanking == pRider->RaceRanking && other->AIIndex < pRider->AIIndex))) {
             return;
         }
     }
     t4Vector position = pRider->getPosition();
+    const unsigned int current = cWorldPainterMan::m_iCurrSection;
+    if (followed >= 0 && SSXApp->PaintedSection[followed] >= 0) {
+        cWorldPainterMan::m_iCurrSection = SSXApp->PaintedSection[followed];
+    }
     tWPInGameData* music = MusicQuery->queryPosition(position.x, position.y, -99999.0f);
     int type = music->Type(), value = music->Value();
     int mix = MixQuery->queryPosition(position.x, position.y, -99999.0f)->MixPreset();
+    cWorldPainterMan::m_iCurrSection = current;
     if (mix != PaintedMix || type != PaintedType || value != PaintedValue) {
         PaintedMix = mix, PaintedType = type, PaintedValue = value;
         SSXApp->Heard[0].push_back({ kSC_Painted, static_cast<float>(type), value, 0, 0, 0, static_cast<unsigned int>(mix) });
+    }
+}
+
+void cSoundNotes::PaintAnew()
+{
+    PaintedMix = PaintedType = PaintedValue = -2;
+    for (cWorldPainterQuery* query : { MusicQuery, MixQuery }) {
+        if (query) query->m_data->m_wpTravelDistance = -99999.0f;
     }
 }
 
