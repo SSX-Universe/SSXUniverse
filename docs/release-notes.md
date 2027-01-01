@@ -2,39 +2,34 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
-## Next
+## 0.0.7
 
 **New**
 
-- **Time Challenge**, a new event in SSX Online, for every game and map, alone or with others in a room: beat your best time or a
-  ghost's, starting with a full boost meter. The times are among those of Race on the leaderboards, and
-  either can be ridden against the other's ghosts.
-- **Knockdown can be played as SSX Tricky and SSX 3** too, no longer only as SSX (2000).
-- **SSX Universe for Linux**, as one AppImage for Ubuntu 22.04, the Steam Deck and newer systems. It updates itself as the Windows
-  version does. Thanks to boziroland, who did much of the work.
-- **RecompLauncher support:** it can install SSX Universe, set up SSX, SSX Tricky and SSX 3 from your own disc images, start
-  them, and keep everything up to date. Nothing changes if you don't use it.
-- **Brightness, sharpening and 90 FPS** in the settings.
-- **Clear a game's kept disc image** to save space, on Settings > Games. The game can still be played.
+- **SSX Universe for Linux and the Steam Deck**, as one AppImage for Ubuntu 22.04 and newer systems. It updates itself like the Windows version. Thanks to boziroland, who did much of the work.
+- **Time Challenge**, a new event in SSX Online for every game and map, alone or in a room. Beat your best time or a ghost's, starting with a full boost meter. Times share the Race leaderboards.
+- **Knockdown can be played as SSX Tricky and SSX 3** too, not only as SSX (2000).
+- **RecompLauncher support:** it can install SSX Universe, set up SSX, SSX Tricky and SSX 3 from your own disc images, start them and keep everything up to date. Nothing changes if you don't use it.
+- **Brightness, sharpening and 90 FPS** in the settings. Brightness is one setting for every game and SSX Online.
+- **Clear a game's kept disc image** to save space, on Settings > Games. You can still play the game.
 
-**Better, in the launcher**
+**Better, in the launcher and games**
 
-- Borderless is the usual window mode, and the launcher takes on the style of the game you played last. Both only where you
-  haven't chosen yourself.
+- Borderless is the usual window mode, and the launcher takes on the style of the game you played last, unless you've chosen otherwise.
 - One press in the menus no longer counts twice.
-- The mouse cursor is hidden over a running game.
-- Online Play says so when your version is too old for it.
+- The mouse cursor is hidden while you play.
+- SSX 3 no longer puts the same character in a race twice.
 
 **Better, in SSX Online**
 
-- **Loading screens** of SSX (2000) and SSX 3 say which event it is under the map's name, and all three say if it is mirrored.
-- **The Ghost row in Single Event** is a drop-down.
-- **Split screen:** the other players' sticks and D-pads no longer change their character in the lobby. Square (or X) still
-  opens the list of characters for them.
-- **You can delete your own ghosts** on the leaderboards. It asks first, and the result stays.
-- **Fallen trees and other rails on SSX 3's maps** can be ground as SSX Tricky as easily as in SSX 3, such as those on
-  Happiness. The board only has to be on them with either end, not with its middle. Older runs there as SSX Tricky or
-  SSX (2000) are marked with the version they are from.
+- Loading screens say which event you're playing, and whether it's mirrored.
+- You can delete your own ghosts on the leaderboards. It asks first, and your result stays.
+- In Single Event, the ghost is picked from a drop-down.
+- Fallen trees and other rails on SSX 3's maps, such as Happiness, are as easy to grind as SSX Tricky as they are in SSX 3. Older runs there as SSX Tricky or SSX (2000) are marked with their version.
+- In split screen, the other players' sticks and D-pads no longer change their character in the lobby. Square (or X) still opens the character list.
+- Online Play tells you when your version is too old for it.
+
+0.0.7 is required for online play.
 
 ## 0.0.6
 
