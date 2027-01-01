@@ -15,9 +15,12 @@
 #include "ssx/games/common/texture_index.h"
 #include "ssx/games/common/texture_pack.h"
 #include "ssx/games/ssx/events.h"
+#include "ssx/games/ssx/textures.h"
 #include "ssx/games/ssx3/events.h"
+#include "ssx/games/ssx3/textures.h"
 #include "ssx/games/tricky/events.h"
 #include "ssx/games/tricky/levels.h"
+#include "ssx/games/tricky/textures.h"
 #include "ssx/online/course_build.h"
 #include "ssx/online/ssx3/content.h"
 #include "ssx/platform/file_part.h"
@@ -119,6 +122,55 @@ std::string FolderIn(const std::string& path, const std::string& name) {
     if (e.isDirectory && Lower(e.name) == name) return platform::JoinPath(path, e.name);
   }
   return platform::JoinPath(path, name);
+}
+
+games::common::TextureWhite WhiteOf(const std::string& gameId) {
+  return gameId == "tricky" ? games::tricky::TextureWhite : gameId == "ssx" ? games::ssx::TextureWhite : gameId == "ssx3" ? games::ssx3::TextureWhite : nullptr;
+}
+
+// A picture's colours from one white to another.
+void Rescale(std::vector<u8>& rgba, int from, int to) {
+  for (size_t i = 0; i < rgba.size(); ++i) {
+    if (i % 4 != 3) rgba[i] = static_cast<u8>(std::min((rgba[i] * to + from / 2) / from, 255));
+  }
+}
+
+// The same PNG with white as a game has it.
+bool WriteAs(const std::string& path, const std::string& from, int white) {
+  std::vector<u8> bytes;
+  Image image;
+  if (!platform::ReadFile(from, bytes) || !platform::DecodePng(bytes, 4096, image) || image.Empty()) return false;
+  Rescale(image.rgba, 255, white);
+  return WritePng(path, {image.width, image.height, std::move(image.rgba)});
+}
+
+// The folder of a mod's outfits or boards. What is worn is painted over, mixed and sent to others at the game's own brightness, so for a
+// mod with its pictures as people see them this is a copy at that one, made once in `cache`, with its name added to `keep`.
+std::string WornFolder(const std::string& mod, const std::string& kind, const std::string& gameId, bool trueColours, const std::string& cache, std::set<std::string>& keep) {
+  const std::string from = FolderIn(mod, kind);
+  const games::common::TextureWhite whiteOf = WhiteOf(gameId);
+  if (!trueColours || !whiteOf || !platform::IsDirectory(from)) return from;
+  std::string is = gameId + from;
+  std::vector<std::string> files;
+  vfs::WalkFolder(from, [&](const std::string& name, const platform::DirectoryEntry& e) {
+    is += std::format("\n{}/{}/{}", name, e.size, e.modifiedUnix);
+    files.push_back(name);
+  });
+  const std::string folder = std::format("worn{:016x}", Hash(is)), to = platform::JoinPath(cache, folder);
+  keep.insert(folder);
+  if (platform::PathExists(to)) return to;
+  const int white = whiteOf("data/char/worn.big", "worn.ssh");
+  const std::string part = to + ".part";
+  platform::RemovePath(part);
+  for (const std::string& name : files) {
+    const std::string low = Lower(name), file = platform::JoinPath(part, name);
+    platform::CreateDirectories(file.substr(0, file.find_last_of("/\\")));
+    const bool colours = low.ends_with(".png") && !low.ends_with("_b.png") && !low.ends_with("_g.png") && !low.ends_with("icon.png");
+    if (colours && WriteAs(file, platform::JoinPath(from, name), white)) continue;
+    std::vector<u8> bytes;
+    if (platform::ReadFile(platform::JoinPath(from, name), bytes)) platform::WriteFile(file, {reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+  }
+  return platform::RenamePath(part, to) ? to : from;
 }
 
 // Unpacks what a mod has for the games into a folder, whole or not at all.
@@ -410,7 +462,8 @@ int ExportTexts(const std::string& files, const std::string& to) {
   return count;
 }
 
-int ExportTextures(const std::string& files, const std::string& to) {
+int ExportTextures(const std::string& gameId, const std::string& files, const std::string& to) {
+  const games::common::TextureWhite whiteOf = WhiteOf(gameId);
   // Packing PNGs takes nearly all of the time, so others do that.
   struct Picture {
     std::string path;
@@ -445,18 +498,20 @@ int ExportTextures(const std::string& files, const std::string& to) {
     more.notify_one();
   };
   online::ssx3::WorldTextures(files, [&](u32 number, Image image) { write(platform::JoinPath(to, "DATA/WORLDS/BAM/textures"), number, std::move(image)); });
-  const auto shapes = [&](const std::string& name, const std::vector<u8>& bytes) {
+  const auto shapes = [&](const std::string& archive, const std::string& file, const std::string& name, const std::vector<u8>& bytes) {
+    const int white = whiteOf ? whiteOf(Lower(archive), Lower(file)) : 255;
     std::vector<games::common::ShapeImage> all;
     if (!games::common::ReadShapeFile(bytes, all)) return;
     for (size_t i = 0; i < all.size(); ++i) {
       if (all[i].storedAlpha) online::WidenAlpha(all[i].image);
+      if (white != 255) Rescale(all[i].image.rgba, white, 255);
       write(platform::JoinPath(to, name.substr(0, name.size() - 4)), i, std::move(all[i].image));
     }
   };
   vfs::WalkFolder(files, [&](const std::string& name, const platform::DirectoryEntry&) {
     std::vector<u8> bytes;
     const std::string low = Lower(name), path = platform::JoinPath(files, name);
-    if (low.ends_with(".ssh") && platform::ReadFile(path, bytes)) shapes(name, bytes);
+    if (low.ends_with(".ssh") && platform::ReadFile(path, bytes)) shapes("", name, name, bytes);
     if (!low.ends_with(".big")) return;
     const std::string folder = name.substr(0, name.size() - 4);
     games::common::EaArchive archive;
@@ -467,12 +522,12 @@ int ExportTextures(const std::string& files, const std::string& to) {
         if (!Lower(m.path).ends_with(".ssh")) continue;
         const std::span<const u8> stored = games::common::BigMemberData(bytes, m);
         std::vector<u8> file(stored.begin(), stored.end());
-        if (!games::common::IsRefPack(stored) || games::common::RefPackDecompress(stored, file)) shapes(platform::JoinPath(folder, m.path), file);
+        if (!games::common::IsRefPack(stored) || games::common::RefPackDecompress(stored, file)) shapes(name, m.path, platform::JoinPath(folder, m.path), file);
       }
       return;
     }
     for (const games::common::EaArchive::File& f : archive.Files()) {
-      if (Lower(f.path).ends_with(".ssh") && archive.Read(f, bytes)) shapes(platform::JoinPath(folder, f.path), bytes);
+      if (Lower(f.path).ends_with(".ssh") && archive.Read(f, bytes)) shapes(name, f.path, platform::JoinPath(folder, f.path), bytes);
     }
   });
   {
@@ -525,7 +580,8 @@ bool ModsAhead::PackPictures(const std::string& list, const std::set<std::string
     at = end + 1;
     unsigned id = 0, width = 0, height = 0;
     int length = 0;
-    if (std::sscanf(lines.back().c_str(), "picture %u %u %u %n", &id, &width, &height, &length) != 3 || length == 0 || u64{width} * height < kLarge || !CanPack(width, height)) continue;
+    const std::string& line = lines.back();
+    if ((!line.starts_with("picture ") && !line.starts_with("bump ") && !line.starts_with("gloss ")) || std::sscanf(line.c_str(), "%*s %u %u %u %n", &id, &width, &height, &length) != 3 || length == 0 || u64{width} * height < kLarge || !CanPack(width, height)) continue;
     const std::string place = lines.back().substr(static_cast<size_t>(length));
     if (packed_.contains(place)) continue;
     std::vector<u8> start(4);
@@ -553,6 +609,7 @@ void ModsAhead::Work() {
     bool loose = false;  // a folder already: used where it is, so that who makes it sees a change at the next start
     std::shared_ptr<const std::vector<u8>> icon = nullptr, picture = nullptr;
     bool pack = false;  // a texture pack made for PCSX2
+    bool trueColours = false;
   };
   std::map<std::string, Zip> zips;
   std::set<std::string> keep;
@@ -560,21 +617,21 @@ void ModsAhead::Work() {
   for (const launcher::ModPlace& place : any ? launcher::FindMods(mods_) : std::vector<launcher::ModPlace>{}) {
     const launcher::WorkshopMod m = launcher::ReadMod(place.path);
     const bool fits = m.gameVersions.empty() || std::find(m.gameVersions.begin(), m.gameVersions.end(), versionId_) != m.gameVersions.end();
-    if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/4")), place.folder, m.iconPng, m.picturePng, m.pack});
+    if (m.fault.empty() && m.gameId == gameId_ && fits) zips.emplace(m.id, Zip{place.path, m.id, m.name, std::format("{:016x}", Hash(place.stamp + "/4")), place.folder, m.iconPng, m.picturePng, m.pack, m.trueColours});
   }
   std::vector<Zip> on;
-  std::string signature = files_ + (pack_ ? "\n18 packed\n" : "\n18\n");  // the number goes up when BuildModOverlay's list changes
+  std::string signature = files_ + (pack_ ? "\n19 packed\n" : "\n19\n");  // the number goes up when BuildModOverlay's list changes
   if (const auto stamp = platform::StampOf(platform::JoinPath(files_, "../install.cfg")); stamp) signature += std::format("{}/{}\n", stamp->size, stamp->time);
   for (const launcher::ModChoice& c : choices_) {
     const auto it = zips.find(c.id);
     if (!c.enabled || it == zips.end()) continue;
     on.push_back(it->second);
     if (!it->second.loose) keep.insert(it->second.folder);
-    signature += it->second.folder + "/" + it->second.path + "\n";
+    signature += it->second.folder + "/" + it->second.path + (it->second.trueColours ? "/2\n" : "\n");
   }
   if (!on.empty()) keep.insert({"overlay", "pictures"});
   for (const platform::DirectoryEntry& e : platform::ListDirectory(cache_)) {
-    if (!keep.contains(e.name) && !stop_) platform::RemovePath(platform::JoinPath(cache_, e.name));
+    if (!keep.contains(e.name) && (on.empty() || !e.name.starts_with("worn")) && !stop_) platform::RemovePath(platform::JoinPath(cache_, e.name));
   }
   if (on.empty()) return;
 
@@ -602,24 +659,29 @@ void ModsAhead::Work() {
   for (const Zip& z : on) {
     if (z.loose) {
       folders.push_back(FolderIn(z.path, "files"));
-      outfits.folders.push_back({z.id, FolderIn(z.path, "outfits")});
-      outfits.boards.push_back({z.id, FolderIn(z.path, "boards")});
+      folders.back().white = z.trueColours ? WhiteOf(gameId_) : nullptr;
+      outfits.folders.push_back({z.id, WornFolder(z.path, "outfits", gameId_, z.trueColours, cache_, keep)});
+      outfits.boards.push_back({z.id, WornFolder(z.path, "boards", gameId_, z.trueColours, cache_, keep)});
       levels(z, FolderIn(z.path, "levels"));
       if (!same && z.pack) replace("", z.name, z.path);
       continue;
     }
     const std::string folder = platform::JoinPath(cache_, z.folder);
     folders.push_back(platform::JoinPath(folder, "files"));
-    outfits.folders.push_back({z.id, platform::JoinPath(folder, "outfits")});
-    outfits.boards.push_back({z.id, platform::JoinPath(folder, "boards")});
+    folders.back().white = z.trueColours ? WhiteOf(gameId_) : nullptr;
     if (!platform::PathExists(folder)) {
       if (!platform::CreateDirectories(cache_)) return void(error_ = "The folder for unpacked mods can't be made.");
       if (!Unpack(z.path, z.name, folder)) return;
     }
+    outfits.folders.push_back({z.id, WornFolder(folder, "outfits", gameId_, z.trueColours, cache_, keep)});
+    outfits.boards.push_back({z.id, WornFolder(folder, "boards", gameId_, z.trueColours, cache_, keep)});
     levels(z, platform::JoinPath(folder, "levels"));
     if (!same && z.pack) replace(z.path, z.name, folder);
   }
   if (stop_) return;
+  for (const platform::DirectoryEntry& e : platform::ListDirectory(cache_)) {
+    if (e.name.starts_with("worn") && !keep.contains(e.name)) platform::RemovePath(platform::JoinPath(cache_, e.name));
+  }
 
   if (same) {
     list_ = list;
@@ -733,7 +795,7 @@ void OnlineOutfits::Look(const std::vector<launcher::ModChoice>& choices) {
           continue;
         }
       }
-      found.emplace(m.id, On{game, {m.id, FolderIn(folder, "outfits")}, {m.id, FolderIn(folder, "boards")}});
+      found.emplace(m.id, On{game, {m.id, WornFolder(folder, "outfits", game, m.trueColours, cache_, keep)}, {m.id, WornFolder(folder, "boards", game, m.trueColours, cache_, keep)}});
     }
     for (const platform::DirectoryEntry& e : platform::ListDirectory(cache_)) {
       if (!keep.contains(e.name)) platform::RemovePath(platform::JoinPath(cache_, e.name));
@@ -807,13 +869,14 @@ std::shared_ptr<const games::common::ShownPictures> OnlinePictures::Make(const s
     std::string id, name, zip, folder;
     const Install* game;
     bool pack = false;  // a texture pack made for PCSX2
+    bool trueColours = false;
   };
   std::vector<On> on;
   for (const auto& [game, place] : places) {
     // What is in the mod itself says that it changes nothing but what is seen, not what it says of itself.
     const launcher::WorkshopMod m = launcher::ReadMod(place.path);
     if (stop_ || !m.fault.empty() || m.gameId != game.gameId || !m.onlyLooks || !m.textures || std::find(wanted.begin(), wanted.end(), m.id) == wanted.end()) continue;
-    On mod{m.id, m.name, place.folder ? "" : place.path, place.path, &game, m.pack};
+    On mod{m.id, m.name, place.folder ? "" : place.path, place.path, &game, m.pack, m.trueColours};
     if (!place.folder) {
       const std::string name = std::format("{:016x}", Hash(game.gameId + "/" + place.stamp));
       mod.folder = platform::JoinPath(cache_, name);
@@ -852,9 +915,21 @@ std::shared_ptr<const games::common::ShownPictures> OnlinePictures::Make(const s
     }
     const std::vector<IndexedTexture>& all = its->second;
     size_t count = 0;
-    const auto show = [&](const std::string& file, u32 number, const std::string& place) {
+    const auto show = [&](const std::string& file, u32 number, const std::string& place, bool white) {
       for (auto [t, last] = paths.equal_range(file); t != last; ++t) {
-        if (all[t->second].number == number) (*shown)[all[t->second].key] = place, ++count;
+        const IndexedTexture& its = all[t->second];
+        if (its.number != number) continue;
+        const TextureWhite whiteOf = white ? WhiteOf(mod.game->gameId) : nullptr;
+        const int to = whiteOf ? whiteOf(its.archive, its.file) : 255;
+        std::string as = place;
+        if (to != 255) {  // at the game's brightness, as everything else of it is there
+          const auto stamp = platform::StampOf(place);
+          const std::string out = std::format("{:016x}.png", Hash(std::format("{}/{}/{}/white{}", place, stamp ? stamp->size : 0, stamp ? stamp->time : 0, to)));
+          as = platform::JoinPath(shapes, out);
+          written.insert(out);
+          if (!platform::PathExists(as) && (!platform::CreateDirectories(shapes) || !WriteAs(as, place, to))) as = place;
+        }
+        (*shown)[its.key] = as, ++count;
       }
     };
     const std::string files = FolderIn(mod.folder, "files");
@@ -879,16 +954,16 @@ std::shared_ptr<const games::common::ShownPictures> OnlinePictures::Make(const s
         written.insert(out);
         if (p.storedAlpha) online::WidenAlpha(p.image);
         if (!platform::PathExists(place) && (!platform::CreateDirectories(shapes) || !WritePng(place, {p.image.width, p.image.height, std::move(p.image.rgba)}))) continue;
-        show(file, static_cast<u32>(i), place);
+        show(file, static_cast<u32>(i), place, false);
       }
     });
     for (const std::string& name : pngs) {  // over whole files, as in the game
       const std::string low = Lower(name);
       const size_t slash = low.rfind('/');
-      if (slash == std::string::npos) continue;
+      if (slash == std::string::npos || low.ends_with("_b.png") || low.ends_with("_g.png")) continue;  // its maps aren't shown here yet
       std::string file = low.substr(0, slash);
       if (file.ends_with(".ssh")) file.resize(file.size() - 4);
-      show(file, static_cast<u32>(std::strtoul(low.c_str() + slash + 1, nullptr, 10)), platform::JoinPath(files, name));
+      show(file, static_cast<u32>(std::strtoul(low.c_str() + slash + 1, nullptr, 10)), platform::JoinPath(files, name), mod.trueColours);
     }
     if (mod.pack) {
       for (const PlacedPack::Texture& t : PlacePack(mod.game->gameId, mod.game->files, platform::JoinPath(cache_, "../" + mod.game->gameId), mod.zip, mod.folder, stop_).textures) {

@@ -19,7 +19,8 @@ cbuffer DrawUniforms : register(b0, space3) {
   float alphaScale;
   int rgbFromAlpha;
   int destAlphaTest; // 0 off, 1 pass where the frame's alpha is 1, 2 where it is below
-  float2 unused;
+  float textureScale; // what texture 0's colours are multiplied by (SsxGfxTextureCommand::picture_brightness)
+  float unused;
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]] Texture2D<float4> tex0 : register(t0, space2);
@@ -29,6 +30,7 @@ cbuffer DrawUniforms : register(b0, space3) {
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]] Texture2D<float4> frameCopy : register(t2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]] SamplerState sampler2 : register(s2, space2);
 
+#ifndef SSX_MAPS  // game_maps.hlsl has game_skin's
 struct VSInput {
   float4 pos : TEXCOORD0;
   float2 uv : TEXCOORD1;
@@ -51,6 +53,7 @@ VSOutput VSMain(VSInput i) {
   o.uv1 = i.uv1;
   return o;
 }
+#endif
 
 bool Compare(int op, float a, float b) {
   switch (op) {
@@ -74,10 +77,16 @@ float4 PSMain(VSOutput i) : SV_Target {
   // In bytes (0..255): the console's units, so floor() below rounds as it did.
   const float k = colourScale;
   float4 c = i.colour * 255.0;
+#ifdef SSX_MAPS
+  float3 lit, shining, shine;
+  Light(i.normal, i.seen, i.uv, lit, shining, shine);
+  c.rgb *= lit;
+#endif
   float3 rgb = c.rgb;
   float a = c.a;
   if (textured != 0) {
     float4 t = tex0.Sample(sampler0, i.uv) * 255.0;
+    t.rgb *= textureScale;
     float ta;
     if (combine == 0) {
       rgb = t.rgb * c.rgb * k / 255.0;
@@ -98,6 +107,9 @@ float4 PSMain(VSOutput i) : SV_Target {
     float4 lm = tex1.Sample(sampler1, i.uv1) * 255.0;
     rgb = max(rgb - lm.rgb, 0.0) * lm.a * k / 255.0;
   }
+#ifdef SSX_MAPS
+  rgb += saturate(shining * k) * shine * 255.0;
+#endif
   // A small bias: colours that are whole bytes come out of the products a hair under them.
   rgb = clamp(floor(rgb + 0.001), 0.0, 255.0);
   a = clamp(floor(a + 0.001), 0.0, 255.0);

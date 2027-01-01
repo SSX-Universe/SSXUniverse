@@ -90,6 +90,9 @@ float screen_z(const t4Vector& c, const t4Vector& scale, const t4Vector& offset)
 // A texture's size in texels, from the texture manager; false when there is none.
 bool texture_size(int textureId, int* width, int* height);
 
+// Whether a mod gives the texture a bump or gloss map; known once something was drawn with it.
+bool texture_has_maps(int textureId);
+
 // Frames shown so far.
 unsigned frame_count();
 

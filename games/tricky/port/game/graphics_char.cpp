@@ -331,6 +331,11 @@ void draw_char_chain(const unsigned char* chain, const t4Matrix* const* bones, i
         float lamps[7][4];
         skin.lamp_count = (uint32_t)lamp_rows(light_rig(*view.lightDirections, *view.lightColours), lamps);
         memcpy(add_rows(7, &skin.lamps), lamps, sizeof(lamps));
+        float eye[12];
+        if (texture_has_maps(state.Texture0) && eye_rows(netScreen, eye)) {
+            skin.has_eye = 1;
+            memcpy(add_rows(3, &skin.eye), eye, sizeof(eye));
+        }
     }
     skin.sphere = SSX_GFX_NO_ROWS;
     skin.morphs = SSX_GFX_NO_ROWS;

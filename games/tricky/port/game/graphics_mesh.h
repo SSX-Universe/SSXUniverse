@@ -62,6 +62,29 @@ inline void bone_rows(const float toClip[4][4], const float turn[4][4], float* r
     }
 }
 
+// The three rows that lead from a vertex's place on the screen back to where it is from the eye (SsxGfxSkin::eye). False if
+// there is no eye, in a picture without depth.
+inline bool eye_rows(const float toClip[4][4], float rows[12])
+{
+    const float a[3][3] = {{toClip[0][0], toClip[0][1], toClip[0][3]},
+                           {toClip[1][0], toClip[1][1], toClip[1][3]},
+                           {toClip[2][0], toClip[2][1], toClip[2][3]}};
+    float cofactor[3][3];
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) {
+            const int r1 = (r + 1) % 3, r2 = (r + 2) % 3, c1 = (c + 1) % 3, c2 = (c + 2) % 3;
+            cofactor[r][c] = a[r1][c1] * a[r2][c2] - a[r1][c2] * a[r2][c1];
+        }
+    }
+    const float det = a[0][0] * cofactor[0][0] + a[0][1] * cofactor[0][1] + a[0][2] * cofactor[0][2];
+    if (!(det > 1e-20f || det < -1e-20f)) return false;
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) rows[r * 4 + c] = cofactor[c][r] / det;
+        rows[r * 4 + 3] = 0.0f;
+    }
+    return true;
+}
+
 // How a box lies in the host's view.
 enum class Seen {
     kNot,  // all of it is past one side of the view: nothing to draw

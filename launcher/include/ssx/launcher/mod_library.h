@@ -46,6 +46,7 @@ struct WorkshopMod {
   // Online takes only such ones. This is by the files that are in it, whatever it says of itself.
   bool onlyLooks = false;
   bool wears = false;      // it has outfits or boards
+  bool trueColours = false;  // white is 255 in its pictures, whatever the game has ("format" 2)
   bool textures = false;   // it has pictures of textures: PNGs, texture files, or a pack made for PCSX2
   std::string listedFrom = {}, listedFromName = {};  // in SSX Online's list: the game whose list it is from
   bool enabled = false;

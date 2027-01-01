@@ -163,7 +163,12 @@ bool ensure_texture(int id)
     std::vector<uint8_t> px;
     // The mods' picture that the host shows in place of the game's as soon as it has read it.
     const port::ModPicture* const mod = tex.Data && tex.Width * tex.Height >= 32 ? port::game_files().picture_of(tex.Data) : nullptr;
-    if (!decode(tex, px)) {
+    bool decoded;
+    {
+        const port::UnmarkedPixels unmarked(tex.Data, mod);
+        decoded = decode(tex, px);
+    }
+    if (!decoded) {
         rec.format = -1;
         static int noted;
         if (noted++ < 8)
@@ -171,7 +176,7 @@ bool ensure_texture(int id)
                       tex.TexelFormat, tex.Width, tex.Height);
         return false;
     }
-    rec.seeThrough = mod != nullptr; // it may be
+    rec.seeThrough = mod && !mod->path.empty(); // it may be
     for (size_t i = 3; i < px.size() && !rec.seeThrough; i += 4) rec.seeThrough = px[i] < 0x80;
     rec.format = tex.TexelFormat;
     SsxGfxTextureCommand create = {};

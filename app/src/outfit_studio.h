@@ -35,6 +35,7 @@ public:
     bool clothes = false;     // whether a piece of what they wear is painted, which is chosen first (Content::OpenClothes)
     struct Mod {
       std::string id, name, path;
+      bool trueColours = false;  // launcher::WorkshopMod
     };
     std::vector<Mod> mods;    // that such a piece can go into
     std::string name, gameId, gameName, author;

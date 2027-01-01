@@ -49,17 +49,32 @@ files/DATA/TEXTURES/HUD/0003.png        the fourth
 
 ### Brightness
 
-The games keep the colours of riders and boards darker than a PNG usually does. A picture in a mod is used as it is, so one that looks right in your paint program is too bright in the game. White on them is:
+Paint as you would for anything else: white is 255. The games keep many of their textures darker than that, and SSX Universe makes up for it while drawing.
 
-| SSX (2000) | SSX Tricky | SSX 3 |
-| :---: | :---: | :---: |
-| 191 | 128 | 128 |
+This needs `"format": 2` in your [mod.json](The-mod.json-File.md). In a mod with `"format": 1`, pictures are used as they are, so white on riders and boards has to be 191 in SSX (2000), and 128 in SSX Tricky and SSX 3.
 
-Scale your colours down to that. The [studios](The-Studios.md) do it for you. For other textures, compare with the original: start SSX Universe with `--export-textures=<folder>`, which writes all of the installed games' as PNGs, as bright as a mod needs them.
+To start from the game's own pictures, start SSX Universe with `--export-textures=<folder>`. It writes the textures of all installed games as PNGs, ready for a mod of format 2.
 
 ### See-through parts
 
 Alpha 0 is invisible and 255 is solid. SSX 3's riders and boards are different: there, alpha is how much they **shine**, and 0 is matt. Keep the alpha of the original.
+
+### Bump and gloss maps
+
+A picture can have two more beside it, with the same name and an ending:
+
+```
+files/DATA/CHAR/TEXPS2/eddie1_suit/0000.png      the picture
+files/DATA/CHAR/TEXPS2/eddie1_suit/0000_b.png    its bump map
+files/DATA/CHAR/TEXPS2/eddie1_suit/0000_g.png    its gloss map
+```
+
+- **`_b`** is a normal map, the bluish kind. Red is to the right and green is **down** (many programs call that DirectX). Flat is `128, 128, 255`.
+- **`_g`** is where it shines, and in which colour. Black is matt.
+- You can leave out any of the three. Without the picture, the maps go over the game's own.
+- They can be of any size up to 4096 x 4096, each its own.
+- For now they show on riders and boards in **SSX Tricky**.
+- If a mod further down the list replaces the picture, your maps for it are left out too: they were made for other art.
 
 ## Texts
 

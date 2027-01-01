@@ -10,11 +10,11 @@ endif()
 
 set(SSX_SHADER_OUT_DIR "${CMAKE_BINARY_DIR}/generated/shaders")
 
-# ssx_add_shaders(<library> NAME <base> SOURCE <file.hlsl>)
+# ssx_add_shaders(<library> NAME <base> SOURCE <file.hlsl> [INCLUDES <what it includes>...])
 # Expects entry points VSMain and PSMain. The bytecode is built into the library, so the program needs no shader files;
 # ssx/rhi/embedded_shader.h gives the code access to it.
 function(ssx_add_shaders target)
-  cmake_parse_arguments(ARG "" "NAME;SOURCE" "" ${ARGN})
+  cmake_parse_arguments(ARG "" "NAME;SOURCE" "INCLUDES" ${ARGN})
   foreach(stage vert frag)
     if(stage STREQUAL "vert")
       set(profile vs_6_0)
@@ -29,7 +29,7 @@ function(ssx_add_shaders target)
       OUTPUT "${spv}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${SSX_SHADER_OUT_DIR}"
       COMMAND "${SSX_DXC}" -spirv -fspv-target-env=vulkan1.1 -T ${profile} -E ${entry} -Fo "${spv}" "${ARG_SOURCE}"
-      DEPENDS "${ARG_SOURCE}"
+      DEPENDS "${ARG_SOURCE}" ${ARG_INCLUDES}
       COMMENT "DXC (SPIR-V) ${ARG_NAME}.${stage}"
       VERBATIM)
     # -Wno-ignored-attributes: the [[vk::...]] attributes only matter for SPIR-V.
@@ -37,7 +37,7 @@ function(ssx_add_shaders target)
       OUTPUT "${dxil}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${SSX_SHADER_OUT_DIR}"
       COMMAND "${SSX_DXC}" -Wno-ignored-attributes -T ${profile} -E ${entry} -Fo "${dxil}" "${ARG_SOURCE}"
-      DEPENDS "${ARG_SOURCE}"
+      DEPENDS "${ARG_SOURCE}" ${ARG_INCLUDES}
       COMMENT "DXC (DXIL) ${ARG_NAME}.${stage}"
       VERBATIM)
     foreach(format spv dxil)

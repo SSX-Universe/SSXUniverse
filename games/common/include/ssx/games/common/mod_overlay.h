@@ -75,6 +75,10 @@ struct OutfitRules {
   std::function<std::string(const FoundBoard&)> drawIcon = {};  // makes one for such a board that has none, a PNG; empty if it can't
   std::string board;                    // in the archive: a board's texture file, which one that a mod brings is made from
 };
+// How bright white is in a game's texture (games/<title>/textures.h), by archive (or none) and file, lower case. Given for a mod
+// whose pictures are as people see them, where white is 255; null for one that has them as the game does.
+using TextureWhite = int (*)(const std::string& archive, const std::string& file);
+
 struct ModOutfits {
   OutfitRules rules;
   struct Folder {
@@ -125,6 +129,7 @@ struct ModFiles {
     std::string bankList = {}, camera = {};                  // files
     std::vector<std::pair<std::string, std::string>> details = {};  // for the list (games/common/port/mod_files.h)
   };
+  TextureWhite white = nullptr;
   std::vector<Course> levels = {};  // courses beside the game's, each from a folder of its own
 };
 

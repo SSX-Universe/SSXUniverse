@@ -24,6 +24,7 @@
 
 SSX_DECLARE_SHADER(game_draw)
 SSX_DECLARE_SHADER(game_skin)
+SSX_DECLARE_SHADER(game_maps)
 SSX_DECLARE_SHADER(game_post)
 SSX_DECLARE_SHADER(game_fog)
 SSX_DECLARE_SHADER(game_visible)
@@ -46,7 +47,8 @@ struct DrawUniforms {
   float alphaScale;
   i32 rgbFromAlpha;
   i32 destAlphaTest;
-  float unused[2];
+  float textureScale;
+  float unused;
 };
 static_assert(sizeof(DrawUniforms) % 16 == 0);
 
@@ -100,10 +102,23 @@ struct SkinUniforms {
   float colour[4];
   u32 blended;
   float origin[3];
+  u32 eye;
+  u32 unused[3];
 };
 static_assert(sizeof(SkinUniforms) % 16 == 0);
 
-enum class Program : u8 { Draw, DrawVisible, DrawSkin, Post, Fog };
+// A skin's lamps for the fragment shader, where the texture has maps.
+constexpr u32 kMapLamps = 4;
+struct MapUniforms {
+  float rows[1 + kMapLamps * 2][4];
+  i32 lamps;
+  i32 bump;
+  i32 gloss;
+  i32 strongest;  // which lamp is
+};
+static_assert(sizeof(MapUniforms) % 16 == 0);
+
+enum class Program : u8 { Draw, DrawVisible, DrawSkin, DrawMaps, Post, Fog };
 
 // Everything a pipeline depends on, packed for hashing.
 struct PipelineKey {
@@ -425,7 +440,25 @@ struct GameTexture {
   u64 ticket = 0;       // 0: none
   std::string picture;  // Wanted of the command
   float across = 1, down = 1;
+  float brightness = 1;   // of the picture, for the shader
   u64 pictureMemory = 0;  // once it is there
+  // A mod's maps over it (SsxGfxTextureCommand::bump and gloss).
+  struct Map {
+    rhi::TextureHandle handle;  // once it is there
+    u64 ticket = 0;
+    u64 memory = 0;
+  };
+  Map bump, gloss;
+  std::string maps;  // the two paths that were asked for
+
+  bool HasMaps() const { return bump.handle || gloss.handle; }
+};
+
+// What a picture that is on its way is for.
+struct PictureUse {
+  enum class Kind : u8 { Picture, Bump, Gloss };
+  i32 texture = 0;
+  Kind kind = Kind::Picture;
 };
 
 // Pictures up to this size, as the file has it, are worth a short wait: they are there before the game's own is ever seen.
@@ -441,12 +474,12 @@ struct GfxPlayer::Impl {
   ~Impl();
 
   rhi::Device& device;
-  rhi::ShaderHandle drawVs, drawFs, visibleVs, skinVs, postVs, postFs, fogVs, fogFs;
+  rhi::ShaderHandle drawVs, drawFs, visibleVs, skinVs, mapsVs, mapsFs, postVs, postFs, fogVs, fogFs;
   std::unordered_map<u64, rhi::PipelineHandle> pipelines;
   std::unordered_map<u32, rhi::SamplerHandle> samplers;
   std::vector<GameTexture> textures = std::vector<GameTexture>(SSX_GFX_MAX_TEXTURES);
   std::unique_ptr<PictureLoader> pictures;     // from the first one on
-  std::unordered_map<u64, i32> pictureOf;      // asked for and not yet shown: which texture's
+  std::unordered_map<u64, PictureUse> pictureOf;  // asked for and not yet shown
   u64 lastTicket = 0;
   std::vector<rhi::TextureHandle> mips;        // this frame's textures whose smaller levels are to be made
   bool smallPictures = false;                  // some of this frame's
@@ -472,6 +505,9 @@ struct GfxPlayer::Impl {
   void EnsureBuffers(const SsxGfxFrame& frame);
   void ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFrame& frame);
   void DropTexture(GameTexture& t);
+  void DropMaps(GameTexture& t);
+  void AskForMaps(i32 id, GameTexture& t, const SsxGfxTextureCommand& c);
+  void NeedPictures();
   void AskForPicture(i32 id, GameTexture& t, const SsxGfxTextureCommand& c);
   void ShowPictures();
   rhi::TextureHandle TargetTexture(i32 target) const;
@@ -483,6 +519,7 @@ struct GfxPlayer::Impl {
     const MeshPage* page = nullptr;
     SkinUniforms uniforms{};
     bool pushed = false;  // uniforms are the shader's now
+    const MapUniforms* maps = nullptr;  // with the lamps still to be filled in, for a draw whose texture has maps
   };
   void DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, const SsxGfxSkin& skin, SkinState& state);
   void RunClear(rhi::CommandList& cl, const SsxGfxPass& pass);
@@ -509,7 +546,7 @@ GfxPlayer::Impl::~Impl() {
   if (vertices) device.DestroyBuffer(vertices);
   if (indices) device.DestroyBuffer(indices);
   if (rows) device.DestroyBuffer(rows);
-  for (rhi::ShaderHandle s : {drawVs, drawFs, visibleVs, skinVs, postVs, postFs, fogVs, fogFs}) {
+  for (rhi::ShaderHandle s : {drawVs, drawFs, visibleVs, skinVs, mapsVs, mapsFs, postVs, postFs, fogVs, fogFs}) {
     if (s) device.DestroyShader(s);
   }
 }
@@ -540,8 +577,9 @@ rhi::PipelineHandle GfxPlayer::Impl::Pipeline(const PipelineKey& key) {
       desc.debugName = "game draw";
       break;
     case Program::DrawSkin:
-      desc.vertexShader = skinVs;
-      desc.fragmentShader = drawFs;
+    case Program::DrawMaps:
+      desc.vertexShader = key.program == Program::DrawMaps ? mapsVs : skinVs;
+      desc.fragmentShader = key.program == Program::DrawMaps ? mapsFs : drawFs;
       desc.vertexStride = sizeof(SsxGfxMeshVertex);
       desc.vertexAttributes = {
           {0, rhi::VertexFormat::Float4, offsetof(SsxGfxMeshVertex, x)},
@@ -657,6 +695,16 @@ void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   }
   std::memcpy(u.colour, skin.colour, sizeof(u.colour));
   std::memcpy(u.origin, skin.origin, sizeof(u.origin));
+  if (state.maps) {
+    u.eye = skin.eye;
+    MapUniforms m = *state.maps;
+    m.lamps = static_cast<i32>(skin.lamp_count);
+    std::memcpy(m.rows, frame.rows + size_t{skin.lamps} * 4, (size_t{skin.lamp_count} * 2 + 1) * sizeof(m.rows[0]));
+    const auto brightness = [&](i32 lamp) { return m.rows[2 + lamp * 2][0] + m.rows[2 + lamp * 2][1] + m.rows[2 + lamp * 2][2]; };
+    m.strongest = 0;
+    for (i32 l = 1; l < m.lamps; ++l) m.strongest = brightness(l) > brightness(m.strongest) ? l : m.strongest;
+    cl.PushFragmentUniforms(1, &m, sizeof(m));
+  }
   if (state.page != mesh->page) {
     state.page = mesh->page;
     cl.SetVertexBuffer(mesh->page->vertices.buffer, 0);
@@ -671,7 +719,23 @@ void GfxPlayer::Impl::DrawSkin(rhi::CommandList& cl, const SsxGfxFrame& frame, c
   cl.DrawIndexed(mesh->indexCount, mesh->firstIndex, static_cast<i32>(mesh->firstVertex));
 }
 
+void GfxPlayer::Impl::DropMaps(GameTexture& t) {
+  for (GameTexture::Map* map : {&t.bump, &t.gloss}) {
+    if (map->handle) {
+      std::erase(mips, map->handle);
+      device.DestroyTexture(map->handle);
+    }
+    if (map->ticket != 0) {
+      pictures->Forget(map->ticket, map->memory);
+      pictureOf.erase(map->ticket);
+    }
+    *map = {};
+  }
+  t.maps.clear();
+}
+
 void GfxPlayer::Impl::DropTexture(GameTexture& t) {
+  DropMaps(t);
   if (t.handle) {
     std::erase(mips, t.handle);
     device.DestroyTexture(t.handle);
@@ -686,24 +750,50 @@ void GfxPlayer::Impl::DropTexture(GameTexture& t) {
 // What a command has the host show in place of its pixels, to tell it from another: empty for nothing.
 std::string Wanted(const SsxGfxTextureCommand& c) {
   std::string wanted = c.picture ? c.picture : "";
+  if (c.picture && c.picture_brightness > 0) wanted += std::format("\n{}", c.picture_brightness);
   for (u32 i = 0; i < c.layer_count; ++i) wanted += std::format("\n{}{}", c.layers[i].whole ? '=' : '+', c.layers[i].picture);
   if (!c.picture && c.layer_count > 0) wanted += std::format("\n{:x}", std::hash<std::string_view>{}({reinterpret_cast<const char*>(c.pixels), static_cast<size_t>(c.width) * static_cast<size_t>(c.height) * 4}));
   return wanted;
 }
 
+void GfxPlayer::Impl::NeedPictures() {
+  if (pictures) return;
+  // Half of the graphics memory: the rest is the screen's, the course's and other programs'.
+  const u64 memory = platform::GraphicsMemory(device.GetAdapterName());
+  pictures = std::make_unique<PictureLoader>((memory > 0 ? memory : kUnknownMemory) / 2, device.SupportsFormat(rhi::Format::BC7_Unorm));
+  log::Info("Mods: their pictures can take {} MB of the graphics memory{}", (memory > 0 ? memory : kUnknownMemory) >> 21, memory > 0 ? "" : ", whose size isn't known");
+}
+
+// The maps that a command brings, unless the texture has them or brought none. The pixels may change under them.
+void GfxPlayer::Impl::AskForMaps(i32 id, GameTexture& t, const SsxGfxTextureCommand& c) {
+  const std::string bump = c.bump ? c.bump : "", gloss = c.gloss ? c.gloss : "";
+  const std::string maps = bump.empty() && gloss.empty() ? "" : bump + "\n" + gloss;
+  if (t.maps == maps) return;
+  DropMaps(t);
+  t.maps = maps;
+  if (maps.empty()) return;
+  NeedPictures();
+  const auto ask = [&](const std::string& path, GameTexture::Map& map, PictureUse::Kind kind) {
+    if (path.empty()) return;
+    map.ticket = ++lastTicket;
+    pictureOf[map.ticket] = {id, kind};
+    pictures->Ask({map.ticket, path, c.picture_across, c.picture_down, 1.0f, static_cast<u32>(std::max(c.width, c.height))});
+  };
+  ask(bump, t.bump, PictureUse::Kind::Bump);
+  ask(gloss, t.gloss, PictureUse::Kind::Gloss);
+}
+
 void GfxPlayer::Impl::AskForPicture(i32 id, GameTexture& t, const SsxGfxTextureCommand& c) {
-  if (!pictures) {
-    // Half of the graphics memory: the rest is the screen's, the course's and other programs'.
-    const u64 memory = platform::GraphicsMemory(device.GetAdapterName());
-    pictures = std::make_unique<PictureLoader>((memory > 0 ? memory : kUnknownMemory) / 2, device.SupportsFormat(rhi::Format::BC7_Unorm));
-    log::Info("Mods: their pictures can take {} MB of the graphics memory{}", (memory > 0 ? memory : kUnknownMemory) >> 21, memory > 0 ? "" : ", whose size isn't known");
-  }
+  NeedPictures();
   t.ticket = ++lastTicket;
   t.picture = Wanted(c);
   t.across = c.picture_across;
   t.down = c.picture_down;
-  pictureOf[t.ticket] = id;
+  pictureOf[t.ticket] = {id, PictureUse::Kind::Picture};
   PictureRequest request{t.ticket, c.picture ? c.picture : "", t.across, t.down, c.picture_alpha, static_cast<u32>(std::max(c.width, c.height))};
+  // With layers over it the two are made one here, at the game's brightness.
+  const float brightness = c.picture && c.picture_brightness > 0 ? c.picture_brightness : 1.0f;
+  (c.layer_count > 0 ? request.brightness : t.brightness) = brightness;
   for (u32 i = 0; i < c.layer_count; ++i) request.layers.push_back({c.layers[i].picture, c.layers[i].whole != 0});
   if (!c.picture) {
     const auto part = [](i32 of, float share) { return std::clamp(static_cast<u32>(std::lround(static_cast<float>(of) * share)), 1u, static_cast<u32>(of)); };
@@ -727,10 +817,12 @@ void GfxPlayer::Impl::ShowPictures() {
       if (!p.pixels.empty()) pictures->Forget(p.ticket, p.Memory());
       continue;
     }
-    GameTexture& t = textures[static_cast<size_t>(wanted->second)];
+    const PictureUse use = wanted->second;
+    GameTexture& t = textures[static_cast<size_t>(use.texture)];
+    GameTexture::Map* const map = use.kind == PictureUse::Kind::Bump ? &t.bump : use.kind == PictureUse::Kind::Gloss ? &t.gloss : nullptr;
     pictureOf.erase(wanted);
     if (p.pixels.empty()) continue;
-    const bool packed = p.packedLevels > 0, draw = t.mipmaps && !packed;  // whose smaller levels are still to be made
+    const bool packed = p.packedLevels > 0, draw = (t.mipmaps || map) && !packed;  // whose smaller levels are still to be made
     const rhi::TextureHandle handle = device.CreateTexture({.width = p.width,
                                                             .height = p.height,
                                                             .format = packed ? rhi::Format::BC7_Unorm : kColourFormat,
@@ -739,7 +831,7 @@ void GfxPlayer::Impl::ShowPictures() {
                                                             .debugName = "mod picture"});
     if (!handle) {  // no memory left after all: the game's own stays
       pictures->Forget(p.ticket, p.Memory());
-      t.ticket = 0;
+      (map ? map->ticket : t.ticket) = 0;
       continue;
     }
     size_t from = 0;
@@ -749,10 +841,15 @@ void GfxPlayer::Impl::ShowPictures() {
       device.UpdateTexture(handle, {0, 0, w, h, level}, p.pixels.data() + from, bytes);
       from += bytes;
     }
-    std::erase(mips, t.handle);
-    device.DestroyTexture(t.handle);
-    t.handle = handle;
-    t.pictureMemory = p.Memory();
+    if (map) {
+      map->handle = handle;
+      map->memory = p.Memory();
+    } else {
+      std::erase(mips, t.handle);
+      device.DestroyTexture(t.handle);
+      t.handle = handle;
+      t.pictureMemory = p.Memory();
+    }
     if (draw) mips.push_back(handle);
     shown += p.pixels.size();
   }
@@ -792,7 +889,10 @@ void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFra
       case SSX_GFX_TEXTURE_UPLOAD:
         if (t.handle && t.scale == 1 && c.pixels && c.width == t.width && c.height == t.height) {
           const bool shown = c.picture || c.layer_count > 0;
-          if (shown && t.ticket != 0 && t.picture == Wanted(c) && t.across == c.picture_across && t.down == c.picture_down) break;  // it has it
+          if (shown && t.ticket != 0 && t.picture == Wanted(c) && t.across == c.picture_across && t.down == c.picture_down) {  // it has it
+            AskForMaps(c.id, t, c);
+            break;
+          }
           if (t.ticket != 0) {
             const GameTexture before = t;
             DropTexture(t);
@@ -810,6 +910,7 @@ void GfxPlayer::Impl::ApplyTextureCommands(rhi::CommandList& cl, const SsxGfxFra
           device.UpdateTexture(t.handle, {0, 0, static_cast<u32>(c.width), static_cast<u32>(c.height)}, c.pixels, bytes);
           if (t.mipmaps) mips.push_back(t.handle);
           if (shown) AskForPicture(c.id, t, c);
+          AskForMaps(c.id, t, c);
         }
         break;
       case SSX_GFX_TEXTURE_DESTROY:
@@ -933,8 +1034,15 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       skins = skinned;
       buffers();
     }
+    const GameTexture* t0 = d.texture0 >= 0 && d.texture0 < SSX_GFX_MAX_TEXTURES ? &textures[static_cast<size_t>(d.texture0)] : nullptr;
+    // Maps show on meshes that are lit by lamps.
+    bool maps = skinned && t0 && t0->handle && t0->HasMaps();
+    for (u32 k = 0; maps && k < d.skin_count; ++k) {
+      const SsxGfxSkin& s = frame.skins[d.first_skin + k];
+      maps = s.has_eye != 0 && u64{s.eye} + 3 <= frame.row_count && s.lamp_count > 0 && s.lamp_count <= kMapLamps && u64{s.lamps} + s.lamp_count * 2 + 1 <= frame.row_count && s.sphere == SSX_GFX_NO_ROWS;
+    }
     PipelineKey key;
-    key.program = skinned ? Program::DrawSkin : visible ? Program::DrawVisible : Program::Draw;
+    key.program = maps ? Program::DrawMaps : skinned ? Program::DrawSkin : visible ? Program::DrawVisible : Program::Draw;
     key.lines = !skinned && d.lines != 0;
     key.blend = d.blend != 0;
     if (key.blend) {
@@ -959,10 +1067,11 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
                       UsesConstant(d.alpha_dst))) {
       cl.SetBlendConstant(d.blend_constant, d.blend_constant, d.blend_constant, d.blend_constant);
     }
-    rhi::TextureSamplerBinding bindings[3] = {{white, Sampler(true, true, false, false, false)},
+    rhi::TextureSamplerBinding bindings[5] = {{white, Sampler(true, true, false, false, false)},
                                               {white, Sampler(true, true, false, false, false)},
-                                              {destAlpha ? frameCopy : white, Sampler(true, true, false, false, false)}};
-    const GameTexture* t0 = d.texture0 >= 0 && d.texture0 < SSX_GFX_MAX_TEXTURES ? &textures[static_cast<size_t>(d.texture0)] : nullptr;
+                                              {destAlpha ? frameCopy : white, Sampler(true, true, false, false, false)},
+                                              {white, Sampler(true, true, false, false, false)},
+                                              {white, Sampler(true, true, false, false, false)}};
     const bool textured = t0 && t0->handle;
     if (textured) {
       bindings[0] = {t0->handle, Sampler(d.wrap_u == SSX_GFX_WRAP_CLAMP, d.wrap_v == SSX_GFX_WRAP_CLAMP, d.linear_min != 0,
@@ -973,7 +1082,16 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     if (lightmap) {
       bindings[1] = {t1->handle, Sampler(true, true, d.linear_min1 != 0, d.linear_mag1 != 0, d.mipmap1 != 0 && t1->mipmaps)};
     }
-    cl.SetFragmentSamplers(0, bindings, 3);
+    MapUniforms mapUniforms{};
+    skinState.maps = maps ? &mapUniforms : nullptr;
+    if (maps) {
+      const rhi::SamplerHandle sampler = Sampler(d.wrap_u == SSX_GFX_WRAP_CLAMP, d.wrap_v == SSX_GFX_WRAP_CLAMP, true, true, true);
+      mapUniforms.bump = t0->bump.handle ? 1 : 0;
+      mapUniforms.gloss = t0->gloss.handle ? 1 : 0;
+      if (t0->bump.handle) bindings[3] = {t0->bump.handle, sampler};
+      if (t0->gloss.handle) bindings[4] = {t0->gloss.handle, sampler};
+    }
+    cl.SetFragmentSamplers(0, bindings, maps ? 5 : 3);
     DrawUniforms u{};
     u.textured = textured ? 1 : 0;
     u.combine = d.combine;
@@ -985,6 +1103,7 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
     u.alphaScale = d.alpha_scale;
     u.rgbFromAlpha = d.rgb_from_alpha;
     u.destAlphaTest = destAlpha ? d.dest_alpha_test : 0;
+    u.textureScale = textured && t0->pictureMemory > 0 ? t0->brightness : 1.0f;
     cl.PushFragmentUniforms(0, &u, sizeof(u));
     if (visible) {
       const rhi::TextureSamplerBinding depth{frameDepth, Sampler(true, true, false, false, false)};
@@ -1181,6 +1300,8 @@ bool GfxPlayer::Init() {
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_draw), 3, 1, s.drawFs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_visible), 1, 1, s.visibleVs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_skin), 0, 1, s.skinVs, 2)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_maps), 0, 1, s.mapsVs, 2)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_maps), 5, 2, s.mapsFs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_post), 0, 0, s.postVs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_post), 1, 1, s.postFs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_fog), 0, 0, s.fogVs)) return false;

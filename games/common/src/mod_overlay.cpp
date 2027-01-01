@@ -12,6 +12,7 @@
 #include "../port/mod_files.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -55,6 +56,12 @@ u32 Be(const Bytes& d, size_t at, u32 bytes) {
 }
 void PutBe(Bytes& d, size_t at, u32 bytes, u64 v) {
   for (u32 i = 0; i < bytes; ++i) d[at + i] = static_cast<u8>(v >> (8 * (bytes - 1 - i)));
+}
+
+u64 Be64(const u8* d) {
+  u64 v = 0;
+  for (int i = 0; i < 8; ++i) v = (v << 8) | d[i];
+  return v;
 }
 
 // A file, or a part of one.
@@ -110,8 +117,9 @@ bool ReadTable(const Part& archive, Table& t) {
 struct Mark {
   u32 id = 0;
   std::string file;  // for a note
+  std::array<u8, kPictureMark> own = {};  // what the mark went over
 };
-bool MarkShapes(Bytes& d, const std::map<u32, Mark>& marks, std::vector<std::string>& notes) {
+bool MarkShapes(Bytes& d, std::map<u32, Mark>& marks, std::vector<std::string>& notes) {
   if (d.size() < 16 || std::memcmp(d.data(), "SHPS", 4) != 0) return false;
   const u32 count = Le32(d, 8);
   if (count > (d.size() - 16) / 8) return false;
@@ -120,7 +128,7 @@ bool MarkShapes(Bytes& d, const std::map<u32, Mark>& marks, std::vector<std::str
   std::sort(starts.begin(), starts.end());
   const size_t whole = d.size();
   std::set<u32> done;  // two names can be of one picture
-  for (const auto& [index, mark] : marks) {
+  for (auto& [index, mark] : marks) {
     const auto note = [&](const char* why) {
       if (!mark.file.empty()) notes.push_back(mark.file + ": " + why);
     };
@@ -165,6 +173,7 @@ bool MarkShapes(Bytes& d, const std::map<u32, Mark>& marks, std::vector<std::str
         note("the game's picture is damaged");
         continue;
       }
+      std::memcpy(mark.own.data(), unpacked.data(), kPictureMark);
       std::memcpy(unpacked.data(), bytes, kPictureMark);
       Bytes packed = RefPackCompress(unpacked, kTries);
       packed.resize((packed.size() + 15) & ~size_t{15});
@@ -184,6 +193,7 @@ bool MarkShapes(Bytes& d, const std::map<u32, Mark>& marks, std::vector<std::str
     } else if (recordEnd - at - 16 < kPictureMark) {
       note("the game's picture is damaged");
     } else {
+      std::memcpy(mark.own.data(), d.data() + at + 16, kPictureMark);
       std::memcpy(d.data() + at + 16, bytes, kPictureMark);
     }
   }
@@ -191,15 +201,32 @@ bool MarkShapes(Bytes& d, const std::map<u32, Mark>& marks, std::vector<std::str
   return true;
 }
 
-// "0012.png": 12. Nothing for any other name.
-std::optional<u32> PictureNumber(const std::string& name) {
-  if (name.size() < 5 || name.size() > 10 || !name.ends_with(".png")) return {};
-  u32 n = 0;
-  for (const char c : std::string_view(name).substr(0, name.size() - 4)) {
+// "0012.png": 12, a picture, "0012_b.png" its bump map and "0012_g.png" its gloss map. Nothing for any other name.
+enum class PictureKind { Colour, Bump, Gloss };
+struct PictureName {
+  u32 number = 0;
+  PictureKind kind = PictureKind::Colour;
+};
+std::optional<PictureName> PictureNumber(const std::string& name) {
+  if (!name.ends_with(".png")) return {};
+  std::string_view digits = std::string_view(name).substr(0, name.size() - 4);
+  PictureName out;
+  if (digits.ends_with("_b")) out.kind = PictureKind::Bump;
+  if (digits.ends_with("_g")) out.kind = PictureKind::Gloss;
+  if (out.kind != PictureKind::Colour) digits.remove_suffix(2);
+  if (digits.empty() || digits.size() > 6) return {};
+  for (const char c : digits) {
     if (c < '0' || c > '9') return {};
-    n = n * 10 + static_cast<u32>(c - '0');
+    out.number = out.number * 10 + static_cast<u32>(c - '0');
   }
-  return n;
+  return out;
+}
+
+// The bump ("_b") or gloss map ("_g") that lies beside an outfit's or a board's picture, or none.
+std::string MapBeside(const std::string& png, const char* ending) {
+  const size_t dot = png.rfind('.');
+  const std::string map = dot == std::string::npos ? "" : png.substr(0, dot) + ending + png.substr(dot);
+  return !map.empty() && platform::PathExists(map) ? map : "";
 }
 
 // A name for a game to write, a letter with each byte.
@@ -225,11 +252,19 @@ struct Builder {
   struct Png {
     std::string path, shown;  // for notes; none if there are to be none
     u32 width = 0, height = 0;  // if they are known
+    std::string bump = {}, gloss = {};  // its maps; there can be these alone
+    int white = 255;  // what its white is to be
   };
   std::map<std::pair<std::string, std::string>, std::map<u32, Png>> pictures;  // by archive (or none) and texture file
   struct Picture {
-    std::string path;
+    std::string path;  // none: the game's own stays, and has maps
     u32 width = 0, height = 0;
+    struct Map {
+      std::string path;
+      u32 width = 0, height = 0;
+    } bump = {}, gloss = {};
+    int white = 255;
+    std::array<u8, kPictureMark> own = {};  // without a path: what the game's has where its mark is
   };
   std::vector<Picture> marked;  // by id, from 1
   struct Numbered {
@@ -387,15 +422,26 @@ struct Builder {
       std::string texture = name.substr(0, slash);
       if (!Lower(texture).ends_with(".ssh")) texture += ".ssh";
       const auto [archives, member] = Archives(texture);
-      const u32 number = *PictureNumber(Lower(name.substr(slash + 1)));
-      if (archives.empty()) pictures[{"", Lower(texture)}][number] = {part.path, name};
-      for (const std::string& archive : archives) pictures[{archive, InArchive(archive, Lower(member)).first}][number] = {part.path, name};
+      const PictureName its = *PictureNumber(Lower(name.substr(slash + 1)));
+      // A picture comes before its maps here, and takes those of the mods above away: they were made for other art.
+      const auto set = [&](const std::string& archive, const std::string& file) {
+        Png& png = pictures[{archive, file}][its.number];
+        if (its.kind == PictureKind::Colour) return void(png = {.path = part.path, .shown = name, .white = mod.white ? mod.white(archive, file) : 255});
+        (its.kind == PictureKind::Bump ? png.bump : png.gloss) = part.path;
+        if (png.path.empty()) png.shown = name;
+      };
+      if (archives.empty()) set("", Lower(texture));
+      for (const std::string& archive : archives) set(archive, InArchive(archive, Lower(member)).first);
     }
     std::map<std::pair<std::string, std::string>, bool> untouched;
     for (const ModPicture& p : mod.pictures) {
       const auto [it, fresh] = untouched.try_emplace({p.archive, p.file});
       if (fresh) it->second = Untouched(p.archive, p.file);
-      if (it->second) pictures[{p.archive, p.file}][p.number] = {p.place, "", p.width, p.height};
+      if (!it->second) continue;
+      // The same art in more detail, so what maps it has still fit.
+      Png& png = pictures[{p.archive, p.file}][p.number];
+      png.white = 255;
+      png.path = p.place, png.shown.clear(), png.width = p.width, png.height = p.height;
     }
   }
 
@@ -441,14 +487,28 @@ struct Builder {
 
   // A PNG's place in `marked`, from 1; 0 if it can't be used. Its size is what its header says: the host reads the rest.
   u32 AddPicture(const Png& png) {
-    if (const auto had = markedAs.find(png.path); had != markedAs.end()) return had->second;
-    const PictureSize its = png.width > 0 ? PictureSize{png.width, png.height} : ReadPictureSize(reader, png.path);
-    if (its.width == 0) {
-      result.notes.push_back(png.shown + (its.png ? ": it is larger than 4096 pixels" : ": it isn't a PNG"));
-      return 0;
+    const std::string key = png.path + "\n" + png.bump + "\n" + png.gloss + std::format("\n{}", png.white);
+    // Without a picture each keeps the game's own, so that it is for this one alone.
+    if (const auto had = markedAs.find(key); had != markedAs.end() && !png.path.empty()) return had->second;
+    const auto sizeOf = [&](const std::string& path, const std::string& shown, u32 width, u32 height) {
+      const PictureSize its = width > 0 ? PictureSize{width, height} : ReadPictureSize(reader, path);
+      if (its.width == 0) result.notes.push_back(shown + (its.png ? ": it is larger than 4096 pixels" : ": it isn't a PNG"));
+      return its;
+    };
+    Picture made{png.path};
+    made.white = png.white;
+    if (!png.path.empty()) {
+      const PictureSize its = sizeOf(png.path, png.shown, png.width, png.height);
+      if (its.width == 0) return 0;
+      made.width = its.width, made.height = its.height;
     }
-    marked.push_back({png.path, its.width, its.height});
-    return markedAs[png.path] = static_cast<u32>(marked.size());
+    for (const auto& [path, map] : {std::pair{&png.bump, &made.bump}, std::pair{&png.gloss, &made.gloss}}) {
+      if (path->empty()) continue;
+      if (const PictureSize its = sizeOf(*path, platform::FileName(*path), 0, 0); its.width > 0) *map = {*path, its.width, its.height};
+    }
+    if (made.path.empty() && made.bump.path.empty() && made.gloss.path.empty()) return 0;
+    marked.push_back(std::move(made));
+    return markedAs[key] = static_cast<u32>(marked.size());
   }
 
   // SSX 3's courses are one stream in an archive (".ssb") that shares its textures, each with a number of its own. The folder
@@ -471,7 +531,10 @@ struct Builder {
   }
 
   // A texture file with the marks of its PNGs. Nothing if there is no such file, or it isn't one.
-  std::optional<Bytes> Marked(const Part& from, const std::map<u32, Png>& pngs, bool& packed) { return Marked(from, Marks(pngs), packed, result.notes); }
+  std::optional<Bytes> Marked(const Part& from, const std::map<u32, Png>& pngs, bool& packed) {
+    std::map<u32, Mark> marks = Marks(pngs);
+    return Marked(from, marks, packed, result.notes);
+  }
   std::map<u32, Mark> Marks(const std::map<u32, Png>& pngs) {
     std::map<u32, Mark> marks;
     for (const auto& [index, png] : pngs) {
@@ -479,7 +542,7 @@ struct Builder {
     }
     return marks;
   }
-  static std::optional<Bytes> Marked(const Part& from, const std::map<u32, Mark>& marks, bool& packed, std::vector<std::string>& notes) {
+  static std::optional<Bytes> Marked(const Part& from, std::map<u32, Mark>& marks, bool& packed, std::vector<std::string>& notes) {
     Bytes bytes;
     if (from.size > kMostMade || !ReadPart(from, bytes)) return {};
     packed = IsRefPack(bytes);
@@ -511,7 +574,7 @@ struct Builder {
     const auto member = Member(archive, base);
     bool packed = false;
     const size_t before = marked.size();
-    std::optional<Bytes> bytes = member ? Marked(member->first, {{0, {png, shown}}}, packed) : std::nullopt;
+    std::optional<Bytes> bytes = member ? Marked(member->first, {{0, {.path = png, .shown = shown, .bump = MapBeside(png, "_b"), .gloss = MapBeside(png, "_g")}}}, packed) : std::nullopt;
     if (!bytes) {
       result.notes.push_back(shown + ": the game has no texture for it");
       return std::string();
@@ -774,6 +837,10 @@ struct Builder {
       std::string written = name;
       if (const std::string stream = Streamed(archive, name); !stream.empty()) {
         for (const auto& [number, png] : pngs) {
+          if (png.path.empty()) {  // the port marks these as they arrive, and would spoil the game's own
+            result.notes.push_back(png.shown + ": on this game's courses a map needs its picture beside it");
+            continue;
+          }
           if (const u32 id = AddPicture(png); id != 0) numbered.push_back({number, id, stream});
         }
         continue;
@@ -828,6 +895,7 @@ struct Builder {
     for (Job& job : jobs) {
       result.notes.insert(result.notes.end(), job.notes.begin(), job.notes.end());
       if (!job.done) continue;
+      for (const auto& [index, mark] : job.marks) marked[mark.id - 1].own = mark.own;
       if (job.archive.empty()) files[job.name] = job.made;
       else members[job.archive][job.name] = {job.made, job.written};
     }
@@ -896,7 +964,14 @@ struct Builder {
       ++result.files;
       put(key, {{0, part}});
     }
-    for (size_t i = 0; i < marked.size(); ++i) list += std::format("picture {} {} {} {}\n", i + 1, marked[i].width, marked[i].height, marked[i].path);
+    for (size_t i = 0; i < marked.size(); ++i) {
+      const Picture& p = marked[i];
+      list += std::format("picture {} {} {} {}\n", i + 1, p.width, p.height, p.path);
+      if (!p.bump.path.empty()) list += std::format("bump {} {} {} {}\n", i + 1, p.bump.width, p.bump.height, p.bump.path);
+      if (!p.gloss.path.empty()) list += std::format("gloss {} {} {} {}\n", i + 1, p.gloss.width, p.gloss.height, p.gloss.path);
+      if (p.white != 255) list += std::format("dim {} {} 255 -\n", i + 1, p.white);
+      if (p.path.empty()) list += std::format("own {} {} {} -\n", i + 1, Be64(p.own.data()), Be64(p.own.data() + 8));
+    }
     for (const Numbered& n : numbered) list += std::format("numbered {} {} 0 {}\n", n.number, n.id, n.archive);
     list += worn + added;
     result.pictures = static_cast<int>(marked.size());

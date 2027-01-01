@@ -31,6 +31,7 @@ struct PictureRequest {
   float alpha = 1;            // what is solid becomes this
   u32 least = 0;              // the longer side of the game's own: it never gets smaller than that for want of memory
   std::vector<PictureLayer> layers = {};  // PNGs over it
+  float brightness = 1;                   // what its colours are multiplied by, before the layers
   Image own = {};                         // the game's own, with the alpha as it is to be; only the part it covers
 };
 

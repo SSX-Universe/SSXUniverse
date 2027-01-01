@@ -158,6 +158,11 @@ bool PictureLoader::Read(platform::PartReader& file, PictureRequest& request, Lo
   if (const u32 alpha = scale(solid); alpha != 255) {
     for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = static_cast<u8>((image.rgba[i] * alpha + 127) / 255);
   }
+  if (request.brightness != 1.0f) {
+    for (size_t i = 0; i < image.rgba.size(); ++i) {
+      if (i % 4 != 3) image.rgba[i] = static_cast<u8>(std::clamp(std::lround(static_cast<float>(image.rgba[i]) * request.brightness), 0l, 255l));
+    }
+  }
   for (const PictureLayer& layer : request.layers) {
     Image over;
     if (file.Open(layer.path)) bytes.resize(static_cast<size_t>(file.Size()));

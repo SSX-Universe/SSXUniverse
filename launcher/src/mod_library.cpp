@@ -18,7 +18,7 @@
 namespace ssx::launcher {
 namespace {
 
-constexpr double kFormat = 1;                  // of mod.json
+constexpr double kFormat = 2;                  // of mod.json: since 2 its pictures are as people see them
 constexpr u64 kMostJson = 64 * 1024;
 constexpr u64 kMostPicture = 8 * 1024 * 1024;  // of a PNG as it is in the zip
 constexpr size_t kMostTags = 8, kMostTag = 20, kMostNeeds = 16;
@@ -59,7 +59,8 @@ bool IsTexture(const std::string& name) {
   if (name.starts_with("replacements/")) return file.ends_with(".dds") || file.ends_with(".png");
   if (name.ends_with(".ssh")) return true;
   const size_t digits = file.find_first_not_of("0123456789");
-  return digits > 0 && digits <= 6 && file.substr(std::min(digits, file.size())) == ".png" && std::count(name.begin(), name.end(), '/') > 1;
+  const std::string rest = file.substr(std::min(digits, file.size()));
+  return digits > 0 && digits <= 6 && (rest == ".png" || rest == "_b.png" || rest == "_g.png") && std::count(name.begin(), name.end(), '/') > 1;
 }
 
 std::shared_ptr<const ModChanges> Sorted(ModChanges changes) {
@@ -116,6 +117,7 @@ bool ReadDetails(std::string_view text, WorkshopMod& m) {
   const JsonValue* const format = json.Find("format");
   if (!format || format->type != JsonValue::Type::Number || format->number < 1) return bad("Its mod.json doesn't say its \"format\".");
   if (format->number > kFormat) return bad("It needs a newer version of SSX Universe.");
+  m.trueColours = format->number >= 2;
   if (!hasId) return bad("Its mod.json has no \"id\" that can be used: small letters, digits, dots and dashes.");
   if (!json.Text("name") || say("name", 64).empty()) return bad("Its mod.json has no \"name\".");
   if (m.gameId.empty()) return bad("Its mod.json doesn't say which \"game\" it is for.");

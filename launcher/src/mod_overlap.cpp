@@ -42,10 +42,12 @@ std::string ChangedPlace(std::string_view path) {
   }
   if (parts.empty()) return {};
   size_t name = parts.size() - 1;  // of the file
-  if (std::string& last = parts.back(); name > 0 && last.ends_with(".png") && Digits(std::string_view(last).substr(0, last.size() - 4))) {
+  std::string& last = parts.back();
+  const bool map = last.ends_with("_b.png") || last.ends_with("_g.png");  // a picture's bump or gloss map
+  if (const size_t end = last.size() - std::min<size_t>(last.size(), map ? 6 : 4); name > 0 && last.ends_with(".png") && Digits(std::string_view(last).substr(0, end))) {
     u32 number = 0;
-    std::from_chars(last.data(), last.data() + last.size() - 4, number);
-    last = std::to_string(number);
+    std::from_chars(last.data(), last.data() + end, number);
+    last = std::to_string(number) + (map ? last.substr(end, 2) : "");
     --name;
   }
   // In some archives the names are whole paths of the disc, of which a mod can leave out all but the last part.

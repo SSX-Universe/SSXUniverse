@@ -200,7 +200,7 @@ SSX_TEST(HostileZipsAreRefused) {
                           "{\"format\": 1, \"id\": \"a.b\", \"name\": \" \", \"game\": \"ssx3\"}"}) {
     CHECK(!ReadZip(folder, Zip({{"mod.json", bad}})).fault.empty());
   }
-  const WorkshopMod newer = ReadZip(folder, Zip({{"mod.json", "{\"format\": 2, \"id\": \"a.b\", \"name\": \"Newer\", \"game\": \"ssx3\"}"}}));
+  const WorkshopMod newer = ReadZip(folder, Zip({{"mod.json", "{\"format\": 3, \"id\": \"a.b\", \"name\": \"Newer\", \"game\": \"ssx3\"}"}}));
   CHECK(newer.name == "Newer" && newer.fault.find("newer version") != std::string::npos);
   platform::RemovePath(folder);
 }
@@ -362,7 +362,7 @@ SSX_TEST(ModPicturesStayWithinTheMemory) {
   CHECK_EQ(load(none, {1, file, 1, 1, 1, 32}).width, 32u);
 
   // Laid over the game's own: as much as it is solid, or all of it with its alpha.
-  host::PictureRequest over{5, "", 1, 1, 0.5f, 64, {{file, false}}, {64, 32, std::vector<u8>(64 * 32 * 4, 100)}};
+  host::PictureRequest over{5, "", 1, 1, 0.5f, 64, {{file, false}}, 1.0f, {64, 32, std::vector<u8>(64 * 32 * 4, 100)}};
   p = load(wide, over);
   CHECK(p.width == 256 && p.height == 128 && p.pixels[0] == 178 && p.pixels[3] == 100);
   over.ticket = 6, over.layers = {{bad, true}, {file, true}};
@@ -614,6 +614,26 @@ SSX_TEST(ModsLieOverTheInstall) {
   std::vector<std::string> notes;
   const std::vector<games::common::FoundOutfit> found = games::common::FindOutfits(pieces.rules, pieces.folders[0], notes);
   CHECK(found.size() == 1 && found[0].piece == 75 && found[0].pictures.size() == 1 && found[0].pictures[0].second.ends_with("piece.PNG") && found[0].icon.ends_with("Icon.png") && notes.size() == 1);
+
+  // Maps of a texture that gets a picture and of one that keeps its own, whose pixels are put back; and how bright a picture is to be.
+  put("maps/DATA/TEX/0000.png", png);
+  put("maps/DATA/TEX/0000_b.png", png);
+  put("maps/DATA/TEX/0001_g.png", png);
+  games::common::ModFiles maps{platform::JoinPath(folder, "maps")};
+  maps.white = [](const std::string& archive, const std::string& file) { return archive.empty() && file == "data/tex.ssh" ? 128 : 255; };
+  mods = {};
+  CHECK(games::common::BuildModOverlay(platform::JoinPath(folder, "install"), {maps}, out, result, error));
+  CHECK(platform::ReadFile(list, listed) && port::read_mod_list(std::string(listed.begin(), listed.end()), mods) && mods.pictures.size() == 2);
+  int kept = 0;
+  for (const port::ModPicture& p : mods.pictures) {
+    if (!p.path.empty()) {
+      CHECK(p.bump.ends_with("0000_b.png") && p.gloss.empty() && p.brightness > 0.50f && p.brightness < 0.51f);
+      continue;
+    }
+    ++kept;
+    CHECK(p.bump.empty() && p.gloss.ends_with("0001_g.png") && std::all_of(std::begin(p.own), std::end(p.own), [](u8 b) { return b == 'b'; }));
+  }
+  CHECK_EQ(kept, 1);
 
   // A damaged archive or texture file is left alone.
   put("install/DATA/CHAR.BIG", "BIGF" + std::string(12, '\xFF'));

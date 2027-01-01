@@ -4,7 +4,7 @@ Every mod needs a `mod.json`. It is the only file a mod must have.
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "id": "powderhound.sharp-boards",
   "game": "ssx3",
   "name": "Sharp Boards",
@@ -18,7 +18,7 @@ Every mod needs a `mod.json`. It is the only file a mod must have.
 
 | Line | Needed | What to put |
 | --- | :---: | --- |
-| `format` | Yes | Always `1` for now |
+| `format` | Yes | `2`. Older mods have `1`: their pictures have to be [as dark as the game's](Changing-Game-Files.md#brightness). Needs a version after 0.0.9 |
 | `id` | Yes | Small letters, digits, `.` and `-`, starting with your name. **Never change it:** the same id with another version is an update |
 | `game` | Yes | `ssx` for SSX (2000), `tricky` or `ssx3`. One mod is for one game |
 | `name` | Yes | The name people see |

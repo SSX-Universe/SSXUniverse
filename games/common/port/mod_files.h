@@ -5,7 +5,11 @@
 //   ssxmods 1
 //   file <size> <path, lower case>             a file that is changed or new, made of the pieces after it
 //   piece <at> <size> <offset> <path>          `size` bytes of another file from `offset`, that are its bytes from `at`
-//   picture <id> <width> <height> <path>       a PNG in place of the texture with its mark
+//   picture <id> <width> <height> <path>       a PNG in place of the texture with its mark; no path: the texture stays, for its maps
+//   bump <id> <width> <height> <path>          of the picture before it: its normal map
+//   gloss <id> <width> <height> <path>         and how much and in which colour it shines
+//   dim <id> <number> <number> -               the picture is to be drawn at that part of its brightness, the one over the other
+//   own <id> <number> <number> -               of one without a path: the 16 bytes that its mark went over, as two big-endian numbers
 //   numbered <number> <id> 0 <archive>         such a picture for a texture that the game streams out of an archive, by the
 //                                              number the game has for it; the port puts the mark into it as it arrives
 //   outfit <character>\t<id>\t<name>           one that the game is to list beside its own
@@ -52,7 +56,10 @@ struct ModFile {
 
 struct ModPicture {
     uint32_t width = 0, height = 0;
-    std::string path;
+    std::string path; // none: the game's own stays
+    std::string bump, gloss; // its maps, or none
+    float brightness = 1.0f; // what it is multiplied by as it is drawn
+    uint8_t own[16] = {}; // without a path: what the game's has in place of the mark
 };
 
 struct ModNumbered {
@@ -168,7 +175,7 @@ inline bool read_mod_list(const std::string& text, ModList& out)
             }
             continue;
         }
-        const int numbers = kind == "file" ? 1 : kind == "piece" || kind == "picture" || kind == "numbered" ? 3 : 0;
+        const int numbers = kind == "file" ? 1 : kind == "piece" || kind == "picture" || kind == "numbered" || kind == "bump" || kind == "gloss" || kind == "own" || kind == "dim" ? 3 : 0;
         const char* p = line.c_str() + space;
         uint64_t n[3] = {};
         for (int i = 0; i < numbers; i++) {
@@ -187,9 +194,20 @@ inline bool read_mod_list(const std::string& text, ModList& out)
         } else if (kind == "numbered") {
             if (n[0] > 0xFFFFFFFF || n[1] == 0 || n[1] > out.pictures.size()) return false;
             out.numbered.push_back({ (uint32_t)n[0], (uint32_t)n[1], path });
+        } else if (kind != "picture") {
+            if (n[0] == 0 || n[0] != out.pictures.size()) return false;
+            ModPicture& of = out.pictures.back();
+            if (kind == "own") {
+                for (int i = 0; i < 16; i++) of.own[i] = (uint8_t)(n[1 + i / 8] >> (56 - i % 8 * 8));
+            } else if (kind == "dim") {
+                if (n[1] == 0 || n[2] == 0) return false;
+                of.brightness = (float)n[1] / (float)n[2];
+            } else {
+                (kind == "bump" ? of.bump : of.gloss) = path;
+            }
         } else {
             if (n[0] != out.pictures.size() + 1) return false;
-            out.pictures.push_back({ (uint32_t)n[1], (uint32_t)n[2], path });
+            out.pictures.push_back({ (uint32_t)n[1], (uint32_t)n[2], path, {}, {}, 1.0f, {} });
         }
     }
     return true;
@@ -221,10 +239,35 @@ inline uint32_t read_picture_mark(const uint8_t* bytes)
 template <typename Command>
 void set_mod_picture(Command& upload, const ModPicture& picture, float across = 1.0f, float down = 1.0f)
 {
-    upload.picture = picture.path.c_str();
+    upload.picture = picture.path.empty() ? nullptr : picture.path.c_str();
+    upload.bump = picture.bump.empty() ? nullptr : picture.bump.c_str();
+    upload.gloss = picture.gloss.empty() ? nullptr : picture.gloss.c_str();
     upload.picture_across = across;
     upload.picture_down = down;
     upload.picture_alpha = 128.0f / 255.0f;
+    upload.picture_brightness = picture.brightness;
 }
+
+// The game's own pixels as they were, while a texture whose picture stays is read (ModPicture::own).
+class UnmarkedPixels {
+public:
+    UnmarkedPixels(const void* pixels, const ModPicture* picture)
+        : m_at(picture && picture->path.empty() ? const_cast<uint8_t*>(static_cast<const uint8_t*>(pixels)) : nullptr)
+    {
+        if (!m_at) return;
+        memcpy(m_mark, m_at, sizeof(m_mark));
+        memcpy(m_at, picture->own, sizeof(m_mark));
+    }
+    ~UnmarkedPixels()
+    {
+        if (m_at) memcpy(m_at, m_mark, sizeof(m_mark));
+    }
+    UnmarkedPixels(const UnmarkedPixels&) = delete;
+    UnmarkedPixels& operator=(const UnmarkedPixels&) = delete;
+
+private:
+    uint8_t* m_at;
+    uint8_t m_mark[16];
+};
 
 } // namespace port

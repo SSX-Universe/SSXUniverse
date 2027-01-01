@@ -1133,7 +1133,9 @@ int Run(Options opt) {
     const std::string& to = texts ? opt.exportText : opt.exportTextures;
     for (const char* game : {"ssx", "tricky", "ssx3", "ontour"}) {
       const install::Manifest* const installed = installer.InstalledVersion(game);
-      if (installed) count += (texts ? app::ExportTexts : app::ExportTextures)(install::InstallPaths::For(installer.LibraryRoot(), game, installed->versionId).root + "/files", platform::JoinPath(to, game));
+      if (!installed) continue;
+      const std::string files = install::InstallPaths::For(installer.LibraryRoot(), game, installed->versionId).root + "/files", its = platform::JoinPath(to, game);
+      count += texts ? app::ExportTexts(files, its) : app::ExportTextures(game, files, its);
     }
     log::Info("{} files written to {}", count, to);
     return count > 0 ? 0 : 1;
@@ -1822,7 +1824,7 @@ int Run(Options opt) {
     const std::string folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, setup.board ? "Boards" : "Outfits"), gameId);
     setup.folder = platform::JoinPath(folder, characterId.substr(characterId.rfind('/') + 1));
     for (const launcher::WorkshopMod& m : app.FoundMods()) {
-      if (setup.clothes && m.gameId == gameId && m.fault.empty() && m.onlyLooks && !m.folder && m.kind == launcher::ModKind::Outfit) setup.mods.push_back({m.id, m.name, platform::JoinPath(platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), gameId), m.file)});
+      if (setup.clothes && m.gameId == gameId && m.fault.empty() && m.onlyLooks && !m.folder && m.kind == launcher::ModKind::Outfit) setup.mods.push_back({m.id, m.name, platform::JoinPath(platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), gameId), m.file), m.trueColours});
     }
     studio = std::make_unique<app::OutfitStudio>(*device, std::move(setup));
     app.OpenStudio(*studio);

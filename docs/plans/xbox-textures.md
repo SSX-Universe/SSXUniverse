@@ -1,14 +1,15 @@
 # Plan: textures from the Xbox versions
 
 For Install Extras (`GameImporter::Extras`). Found out on 2027-01-02 from the owner's image of SSX Tricky (USA) for the Xbox, with
-SSX-Library's `OldShapeHandler`, `TrickyXboxMXF` and `BDHandler` as the guide. SSX 3 and SSX On Tour haven't been looked at. Nothing of it is
-built yet, and nothing here is decided.
+SSX-Library's `OldShapeHandler`, `TrickyXboxMXF` and `BDHandler` as the guide. SSX 3 and SSX On Tour haven't been looked at.
 
 ## What is on the disc
 
 Texture files are `.xsh` ("SHPX"), the same container as the PS2's `.ssh` with other kinds of picture: 96 is DXT1, 97 DXT3, 109 BGRA4444,
 120 BGR565, 123 eight bits with a palette (42), 125 BGRA. 109, 120 and 123 are in the Xbox's own order (Morton), 125 is in plain rows. The
-highest four bits of the header's last number are how many smaller sizes follow. Colours are at full brightness, where the PS2's are at half.
+highest four bits of the header's last number are how many smaller sizes follow. Colours are at full brightness, where the PS2 has
+128 for 255 in all of its riders, boards, courses and skies: a mod of format 2 has them as they are. Bump maps have red to the left and green up, where
+a mod's have them right and down: converting takes both from 255.
 
 | | Against the PS2 version |
 |---|---|

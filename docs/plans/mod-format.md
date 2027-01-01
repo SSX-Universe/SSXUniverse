@@ -37,7 +37,7 @@ If a zip and a folder have the same id, the folder is used.
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "id": "powderhound.sharp-boards",
   "game": "ssx3",
   "name": "Sharp Boards",
@@ -51,7 +51,7 @@ If a zip and a folder have the same id, the folder is used.
 
 | Field | Needed | What it is |
 | --- | --- | --- |
-| `format` | yes | Of this file: 1. A mod with a higher one says that it needs a newer SSX Universe |
+| `format` | yes | 2, or 1 for one whose pictures are as bright as the game's own (below). A mod with a higher one says that it needs a newer SSX Universe |
 | `id` | yes | Small letters, digits, `.` and `-`, the author's name first. Never changes: the same id with another version is an update |
 | `game` | yes | `ssx`, `tricky`, `ssx3`, `ontour`, `blur` or `ssx2012`. One mod is for one game |
 | `name` | yes | As it is shown |
@@ -105,6 +105,12 @@ By the paths of the install, whatever case they are in. A file there replaces th
   can't be replaced yet.
 - **Which number is which:** `--export-textures=<folder>` writes the textures of all installed games as PNGs, by the paths that a mod
   has them under. It takes a few minutes for all three.
+- **How bright:** in a mod of format 2, pictures are as in any paint program: white is 255, and so is solid. The games have many of their own
+  darker, to be lit beyond that (`TextureWhite` in `games/<title>/textures.h`, by the folder: 128 or 191); the list says so of a
+  picture (`dim`) and the host's shader makes up for it, so none of its detail is lost. What is worn is copied at the game's brightness
+  first (`WornFolder`), as the studios, SSX Online and sharing have it so. Format 1, which the studios and the Mod Manager's conversion still
+  write, and texture packs for PCSX2 are used as they are.
+- **Bump and gloss maps:** `0000_b.png` and `0000_g.png` beside a picture ([bump-and-gloss.md](bump-and-gloss.md)).
 - **Large pictures** may be used for everything: from 512x512 up they are packed for the graphics card (BC7, a quarter of the size, with
   the smaller sizes made ahead) once, the first time a game starts with them. 121 pictures of 4096x4096, all of Garibaldi, took
   43 seconds and then 2.3 GB of graphics memory, at 60 frames a second and starting as quickly as without. For that their sides have
@@ -352,7 +358,7 @@ each piece. It can be put in a new mod or one that is there (`launcher::AddToMod
   whenever it is saved. Reset renames the file to `... (before).png`: nothing the player painted is deleted.
 - All of these pictures have their colours from 0 to 255, as anywhere else. The games' own stop at 128 in SSX Tricky and at 191 in SSX
   (2000) (`Content::PaintWhite`), and so do textures in a mod: Finalize brings them down to that. `colours.txt` in the rider's folder says
-  that they are; without it they are from before this, and are changed once. `--export-textures` gives the games' own range, for mods.
+  that they are; without it they are from before this, and are changed once. `--export-textures` writes white as 255 too.
 - Finalize takes two pictures, each with a camera of its own (`app::Framed`): all of the rider, and for the icon the piece, the head and
   chest, or the board aslant. It writes the changed pictures as a mod of the type `outfit`,
   in `Outfits/<its name>/`, adds it like any other and switches it on, last in the list. The same name again asks

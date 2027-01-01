@@ -149,6 +149,9 @@ SSX3AR runs the decomp natively (no emulation). It converts the matching decomp 
   `visible_centre`), as SSX (2000)'s lights and sun do; all 0 is as before. In SDL_GPU the vertex shader that counts the pixels
   does it; a CPU rasteriser counts them once for a draw and moves its corners.
 - Since version 24 a game says in a few words what the player is doing (`set_activity`), for the launcher to show.
+- Since version 29 it can have a bump and a gloss map too (`bump`, `gloss`), which show where the host works out the light (`SsxGfxSkin` with lamps, and
+  `eye` for where it is seen from), and say what the picture's colours are multiplied by (`picture_brightness`). In SDL_GPU that is another
+  fragment shader with two more textures; a CPU rasteriser can do the same, or leave the maps out.
 - Since version 28 it can also have pictures laid over that one or over its own pixels (`layers`), such as paint on a piece of clothing. The host
   mixes them on the CPU as it reads them, so a software backend needs nothing for it.
 - Since version 23 a texture can name a mod's picture to be shown in its place (`SsxGfxTextureCommand::picture`), which the host

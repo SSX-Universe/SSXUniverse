@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SSX_HOST_API_VERSION 28u
+#define SSX_HOST_API_VERSION 29u
 
 /* --- Input ------------------------------------------------------------------------------------------------- */
 
@@ -106,6 +106,17 @@ typedef struct SsxGfxTextureCommand {
      * hold for them too. */
     const SsxGfxPictureLayer* layers;
     uint32_t layer_count;
+
+    /* For an upload, or null: maps that fit over it, files as picture is, which hold with or without one. They show where the
+     * texture is texture 0 of a skin with lamps and an eye (SsxGfxSkin), for each pixel, once they have been read:
+     * bump     a normal map, x across, y down and z out of the surface as red, green and blue, 128 being 0
+     * gloss    how much and in which colour it shines; black is matt */
+    const char* bump;
+    const char* gloss;
+
+    /* What the picture's colours are multiplied by as it is drawn, where the game has its own at another brightness, or 0 for as
+     * they are. The layers are at the game's. */
+    float picture_brightness;
 } SsxGfxTextureCommand;
 
 /* A mesh: triangles that stay with the host from frame to frame, moved by bones (SsxGfxSkin). The module names meshes
@@ -163,6 +174,9 @@ typedef struct SsxGfxSkin {
     float origin[3];      /* taken off p before the rows move it (not with blended): for a mesh that lies in a large
                              world's own space, a place near the eye, with row 3 to match, or else the sums round so
                              much that it shakes and fights with what it touches */
+    uint32_t eye;         /* with has_eye, 3 rows, for the textures' maps (SsxGfxTextureCommand): from the eye to a vertex, in the
+                             space of N, is its clip x * row 0 + clip y * row 1 + clip w * row 2 */
+    uint32_t has_eye;
 } SsxGfxSkin;
 
 typedef enum SsxGfxCompare {

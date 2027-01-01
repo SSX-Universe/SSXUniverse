@@ -1,6 +1,7 @@
 // The vertex shader of a game's meshes moved by bones (host/host_api.h, SsxGfxSkin): the position and normal through
 // the vertex's bone, the shapes it is bent towards, the light at its normal and the coordinates of a reflection. The
 // fragment shader it is used with is game_draw's; the one here only fills the build's vertex and fragment pair.
+// With SSX_MAPS (game_maps.hlsl) the lamps are left to the fragment shader.
 //
 // SDL_GPU binding layout (docs/adr/0002-sdl-gpu-backend.md):
 //   vertex storage buffers   SPIR-V set 0 / DXIL space0: slot 0 the frame's rows, slot 1 the meshes' morphs
@@ -23,6 +24,8 @@ cbuffer SkinUniforms : register(b0, space1) {
   float4 colour;
   uint blended;       // 1: the morphs are the position's shares, as in SsxGfxSkin
   float3 origin;      // taken off the position first, as in SsxGfxSkin
+  uint eye;           // rows, as in SsxGfxSkin; read with SSX_MAPS alone
+  float3 skinUnused;
 };
 
 [[vk::binding(0, 0)]] ByteAddressBuffer rows : register(t0, space0);
@@ -40,6 +43,10 @@ struct VSOutput {
   float2 uv : TEXCOORD0;
   float4 colour : TEXCOORD1;
   float2 uv1 : TEXCOORD2;
+#ifdef SSX_MAPS
+  float3 normal : TEXCOORD3;
+  float3 seen : TEXCOORD4;  // from the eye
+#endif
 };
 
 float4 Row(uint i) { return asfloat(rows.Load4(i * 16)); }
@@ -78,6 +85,10 @@ VSOutput VSMain(VSInput i) {
   o.colour = colour;
   const float length2 = dot(n, n);
   const float3 d = length2 > 1e-12 ? n / sqrt(length2) : float3(0.0, 0.0, 1.0);
+#ifdef SSX_MAPS
+  o.normal = d;
+  o.seen = position.x * Row(eye).xyz + position.y * Row(eye + 1).xyz + position.w * Row(eye + 2).xyz;
+#else
   if (lampCount > 0) {
     float3 lit = Row(lamps).rgb;
     for (uint l = 0; l < lampCount; ++l) lit += max(dot(d, Row(lamps + 1 + l * 2).xyz), 0.0) * Row(lamps + 2 + l * 2).rgb;
@@ -88,6 +99,7 @@ VSOutput VSMain(VSInput i) {
                        d.z * (d.z * Row(light + 3) + Row(light + 9));
     o.colour *= saturate(lit);
   }
+#endif
   if (vertexColours != 0) {
     const uint packed = uint(i.uv1.x);
     o.colour *= float4(float3(packed & 255u, (packed >> 8) & 255u, (packed >> 16) & 255u) / 255.0, i.uv1.y);
@@ -101,4 +113,6 @@ VSOutput VSMain(VSInput i) {
   return o;
 }
 
+#ifndef SSX_MAPS
 float4 PSMain(VSOutput i) : SV_Target { return i.colour; }
+#endif

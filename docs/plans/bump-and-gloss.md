@@ -1,6 +1,6 @@
 # Bump and gloss maps in mods
 
-A plan; nothing of it is built. The names are the owner's (2027-01-02), and so is that every mod can have these maps, not only what is made from
+Built so far: step 1 below, so mods can have them in all three games, and they show on riders and boards in SSX Tricky. The rest is a plan. The names are the owner's (2027-01-02), and so is that every mod can have these maps, not only what is made from
 the Xbox versions' discs ([xbox-textures.md](xbox-textures.md), where they come from). Which textures are replaced, and how, stays as in
 [mod-format.md](mod-format.md).
 
@@ -18,11 +18,11 @@ files/DATA/CHAR/MACTXP/board01/0000_g.png    its gloss map
   (`BAM/textures/0123_b.png`), outfits (`Suit_b.png`, `Suit_g.png`), pieces (`Piece_b.png`), boards (`Board_g.png`) and level folders.
 - **Each is optional.** A `_b` or `_g` without the picture goes over the game's own, so a mod can add bumps and change no colours.
 - **Any size** up to 4096, each its own: they are fitted over the same place as the picture.
-- **`_b` is a normal map**, the bluish kind that Blender, Substance and the like export, and not a grey height map: red is across, green up or
-  down (the Xbox's way, still to be checked on a picture, and then written in the docs), blue out of the surface. Flat is 128, 128, 255.
+- **`_b` is a normal map**, the bluish kind that Blender, Substance and the like export, and not a grey height map: red is to the right,
+  green **down** (as for DirectX; the Xbox's maps have both the other way round, which converting turns), blue out of the surface. Flat is 128, 128, 255.
 - **`_g` is how much and in which colour it shines**: black is matt, white shines in the light's own colour. Its alpha isn't used.
 - On SSX 3's riders and boards the picture's alpha says how much they shine. That stays so, and a `_g` takes its place.
-- Nothing new in `mod.json`, and `format` stays 1. A version from before this doesn't know the names: it adds the files to the
+- Nothing new in `mod.json` for them. A version from before this doesn't know the names: it adds the files to the
   archive, where the game never looks for them.
 
 ### Several mods
@@ -38,7 +38,8 @@ Texture packs made for PCSX2 have no such maps, but their pictures are the game'
 The game never hears of the maps. They go with the texture, so what draws needs no second or third texture to name:
 
 1. **`BuildModOverlay`**: `PictureNumber` reads the endings too. A texture with any of the three gets the mark that one with a picture has now. Its list
-   (`files.txt`) has a `bump <id> <path>` and a `gloss <id> <path>` line after the `picture` line, whose path may be empty then.
+   (`files.txt`) has a `bump <id> ...` and a `gloss <id> ...` line after the `picture` line, whose path may be empty then: an `own` line has the
+   pixels that the mark went over, for the port to put back.
 2. **The port** (`set_mod_picture`) fills in two more paths of `SsxGfxTextureCommand`, `bump` and `gloss`. That goes for all three games at once.
 3. **The host** reads them as it does pictures (`PictureLoader`) and packs large ones ahead (BC7), with the smaller sizes of a bump map made as
    directions and not as colours. It binds them by itself wherever that texture is `texture0`. Until they are there, and for every texture
@@ -53,7 +54,8 @@ The bump needs light for each pixel, so the host's shaders work out what they do
   the next. So no mesh needs more in it, and what goes through the CPU near the camera can have the same as the rest.
 - **Riders and boards** have all else already: `SsxGfxSkin` has the turned normals and the lights (`lamps` in SSX (2000) and SSX
   Tricky, `light` in SSX 3). New is one matrix a frame, from the screen back to where the lights are, for where the eye is.
-- **The shine** is the Xbox's, `(N.H)^8` times the gloss map times the light. SSX 3's `light` has no single direction: the strongest is taken from it.
+- **The relief and the shine** go by the strongest lamp alone, as the Xbox has one direction; the others light the smooth surface.
+- **The shine** is the Xbox's, `(N.H)^8` times the gloss map times that lamp, which counts as no more than full. SSX 3's `light` has no single direction: the strongest is taken from it.
 - **Snow and course models** have their light worked out ahead (light maps, vertex colours), which a bump can't take apart. There
   the port names one direction, the sun's, and the bump makes that light more or less by how far it turns the surface to or from it.
 - **Reflections** that a game has (SSX Tricky's sphere map) go through the gloss map where there is one, as on the Xbox.
@@ -65,7 +67,8 @@ differences taken over its triangle, or leave the maps out, as the picture is ri
 **SSX Online** shows mods' pictures as `Image::detail`. The maps go there beside it, for riders in its own shaders; SSX 3's course is drawn by
 the host's `GfxPlayer` and has them from there. They change looks alone, so a mod with them stays one that SSX Online takes, and nothing is sent.
 
-**Off:** Graphics > Bump and gloss maps, on at first, for all games and while one runs.
+**Only with such a mod:** a texture without maps is drawn by the same shader as ever (`host/shaders/game_maps.hlsl` is used for no other). A switch, Graphics >
+Bump and gloss maps, on at first, for all games and while one runs, is still to come.
 
 ## In which order
 

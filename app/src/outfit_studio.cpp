@@ -608,7 +608,7 @@ void OutfitStudio::Take(const rhi::ImageData& frame, const Rect& view) {
       Image image;  // it may have changed since
       all = all && platform::ReadFile(path, bytes) && platform::DecodePng(bytes, kLongest, image);
       if (!all) break;
-      Narrow(image, white);
+      if (!into.trueColours) Narrow(image, white);
       if (!part.Empty()) KeepPart(image, part);
       mod.files.emplace_back(name, PngOf({image.width, image.height, std::move(image.rgba)}));
     }

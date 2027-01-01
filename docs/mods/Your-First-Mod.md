@@ -23,7 +23,7 @@ Put this in `mod.json`, with your own name in it:
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "id": "yourname.comet",
   "game": "tricky",
   "name": "Comet",

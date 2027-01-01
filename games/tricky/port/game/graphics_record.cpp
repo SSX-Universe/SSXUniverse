@@ -40,6 +40,7 @@ struct TextureRecord {
     int width = 0, height = 0, format = -1;
     bool changed = true;
     bool seeThrough = false; // some of it is
+    bool maps = false; // a mod gives it a bump or gloss map
     bool target = false; // a render target (set_target): drawn into by the host, never uploaded
 };
 
@@ -161,7 +162,12 @@ bool ensure_texture(int id)
     std::vector<uint8_t> px;
     // The mods' picture that the host shows in place of the game's as soon as it has read it.
     const port::ModPicture* const mod = tex.Data && tex.Width * tex.Height >= 32 ? port::game_files().picture_of(tex.Data) : nullptr;
-    if (!decode(tex, px)) {
+    bool decoded;
+    {
+        const port::UnmarkedPixels unmarked(tex.Data, mod);
+        decoded = decode(tex, px);
+    }
+    if (!decoded) {
         rec.format = -1;
         static int noted;
         if (noted++ < 8)
@@ -169,7 +175,8 @@ bool ensure_texture(int id)
                       tex.TexelFormat, tex.Width, tex.Height);
         return false;
     }
-    rec.seeThrough = mod != nullptr; // it may be
+    rec.seeThrough = mod && !mod->path.empty(); // it may be
+    rec.maps = mod && (!mod->bump.empty() || !mod->gloss.empty());
     for (size_t i = 3; i < px.size() && !rec.seeThrough; i += 4) rec.seeThrough = px[i] < 0x80;
     rec.format = tex.TexelFormat;
     SsxGfxTextureCommand create = {};
@@ -905,6 +912,11 @@ void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, c
     }
     g.skins.push_back(s);
     g.draws.back().skin_count++;
+}
+
+bool texture_has_maps(int id)
+{
+    return id >= 0 && id < (int)g.sent.size() && g.sent[id].maps;
 }
 
 bool texture_size(int id, int* width, int* height)

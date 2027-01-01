@@ -25,8 +25,8 @@ std::vector<std::string> PlacesOf(const std::string& cache, const std::string& g
 int ExportTexts(const std::string& files, const std::string& to);
 
 // Writes the pictures of an installed game's texture files as PNGs, by the paths and numbers that a mod has them under; SSX 3's
-// courses' too. Returns how many.
-int ExportTextures(const std::string& files, const std::string& to);
+// courses' too. White is 255 in all of them, as in a mod of "format" 2. Returns how many.
+int ExportTextures(const std::string& gameId, const std::string& files, const std::string& to);
 
 // Makes the mods of a game that are on ready for it, on a thread of its own: each is unpacked once into the cache, and what
 // they change is worked out (games::common::BuildModOverlay). Mods that are off or gone leave the cache.
