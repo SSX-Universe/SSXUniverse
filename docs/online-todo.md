@@ -33,7 +33,7 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 
 | Item | Notes |
 | --- | --- |
-| Time challenges on the server | The mode is there in Single Event (1 January), its best runs among the races' (`BoardOf`), on this computer only (`OnServersLeaderboards`), as the owner wants it for now. The server has to learn the event first. Its word, `time-challenge`, is read from the server but not sent to it yet, so a room that holds one is listed without an event, or as a race if nobody hosts it. SSX 3 also has one against a single rival. |
+| Time challenges on the server | This side sends and shows them (party number 47). They need the server's update, which goes live together with the first version that has them; until then it refuses them for good (`not_counted`), so no build for players may come out before it. SSX 3 also has one against a single rival, which isn't here. |
 | Maps with their own game's sounds | Asked for by the owner (27 December): a map should sound as in the game it is from, whichever game is played on it. In some places the played game's nearest equivalent is heard instead. |
 | Settings per game for the lobby's look | Asked for by the owner (26 December). Which settings is to be asked before starting. |
 | Player icons all alike | Asked for by the owner (23 December): the players' icons should all be of one kind, everybody's a head. The disc has no pictures of SSX (2000)'s sixteen extra riders, whose first letter is shown. |

@@ -685,8 +685,13 @@ void cRider::checkOpponentCollisions()
                 if (theirs.CollideTick < AITick() - 3) {
                     t4Vector normal = !direction;
                     float impulse = ((other->Velocity * normal) - (Velocity * normal)) / (mass + otherMass);
-                    doOpponentCollision(other, otherMass * impulse, normal, false);
-                    other->doOpponentCollision(this, -mass * impulse, normal, false);
+                    // ONLINE: whoever stays up has knocked the other down
+                    const bool down = getMotionState() == MS_Wipeout, otherDown = other->getMotionState() == MS_Wipeout;
+                    const bool falls = doOpponentCollision(other, otherMass * impulse, normal, false);
+                    const bool otherFalls = other->doOpponentCollision(this, -mass * impulse, normal, false);
+                    if (falls != otherFalls && !(falls ? otherDown : down)) {
+                        (falls ? this : other)->knockedDown(falls ? other : this);
+                    }
                     theirs.CollideTick = AITick();
                     mine.CollideTick = AITick();
                 }
@@ -742,44 +747,61 @@ bool cRider::isPunching() const
     return RiderAnim->getCurrentAnimCategory(kSEQR_Graft) == kANCAT_Punch;
 }
 
+// ONLINE: how hard a hit has to be to bring somebody down: in a knockdown they fall as much more easily as in SSX (2000).
+static float fallThreshold()
+{
+    return cfm_sav::Physics_Collision_kColFallThresh * (SSXApp->Knockdown ? 530.5f / 721.1f : 1.0f);
+}
+
+// ONLINE: counts one for each of the two, as recordWipeout and awardKnockdown have it in SSX (2000). A punch counts by itself.
+void cRider::knockedDown(cRider* by)
+{
+    if (!SSXApp->Knockdown || isPastFinishLine() || by->isPastFinishLine()) {
+        return;
+    }
+    RiderMetrix->Totals.NumDeaths++;
+    by->flagEventBoostPowerUp(by->RiderMetrix->evFrag(), 2);
+}
+
 // ONLINE: doOpponentCollision for who is moved by another machine. That one works out for itself what a bump does to them,
 // and is told of a punch; here there is only what comes of it for the one who did it.
-void cRider::doElsewhereCollision(cRider* opponent, float impulse, const t4Vector& direction, bool isPunch)
+bool cRider::doElsewhereCollision(cRider* opponent, float impulse, const t4Vector& direction, bool isPunch)
 {
     if (getControlState() == CS_FinishLine) {
-        return;
+        return false;
     }
     if (isPunch) {
         SSXApp->Blows.push_back({ opponent->AIIndex, AIIndex, impulse, direction });
     }
     if (getMotionState() == MS_Wipeout || getControlState() == CS_Reset) {
-        return;
+        return false;
     }
     float absImpulse = EA::Math::fAbs(impulse);
     if (absImpulse < cfm_sav::Physics_Collision_kColBumpThresh) {
-        return;
+        return false;
     }
-    if (absImpulse > cfm_sav::Physics_Collision_kColFallThresh) {
+    if (absImpulse > fallThreshold()) {
         if (isPunch) {
             flagEventPunchKnockdown(opponent);
         } else {
             flagEventBumpKnockdown(opponent);
         }
+        return true;
     } else if (isPunch) {
         flagEventPunch(opponent);
     } else {
         flagEventBump(opponent);
     }
+    return false;
 }
 
-void cRider::doOpponentCollision(cRider* opponent, float impulse, t4Vector& direction, bool isPunch)
+bool cRider::doOpponentCollision(cRider* opponent, float impulse, t4Vector& direction, bool isPunch)
 {
     if (Elsewhere) { // ONLINE
-        doElsewhereCollision(opponent, impulse, direction, isPunch);
-        return;
+        return doElsewhereCollision(opponent, impulse, direction, isPunch);
     }
     if (getControlState() == 10) {
-        return;
+        return false;
     }
     float absImpulse = EA::Math::fAbs(impulse);
     float clamped = bracket(-kph2cps(20.0f), impulse, kph2cps(20.0f));
@@ -797,13 +819,13 @@ void cRider::doOpponentCollision(cRider* opponent, float impulse, t4Vector& dire
         }
     }
     if (getMotionState() == 2) {
-        return;
+        return false;
     }
     if (getControlState() == 9) {
-        return;
+        return false;
     }
     if (absImpulse < cfm_sav::Physics_Collision_kColBumpThresh) {
-        return;
+        return false;
     }
     tCollideInfo collide;
     collide.Pos = Orientation.P + direction * Opponents[opponent->AIIndex].XYDist;
@@ -811,9 +833,9 @@ void cRider::doOpponentCollision(cRider* opponent, float impulse, t4Vector& dire
     collide.Reflect = direction;
     collide.Vel = clamped;
     if ((cBERules::mRules.MyRules >> 5) & 1) { // NoKnockdowns (bit 5); retail tests the rule word with sra/andi
-        absImpulse = cfm_sav::Physics_Collision_kColFallThresh;
+        absImpulse = fallThreshold();
     }
-    if (absImpulse > cfm_sav::Physics_Collision_kColFallThresh) {
+    if (absImpulse > fallThreshold()) {
         float dx = RiderRoot.getXAxis() * direction;
         float dy = RiderRoot.getYAxis() * direction;
         float dz = RiderRoot.getZAxis() * direction;
@@ -853,6 +875,7 @@ void cRider::doOpponentCollision(cRider* opponent, float impulse, t4Vector& dire
         } else {
             flagEventBumpKnockdown(opponent);
         }
+        return true;
     } else {
         doBump(collide, false);
         if (isPunch) {
@@ -861,6 +884,7 @@ void cRider::doOpponentCollision(cRider* opponent, float impulse, t4Vector& dire
             flagEventBump(opponent);
         }
     }
+    return false;
 }
 
 void cRider::doBump(const tCollideInfo& collide, bool playSound)

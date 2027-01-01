@@ -525,8 +525,9 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   app_->Difficulty = rules.difficulty;
   app_->Modifiers = rules.modifiers;
   app_->Mirrored = rules.mirrored;
+  app_->Knockdown = rules.kind == online::EventKind::Knockdown;
   for (auto& feelings : app_->Aggression) std::fill(std::begin(feelings), std::end(feelings), game::tBERelationDB{game::kAGG_NEUTRAL, game::kAGG_NONE, 0});
-  s.ai.RaceRankType = game::AI_RR_DistToFinish;
+  s.ai.RaceRankType = app_->Knockdown ? game::AI_RR_Knocks : game::AI_RR_DistToFinish;
   s.ai.CountdownTicksLeft = 180;
 
   // The kind of course: the game goes by its number for the halfpipes'.
@@ -1507,6 +1508,10 @@ void Stage::Place(size_t rider, const online::RiderState* state) {
   r.ElsewhereBlocks = doing.blocks, r.ElsewherePunches = doing.punches;
   r.PostFinishSec = doing.finished ? 0.0f : -1.0f;
   r.updateTrackPath();  // how far they have to go
+  if (app_->Knockdown) {
+    const online::Knocks knocks = online::Knocks::Of(state->points);
+    r.RiderMetrix->Totals.NumFrags = knocks.hits, r.RiderMetrix->Totals.NumDeaths = knocks.falls;
+  }
   // What the camera goes by, when it follows them.
   Fly(riders_[rider], *state);
   r.HalfPipeNormal = riders_[rider].snowUp;

@@ -17,11 +17,12 @@ struct RaceInfo {
   std::string event;                    // the kind of event
   std::vector<std::string> more;        // what else is special about it, such as modifiers
   std::string pointsName = "Points";    // what is above everybody's
+  std::string pointsName2 = {};         // and above a second number, if the event goes by two
   bool ranked = true;                   // someone is ahead of somebody else, unlike in a freeride
   struct Rider {
     std::string name, characterId;
     std::string character;              // for the player, found by the id as well
-    std::string points, result;         // the time at the finish, or how far it is to there
+    std::string points, points2, result;  // points2: below pointsName2; the time at the finish, or how far it is to there
     bool mine = false;                  // at this machine
     bool gone = false;                  // left, or out of time
     bool online = false;                // in a party: their connection is shown, as in its lobby

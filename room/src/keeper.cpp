@@ -21,13 +21,13 @@ constexpr double kComesIn = 10.0;     // for who was given control to be seen in
 // Of a race without a time limit: that long after anybody last got nearer to the finish. Down All Peaks takes some 25 minutes.
 constexpr double kLongestRace = 900.0, kLongestFreeride = 600.0;
 
-// A time challenge isn't among them, as the server doesn't know it yet: it is told of one as a race.
 struct Named {
   const char* name;
   EventType type;
 };
 constexpr Named kEvents[] = {{"race", {EventKind::Race, false}}, {"slopestyle", {EventKind::Slopestyle, false}}, {"mirror-race", {EventKind::Race, true}},
-                             {"mirror-slopestyle", {EventKind::Slopestyle, true}}, {"freeride", {EventKind::Freeride, false}}, {"knockdown", {EventKind::Knockdown, false}}};
+                             {"mirror-slopestyle", {EventKind::Slopestyle, true}}, {"freeride", {EventKind::Freeride, false}}, {"knockdown", {EventKind::Knockdown, false}},
+                             {"time-challenge", {EventKind::TimeChallenge, false}}};
 
 }  // namespace
 
@@ -59,7 +59,6 @@ Keeper::Keeper(Party& party, const Setup& setup, u32 chance) : party_(party), ma
 bool Keeper::Busy() const { return party_.GetStage() == Party::Stage::Loading || party_.GetStage() == Party::Stage::Racing; }
 
 void Keeper::Hold(online::PartyEvent event) {
-  if (!HasEvent(event.playId, event.kind)) event.kind = EventKind::Race;
   party_.SetEvent(event);
 }
 
@@ -145,7 +144,7 @@ bool Keeper::KeepTo(std::string_view event) {
 
 void Keeper::ShowKept() {
   const online::PartyEvent& now = party_.Event();
-  if (picked_ || !HasEvent(now.playId, keeps_.kind) || (now.kind == keeps_.kind && now.mirrored == keeps_.mirrored)) return;
+  if (picked_ || (now.kind == keeps_.kind && now.mirrored == keeps_.mirrored)) return;
   if (const std::string at = now.courseId; Fits(at, keeps_.kind)) Set(at, keeps_);
   else if (const std::optional<Map> any = AnyMap(at)) Set(any->id, keeps_);
 }
@@ -233,7 +232,6 @@ void Keeper::Begin(Party::Who who) {
     else if (const std::optional<Map> any = AnyMap(event.courseId, ofOne ? online::ContentGame(course->id) : std::string_view())) event.courseId = any->id;
   }
   if (!picked_ && Fits(event.courseId, keeps_.kind)) event.kind = keeps_.kind, event.mirrored = keeps_.mirrored;
-  if (!HasEvent(event.playId, event.kind)) event.kind = EventKind::Race;
   picked_ = false, won_ = {};
   startsAt_.reset(), readyAt_.reset();
   const net::PlayerId owner = Owner();

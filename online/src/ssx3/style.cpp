@@ -2,6 +2,7 @@
 // is what the online engine wants to know of them.
 #include "ssx/online/ssx3/style.h"
 
+#include "../knockdown_times.h"
 #include "../ea/fonts.h"
 #include "display_wire.h"
 #include "guests.h"
@@ -94,7 +95,12 @@ public:
     ShowTricks(*show);
     show->gameMode = stage_.GameMode(), show->gameEvent = stage_.ShownEvent(), show->peakEvent = stage_.PeakEvent();
     ShowNoise(show->noise);
-    state_.points = static_cast<u32>(std::max(r.RiderMetrix->getTotals().TotalPoints, 0));
+    const auto& totals = r.RiderMetrix->getTotals();
+    state_.points = static_cast<u32>(std::max(totals.TotalPoints, 0));
+    if (stage_.Knockdown()) {
+      const auto count = [](int n) { return static_cast<u16>(std::clamp(n, 0, 0xFFFF)); };
+      state_.points = online::Knocks{count(totals.NumFrags), count(totals.NumDeaths)}.Points();
+    }
 
     const game::cPunchFX& punch = *r.RiderHandler;
     state_.doing = Doing{r.getMotionState(), r.getControlState(), r.isBlocking(), r.isPunching(), r.isPastFinishLine(), r.Lean.Value, r.BoostWarp, r.SpeedBoostSec > 0.0f, r.TrickBoostSec > 0.0f,
@@ -418,7 +424,9 @@ public:
     return std::make_unique<Ssx3Riders>(ground, route, courseId, all, std::move(controls), RulesFrom(rules));
   }
 
-  std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules, float) const override { return EventSeconds(filesDir_, courseId, rules.kind); }
+  std::optional<double> TimeLimit(std::string_view courseId, const online::EventRules& rules, float metres) const override {
+    return rules.kind == online::EventKind::Knockdown ? online::KnockdownSeconds(courseId, metres) : EventSeconds(filesDir_, courseId, rules.kind);
+  }
 
   bool ComputersTakeCheckpoints() const override { return false; }  // cRiderMetrix::evCheckpoint
 

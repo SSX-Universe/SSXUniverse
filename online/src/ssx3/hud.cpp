@@ -204,8 +204,13 @@ public:
     race.EventTimerTick = static_cast<int>(time * 60.0 + 1e-6);
     race.TimeMs = static_cast<int>(time * 1000.0 + 1e-6);
     race.ByPoints = v.event == online::EventKind::Slopestyle;
+    race.Knocks[0] = 0;
     const auto mine = std::find_if(v.standings.begin(), v.standings.end(), [](const auto& p) { return p.me; });
     race.Points = mine != v.standings.end() ? static_cast<int>(std::min<u32>(mine->points, 99999999)) : 0;
+    if (v.event == online::EventKind::Knockdown && mine != v.standings.end()) {
+      const online::Knocks k = online::Knocks::Of(mine->points);
+      std::snprintf(race.Knocks, sizeof(race.Knocks), "%d %s  %d %s", k.hits, k.hits == 1 ? "HIT" : "HITS", k.falls, k.falls == 1 ? "FALL" : "FALLS");
+    }
     // ONLINE: for whom the player watches as well, while they still ride.
     race.EndOfRaceTimer = v.endsIn > 0.0 && !(showing && v.through) ? static_cast<int>(std::min(v.endsIn, 3600.0) * 60.0 + 0.999) : 0;
     race.TimeLimitTicks = v.limit > 0.0 ? static_cast<int>(std::min(v.limit, 360000.0) * 60.0 + 0.5) : 0;
@@ -271,6 +276,7 @@ public:
     if (stepped_) splashes_->render();
     if (stepped_) hud_->onRender2D();
     if (stepped_ && showing_) Board(v), Camera(v);
+    else if (stepped_ && v.phase != online::RidePhase::Finished) Knocked(v);
     if (results_) w.UI.render2D();
     w.Graphics.State = {};
     if (v.phase == online::RidePhase::Finished && !results_) Best(v);
@@ -371,6 +377,7 @@ private:
       Write(v.party ? std::string_view(p.name) : ShortName(p.name), row.Name, std::size(row.Name));
       row.TimeMs = p.time ? ms(*p.time) : -1;
       row.Points = static_cast<int>(std::min<u32>(p.points, 99999999));
+      if (v.event == online::EventKind::Knockdown) std::snprintf(row.Knocks, sizeof(row.Knocks), "%d\t%d", online::Knocks::Of(p.points).hits, online::Knocks::Of(p.points).falls);
       row.Me = p.me, row.Here = p.here && !p.out;  // for points as well (cRider::updateFinishTest)
     }
     Write(v.course, r.Track, std::size(r.Track));
@@ -380,7 +387,7 @@ private:
     r.MyOut = me != v.standings.end() && me->out;
     if (me != v.standings.end()) r.MyPoints = static_cast<int>(std::min<u32>(me->points, 99999999));
     r.PeakEvent = peakEvent_;
-    r.ByPoints = v.event == online::EventKind::Slopestyle;
+    r.ByPoints = v.event == online::EventKind::Slopestyle, r.Knockdown = v.event == online::EventKind::Knockdown;
     r.NewRecord = v.bestNow, r.Party = v.party;
     r.OffersAgain = v.offersAgain, r.CanAgain = v.canAgain;
   }
@@ -494,13 +501,20 @@ private:
       return std::min(wide, room);
     };
     w.Graphics.SetDrawLayer(kLayer + 2);
+    const bool knocked = v.event == online::EventKind::Knockdown;  // hits and falls, a column for each
+    constexpr float kKnocks = 40.0f;
     const auto seen = std::find_if(v.standings.begin(), v.standings.end(), [](const online::HudPlaced& p) { return p.watched; });
     const auto name = [&](const online::HudPlaced& p) { return Plain(v.party ? std::string_view(p.name) : ShortName(p.name)); };
     const auto capitals = [](std::string s) {
       for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
       return s;
     };
-    if (seen != v.standings.end()) write(numbers_, capitals("Watching " + name(*seen)), from, top + kBorder, kSize, to - from, game::kBigRadioTextHeaderColour);
+    if (seen != v.standings.end()) write(numbers_, capitals("Watching " + name(*seen)), from, top + kBorder, kSize, to - from - (knocked ? 2.0f * kKnocks : 0.0f), game::kBigRadioTextHeaderColour);
+    if (knocked) {
+      for (const auto& [head, at] : {std::pair{"HITS", to - kKnocks}, std::pair{"FALLS", to}}) {
+        write(numbers_, head, at - std::min(numbers_.textExtent(0.38f, 0.38f, head, nullptr, false), kKnocks - 6.0f), top + kBorder + 3.0f, 0.38f, kKnocks - 6.0f, game::kBigRadioTextSongColour);
+      }
+    }
     // Down to the one who is watched, if there are more than fit.
     const size_t shown = seen == v.standings.end() ? 0 : static_cast<size_t>(seen - v.standings.begin()), first = shown >= rows ? shown + 1 - rows : 0;
     for (size_t i = 0; i < rows; ++i) {
@@ -525,12 +539,65 @@ private:
       char result[32];
       if (!p.here) std::snprintf(result, sizeof(result), "LEFT");
       else if (p.out) std::snprintf(result, sizeof(result), "DNF");
+      else if (knocked) std::snprintf(result, sizeof(result), "%d", online::Knocks::Of(p.points).falls);
       else if (v.event == online::EventKind::Slopestyle) std::snprintf(result, sizeof(result), "%u", std::min<u32>(p.points, 99999999));
       else if (p.time) game::port_time_text(static_cast<int>(std::clamp(*p.time, 0.0, 360000.0) * 1000.0 + 1e-6), result, sizeof(result));
       else std::snprintf(result, sizeof(result), "%d M", static_cast<int>(std::clamp(std::isfinite(p.left) ? p.left : 0.0f, 0.0f, 1e6f) + 0.5f));
       const float wide = std::min(numbers_.textExtent(kSize, kSize, result, nullptr, false), kResult);
       write(numbers_, result, to - wide, y, kSize, kResult, colour);
-      write(text_, name(p), from + 27.0f, y, kNameSize, to - wide - 6.0f - from - 27.0f, colour);
+      if (knocked && p.here && !p.out) {
+        const std::string hits = std::to_string(online::Knocks::Of(p.points).hits);
+        write(numbers_, hits, to - kKnocks - numbers_.textExtent(kSize, kSize, hits.c_str(), nullptr, false), y, kSize, kKnocks, colour);
+      }
+      write(text_, name(p), from + 27.0f, y, kNameSize, to - (knocked ? 2.0f * kKnocks : wide) - 6.0f - from - 27.0f, colour);
+    }
+    numbers_.setScale(1.0f, 1.0f), text_.setScale(1.0f, 1.0f);
+    numbers_.setShadowOffset(usual), text_.setShadowOffset(usual);
+  }
+
+  // The hits and falls of a knockdown, which the game never had, on the same panel beside the place: this player, who is before them
+  // and who is after.
+  void Knocked(const HudView& v) const {
+    if (v.event != online::EventKind::Knockdown || v.standings.empty()) return;
+    game::cHUDWorld& w = *world_;
+    constexpr float kRow = 17.0f, kBorder = 8.0f, kSize = 0.5f, kHeadSize = 0.38f, kTop = 18.0f, kClock = 262.0f;
+    constexpr int kLayer = 27;
+    constexpr size_t kMostRows = 3;
+    const float left = (v.place > 9 ? 124.0f : 102.0f) - w.Margin, width = std::min(232.0f, kClock - left);  // up to the clock
+    const float kNumber = width < 200.0f ? 26.0f : 34.0f;
+    const size_t rows = std::min(v.standings.size(), kMostRows);
+    const size_t mine = static_cast<size_t>(std::find_if(v.standings.begin(), v.standings.end(), [](const auto& p) { return p.me; }) - v.standings.begin());
+    const size_t first = std::min(mine > 0 ? mine - 1 : 0, v.standings.size() - rows);
+    w.Graphics.SetDrawLayer(kLayer);
+    float x = left;
+    const float widths[3] = {42.0f, width - 56.0f, 14.0f};
+    for (int i = 0; i < 3; ++i) {
+      hud_->renderBitmap(hud_->mpGenTexElem[20 + i], game::t2Vector(x, kTop), game::t2Vector(widths[i], kRow * static_cast<float>(rows + 1) + 2.0f * kBorder), game::t2Vector(1.0f, 1.0f),
+                         game::tARGB(1.0f, 1.0f, 1.0f, 1.0f));
+      x += widths[i];
+    }
+    w.Graphics.SetDrawLayer(kLayer + 2);
+    const game::t2Vector none(0.0f, 0.0f), usual(2.0f, 2.0f);
+    numbers_.setShadowOffset(none), text_.setShadowOffset(none);
+    const float from = left + 12.0f, to = left + width - 10.0f;
+    const auto write = [](game::cFont& font, const std::string& line, float at, float y, float size, float room, bool ends, const game::tARGB& colour) {
+      font.Color = colour;
+      const float wide = font.textExtent(size, size, line.c_str(), nullptr, false);
+      const float fits = wide > room && wide > 0.0f ? size * room / wide : size;
+      font.setScale(fits, fits);
+      font.text(ends ? at - std::min(wide, room) : at, y + font.getMaxCharHeight() * (size - fits) * 0.7f, line.c_str());
+    };
+    write(numbers_, "HITS", to - kNumber - 6.0f, kTop + kBorder + 3.0f, kHeadSize, kNumber, true, game::kBigRadioTextSongColour);
+    write(numbers_, "FALLS", to, kTop + kBorder + 3.0f, kHeadSize, kNumber, true, game::kBigRadioTextSongColour);
+    for (size_t i = 0; i < rows; ++i) {
+      const online::HudPlaced& p = v.standings[first + i];
+      const online::Knocks knocks = online::Knocks::Of(p.points);
+      const float y = kTop + kBorder + kRow * static_cast<float>(i + 1);
+      const game::tARGB colour = p.me ? game::tARGB(1.0f, 1.0f, 1.0f, 0.0f) : game::kBigRadioTextSongColour;
+      write(numbers_, std::to_string(first + i + 1), from, y, kSize, 20.0f, false, colour);
+      write(text_, Plain(v.party ? std::string_view(p.name) : ShortName(p.name)), from + 22.0f, y, kSize, to - from - 22.0f - 2.0f * kNumber - 12.0f, false, colour);
+      write(numbers_, p.here ? std::to_string(knocks.hits) : "LEFT", to - kNumber - 6.0f, y, kSize, kNumber, true, colour);
+      if (p.here) write(numbers_, std::to_string(knocks.falls), to, y, kSize, kNumber, true, colour);
     }
     numbers_.setScale(1.0f, 1.0f), text_.setScale(1.0f, 1.0f);
     numbers_.setShadowOffset(usual), text_.setShadowOffset(usual);

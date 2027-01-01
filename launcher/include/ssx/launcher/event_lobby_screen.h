@@ -74,11 +74,6 @@ struct LobbyBoard {
   bool operator==(const LobbyBoard&) const = default;
 };
 
-// A kind of event that the game has and others don't (EveryGameHas), with the name to list it by.
-struct LobbyEvent {
-  EventType type;
-  std::string name;
-};
 struct LobbyGame {
   std::string id;    // game id, e.g. "ssx3"
   std::string name;  // shown to the player
@@ -86,7 +81,6 @@ struct LobbyGame {
   std::vector<LobbyCharacter> characters;
   std::vector<LobbyOption> options;
   std::vector<LobbyBoard> boards = {};
-  std::vector<LobbyEvent> ownEvents = {};
   // Lists that are numbered stand-ins (the game gave none); the screen says so.
   bool listedOnly = false;  // SSX Online can't play as this game yet
   bool placeholderMaps = false;
@@ -107,7 +101,6 @@ struct GameEventLists {
   std::vector<LobbyCharacter> characters;
   std::vector<LobbyOption> options = {};
   std::vector<LobbyBoard> boards = {};
-  std::vector<LobbyEvent> ownEvents = {};
   bool listedOnly = false;  // SSX Online can't play as this game yet
 };
 
@@ -391,10 +384,6 @@ private:
   GameRow GameChoices() const;
   void DrawGameList(Frame& f);
   std::optional<int> AnyGameOf(const PartyPick& pick) const;
-  // Those there are to pick, with their names: a game's own only where everybody has that game.
-  std::vector<LobbyEvent> Events() const;
-  bool GameHas(int game, EventType type) const;
-  void KeepEventToGame();  // a race instead, where the game that has the event is gone
   void DrawModifiers(Frame& f);
   void DrawRoom(Frame& f);
   void DrawRemove(Frame& f, LobbyResult& result);

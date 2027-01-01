@@ -101,6 +101,9 @@ void cRider::flagEventPunchKnockdown(cRider* puncher)
     cAudioInterface::bxAudio()->PlayBumpSpeech(puncher, this, 0, 1);
     cAudioInterface::bxAudio()->KnockdownSFX(puncher);
     cBEAggressionInterface::getThis()->applyAggression(puncher->getAIIndex(), getAIIndex(), kAGG_BERTUZZI);
+    if (SSXApp->Knockdown && (isPastFinishLine() || puncher->isPastFinishLine())) { // ONLINE: the results are up by then
+        return;
+    }
     puncher->flagEventBoostPowerUp(puncher->RiderMetrix->evFrag(), 2);
 }
 
@@ -221,7 +224,7 @@ void cRider::flagEventLand(bool isPipe, eRailslideMode railMode, ePressMode pres
 void cRider::flagEventWipeout(tAIAnimID anim, bool death, eSurfaceType surface, const tCollideInfo& collide)
 {
     vibrationBump(collide.Vel * 5.0f);
-    float boost = RiderMetrix->evWipeout(death);
+    float boost = RiderMetrix->evWipeout(death && !(SSXApp->Knockdown && isPastFinishLine()));
     flagEventBoostPowerUp(boost, 1);
     cAudioInterface::bxAudio()->WipeoutHit(this);
     cAudioInterface::bxAudio()->PlayGrunt(this, keCharGruntLength_Short, 0);

@@ -317,7 +317,7 @@ SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   CHECK(!s.link->CanSend());
 
   const std::string about = "game=ssx3&event=race", runs = "GET /v1/boards/runs?course=ssx3%2Fcourse%2FARA1&" + about, bests = "GET /v1/boards?" + about;
-  s.server.Say(runs, 200, R"({"of":240,"runs":[{"run":"r-1","place":1,"name":"Ann\n","rider":"ssx3/rider/zoe","time":61.5,"received":"2026-12-29"},{"run":"../me","place":212,"name":"Mac","rider":"ssx3/rider/mac","time":99,"me":true,"old":true},7]})");
+  s.server.Say(runs, 200, R"({"of":240,"runs":[{"run":"r-1","place":1,"name":"Ann\n","rider":"ssx3/rider/zoe","time":61.5,"timeChallenge":true,"received":"2026-12-29"},{"run":"../me","place":212,"name":"Mac","rider":"ssx3/rider/mac","time":99,"me":true,"old":true},7]})");
   s.server.Say(bests, 200, R"({"boards":[{"course":"ssx3/course/BSA1","of":3,"best":{"place":1,"name":"Ann","rider":"ssx3/rider/zoe","time":70}},{"course":"x"}]})");
   s.server.Say("POST /v1/runs", 200, R"({"id":"1"})");
   s.server.Say("GET /v1/me", 200, R"({"account":"a1","name":"Mac","since":"2026-12"})");
@@ -328,6 +328,7 @@ SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   CHECK(s.Until([&](const ServerView&) { return (got = s.link->LookAt(ask)).loaded && !got.bests.empty(); }));
   CHECK(got.state == State::Ready && got.of == 240 && got.runs.size() >= 2 && got.bests.size() == 1 && got.bests[0].courseId == "ssx3/course/BSA1");
   CHECK(got.runs[0].shared && got.runs[0].when > 1700000000 && got.runs[0].player.find('\n') == std::string::npos);
+  CHECK(got.runs[0].type == launcher::EventType::TimeChallenge && got.runs[1].type == launcher::EventType::Race);  // both on the races' board
   CHECK(!got.runs[1].shared && got.runs[1].place == 212 && !got.runs[1].version.empty());
 
   // Somebody's ghost comes as a file, whatever is in it; or there is a reason. Nothing but an id gets into an address.

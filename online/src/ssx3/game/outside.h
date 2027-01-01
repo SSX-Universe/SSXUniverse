@@ -543,7 +543,7 @@ struct cAudioInterface {
 
 // ---- The race (main/ssxapp.h, main/game.h, ai/ai.h)
 
-enum tRaceRankType { AI_RR_None = 0, AI_RR_DistToFinish = 1, AI_RR_TotalPoints = 2 };
+enum tRaceRankType { AI_RR_None = 0, AI_RR_DistToFinish = 1, AI_RR_TotalPoints = 2, AI_RR_Knocks = 3 /* ONLINE */ };
 enum tAIState { AIS_PreRace = 3, AIS_Countdown = 4, AIS_Race = 5, AIS_EndRace = 6 };
 
 class cDangerMan;
@@ -853,6 +853,7 @@ public:
     int Difficulty;
     tModifiers Modifiers; // ONLINE: the port's Cheats page, as what an event changes (cheats.h)
     std::function<void(const class cRider&, const t4Vector&)> OnStartOver; // ONLINE: somebody is about to be put back there (cRider::StartsOver)
+    bool Knockdown = false; // ONLINE: the event is a knockdown, which this game never had: the rules are SSX (2000)'s
     bool Mirrored = false; // ONLINE: the port's mirror_mode, as the event has it (the picture is turned round by the engine)
     float RenderDistance = 1.0f; // ONLINE: the port's port_render_distance(), from SSX Online's own settings
     int Current; // whose turn it is in the step

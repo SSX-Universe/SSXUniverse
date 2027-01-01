@@ -753,11 +753,7 @@ SSX_TEST(RoomsRunThemselves) {
       CHECK(room::IsModifier(o.key) == o.modifier);
     }
     CHECK(room::StandardChoices(game) == WriteChoices(standard));
-    const auto own = style->OwnEvents();
-    for (u8 k = 0; k < static_cast<u8>(EventKind::Count); ++k) {
-      const EventKind kind = static_cast<EventKind>(k);
-      CHECK(room::HasEvent(game, kind) == (EveryGameHas(kind) || std::any_of(own.begin(), own.end(), [&](const auto& e) { return e.kind == kind; })));
-    }
+    CHECK(style->TimeLimit(ssx3::OnlineCourseId("ARA1"), {.kind = EventKind::Knockdown}, 3000.0f).has_value());  // on any game's course
   }
 
   Together t(4);

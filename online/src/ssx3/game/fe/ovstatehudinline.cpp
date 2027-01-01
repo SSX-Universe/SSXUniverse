@@ -704,7 +704,9 @@ void cOVStateHUD1P::renderFinishMessage(const tHUDDef* defs, tHUDRiderInfo* info
     HUDWorld->Graphics.CurrentDrawState()->setDrawLayer(def.layer);
     renderBitmap(texture, at, size, scale, colour);
     if (!timeUp) {
-        if (HUDWorld->Race.ByPoints) { // ONLINE: by the event's kind, and a time is always exact
+        if (HUDWorld->Race.Knocks[0]) {
+            snprintf(text, sizeof(text), "%s", HUDWorld->Race.Knocks);
+        } else if (HUDWorld->Race.ByPoints) { // ONLINE: by the event's kind, and a time is always exact
             snprintf(text, sizeof(text), "%d", HUDWorld->Race.Points);
         } else {
             port_time_text(HUDWorld->Race.TimeMs, text, sizeof(text));
