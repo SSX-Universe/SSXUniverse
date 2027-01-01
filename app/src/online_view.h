@@ -137,6 +137,7 @@ public:
     bool metricSpeed = false;
     bool ghost = true;  // the one raced against is seen, and how far off it is said
     bool sideBySide = false;  // two players of this machine are left and right, else one above the other
+    float fieldOfView = 1.0f;  // times as much of the course across the picture as the played game shows
     std::vector<std::string> hud;  // what is chosen of the played game's Style::LookOptions, as online::Hud::SetLook has it
   };
   void SetLook(const Look& look);

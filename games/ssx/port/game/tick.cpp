@@ -1,6 +1,8 @@
 // The game's update rate (ps2/tick.h): 60 outside races, the launcher's Frame rate setting (60 to 240) in one. After
 // SSX Tricky's port's (games/tricky/port/game/tick.cpp).
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <atomic>
@@ -297,6 +299,12 @@ bool port_rule_no_catch_up()
 float port_terrain_detail()
 {
     return port::option_is("terrain_detail", "original") ? 1.0f : port::option_is("terrain_detail", "maximum") ? 4.0f : 2.0f;
+}
+
+float port_field_of_view(float half)
+{
+    const int percent = atoi(port::option_text("field_of_view").c_str());
+    return percent < 70 || percent > 150 || percent == 100 ? half : atanf(tanf(half) * (float)percent / 100.0f);
 }
 
 float port_render_distance()

@@ -7144,7 +7144,7 @@ index 00000000..5988e066
 +
 +#endif
 diff --git a/src/object/objnodes.cpp b/src/object/objnodes.cpp
-index e3de6183..bb2907bc 100644
+index e3de6183..556575ec 100644
 --- a/src/object/objnodes.cpp
 +++ b/src/object/objnodes.cpp
 @@ -1,4 +1,7 @@
@@ -7221,7 +7221,7 @@ index e3de6183..bb2907bc 100644
          gBucketMan.renderBucket(kObjNodeDrawBuckets[i]);
      }
  }
-@@ -145,6 +139,9 @@ void renderGame(cGame* game)
+@@ -145,14 +139,24 @@ void renderGame(cGame* game)
          }
      }
  
@@ -7231,7 +7231,22 @@ index e3de6183..bb2907bc 100644
      float fade = 0.0f;
      gGraphicsMan.SetTextureClamp(GM_CLAMP_REPEAT);
      gPS2GraphicsMan.ClearFlareQueues();
-@@ -164,7 +161,14 @@ void renderGame(cGame* game)
+     for (int i = 0; i < game->NumViews; i++) {
+         game->CurrentView = i;
+         gGraphicsMan.SetViewportWindow(game->Views[i].Window);
++#ifdef SSX1_PORT
++        // PORT: the Field of view setting
++        lessonManSetViewportPerspective(&gGraphicsMan,
++                      port_field_of_view((game->Views + game->CurrentView)->View.HalfFieldOfView),
++                      (game->Views + game->CurrentView)->View.NearPlane, range);
++#else
+         lessonManSetViewportPerspective(&gGraphicsMan, (game->Views + game->CurrentView)->View.HalfFieldOfView,
+                       (game->Views + game->CurrentView)->View.NearPlane, range);
++#endif
+         setMatrix(&gGraphicsMan, *ps2_ptr_cast<tDrawMatrix*>(&game->Views[game->CurrentView].View.Matrix));
+         gPS2GraphicsMan.setView(*gGraphicsMan.CurrentView);
+         lessonManApplyView(&gGraphicsMan);
+@@ -164,7 +168,14 @@ void renderGame(cGame* game)
          layer = gGraphicsMan.getDrawLayer();
          gGraphicsMan.SetDrawLayer(2);
          cApplication& app = gApplication;
@@ -7246,7 +7261,7 @@ index e3de6183..bb2907bc 100644
          gGraphicsMan.SetDrawLayer(layer);
          float amount = game->Views[game->CurrentView].View.LastPicture;
          if (fade < amount) {
-@@ -238,7 +242,12 @@ void cTerrainObjNode::render()
+@@ -238,7 +249,12 @@ void cTerrainObjNode::render()
          ASSERT(conf);
          range = now->NumViews >= 2 ? conf->SplitFarClip : conf->FarClip;
      }
@@ -7259,7 +7274,7 @@ index e3de6183..bb2907bc 100644
      clipGroups(&gCourseData, *position, range);
      renderPatches(&gCourseData);
  }
-@@ -372,7 +381,7 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -372,7 +388,7 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      Material = mesh->Material;
      Unknown38 = mesh->Unknown28;
      ASSERT(mesh->ChainSize == 400);
@@ -7268,7 +7283,7 @@ index e3de6183..bb2907bc 100644
      int n;
      t2Vector uvB[16];
      t2Vector uvA[16];
-@@ -382,14 +391,14 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -382,14 +398,14 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      uvA[15] = t2Vector(uv[2].X, uv[2].Y);
      t2Vector stepB = (uvB[15] - uvB[0]) * (1.0f / 15.0f);
      t2Vector stepA = (uvA[15] - uvA[0]) * (1.0f / 15.0f);
@@ -7285,7 +7300,7 @@ index e3de6183..bb2907bc 100644
      top[0] = t4Vector(corners[3], corners[4], corners[5], 1.0f);
      base[0] = t4Vector(corners[0], corners[1], corners[2], 1.0f);
      top[15] = t4Vector(corners[9], corners[10], corners[11], 1.0f);
-@@ -408,8 +417,8 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
+@@ -408,8 +424,8 @@ void tFenceMesh::init(tInstanceRecord* inst, t4Vector* top, t4Vector* base)
      // The packet data of the fence's own copy: two strips, of 12 columns and of 5 that share one.
      int c;
      mesh = file->Meshes[0];
@@ -7296,7 +7311,7 @@ index e3de6183..bb2907bc 100644
      for (n = 11, c = 0; n >= 0; n--, c++) {
          uv[0] = tFenceShort2(static_cast<short>(uvA[c].Vector.X), static_cast<short>(uvA[c].Vector.Y));
          uv[1] = tFenceShort2(static_cast<short>(uvB[c].Vector.X), static_cast<short>(uvB[c].Vector.Y));
-@@ -431,7 +440,7 @@ tFenceColumn* tFenceMesh::getColumns()
+@@ -431,7 +447,7 @@ tFenceColumn* tFenceMesh::getColumns()
  {
      tMdrMesh* mesh = File->Meshes[0];
      ASSERT(mesh->ChainSize == 0x370);
@@ -7305,7 +7320,7 @@ index e3de6183..bb2907bc 100644
  }
  
  // Draws the bent mesh in the place of the instance's own, with its material.
-@@ -442,7 +451,13 @@ void tFenceMesh::render(const tInstanceRecord* inst, const t4Matrix* matrix)
+@@ -442,7 +458,13 @@ void tFenceMesh::render(const tInstanceRecord* inst, const t4Matrix* matrix)
      mesh->Material = Material;
      Materials = gCourseData.Materials;
      mesh->Unknown28 = Unknown38;
@@ -7319,7 +7334,7 @@ index e3de6183..bb2907bc 100644
      Materials = materials;
  }
  
-@@ -515,7 +530,7 @@ void cGraphicsMan::SetViewportWindow(const tRect& rect)
+@@ -515,7 +537,7 @@ void cGraphicsMan::SetViewportWindow(const tRect& rect)
  // Nothing calls it, and 0x40 is inside the viewport stack in this game: the matrices are at 0xD0.
  tDrawMatrix* cGraphicsMan::getMatrixStack()
  {

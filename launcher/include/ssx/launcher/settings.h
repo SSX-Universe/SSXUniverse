@@ -131,6 +131,7 @@ enum class NextEvent { Host, Winner, Vote, VoteRandom, Count };
 inline constexpr std::array<int, 5> kFinishTimes{30, 60, 120, 180, 300};
 
 inline constexpr int kMostOpponents = 128;  // computer riders in Single Event
+inline constexpr int kLeastFieldOfView = 70, kMostFieldOfView = 150;
 struct OnlineSettings {
   std::string username;  // empty = not set; see SanitizeUsername
   std::string joinAddress;  // the last one joined; see SanitizeAddress
@@ -145,6 +146,7 @@ struct OnlineSettings {
   // What each character wears, by their content id, as their game writes it. Those in their usual clothes aren't here.
   std::map<std::string, std::string> outfits;
   int renderDistance = 1;          // how many times as far as the course's own game sees: one of kRenderDistances
+  int fieldOfView = 100;           // how much of the course is seen, in percent of what the played game shows
   bool fullRiderDetail = true;     // riders keep their finest model at any distance; else they get simpler as their game has it
   bool namesShowThrough = true;    // riders' names can be seen through what is in front of them
   bool metricSpeed = false;        // speeds in km/h, else in mph

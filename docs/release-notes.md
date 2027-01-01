@@ -4,6 +4,7 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+- **Field of view** for SSX (2000), SSX Tricky, SSX 3 and SSX Online, a slider for each on Settings > Games. It changes while you play.
 - After a crash there is a log of it in the `Logs` folder, also with Debug log off.
 - Boards and outfits from another game should no longer turn into noise in SSX Online now and then.
 - In a Time Challenge the time to beat no longer covers the trick points as SSX 3. No score, trick points or point sounds in one any more, in any of the games.

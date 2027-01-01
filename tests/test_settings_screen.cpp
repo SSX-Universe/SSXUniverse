@@ -1138,6 +1138,9 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, false, false, true, false);  // mph -> km/h
   CHECK(h.app->GetSettings().online.metricSpeed);
   h.Press(false, true, false, false, false);
+  h.Press(false, false, false, true, false);  // the field of view, 100 -> 105
+  CHECK_EQ(h.app->GetSettings().online.fieldOfView, 105);
+  h.Press(false, true, false, false, false);
   h.Press(false, false, false, false, true);
   CHECK(!h.app->GetSettings().online.namesShowThrough);
   CHECK(h.app->GetSettings().gameOptions.empty());  // the games' own are left alone

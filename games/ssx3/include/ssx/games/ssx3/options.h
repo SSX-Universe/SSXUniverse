@@ -29,6 +29,7 @@ struct Option {
   // and gives the game the layout those are built on.
   int layoutOf = 0;
   std::vector<OptionChoice> labels = {};  // of an input: what it does under another layout, by the layout's id
+  int least = 0, most = 0;  // with a `most`: a slider in percent between these two, defaultChoice at first
 };
 const std::vector<Option>& Options();
 
