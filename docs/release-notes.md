@@ -13,7 +13,7 @@ What each version brings to players, newest first. The text of a version is also
 - The name over a ghost is smaller.
 - Online Play has a button for the SSX Universe Discord.
 - An online lobby no longer shows the split-screen places behind it while Chat is off.
-- In a party on the official server, guests can read the chat but have to sign in to write, and the lobby shows who is a guest.
+- **Guests can join a party on the official server** with its code, without signing in. They can read the chat but have to sign in to write, and the lobby shows who is a guest.
 
 ## 0.0.7
 
