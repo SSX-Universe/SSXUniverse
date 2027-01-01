@@ -2,11 +2,14 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
-## Next
+## 0.0.9 (hotfix)
 
 **Fixed**
 
 - SSX Online no longer crashes after a race as SSX Tricky in which you watched somebody once you had finished.
+- Pressing Back on the loading screen no longer takes you out of a party's race at once: it takes a second press.
+
+0.0.9 is required for online play.
 
 ## 0.0.8 (hotfix)
 
