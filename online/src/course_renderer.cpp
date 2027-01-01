@@ -69,8 +69,6 @@ VertexUniforms ClipRows(const CameraView& view, float aspect, bool sky) {
   return u;
 }
 
-u32 MipLevels(const Image& image) { return static_cast<u32>(std::bit_width(std::max(image.width, image.height))); }
-
 // Takes what is true here a step further towards what its area asks for.
 template <class T, class Mix>
 void Approach(const CourseAreas<T>& areas, Vec3 position, bool atOnce, float dt, T& now, Mix mix) {
@@ -203,14 +201,11 @@ bool CourseRenderer::Init() {
 }
 
 rhi::TextureHandle CourseRenderer::MakeTexture(const Image& image, bool mipmaps, const char* name) {
+  if (mipmaps) return MakeWithLevels(device_, image, name);
   rhi::TextureDesc desc;
   desc.width = image.width;
   desc.height = image.height;
   desc.debugName = name;
-  if (mipmaps) {
-    desc.mipLevels = MipLevels(image);
-    desc.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget;
-  }
   const rhi::TextureHandle texture = device_.CreateTexture(desc);
   if (texture) device_.UpdateTexture(texture, {0, 0, image.width, image.height}, image.rgba.data(), image.rgba.size());
   return texture;
@@ -224,11 +219,11 @@ CourseRenderer::Texture CourseRenderer::MakePicture(const Image& image, const ch
     if (image.detail->later) {
       if (!detailAhead_) detailAhead_ = std::make_unique<DetailAhead>();
       detailAhead_->Ask({textures_.size(), own, name, image.detail});
-    } else if ((t.handle = detailRoom_->Make(*image.detail, own, false, name, t.needsMipmaps))) {
+    } else if ((t.handle = detailRoom_->Make(*image.detail, own, false, name))) {
       return t;
     }
   }
-  return {MakeTexture(image, true, name), MipLevels(image) > 1};
+  return {MakeTexture(image, true, name)};
 }
 
 bool CourseRenderer::HasAllDetail() const { return !detailAhead_ || detailAhead_->Done(); }
@@ -242,7 +237,7 @@ void CourseRenderer::TakeDetail() {
     if (!picture.detail || picture.texture >= textures_.size()) continue;
     bytes += picture.detail->bytes.size();
     Texture t;
-    if (!(t.handle = detailRoom_->Make(*picture.detail, picture.own, false, picture.name, t.needsMipmaps))) continue;
+    if (!(t.handle = detailRoom_->Make(*picture.detail, picture.own, false, picture.name))) continue;
     device_.DestroyTexture(textures_[picture.texture].handle);
     textures_[picture.texture] = t;
     if (picture.texture < textureHandles_.size()) textureHandles_[picture.texture] = t.handle;
@@ -441,10 +436,6 @@ void CourseRenderer::Prepare(rhi::CommandList& cl, const CameraView& view, const
     mesh->indexData = {};
   }
   if (number == 0) TakeDetail();
-  for (Texture& t : textures_) {
-    if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
-    t.needsMipmaps = false;
-  }
 
   time_ = time;
   EvaluateMotions(motions_, paths_, time, placements_);

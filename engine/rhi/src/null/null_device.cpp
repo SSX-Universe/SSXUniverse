@@ -88,7 +88,6 @@ public:
 
   bool SupportsFormat(Format format) const override { return format != Format::Undefined; }
   TextureHandle CreateTexture(const TextureDesc& desc) override {
-    SSX_ASSERT(desc.mipLevels <= 1 || desc.format == Format::BC7_Unorm || HasFlag(desc.usage, TextureUsage::ColorTarget));
     SSX_ASSERT((desc.format == Format::D32_Float) == HasFlag(desc.usage, TextureUsage::DepthTarget));
     return textures_.Create(NullTexture{desc.width, desc.height, desc.usage, std::max(desc.mipLevels, 1u)});
   }

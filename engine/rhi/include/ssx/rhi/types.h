@@ -97,7 +97,7 @@ struct BufferDesc {
   const char* debugName = "";
 };
 
-// 2D texture. Fill it with Device::UpdateTexture (the top level) and, when it has more levels,
+// 2D texture. Fill it with Device::UpdateTexture, every level of it or the top one and then
 // CommandList::GenerateMipmaps; or draw into it (TextureUsage::ColorTarget, DepthTarget).
 struct TextureDesc {
   u32 width = 0;

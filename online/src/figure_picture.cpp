@@ -115,14 +115,9 @@ static Image AsLight(Image image) {
 }
 
 FigurePicture::Texture FigurePicture::MakeTexture(const Image& image, const char* name, bool solid) {
-  const u32 levels = static_cast<u32>(std::bit_width(std::max(image.width, image.height)));
   Texture t;
-  if (const auto detail = ReadDetail(image); detail && (t.handle = DetailRoom(device_).Make(*detail, std::max(image.width, image.height), solid, name, t.needsMipmaps))) return t;
-  t.handle = device_.CreateTexture({.width = image.width, .height = image.height, .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget,
-                                    .mipLevels = levels, .debugName = name});
-  if (!t.handle) return t;
-  device_.UpdateTexture(t.handle, {0, 0, image.width, image.height}, image.rgba.data(), image.rgba.size());
-  t.needsMipmaps = levels > 1;
+  if (const auto detail = ReadDetail(image); detail && (t.handle = DetailRoom(device_).Make(*detail, std::max(image.width, image.height), solid, name))) return t;
+  t.handle = MakeWithLevels(device_, image, name);
   return t;
 }
 
@@ -199,16 +194,6 @@ void FigurePicture::Draw(rhi::CommandList& cl, const Standing::State& state) {
   if (!colour_ || !depth_) return;
   const bool shows = HasFigure() && !state.bones.empty();
   if (shows) {
-    for (Texture& t : textures_) {
-      if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
-      t.needsMipmaps = false;
-    }
-    for (std::vector<Texture>* set : {&pictures_, &lights_, &shines_}) {
-      for (Texture& t : *set) {
-        if (t.needsMipmaps) cl.GenerateMipmaps(t.handle);
-        t.needsMipmaps = false;
-      }
-    }
     PlaceSpray(state);
     if (spray_.size() > sprayRoom_) {
       if (sprayVertices_) device_.DestroyBuffer(sprayVertices_);

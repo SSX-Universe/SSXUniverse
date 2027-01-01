@@ -131,7 +131,6 @@ private:
   };
   struct Texture {
     rhi::TextureHandle handle;
-    bool needsMipmaps = false;
   };
   void Release();
   // Where what a draw is part of is now; null if it isn't to be seen.
