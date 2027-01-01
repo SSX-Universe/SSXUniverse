@@ -15,7 +15,7 @@
 SSX Universe plays the PlayStation 2 SSX games natively on your PC, from your own discs. Pick a game, press Play, and it starts in the same window, with sharp graphics, wide screens and high frame rates. **SSX Online** brings their courses and riders together in one place, to race alone or with others.
 
 > [!NOTE]
-> **Early in development, for Windows and Linux.** [Download the latest version](https://github.com/SSX-Universe/SSXUniverse/releases/latest): from then on the launcher offers updates itself. No game content is included. You need your own copy of each game.
+> **SSX (2000), SSX Tricky, SSX 3 and SSX Online can be played now, on Windows and Linux.** They are still being improved. [Download the latest version](https://github.com/SSX-Universe/SSXUniverse/releases/latest): from then on the launcher offers updates itself. No game content is included. You need your own copy of each game.
 
 - **Windows:** unpack the zip into a folder of its own and start `SSX Universe.exe`.
 - **Linux and the Steam Deck:** put the `.AppImage` in a folder of its own, allow it to run (Properties > Permissions, or `chmod +x`) and start it. It needs a 64-bit PC with Ubuntu 22.04 or something as new, and a Vulkan driver.
@@ -96,7 +96,7 @@ These versions are supported so far, all PlayStation 2, NTSC-U:
 <details>
 <summary><b>Something went wrong?</b></summary>
 
-Turn on **Settings > Launcher > Debug log**, make it happen again, and send us the newest file from **Log files**, just below. It says what your PC is, what happened, and where a crash was. The <kbd>`</kbd> key, left of 1, shows the same on the screen. If the launcher doesn't start at all, run `"SSX Universe.exe" --log`; the file is in `Logs`, in the folder with your settings (`Data\Logs` in a portable copy). Add `--log-details` for more. [Discord](https://discord.gg/vxpH7uenwR) is the best place to ask.
+Turn on **Settings > Launcher > Debug log**, make it happen again, and send us the newest file from **Log files**, just below. After a crash there is a `crash_` file there even with Debug log off. It says what your PC is, what happened, and where a crash was. The <kbd>`</kbd> key, left of 1, shows the same on the screen. For a log without the launcher's settings, run `"SSX Universe.exe" --log`; the file is in `Logs`, in the folder with your settings (`Data\Logs` in a portable copy). Add `--log-details` for more. [Discord](https://discord.gg/vxpH7uenwR) is the best place to ask.
 
 </details>
 

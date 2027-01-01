@@ -535,7 +535,7 @@ void SettingsScreen::DrawLauncher(Frame& f, Settings& settings) {
                 [this] { picturesRequest_ = true; });
   }
   page.Toggle(ui::HashId("launcher_log"), "Debug log", settings.debugLog, first.debugLog,
-              "Writes what happens to a file, a new one each time. Send it along when you report a fault. The key left of 1 shows the same on the screen.", [&settings](bool on) { settings.debugLog = on; });
+              "Writes what happens to a file, a new one each time. Send it along when you report a fault. A crash saves one even with this off. The key left of 1 shows the same on the screen.", [&settings](bool on) { settings.debugLog = on; });
   if (!env_.logsFolder.empty()) {
     page.Button(ui::HashId("launcher_logs"), "Log files", "Open folder", std::format("They go in {}", env_.logsFolder), [this] { logsRequest_ = true; });
   }

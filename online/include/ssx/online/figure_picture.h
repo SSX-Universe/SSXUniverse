@@ -38,7 +38,6 @@ public:
 private:
   struct Texture {
     rhi::TextureHandle handle;
-    bool needsMipmaps = false;
   };
   void Release();
   Texture MakeTexture(const Image& image, const char* name, bool solid = false);

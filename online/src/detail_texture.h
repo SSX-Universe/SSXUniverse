@@ -16,6 +16,20 @@
 
 namespace ssx::online {
 
+// A texture of a picture with all its smaller levels, made here and not by the graphics card (CommandList::GenerateMipmaps):
+// a board was once seen with noise in them, where only its flat parts were right, which is what a card's way of packing what
+// is drawn into looks like when it goes wrong.
+inline rhi::TextureHandle MakeWithLevels(rhi::Device& device, Image image, const char* name) {
+  const u32 levels = static_cast<u32>(std::bit_width(std::max(image.width, image.height)));
+  const rhi::TextureHandle texture = device.CreateTexture({.width = image.width, .height = image.height, .mipLevels = levels, .debugName = name});
+  if (!texture) return texture;
+  for (u32 level = 0; level < levels; ++level) {
+    if (level > 0) HalveImage(image);
+    device.UpdateTexture(texture, {0, 0, image.width, image.height, level}, image.rgba.data(), image.rgba.size());
+  }
+  return texture;
+}
+
 // The graphics memory there is for them: each takes a small part of what is left at most, and loses its largest levels until it
 // does, so there is always room for more.
 class DetailRoom {
@@ -23,9 +37,8 @@ public:
   explicit DetailRoom(rhi::Device& device) : device_(device) {}
   void Empty() { left_ = 0, known_ = false; }
 
-  // With all its smaller levels, but for those of RGBA: `needsMipmaps` says whether they are still to be made. `solid`: whatever
-  // its alpha is, it is to be opaque. No texture if there is no more in it than in the picture itself, whose longer side is `own`.
-  rhi::TextureHandle Make(const DetailedPicture& d, u32 own, bool solid, const char* name, bool& needsMipmaps) {
+  // With all its smaller levels. `solid`: whatever its alpha is, it is to be opaque. No texture if there is no more in it than in the picture itself, whose longer side is `own`.
+  rhi::TextureHandle Make(const DetailedPicture& d, u32 own, bool solid, const char* name) {
     if (!known_) {
       const u64 memory = platform::GraphicsMemory(device_.GetAdapterName());
       left_ = (memory > 0 ? memory : u64{2} << 30) / 3, known_ = true;  // the rest is the course's own, the screen's and other programs'
@@ -49,21 +62,14 @@ public:
         at += bytes;
       }
       left_ -= std::min(left_, end - from);
-      needsMipmaps = false;
       return texture;
     }
     Image pixels = DetailPixels(d);
     while (u64{pixels.width} * pixels.height * 16 / 3 > left_ / kShare && std::min(pixels.width, pixels.height) > 1) HalveImage(pixels);
     if (std::max(pixels.width, pixels.height) < own) return {};
     for (size_t i = 3; solid && i < pixels.rgba.size(); i += 4) pixels.rgba[i] = 255;
-    const u32 levels = static_cast<u32>(std::bit_width(std::max(pixels.width, pixels.height)));
-    const rhi::TextureHandle texture = device_.CreateTexture({.width = pixels.width, .height = pixels.height, .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorTarget,
-                                                              .mipLevels = levels, .debugName = name});
-    if (!texture) return {};
-    device_.UpdateTexture(texture, {0, 0, pixels.width, pixels.height}, pixels.rgba.data(), pixels.rgba.size());
     left_ -= std::min(left_, u64{pixels.width} * pixels.height * 16 / 3);
-    needsMipmaps = levels > 1;
-    return texture;
+    return MakeWithLevels(device_, std::move(pixels), name);
   }
 
 private:
