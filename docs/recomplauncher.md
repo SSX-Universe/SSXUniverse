@@ -26,7 +26,7 @@ This is `install::Prepare` (`engine/install/prepare.h`), which uses the same ins
 
 `--disc=any:<image>` takes a disc of whichever game.
 
-**SSX Online and the launcher have to list an input,** though they need none: as we have a `prepare` step, it plays nothing that wasn't set up, and it offers no setup for an entry without inputs (its page then only says that the game asks for the copy itself). So they share the optional input `any`. Its role is `update`, not `game`: RecompLauncher takes the first input of any other role but `key` for the game's copy, and then insists on it even if it is optional (`main_input` in its `profile.rs`, 0.95.0-beta.3).
+**SSX Online and the launcher have to list an input:** as we have a `prepare` step, RecompLauncher plays nothing that wasn't set up, and it offers no setup for an entry without inputs (its page then only says that the game asks for the copy itself). They share `any`, a disc of any one of the games. It is the only input they list, so it gets the big box of the setup, which wants a file even though `optional` is set; that is there for the release's own page, which asks for the three games' discs and needs no fourth. With the role `update` or `dlc` the box stays empty and the disc is on a second page, which looks broken (tried in 0.95.0-beta.3).
 
 An option to try it without RecompLauncher: `--library=<scratch>`.
 

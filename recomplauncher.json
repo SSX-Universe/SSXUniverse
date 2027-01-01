@@ -24,9 +24,8 @@
     },
     {
       "id": "any",
-      "label": "Your copy of SSX, SSX Tricky or SSX 3, if none of them is set up yet",
-      "help": "Not needed once one of the games is set up. Each game has a setup of its own too.",
-      "role": "update",
+      "label": "Your copy of any one of the three games for PlayStation 2, USA: its .iso, or its .bin or .cue",
+      "help": "SSX (2000), SSX Tricky or SSX 3. Nothing is copied again if that game is set up already.",
       "optional": true,
       "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
       "check": { "ids": ["SLUS-20095", "SLUS-20326", "SLUS-20772"] }
