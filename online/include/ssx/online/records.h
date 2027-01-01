@@ -45,6 +45,8 @@ public:
 
   // Where it comes on its board, from 0; nothing if it isn't good enough to be.
   std::optional<size_t> Add(const BestRun& run);
+  // Takes one away, by the name of its ghost. False if there is none.
+  bool Remove(std::string_view ghostName);
   static bool Better(const BestRun& a, const BestRun& b);  // of two of the same course, kind and game
   u32 Changes() const { return changes_; }  // goes up with every run that is kept
   const std::vector<BestRun>& All() const { return runs_; }  // those of a course, board (BoardOf) and game together, best first

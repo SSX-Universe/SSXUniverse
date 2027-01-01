@@ -3348,6 +3348,12 @@ SSX_TEST(OnlineKeepsBestRuns) {
   CHECK(both.size() == Records::kKept + 1 && both[0].time == 61.0 && both[1].kind == EventKind::TimeChallenge && records.Best("g/course/a", EventKind::TimeChallenge, "g") == both);
   CHECK(ssx::online::GhostFileName(records.All().back()).find(' ') == std::string::npos);
 
+  {
+    Records fewer = records;
+    const u32 changes = fewer.Changes();
+    CHECK(fewer.Remove(ssx::online::GhostFileName(both[0])) && !fewer.Remove(ssx::online::GhostFileName(both[0])) && fewer.Changes() > changes);
+    CHECK(fewer.All().size() + 1 == records.All().size() && fewer.Best("g/course/a", EventKind::Race, "g")[0] == both[1]);
+  }
   Records again;
   again.Read(records.Write() + "nonsense\ng/course/c Race g/rider/x notanumber 0\ng/course/c downhill g/rider/x 100 0\ng/course/c Race g/rider/x 100 0 g\n"
                                "g/course/c Race g/rider/x 100 0 g yesterday\n\xff\xfe\n");

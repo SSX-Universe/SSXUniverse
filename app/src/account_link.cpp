@@ -247,6 +247,11 @@ i64 TimeOf(const std::string* text) {
 }
 
 // A run on one of the server's leaderboards.
+// It becomes part of an address and of a file's name.
+std::string RunId(const std::string* id) {
+  return id && id->size() <= 64 && std::all_of(id->begin(), id->end(), [](char c) { return PlainLetter(c) && c != '.' && c != '~'; }) ? *id : std::string();
+}
+
 launcher::LeaderboardRun RunOf(const JsonValue& from, const launcher::BoardAsk& ask, std::string course) {
   launcher::LeaderboardRun run{.courseId = std::move(course), .gameId = ask.gameId, .type = ask.type, .characterId = Shown(from.Text("rider"), 64), .character = {}, .time = Number(from, "time"), .points = static_cast<u32>(Number(from, "points")), .when = TimeOf(from.Text("received"))};
   if (Yes(from, "timeChallenge") && ask.type == launcher::BoardOf(launcher::EventType::TimeChallenge)) run.type = launcher::EventType::TimeChallenge;
@@ -258,8 +263,7 @@ launcher::LeaderboardRun RunOf(const JsonValue& from, const launcher::BoardAsk& 
     run.version = number.empty() ? "Old version" : "Version " + number;
   }
   run.place = static_cast<int>(std::min(Number(from, "place"), 1e9));
-  // It becomes part of an address and of a file's name.
-  if (const std::string* id = from.Text("run"); id && id->size() <= 64 && std::all_of(id->begin(), id->end(), [](char c) { return PlainLetter(c) && c != '.' && c != '~'; })) run.onServer = *id;
+  run.onServer = RunId(from.Text("run"));
   return run;
 }
 
@@ -373,6 +377,7 @@ struct AccountLink::Shared {
   std::optional<Sent> sent;
   std::string fetching;  // the run whose ghost the player waits for
   std::optional<Fetched> fetched;
+  std::deque<Deleted> deleted;
   u32 lookSend = 0, lookGet = 0;  // the latest of each
   std::optional<std::string> lookSent;
   std::optional<std::vector<u8>> look;
@@ -627,6 +632,39 @@ struct AccountLink::Shared {
     });
   }
 
+  void DeleteRun(const Stop& stop, const launcher::LeaderboardRun& run, const std::string& whose) {
+    std::vector<std::string> ids;
+    Answer a;
+    if (!run.onServer.empty()) ids.push_back(run.onServer);
+    else {
+      a = Ask("GET", "/v1/runs/mine", {}, whose);
+      const JsonValue* const list = a.kind == Answer::Kind::Fine ? a.said.Find("runs") : nullptr;
+      for (const JsonValue& v : list && list->type == JsonValue::Type::Array ? list->items : std::vector<JsonValue>{}) {
+        const auto event = EventOf(v.Text("event"));
+        const auto is = [&](const char* name, const std::string& wanted) { return v.Text(name) && *v.Text(name) == wanted; };
+        if (!event || launcher::BoardOf(*event) != launcher::BoardOf(run.type) || !is("course", run.courseId) || !is("game", run.gameId) || !is("rider", run.characterId)) continue;
+        if (std::abs(Number(v, "time") - run.time) > 0.001 || static_cast<u32>(Number(v, "points")) != run.points) continue;
+        if (std::string id = RunId(v.Text("id")); !id.empty()) ids.push_back(std::move(id));
+      }
+    }
+    for (const std::string& id : ids) {
+      a = Ask("DELETE", ("/v1/runs/" + id).c_str(), {}, whose);
+      if (a.word == "no_run") a = {.kind = Answer::Kind::Fine};
+      if (a.kind != Answer::Kind::Fine) break;
+    }
+    Show(stop, [&] {
+      const bool fine = a.kind == Answer::Kind::Fine;
+      // Gone at once from what is known, which is asked for again.
+      for (auto& [path, board] : boards) {
+        if (!fine || !board.came) continue;
+        board.of -= static_cast<int>(std::erase_if(board.runs, [&](const launcher::LeaderboardRun& r) { return std::find(ids.begin(), ids.end(), r.onServer) != ids.end(); }));
+        board.asked = Now() - kBoardLasts;
+      }
+      deleted.push_back({run, fine ? std::string() : Why(a)});
+      Ended(a);
+    });
+  }
+
   void AskList(const Stop& stop, const std::string& whose) {
     const Answer a = Ask("GET", std::format("/v1/parties?compatibility={}", setup.version).c_str(), {}, whose), how = Ask("GET", "/v1/status", {}, {});
     std::vector<std::string> ways;
@@ -797,7 +835,7 @@ struct AccountLink::Shared {
 
   void SendRun(const Stop& stop, const std::string& name, std::string ghost, const std::string& whose) {
     const Answer a = Ask("POST", "/v1/runs", std::move(ghost), whose, kMostAnswer, true);
-    constexpr std::string_view kForGood[] = {"twice", "struck", "not_better", "not_counted", "other_version", "not_a_ghost", "bad_request", "not_allowed"};
+    constexpr std::string_view kForGood[] = {"twice", "struck", "not_better", "not_counted", "other_version", "deleted", "not_a_ghost", "bad_request", "not_allowed"};
     const bool done = a.kind == Answer::Kind::Fine || std::find(std::begin(kForGood), std::end(kForGood), a.word) != std::end(kForGood);
     if (a.kind == Answer::Kind::Fine) log::Info("The run {} is on the server, and is shown once it is checked", name);
     Show(stop, [&] {
@@ -962,6 +1000,22 @@ void AccountLink::Fetch(const std::string& run) {
 std::optional<AccountLink::Fetched> AccountLink::TakeFetched() {
   const std::lock_guard lock(shared_->mutex);
   return std::exchange(shared_->fetched, std::nullopt);
+}
+
+void AccountLink::Delete(const launcher::LeaderboardRun& run) {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  if (s.session.empty()) return s.deleted.push_back({run, "Sign in to delete it online."});
+  s.Add([run, whose = s.session](Shared& t, const Stop& stop) { t.DeleteRun(stop, run, whose); });
+}
+
+std::optional<AccountLink::Deleted> AccountLink::TakeDeleted() {
+  Shared& s = *shared_;
+  const std::lock_guard lock(s.mutex);
+  if (s.deleted.empty()) return std::nullopt;
+  Deleted first = std::move(s.deleted.front());
+  s.deleted.pop_front();
+  return first;
 }
 
 std::optional<AccountLink::Sent> AccountLink::TakeSent() {

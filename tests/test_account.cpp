@@ -343,6 +343,22 @@ SSX_TEST(LeaderboardsComeFromTheServerWhileItAnswers) {
   CHECK(s.Until([&](const ServerView&) { return (ghost = s.link->TakeFetched()).has_value(); }));
   CHECK(ghost->ghost.empty() && !ghost->problem.empty());
 
+  // The player's own can be deleted there: by its id, or found among theirs, where nobody else's is ever touched.
+  std::optional<AccountLink::Deleted> gone;
+  const auto deleted = [&](const launcher::LeaderboardRun& run) {
+    s.link->Delete(run);
+    return s.Until([&](const ServerView&) { return (gone = s.link->TakeDeleted()).has_value(); }) && gone->problem.empty();
+  };
+  launcher::LeaderboardRun own{.courseId = ask.courseId, .gameId = "ssx3", .type = launcher::EventType::TimeChallenge, .characterId = "ssx3/rider/mac", .character = {}, .time = 99.0};
+  s.server.Say("GET /v1/runs/mine", 200, R"({"runs":[{"id":"r-7","game":"ssx3","course":"ssx3/course/ARA1","rider":"ssx3/rider/mac","event":"race","time":99,"state":"waiting"},{"id":"r-8","game":"ssx3","course":"ssx3/course/ARA1","rider":"ssx3/rider/mac","event":"race","time":98},3]})");
+  s.server.Say("DELETE /v1/runs/r-7", 503, R"({"error":"busy"})");
+  CHECK(!deleted(own) && gone && !gone->problem.empty());
+  s.server.Say("DELETE /v1/runs/r-7", 200, "{}");
+  CHECK(deleted(own) && s.server.Count("DELETE /v1/runs/r-7") == 2 && s.server.Count("DELETE /v1/runs/r-8") == 0);
+  own.onServer = "r-9";
+  s.server.Say("DELETE /v1/runs/r-9", 404, R"({"error":"no_run"})");
+  CHECK(deleted(own) && s.link->LookAt(ask).loaded && s.server.Count("DELETE /v1/runs/r-9") == 1 && s.server.Count("GET /v1/runs/mine") == 2);
+
   // A run goes once; one the server has no time for is kept for later.
   CHECK(s.link->CanSend());
   s.link->Send("a.ghost", {1, 2, 3});

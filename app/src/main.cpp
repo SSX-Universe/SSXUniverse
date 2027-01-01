@@ -1171,7 +1171,8 @@ int Run(Options opt) {
     std::vector<launcher::LeaderboardRun> runs;
     for (const online::BestRun& run : records.All()) {
       runs.push_back({run.courseId, run.gameId, app::TypeOf(run.kind, run.mirrored), run.characterId, nameOf(run.characterId), run.time, run.points, run.when});
-      if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(run)); platform::PathExists(file)) runs.back().ghost = std::move(file);
+      runs.back().record = online::GhostFileName(run);
+      if (std::string file = platform::JoinPath(ghostFolder, runs.back().record); platform::PathExists(file)) runs.back().ghost = std::move(file);
       runs.back().version = OtherVersion(run.riding, run.gameId, run.courseId, run.mirrored);
       if (const std::string& file = runs.back().ghost; !runs.back().version.empty() && !file.empty()) {  // which, its ghost knows
         auto [at, isNew] = madeBy.try_emplace(file);
@@ -2005,15 +2006,6 @@ int Run(Options opt) {
     }
     return {};
   };
-  // Of one of this player's runs. What it came to stays among their best. Nothing goes to the server in its place (bestRuns).
-  const auto deleteOwnGhost = [&](const std::string& file) {
-    const auto& all = records.All();
-    if (std::none_of(all.begin(), all.end(), [&](const online::BestRun& r) { return platform::JoinPath(ghostFolder, online::GhostFileName(r)) == file; })) return;
-    if (!platform::RemovePath(file)) return app.Note("The ghost couldn't be deleted", "Another program may be using its file.", platform::NowSeconds());
-    if (const std::string race = online::RaceFileName(file); platform::PathExists(race)) platform::RemovePath(race);  // has it in it
-    log::Info("SSX Online: {} was deleted", file);
-    recordsShown = ~u32{0}, showRecords();
-  };
   // Watch replay and Validate run, on the leaderboards.
   const auto rideRun = [&](const std::string& file, bool watch) -> bool {
     const std::optional<online::Ghost> run = readGhost(file);
@@ -2320,6 +2312,12 @@ int Run(Options opt) {
   }
   const std::string kRaceEnd = online::RaceFileName({});
   const auto sentLine = [&](const std::string& name) { return serverAddress + " " + name; };
+  const auto keepSent = [&] {
+    std::string text;
+    for (const std::string& line : sentRuns) text += line + "\n";
+    platform::CreateDirectories(onlineSaves);
+    platform::WriteFile(sentPath, text);
+  };
   std::set<std::string> besideMade;  // runs with a custom character among the others, by the name of the ghost: the lobby says that they don't count
   const auto bestRuns = [&] {
     std::set<std::string> boards, names;
@@ -2334,6 +2332,7 @@ int Run(Options opt) {
   };
   std::set<std::string> bests = bestRuns();
   u32 bestsOf = records.Changes();
+  std::string sendingRun;  // which the server is being sent
   std::map<std::string, std::string> newBests;  // those ridden since the program started that aren't on the server yet, with their results
   // Those of `newBests` alone during a race, where the others would only keep the disk busy.
   const auto sendRuns = [&](bool racing) {
@@ -2350,15 +2349,13 @@ int Run(Options opt) {
     }
     const std::optional<app::AccountLink::Sent> sent = account->TakeSent();
     if (sent) {
+      sendingRun.clear();
       const auto ridden = newBests.find(sent->name);
       if (ridden != newBests.end() && sent->taken) app.Note("Uploaded to the leaderboards", ridden->second, platform::NowSeconds());
       if (ridden != newBests.end()) newBests.erase(ridden);
     }
     if (const std::string done = sent ? sent->name : std::string(); !done.empty() && sentRuns.insert(sentLine(done)).second) {
-      std::string text;
-      for (const std::string& line : sentRuns) text += line + "\n";
-      platform::CreateDirectories(onlineSaves);
-      platform::WriteFile(sentPath, text);
+      keepSent();
       if (const std::string race = online::RaceFileName(platform::JoinPath(ghostFolder, done)); platform::PathExists(race)) platform::RemovePath(race);
     }
     if (app.GetSettings().online.sendRuns != launcher::OnlineSettings::kShareOn || !account->CanSend()) return;
@@ -2379,6 +2376,7 @@ int Run(Options opt) {
       }
       if (!run.player.empty()) run.player.clear(), file = online::WriteGhost(run);  // the server knows whose it is
       if (std::vector<u8> race; platform::ReadFile(online::RaceFileName(platform::JoinPath(ghostFolder, name)), race) && !race.empty()) file = std::move(race);  // has the ghost in it
+      sendingRun = name;
       return account->Send(name, std::move(file));
     }
   };
@@ -2391,12 +2389,42 @@ int Run(Options opt) {
       if (run.shared) return;
       for (const online::BestRun& r : records.All()) {
         if (r.courseId != run.courseId || r.gameId != run.gameId || app::TypeOf(r.kind, r.mirrored) != run.type || r.characterId != run.characterId || r.points != run.points || std::abs(r.time - run.time) > 0.001) continue;
-        if (std::string file = platform::JoinPath(ghostFolder, online::GhostFileName(r)); platform::PathExists(file)) run.ghost = std::move(file);
+        run.record = online::GhostFileName(r);
+        if (std::string file = platform::JoinPath(ghostFolder, run.record); platform::PathExists(file)) run.ghost = std::move(file);
       }
     };
     for (launcher::LeaderboardRun& run : boards.bests) finish(run);
     for (launcher::LeaderboardRun& run : boards.runs) finish(run);
     return boards;
+  };
+  // One of this player's runs, with its ghost, from this machine. The server has had it deleted by then, if it was there.
+  const auto forgetRun = [&](const launcher::LeaderboardRun& run) {
+    const auto& all = records.All();
+    const auto at = std::find_if(all.begin(), all.end(), [&](const online::BestRun& r) { return online::GhostFileName(r) == run.record; });
+    if (!run.onServer.empty()) serverGhosts.Remove(platform::JoinPath(serverGhosts.Folder(), run.onServer + ".ghost"));
+    if (at != all.end()) {
+      const online::BestRun gone = *at;
+      const std::string file = platform::JoinPath(ghostFolder, run.record);
+      if (platform::PathExists(file) && !platform::RemovePath(file)) return app.OpenMessage("The run couldn't be deleted", {"Another program may be using its ghost's file."});
+      if (const std::string race = online::RaceFileName(file); platform::PathExists(race)) platform::RemovePath(race);  // has the ghost in it
+      // The next best of that rider there goes to the server in its place, also if that had it once.
+      for (const online::BestRun& r : all) {
+        if (r.courseId == gone.courseId && online::BoardOf(r.kind) == online::BoardOf(gone.kind) && r.mirrored == gone.mirrored && r.gameId == gone.gameId && r.characterId == gone.characterId) sentRuns.erase(sentLine(online::GhostFileName(r)));
+      }
+      keepSent();
+      newBests.erase(run.record);
+      records.Remove(run.record);
+      if (!records.Save()) log::Warn("SSX Online: the best runs can't be saved");
+    }
+    log::Info("SSX Online: the run {} was deleted", run.record.empty() ? run.onServer : run.record);
+    recordsShown = ~u32{0}, showRecords();
+    app.Note("Run deleted", run.character, platform::NowSeconds());
+  };
+  const auto deleteRun = [&](const launcher::LeaderboardRun& run) {
+    // Runs that the server never heard of need no word from it, so that they can be deleted without it.
+    const bool there = !run.onServer.empty() || sentRuns.contains(sentLine(run.record)) || (!run.record.empty() && sendingRun == run.record);
+    if (there && account && account->SignedIn()) account->Delete(run);
+    else forgetRun(run);
   };
   const auto openLink = [&](const std::string& link) {
     if (opt.background) log::Info("Would open {}", link);  // test runs only say so
@@ -3450,6 +3478,10 @@ int Run(Options opt) {
         recordsShown = ~u32{0}, showRecords();
         app.OnGhostFetched(file, problem);
       }
+      while (const std::optional<app::AccountLink::Deleted> gone = account->TakeDeleted()) {
+        if (gone->problem.empty()) forgetRun(gone->run);
+        else app.OpenMessage("The run couldn't be deleted", {gone->problem, "Nothing was deleted."});
+      }
       if (app.InLeaderboards()) app.LeaderboardsUi().SetOnline(boardsOf(app.LeaderboardsUi().Wanted()));
       sendRuns(false);
       if (const std::string link = account->TakeLink(); !link.empty()) openLink(link);
@@ -3561,8 +3593,8 @@ int Run(Options opt) {
       case launcher::AppAction::ExportGhost: app.OnGhostExported(sharedGhosts.Export(result.ghost, result.name, app.GetSettings().online.username)); break;
       case launcher::AppAction::RemoveGhost:
         if (sharedGhosts.Remove(result.ghost) || serverGhosts.Remove(result.ghost)) recordsShown = ~u32{0}, showRecords();
-        else deleteOwnGhost(result.ghost);
         break;
+      case launcher::AppAction::RemoveRun: deleteRun(result.run); break;
       case launcher::AppAction::OpenOutfits: openOutfits(result.characterId, result.seat); break;
       case launcher::AppAction::OpenStudio: paintedPiece = -1, paintedShown.reset(), openStudio(result.characterId, result.name, {}); break;
       case launcher::AppAction::MakeCharacter: openCreator(result.characterId); break;

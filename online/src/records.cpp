@@ -146,6 +146,14 @@ std::optional<size_t> Records::Add(const BestRun& run) {
   return static_cast<size_t>(std::count_if(runs_.begin(), runs_.end(), [&](const BestRun& r) { return beside(r) && !Better(run, r); })) - 1;  // the run itself aside
 }
 
+bool Records::Remove(std::string_view ghostName) {
+  const auto at = std::find_if(runs_.begin(), runs_.end(), [&](const BestRun& r) { return GhostFileName(r) == ghostName; });
+  if (at == runs_.end()) return false;
+  runs_.erase(at);
+  ++changes_;
+  return true;
+}
+
 std::vector<BestRun> Records::Best(std::string_view courseId, EventKind kind, std::string_view gameId, bool mirrored) const {
   std::vector<BestRun> best;
   for (const BestRun& r : runs_) {

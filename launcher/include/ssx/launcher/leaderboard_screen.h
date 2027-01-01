@@ -27,6 +27,7 @@ struct LeaderboardRun {
   std::string version = {};  // set if riding was another when it was ridden: "Version 0.0.3", or "Old version" if it isn't known which
   std::string onServer = {};  // what the server knows it by, to get its ghost from there; empty for a run of this machine
   int place = 0;             // on the server's leaderboard; 0 for a run of this machine
+  std::string record = {};   // what this machine knows the player's own run by, to delete it; empty if it isn't among their best here
 };
 
 // Which leaderboard the player looks at.
@@ -72,6 +73,7 @@ public:
 
   void SetOnline(OnlineBoards online);
   BoardAsk Wanted() const { return {CourseId(), PlayedAs(), type_, rider_}; }  // for SetOnline
+  bool SignedIn() const { return online_.state != OnlineBoards::State::None && online_.state != OnlineBoards::State::SignIn; }
   bool ShowsServer() const { return whose_ == Whose::All && online_.state == OnlineBoards::State::Ready; }
 
   void Open();  // on the latest run, or else the first map

@@ -40,7 +40,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, ReportChat, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, PaintPiece, SaveCharacter, RemoveCharacter };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, ReportChat, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, RemoveRun, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, PaintPiece, SaveCharacter, RemoveCharacter };
 
 // MakeCharacter: the player wants to change the character of theirs with characterId, or make a new one (empty); the app answers with
 // OpenCreator or OnNoStudio. DressPiece and PaintPiece (AppResult::row; answered with OpenClothes and OpenStudio) and SaveCharacter are what is asked for in there.
@@ -99,7 +99,7 @@ struct AppResult {
   EventType eventType = EventType::Race;  // StartEvent
   std::map<std::string, std::string> choices = {};  // StartEvent: of the game's event options
   std::string ghost = {};    // StartEvent: the file of the run to race against; empty for none. WatchRun, ValidateRun, ExportGhost, RemoveGhost: which
-  LeaderboardRun run = {};   // FetchGhost
+  LeaderboardRun run = {};   // FetchGhost, RemoveRun: one of the player's own, whose result goes too, also from the server
   std::string name = {};     // ExportGhost: what to call the file
   bool raceBest = false;     // StartEvent: always against the best run, so also against one from this event
   bool anyway = false;    // StartParty: though not everybody is ready
@@ -346,10 +346,11 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteGhost, Question };
+  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteRun, Question };
   std::string copied_;
   std::optional<std::pair<std::string, bool>> answer_;  // Question
-  std::string deleteGhost_;  // the file of the one that the player said yes to
+  LeaderboardRun deleteRun_;  // the one that the dialog is about
+  bool deletes_ = false;      // the player said yes to it
   struct Dialog {
     DialogKind kind = DialogKind::None;
     std::string title;
@@ -381,7 +382,7 @@ private:
   void ListMods();
   void AddMod(const std::string& path);  // as the player has them, in the Workshop
   void OnWorkshopAsked(const WorkshopScreen::Asked& asked);
-  void OpenDeleteGhost(const std::string& file, const std::string& name, ui::WidgetId returnFocus);
+  void OpenDeleteRun(const LeaderboardRun& run, ui::WidgetId returnFocus);
   void CloseLeaderboards();  // to where they were opened
   void OnOnlineModeChosen(OnlineMode mode);
   void OnServerChoice(ui::Context& ui, const ServerResult& choice);
