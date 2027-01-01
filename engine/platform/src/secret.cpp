@@ -10,6 +10,7 @@
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "ssx/core/log.h"
 #include "ssx/platform/file.h"
+#include "ssx/platform/filesystem.h"
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -101,6 +102,7 @@ using Cipher = std::unique_ptr<EVP_CIPHER_CTX, Freed>;
 
 // In the user's own data and never in a portable copy's, which may be on a stick that knows no users.
 std::string KeyFolder() {
+  if (const std::string given = RecompLauncherDataPath(); !given.empty()) return given + "Key";  // nothing may be left elsewhere
   if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) return std::string(xdg) + "/" SSX_DATA_NAME_UNIX;
   if (const char* home = std::getenv("HOME"); home && *home) return std::string(home) + "/.local/share/" SSX_DATA_NAME_UNIX;
   return {};

@@ -3,6 +3,7 @@
 #include "ssx/install/identify.h"
 #include "ssx/install/install_job.h"
 #include "ssx/install/library.h"
+#include "ssx/install/prepare.h"
 #include "ssx/launcher/install_controller.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
@@ -246,6 +247,36 @@ SSX_TEST(CdImagesInstallAsPlainOnes) {
   cut.resize(cut.size() - 2352 * 2);
   WriteBytes(dir.Str("cut.bin"), cut);
   CHECK(!image.Open(dir.Str("cut.bin"), &error));
+}
+
+// Without a window, for RecompLauncher.
+SSX_TEST(GamesArePreparedOnce) {
+  TempDir dir;
+  WriteBytes(dir.Str("disc.iso"), BuildIso("TESTDISC", SampleDisc()));
+  WriteBytes(dir.Str("other.iso"), BuildIso("OTHER", SampleDisc()));
+  TestImporter importer;
+  const std::string library = dir.Str("library"), ready = platform::JoinPath(library, install::kPreparedFile);
+  std::vector<std::string> said;
+  const auto prepare = [&](const std::vector<install::PrepareDisc>& discs) {
+    said.clear();
+    return install::Prepare(library, {&importer}, discs, [&](const std::string& line) { said.push_back(line); });
+  };
+  CHECK(prepare({{"testgame", dir.Str("other.iso")}}) == 1 && said[1].starts_with("wrong-input testgame ") && !platform::PathExists(ready));
+  CHECK(prepare({{"testgame", dir.Str("disc.iso")}}) == 0 && said.back().starts_with("progress 1 ") && platform::PathExists(ready));
+  const auto paths = install::InstallPaths::For(library, "testgame", "test-ntsc");
+  CHECK(platform::PathExists(paths.manifest));
+  CHECK(prepare({{"testgame", dir.Str("disc.iso")}}) == 0 && said.size() == 2 && said[1] == "progress 1 Already built");
+
+  // A newer importer, and the player's image is gone.
+  importer.version = 2, importer.changes = "new";
+  CHECK(prepare({}) == 0 && ReadBytes(platform::JoinPath(paths.files, "SYSTEM.CNF")) == Bytes("new"));
+  // The kept one was cleared as well: what there is can still be played.
+  platform::RemovePath(paths.image);
+  importer.version = 3;
+  CHECK(prepare({}) == 0 && said.back() == "progress 1 Already built" && platform::PathExists(paths.manifest));
+  // One that was stopped partway has no record, so it is made again.
+  platform::RemovePath(paths.manifest);
+  CHECK(prepare({{"testgame", dir.Str("disc.iso")}}) == 0 && platform::PathExists(paths.image) && platform::PathExists(paths.manifest));
 }
 
 // --- Install pipeline --------------------------------------------------------
