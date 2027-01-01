@@ -38,10 +38,11 @@ int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter
   for (const PrepareDisc& disc : discs) {
     const auto asked = std::find_if(importers.begin(), importers.end(), [&](const GameImporter* i) { return disc.gameId == i->GameId(); });
     if (asked == importers.end()) return say("There is no game called " + OneLine(disc.gameId) + "."), 2;
-    const IdentifyResult found = IdentifyFile(disc.path, {*asked});
-    if (found.status != IdentifyStatus::Supported) {
-      say(std::format("wrong-input {} {}", disc.gameId, OneLine(found.message)));
-      say(OneLine(found.message));
+    const IdentifyResult found = IdentifyFile(disc.path, importers);
+    if (found.status != IdentifyStatus::Supported || found.importer != *asked) {
+      const std::string why = OneLine(found.importer ? std::format("This is {}. Choose your copy of {}.", found.importer->GameName(), (*asked)->GameName()) : found.message);
+      say(std::format("wrong-input {} {}", disc.gameId, why));
+      say(why);
       return 1;
     }
     const std::vector<Manifest> there = library.FindAll(disc.gameId);
