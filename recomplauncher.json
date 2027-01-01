@@ -43,11 +43,11 @@
     "program": ["SSX Universe.exe", "SSX-Universe-x86_64.AppImage"]
   },
   "games": [
+    { "id": "launcher", "name": "SSX Universe Launcher", "args": ["--launcher"], "opens": "launcher", "inputs": ["any"] },
     { "id": "ssx", "name": "SSX", "console": "ps2", "args": ["--play=ssx"], "opens": "game", "inputs": ["ssx"] },
     { "id": "tricky", "name": "SSX Tricky", "console": "ps2", "args": ["--play=tricky"], "opens": "game", "inputs": ["tricky"] },
     { "id": "ssx3", "name": "SSX 3", "console": "ps2", "args": ["--play=ssx3"], "opens": "game", "inputs": ["ssx3"] },
-    { "id": "online", "name": "SSX Online", "args": ["--online"], "opens": "launcher", "inputs": ["any"] },
-    { "id": "launcher", "name": "SSX Universe Launcher", "args": ["--launcher"], "opens": "launcher", "inputs": ["any"] }
+    { "id": "online", "name": "SSX Online", "args": ["--online"], "opens": "launcher", "inputs": ["any"] }
   ],
   "saves": [
     "{data}/Saves",
