@@ -183,7 +183,7 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 - To try it out, never with the owner's own copy: `--update-from=http://127.0.0.1:<port>/ --update-key=<file>`, with builds that `-DSSX_VERSION=<x.y.z>` gives other versions. A build for players has `-DSSX_RELEASE_BUILD=ON`, which takes neither option.
 - A build for testers has `-DSSX_DEV_BUILD=ON` as well, `-DSSX_SERVER=https://<their server>`, if its server wants one, `-DSSX_BUILD_KEY=<64 small hex digits>` (another for each version; never print, log or commit it), and an update address, key and channel of its own or none. It says "dev" beside the version and keeps its data in "SSX Universe Dev" folders, so it never meets a version for players: get folder names only from the platform layer, never write them out.
 - `tools/release/make_zip.py` makes the zip, with `portable.ini` in it (the owner's decision); updates never list that file, so nobody's folders change. The version goes up only when the owner asks for a public release, not for a rebuild.
-- What each version brings is in `docs/release-notes.md`. Nothing is released or put on the website without the owner's yes to that very zip.
+- What each version brings is in `docs/release-notes.md`. Nothing is released or put on the website without the owner's yes to that very zip. `kPartyVersion` goes up with every public release, also when nothing that is sent changed: it is all the official server knows of a game's version, and it lets in only the latest (the owner's decision).
 - No private key ever goes into a repository, and no session holds the owner's.
 
 ### Game host API
