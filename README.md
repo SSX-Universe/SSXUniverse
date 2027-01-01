@@ -8,6 +8,10 @@
   <a href="docs/mods/README.md"><img src="docs/images/button-modding.svg" alt="Modding guide" height="44"></a>
 </p>
 
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
 SSX Universe plays the PlayStation 2 SSX games natively on your PC, from your own discs. Pick a game, press Play, and it starts in the same window, with sharp graphics, wide screens and high frame rates. **SSX Online** brings their courses and riders together in one place, to race alone or with others.
 
 > [!NOTE]
@@ -82,6 +86,7 @@ These versions are supported so far, all PlayStation 2, NTSC-U:
 - Games: `%LOCALAPPDATA%\SSX Universe\Library`
 - Settings: `%APPDATA%\SSX Universe\Launcher\settings.cfg`, a text file that you can edit
 - **Portable:** with a file named `portable.ini` beside the program, everything is in `Data` beside it instead. Downloads after 0.0.2 come with one
+- **From [RecompLauncher](https://recomplauncher.com):** everything is in `recompdata`, in the folder it installed SSX Universe to. It brings new versions itself
 
 </details>
 
