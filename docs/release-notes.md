@@ -4,6 +4,10 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**New**
+
+- **Install Extras**, under the Workshop: shows which Xbox and GameCube discs will be able to add something to your games. Nothing can be installed from them yet.
+
 **Changed**
 
 - As SSX Tricky and SSX (2000), how far ahead or behind you are at a checkpoint no longer comes up in a race. It is shown in a Time Challenge, against the ghost there.

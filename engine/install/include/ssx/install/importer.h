@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/core/types.h"
+#include "ssx/install/console_disc.h"
 #include "ssx/vfs/iso9660.h"
 
 #include <atomic>
@@ -21,6 +22,14 @@ struct KnownVersion {
   // SHA-1 of known-good full disc images. Empty means no reference dump is recorded yet:
   // such installs still work but are marked as unverified.
   std::vector<std::string> sha1;
+};
+
+// What another console's disc of a game has that its PS2 disc doesn't, for who owns that one as well: made into a mod on
+// their machine, from their own disc.
+struct ExtraDisc {
+  Console console = Console::Xbox;
+  std::string adds;    // "Textures, as a mod"
+  bool ready = false;  // false: the launcher says that it can't be installed yet
 };
 
 // Launcher art an importer may produce in ImportContext::artDir (uncompressed TGA, see
@@ -66,6 +75,8 @@ public:
   // (fonts, layouts, art): otherwise a rebuild keeps those that are the same.
   virtual int UnpackVersion() const { return 1; }
   virtual bool Unpack(ImportContext& ctx) const = 0;
+  // Discs of other consoles that Install Extras lists for this game.
+  virtual std::vector<ExtraDisc> Extras() const { return {}; }
 };
 
 // Copies files from the image into ctx.outputDir, keeping folder structure. `include`

@@ -164,6 +164,8 @@ public:
   const char* GameId() const override { return "ontour"; }
   const char* GameName() const override { return "SSX On Tour"; }
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
+  // No such disc has been looked at yet.
+  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures, as a mod"}, {install::Console::GameCube, "the Mario pack"}}; }
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: every file on the disc as it is, the logos and a first launcher style.

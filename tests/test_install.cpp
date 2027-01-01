@@ -1,5 +1,6 @@
 #include "iso_builder.h"
 #include "ssx/core/sha1.h"
+#include "ssx/install/console_disc.h"
 #include "ssx/install/identify.h"
 #include "ssx/install/install_job.h"
 #include "ssx/install/library.h"
@@ -580,4 +581,58 @@ SSX_TEST(RemoveInstallDeletesTheInstallButNotTheSource) {
   CHECK(ReadBytes(iso) == isoBytes);                           // the original is untouched
   library.Scan({&importer});
   CHECK(library.Find("testgame") == nullptr);
+}
+
+SSX_TEST(DiscsOfOtherConsolesSayWhatTheyAre) {
+  TempDir dir;
+  const std::string path = dir.Str("disc.iso");
+  const auto put = [](std::vector<u8>& to, size_t at, std::string_view text, size_t step = 1) {
+    for (size_t i = 0; i < text.size(); ++i) to[at + i * step] = static_cast<u8>(text[i]);
+  };
+  const auto word = [](std::vector<u8>& to, size_t at, u32 v) {
+    for (size_t i = 0; i < 4; ++i) to[at + i] = static_cast<u8>(v >> (8 * i));
+  };
+
+  std::vector<u8> cube(4096);
+  put(cube, 0, "GTSE99");
+  put(cube, 0x20, "Test Game");
+  word(cube, 0x1C, 0x3D9F33C2);  // C2339F3D, the other way round
+  WriteBytes(path, cube);
+  auto disc = install::ReadConsoleDisc(path);
+  CHECK(disc && disc->console == install::Console::GameCube && disc->id == "GTSE99 v0" && disc->title == "Test Game");
+
+  // The folder at the top has another file first, with the program after it.
+  constexpr size_t kSector = 2048, kFolder = 33 * kSector, kProgram = 34 * kSector;
+  std::vector<u8> box(36 * kSector);
+  put(box, 32 * kSector, "MICROSOFT*XBOX*MEDIA");
+  word(box, 32 * kSector + 0x14, 33);
+  word(box, 32 * kSector + 0x18, 2048);
+  box[kFolder + 2] = 8;  // what comes after it, in fours
+  box[kFolder + 13] = 5;
+  put(box, kFolder + 14, "a.big");
+  word(box, kFolder + 32 + 4, 34);
+  word(box, kFolder + 32 + 8, 2048);
+  box[kFolder + 32 + 13] = 11;
+  put(box, kFolder + 32 + 14, "Default.xbe");
+  put(box, kProgram, "XBEH");
+  word(box, kProgram + 0x104, 0x10000);
+  word(box, kProgram + 0x118, 0x10200);
+  word(box, kProgram + 0x200 + 8, 0x54530007);
+  put(box, kProgram + 0x200 + 0x0C, "Test Game", 2);
+  WriteBytes(path, box);
+  disc = install::ReadConsoleDisc(path);
+  CHECK(disc && disc->console == install::Console::Xbox && disc->id == "TS-007" && disc->title == "Test Game");
+
+  // A damaged one is still one, without its name, and never read past its end.
+  box[kFolder + 2] = 0xFE, box[kFolder + 3] = 0xFF;
+  WriteBytes(path, box);
+  disc = install::ReadConsoleDisc(path);
+  CHECK(disc && disc->title.empty());
+  box[kFolder + 2] = 8, box[kFolder + 3] = 0;
+  word(box, kProgram + 0x118, 0xFFFFFFF0);
+  WriteBytes(path, box);
+  disc = install::ReadConsoleDisc(path);
+  CHECK(disc && disc->title.empty());
+  WriteBytes(path, Bytes("no disc at all"));
+  CHECK(!install::ReadConsoleDisc(path));
 }

@@ -32,6 +32,7 @@
 
 namespace ssx::launcher {
 
+// BrowseForExtras: the same as BrowseForImage, for a disc of another console (Install Extras).
 // BrowseForImage: the player asked to pick a disc image; the app opens the system file
 // dialog and passes the result to OnFileChosen (or calls OnFilePickerUnavailable).
 // BrowseForMods: the same for mods, several at once.
@@ -41,7 +42,7 @@ namespace ssx::launcher {
 // OpenOutfits: the player wants to dress characterId; the app answers with OpenOutfits or OnNoOutfits.
 // OpenStudio: they want to make characterId (`name`) an outfit; it answers with OpenStudio or OnNoStudio. BrowseForPicture,
 // PaintTexture, ExportSheet, ExportTexture, ResetTexture (AppResult::row), ChooseClothes (answered with OpenClothes) and FinalizeOutfit are what is asked for in there.
-enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, ReportChat, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, RemoveRun, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, PaintPiece, SaveCharacter, RemoveCharacter };
+enum class AppAction { None, Quit, Play, BrowseForImage, BrowseForExtras, BrowseForMods, StartEvent, HostParty, JoinParty, LeaveParty, StartParty, WatchParty, RemovePlayer, ReportPicture, ReportChat, HidePicture, OrderParty, CloseParty, OpenOutfits, OpenStudio, BrowseForPicture, PaintTexture, ExportSheet, ExportTexture, ResetTexture, ChooseClothes, FinalizeOutfit, OpenDiscord, CheckForUpdate, OpenLink, WatchRun, ValidateRun, ExportGhost, RemoveGhost, RemoveRun, FetchGhost, WatchReplay, KeepReplay, RemoveReplay, Server, MakeCharacter, DressPiece, PaintPiece, SaveCharacter, RemoveCharacter };
 
 // MakeCharacter: the player wants to change the character of theirs with characterId, or make a new one (empty); the app answers with
 // OpenCreator or OnNoStudio. DressPiece and PaintPiece (AppResult::row; answered with OpenClothes and OpenStudio) and SaveCharacter are what is asked for in there.
@@ -198,6 +199,8 @@ public:
   // again after each copy or delete.
   void SetSaveSource(std::function<std::vector<SaveShelf>()> source) { saveSource_ = std::move(source); }
   void OpenMemoryCards();
+  // Install Extras: which discs of other consoles have something for the games, from their importers (GameImporter::Extras).
+  void OpenExtras();
   void OpenWorkshop(WorkshopPage page = WorkshopPage::Mods);
   void LookAtMods();  // has the library read them, and get texture packs ready
   WorkshopScreen& WorkshopUi() { return workshop_; }
@@ -350,7 +353,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteRun, Question };
+  enum class DialogKind { None, AddGame, Extras, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteRun, Question };
   std::string copied_;
   std::optional<std::pair<std::string, bool>> answer_;  // Question
   LeaderboardRun deleteRun_;  // the one that the dialog is about
@@ -402,6 +405,7 @@ private:
   void OpenConfirm(const install::IdentifyResult& identify, const std::string& sourcePath, bool sourceIsDevice,
                    const std::string& sourceName);
   void OpenConfirmUninstall(const std::string& gameId);
+  void OnExtrasDisc(const install::ConsoleDisc& disc, const std::string& path);
   void OpenConfirmClearImage(const std::string& gameId);
   void OpenUpdate();
   void CloseDialog();

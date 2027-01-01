@@ -41,6 +41,7 @@ public:
   void Update(std::vector<GameEntry>& entries);
 
   const install::GameImporter* ImporterFor(std::string_view gameId) const;
+  const std::vector<const install::GameImporter*>& Importers() const { return importers_; }
   const std::string& LibraryRoot() const { return library_.Root(); }
   bool IsInstalled(std::string_view gameId) const { return library_.Find(gameId) != nullptr; }
   // The installed version of a game, or null.

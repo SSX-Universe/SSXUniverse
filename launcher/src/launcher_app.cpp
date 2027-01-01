@@ -922,6 +922,28 @@ void LauncherApp::OpenConfirmClearImage(const std::string& gameId) {
   focusDialog_ = true;
 }
 
+void LauncherApp::OpenExtras() {
+  dialog_ = {};
+  dialogReturnFocus_ = ui::kNoWidget;
+  dialog_.kind = DialogKind::Extras;
+  dialog_.title = "Install Extras";
+  dialog_.lines = {"Versions for other consoles have things that the PlayStation 2 games don't.", "From an image of your own disc, they can be added to your game:"};
+  for (const install::GameImporter* game : installer_ ? installer_->Importers() : std::vector<const install::GameImporter*>{}) {
+    const std::vector<install::ExtraDisc> extras = game->Extras();
+    if (extras.empty()) continue;
+    dialog_.notes += std::format("{}{}\n", dialog_.notes.empty() ? "" : "\n", game->GameName());
+    for (const install::ExtraDisc& e : extras) dialog_.notes += std::format("- {} version: {}{}\n", install::ConsoleName(e.console), e.adds, e.ready ? "" : " (coming later)");
+  }
+  focusDialog_ = true;
+}
+
+// Which game it is goes by what the disc says of itself, for the player to tell, until such discs have been seen.
+void LauncherApp::OnExtrasDisc(const install::ConsoleDisc& disc, const std::string& path) {
+  log::Info("Install Extras: {} disc {}, \"{}\"", install::ConsoleName(disc.console), disc.id, disc.title);
+  OpenMessage("Extras can't be installed yet", {std::format("{} disc: {}{}", install::ConsoleName(disc.console), disc.title.empty() ? "no name on it" : disc.title, disc.id.empty() ? "" : std::format("  ({})", disc.id)),
+                                                "It can be read, but installing from it comes in a later version.", std::format("File: {}", platform::FileName(path))});
+}
+
 void LauncherApp::CloseDialog() {
   dialog_ = {};
   // dialogReturnFocus_ is read right after closing, then cleared on the next open.
@@ -1525,10 +1547,15 @@ void LauncherApp::OnFileChosen(const std::string& path) {
 void LauncherApp::OnFilePickerUnavailable() {
   if (screen_ == Screen::Studio) return OpenMessage("Can't open a file picker here", {"Drop a PNG onto this window instead."}, studio_ && studio_->Sheet() ? PaintScreen::OpenId() : studioAsked_ == OutfitStudioScreen::kIconRow ? OutfitStudioScreen::PickIconId() : OutfitStudioScreen::RowId(studioAsked_));
   if (screen_ == Screen::Workshop) return OpenMessage("Can't open a file picker here", {"Drop the mod's zip or folder onto this window instead,", "or put its zip in the Mods folder."}, WorkshopScreen::ImportId());
+  if (dialog_.kind == DialogKind::Extras) return OpenMessage("Can't open a file picker here", {"Open Install Extras and drag the disc image (.iso) onto this window instead."});
   OpenMessage("Can't open a file picker here", {"Drag the disc image (.iso or .bin) onto this window instead,", "or put the disc in your disc drive."});
 }
 
 void LauncherApp::OnFileDropped(const std::string& path) {
+  if (dialog_.kind == DialogKind::Extras) {
+    if (const auto disc = install::ReadConsoleDisc(path)) return OnExtrasDisc(*disc, path);
+    return OpenMessage("There are no extras in this file", {"It isn't an image of an Xbox or GameCube disc.", "Compressed images have to be turned into an .iso first.", std::format("File: {}", platform::FileName(path))});
+  }
   if (screen_ == Screen::Studio) {
     if (!DialogOpen()) picture_ = {studioScreen_.PictureRow(), path};
     return;
@@ -1546,6 +1573,7 @@ void LauncherApp::OnFileDropped(const std::string& path) {
   }
   const install::IdentifyResult r = installer_->IdentifyFile(path);
   if (r.status != install::IdentifyStatus::Supported) {
+    if (const auto disc = install::ReadConsoleDisc(path)) return OnExtrasDisc(*disc, path);
     OpenMessage("This file can't be installed", {r.message, std::format("File: {}", platform::FileName(path))});
     return;
   }
@@ -1873,6 +1901,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         case LauncherAction::Play:
           if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Online) EnterOnline();
           else if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Workshop) OpenWorkshop();
+          else if (main_.Entries()[static_cast<size_t>(r.entryIndex)].kind == EntryKind::Extras) OpenExtras();
           else result = {AppAction::Play, r.entryIndex};
           break;
         case LauncherAction::Install: OnInstallPressed(r.entryIndex); break;
@@ -2114,7 +2143,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
     if (screen_ == Screen::Lobby) screen_ = Screen::Join, focusOnEnter_ = true;
     result.action = AppAction::LeaveParty;
   }
-  if (browseRequested_ && result.action == AppAction::None) result.action = AppAction::BrowseForImage;
+  if (browseRequested_ && result.action == AppAction::None) result.action = dialog_.kind == DialogKind::Extras ? AppAction::BrowseForExtras : AppAction::BrowseForImage;
   browseRequested_ = false;
   if (browseForMods_ && result.action == AppAction::None) result.action = AppAction::BrowseForMods;
   browseForMods_ = false;
@@ -2146,6 +2175,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       buttons.push_back({"Cancel", false, 0});
       break;
     }
+    case DialogKind::Extras:
+      buttons = {{"Choose image\xE2\x80\xA6", true, 5}, {"Close", false, 0}};
+      break;
     case DialogKind::ConfirmInstall:
       buttons = {{"Install", true, 1}, {"Cancel", false, 0}};
       break;

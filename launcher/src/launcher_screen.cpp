@@ -49,7 +49,7 @@ const char* StatusText(const GameEntry& e) {
 // What pressing Play, or the game's row, does: None while there is nothing to do.
 LauncherAction ActionOf(const GameEntry& e) {
   if (e.kind == EntryKind::Online) return e.available ? LauncherAction::Play : LauncherAction::None;
-  if (e.kind == EntryKind::Workshop) return LauncherAction::Play;
+  if (e.kind == EntryKind::Workshop || e.kind == EntryKind::Extras) return LauncherAction::Play;
   switch (e.state) {
     case InstallState::NotInstalled:
     case InstallState::Copying:
@@ -126,7 +126,7 @@ std::string LauncherScreen::AcceptName() const {
   if (entries_.empty()) return {};
   const GameEntry& e = entries_[static_cast<size_t>(selected_)];
   switch (ActionOf(e)) {
-    case LauncherAction::Play: return e.kind == EntryKind::Workshop ? "Open" : "Play";
+    case LauncherAction::Play: return e.kind == EntryKind::Workshop || e.kind == EntryKind::Extras ? "Open" : "Play";
     case LauncherAction::Install: return e.state == InstallState::NotInstalled ? "Install" : "Stop";
     default: return {};
   }
@@ -166,8 +166,8 @@ bool LauncherScreen::DrawGameList(Frame& f) {
     const render::CanvasImage* logo = e.logoPath.empty() ? nullptr : f.canvas.LoadImageFile(e.logoPath);
     const ui::Interaction ia = detail::SideBarRow(f, theme_, ui::HashId("row", i), y, e.name, selected_ == i, e.available, logo);
     if (ia.clicked || (ia.focused && f.ui.UsingNav())) selected_ = i;
-    // A click only selects: with a mouse the Play button is as near.
-    if (ia.clicked && f.ui.AcceptedByNav(RowId(i))) pressed = true;
+    // A click only selects: with a mouse the Play button is as near. Install Extras is no more than a pop-up, so it opens.
+    if (ia.clicked && (f.ui.AcceptedByNav(RowId(i)) || e.kind == EntryKind::Extras)) pressed = true;
     y += kRowHeight + kRowGap;
   }
   listBottom_ = y;
@@ -350,6 +350,8 @@ void LauncherScreen::DrawLogo(Frame& f) {
     subtitle = std::format("ONLINE  \xC2\xB7  {}", e.available ? (e.versionLabel.empty() ? std::string("READY") : Upper(e.versionLabel)) : Upper(e.unavailableReason));
   } else if (e.kind == EntryKind::Workshop) {
     subtitle = "MODS  \xC2\xB7  OUTFITS";
+  } else if (e.kind == EntryKind::Extras) {
+    subtitle = "FROM OTHER CONSOLES' DISCS";
   } else {
     subtitle = std::format("{}  \xC2\xB7  {}", e.year, StatusText(e));
     if (e.state == InstallState::Installed && !e.versionLabel.empty()) subtitle += "  \xC2\xB7  " + Upper(e.versionLabel);
@@ -391,7 +393,7 @@ LauncherAction LauncherScreen::DrawPlayButton(Frame& f) {
     label = e.available ? "PLAY" : "UNAVAILABLE";
     enabled = e.available;
     filled = e.available;
-  } else if (e.kind == EntryKind::Workshop) {
+  } else if (e.kind == EntryKind::Workshop || e.kind == EntryKind::Extras) {
     label = "OPEN";
     filled = true;
   } else {

@@ -33,6 +33,13 @@ std::vector<GameEntry> CreateDefaultCatalog() {
   workshop.kind = EntryKind::Workshop;
   workshop.state = InstallState::Installed;
   games.push_back(std::move(workshop));
+
+  GameEntry extras;
+  extras.id = "extras";
+  extras.name = "Install Extras";
+  extras.kind = EntryKind::Extras;
+  extras.state = InstallState::Installed;
+  games.push_back(std::move(extras));
   return games;
 }
 

@@ -1,4 +1,5 @@
 add_library(ssx_install STATIC
+  src/console_disc.cpp
   src/identify.cpp
   src/importer.cpp
   src/install_job.cpp
