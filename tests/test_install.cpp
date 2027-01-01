@@ -275,8 +275,16 @@ SSX_TEST(GamesArePreparedOnce) {
   const auto before = ReadBytes(dir.Str("disc.iso"));
   platform::RemovePath(ready);
   std::filesystem::create_hard_link(dir.Str("disc.iso"), ready);
+  CHECK(prepare({{"testgame", paths.root}}) == 0 && said.back() == "progress 1 Already built");
+  platform::RemovePath(ready);
+  std::filesystem::create_hard_link(dir.Str("disc.iso"), ready);
   CHECK(prepare({{"any", library}}) == 0 && ReadBytes(ready).size() < 100 && ReadBytes(dir.Str("disc.iso")) == before);
+  // The same where the install's record belongs, of a game that isn't there.
   platform::RemovePath(paths.manifest);
+  std::filesystem::create_hard_link(dir.Str("disc.iso"), paths.manifest);
+  CHECK(prepare({{"testgame", dir.Str("disc.iso")}}) == 0 && ReadBytes(paths.manifest).size() < 1000 && ReadBytes(dir.Str("disc.iso")) == before);
+  platform::RemovePath(paths.manifest);
+  CHECK(prepare({{"testgame", paths.root}}) == 1);
   CHECK(prepare({{"testgame", dir.Str("disc.iso")}, {"any", dir.Str("disc.iso")}}) == 0 && platform::PathExists(paths.manifest));
 
   // A newer importer, and the player's image is gone.

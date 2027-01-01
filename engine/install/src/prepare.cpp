@@ -22,6 +22,10 @@ std::string OneLine(std::string text) {
 
 }  // namespace
 
+bool MarkPrepared(const std::string& libraryRoot) {
+  return platform::CreateDirectories(libraryRoot) && platform::WriteFile(platform::JoinPath(libraryRoot, kPreparedFile), "The games in this folder are ready to play.\n");
+}
+
 int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter*>& importers, const std::vector<PrepareDisc>& discs,
             const std::function<void(const std::string&)>& say) {
   say("progress 0.01 Checking your games");
@@ -38,7 +42,8 @@ int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter
   for (const PrepareDisc& disc : discs) {
     const auto asked = std::find_if(importers.begin(), importers.end(), [&](const GameImporter* i) { return disc.gameId == i->GameId(); });
     const bool any = disc.gameId == kAnyGame;
-    if (any && platform::IsDirectory(disc.path)) continue;  // the library itself: RecompLauncher found kPreparedFile there, so no disc was asked for
+    // Not a disc but where RecompLauncher found that the game is there (`into` in recomplauncher.json), so it asked for none.
+    if (platform::IsDirectory(disc.path) && (any ? !library.Installed().empty() : library.Find(disc.gameId) != nullptr)) continue;
     if (asked == importers.end() && !any) return say("There is no game called " + OneLine(disc.gameId) + "."), 2;
     const IdentifyResult found = IdentifyFile(disc.path, importers);
     if (found.status != IdentifyStatus::Supported || (!any && found.importer != *asked)) {
@@ -69,7 +74,7 @@ int Prepare(const std::string& libraryRoot, const std::vector<const GameImporter
 
   const std::string ready = platform::JoinPath(libraryRoot, kPreparedFile);
   const auto finish = [&] {
-    if (platform::CreateDirectories(libraryRoot) && platform::WriteFile(ready, "The games in this folder are ready to play.\n")) return true;
+    if (MarkPrepared(libraryRoot)) return true;
     say(std::format("Could not write in {}.", libraryRoot));
     return false;
   };

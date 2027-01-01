@@ -1,6 +1,7 @@
 #include "ssx/launcher/install_controller.h"
 
 #include "ssx/core/log.h"
+#include "ssx/install/prepare.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
 
@@ -278,6 +279,7 @@ void InstallController::Update(std::vector<GameEntry>& entries) {
       f.ok = status.stage == install::JobStage::Done;
       f.cancelled = status.stage == install::JobStage::Cancelled;
       f.message = status.message;
+      if (f.ok && platform::StartedByRecompLauncher()) install::MarkPrepared(library_.Root());
       finished_ = std::move(f);
       job_.reset();
       library_.Scan(importers_);

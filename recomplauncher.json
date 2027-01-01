@@ -8,19 +8,28 @@
       "id": "ssx",
       "label": "Your copy of SSX (2000) for PlayStation 2, USA (SLUS-20095): its .iso, or its .bin or .cue",
       "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
-      "check": { "ids": ["SLUS-20095"] }
+      "check": { "ids": ["SLUS-20095"] },
+      "into": "recompdata/Library/ssx/ps2-ntsc-u",
+      "name": "install.cfg",
+      "contains": ["install.cfg"]
     },
     {
       "id": "tricky",
       "label": "Your copy of SSX Tricky for PlayStation 2, USA (SLUS-20326): its .iso, or its .bin or .cue",
       "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
-      "check": { "ids": ["SLUS-20326"] }
+      "check": { "ids": ["SLUS-20326"] },
+      "into": "recompdata/Library/tricky/ps2-ntsc-u",
+      "name": "install.cfg",
+      "contains": ["install.cfg"]
     },
     {
       "id": "ssx3",
       "label": "Your copy of SSX 3 for PlayStation 2, USA (SLUS-20772): its .iso, or its .bin or .cue",
       "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
-      "check": { "ids": ["SLUS-20772"] }
+      "check": { "ids": ["SLUS-20772"] },
+      "into": "recompdata/Library/ssx3/ps2-ntsc-u",
+      "name": "install.cfg",
+      "contains": ["install.cfg"]
     },
     {
       "id": "any",
