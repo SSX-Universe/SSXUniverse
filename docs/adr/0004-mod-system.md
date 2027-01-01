@@ -1,6 +1,6 @@
 # ADR 0004: Mod system shape
 
-- **Status:** Accepted (2026-12-10), changed on 2026-12-24: installs keep the games' own formats, and only mods use modern ones. The scripting runtime (Lua 5.4 or Luau) is still to be chosen.
+- **Status:** Accepted (2026-12-10), changed on 2026-12-24: installs keep the games' own formats, and only mods use modern ones; and on 2027-01-01: the launcher can download mods, from any number of sources. The scripting runtime (Lua 5.4 or Luau) is still to be chosen.
 - **Decided by:** project owner.
 
 ## Context
@@ -21,7 +21,10 @@ Two questions decided most of the design:
 - **The originals are exported on request.** A tool writes a texture, model or sound out in the modern format, ready to edit and put in a mod. Only what is asked for is written.
 - **Games load mods' modern formats directly.** Beside the game's own formats, its shim loads PNG, glTF 2.0 (`.glb`), OGG Vorbis and WAV itself, and replace the original texture, audio and model handling with modern equivalents, **as long as gameplay is unchanged**. "Gameplay" here means anything that affects how a run plays or is timed: physics, collision, rider and AI behaviour, scoring, event rules, timing. Rendering resolution, texture size, audio quality and load times may change. Converting modded files back into console formats is not required.
 - **Scripts use an embedded Lua-family language** (Lua 5.4 or Luau, to be chosen when scripting is scheduled), sandboxed: scripts reach only a game API the shim exposes, never files, the network, the OS or native code. Mods never contain native code. Utility mods that need more than the script API are built into the launcher or a game's shim instead.
-- **The launcher never downloads mods.** It installs zips the player puts in the folder (or drops on the window). A mod browser is out of scope.
+- **The launcher can download mods, from any number of sources** (project owner, 2027-01-01; before that it never did). A source is a project that lists mods, such as our own public list or that of another SSX decomp or recomp project, and none of them is special. The official server gathers their lists into one, checks each entry and sends it to the launcher, so a new source needs no new version of SSX Universe. It never has the mods themselves: the launcher downloads each from where its author put it.
+  - The server is asked only once the player opens Download mods in the Workshop, with nothing about them, and a mod's own host only once they press Download.
+  - A mod is known by its source and id. Only https, only the size and SHA-256 that were listed, and only a mod that is the one it was listed as; then it goes through the same checks as a zip that the player adds. It is off until they turn it on.
+  - Zips that the player puts in the folder, imports or drops on the window work as before.
 
 ## Alternatives considered
 

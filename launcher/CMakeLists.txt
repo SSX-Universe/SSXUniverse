@@ -9,6 +9,8 @@ add_library(ssx_launcher STATIC
   src/leaderboard_screen.cpp
   src/launcher_screen.cpp
   src/memory_card_screen.cpp
+  src/mod_download_screen.cpp
+  src/mod_downloads.cpp
   src/mod_library.cpp
   src/mod_overlap.cpp
   src/online_screen.cpp

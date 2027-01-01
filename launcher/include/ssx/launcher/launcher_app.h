@@ -6,6 +6,7 @@
 #include "ssx/launcher/launcher_screen.h"
 #include "ssx/launcher/leaderboard_screen.h"
 #include "ssx/launcher/replay_screen.h"
+#include "ssx/launcher/mod_download_screen.h"
 #include "ssx/launcher/workshop_screen.h"
 #include "ssx/launcher/online_screen.h"
 #include "ssx/launcher/memory_card_screen.h"
@@ -219,6 +220,9 @@ public:
   std::optional<std::pair<std::string, bool>> TakeAnswer() { return std::exchange(answer_, std::nullopt); }
   std::string TakeCopied() { return std::exchange(copied_, {}); }  // text for the clipboard; empty: none
   void SetModLibrary(std::unique_ptr<ModLibrary> mods) { modLibrary_ = std::move(mods); }
+  // Where the Workshop's Download mods gets them from. Nobody is asked for anything before the player opens that.
+  void SetModDownloads(std::unique_ptr<ModDownloads> downloads) { modDownloads_ = std::move(downloads); }
+  void OpenModDownloads();
   // The player's choice of button pictures, for the screens with prompts. They have to outlive the launcher.
   void SetButtons(render::ButtonImages* buttons) { memoryCards_.SetButtons(buttons); }
   bool InMemoryCards() const { return screen_ == Screen::MemoryCards; }
@@ -371,6 +375,8 @@ private:
 
   void OnInstallPressed(int entryIndex);
   void UpdateMods(ui::Context& ui);
+  void UpdateModDownloads(ui::Context& ui);
+  void OnModDownloadAsked(ui::Context& ui, const ModDownloadScreen::Asked& asked);
   void CloseStudio(ui::Context* ui);  // back in the Workshop, with `ui` on the rider it was for
   void CloseCreator(ui::Context* ui);
   LobbyContent Content() const;  // what the installed games have, and the player's own characters
@@ -414,7 +420,7 @@ private:
     double shown = 0.0;
   };
   std::vector<Notice> notices_;
-  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Replays, Workshop, Studio, Creator, Clothes };
+  enum class Screen { Main, Settings, Online, Server, Join, Lobby, Outfit, MemoryCards, Leaderboards, Replays, Workshop, Downloads, Studio, Creator, Clothes };
   ui::Theme baseTheme_;                              // the launcher's own look
   struct KeptStyle {
     LoadedStyle style;
@@ -459,6 +465,7 @@ private:
   LeaderboardScreen::Asked fetching_, fetched_;  // what to do with a run once its ghost has come, and has
   ReplayScreen replays_;
   WorkshopScreen workshop_;
+  ModDownloadScreen modDownload_;
   OutfitStudioScreen studioScreen_;
   PaintScreen paintScreen_;  // over it while the studio has a sheet
   bool painting_ = false;
@@ -479,6 +486,8 @@ private:
   std::pair<std::string, std::string> newOutfit_;  // game and id, to be switched on once it is listed
   bool waitCancelled_ = false;
   std::unique_ptr<ModLibrary> modLibrary_;
+  std::unique_ptr<ModDownloads> modDownloads_;
+  std::vector<std::string> downloaded_;  // zips that were handed to the library and aren't in it yet
   std::vector<WorkshopMod> foundMods_;              // as they are in the folders, before the player's order
   bool modsNew_ = false;                            // since they were listed last
   bool forgetModPictures_ = false;

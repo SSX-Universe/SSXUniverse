@@ -72,6 +72,7 @@ LauncherApp::LauncherApp(std::vector<GameEntry> entries, ui::Theme theme, Settin
       leaderboards_(theme),
       replays_(theme),
       workshop_(theme),
+      modDownload_(theme),
       studioScreen_(theme),
       creatorScreen_(theme),
       paintScreen_(theme),
@@ -148,7 +149,7 @@ std::string LauncherApp::WantedStyle() const {
     return std::any_of(styleSources_.begin(), styleSources_.end(), [&](const StyleSource& s) { return s.id == id && !s.name.empty(); });
   };
   const Screen on = Under();
-  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop && on != Screen::Studio && on != Screen::Creator && on != Screen::Clothes) {
+  if (settings_.matchOnlineGame && on != Screen::Main && on != Screen::MemoryCards && on != Screen::Workshop && on != Screen::Downloads && on != Screen::Studio && on != Screen::Creator && on != Screen::Clothes) {
     if (std::string game = lobby_.ThisEvent().game; has(game)) return game;
   }
   if (settings_.launcherStyle != kLastGameStyle) return settings_.launcherStyle;
@@ -251,6 +252,7 @@ void LauncherApp::RefreshStyle(render::Canvas& canvas, double now, bool look) {
   leaderboards_.SetTheme(theme_);
   replays_.SetTheme(theme_);
   workshop_.SetTheme(theme_);
+  modDownload_.SetTheme(theme_);
   studioScreen_.SetTheme(theme_);
   creatorScreen_.SetTheme(theme_);
   paintScreen_.SetTheme(theme_);
@@ -443,6 +445,7 @@ void LauncherApp::DrawScreenHints(ui::Context& ui, render::Canvas& canvas) {
   if (screen_ == Screen::Leaderboards && leaderboards_.Content().games.size() > 1) hints.push_back({PromptButton::LeftShoulder, "Switch game", PromptButton::RightShoulder});
   if (screen_ == Screen::Leaderboards && leaderboards_.HasBest()) hints.push_back({PromptButton::West, "Your best"});
   if (screen_ == Screen::Server && serverScreen_.HasTabs()) hints.push_back({PromptButton::LeftShoulder, "Switch tab", PromptButton::RightShoulder});
+  if (screen_ == Screen::Downloads) hints.push_back({PromptButton::LeftShoulder, "Switch game", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying) hints.push_back({PromptButton::LeftShoulder, "Switch page", PromptButton::RightShoulder});
   if (screen_ == Screen::Workshop && !carrying && workshop_.OnMod(ui)) hints.push_back({PromptButton::West, "Move"});
   if (screen_ == Screen::Lobby && !letters && !lobby_.PickerOpen() && lobby_.CanChat()) hints.push_back({PromptButton::West, "Chat"});
@@ -1122,6 +1125,7 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
   std::vector<ModLibrary::Done> done = std::exchange(modsWaiting_, {});
   for (ModLibrary::Done& d : modLibrary_->Take()) done.push_back(std::move(d));
   for (ModLibrary::Done& d : done) {
+    const bool downloaded = std::find(downloaded_.begin(), downloaded_.end(), d.path) != downloaded_.end();
     if (DialogOpen() && d.what != What::Listed && d.what != What::Added && d.what != What::Removed) {
       modsWaiting_.push_back(std::move(d));
       continue;
@@ -1130,6 +1134,13 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
     if (d.what == What::Listed) {
       foundMods_ = std::move(d.mods);
       modsNew_ = true;
+    } else if (d.what == What::Added && downloaded) {  // whatever the player is at by now, they stay there
+      std::erase(downloaded_, d.path);
+      modDownloads_->Forget(d.path);
+      const auto& games = workshop_.Content().games;
+      const bool installed = std::any_of(games.begin(), games.end(), [&](const LobbyGame& g) { return g.id == d.mod.gameId; });
+      Note("Downloaded " + d.mod.name, installed ? "It's in the Mod List" : "It's in the Mod List once its game is installed", platform::NowSeconds());
+      modLibrary_->Refresh();
     } else if (d.what == What::Added) {
       modAdded_ = {d.mod.gameId, d.mod.id};
       modLibrary_->Refresh();
@@ -1143,6 +1154,7 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
       focusDialog_ = true;
     } else if (d.what == What::Refused) {
       OpenMessage("This mod can't be added", {d.why, std::format("File: {}", platform::FileName(d.path))}, ui.FocusedId());
+      if (downloaded) std::erase(downloaded_, d.path), modDownloads_->Forget(d.path);
     } else if (d.what == What::Removed) {
       modLibrary_->Refresh();
     } else {
@@ -1183,10 +1195,50 @@ void LauncherApp::UpdateMods(ui::Context& ui) {
   workshop_.SetNote(!modLibrary_->Busy() ? "" : far > 0 ? std::format("Adding the mod... {}%", far) : "Adding the mod...");
 }
 
+void LauncherApp::OpenModDownloads() {
+  if (!modDownloads_ || !modLibrary_) return OpenMessage("Download mods", {"It isn't there in this run."}, WorkshopScreen::DownloadId());
+  std::vector<std::pair<std::string, std::string>> games;
+  for (const GameEntry& e : main_.Entries()) {
+    if (e.kind == EntryKind::Game) games.emplace_back(e.id, e.name);
+  }
+  modDownload_.Open(workshop_.Content(), std::move(games), workshop_.GameId());
+  modDownloads_->AskForList();
+  screen_ = Screen::Downloads;
+}
+
+void LauncherApp::UpdateModDownloads(ui::Context& ui) {
+  if (!modDownloads_ || !modLibrary_) return;
+  modDownloads_->Update();
+  if (DialogOpen()) return;  // what came meanwhile waits for it
+  for (const ModDownloads::Done& d : modDownloads_->Take()) {
+    if (d.path.empty()) {
+      OpenMessage("The mod couldn't be downloaded", {d.mod.name + ":", d.why}, ui.FocusedId());
+      continue;
+    }
+    downloaded_.push_back(d.path);
+    modLibrary_->Add(d.path, d.same);  // one of another program only shows which mod it is once it is converted, and may ask
+  }
+}
+
+void LauncherApp::OnModDownloadAsked(ui::Context& ui, const ModDownloadScreen::Asked& asked) {
+  using What = ModDownloadScreen::Asked::What;
+  switch (asked.what) {
+    case What::None: return;
+    case What::Refresh: return modDownloads_->AskForList();
+    case What::Download: return modDownloads_->Get(asked.mod);
+    case What::Cancel: return modDownloads_->Cancel(asked.mod);
+    case What::Show:
+      screen_ = Screen::Workshop;
+      workshop_.Show(asked.mod.gameId, asked.mod.id);
+      ui.AddCue(ui::Cue::Accept);
+      return;
+  }
+}
+
 void LauncherApp::OnWorkshopAsked(const WorkshopScreen::Asked& asked) {
   using Ask = WorkshopScreen::Ask;
   if (asked.what == Ask::Download) {
-    OpenMessage("Download mods", {"Coming soon."}, WorkshopScreen::DownloadId());
+    OpenModDownloads();
   } else if (asked.what == Ask::Import && modLibrary_) {
     browseForMods_ = true;
   } else if (asked.what == Ask::Changed && modLibrary_) {
@@ -1522,6 +1574,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   if (installer_) installer_->Update(main_.MutableEntries());
   RefreshStyle(canvas, ui.Time(), true);
   if (std::exchange(forgetModPictures_, false)) canvas.ForgetImageFiles(WorkshopScreen::kPictures);  // now that none is in the frame
+  UpdateModDownloads(ui);
   UpdateMods(ui);
   if (installer_) {
     if ((screen_ == Screen::Online || screen_ == Screen::Join) && !lobby_.CurrentGame()) FillLobby();  // opened before the installs were known
@@ -1559,7 +1612,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   }
   if (updateOffer_ && dialog_.kind == DialogKind::None && screen_ == Screen::Main && !(installer_ && installer_->Busy())) OpenUpdate();
   // Also for one opened before the installs were known, and one whose game was uninstalled in the settings.
-  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Studio && screen_ != Screen::Creator && screen_ != Screen::Clothes) {
+  if (dialog_.kind == DialogKind::None && screen_ != Screen::Main && screen_ != Screen::Settings && screen_ != Screen::MemoryCards && screen_ != Screen::Workshop && screen_ != Screen::Downloads && screen_ != Screen::Studio && screen_ != Screen::Creator && screen_ != Screen::Clothes) {
     const auto& entries = main_.Entries();
     if (std::none_of(entries.begin(), entries.end(), [](const GameEntry& e) { return e.kind == EntryKind::Game && e.state == InstallState::Installed; })) LeaveOnlineWithoutGames();
   }
@@ -1686,6 +1739,13 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         screen_ = Screen::Main;
         ui.SetFocus(LauncherScreen::RowId(main_.Selected()));
         forgetModPictures_ = true;
+      }
+    } else if (screen_ == Screen::Downloads) {
+      const bool stays = modDownload_.Update(ui, canvas, *modDownloads_, foundMods_);
+      OnModDownloadAsked(ui, modDownload_.TakeAsked());
+      if (!stays) {
+        screen_ = Screen::Workshop;
+        ui.SetFocus(WorkshopScreen::DownloadId());
       }
     } else if (screen_ == Screen::Clothes) {
       if (!outfit_.Update(ui, canvas, *outfits_) || outfits_->Chosen()) {
