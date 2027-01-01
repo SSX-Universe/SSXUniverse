@@ -1,6 +1,6 @@
 # SSX Universe Roadmap
 
-Status: **early, and playable on Windows.** Reviewed on 31 December 2026, against version 0.0.5. SSX (2000), SSX Tricky and SSX 3 can be installed and played, and SSX Online is open. Phases are ordered by what depends on what, not by date, and no dates are committed.
+Status: **early, and playable on Windows and Linux.** Reviewed on 31 December 2026, against version 0.0.5; Linux added with 0.0.7. SSX (2000), SSX Tricky and SSX 3 can be installed and played, and SSX Online is open. Phases are ordered by what depends on what, not by date, and no dates are committed.
 
 Legend: `[ ]` not started · `[~]` in progress · `[x]` done
 
@@ -9,8 +9,8 @@ What is worked on day to day is in the to-do lists: [launcher](docs/launcher-tod
 | Phase | Where it stands |
 | --- | --- |
 | [0: Foundations](#phase-0-foundations-and-decisions) | Done, but for a survey of the later titles and minimum specs |
-| [1: Skeleton](#phase-1-project-skeleton) | Built. No Linux build and no automatic builds |
-| [2: Platform layer](#phase-2-platform-layer) | Windows, and Android as a start. No Linux or macOS |
+| [1: Skeleton](#phase-1-project-skeleton) | Built, for Windows and Linux. No automatic builds |
+| [2: Platform layer](#phase-2-platform-layer) | Windows and Linux, and Android as a start. No macOS |
 | [3: RHI and GPU backend](#phase-3-rhi-and-gpu-backend) | Done for the three hosted games |
 | [4: Engine services](#phase-4-engine-services) | Done, but for translations |
 | [5: Launcher](#phase-5-launcher) | Done, but for a file browser of its own and some comforts |
@@ -61,7 +61,7 @@ These come from the project brief and apply to every phase.
 - [x] `engine/core`: logging, assertions, containers, text
 - [x] Tests, without a GPU, a display or game data
 - [x] README and AGENTS.md with commands that have been run
-- [ ] A Linux build
+- [x] A Linux build
 - [ ] Automatic builds and tests (CI) for Windows and Linux
 - [ ] Formatting and static analysis
 
@@ -75,7 +75,8 @@ These come from the project brief and apply to every phase.
 - [x] Portable mode: everything beside the program
 - [~] Optical drives: finding a disc, its removal, reading it, and drives that stop answering are done on Windows. Only normal reads: no circumvention of copy protection
 - [ ] Motion (gyro) and pointer input for games, which SSX Blur needs
-- [ ] Linux and macOS
+- [x] Linux
+- [ ] macOS
 
 ## Phase 3: RHI and GPU backend
 
@@ -210,7 +211,7 @@ Goal: a CPU rasteriser behind the same RHI, for fallback and as a reference that
 - [x] Signed updates from within the launcher (ADR 0011)
 - [~] Android (ADR 0008): the launcher and SSX 3 run in the emulator, with a controller or touch. Real phones, the other games and signing in are left, in [its list](docs/android-todo.md)
 - [ ] A code-signing certificate for Windows. The owner's decision
-- [~] Linux and Steam Deck: one AppImage for x64 ([docs/linux.md](docs/linux.md)). It updates itself. A release of it is left
+- [x] Linux and Steam Deck: one AppImage for x64 ([docs/linux.md](docs/linux.md)). It updates itself. Out since 0.0.7
 - [ ] macOS, through SDL_GPU's Metal
 - [~] Accessibility: buttons and keys can be changed and the UI scaled. Left: colour contrast, subtitles
 - [ ] Other targets, as demand and the decomps allow
@@ -291,7 +292,7 @@ The right-hand column is a starting suggestion, not a decision. What has been de
 | Three committed titles have no source work to build on | Phase 0's survey; schedule by what is available; say in the launcher and the README which titles work |
 | SSX (2012) and Blur stretch the design furthest | Check the RHI and input plans against them before the host API is settled |
 | Riding comes out differently on another machine or after a change, which breaks ghosts and checked runs | Fixed steps, no chance outside the seed, numbers that mark runs of an older version, and ghost checks after every change |
-| Only Windows is built and tested, so other platforms drift | A Linux build and CI (Phase 1) |
+| Windows and Linux are built and tested by hand, so they can drift apart | CI (Phase 1) |
 | The decomps move on, and patches stop applying | Pinned commits, few edits, and the shim for everything else |
 | Online play brings hosting cost, moderation and legal exposure | No game assets over the wire, addresses kept by the relay, reports and removal, and the owner's yes for every change to the server |
 | What strangers send reaches the game | Every packet and file is checked before use. The room program should be fuzzed |
