@@ -514,6 +514,7 @@ private:
   struct Gap {
     std::string text;
     bool ahead = false;
+    std::optional<double> seconds;  // behind it, for a time
   };
   double NowToBeat() const;  // in a time challenge that player 1 is still riding: the time to beat, 0 for none
   Gap ToRival() const;  // nothing to say: empty

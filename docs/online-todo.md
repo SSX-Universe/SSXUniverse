@@ -34,6 +34,7 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 | Item | Notes |
 | --- | --- |
 | Time challenges on the server | Live since 0.0.7. SSX 3 also has one against a single rival, which isn't here. |
+| A room's name for guests | In a room that the server runs, a guest sees "Server room" in the lobby instead of the name the room was given, as the server tells them only the code. |
 | Delete run: say that it can't be sent again | The question (`LauncherApp::OpenDeleteRun`) says that it can't be undone, but not that the server refuses that run from then on. |
 | A run that rides differently since 0.0.6 | One of 110 on the server: Aloha as SSX (2000), slopestyle, run 9d99d00c562bb82e, from 148.3 s. The riding number was left alone. Find what changed. |
 | Maps with their own game's sounds | Asked for by the owner (27 December): a map should sound as in the game it is from, whichever game is played on it. In some places the played game's nearest equivalent is heard instead. |

@@ -260,8 +260,8 @@ cHUDOverlay::cHUDOverlay()
         HighParts |= HUD_RACE_PARTS;
         break;
     case kGameModePracticeTimedRace:
-        MediumParts |= HUD_KNOCKDOWN | HUD_TIME_TO_BEAT;
-        HighParts |= HUD_KNOCKDOWN | HUD_TIME_TO_BEAT;
+        MediumParts |= HUD_KNOCKDOWN | HUD_TIME_TO_BEAT | HUD_CHECKPOINT; // ONLINE: HUD_CHECKPOINT
+        HighParts |= HUD_KNOCKDOWN | HUD_TIME_TO_BEAT | HUD_CHECKPOINT;
         MediumParts &= ~HUD_PROGRESS;
         HighParts &= ~HUD_PROGRESS;
         break;

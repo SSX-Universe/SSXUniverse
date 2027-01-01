@@ -228,6 +228,7 @@ private:
     if (v.event == online::EventKind::Knockdown && v.limit >= 0.0 && me.FinishTime > 0) me.FinishTime = std::max(Hundredths(v.limit - v.time), 1);  // what was left stands
     if (show) {
       me.RiderMetrix = show->score;
+      AtCheckpoint(v, me.RiderMetrix);
       me.ControlState = static_cast<ride::eControlState>(show->control);
       me.SurfaceType = show->surface;
       me.BoostPowerBar = show->boost, me.UberStateSec = show->uberLeft;
@@ -239,6 +240,24 @@ private:
       a.Race.Riders[i].DistanceLeft = me.DistanceLeft + metres(v.distance - v.others[static_cast<size_t>(i) - 1]);
       roster.Entries[i].SlotId = -1;
     }
+  }
+
+  // How far ahead or behind somebody is at a checkpoint is shown in a time challenge alone, as the project's owner wants it (the decomp
+  // has it in a race): to the ghost there, or without one to the first of the others.
+  void AtCheckpoint(const HudView& v, ride::cRiderMetrix& score) {
+    bool there = false;
+    for (ride::tRiderScoreEvent& event : score.Events) {
+      if (event.Type != ride::kHFX_CheckpointLead) continue;
+      if (v.event != online::EventKind::TimeChallenge || (!v.behind && v.others.empty())) {
+        event.Type = ride::kHFX_None;
+        continue;
+      }
+      // What it was as they came by, not as it goes on.
+      if (!there && (!atCheckpoint_ || event.Time < atCheckpoint_->since)) atCheckpoint_ = Passed{0.0f, v.behind};
+      atCheckpoint_->since = event.Time, there = true;
+      if (atCheckpoint_->behind) event.Value = -static_cast<int>(std::lround(std::clamp(*atCheckpoint_->behind, -5999.0, 5999.0) * 100.0));
+    }
+    if (!there) atCheckpoint_.reset();
   }
 
   // The display is laid out for the course, the event and how many there are, once that is known.
@@ -481,6 +500,11 @@ private:
   std::unique_ptr<hud::cCountdownOverlay> countdown_;
   std::unique_ptr<hud::cPopFinishOverlay> finish_;
   std::unique_ptr<hud::cRaceResultsOverlay> results_;
+  struct Passed {
+    float since;
+    std::optional<double> behind;
+  };
+  std::optional<Passed> atCheckpoint_;
   bool counting_ = false;
   int lastNumber_ = 0;
   int sinceFinish_ = 0, sinceWatching_ = 0;  // steps

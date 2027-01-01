@@ -2,6 +2,12 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+**Changed**
+
+- As SSX Tricky and SSX (2000), how far ahead or behind you are at a checkpoint no longer comes up in a race. It is shown in a Time Challenge, against the ghost there.
+
 ## 0.0.9 (hotfix)
 
 **Fixed**

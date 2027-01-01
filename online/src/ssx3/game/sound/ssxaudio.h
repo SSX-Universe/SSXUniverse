@@ -397,6 +397,7 @@ public:
     void CROWD_Update();
     void CROWD_Open();
     int CROWD_Play(int unknown);
+    tCrowdInstance* CrowdOf(int view); // ONLINE
     void CROWD_SplitHandle(int handle, int* instance, int* slot);
     void CROWD_Stop(int handle, float fadeTime);
     void CROWD_SetVolume(int handle, int value);
