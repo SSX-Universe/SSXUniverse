@@ -11,7 +11,7 @@ flags="-std=c++20 -O2 -fsigned-char -Wall -Wextra -Wno-missing-field-initializer
   -Igames/ssx/include -Igames/tricky/include -Igames/ssx3/include"
 number=0
 pids=""
-for source in engine/core/src/log.cpp engine/platform/src/udp.cpp engine/net/src/*.cpp \
+for source in engine/core/src/log.cpp engine/core/src/same_math.cpp engine/platform/src/udp.cpp engine/net/src/*.cpp \
     online/src/course_motion.cpp online/src/ground.cpp online/src/options.cpp online/src/chat.cpp online/src/party.cpp online/src/rider_state.cpp online/src/rider_wire.cpp \
     games/ssx/src/events.cpp games/tricky/src/events.cpp games/ssx3/src/events.cpp room/src/*.cpp; do
   number=$((number + 1))
