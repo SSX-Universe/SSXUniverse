@@ -66,7 +66,10 @@ the light maps wait.
   list knows textures, so the gloss map has to keep the rest matt. If it shows where it shouldn't, converting can work out from the
   Xbox's model which part of the picture it is for.
 - **Light maps, for now:** the PS2's stay. The Xbox multiplies by its own, where the PS2 takes away and then multiplies, so its
-  pictures under the PS2's sum would be wrong. Later either the tag switches the sum, or converting works out what gives the same with the PS2's.
+  pictures under the PS2's sum would be wrong. Later the tag switches to the Xbox's sum (the
+  owner's decision), and the Xbox's pictures go in as they are. It goes by the light map, not the course: a draw whose light map is such a mod's gets
+  another value of `SsxGfxDraw::lightmap`, which multiplies, and any other stays with the PS2's. Mods can't replace light maps
+  yet, so that comes first.
 - It is made on the player's machine from their disc image, and is for them alone: never shared, nor on any list of mods.
 
 ## What we would need
