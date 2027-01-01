@@ -172,6 +172,11 @@ Versions and licences of dependencies are in `third_party/README.md`. The provis
 - The PS2 games' fonts are traced into outlines at install (`common::WriteVectorFonts`, `games/common/src/letter_trace.cpp`), a `.TTF` beside each `.SFN`, from the player's own disc: only the tracing and each importer's table of letters that are best traced in a way picked by eye (`kFonts`) are in the repository, never outlines. Look at every letter again after a change to the tracing, and bump the importers' versions.
 - Test with synthetic images (`tests/iso_builder.h`), never with game data.
 
+### RecompLauncher (`docs/recomplauncher.md`)
+
+- `recomplauncher.json` tells that launcher how to install, set up and start the games; it goes into every release. Keep it true when a game can be played, a folder of what players make is added, or an option it uses changes. Nobody signs up, submits or claims anything there but the owner.
+- Started by it (`platform::StartedByRecompLauncher`), everything is written in the folder it gives, there are no updates of our own, and leaving a game ends the program. Without it nothing may be different.
+
 ### Updates of SSX Universe itself (ADR 0011)
 
 - `engine/install/update.h` reads, checks and swaps them, `app/src/updater.cpp` gets them, and `LauncherApp::OfferUpdate` asks the player. Only a signed, higher version is let in, only the files it lists are touched, and all of them or none.

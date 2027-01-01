@@ -4,6 +4,11 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**New**
+
+- **RecompLauncher support:** it can install SSX Universe, set up SSX, SSX Tricky and SSX 3 from your own disc images, start
+  them, and keep everything up to date. Nothing changes if you don't use it.
+
 **Better, in SSX Online**
 
 - **The Ghost row in Single Event** is a drop-down.

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "SSX Universe",
+  "repo": "SSX-Universe/SSXUniverse",
+  "inputs": [
+    {
+      "id": "ssx",
+      "label": "Your copy of SSX (2000) for PlayStation 2, USA (SLUS-20095): its .iso, or its .bin or .cue",
+      "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
+      "check": { "ids": ["SLUS-20095"] }
+    },
+    {
+      "id": "tricky",
+      "label": "Your copy of SSX Tricky for PlayStation 2, USA (SLUS-20326): its .iso, or its .bin or .cue",
+      "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
+      "check": { "ids": ["SLUS-20326"] }
+    },
+    {
+      "id": "ssx3",
+      "label": "Your copy of SSX 3 for PlayStation 2, USA (SLUS-20772): its .iso, or its .bin or .cue",
+      "formats": [{ "type": "file", "extensions": ["iso", "bin", "cue"] }],
+      "check": { "ids": ["SLUS-20772"] }
+    }
+  ],
+  "prepare": {
+    "program": ["SSX Universe.exe", "SSX-Universe-x86_64.AppImage"],
+    "args": ["--prepare", "--disc=ssx:{input:ssx}", "--disc=tricky:{input:tricky}", "--disc=ssx3:{input:ssx3}"],
+    "label": "Copying and unpacking your disc",
+    "done": ["{data}/Library/ready.txt"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["SSX Universe.exe", "SSX-Universe-x86_64.AppImage"]
+  },
+  "games": [
+    { "id": "ssx", "name": "SSX", "console": "ps2", "args": ["--play=ssx"], "opens": "game", "inputs": ["ssx"] },
+    { "id": "tricky", "name": "SSX Tricky", "console": "ps2", "args": ["--play=tricky"], "opens": "game", "inputs": ["tricky"] },
+    { "id": "ssx3", "name": "SSX 3", "console": "ps2", "args": ["--play=ssx3"], "opens": "game", "inputs": ["ssx3"] },
+    { "id": "online", "name": "SSX Online", "args": ["--online"], "opens": "launcher" }
+  ],
+  "saves": [
+    "{data}/Saves",
+    "{data}/Ghosts",
+    "{data}/Outfits",
+    "{data}/Boards",
+    "{data}/Styles",
+    "{data}/settings.cfg"
+  ],
+  "folders": {
+    "game": [{ "path": "{data}/Library" }],
+    "saves": [{ "path": "{data}/Saves" }],
+    "mods": [{ "path": "{data}/Mods" }],
+    "logs": [{ "path": "{data}/Logs" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" }
+  ],
+  "system": {
+    "linux": { "glibc": "2.35" }
+  },
+  "handles_discord_presence": true
+}
