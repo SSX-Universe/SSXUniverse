@@ -100,6 +100,45 @@ void cAI::UpdateAggression()
     if (NumberOfComputersAllocated <= 0) {
         return;
     }
+    if (SSXApp->Knockdown) { // ONLINE: as SSX (2000)'s UpdateRankingPlacement has it
+        // Everybody goes for somebody near, a player rather than a computer rider, and not all for the same one.
+        for (int i = 0; i < NumberOfRidersAllocated; i++) {
+            cRider* rider = Riders[i];
+            const int before = rider->PissedOff ? rider->PissedAIIndex : -1;
+            rider->PissedOff = false;
+            rider->PissedAIIndex = -1;
+            rider->PissedOffType = kAGG_NEUTRAL;
+            if (rider->isHuman() || rider->Elsewhere || rider->Actor) {
+                continue;
+            }
+            float best = 1e10f;
+            for (int j = 0; j < NumberOfRidersAllocated; j++) {
+                cRider* other = Riders[j];
+                if (j == i || !rider->Opponents[j].IsValid || other->isPastFinishLine()) {
+                    continue;
+                }
+                float far = fabsf(rider->getDistanceLeft() - other->getDistanceLeft()) + 500.0f;
+                for (int k = 0; k < i; k++) {
+                    if (Riders[k]->PissedOff && Riders[k]->PissedAIIndex == j) {
+                        far += 1000.0f;
+                    }
+                }
+                if (other->isHuman()) {
+                    far *= 0.4f;
+                }
+                if (j == before) {
+                    far *= 0.6f;
+                }
+                if (far < best) {
+                    best = far;
+                    rider->PissedAIIndex = j;
+                    rider->PissedOff = true;
+                    rider->PissedOffType = kAGG_HARD;
+                }
+            }
+        }
+        return;
+    }
     for (int i = 0; i < NumberOfRidersAllocated; i++) {
         Riders[i]->PissedOff = false;
         Riders[i]->PissedAIIndex = -1;
@@ -151,6 +190,9 @@ void cAI::UpdateRankingPlacement()
             } else {
                 keys[i] = rider->getMetrix()->getTotals().TotalPoints;
             }
+            break;
+        case AI_RR_Knocks: // ONLINE
+            keys[i] = rider->getMetrix()->getTotals().NumFrags - rider->getMetrix()->getTotals().NumDeaths;
             break;
         }
     }

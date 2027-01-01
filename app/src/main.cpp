@@ -1220,7 +1220,6 @@ int Run(Options opt) {
       const bool plays = game && game->style;
       lists.listedOnly = !plays;
       for (const online::BoardType& b : game ? game->content({})->BoardTypes() : std::vector<online::BoardType>{}) lists.boards.push_back({b.name, b.id});
-      for (online::Style::OwnEvent& e : plays ? game->style({})->OwnEvents() : std::vector<online::Style::OwnEvent>{}) lists.ownEvents.push_back({app::TypeOf(e.kind, false), std::move(e.name)});
       for (online::EventOption& o : plays ? game->style({})->Options() : std::vector<online::EventOption>{}) {
         launcher::LobbyOption& option = lists.options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents, o.modifier});
         for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
@@ -1875,8 +1874,6 @@ int Run(Options opt) {
     std::vector<std::unique_ptr<online::Content>> contents;
     contents.push_back(withOthers(makeContent(*game, files[0])));  // the Settings > Games options are the games' own: none of them reaches SSX Online
     std::unique_ptr<online::Style> style = play->style(files[1]);
-    const auto own = style->OwnEvents();
-    if (!online::EveryGameHas(rules.kind) && std::none_of(own.begin(), own.end(), [&](const auto& e) { return e.kind == rules.kind; })) rules.kind = online::EventKind::Race;
     if (const size_t players = guests.size() + 1, there = std::min(contents[0]->Players(), style->Players()); players > there) {
       startProblem = there < 2 ? std::format("Split screen isn't ready yet for {}. Pick another, or have the guests leave with their back button.",
                                              style->Players() < 2 ? "the game you play as" : "this map's game")

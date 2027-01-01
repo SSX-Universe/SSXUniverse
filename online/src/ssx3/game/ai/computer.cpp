@@ -155,6 +155,22 @@ void cComputer::getCruiseCmd(tCruiseCmd& cmd)
         cmd.AttackLeft = 1;
     }
     (this->*cruiseLogic)(cmd);
+    if (SSXApp->Knockdown && PissedOff && mCruiseLogicID != 0) { // ONLINE: catches up with whom they go for, or waits, as in SSX (2000)
+        cRider* quarry = SSXApp->getGame()->getAI()->getRider(PissedAIIndex);
+        const float behind = DistanceLeft - quarry->getDistanceLeft(), speed = ~Velocity;
+        cRider* player = getRival();
+        if (behind > 1000.0f || (player != 0 && DistanceLeft - player->getDistanceLeft() > 2500.0f)) { // nor do they wait for each other while the player gets away
+            cmd.setCruiseBrake(0.0f);
+            setupRecklessCrouch(cmd);
+        } else if (behind < -400.0f) {
+            cmd.BoostHeld = 0;
+            cmd.BoostPressed = 0;
+            cmd.setCruiseCrouch(0.0f);
+            if (speed > 600.0f && speed > ~quarry->getVelocity() - 400.0f) {
+                cmd.setCruiseBrake(1.0f);
+            }
+        }
+    }
 }
 
 // Holds jump until the take-off point (the end of the pipe jump, or a jump event just ahead) and steers
@@ -492,6 +508,14 @@ bool cComputer::checkForRail()
 // the path, targets the closest rider within 700 in front of it (or beside it, for a rider to attack).
 bool cComputer::checkForTargets(bool& attack)
 {
+    if (SSXApp->Knockdown) { // ONLINE: the one they go for, from further off
+        const float reach = mTargetID >= 0 ? 4000.0f : 3000.0f;
+        const bool near = PissedOff && Opponents[PissedAIIndex].XYDist < reach && PathDistXY < (mTargetID >= 0 ? 900.0f : 700.0f) &&
+                          !SSXApp->getGame()->getAI()->getRider(PissedAIIndex)->isPastFinishLine();
+        mTargetID = near ? PissedAIIndex : -1;
+        attack = true;
+        return near;
+    }
     if (mTargetID >= 0) {
         if (Opponents[mTargetID].XYDist > 700.0f * 1.5f || PathDistXY > 600.0f) {
             mTargetID = -1;
@@ -1187,7 +1211,11 @@ bool cComputer::checkForBlock()
 // Every sixth tick, looks for a rider beside this one that it is angry enough to punch.
 bool cComputer::checkForPunching(bool& right)
 {
-    if (tickFrame60() && AITick() % 6 == 0) {
+    const bool knockdown = SSXApp->Knockdown; // ONLINE: about it, as in SSX (2000)
+    if (knockdown && (!tickFrame60() || (AITick() + getAIIndex() * 7) % 24 != 0 || _AIrand() % 100 >= 60)) {
+        return false;
+    }
+    if (tickFrame60() && (knockdown || AITick() % 6 == 0)) {
         cAI* ai = SSXApp->getGame()->getAI();
         for (int i = 0; i < ai->getNumRiders(); i++) {
             if (i != getAIIndex() && Opponents[i].XYDist < 200.0f) {
@@ -1196,7 +1224,11 @@ bool cComputer::checkForPunching(bool& right)
                 float side = EA::Math::fAbs(angle);
                 if (side > deg2rad(30.0f) && side < deg2rad(150.0f)) {
                     bool isAngry = cBEAggressionInterface::getThis()->getAggression(getAIIndex(), i) >= kAGG_HARD;
-                    if (isAngry && LastPunchTick + 120 < AITick()) {
+                    if (knockdown) { // ONLINE: anybody who still stands
+                        const cRider* other = ai->getRider(i);
+                        isAngry = Opponents[i].IsValid && other->getMotionState() != MS_Wipeout && !other->isPastFinishLine();
+                    }
+                    if (isAngry && LastPunchTick + (knockdown ? 40 : 120) < AITick()) {
                         right = angle > 0.0f;
                         LastPunchTick = AITick();
                         return true;
@@ -1223,6 +1255,11 @@ float cComputer::setupWarp()
 {
     cBENewRaceInterface* race = static_cast<cBENewRaceInterface*>(cBE::getBE()->getInterface(kInt_Newrace));
     cRider* rival = getRival();
+    if (SSXApp->Knockdown && rival != 0) { // ONLINE: stays among the players, as there is nobody to knock down elsewhere
+        const float near = 1000.0f, far = 6000.0f;
+        const float ahead = rival->getDistanceLeft() - DistanceLeft;
+        return 1.0f + 0.35f * bracket(0.0f, (-ahead - near) / far, 1.0f) - 0.2f * bracket(0.0f, (ahead - near) / far, 1.0f);
+    }
     if (rival == 0 || mGlueStrengthLevel == AI_GLUE_NONE || race->getGamePath() == kGAMEPATH_MULTIPLAYER
         || DistanceLeft < 50000.0f) {
         return 1.0f;

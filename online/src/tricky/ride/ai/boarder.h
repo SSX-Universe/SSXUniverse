@@ -137,6 +137,7 @@ public:
     /* 0x1C8 */ float LeanAngle;
     /* 0x1CC */ eRailslideMode RailslideMode;
     /* 0x1D0 */ float PunchAngle; // descriptive name
+    int Quarry = -1; // ONLINE: whom a computer rider goes for in a knockdown
     bool Elsewhere = false, ElsewherePunches = false, ElsewhereWaits = false; // ONLINE: another machine moves them, and says so of them
     bool ElsewhereSpins = false; // ONLINE: the same for a spin, which the board leaves a streamer in
     /* 0x1D4 */ int CurGrab; // descriptive names: the grab, kIS_NoGrab for none
@@ -403,7 +404,7 @@ public:
     // Descriptive name: counts a wipeout for the rider's score.
     void recordWipeout();
     // Descriptive name: counts a rider this one knocked down and fills the boost bar.
-    void awardKnockdown();
+    void awardKnockdown(const cBoarder* of);
     // Descriptive name: stops the rider's animation and takes them out of the race at its end.
     void stopRider();
     // Descriptive name: puts the rider back at the gate to wait for the lesson.

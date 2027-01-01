@@ -690,6 +690,7 @@ public:
     const auto word = [&](c1PTrackLoad::tText to, u32 id) { Write(to, LanguageText(language, id)); };
     word(c1PTrackLoad::kText_Title, freeride ? hud::kLOAD_practice : hud::kLOAD_singleevent);
     word(c1PTrackLoad::kText_Mode, event.kind == EventKind::TimeChallenge ? hud::kLOAD_timedracesubheading : race ? hud::kLOAD_racesubheading : freeride ? hud::kLOAD_freeridesubheading : hud::kLOAD_showoffsubheading);
+    if (event.kind == EventKind::Knockdown) Write(c1PTrackLoad::kText_Mode, u"knockdown");  // the game has no word for it
     if (event.mirrored) Write(c1PTrackLoad::kText_Mode, u"mirror " + std::u16string(LanguageText(language, race ? hud::kLOAD_racesubheading : hud::kLOAD_showoffsubheading)));
     word(c1PTrackLoad::kText_DifficultyLabel, hud::kLOAD_difficulty);
     word(c1PTrackLoad::kText_LocationLabel, hud::kLOAD_location);

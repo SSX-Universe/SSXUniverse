@@ -88,6 +88,8 @@ public:
     void setUnicodeString(const unsigned short* string);
     // ONLINE: narrower if it would be wider than that, for words the game doesn't have.
     void narrow(float room);
+    // ONLINE: if set, the string's parts between tabs are columns of that width, each part in the middle of its own.
+    float mColumnWidth = 0.0f;
 
     /* 0x74 */ tAttrText mAttrText;
     /* 0x78 */ tARGB mShadowColour;

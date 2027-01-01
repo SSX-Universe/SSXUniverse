@@ -142,6 +142,28 @@ void cUIText::render2D(float x, float y)
         t3Vector textPosition = position;
         applyPivot(&textPosition, size);
         position.y += font->getMaxCharHeight() * scale.y + 3.0f;
+        if (mColumnWidth > 0.0f) { // ONLINE
+            float middle = position.x + mColumnWidth * 0.5f;
+            unsigned short part[32];
+            int length = 0;
+            for (const unsigned short* c = string;; c++) {
+                if (*c != '\t' && *c != 0) {
+                    if (length < 31) {
+                        part[length++] = *c;
+                    }
+                    continue;
+                }
+                part[length] = 0;
+                font->textExtent(scale.x, scale.y, part, &bounds, false);
+                font->text(middle - bounds.W * 0.5f, textPosition.y, part);
+                middle += mColumnWidth;
+                length = 0;
+                if (*c == 0) {
+                    break;
+                }
+            }
+            continue;
+        }
         font->text(textPosition.x, textPosition.y, string);
     } while (line < mNumLines);
 }

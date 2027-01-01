@@ -398,7 +398,7 @@ bool OnlineView::InfoAsked() const {
 launcher::RaceInfo OnlineView::Info() const {
   launcher::RaceInfo info{.gameId = style_->GameId(), .courseId = courseId_, .game = {}, .map = {}, .event = {}, .more = {}, .ranked = !Freeride(), .riders = {}};
   info.event = std::string(rules_.mirrored ? "Mirror " : "") + online::EventKindName(rules_.kind);
-  if (rules_.kind == online::EventKind::Knockdown) info.pointsName = "Hits / falls";
+  if (rules_.kind == online::EventKind::Knockdown) info.pointsName = "Hits", info.pointsName2 = "Falls";
   if (watching_) info.more.push_back("Replay");
   for (const online::EventOption& o : style_->Options()) {
     if (!o.modifier) continue;
@@ -410,7 +410,8 @@ launcher::RaceInfo OnlineView::Info() const {
   if (Freeride()) std::sort(all.begin(), all.end(), [](const Placed& a, const Placed& b) { return a.rider < b.rider; });
   for (const Placed& p : all) {
     launcher::RaceInfo::Rider r{.name = p.name, .characterId = p.me ? characterId_ : p.rider > 0 && p.rider <= others_.size() ? others_[p.rider - 1].characterId : std::string{}, .character = {},
-                                .points = rules_.kind == online::EventKind::Knockdown ? std::format("{} / {}", online::Knocks::Of(p.points).hits, online::Knocks::Of(p.points).falls) : std::to_string(p.points), .result = {}, .mine = p.me || (guests_ && p.rider <= guests_), .gone = !p.here || p.out};
+                                .points = rules_.kind == online::EventKind::Knockdown ? std::to_string(online::Knocks::Of(p.points).hits) : std::to_string(p.points), .result = {}, .mine = p.me || (guests_ && p.rider <= guests_), .gone = !p.here || p.out};
+    if (rules_.kind == online::EventKind::Knockdown) r.points2 = std::to_string(online::Knocks::Of(p.points).falls);
     r.result = !p.here ? "Left" : p.out ? "DNF" : p.time ? TimeText(*p.time) : std::format("{:.0f} m to go", p.left);
     if (const online::PartyMember* m = party_ && !watching_ && p.here && (p.me || (p.rider > 0 && p.rider <= others_.size())) ? party_->Find(p.me ? party_->Me() : others_[p.rider - 1].id) : nullptr; m && !m->computer) {
       r.online = true, r.signal = static_cast<launcher::PartyPlayer::Signal>(m->signal), r.ping = m->ping < 0.0f ? -1 : static_cast<int>(m->ping * 1000.0f + 0.5f);

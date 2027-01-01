@@ -1301,19 +1301,18 @@ SSX_TEST(MapsListedForEachKindOfEventFollowIt) {
   h.app->SetLeaderboards(runs);
   CHECK_EQ(lobby.GhostFile(), std::string("0.ghost"));  // the best again
 
-  // An event that only one game has is played as that game: picking it brings the game along, and no other can be picked with it.
+  // A knockdown is every game's, and goes by the race's map.
   for (launcher::GameEntry& e : h.app->Main().MutableEntries()) {
     if (e.id == "ssx3" || e.id == "ssx") e.state = launcher::InstallState::Installed;
   }
   std::vector<launcher::GameEventLists> lists = {{.gameId = "ssx3", .maps = maps, .characters = {{.name = "Mac", .contentId = "ssx3/rider/mac"}}},
                                                  {.gameId = "ssx", .maps = {{.name = "Own", .contentId = "o"}}, .characters = {{.name = "Zoe", .contentId = "ssx/rider/zoe"}}}};
-  lists[1].ownEvents = {{EventType::Knockdown, "Knockdown (its game)"}};
   h.app->SetEventLists(std::move(lists));
   h.Frame();
   CHECK(lobby.PickGame("ssx3") && lobby.PickMap("p"));
   lobby.SetEventType(EventType::Knockdown);
-  CHECK(lobby.Settings().type == EventType::Knockdown && lobby.CurrentGame()->id == "ssx" && lobby.MapName() == "Peak Race" && !lobby.NotKept().empty());
-  CHECK(!lobby.PickGame("ssx3") && lobby.CurrentGame()->id == "ssx" && lobby.Settings().type == EventType::Knockdown);
+  CHECK(lobby.Settings().type == EventType::Knockdown && lobby.CurrentGame()->id == "ssx3" && lobby.MapName() == "Peak Race" && !lobby.NotKept().empty());
+  CHECK(lobby.PickGame("ssx") && lobby.PickMap("p") && lobby.CurrentGame()->id == "ssx" && lobby.Settings().type == EventType::Knockdown);
   // A time challenge is every game's, ridden alone.
   lobby.SetEventType(EventType::TimeChallenge);
   CHECK(lobby.PickGame("ssx3") && lobby.Settings().type == EventType::TimeChallenge && lobby.Opponents() == 0 && !lobby.NotKept().empty());

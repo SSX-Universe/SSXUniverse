@@ -20,7 +20,6 @@ std::vector<Map> AllMaps();
 const std::vector<std::string>& AllGames();  // PartyEvent::playId
 // The game's options as the lobby starts with them (EventOption::standard): this program has no style to ask.
 std::string StandardChoices(std::string_view playId);
-bool HasEvent(std::string_view playId, online::EventKind kind);  // Style::OwnEvents: whether it can be held as that game
 bool IsModifier(std::string_view key);  // EventOption::modifier
 
 // Events by the names that the server and the room program use for them.

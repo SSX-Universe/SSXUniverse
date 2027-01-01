@@ -66,7 +66,7 @@ struct LeaderboardFrame : detail::ScreenFrame {
 
 static std::vector<EventType> Modes() {
   std::vector<EventType> all;
-  std::copy_if(std::begin(kEveryGamesEvents), std::end(kEveryGamesEvents), std::back_inserter(all), [](EventType t) { return OnLeaderboards(t) && BoardOf(t) == t; });
+  std::copy_if(std::begin(kListedEvents), std::end(kListedEvents), std::back_inserter(all), [](EventType t) { return OnLeaderboards(t) && BoardOf(t) == t; });
   return all;
 }
 

@@ -69,6 +69,7 @@ public:
     int Points = 0; // the rider's
     int EndOfRaceTimer = 0; // ticks left for those still riding, once somebody has finished
     int TimeLimitTicks = 0; // how long the event lasts; 0 for no limit
+    char Knocks[32] = {}; // of a knockdown, in place of the time at the finish; empty otherwise
 };
 
 struct tBEOptionDB {
@@ -93,6 +94,7 @@ struct tHUDResults {
         unsigned short Name[64] = {};
         int TimeMs = -1;                // below zero without one
         int Points = 0;
+        char Knocks[16] = {};           // in a knockdown: hits and falls
         bool Me = false, Here = true;   // and whether they are still in the race
     } Rows[6];
     int NumRows = 0;
@@ -100,6 +102,7 @@ struct tHUDResults {
     unsigned short Status[200] = {};    // what is to be waited for; empty for nothing
     int MyPlace = 1, MyTimeMs = 0, MyPoints = 0;
     int PeakEvent = -1; // which of the six down a whole peak (getPeakEventName, from kGAMEEVENT_TIME_PEAK1)
+    bool Knockdown = false;
     bool ByPoints = false; // an event ranked by points (Slopestyle), not by time
     bool MyOut = false; // didn't finish in time
     bool NewRecord = false, Party = false, AllDone = false;

@@ -45,7 +45,10 @@ float DrawRaceInfo(render::Canvas& canvas, const ui::Theme& theme, const RaceInf
   const float nameX = left + inset + placeW, room = pointsX - pointsW - nameX, nameW = room * 0.58f, characterX = nameX + nameW + 16.0f * s, characterW = room - nameW - 28.0f * s;
   text(theme.fontRegular, headPx, nameX, y, 0.0f, "Rider", theme.textDim, nameW);
   text(theme.fontRegular, headPx, characterX, y, 0.0f, "Character", theme.textDim, characterW);
-  text(theme.fontRegular, headPx, pointsX, y, 1.0f, race.pointsName, theme.textDim, pointsW);
+  const bool two = !race.pointsName2.empty();  // what it goes by is two numbers, a column for each
+  const float eachW = two ? pointsW * 0.5f : pointsW;
+  text(theme.fontRegular, headPx, pointsX - (pointsW - eachW), y, 1.0f, race.pointsName, theme.textDim, eachW);
+  if (two) text(theme.fontRegular, headPx, pointsX, y, 1.0f, race.pointsName2, theme.textDim, eachW);
   if (race.ranked) text(theme.fontRegular, headPx, resultX, y, 1.0f, "Time", theme.textDim, resultW);
   y += 14.0f * s;
   // Everybody in a party fits. More than that ride only against computer riders.
@@ -67,7 +70,8 @@ float DrawRaceInfo(render::Canvas& canvas, const ui::Theme& theme, const RaceInf
     text(theme.fontSemiBold, px, nameX, base, 0.0f, name, color, nameW);
     if (r.online) detail::DrawConnection(canvas, theme, connection, Vec2(nameX + canvas.MeasureText(theme.fontSemiBold, px, name), base), px);
     if (r.character != r.name) text(theme.fontRegular, px, characterX, base, 0.0f, r.character, theme.textDim, characterW);
-    text(theme.fontSemiBold, px, pointsX, base, 1.0f, r.points, color, pointsW);
+    text(theme.fontSemiBold, px, pointsX - (pointsW - eachW), base, 1.0f, r.points, color, eachW);
+    if (two) text(theme.fontSemiBold, px, pointsX, base, 1.0f, r.points2, color, eachW);
     if (race.ranked) text(theme.fontSemiBold, px, resultX, base, 1.0f, r.result, color, resultW);
     y += rowH;
   }

@@ -52,6 +52,8 @@ void cOVState_FINAL_STANDINGS::onCreateScreen()
 
 // Fills the final standings the first time the screen comes up: the track and event title, the results title for
 // the game path, each rider's name with their time, the help line and the overlay menu options.
+static const float kKnocksColumn = 66.0f; // ONLINE: of a knockdown's hits, and of its falls
+
 bool cOVState_FINAL_STANDINGS::onGainTransition(bool)
 {
     if (Unknown9C != 0) {
@@ -91,12 +93,14 @@ void cOVState_FINAL_STANDINGS::fillIn()
         static const char* const kPeakEvents[] = { "kT_EventPk1Race", "kT_EventPk2Race", "kT_EventAllPeakRace",
                                                    "kT_EventPk1Jam", "kT_EventPk2Jam", "kT_EventAllPeakJam" };
         const int peak = results.PeakEvent;
-        if (peak >= 0 && peak < 6) {
+        if (peak >= 0 && peak < 6 && !results.Knockdown) {
             name = kPeakEvents[peak];
             at = title;
         }
         unsigned short* event = locale->getStringByHash(GetHashValue32(name));
-        if (event && USTR_length(event) < 64) {
+        if (results.Knockdown) {
+            strcpy(at, "KNOCKDOWN"); // the game has no word for it
+        } else if (event && USTR_length(event) < 64) {
             USTR_copy(at, event);
         }
         text->setUnicodeString(title);
@@ -108,7 +112,12 @@ void cOVState_FINAL_STANDINGS::fillIn()
     const bool points = results.ByPoints; // ONLINE: by the event's kind, not the game's mode (a peak race is a time challenge)
     text = textOf(mpScreen, "finalScoreTime");
     if (text) {
-        text->setUnicodeStringByID(GetHashValue32(points ? "kT_OVRCMNScore" : "kT_OVRCMNTime"));
+        if (results.Knockdown) { // ONLINE
+            text->setAsciiString("Hits\tFalls");
+            text->mColumnWidth = kKnocksColumn;
+        } else {
+            text->setUnicodeStringByID(GetHashValue32(points ? "kT_OVRCMNScore" : "kT_OVRCMNTime"));
+        }
     }
 
     char name[0x30];
@@ -136,7 +145,10 @@ void cOVState_FINAL_STANDINGS::fillIn()
             text = textOf(mpScreen, name);
             if (text) {
                 char time[32];
-                if (points) {
+                if (results.Knockdown) {
+                    text->setAsciiString(row.Here ? row.Knocks : "DNF");
+                    text->mColumnWidth = row.Here ? kKnocksColumn : 0.0f;
+                } else if (points) {
                     snprintf(time, sizeof(time), "%d", row.Points);
                     text->setAsciiString(row.Here ? time : "DNF");
                 } else if (row.TimeMs >= 0) {
@@ -336,6 +348,8 @@ void cOVState_RACE_FINISHOV::onCreateScreen()
         char time[32];
         if (results.MyOut) { // ONLINE: ran out of time
             snprintf(time, sizeof(time), "DNF");
+        } else if (results.Knockdown) {
+            snprintf(time, sizeof(time), "%s", HUDWorld->Race.Knocks);
         } else if (!results.ByPoints) { // ONLINE: by the event's kind
             port_time_text(results.MyTimeMs, time, sizeof(time));
         } else { // ONLINE: by points, as the game's own events of tricks

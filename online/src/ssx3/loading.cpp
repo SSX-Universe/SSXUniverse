@@ -115,7 +115,7 @@ public:
     // A pipe and a jump have events of their own in this game, which are ones for points.
     const std::string_view kind = own && code.size() == 4 ? std::string_view(code).substr(1, 2) : std::string_view();
     load_.Mode = event.kind == online::EventKind::Freeride ? game::kGAMEMODE_FREERIDE
-                 : event.kind == online::EventKind::Race   ? game::kGAMEMODE_RACE
+                 : event.kind == online::EventKind::Race || event.kind == online::EventKind::Knockdown ? game::kGAMEMODE_RACE
                  : event.kind == online::EventKind::TimeChallenge ? game::kGAMEMODE_TIMECHALLENGE
                  : kind == "BA"                             ? game::kGAMEMODE_BIGAIR
                  : kind == "HP"                             ? game::kGAMEMODE_HALFPIPE

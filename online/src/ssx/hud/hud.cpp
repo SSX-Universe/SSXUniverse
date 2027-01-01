@@ -392,8 +392,11 @@ private:
     a.Shapes.setColour(0.45f, 0.1f, 0.1f, 0.1f);
     a.Shapes.drawRect(left - 8.0f, kTop - 5.0f, kWidth + 16.0f, kRow * static_cast<float>(rows + 1) + 10.0f);
     a.Graphics.SetDrawLayer(hud::HUD_LAYER_TEXT + 1);
+    const bool knocked = v.event == online::EventKind::Knockdown;  // hits and falls, a column for each
+    constexpr float kKnocks = 40.0f;
+    if (knocked) line("Hits", left + kWidth - kKnocks, kTop, kKnocks - 4.0f, true, hud::kWhite), line("Falls", left + kWidth, kTop, kKnocks - 4.0f, true, hud::kWhite);
     const auto seen = std::find_if(v.standings.begin(), v.standings.end(), [](const HudPlaced& p) { return p.watched; });
-    if (seen != v.standings.end()) line("Watching " + seen->name, left, kTop, kWidth, false, hud::kYellow);
+    if (seen != v.standings.end()) line("Watching " + seen->name, left, kTop, knocked ? kWidth - 2.0f * kKnocks - 4.0f : kWidth, false, hud::kYellow);
     // Down to the one who is watched, if there are more than fit.
     const size_t shown = seen == v.standings.end() ? 0 : static_cast<size_t>(seen - v.standings.begin()), first = shown >= rows ? shown + 1 - rows : 0;
     for (size_t i = 0; i < rows; ++i) {
@@ -402,10 +405,11 @@ private:
       const hud::tARGB colour = p.watched ? hud::kYellow : p.me ? hud::tARGB(1.0f, 0.6f, 0.8f, 1.0f) : hud::kWhite;
       const int time = p.time ? Hundredths(*p.time) : 0;
       const std::string result = !p.here ? "Left" : p.out ? "DNF" : v.event == online::EventKind::Slopestyle ? std::to_string(p.points)
-                                 : v.event == online::EventKind::Knockdown ? std::format("{} - {}", online::Knocks::Of(p.points).hits, online::Knocks::Of(p.points).falls) : p.time ? std::format("{}:{:02}.{:02}", time / 6000, time / 100 % 60, time % 100)
+                                 : knocked ? std::to_string(online::Knocks::Of(p.points).falls) : p.time ? std::format("{}:{:02}.{:02}", time / 6000, time / 100 % 60, time % 100)
                                  : std::format("{} m", static_cast<int>(std::clamp(std::isfinite(p.left) ? p.left : 0.0f, 0.0f, 1e6f) + 0.5f));
       line(std::to_string(first + i + 1), left, y, 20.0f, false, colour);
-      line(p.name, left + 24.0f, y, kWidth - 24.0f - 66.0f, false, colour);
+      line(p.name, left + 24.0f, y, kWidth - 24.0f - (knocked ? 2.0f * kKnocks + 4.0f : 66.0f), false, colour);
+      if (knocked && p.here && !p.out) line(std::to_string(online::Knocks::Of(p.points).hits), left + kWidth - kKnocks, y, kKnocks - 4.0f, true, colour);
       line(result, left + kWidth, y, 62.0f, true, colour);
       if (p.here && !p.out) {  // how far down they are
         const float at = left + 24.0f, all = kWidth - 24.0f, under = y + kRow - 3.5f;

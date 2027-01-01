@@ -15,9 +15,10 @@ namespace ssx::launcher {
 
 // The kinds of event. A room's is told on the network by its number, so new ones go at the end.
 enum class EventType { Race, Slopestyle, MirrorRace, MirrorSlopestyle, Freeride, Knockdown, TimeChallenge, Count };
-// Those of every SSX game, as the menus list them; the others are LobbyGame::ownEvents.
-inline constexpr EventType kEveryGamesEvents[] = {EventType::Race, EventType::Slopestyle, EventType::MirrorRace, EventType::MirrorSlopestyle, EventType::TimeChallenge, EventType::Freeride};
-constexpr bool EveryGameHas(EventType type) { return type != EventType::Knockdown; }
+// As the menus list them.
+inline constexpr EventType kListedEvents[] = {EventType::Race, EventType::Slopestyle, EventType::MirrorRace, EventType::MirrorSlopestyle, EventType::TimeChallenge, EventType::Knockdown, EventType::Freeride};
+// Whether picking a map that is listed for a race and for points leaves it as it is, rather than picking that event.
+constexpr bool OnAnyMap(EventType type) { return type == EventType::Knockdown || type == EventType::TimeChallenge; }
 constexpr bool WithoutOpponents(EventType type) { return type == EventType::Freeride || type == EventType::TimeChallenge; }  // no computer riders
 constexpr bool ByPoints(EventType type) { return type == EventType::Slopestyle || type == EventType::MirrorSlopestyle; }
 constexpr bool OnLeaderboards(EventType type) { return type < EventType::Freeride || type == EventType::TimeChallenge; }

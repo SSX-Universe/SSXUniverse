@@ -1,5 +1,6 @@
 #include "ssx/online/tricky/style.h"
 
+#include "../knockdown_times.h"
 #include "../ea/fonts.h"
 #include "effect_pictures.h"
 #include "guest_riders.h"
@@ -137,7 +138,9 @@ public:
   std::vector<Image> LoadPictures() const override { return ThrownPictures(filesDir_); }
   bool AdaptCharacter(Character& character, std::string* error) const override { return AdaptGuestCharacter(filesDir_, character, error); }
 
-  std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules, float) const override { return EventSeconds(courseId, rules.kind); }
+  std::optional<double> TimeLimit(std::string_view courseId, const EventRules& rules, float metres) const override {
+    return rules.kind == EventKind::Knockdown ? KnockdownSeconds(courseId, metres) : EventSeconds(courseId, rules.kind);
+  }
 
   float Abilities(const EventChoices& choices, std::string_view) const override { return RulesFrom({.choices = choices}).abilities; }
 

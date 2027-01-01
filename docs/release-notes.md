@@ -30,7 +30,7 @@ What each version brings to players, newest first. The text of a version is also
 - **Painted clothes and boards in SSX 3 itself**, in Equip Gear. You need to own the piece, or a board of that type.
 - **Texture mods in SSX Online.** Only you see them.
 - **The Mod List shows which mods clash**, and which of them wins.
-- **Knockdown**, a new event in SSX Online from SSX (2000): shove the others off their boards. Most hits, less your own falls, wins.
+- **Knockdown**, a new event in SSX Online, played as SSX (2000), SSX Tricky or SSX 3: shove the others off their boards. Most hits, less your own falls, wins.
 - **Chat in the lobby** of Online Play and Direct Connect: press M, or Square on a controller. Swearing and links are starred out. In Room settings you can mute a player, or report one in Online Play. It isn't private: whoever runs the server could read it.
 - **Menu sounds** in the launcher's own style.
 

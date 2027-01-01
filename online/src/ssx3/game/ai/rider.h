@@ -614,12 +614,12 @@ public:
     void updateCollideInfo();
     float calculateAheadDist(bool unknown);
     float objectIntersect(cWorldIntersectType& test, tIntersectInfo& info);
-    void doOpponentCollision(cRider* opponent, float unknown, t4Vector& normal, bool unknown2);
+    bool doOpponentCollision( /* ONLINE: whether they fall */ cRider* opponent, float unknown, t4Vector& normal, bool unknown2);
     void doBump(const tCollideInfo& collide, bool unknown);
     // ONLINE: a rider whom another machine moves. Here they are put where that one says, before each step.
     bool isBlocking() const;
     bool isPunching() const;
-    void doElsewhereCollision(cRider* opponent, float impulse, const t4Vector& direction, bool isPunch);
+    bool doElsewhereCollision(cRider* opponent, float impulse, const t4Vector& direction, bool isPunch);
     bool Elsewhere = false, ElsewhereBlocks = false, ElsewherePunches = false, ElsewherePunchesRight = false;
     // ONLINE: one who rides by another game's rules, whom the course's things only know to be there (../course_life.h): what
     // the course does to them is listed here instead. Leads: the mountain is loaded around them.
@@ -656,6 +656,7 @@ public:
     void flagEventBoostPowerUp(float amount, int source);
     void flagEventAddCollectible(int peak, int cash);
     float getDistanceLeft() const;
+    void knockedDown(cRider* by); // ONLINE: in a knockdown, by somebody who didn't fall themselves
     bool isPastFinishLine() const { return PostFinishSec >= 0.0f; }
     // PSP inlines: the section of the patch under the rider (sections 0-16 are the race courses).
     tResourceID getPatchRID() { return PatchRID; } // PSP name

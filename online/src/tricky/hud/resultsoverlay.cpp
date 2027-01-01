@@ -214,7 +214,7 @@ void cRaceResultsOverlay::setup()
     }
     // Each kind of event fills in its own page.
     if (gGameData.Roster.Mode != kGameModePracticeShowoff) {
-        setupRaceResults();
+        gGameData.Roster.Mode == kGameModePracticeKnockdown ? setupKnockdownResults() : setupRaceResults();
     } else if (gGameData.Roster.Count == 1) {
         setupShowoffResults();
     } else {
@@ -301,6 +301,53 @@ void cRaceResultsOverlay::setupShowoffTable()
         } else {
             setColumnText(2, i, results->Points[entry]);
         }
+    }
+}
+
+// ONLINE: place, name, hits and falls, as SSX (2000) has it. This game has no words for it.
+void cRaceResultsOverlay::setupKnockdownResults()
+{
+    static const unsigned short kHits[] = { 'h', 'i', 't', 's', 0 }, kFalls[] = { 'f', 'a', 'l', 'l', 's', 0 };
+    static const unsigned short kTitle[] = { 'K', 'n', 'o', 'c', 'k', 'd', 'o', 'w', 'n', ' ', 'R', 'e', 's', 'u', 'l', 't', 's', 0 };
+    tHUDRoster* roster = gGameData.getRoster();
+    tHUDResults* results = gGameData.getResults();
+    float top = getOverlayPicture(PICTURE_PANEL_CORNER)->Height + 10.0f;
+    setRows(top + 7.0f + 23.0f + 39.0f);
+    setColumnX(0, 81.0f);
+    setColumnWidth(0, 83.0f);
+    setColumnWidth(1, 218.0f);
+    setColumnWidth(2, 100.0f);
+    setColumnWidth(3, 100.0f);
+    setColumnAlign(0, kResultsAlignLeft);
+    setColumnAlign(1, kResultsAlignLeft);
+    setColumnAlign(2, kResultsAlignRight);
+    setColumnAlign(3, kResultsAlignRight);
+    setColumnHeader(0, appText(kOvTitlePlace));
+    setColumnHeader(1, appText(kOvTitleName));
+    setColumnHeader(2, kHits);
+    setColumnHeader(3, kFalls);
+    SmallThirdHeading = 0;
+    NumColumns = 4;
+    setTitle(kTitle);
+    for (int i = 0; i < NumRows; i++) {
+        int entry = results->Order[i];
+        int place = i + 1;
+        int suffix;
+        PICK_PLACE_SUFFIX(suffix, place, 1);
+        unsigned short text[kTextSize];
+        usprintf(text, "%d%s", place, appText(suffix));
+        setColumnText(0, i, text);
+        gResultsRowColours[i] = roster->Entries[entry].SlotId == -1 ? kResultsColourNone : kResultsColourYellow;
+        setName(1, i, roster->Entries[entry].Name);
+        const Knocks knocks = Knocks::Of(static_cast<u32>(results->Points[entry]));
+        usprintf(text, "%d", knocks.hits);
+        setColumnText(2, i, text);
+        if (results->FinishTimes[entry] == kDidNotFinishTime) {
+            formatRaceTime(kDidNotFinishTime, text);
+        } else {
+            usprintf(text, "%d", knocks.falls);
+        }
+        setColumnText(3, i, text);
     }
 }
 

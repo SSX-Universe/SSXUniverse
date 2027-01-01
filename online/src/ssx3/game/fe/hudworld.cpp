@@ -124,7 +124,7 @@ bool tHUDResults::operator==(const tHUDResults& o) const
 {
     for (int i = 0; i < 6; i++) {
         const tRow &a = Rows[i], &b = o.Rows[i];
-        if (a.Rank != b.Rank || a.TimeMs != b.TimeMs || a.Points != b.Points || a.Me != b.Me || a.Here != b.Here || memcmp(a.Name, b.Name, sizeof(a.Name)) != 0) {
+        if (a.Rank != b.Rank || a.TimeMs != b.TimeMs || a.Points != b.Points || strcmp(a.Knocks, b.Knocks) != 0 || a.Me != b.Me || a.Here != b.Here || memcmp(a.Name, b.Name, sizeof(a.Name)) != 0) {
             return false;
         }
     }

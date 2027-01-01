@@ -240,7 +240,10 @@ cHUDOverlay::cHUDOverlay()
         HighParts &= ~HUD_TRICK_GOAL;
     }
     switch (raceMode) {
-    case kGameModePracticeKnockdown:
+    case kGameModePracticeKnockdown: // ONLINE: the clock, and the words for who was knocked down
+        LowParts |= HUD_RACE_TIME | HUD_KNOCKDOWN;
+        MediumParts |= HUD_RACE_TIME | HUD_CHECKPOINT | HUD_KNOCKDOWN;
+        HighParts |= HUD_RACE_TIME | HUD_CHECKPOINT | HUD_KNOCKDOWN;
         break;
     case kGameModePracticeFreeride:
     case kGameModeLesson:

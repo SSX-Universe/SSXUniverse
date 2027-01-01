@@ -603,12 +603,20 @@ void cBoarder::resetToPath(float height)
     tRaceRoster* roster = gGameData.getRoster();
     if (roster->Mode == kGameModePracticeKnockdown) {
         // As far ahead as the others have left to go on average.
-        if (gGameData.Roster.Count >= 2) {
-            float sum = -DistanceLeft;
-            for (int i = 0; i < roster->Count; i++) {
-                sum += cAppMan::TheAppMan->Game->getRider(i)->DistanceLeft;
+        // ONLINE: without those who are at the finish, which would take whoever is lost nearly there.
+        float sum = 0.0f;
+        int others = 0;
+        for (int i = 0; i < roster->Count; i++) {
+            const cBoarder* of = cAppMan::TheAppMan->Game->getRider(i);
+            if (of == this || of->FinishTime >= 0) {
+                continue;
             }
-            startReset(sum / (roster->Count - 1), height);
+            sum += of->DistanceLeft;
+            others++;
+        }
+        if (others > 0) {
+            // ONLINE: that is how far ahead to put them, and the game's unfinished mode gave what is left, kilometres of it
+            startReset(DistanceLeft - sum / others, height);
             return;
         }
     } else if (gGameData.Roster.Count >= 2 && DistanceLeft > 10000.0f && roster->Laps == 0 &&
@@ -1859,11 +1867,17 @@ void cBoarder::addShowoffBoost(float power)
 
 void cBoarder::recordWipeout()
 {
+    if (gGameData.Roster.Mode == kGameModePracticeKnockdown && FinishTime >= 0) {
+        return; // ONLINE: the results are up by then, and others may still be riding
+    }
     RiderMetrix.evWipeout(gGameData.Roster.Mode == kGameModePracticeKnockdown);
 }
 
-void cBoarder::awardKnockdown()
+void cBoarder::awardKnockdown(const cBoarder* of)
 {
+    if (gGameData.Roster.Mode == kGameModePracticeKnockdown && (FinishTime >= 0 || of->FinishTime >= 0)) {
+        return; // ONLINE: as recordWipeout
+    }
     RiderMetrix.evFrag();
     flagEventBoostPowerUp(1.0f);
 }

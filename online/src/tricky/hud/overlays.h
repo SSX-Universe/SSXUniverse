@@ -419,6 +419,7 @@ public:
     virtual bool isEnabled(int entry) const { return Entries[entry].Id != RESULTS_RESTART || CanRestart; }
     // Descriptive name: the results page of a single race.
     void setupRaceResults();
+    void setupKnockdownResults(); // ONLINE: as SSX (2000) has them
     void setupShowoffTable(); // ONLINE: of any number of riders, laid out as a race's
     // Descriptive name: the results page of a showoff.
     void setupShowoffResults();

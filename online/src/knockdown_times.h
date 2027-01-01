@@ -1,5 +1,5 @@
 #pragma once
-// How long a knockdown lasts on each course, in seconds. The game has no times for one, so these are ours, to change by feel: well over
+// How long a knockdown lasts on each course, in seconds, whichever game it is played as. No game has times for one, so these are ours, to change by feel: well over
 // a third more than the slowest of six riders needed in a race to the bottom (31 December 2026), as fighting holds everybody up, and
 // at least a minute. Any other course gets one by its length.
 
@@ -8,7 +8,7 @@
 #include <optional>
 #include <string_view>
 
-namespace ssx::online::ssx1 {
+namespace ssx::online {
 
 struct KnockdownTime {
   std::string_view course;
@@ -68,4 +68,4 @@ inline std::optional<double> KnockdownSeconds(std::string_view course, float met
   return std::max(std::ceil(metres / kPace / kTens), 6.0f) * kTens;
 }
 
-}  // namespace ssx::online::ssx1
+}  // namespace ssx::online

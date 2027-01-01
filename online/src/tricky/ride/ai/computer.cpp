@@ -186,6 +186,20 @@ void cComputer::getCruiseCmd(tControlCmd* cmd)
         }
     }
     (this->*cruiseLogic)(cmd);
+    if (gGameData.Roster.Mode == kGameModePracticeKnockdown && Quarry >= 0 && mCruiseLogicID != kCruise_JumpSetup) { // ONLINE: catches up, or waits
+        const cBoarder* quarry = cAppMan::TheAppMan->Game->getRider(Quarry);
+        const float behind = DistanceLeft - quarry->DistanceLeft, speed = ~Velocity;
+        if (behind > 1000.0f) {
+            cmd->CruiseCmd.CruiseBrake = 0;
+            setupRecklessCrouch(cmd);
+        } else if (behind < -400.0f) {
+            cmd->CruiseCmd.BoostHeld = 0;
+            cmd->CruiseCmd.CruiseCrouch = 0;
+            if (speed > 600.0f && speed > ~quarry->Velocity - 400.0f) {
+                cmd->CruiseCmd.CruiseBrake = kFullStick;
+            }
+        }
+    }
 }
 
 void cComputer::getNaturalAirCmd(tControlCmd* cmd)
@@ -344,7 +358,11 @@ bool cComputer::checkForPunching(int* isLeft)
         return false;
     }
     cGame* game = cAppMan::TheAppMan->Game;
-    if (game->AI->Tick % 6) {
+    const bool knockdown = gGameData.Roster.Mode == kGameModePracticeKnockdown; // ONLINE: about it, as in SSX (2000)
+    if ((game->AI->Tick + (knockdown ? AIIndex * 7 : 0)) % (knockdown ? 24 : 6)) {
+        return false;
+    }
+    if (knockdown && 60.0f < (_AIrand() % 100) * (mAccuracy != 1.0f ? 1.0f - mAccuracy / 61.050213f : 0.0f)) {
         return false;
     }
     for (int i = 0; i < game->AI->NumberOfRidersAllocated; i++) {
@@ -352,8 +370,9 @@ bool cComputer::checkForPunching(int* isLeft)
             float angle = minradian(Heading - Slots[i].Theta);
             float size = __builtin_fabsf(angle);
             if (size > EA::Math::kPi / 6.0f && size < EA::Math::kPi - EA::Math::kPi / 6.0f) {
-                bool isEnemy = false;
-                if (PissedOff && PissedAIIndex == i) {
+                const int motion = game->getRider(i)->MotionState;
+                bool isEnemy = knockdown && motion != MS_Wipeout && motion != MS_WipeoutRecover; // ONLINE: anybody who still stands
+                if (!knockdown && PissedOff && PissedAIIndex == i) {
                     switch (PissedOffType) {
                     case kAnger_Low:
                         break;
@@ -378,6 +397,14 @@ bool cComputer::checkForPunching(int* isLeft)
 // Keeps or picks the rider to go for: the nearest one, with those behind counted as further away.
 bool cComputer::checkForTargets(int* attack)
 {
+    if (gGameData.Roster.Mode == kGameModePracticeKnockdown) { // ONLINE: the one they go for, from further off
+        const float reach = mTargetID >= 0 ? 4000.0f : 3000.0f;
+        const bool near = Quarry >= 0 && Slots[Quarry].XYDist < reach && PathDistXY < (mTargetID >= 0 ? 900.0f : 700.0f) &&
+                          cAppMan::TheAppMan->Game->getRider(Quarry)->FinishTime < 0;
+        mTargetID = near ? Quarry : -1;
+        *attack = 1;
+        return near;
+    }
     if (mTargetID >= 0) {
         if (Slots[mTargetID].XYDist > 1050.0f || PathDistXY > 600.0f) {
             mTargetID = -1;
