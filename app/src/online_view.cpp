@@ -201,6 +201,19 @@ OnlineView::OnlineView(rhi::Device& device, std::vector<std::unique_ptr<online::
   });
 }
 
+// A party's race can only be watched once it is left, and while the others load people press all kinds of buttons: it takes a
+// second press, which isn't one of a row of quick ones.
+void OnlineView::AskToLeave() {
+  constexpr double kApart = 0.6, kWithin = 5.0;  // seconds
+  const double now = platform::NowSeconds(), since = now - std::exchange(leavePressed_, now);
+  if (party_ && !(since >= kApart && since <= kWithin)) {
+    leaveAsked_ = leaveAsked_ || since > kWithin;
+    return;
+  }
+  log::Info("SSX Online: this player leaves while it loads");
+  leave_ = true;
+}
+
 bool OnlineView::DrawLoading(render::Canvas& canvas, Vec2 size, float dt) {
   if (!loading_ || !loading_->Reading()) shownFor_ += std::min(dt, 0.1f);
   if (!loading_) return false;
@@ -288,12 +301,12 @@ void OnlineView::OnEvent(const platform::Event& e) {
   // upper button goes back as well, as it does in the games.
   using platform::PadInput;
   const bool accepts = controls_.Plays(e, PadInput::South), goesBack = controls_.Plays(e, PadInput::East), looksOn = controls_.Plays(e, PadInput::North);
-  const bool shows = state_ == State::Showing && !waiting_ && !rehearsing_;
+  const bool shows = state_ == State::Showing && !waiting_ && !rehearsing_ && !(readying_ && party_);  // in a party a second press may come then
   switch (e.type) {
     case EventType::KeyDown:
     case EventType::KeyUp:
       if (e.key < platform::Key::Count) keys_[static_cast<size_t>(e.key)] = e.type == EventType::KeyDown;
-      if (e.type == EventType::KeyDown && e.key == platform::Key::Escape) (shows ? menu_ : leave_) = true;
+      if (e.type == EventType::KeyDown && e.key == platform::Key::Escape) shows ? void(menu_ = true) : AskToLeave();
       if (e.type == EventType::KeyDown && e.key == platform::Key::Enter) again_ = true;
       if (e.type == EventType::KeyDown) {
         if (e.key == Key::Up || e.key == Key::W) Press(online::HudKey::Up);
@@ -334,7 +347,7 @@ void OnlineView::OnEvent(const platform::Event& e) {
       if (down) usedPad_ = e.gamepadId;
       if (const size_t button = static_cast<size_t>(e.gamepadButton); button < std::size(FindPad(e.gamepadId).down)) FindPad(e.gamepadId).down[button] = down;
       if (down && e.gamepadButton == GamepadButton::Start && shows) menu_ = true;
-      if (down && e.gamepadButton == GamepadButton::East && !shows) leave_ = true;  // Start does nothing yet: it isn't a button to go back with
+      if (down && e.gamepadButton == GamepadButton::East && !shows) AskToLeave();  // Start does nothing yet: it isn't a button to go back with
       if (down && accepts) again_ = true;
       if (down) {
         switch (e.gamepadButton) {

@@ -3142,6 +3142,7 @@ int Run(Options opt) {
       const bool lobbyChosen = onlineView->TakeLobbyRequest(), quitChosen = onlineView->TakeQuitRequest();
       toggleMenu = onlineView->TakeMenuRequest() || toggleMenu;
       if (toggleMenu && state == app::OnlineView::State::Showing) setMenu(!menuOpen);
+      if (onlineView->TakeLeaveAsked()) app.Note("Leave the race?", "Press it again to leave", platform::NowSeconds());
       if (state == app::OnlineView::State::Failed || onlineView->LeaveRequested()) {
         if (state == app::OnlineView::State::Failed) {
           if (onlineView->Watching() || onlineView->Validating()) app.OnRunUnavailable(onlineView->Error());

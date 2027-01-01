@@ -97,6 +97,7 @@ public:
   void KeepReplays(std::function<void(online::Replay)> keep) { keepReplay_ = std::move(keep); }
   const std::string& Error() const { return error_; }  // Failed
   bool LeaveRequested() const { return leave_; }  // only while it loads: after that the menu leaves
+  bool TakeLeaveAsked() { return std::exchange(leaveAsked_, false); }  // they pressed Back once: in a party it takes another press
   bool TakeMenuRequest() { return std::exchange(menu_, false); }
   // Whose menu the next one is, 0 for the first player's; `AskedBy` is for a button that the app opens it with itself.
   bool HasGuests() const { return guests_ > 0; }
@@ -561,7 +562,9 @@ private:
   bool musicHeard_ = false;
 
   State state_ = State::Loading;
-  bool leave_ = false, menu_ = false, lobby_ = false, quit_ = false, paused_ = false;
+  void AskToLeave();
+  double leavePressed_ = -1e9;
+  bool leave_ = false, leaveAsked_ = false, menu_ = false, lobby_ = false, quit_ = false, paused_ = false;
   size_t menuPlayer_ = 0;  // who asked for the menu
   std::array<bool, static_cast<size_t>(platform::Key::Count)> keys_{};
   std::vector<Pad> pads_;
