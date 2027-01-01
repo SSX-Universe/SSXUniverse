@@ -43,7 +43,9 @@ From the materials and the shaders in the program:
 3. **Lighting for each pixel**, in the host (`SsxGfxSkin`, `game_skin.hlsl`): the direction of the light and the eye, a tangent for each
    vertex (from the texture's coordinates, as the PS2's models have none), and two more textures in the draw. The port says which
    light; the host does the sum.
-4. **Shine and reflection through the gloss map**, in place of the PS2's own pass for it, or it would shine twice.
+4. **The reflection through the gloss map.** The reflection itself is there: the PS2 version draws a picture over the rider by where the
+   normal points (`SsxGfxSkin::sphere`, pictures in `SPECMAP.SSH`), as strongly everywhere on a material. It is a picture on the Xbox too,
+   never what is really around the rider. New is only that the gloss map says where and in what colour.
 5. **The same for snow patches**, with the tangent from the patch itself. Bump maps need their smaller sizes, or snow flickers far away.
 6. **A switch** in the game's Graphics options, live as the others.
 
