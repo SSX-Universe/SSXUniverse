@@ -28,7 +28,8 @@ struct KnownVersion {
 // their machine, from their own disc.
 struct ExtraDisc {
   Console console = Console::Xbox;
-  std::string adds;    // "Textures, as a mod"
+  std::string adds;    // "textures"
+  std::string mod;     // the id of the mod that is made of it, by which the launcher knows that it is there
   bool ready = false;  // false: the launcher says that it can't be installed yet
 };
 

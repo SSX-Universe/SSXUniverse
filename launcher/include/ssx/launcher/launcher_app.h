@@ -363,6 +363,11 @@ private:
     std::string title;
     std::vector<std::string> lines;
     std::string notes;  // wrapped under the lines, and scrolled when they are long
+    struct Extra {
+      std::string gameId, game, what, mod;
+      bool ready = false;
+    };
+    std::vector<Extra> extras;  // Extras: a row each, in place of notes
     int scroll = 0;     // how far, in units of the layout
     std::string copy;   // Message: what its button copies
     bool copied = false;

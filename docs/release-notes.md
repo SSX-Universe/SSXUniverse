@@ -6,7 +6,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **New**
 
-- **Install Extras**, under the Workshop: shows which Xbox and GameCube discs will be able to add something to your games. Nothing can be installed from them yet.
+- **Install Extras**, under the Workshop: lists the games that Xbox and GameCube discs will be able to add something to, and whether it is installed. Nothing can be installed from them yet.
 
 **Changed**
 

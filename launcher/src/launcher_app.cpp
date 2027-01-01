@@ -927,13 +927,13 @@ void LauncherApp::OpenExtras() {
   dialogReturnFocus_ = ui::kNoWidget;
   dialog_.kind = DialogKind::Extras;
   dialog_.title = "Install Extras";
-  dialog_.lines = {"Versions for other consoles have things that the PlayStation 2 games don't.", "From an image of your own disc, they can be added to your game:"};
+  dialog_.lines = {"Adds what other consoles' versions have, from an image of your own disc."};
   for (const install::GameImporter* game : installer_ ? installer_->Importers() : std::vector<const install::GameImporter*>{}) {
-    const std::vector<install::ExtraDisc> extras = game->Extras();
-    if (extras.empty()) continue;
-    dialog_.notes += std::format("{}{}\n", dialog_.notes.empty() ? "" : "\n", game->GameName());
-    for (const install::ExtraDisc& e : extras) dialog_.notes += std::format("- {} version: {}{}\n", install::ConsoleName(e.console), e.adds, e.ready ? "" : " (coming later)");
+    for (const install::ExtraDisc& e : game->Extras()) {
+      dialog_.extras.push_back({std::string(game->GameId()), std::string(game->GameName()), std::format("{} version: {}", install::ConsoleName(e.console), e.adds), e.mod, e.ready});
+    }
   }
+  LookAtMods();  // for which of them are installed
   focusDialog_ = true;
 }
 
@@ -2283,11 +2283,13 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       notes.push_back({std::move(part), heading, std::exchange(first, false), listed});
     }
   }
-  const float notesH = static_cast<float>(notes.size()) * lineH;
+  const std::vector<Dialog::Extra>& extras = dialog_.extras;
+  const float step = extras.empty() ? lineH : 104.0f;  // one line of notes, or one row
+  const float notesH = static_cast<float>(extras.empty() ? notes.size() : extras.size()) * step;
   const float bareH = 70 + 64 + 24 + static_cast<float>(lines.size()) * lineH + 40 + 76 + 56;
   // As much of them as there is room for; the rest scrolls.
-  const float notesView = notes.empty() ? 0.0f : std::min(notesH, std::max(3.0f, std::floor((f.H - 200.0f - bareH - kNotesGap) / lineH)) * lineH);
-  const float panelH = bareH + (notes.empty() ? 0.0f : kNotesGap + notesView);
+  const float notesView = std::min(notesH, std::max(3.0f, std::floor((f.H - 200.0f - bareH - kNotesGap) / step)) * step);
+  const float panelH = bareH + (notesH <= 0.0f ? 0.0f : kNotesGap + notesView);
   const float panelX = (f.W - panelW) * 0.5f;
   const float panelY = (f.H - panelH) * 0.5f;
 
@@ -2309,18 +2311,34 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     y += lineH;
   }
   const int notesMost = static_cast<int>(std::ceil(notesH - notesView));
-  if (!notes.empty()) {
+  if (notesH > 0.0f) {
     y += kNotesGap;
     const Rect view = f.R(panelX + pad, y, panelW - 2 * pad, notesView);
     const ui::InputFrame& in = ui.Input();
     // Up and down have nowhere to go from the buttons, so they turn the text; the shoulder buttons a page of it.
-    const float page = std::max(lineH, notesView - lineH);
+    const float page = std::max(step, notesView - step);
     const float turn = (in.navDown ? 2 * lineH : 0.0f) - (in.navUp ? 2 * lineH : 0.0f) + (in.navNextTab ? page : 0.0f) - (in.navPrevTab ? page : 0.0f) - in.wheel * 2 * lineH;
     dialog_.scroll = std::clamp(dialog_.scroll + static_cast<int>(std::lround(turn)), 0, notesMost);
     const ui::WidgetId bar = ui::HashId("dialog_scroll");
     ui::ScrollBar(ui, canvas, theme_, bar, f.R(panelX + panelW - pad - 8, y, 8, notesView), dialog_.scroll, static_cast<int>(notesView), static_cast<int>(notesView) + notesMost);
     const float shown = ui.Animate(ui::HashId("dialog_scrolled"), static_cast<float>(dialog_.scroll), ui.IsDragging(bar) ? 60.0f : 18.0f);
     canvas.PushClip(view);
+    for (size_t i = 0; i < extras.size(); ++i) {
+      const Dialog::Extra& e = extras[i];
+      const float rowY = y - shown + static_cast<float>(i) * step, rowW = panelW - 2 * pad - (notesMost > 0 ? kNotesBar : 0.0f);
+      canvas.FillRect(f.R(panelX + pad, rowY, rowW, step - 12), theme_.Ink(0.06f), theme_.Round(10 * s));
+      const bool installed = std::any_of(foundMods_.begin(), foundMods_.end(), [&](const WorkshopMod& m) { return m.gameId == e.gameId && m.id == e.mod; });
+      const std::string_view state = installed ? "Installed" : e.ready ? "Not installed" : "Coming later";
+      const float namePx = 32 * s, whatPx = 26 * s, statePx = 28 * s;
+      const float stateW = canvas.MeasureText(theme_.fontSemiBold, statePx, state);
+      const float right = (panelX + pad + rowW - 28) * s, left = (panelX + pad + 28) * s, room = right - stateW - 24 * s - left;
+      canvas.DrawTextBaseline(theme_.fontSemiBold, namePx, Vec2(left, f.CapBaseline(theme_.fontSemiBold, namePx, (rowY + 30) * s)), theme_.textPrimary,
+                              detail::FitText(canvas, theme_.fontSemiBold, namePx, e.game, room));
+      canvas.DrawTextBaseline(theme_.fontSemiBold, whatPx, Vec2(left, f.CapBaseline(theme_.fontSemiBold, whatPx, (rowY + 65) * s)), theme_.textDim,
+                              detail::FitText(canvas, theme_.fontSemiBold, whatPx, e.what, room));
+      canvas.DrawTextBaseline(theme_.fontSemiBold, statePx, Vec2(right - stateW, f.CapBaseline(theme_.fontSemiBold, statePx, (rowY + (step - 12) * 0.5f) * s)),
+                              installed ? theme_.accent : theme_.textDim, state);
+    }
     for (size_t i = 0; i < notes.size(); ++i) {
       const float lineY = y - shown + static_cast<float>(i) * lineH;
       if (lineY + lineH < y || lineY > y + notesView) continue;

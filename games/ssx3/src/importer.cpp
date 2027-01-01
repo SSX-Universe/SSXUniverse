@@ -266,7 +266,7 @@ public:
   const char* GameName() const override { return "SSX 3"; }
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
   // No such disc has been looked at yet.
-  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures, as a mod"}}; }
+  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.ssx3-xbox"}}; }
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: extract every file on the disc as-is. What the decomp needs is not known yet,
