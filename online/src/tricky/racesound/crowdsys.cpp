@@ -542,7 +542,9 @@ void cCrowdSys::CROWD_Stop(int handle, float fadeTime)
         int instance;
         int slot;
         CROWD_SplitHandle(handle, &instance, &slot);
-        mpCrowdInstances[instance].StopSlot(slot, fadeTime);
+        if (tCrowdInstance* crowd = CrowdOf(instance)) {
+            crowd->StopSlot(slot, fadeTime);
+        }
     }
 }
 
@@ -552,35 +554,47 @@ void cCrowdSys::CROWD_SetVolume(int handle, int volume)
         int instance;
         int slot;
         CROWD_SplitHandle(handle, &instance, &slot);
-        mpCrowdInstances[instance].SetSlotVolume(slot, volume);
+        if (tCrowdInstance* crowd = CrowdOf(instance)) {
+            crowd->SetSlotVolume(slot, volume);
+        }
     }
+}
+
+// ONLINE: the crowd of a view, or none. Whoever is watched on another machine has no view of their own (-1): they are seen in, and
+// so cheered by, the first one's.
+tCrowdInstance* cCrowdSys::CrowdOf(int view)
+{
+    if (view == -1) {
+        view = 0;
+    }
+    return mpCrowdInstances && view >= 0 && view < mNumInstances ? &mpCrowdInstances[view] : 0;
 }
 
 void cCrowdSys::CROWD_PlayTrick(int intensity, int instance)
 {
-    if (mpCrowdInstances) {
-        mpCrowdInstances[instance].PlayTrick(intensity);
+    if (tCrowdInstance* crowd = CrowdOf(instance)) {
+        crowd->PlayTrick(intensity);
     }
 }
 
 void cCrowdSys::CROWD_PlayFall(int intensity, int instance)
 {
-    if (mpCrowdInstances) {
-        mpCrowdInstances[instance].PlayFall(intensity);
+    if (tCrowdInstance* crowd = CrowdOf(instance)) {
+        crowd->PlayFall(intensity);
     }
 }
 
 void cCrowdSys::CROWD_StartAnticipate(int instance)
 {
-    if (mpCrowdInstances) {
-        mpCrowdInstances[instance].StartAnticipate();
+    if (tCrowdInstance* crowd = CrowdOf(instance)) {
+        crowd->StartAnticipate();
     }
 }
 
 void cCrowdSys::CROWD_StopAnticipate(int instance)
 {
-    if (mpCrowdInstances) {
-        mpCrowdInstances[instance].StopAnticipate();
+    if (tCrowdInstance* crowd = CrowdOf(instance)) {
+        crowd->StopAnticipate();
     }
 }
 
@@ -591,12 +605,13 @@ void cCrowdSys::CROWD_Open()
 
 int cCrowdSys::CROWD_Play(int sound)
 {
-    if (!mpCrowdInstances) {
+    tCrowdInstance* crowd = CrowdOf(OPTS_GetViewport());
+    if (!crowd) {
         return -1;
     }
-    int slot = mpCrowdInstances[OPTS_GetViewport()].AddSound(*this, sound);
+    int slot = crowd->AddSound(*this, sound);
     if (slot >= 0) {
-        slot = (slot << 8) | OPTS_GetViewport();
+        slot = (slot << 8) | static_cast<int>(crowd - mpCrowdInstances);
     }
     OPTS_Close();
     return slot;
@@ -623,10 +638,8 @@ void cCrowdSys::UpdateSwellCallback(cBankMonitorInstance* monitor, float delta)
 
 int cCrowdSys::GetInstanceIntensity(int instance)
 {
-    if (instance < mNumInstances) {
-        return mpCrowdInstances[instance].mLevel;
-    }
-    return 0;
+    const tCrowdInstance* crowd = CrowdOf(instance);
+    return crowd ? crowd->mLevel : 0;
 }
 
 class cCrowdSys;

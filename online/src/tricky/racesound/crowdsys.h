@@ -129,6 +129,7 @@ public:
     virtual int GetCrowdTrickLevel(int viewport, int* pitch, int* volume) = 0;
     // Descriptive name: Stops the crowds and frees their instances and data.
     void CROWD_Free();
+    tCrowdInstance* CrowdOf(int view); // ONLINE
     void CROWD_SplitHandle(int handle, int* instance, int* slot);
     void CROWD_Stop(int handle, float fadeTime);
     // Descriptive name: Sets the volume of the crowd sound with this handle.

@@ -2,6 +2,12 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+**Fixed**
+
+- SSX Online no longer crashes after a race as SSX Tricky in which you watched somebody once you had finished.
+
 ## 0.0.8 (hotfix)
 
 **Fixed for RecompLauncher**

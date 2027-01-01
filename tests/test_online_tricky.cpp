@@ -768,7 +768,9 @@ SSX_TEST(TrickySoundsTakeNoHarmFromFiles) {
       const std::shared_ptr<const RideDetails> show = SomeTrickyShow(random, step);
       me.details = show;
       if (step % 2 == 0) other.details = show;
-      sounds->Step({.rider = me, .ear = ear, .starts = seed != 2, .clock = step / 60.0 - 3.0, .step = 1.0f / 60.0f, .others = others}, stage);
+      std::optional<SoundMoment::Watched> watched;  // once through they look at the others
+      if (step > 450) watched = SoundMoment::Watched{.other = static_cast<size_t>(step / 60) % (others.size() + 1), .rides = step % 120 < 90, .standing = step % 9};
+      sounds->Step({.rider = me, .ear = ear, .starts = seed != 2, .clock = step / 60.0 - 3.0, .step = 1.0f / 60.0f, .others = others, .watched = watched}, stage);
       if (step % 50 == 0) sounds->Play(static_cast<i32>(step / 50) - 1, stage), sounds->Pause(step % 100 == 0, stage);
       stage.Render(out.data(), 133);
       if (step == 700) sounds->Begin(stage);  // again
