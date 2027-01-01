@@ -908,23 +908,52 @@ void KeepLogLine(log::Level level, std::string_view message) {
   g_logFile.Flush();
 }
 
-void SayWhereCrashesAre(const Options& opt) {
-  platform::LogCrashes(opt.background ? "" : !g_logPath.empty() ? "The log says where: " + g_logPath : "With Settings > Launcher > Debug log on, or started with --log, a log says where.");
+// "2027-01-01_14-30-00", the time here, as the log files are called.
+std::string TimeForName() {
+  const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+#if defined(__cpp_lib_chrono) && __cpp_lib_chrono >= 201907L  // Android's library has no time zones: UTC there
+  try {
+    return std::format("{:%Y-%m-%d_%H-%M-%S}", std::chrono::current_zone()->to_local(now));
+  } catch (const std::exception&) {  // a system without time zones
+  }
+#endif
+  return std::format("{:%Y-%m-%d_%H-%M-%S}", now);
+}
+
+// What the log of a crash needs, found out while all is well.
+struct {
+  std::string path;
+  std::vector<std::string> about;  // the build and the machine
+  bool box = false;
+} g_crash;
+
+// The program is going down: if no log file is written yet, what was logged so far is saved in one, and the crash after it.
+std::string SaveLogOfCrash() {
+  if (g_logPath.empty() && g_logFile.Open(g_crash.path)) {
+    g_logPath = g_crash.path;
+    for (const std::string& line : g_crash.about) WriteLogLine({0.0, log::Level::Info, line});
+    for (const app::Console::Line& line : g_console.Lines()) {
+      if (!line.here) WriteLogLine(line);
+    }
+    g_logFile.Flush();
+  }
+  return !g_crash.box ? std::string() : g_logPath.empty() ? "No log of it could be saved." : "What happened was saved in this log: " + g_logPath;
+}
+
+void WatchForCrashes(const Options& opt) {
+  // A test run leaves nothing in the player's own folder.
+  g_crash.path = platform::JoinPath(opt.savesPath.empty() ? LogsFolder() : platform::JoinPath(opt.savesPath, "Logs"), "crash_" + TimeForName() + ".log");
+  g_crash.about = {std::format("SSX Universe {}, main built on {} {}", static_cast<const char*>(kBuildVersion), __DATE__, __TIME__)};
+  for (std::string& line : platform::DescribeSystem()) g_crash.about.push_back(std::move(line));
+  g_crash.box = !opt.background;
+  platform::LogCrashes(SaveLogOfCrash);
 }
 
 // Can begin at any time: what was logged before is in it, too.
 void StartLogFile(const Options& opt) {
   std::string path = opt.logPath;
   if (path.empty()) {
-    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-    std::string name = std::format("{:%Y-%m-%d_%H-%M-%S}", now);
-#if defined(__cpp_lib_chrono) && __cpp_lib_chrono >= 201907L  // Android's library has no time zones: UTC there
-    try {
-      name = std::format("{:%Y-%m-%d_%H-%M-%S}", std::chrono::current_zone()->to_local(now));
-    } catch (const std::exception&) {  // a system without time zones
-    }
-#endif
-    path = platform::JoinPath(LogsFolder(), name + ".log");
+    path = platform::JoinPath(LogsFolder(), TimeForName() + ".log");
   }
   log::SetCopy(nullptr);  // nobody writes meanwhile
   if (!g_logFile.Open(path)) {
@@ -949,7 +978,6 @@ void StartLogFile(const Options& opt) {
   for (const std::string& arg : opt.args) command += " " + arg;
   log::Info("Started with{}", command);
   for (const std::string& line : platform::DescribeSystem()) log::Info("{}", line);
-  SayWhereCrashesAre(opt);
 }
 
 void StopLogFile(const Options& opt) {
@@ -959,7 +987,6 @@ void StopLogFile(const Options& opt) {
   g_logFile.Close();
   g_logPath.clear();
   log::SetCopy(KeepLogLine);
-  SayWhereCrashesAre(opt);
 }
 
 // Says why there is no launcher. Returns the program's exit code.
@@ -1349,6 +1376,7 @@ int Run(Options opt) {
     app.SetShowFps(show);
     fps.shown = show;
   };
+  g_console.AddCommand({"crash", "ends the program as a fault would, to see that the log of it is saved", [](const auto&) { *static_cast<volatile int*>(nullptr) = 1; }});
   g_console.AddCommand({"fps", "as F3: the frame rate, then all there is to say of a frame, then nothing", [&](const auto&) { toggleFps(); }});
   // Over the picture, with the counter; `lines` are what there is to say first.
   const auto drawFrameDebug = [&](Vec2 size, std::vector<std::string> lines) {
@@ -3819,7 +3847,7 @@ int main(int argc, char** argv) {
   if (!ParseOptions(std::move(args), opt)) return 2;
   if (opt.logDetails) log::SetMinLevel(log::Level::Detail);
   log::SetCopy(KeepLogLine);
-  SayWhereCrashesAre(opt);
+  WatchForCrashes(opt);
   if (opt.log) StartLogFile(opt);
   if (opt.prepare) {
     return install::Prepare(LibraryPath(opt), Importers(), opt.discs, [](const std::string& line) {

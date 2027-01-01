@@ -96,7 +96,7 @@ These versions are supported so far, all PlayStation 2, NTSC-U:
 <details>
 <summary><b>Something went wrong?</b></summary>
 
-Turn on **Settings > Launcher > Debug log**, make it happen again, and send us the newest file from **Log files**, just below. It says what your PC is, what happened, and where a crash was. The <kbd>`</kbd> key, left of 1, shows the same on the screen. If the launcher doesn't start at all, run `"SSX Universe.exe" --log`; the file is in `Logs`, in the folder with your settings (`Data\Logs` in a portable copy). Add `--log-details` for more. [Discord](https://discord.gg/vxpH7uenwR) is the best place to ask.
+Turn on **Settings > Launcher > Debug log**, make it happen again, and send us the newest file from **Log files**, just below. After a crash there is a `crash_` file there even with Debug log off. It says what your PC is, what happened, and where a crash was. The <kbd>`</kbd> key, left of 1, shows the same on the screen. If the launcher doesn't start at all, run `"SSX Universe.exe" --log`; the file is in `Logs`, in the folder with your settings (`Data\Logs` in a portable copy). Add `--log-details` for more. [Discord](https://discord.gg/vxpH7uenwR) is the best place to ask.
 
 </details>
 

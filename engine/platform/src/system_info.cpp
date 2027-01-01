@@ -5,9 +5,11 @@
 
 #include <SDL3/SDL.h>
 
+#include <csignal>
 #include <cstdlib>
 #include <exception>
 #include <format>
+#include <utility>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -17,10 +19,19 @@
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <signal.h>
+#include <unistd.h>
 #endif
 
 namespace ssx::platform {
 namespace {
+
+std::string (*g_begins)() = nullptr;
+// Only for the first of what goes wrong: an error that nobody handled ends in a signal as well.
+const std::string& CrashBegins() {
+  static std::string message;
+  if (const auto begins = std::exchange(g_begins, nullptr)) message = begins();
+  return message;
+}
 
 #if defined(_WIN32)
 
@@ -83,11 +94,11 @@ std::string PlaceOf(const void* address) {
 }
 
 LPTOP_LEVEL_EXCEPTION_FILTER g_before = nullptr;
-std::string g_message;
 
 LONG WINAPI OnCrash(EXCEPTION_POINTERS* info) {
   static LONG busy = 0;
   if (InterlockedExchange(&busy, 1) == 0) {
+    const std::string& message = CrashBegins();
     const EXCEPTION_RECORD& what = *info->ExceptionRecord;
     std::string about = std::format("Crashed: exception 0x{:08X} at {}", what.ExceptionCode, PlaceOf(what.ExceptionAddress));
     if (what.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && what.NumberParameters >= 2) {
@@ -110,9 +121,16 @@ LONG WINAPI OnCrash(EXCEPTION_POINTERS* info) {
       }
     }
 #endif
-    if (!g_message.empty()) MessageBoxW(nullptr, Wide(std::format("{}\n\n{}", g_message, about)).c_str(), L"SSX Universe crashed", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    if (!message.empty()) MessageBoxW(nullptr, Wide(std::format("{}\n\n{}", message, about)).c_str(), L"SSX Universe crashed", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
   }
   return g_before ? g_before(info) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+// A failed assertion, or an error that nobody handled, which has been logged: abort() goes past OnCrash.
+void OnAbort(int) {
+  const std::string& message = CrashBegins();
+  log::WriteFromCrash("Ended by abort()");
+  if (!message.empty()) MessageBoxW(nullptr, Wide(message).c_str(), L"SSX Universe crashed", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 }
 
 #elif defined(__linux__) && !defined(__ANDROID__)
@@ -127,6 +145,8 @@ std::string PlaceOf(void* address) {
 
 void OnCrash(int signal, siginfo_t* info, void*) {
   // Handled once (SA_RESETHAND): after this the signal ends the program as it would have, and what goes wrong in here too.
+  alarm(10);  // ends it as well if this waits for something that the crash left locked
+  CrashBegins();
   log::WriteFromCrash(std::format("Crashed: signal {} ({}), address 0x{:X}", signal, sigabbrev_np(signal) ? sigabbrev_np(signal) : "?", reinterpret_cast<uintptr_t>(info->si_addr)));
   void* calls[40];
   const int count = backtrace(calls, 40);
@@ -173,15 +193,16 @@ std::vector<std::string> DescribeSystem() {
   return out;
 }
 
-void LogCrashes(const std::string& message) {
+void LogCrashes(std::string (*begins)()) {
+  g_begins = begins;
 #if defined(_WIN32)
-  g_message = message;
   g_before = SetUnhandledExceptionFilter(OnCrash);
+  std::signal(SIGABRT, OnAbort);
 #elif defined(__linux__) && !defined(__ANDROID__)
   WatchSignals();
 #endif
-  (void)message;
   std::set_terminate([] {
+    CrashBegins();
     std::string why = "std::terminate";
     if (const std::exception_ptr thrown = std::current_exception()) {
       try {

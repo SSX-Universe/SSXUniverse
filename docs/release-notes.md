@@ -2,6 +2,11 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+- After a crash there is a log of it in the `Logs` folder, also with Debug log off.
+- Boards and outfits from another game should no longer turn into noise in SSX Online now and then.
+
 ## 0.0.7
 
 **New**

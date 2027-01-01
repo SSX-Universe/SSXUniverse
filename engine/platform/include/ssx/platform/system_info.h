@@ -17,8 +17,8 @@ unsigned long long GraphicsMemory(const std::string& card);
 unsigned long long UsedMemory();
 
 // From now on a crash is logged with its place in the program and what called it, before the system deals with it as usual.
-// With a `message`, a box says that and where it was, too.
-void LogCrashes(const std::string& message);
+// `begins` is called first, before any of that is logged, and returns what a box is to say above where it was; empty: no box.
+void LogCrashes(std::string (*begins)());
 
 // Tells the player something without our own renderer, for when there is none. Waits until it is closed.
 void ShowErrorBox(const std::string& title, const std::string& text);
