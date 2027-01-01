@@ -283,7 +283,8 @@ SSX_TEST(SsxCopiesSlideAlong) {
 
   std::vector<ssx1::LifeThing> changing;
   for (int i = 0; i < 2; ++i) changing.push_back({.number = i, .thing = static_cast<size_t>(i), .bends = std::nullopt});
-  const auto life = ssx1::MakeCourseDetails(it.files, changing, {}, {}, {})->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
+  const auto details = ssx1::MakeCourseDetails(it.files, changing, {}, {}, {});  // the life reads them
+  const auto life = details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});
   const LifeRider nobody;
   std::array<float, 2> slid{};
   for (float& s : slid) {
