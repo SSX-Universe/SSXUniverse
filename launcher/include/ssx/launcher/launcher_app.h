@@ -78,7 +78,7 @@ struct GameMenuExtras {
   std::string onRow;        // the key of one of `rows` to start on instead
   std::pair<std::string, std::string> last;  // one more such row, above Quit: it ends something
   std::string lastTitle, lastAsks;  // what is asked before it does, if anything; its button says what the row does
-  std::string quit = "Quit";  // what that row says
+  std::string resume = "Resume", quit = "Quit";  // what those rows say
   std::string quitAsks;       // what quitting brings about, if it is to be pressed twice
   bool onSettings = false;  // starts on Settings rather than on Resume: the player asked for the game's options
 };

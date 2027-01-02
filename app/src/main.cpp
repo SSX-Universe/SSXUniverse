@@ -2236,6 +2236,7 @@ int Run(Options opt) {
       launcher::GameMenuExtras extras;
       extras.onSettings = forOptions;
       extras.gameId = runningGameId;
+      extras.resume = "Resume Game", extras.quit = "Quit Game";
       for (const host::GameSession::Cheat& c : game->Cheats()) {
         if (c.menuRow) {
           if (game->GetCheat(c.key) != 0) extras.rows.emplace_back(c.key, c.label);

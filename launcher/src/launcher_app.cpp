@@ -518,7 +518,7 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
 
   // Resume, Restart (where there is something to start over), Settings, the game's own, Cheats (when it has any), Quit.
   enum Row { kResume, kSettings, kCheats, kQuit, kRestart, kLast, kExtra };
-  std::vector<std::pair<int, const char*>> rows = {{kResume, "Resume"}};
+  std::vector<std::pair<int, const char*>> rows = {{kResume, gameMenuExtras_.resume.c_str()}};
   if (RestartsForMods()) rows.push_back({kRestart, "Restart with mods"});
   else if (gameMenuRestart_) rows.push_back({kRestart, "Restart"});
   rows.push_back({kSettings, "Settings"});
