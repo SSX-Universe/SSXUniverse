@@ -28,6 +28,9 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 | The camera leaves a pipe | Seen on Tokyo Megaplex ridden as SSX 3, and again on 31 December: high on a pipe's side the game's camera ends up outside it for a moment, and the rider can't be seen. `--online-course=tricky/course/megaple --online-game=ssx3 --online-rider=ssx3/rider/mac --online-opponents=5 --online-ride=race@0-1,follow@0-60000,up@0-60000 --frames=2000` shows it. |
 | Outfit screens and swapped buttons | With "Swap confirm and back buttons" on and Button prompts on Original, the games' own outfit screens still show cross for select and circle for back, as those pictures are the games'. With any other choice of prompts they are right. |
 | Into the snow at a gate | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins (seen again on 31 December). |
+| Halos are too strong | Reported by the owner (2 January 2027): lights' halos on SSX Tricky's courses are much stronger here than in the game itself, and probably on SSX (2000)'s as well. Compare with the ports; see also "Effects the shared renderer draws" under SSX (2000). |
+| SSX 3 riding falls off other games' rails | Reported by the owner (2 January 2027): ridden as SSX 3, riders easily fall off SSX Tricky's and SSX (2000)'s rails while boosting, for no reason that can be seen. |
+| SSX Tricky and SSX (2000) riding on SSX 3's rails | Asked for by the owner (2 January 2027): it has to take the thickness of SSX 3's rails into account. |
 
 #### To build
 
@@ -75,6 +78,7 @@ The plan and what was agreed about it are in [plans/tricky-online.md](plans/tric
 | Item | Notes |
 | --- | --- |
 | Landing sounds | Reported by the owner (27 December): sometimes a landing isn't heard. In 164 landings on three courses every one played its sound; soft ones, along the slope, are very quiet by the game's own curve. |
+| Rail riding | Asked for by the owner (2 January 2027): SSX Tricky's rail physics need going over as a whole. Hold them against the port. |
 | Riding against the game | The ride from the gate leaves the game's after about 70 steps, not yet known why, Eddie on Alaska is further off than Mac elsewhere, and a landing after a crash bounces about 0.84 of the game's (`--online-check-ride`, in the plan). |
 | Faces under the other games | They move when Tricky is played, but not those of its riders under SSX 3's rules. |
 | Outfits between the games | What an SSX 3 outfit burns or smokes with isn't shown in Tricky. What the shiny outfits mirror is always the menu's picture. |
