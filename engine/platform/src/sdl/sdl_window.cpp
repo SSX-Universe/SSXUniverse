@@ -530,6 +530,9 @@ bool Init(bool verbose, bool controllers) {
 #if defined(__ANDROID__)
   SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // to us, as Escape, instead of closing the app
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#elif defined(__linux__)
+  // Steam Input doesn't always switch to the gamepad layout for Wayland windows.
+  if (std::getenv("SteamGameId")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
 #endif
   if (!SDL_Init(controllers ? SDL_INIT_VIDEO | SDL_INIT_GAMEPAD : SDL_INIT_VIDEO)) {
     log::Error("SDL_Init failed: {}", SDL_GetError());
