@@ -39,7 +39,7 @@ public:
   const char* GameId() const override { return "ssx"; }
   const char* GameName() const override { return "SSX (2000)"; }
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
-  std::vector<install::ExtraDisc> Extras() const override { return {{std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("ssx"), true}}; }
+  std::vector<install::ExtraDisc> Extras() const override { return {{std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("ssx"), true, {}, {"About 1,800 of the game's textures at up to four times the size", "Riders, courses and menus look sharper", "Only looks change: the game plays the same", "Made by Bl4ckH4nd; download it from them first"}}}; }
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: every file on the disc as it is, the logo and a first launcher style.

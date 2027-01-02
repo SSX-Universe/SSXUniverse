@@ -4,7 +4,7 @@ For Install Extras (`GameImporter::Extras`). Found out on 2027-01-02 from the ow
 SSX-Library's `OldShapeHandler`, `TrickyXboxMXF` and `BDHandler` as the guide. SSX 3 and SSX On Tour haven't been looked at.
 
 Built: Install Extras makes the mod from the USA disc (EA-004) in about 12 seconds (`games/tricky/src/xbox_textures.cpp`, `GameImporter::MakeExtra`), with the colours, bump
-and gloss maps of riders and boards, the colours and bump maps of the courses, and the menus, loading screens, race display, trick book and crowd (`data/textures`). Not yet: bump maps showing on snow, and the reflection of the screen (`xbox.txt`).
+and gloss maps of riders and boards, the colours and bump maps of the courses, and the menus, loading screens, race display, trick book and crowd (`data/textures`). The bump maps show on snow too. Not yet: the reflection of the screen (`xbox.txt`).
 
 ## What is on the disc
 
@@ -32,10 +32,12 @@ From the materials and the shaders in the program:
 
 - **Riders.** A material (`.mxf`) names five textures: colour, one that is never used, bump, gloss, and `envr`. Bump maps are normal maps in
   tangent space (x, y, z as 0 to 255). Light is worked out for each pixel from one direction, `N.L`, over the lamps' light at each vertex. The
-  shine is `(N.H)^8`, or `^16` in the other of the two shaders, times the gloss map's colour. A material that names `envr`
+  shine at full is `(N.H)^8`, or `^16` in the other of the two shaders, times the gloss map's colour. A material that names `envr`
   (the boots of seven riders and one suit) also reflects **what is on the screen**: the name is only a switch, and the program takes the picture last shown
   (`GetBackBuffer(-1)`) as the texture, found by where the vertex's normal points as seen by the camera (not the bumped one), times the gloss map.
-  A second shader, for a whole rider, mixes it over their own colour the more, the brighter the gloss; what turns it on isn't known. Boards have gloss and no bump map.
+  A second shader, for a whole rider, mixes it over their own colour the more, the brighter the gloss; what turns it on isn't known. Boards have gloss and no bump map: they
+  go through the first shader with a flat one, so a whole board turns nearly white where the light comes back. Ours is narrower there
+  ([bump-and-gloss.md](bump-and-gloss.md)).
 - **Snow.** Each patch names a texture, a bump map and a light map. A texture always has the same bump map, so one can go by its texture.
   The colour times the light map is darkened by how far the bumped surface is turned from the sun. There is no shine in that shader.
 - **Models on a course** have neither.
@@ -70,7 +72,8 @@ the light maps wait.
   (`splash`), as the Xbox's buttons are others in other places; and 175 of the trick book's 360 photos, as the trick lists differ (`trickdef.dat`) and those show other tricks. The
   particles are left out: the same shapes, stored more coarsely.
 - **Coarser ones are left out**: a picture that is no larger than the PS2's and stored in blocks there (DXT1, DXT3) smears edges, where the PS2 has 256 colours of its own for
-  each. That is so for nearly all colours of the courses, the title picture and some other screens. Their bump maps are made all the same.
+  each. That is so for the title picture and some other screens, and for nearly all colours of the courses. The three of those
+  that are stored whole look the same as the PS2's, so a course's colours are left out altogether (the owner's decision). Its bump maps are made all the same.
 - What can be seen through is the PS2's, as some things are cut out differently on the Xbox.
 - The names come from the player's own disc and install, compared as it is converted. What has no place on the PS2 is left out with a line in the log, and
   so are pictures that are the same as the PS2's.

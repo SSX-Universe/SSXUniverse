@@ -267,7 +267,7 @@ public:
   const char* GameName() const override { return "SSX 3"; }
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
   // No such disc has been looked at yet.
-  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.ssx3-xbox"}, {std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("ssx3"), true}}; }
+  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.ssx3-xbox", false, {}, {"Comes in a later version", "What its textures add isn't known yet: nobody has looked at the disc"}}, {std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("ssx3"), true, {}, {"About 1,600 of the game's textures at up to four times the size", "Riders, courses and menus look sharper", "Only looks change: the game plays the same", "Made by Bl4ckH4nd; download it from them first"}}}; }
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: extract every file on the disc as-is. What the decomp needs is not known yet,

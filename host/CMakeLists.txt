@@ -13,7 +13,11 @@ ssx_target_defaults(ssx_host)
 ssx_add_shaders(ssx_host NAME game_draw SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_draw.hlsl")
 ssx_add_shaders(ssx_host NAME game_skin SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_skin.hlsl")
 ssx_add_shaders(ssx_host NAME game_maps SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_maps.hlsl"
-  INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_skin.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_draw.hlsl")
+  INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_skin.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_draw.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_bump.hlsli")
+ssx_add_shaders(ssx_host NAME game_relief SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_relief.hlsl"
+  INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_skin.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_draw.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_bump.hlsli")
+ssx_add_shaders(ssx_host NAME game_relief_strip SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_relief_strip.hlsl"
+  INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_draw.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_bump.hlsli")
 ssx_add_shaders(ssx_host NAME game_visible SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_visible.hlsl")
 ssx_add_shaders(ssx_host NAME game_post SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_post.hlsl")
 ssx_add_shaders(ssx_host NAME game_fog SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/game_fog.hlsl")

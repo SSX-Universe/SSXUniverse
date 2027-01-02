@@ -156,6 +156,11 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
       const int white = TextureWhite(loose ? "" : place, stem + ".ssh");
       const std::string folder = "files/" + upper.substr(0, upper.size() - 4) + "/" + (loose ? "" : stem.substr(stem.rfind('/') + 1) + "/");
       for (size_t i = 0; i < pictures.size(); ++i) {
+        // A course's are no larger than the PS2's, and the few that aren't coarser look the same (the owner's decision).
+        if (place.starts_with("data/models/")) {
+          ++coarser;
+          continue;
+        }
         Image& picture = pictures[i].image;
         if (picture.Empty()) {
           log::Warn("Xbox textures: picture {} of {} can't be read", i, name);
@@ -212,7 +217,7 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
     }
     done += file->size;
   }
-  log::Info("Xbox textures: {} pictures, {} left out as they are others there, {} as they are coarser, {} without a place", made, other, coarser, without);
+  log::Info("Xbox textures: {} pictures, {} left out as they are others there, {} as they are no better, {} without a place", made, other, coarser, without);
   return made > 0 || (ctx.error = "None of the game's textures are on it.", false);
 }
 

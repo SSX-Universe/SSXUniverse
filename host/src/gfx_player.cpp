@@ -25,6 +25,8 @@
 SSX_DECLARE_SHADER(game_draw)
 SSX_DECLARE_SHADER(game_skin)
 SSX_DECLARE_SHADER(game_maps)
+SSX_DECLARE_SHADER(game_relief)
+SSX_DECLARE_SHADER(game_relief_strip)
 SSX_DECLARE_SHADER(game_post)
 SSX_DECLARE_SHADER(game_fog)
 SSX_DECLARE_SHADER(game_visible)
@@ -118,7 +120,7 @@ struct MapUniforms {
 };
 static_assert(sizeof(MapUniforms) % 16 == 0);
 
-enum class Program : u8 { Draw, DrawVisible, DrawSkin, DrawMaps, Post, Fog };
+enum class Program : u8 { Draw, DrawVisible, DrawRelief, DrawSkin, DrawMaps, DrawSkinRelief, Post, Fog };
 
 // Everything a pipeline depends on, packed for hashing.
 struct PipelineKey {
@@ -474,7 +476,7 @@ struct GfxPlayer::Impl {
   ~Impl();
 
   rhi::Device& device;
-  rhi::ShaderHandle drawVs, drawFs, visibleVs, skinVs, mapsVs, mapsFs, postVs, postFs, fogVs, fogFs;
+  rhi::ShaderHandle drawVs, drawFs, visibleVs, skinVs, mapsVs, mapsFs, reliefVs, reliefStripVs, reliefFs, postVs, postFs, fogVs, fogFs;
   std::unordered_map<u64, rhi::PipelineHandle> pipelines;
   std::unordered_map<u32, rhi::SamplerHandle> samplers;
   std::vector<GameTexture> textures = std::vector<GameTexture>(SSX_GFX_MAX_TEXTURES);
@@ -546,7 +548,7 @@ GfxPlayer::Impl::~Impl() {
   if (vertices) device.DestroyBuffer(vertices);
   if (indices) device.DestroyBuffer(indices);
   if (rows) device.DestroyBuffer(rows);
-  for (rhi::ShaderHandle s : {drawVs, drawFs, visibleVs, skinVs, mapsVs, mapsFs, postVs, postFs, fogVs, fogFs}) {
+  for (rhi::ShaderHandle s : {drawVs, drawFs, visibleVs, skinVs, mapsVs, mapsFs, reliefVs, reliefStripVs, reliefFs, postVs, postFs, fogVs, fogFs}) {
     if (s) device.DestroyShader(s);
   }
 }
@@ -565,8 +567,9 @@ rhi::PipelineHandle GfxPlayer::Impl::Pipeline(const PipelineKey& key) {
   switch (key.program) {
     case Program::Draw:
     case Program::DrawVisible:
-      desc.vertexShader = key.program == Program::DrawVisible ? visibleVs : drawVs;
-      desc.fragmentShader = drawFs;
+    case Program::DrawRelief:
+      desc.vertexShader = key.program == Program::DrawVisible ? visibleVs : key.program == Program::DrawRelief ? reliefStripVs : drawVs;
+      desc.fragmentShader = key.program == Program::DrawRelief ? reliefFs : drawFs;
       desc.vertexStride = sizeof(SsxGfxVertex);
       desc.vertexAttributes = {
           {0, rhi::VertexFormat::Float4, offsetof(SsxGfxVertex, x)},
@@ -578,8 +581,9 @@ rhi::PipelineHandle GfxPlayer::Impl::Pipeline(const PipelineKey& key) {
       break;
     case Program::DrawSkin:
     case Program::DrawMaps:
-      desc.vertexShader = key.program == Program::DrawMaps ? mapsVs : skinVs;
-      desc.fragmentShader = key.program == Program::DrawMaps ? mapsFs : drawFs;
+    case Program::DrawSkinRelief:
+      desc.vertexShader = key.program == Program::DrawMaps ? mapsVs : key.program == Program::DrawSkinRelief ? reliefVs : skinVs;
+      desc.fragmentShader = key.program == Program::DrawMaps ? mapsFs : key.program == Program::DrawSkinRelief ? reliefFs : drawFs;
       desc.vertexStride = sizeof(SsxGfxMeshVertex);
       desc.vertexAttributes = {
           {0, rhi::VertexFormat::Float4, offsetof(SsxGfxMeshVertex, x)},
@@ -1041,8 +1045,10 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       const SsxGfxSkin& s = frame.skins[d.first_skin + k];
       maps = s.has_eye != 0 && u64{s.eye} + 3 <= frame.row_count && s.lamp_count > 0 && s.lamp_count <= kMapLamps && u64{s.lamps} + s.lamp_count * 2 + 1 <= frame.row_count && s.sphere == SSX_GFX_NO_ROWS;
     }
+    // And on surfaces whose light is done already, where the game says from where the sun shines.
+    const bool relief = !maps && !visible && !d.lines && d.has_relief && t0 && t0->handle && t0->bump.handle && u64{d.relief} + 4 <= frame.row_count;
     PipelineKey key;
-    key.program = maps ? Program::DrawMaps : skinned ? Program::DrawSkin : visible ? Program::DrawVisible : Program::Draw;
+    key.program = relief ? (skinned ? Program::DrawSkinRelief : Program::DrawRelief) : maps ? Program::DrawMaps : skinned ? Program::DrawSkin : visible ? Program::DrawVisible : Program::Draw;
     key.lines = !skinned && d.lines != 0;
     key.blend = d.blend != 0;
     if (key.blend) {
@@ -1091,7 +1097,11 @@ void GfxPlayer::Impl::RunDraws(rhi::CommandList& cl, const SsxGfxFrame& frame, c
       if (t0->bump.handle) bindings[3] = {t0->bump.handle, sampler};
       if (t0->gloss.handle) bindings[4] = {t0->gloss.handle, sampler};
     }
-    cl.SetFragmentSamplers(0, bindings, maps ? 5 : 3);
+    if (relief) {
+      bindings[3] = {t0->bump.handle, Sampler(d.wrap_u == SSX_GFX_WRAP_CLAMP, d.wrap_v == SSX_GFX_WRAP_CLAMP, true, true, true)};
+      cl.PushFragmentUniforms(1, frame.rows + size_t{d.relief} * 4, 16 * sizeof(float));
+    }
+    cl.SetFragmentSamplers(0, bindings, maps ? 5 : relief ? 4 : 3);
     DrawUniforms u{};
     u.textured = textured ? 1 : 0;
     u.combine = d.combine;
@@ -1302,6 +1312,9 @@ bool GfxPlayer::Init() {
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_skin), 0, 1, s.skinVs, 2)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_maps), 0, 1, s.mapsVs, 2)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_maps), 5, 2, s.mapsFs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_relief), 0, 1, s.reliefVs, 2)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_relief_strip), 0, 0, s.reliefStripVs)) return false;
+  if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_relief), 4, 2, s.reliefFs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_post), 0, 0, s.postVs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_FRAGMENT(game_post), 1, 1, s.postFs)) return false;
   if (!rhi::CreateEmbeddedShader(s.device, SSX_SHADER_VERTEX(game_fog), 0, 0, s.fogVs)) return false;
