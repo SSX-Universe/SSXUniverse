@@ -25,17 +25,17 @@ struct VoteResult {
   struct Count {
     std::vector<Choice> choices;  // those with votes; none: nobody voted on it
     int won = 0;
+    bool held = false;   // there was a vote on it, whether anybody voted or not
+    bool drawn = false;  // one of all the votes, not what most wanted
   };
   Count games, maps;
   PartyPick played;  // what it is going to be
   EventType event = EventType::Race;  // and as what it is held there
   u32 seed = 1;      // the order that things go past in
-  bool held = false;  // there was one, whether anybody voted or not
-  bool drawn = false;  // one of all the votes, not what most wanted
 };
 
-// Shows it while the race loads: two reels, the first for the game and then, once that has stopped, one for the map, which stop on
-// what is played. While they turn, a picture that took long doesn't make them jump.
+// Shows it while the race loads: a reel for the game and then, once that has stopped, one for the map, which stop on what is
+// played. What isn't voted on has none. While they turn, a picture that took long doesn't make them jump.
 class VoteReveal {
 public:
   struct Item {
@@ -55,8 +55,8 @@ public:
   void Clear() { reels_.clear(); }
   bool Shown() const { return !reels_.empty(); }
   // Not to the end yet: the race should wait for it.
-  bool Turning() const { return Shown() && time_ < kTurns; }
-  bool Running() const { return Shown() && time_ < kTurns + kStays; }
+  bool Turning() const { return Shown() && time_ < Turns(); }
+  bool Running() const { return Shown() && time_ < Turns() + kStays; }
   void Update(float dt);
   // What is heard of the last Update, once: a picture went past, with how far on its reel is (0 to 1), or one stopped.
   struct Heard {
@@ -68,10 +68,11 @@ public:
 
   const std::vector<Reel>& Reels() const { return reels_; }
 
-  // Seconds: how long each turns, for how long both do, and how long what came of it stays.
-  static constexpr float kEach = 2.5f, kTurns = 2.0f * kEach, kStays = 3.0f;
+  // Seconds: how long each turns, and how long what came of it stays.
+  static constexpr float kEach = 2.5f, kStays = 3.0f;
 
 private:
+  float Turns() const { return static_cast<float>(reels_.size()) * kEach; }  // all of them
   float Since(size_t reel) const { return time_ - static_cast<float>(reel) * kEach; }  // it began to turn
   float At(size_t reel) const;  // how many have gone past
   std::vector<Reel> reels_;

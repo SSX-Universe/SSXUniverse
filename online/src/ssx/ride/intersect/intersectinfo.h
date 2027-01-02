@@ -38,6 +38,7 @@ struct tIntersectInfo {
     /* 0x20 */ t4Vector Inorm;
     /* 0x34 */ int Stype; // the surface type
     /* 0x38 */ tInstanceRecord* Inst;
+    float Reach = 0.0f; // ONLINE: of one of SSX 3's rails, how far from the board that game lets it be (CourseRail::reach, cm)
 };
 
 } // namespace ssx::online::ssx1::ride

@@ -76,6 +76,7 @@ struct GameMenuExtras {
   std::string gameId;       // whose options Settings shows first; empty: the page it was last on
   std::string onRow;        // the key of one of `rows` to start on instead
   std::pair<std::string, std::string> last;  // one more such row, above Quit: it ends something
+  std::string lastTitle, lastAsks;  // what is asked before it does, if anything; its button says what the row does
   std::string quit = "Quit";  // what that row says
   std::string quitAsks;       // what quitting brings about, if it is to be pressed twice
   bool onSettings = false;  // starts on Settings rather than on Resume: the player asked for the game's options
@@ -354,10 +355,11 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, Extras, ExtraInfo, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteRun, Question };
+  enum class DialogKind { None, AddGame, Extras, ExtraInfo, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteRun, EndEvent, Question };
   std::string copied_;
   std::optional<std::pair<std::string, bool>> answer_;  // Question
   LeaderboardRun deleteRun_;  // the one that the dialog is about
+  bool endsEvent_ = false;    // the same, for the in-game menu's last row
   bool deletes_ = false;      // the player said yes to it
   struct Dialog {
     DialogKind kind = DialogKind::None;

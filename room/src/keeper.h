@@ -78,7 +78,7 @@ private:
   net::PlayerId Keeps() const;  // the same, also while their connection is lost
   void Heed(const online::RoomWish& wish);
   bool Fits(std::string_view courseId, online::EventKind kind) const;
-  std::string ChoicesOf(const std::string& playId) const;  // without modifiers, unless somebody picks for all
+  std::string ChoicesOf(const std::string& playId) const;  // without modifiers, unless somebody picks both the game and the map for all
   void AskComputers(online::PartyEvent& event, net::PlayerId by);
 
   bool TakesTooLong(double clock);

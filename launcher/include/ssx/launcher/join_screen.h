@@ -90,7 +90,8 @@ struct RoomSettings {
   bool open = true;             // others can still come in; a new party always is
   bool listed = false;          // others find it in the list of rooms; only its host knows
   int toFinish = 60;            // seconds for the others once somebody has finished
-  NextEvent next = NextEvent::Host;
+  NextEvent nextGame = NextEvent::Host, nextMap = NextEvent::Host;
+  bool chat = true;             // players can write to each other in the lobby
   std::string name;             // empty for none; see SanitizeRoomName
   bool operator==(const RoomSettings&) const = default;
 };
@@ -111,8 +112,8 @@ struct PartyView {
   int most = 0;             // players there is room for
   RoomSettings room;        // the host's
   u32 turn = 0;             // another one for each event: what was picked before is over
-  bool picks = false;       // this player has a say in what is next: it is theirs to choose, or voted on
-  std::string picker;       // when it is the choice of somebody else than the host: whose
+  bool won = false;         // what the winner picks (RoomSettings) is this player's to pick
+  std::string picker;       // or that of somebody else than the host: whose
   std::string address;      // for the host to give to the others; while connecting, where to
   bool server = false;      // through the official server
   bool roomHosts = false;   // which holds the party itself (online::PartyRoom::server): no player is its host
@@ -148,6 +149,7 @@ struct PartyView {
     std::vector<std::string> before;
   };
   std::vector<Reportable> reportable;
+  bool chatPasses = true;  // off: whoever runs the server has turned chat off, whatever the room has
   bool canSay = false;  // this player can say something: not too much at once
   bool onlyReads = false;  // of the chat: they aren't signed in to the server that the party is on
   StaffPowers powers;  // this player's here

@@ -179,17 +179,17 @@ LobbyWish WishOf(const launcher::EventLobbyScreen& lobby) {
   const online::EventRules rules = RulesOf(lobby.Settings().type, {});
   const launcher::RoomSettings& r = lobby.Room();
   return {{.playId = lobby.CurrentGame()->id, .courseId = lobby.MapContentId(), .choices = online::WriteChoices(lobby.Choices()), .kind = rules.kind, .mirrored = rules.mirrored},
-          {.most = static_cast<u8>(r.most), .open = r.open, .toFinish = static_cast<u16>(r.toFinish), .next = static_cast<online::NextPick>(r.next), .listed = r.listed ? online::Listed::Yes : online::Listed::No}};
+          {.most = static_cast<u8>(r.most), .open = r.open, .toFinish = static_cast<u16>(r.toFinish), .nextPlay = static_cast<online::NextPick>(r.nextGame), .nextCourse = static_cast<online::NextPick>(r.nextMap), .chat = r.chat, .listed = r.listed ? online::Listed::Yes : online::Listed::No}};
 }
 
 launcher::VoteResult VoteOf(const online::Party& party) {
-  const auto count = [](const online::PartyVote::Count& c, bool game) {
-    launcher::VoteResult::Count out{.won = c.won};
+  const auto count = [](const online::PartyVote::Count& c, bool game, online::NextPick next) {
+    launcher::VoteResult::Count out{.won = c.won, .held = next == online::NextPick::Vote || next == online::NextPick::VoteRandom, .drawn = next == online::NextPick::VoteRandom};
     for (const auto& o : c.choices) out.choices.push_back({PickOf(online::PartyPick{game ? o.id : std::string(), game ? std::string() : o.id, o.kind}), o.votes});
     return out;
   };
   const online::PartyEvent& event = party.Event();
-  return {.games = count(party.Vote().plays, true), .maps = count(party.Vote().courses, false), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .event = TypeOf(event.kind, event.mirrored), .seed = party.Seed(), .held = party.Room().Votes(), .drawn = party.Room().next == online::NextPick::VoteRandom};
+  return {.games = count(party.Vote().plays, true, party.Room().nextPlay), .maps = count(party.Vote().courses, false, party.Room().nextCourse), .played = PickOf(online::PartyPick{event.playId, event.courseId, event.kind}), .event = TypeOf(event.kind, event.mirrored), .seed = party.Seed()};
 }
 
 std::vector<std::pair<std::string, std::string>> PartyLink::TakeNews() {
@@ -227,15 +227,14 @@ launcher::PartyView PartyLink::View() const {
   view.most = party_->Room().most;
   view.roomHosts = party_->Room().server;
   if (const std::optional<double> in = party_->StartsIn()) view.startsIn = static_cast<int>(std::ceil(*in));
-  view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish, .next = static_cast<launcher::NextEvent>(party_->Room().next), .name = party_->Room().name};
+  view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish, .nextGame = static_cast<launcher::NextEvent>(party_->Room().nextPlay), .nextMap = static_cast<launcher::NextEvent>(party_->Room().nextCourse), .chat = party_->Room().chat, .name = party_->Room().name};
   view.room.listed = party_->Room().listed == online::Listed::Yes;
   view.sets = party_->Keeps();
   if (const online::PartyMember* m = party_->Find(party_->Room().keeper); m && !view.sets) view.keeper = m->name;
   view.settling = party_->Wishes();
   view.turn = party_->Turn();
-  const net::PlayerId picker = party_->Picker();
-  view.picks = picker == net::kNobody || picker == party_->Me();
-  if (const online::PartyMember* m = party_->Find(picker); m && !view.picks && picker != party_->HostId()) view.picker = m->name;
+  if (const net::PlayerId winner = party_->Picker(online::NextPick::Winner); winner == party_->Me()) view.won = true;
+  else if (const online::PartyMember* m = party_->Find(winner); m && winner != party_->HostId()) view.picker = m->name;
   view.address = address_;
   view.gameId = party_->Event().playId;
   view.courseId = party_->Event().courseId;
@@ -252,6 +251,7 @@ launcher::PartyView PartyLink::View() const {
     view.players.push_back({.name = m.name, .characterId = m.characterId, .me = m.id == party_->Me(), .host = m.id == party_->HostId(), .ready = m.ready, .canPlay = m.canPlay, .riding = riding, .pick = PickOf(m.pick), .games = m.plays, .signal = static_cast<launcher::PartyPlayer::Signal>(m.signal), .ping = m.ping < 0.0f ? -1 : static_cast<int>(m.ping * 1000.0f + 0.5f), .slot = at ? net::RelaySlot(*at).value_or(0) : 0});
   }
   for (const online::Party::Line& l : party_->Chat()) view.chat.push_back({l.name, l.text, l.from == party_->Me()});
+  view.chatPasses = party_->ChatPasses();
   view.canSay = party_->CanSay();
   return view;
 }

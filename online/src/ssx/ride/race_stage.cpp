@@ -165,6 +165,7 @@ public:
     Found(hit.place, hit.direction, -1, ride::kHITTYPE_TERRAIN, info);
     const int known = own_ && hit.rail < own_->rails.size() ? own_->rails[hit.rail] : -1;
     info.Stype = Good(known) ? known : SurfaceOf(ground_.Rail(hit.rail).kind, false);
+    info.Reach = ground_.Rail(hit.rail).reach * 100.0f;
     return true;
   }
 
@@ -1096,6 +1097,7 @@ void RaceStage::Show(size_t rider, RiderState& state) {
   state.fallen = r.MotionState == ride::MS_Wipeout, state.gettingUp = r.MotionState == ride::MS_WipeoutRecover;
   state.inAir = r.MotionState == ride::MS_Air;
   state.onRail = r.MotionState == ride::MS_Railslide;
+  state.through = r.FinishTime >= 0;
   if (state.inAir != me.wasInAir || state.onRail != me.wasOnRail) me.wasInAir = state.inAir, me.wasOnRail = state.onRail, me.since = 0.0f, me.turnedAt = state.board.offset;
   else me.since += 1.0f / 60.0f;
   state.flight.since = me.since, state.flight.turnedAt = me.turnedAt;

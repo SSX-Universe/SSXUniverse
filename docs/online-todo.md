@@ -28,6 +28,7 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 | The camera leaves a pipe | Seen on Tokyo Megaplex ridden as SSX 3, and again on 31 December: high on a pipe's side the game's camera ends up outside it for a moment, and the rider can't be seen. `--online-course=tricky/course/megaple --online-game=ssx3 --online-rider=ssx3/rider/mac --online-opponents=5 --online-ride=race@0-1,follow@0-60000,up@0-60000 --frames=2000` shows it. |
 | Outfit screens and swapped buttons | With "Swap confirm and back buttons" on and Button prompts on Original, the games' own outfit screens still show cross for select and circle for back, as those pictures are the games'. With any other choice of prompts they are right. |
 | Into the snow at a gate | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins (seen again on 31 December). |
+| Laps for standing about | On Tokyo Megaplex as SSX Tricky, a rider who set off right at the finish and hardly moved there was given a lap a second and finished after 13 s. Found with `--online-start=8.26,-41.99,-468.39,68.9` and `--online-ride=down@0-60000`; it isn't known whether it can happen in a race from the gate. |
 
 #### To build
 

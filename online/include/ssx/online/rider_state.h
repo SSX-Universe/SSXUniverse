@@ -36,6 +36,7 @@ struct RiderState {
   bool fallen = false;  // they lie there, or tumble; only known where they are moved
   bool gettingUp = false;  // after that; known like it
   bool onRail = false;
+  bool through = false;  // over the finish line by their own game's reckoning, where it has one: it rides on by itself then
   RiderFlight flight;
   float sun = 1.0f;      // how much of the sun gets to them, 0 to 1
   float inside = 0.0f;   // how far they are in a tunnel or the like, 0 to 1, where neither sky nor snow gets in

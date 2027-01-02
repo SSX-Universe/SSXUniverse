@@ -190,7 +190,7 @@ void Sanitize(Settings& s) {
   s.online.fieldOfView = std::clamp(s.online.fieldOfView, kLeastFieldOfView, kMostFieldOfView);
   s.online.roomPlayers = std::clamp(s.online.roomPlayers, kFewestRoomPlayers, kMostRoomPlayers);
   s.online.roomFinish = Nearest(kFinishTimes, s.online.roomFinish);
-  s.online.roomNext = static_cast<NextEvent>(std::clamp(static_cast<int>(s.online.roomNext), 0, static_cast<int>(NextEvent::Count) - 1));
+  for (NextEvent* next : {&s.online.roomNextGame, &s.online.roomNextMap}) *next = static_cast<NextEvent>(std::clamp(static_cast<int>(*next), 0, static_cast<int>(NextEvent::Count) - 1));
   s.online.roomName = SanitizeRoomName(s.online.roomName);
   s.discordJoin = std::clamp<int>(s.discordJoin, Settings::kDiscordJoinOff, Settings::kDiscordJoinFriends);
   s.online.sendRuns = std::clamp<int>(s.online.sendRuns, OnlineSettings::kShareOff, OnlineSettings::kShareOn);
@@ -289,7 +289,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.join_direct = {}\n", s.online.joinDirect);
   out += std::format("online.go_on_without_host = {}\n", s.online.goOnWithoutHost);
   out += std::format("online.room_players = {}\nonline.room_finish = {}\n", s.online.roomPlayers, s.online.roomFinish);
-  out += std::format("online.room_next = {}\nonline.room_name = {}\n", static_cast<int>(s.online.roomNext), s.online.roomName);
+  out += std::format("online.room_next_game = {}\nonline.room_next_map = {}\nonline.room_chat = {}\nonline.room_name = {}\n", static_cast<int>(s.online.roomNextGame), static_cast<int>(s.online.roomNextMap), s.online.roomChat, s.online.roomName);
   out += std::format("online.room_public = {}\n", s.online.roomPublic);
   out += std::format("online.ghost = {}\n", s.online.ghost);
   out += std::format("online.vibration = {}\n", s.online.vibration);
@@ -405,11 +405,14 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.send_runs") ok = ParseInt(value, s.online.sendRuns);
     else if (key == "online.share_outfits") ok = ParseInt(value, s.online.shareOutfits);
     else if (key == "online.room_players") ok = ParseInt(value, s.online.roomPlayers);
-    else if (int next = 0; key == "online.room_next") ok = ParseInt(value, next), s.online.roomNext = static_cast<NextEvent>(next);
+    else if (int next = 0; key == "online.room_next_game") ok = ParseInt(value, next), s.online.roomNextGame = static_cast<NextEvent>(next);
+    else if (key == "online.room_next_map") ok = ParseInt(value, next), s.online.roomNextMap = static_cast<NextEvent>(next);
+    else if (key == "online.room_next") ok = ParseInt(value, next), s.online.roomNextGame = s.online.roomNextMap = static_cast<NextEvent>(next);  // up to 0.0.10 it was one for both
     else if (key == "online.room_public") ok = ParseBool(value, s.online.roomPublic);
     else if (key == "online.room_name") s.online.roomName = value;
     else if (key == "online.room_finish") ok = ParseInt(value, s.online.roomFinish);
     else if (key == "online.join_direct") ok = ParseBool(value, s.online.joinDirect);
+    else if (key == "online.room_chat") ok = ParseBool(value, s.online.roomChat);
     else if (key == "online.chat") ok = ParseBool(value, s.online.chat);
     else if (key == "online.go_on_without_host") ok = ParseBool(value, s.online.goOnWithoutHost);
     else if (key == "online.ghost") ok = ParseBool(value, s.online.ghost);

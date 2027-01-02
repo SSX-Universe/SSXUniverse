@@ -155,7 +155,7 @@ public:
     info->Iparam = online::Length(hit.place * 100.0f - Three(point));
     info->Stype = static_cast<int>(rail.kind);
     spline_.m_RID = game::tResourceID(0, hit.rail);
-    spline_.m_iFlags = static_cast<int>(kRail | kHandplant) | (rail.slippery ? kSlippery : 0);
+    spline_.m_iFlags = static_cast<int>(kRail | kHandplant) | (rail.slippery ? kSlippery : 0) | (rail.reach > 0.0f ? 0 : game::tSplineRecord::kAnotherGames);
     spline_.m_eSurfaceType = info->Stype;
     info->Spline = &spline_;
     return 1;

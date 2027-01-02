@@ -224,7 +224,7 @@ void PrintUsage() {
       "  --no-validation         disable the Vulkan validation layer\n"
       "  --settings-file=PATH    read and write settings here instead of the user data folder\n"
       "  --no-save               never write the settings file\n"
-      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--event KIND] [--port N] [--private]\n"
+      "  --room [--game ssx|tricky|ssx3] [--most N] [--next vote|random|pick] [--next-game ...] [--next-map ...] [--event KIND] [--port N] [--private]\n"
       "                          hold a room for others on the official server, without a window, until Ctrl+C\n"
       "  --export-text=PATH      write the installed games' texts to a folder as CSV files, for mods, and stop\n"
       "  --export-textures=PATH  the same for their textures, as PNG files\n"
@@ -490,7 +490,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.room = true;
     } else if (opt.room && arg == "--private") {
       opt.roomArgs.push_back(arg);
-    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next" || arg == "--event" || arg == "--port")) {
+    } else if (opt.room && (arg == "--game" || arg == "--most" || arg == "--next" || arg == "--next-game" || arg == "--next-map" || arg == "--event" || arg == "--port")) {
       opt.roomArgs.push_back(arg), roomValue = true;
     } else if (arg == "--workshop" || StartsWith(arg, "--workshop-preview=", v)) {
       opt.workshop = true;
@@ -721,9 +721,9 @@ struct OnlineGame {
 constexpr const char* kOutfitScreen = "outfit_screen";  // among each game's look options in SSX Online
 
 constexpr OnlineGame kOnlineGames[] = {
-    {"ssx", 2, 2, 3, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
-    {"tricky", 3, 2, 3, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
-    {"ssx3", 1, 1, 1, 0, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
+    {"ssx", 2, 2, 4, 1, online::ssx1::MakeOnlineContent, online::ssx1::MakeOnlineStyle, online::ssx1::CheckRide},
+    {"tricky", 3, 2, 4, 1, online::tricky::MakeOnlineContent, online::tricky::MakeOnlineStyle, online::tricky::CheckRide},
+    {"ssx3", 1, 1, 2, 0, online::ssx3::MakeOnlineContent, online::ssx3::MakeOnlineStyle,
      [](const std::string&, std::string_view, std::string_view, const online::Ground& ground, const online::CourseRoute&, const std::string& path) { return online::ssx3::CheckRide(ground, path); }},
 };
 
@@ -2214,7 +2214,7 @@ int Run(Options opt) {
       for (const online::CourseMap::Page& page : onlineView->MapPages(menuPlayer)) extras.rows.emplace_back(page.key, onlineView->HasGuests() ? std::format("{} (player {})", page.label, menuPlayer + 1) : page.label);
       discordRows(extras);
       if (shared && !onlineView->Watching()) {
-        if (endsEvents) extras.last = {kEndRow, "End Event"}, extras.quitAsks = quitEndsIt;
+        if (endsEvents) extras.last = {kEndRow, "End Event"}, extras.lastTitle = "End the event?", extras.lastAsks = "It ends for everybody, and you all go back to the lobby.", extras.quitAsks = quitEndsIt;
         else extras.quit = "Leave Event";  // for the party's lobby
         if (onlineView->Spectates()) extras.quit = "Stop Watching", extras.quitAsks.clear();
       }
@@ -3818,7 +3818,7 @@ int Run(Options opt) {
                                      rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored};
       if (!startAsked) party->SetEvent(event);
       const online::PartyMember* const host = party->Find(party->Me());  // a room without a name is called after them
-      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish), .next = static_cast<online::NextPick>(lobby.Room().next), .name = lobby.Room().name.empty() && host ? app::OwnRoomName(host->name) : lobby.Room().name});
+      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish), .nextPlay = static_cast<online::NextPick>(lobby.Room().nextGame), .nextCourse = static_cast<online::NextPick>(lobby.Room().nextMap), .chat = lobby.Room().chat, .name = lobby.Room().name.empty() && host ? app::OwnRoomName(host->name) : lobby.Room().name});
       // The host's computer riders: characters of the game that is played, in an order of chance for each course.
       const std::string chosen = lobby.CurrentGame()->id + " " + lobby.MapContentId();
       if (static std::string shuffledFor; party->IsHost() && shuffledFor != chosen) {

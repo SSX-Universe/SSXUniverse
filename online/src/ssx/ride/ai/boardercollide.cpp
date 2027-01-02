@@ -436,6 +436,9 @@ void cBoarder::catchRail()
     if (isNew) {
         tolerance = 40.0f;
     }
+    if (tolerance < info.Reach) { // ONLINE: SSX 3's rails are as thick as that
+        tolerance = info.Reach;
+    }
     t4Vector offset = info.Ipos - Position;
     float aside = offset * Side;
     if (tolerance < EA::Math::fAbs(aside)) {

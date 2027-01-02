@@ -34,6 +34,7 @@ struct CourseHalo {
   float grows = 0.0f;     // m: its radius is up to this much more, the nearer it is to the middle of the view
   float before = 0.0f;    // m: how far in front of the lamp it has to be open; 0 for its radius
   float furthest = 0.0f;  // m: it fades to nothing over the farther half of this; 0 for never
+  u32 most = 0;           // only the nearest so many such glares in view are drawn at once; 0 for all
 };
 
 // The sun's light in the picture, with the flares it makes in a lens. The sky has its own picture of the sun.

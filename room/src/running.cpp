@@ -22,11 +22,11 @@ std::string ReadSetup(std::span<const std::string> args, Setup& setup) {
     } else if (name == "--most") {
       const auto [at, error] = std::from_chars(value.data(), value.data() + value.size(), setup.most);
       if (error != std::errc() || at != value.data() + value.size() || setup.most < 2 || setup.most > online::Party::kMostPlayers) return "--most is out of range";
-    } else if (name == "--next") {
-      if (value == "vote") setup.next = online::NextPick::Vote;
-      else if (value == "random") setup.next = online::NextPick::VoteRandom;
-      else if (value == "pick") setup.next = online::NextPick::Host;
-      else return "--next is vote, random or pick";
+    } else if (name == "--next" || name == "--next-game" || name == "--next-map") {
+      if (value != "vote" && value != "random" && value != "pick") return name + " is vote, random or pick";
+      const online::NextPick next = value == "vote" ? online::NextPick::Vote : value == "random" ? online::NextPick::VoteRandom : online::NextPick::Host;
+      if (name != "--next-map") setup.nextPlay = next;
+      if (name != "--next-game") setup.nextCourse = next;
     } else if (name == "--event") {
       const std::optional<EventType> event = EventNamed(value);
       if (!event) return "--event is race, slopestyle, mirror-race, mirror-slopestyle, freeride, knockdown or time-challenge";

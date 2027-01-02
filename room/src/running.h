@@ -20,11 +20,12 @@ struct Setup {
   std::string name = "Server room";
   std::string game = "ssx3";  // PartyEvent::playId, at first
   int most = 6;               // players, without the room itself
-  online::NextPick next = online::NextPick::VoteRandom;
+  online::NextPick nextPlay = online::NextPick::VoteRandom, nextCourse = online::NextPick::VoteRandom;
   EventType event;            // what it keeps to, on every map
   u16 port = net::kDefaultPort;  // of a room that is reached at this machine
 };
-// "--game ssx3", "--most 6", "--next vote" and "--event slopestyle", in any order. Says what is wrong; empty: nothing is.
+// "--game ssx3", "--most 6", "--next vote" (for both the game and the map, or "--next-game" and "--next-map" for each) and "--event slopestyle". Of one that is
+// said twice the last counts. Says what is wrong; empty: nothing is.
 std::string ReadSetup(std::span<const std::string> args, Setup& setup);
 
 // A party that nobody hosts, from its ticket until it is over.

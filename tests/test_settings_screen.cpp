@@ -556,6 +556,27 @@ SSX_TEST(APartysLobbyFollowsItsHost) {
   EventLobbyScreen& lobby = h.app->LobbyUi();
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));  // the first that is theirs to choose
   CHECK(lobby.MapName() == "Two" && lobby.CanPlay());
+  // A vote is still there after an event, what a winner picked isn't.
+  for (const NextEvent next : {NextEvent::Vote, NextEvent::Winner}) {
+    PartyView voting = party;
+    voting.room.nextMap = next, voting.won = true, voting.turn = party.turn + 1;
+    h.app->SetParty(voting);
+    h.Frame();
+    h.ctx.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Map));
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    h.ctx.SetFocus(EventLobbyScreen::MapEntryId(next == NextEvent::Vote ? 3 : 0));  // below no vote and the two random ones
+    h.Press(false, false, false, false, true);
+    CHECK_EQ(lobby.Pick().courseId, "ssx3/course/one");
+    ++voting.turn;
+    h.app->SetParty(voting);
+    h.Frame();
+    CHECK_EQ(lobby.Pick().courseId, next == NextEvent::Vote ? "ssx3/course/one" : "");
+  }
+  h.app->SetParty(party);
+  h.Frame();
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));
   // What the host has set can be looked at, not changed.
   for (const EventLobbyScreen::Item page : {EventLobbyScreen::Item::EventSettings, EventLobbyScreen::Item::RoomSettings}) {
     h.ctx.SetFocus(EventLobbyScreen::ItemId(page));
@@ -1396,8 +1417,8 @@ SSX_TEST(PartiesVoteForWhatEverybodyHas) {
   EventLobbyScreen& lobby = h.app->LobbyUi();
   PartyView party;
   party.state = PartyView::State::Open;
-  party.host = party.picks = true;
-  party.room.next = NextEvent::Vote;
+  party.host = party.won = true;
+  party.room.nextGame = party.room.nextMap = NextEvent::Vote;
   party.players = {{.name = "Mac", .me = true, .host = true, .canPlay = true, .games = {"ssx3"}}, {.name = "Zoe", .canPlay = true, .games = {"ssx3"}}};
   lobby.Reset(LobbyKind::Online);
   lobby.SetParty(party);
@@ -1414,7 +1435,7 @@ SSX_TEST(PartiesVoteForWhatEverybodyHas) {
   CHECK(std::all_of(drawn.begin(), drawn.end(), [](const std::string& id) { return id.starts_with("ssx3/course/"); }));
 
   VoteReveal reveal;
-  VoteResult vote{.maps = {{{{"", "ssx3/course/one"}, 1}, {{"", kAnyPick}, 1}}, 1}, .played = {"ssx3", "ssx3/course/two", EventType::Slopestyle}, .held = true};
+  VoteResult vote{.games = {.held = true}, .maps = {{{{"", "ssx3/course/one"}, 1}, {{"", kAnyPick}, 1}}, 1, true}, .played = {"ssx3", "ssx3/course/two", EventType::Slopestyle}};
   reveal.Show(vote, lobby.Content(), {{.gameId = "ssx3"}}, lobby.VoteMaps(), {});
   CHECK(reveal.Running() && reveal.Reels().size() == 2);  // though nobody voted for a game
   CHECK(reveal.Reels()[1].items.size() == 2 && reveal.Reels()[1].items[reveal.Reels()[1].won].name == "Two");
@@ -1425,8 +1446,27 @@ SSX_TEST(PartiesVoteForWhatEverybodyHas) {
     if (reveal.TakeHeard().what == VoteReveal::Heard::What::Stops) stops.push_back(t);
   }
   CHECK(stops.size() == 2 && stops[1] - stops[0] > 1.0f && reveal.Running());
+  vote.games.held = false;
+  reveal.Show(vote, lobby.Content(), {{.gameId = "ssx3"}}, lobby.VoteMaps(), {});
+  CHECK(reveal.Reels().size() == 1 && reveal.Reels()[0].title == "MAP");
+  reveal.Update(0.05f);
+  CHECK(reveal.Turning());
   reveal.Show({}, lobby.Content(), {}, {}, {});
   CHECK(!reveal.Shown());
+
+  // One of them can stay the host's, whom a vote on the other one doesn't change it for.
+  using Part = EventLobbyScreen::Part;
+  party.room.nextMap = NextEvent::Host;
+  lobby.SetParty(party);
+  lobby.PickMap("ssx3/course/one");
+  CHECK(lobby.Votes(Part::Game) && !lobby.Votes(Part::Map) && lobby.CanPlay());
+  lobby.TakeVotes({"ssx3"}, 5u << 12);
+  CHECK_EQ(lobby.MapContentId(), "ssx3/course/one");
+  party.room.nextGame = NextEvent::Host, party.room.nextMap = NextEvent::Vote;
+  lobby.SetParty(party);
+  lobby.TakeVotes({{}, "ssx3/course/two"}, 5);
+  CHECK(lobby.CurrentGame()->id == "ssx3" && lobby.MapContentId() == "ssx3/course/two");
+  party.room.nextGame = NextEvent::Vote;
 
   party.players[1].games = {"other"};
   lobby.SetParty(party);
@@ -1926,6 +1966,30 @@ SSX_TEST(GameMenuStartsOnResumeAndBackResumes) {
   h.app->OpenGameMenu("Test Game");
   h.MenuPress(false, false, false);
   CHECK(h.MenuPress(false, false, false, true) == GameMenuAction::Resume);
+}
+
+// What ends something for everybody asks first, and Cancel has the focus.
+SSX_TEST(GameMenuAsksBeforeItEndsAnEvent) {
+  AppHarness h;
+  h.app->OpenGameMenu("Test Game", {}, false, "", {.last = {"end", "End Event"}, .lastTitle = "End the event?", .lastAsks = "For everybody."});
+  const auto ask = [&] {
+    h.ctx.SetFocus(ui::HashId("game_menu", 5));
+    h.MenuPress(false, false, false);
+    CHECK(h.MenuPress(false, false, true) == GameMenuAction::None && h.app->DialogOpen());
+    h.MenuPress(false, false, false);
+  };
+  h.MenuPress(false, false, false);
+  ask();
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::None);  // Cancel
+  CHECK(!h.app->DialogOpen() && h.app->TakeCheatChanges().empty());
+  ask();
+  CHECK(h.MenuPress(false, false, false, true) == GameMenuAction::None && !h.app->DialogOpen());  // Back
+  ask();
+  h.ctx.SetFocus(ui::HashId("dialog_button", 1));
+  h.MenuPress(false, false, false);
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::Resume);
+  const auto changes = h.app->TakeCheatChanges();
+  CHECK(changes.size() == 1 && changes[0].first == "end");
 }
 
 SSX_TEST(GameMenuRestartsWhatCanStartOver) {

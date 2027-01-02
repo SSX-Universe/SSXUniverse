@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 SSX_DECLARE_SHADER(course_sprite)
 
@@ -310,6 +311,23 @@ void Sprites::AddSnow(const CourseSnowfall& s, float dt) {
 }
 
 void Sprites::AddHalos(const std::vector<CourseHalo>& halos, const std::vector<Placement>& motions) {
+  // A game that only shows the nearest few relies on it: a street of lamps would all shine on top of each other.
+  u32 most = 0;
+  std::vector<float> nearest;
+  for (const CourseHalo& h : halos) {
+    if (!h.glare || h.most == 0) continue;
+    const Vec3 to = (h.motion >= 0 ? motions[static_cast<size_t>(h.motion)].Point(h.place) : h.place) - eye_;
+    const float distance = Dot(to, forward_);
+    if (distance <= 0.2f || (h.furthest > 0.0f && distance >= h.furthest)) continue;
+    if (std::abs(Dot(to, right_)) > distance * halfHeight_ * aspect_ || std::abs(Dot(to, up_)) > distance * halfHeight_) continue;
+    most = std::max(most, h.most);
+    nearest.push_back(distance);
+  }
+  float last = std::numeric_limits<float>::max();
+  if (most > 0 && nearest.size() > most) {
+    std::nth_element(nearest.begin(), nearest.begin() + (most - 1), nearest.end());
+    last = nearest[most - 1];
+  }
   for (const CourseHalo& h : halos) {
     const Vec3 place = h.motion >= 0 ? motions[static_cast<size_t>(h.motion)].Point(h.place) : h.place;
     const Vec3 to = place - eye_;
@@ -319,6 +337,7 @@ void Sprites::AddHalos(const std::vector<CourseHalo>& halos, const std::vector<P
              .uvFrom = h.uvFrom, .uvTo = h.uvTo, .colour = {h.colour.x, h.colour.y, h.colour.z, h.strength}};
     float strength = h.strength;
     if (h.glare) {
+      if (h.most > 0 && distance > last) continue;
       const float across = Dot(to, right_) / (distance * halfHeight_ * aspect_), down = Dot(to, up_) / (distance * halfHeight_);
       if (std::abs(across) > 1.0f || std::abs(down) > 1.0f) continue;  // the lamp itself isn't in the picture
       if (!h.upright) s.angle = -across * kTwoPi * 0.25f;

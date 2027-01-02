@@ -1,6 +1,6 @@
 // What is sent between a party's machines. Every message starts with what it is (u8).
 //   Event   host to all: the game (text), the course (text), the options (text), the kind (u8), computer riders (u8),
-//           mirrored (u8); the room: most players, open (u8), seconds to finish (u16), who picks next (u8), its name (text);
+//           mirrored (u8); the room: most players, open (u8), seconds to finish (u16), who picks the next course and the next game (u8 each), whether there is a chat (u8), its name (text);
 //           who won last (u8), the turn (u32: how many events there were), whether the host is a room (u8), and when the next
 //           race begins by itself on the host's clock (u64, 0: it doesn't)
 //   Mine    to all: the sender's character and outfit (texts), flags (u8), the turn (u32) and what they would play next in it:
@@ -69,7 +69,8 @@ using Delivery = net::Session::Delivery;
 PartyRoom Allowed(PartyRoom room) {
   room.most = std::clamp<u8>(room.most, 2, Party::kMostPlayers);
   room.toFinish = std::clamp<u16>(room.toFinish, 10, 600);
-  if (room.next >= NextPick::Count) room.next = NextPick::Host;
+  if (room.nextPlay >= NextPick::Count) room.nextPlay = NextPick::Host;
+  if (room.nextCourse >= NextPick::Count) room.nextCourse = NextPick::Host;
   if (room.listed >= Listed::Count) room.listed = Listed::Unknown;
   if (!room.name.empty()) room.name = net::CleanPlayerName(room.name);
   return room;
@@ -84,7 +85,7 @@ std::string PartyCompatibility() { return std::format("ssx-universe party {}", k
 
 Party::Party(net::Session session) : session_(std::move(session)), wasHost_(session_.IsHost()) {
   session_.SetFilter([this](net::PlayerId to, std::span<const u8> data) { return Goes(to, data); });  // a party stays where it is
-  session_.SetGate([this](net::PlayerId, std::span<const u8> data) { return chatPasses_ || data.empty() || data[0] != kChat; });
+  session_.SetGate([this](net::PlayerId, std::span<const u8> data) { return (chatPasses_ && room_.chat) || data.empty() || data[0] != kChat; });
 }
 
 std::unique_ptr<Party> Party::Host(std::unique_ptr<net::Transport> transport, std::string name, std::string compatibility) {
@@ -269,7 +270,9 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       event.kind = static_cast<EventKind>(r.U8());
       event.opponents = r.U8();
       event.mirrored = r.U8() != 0;
-      PartyRoom room{.most = r.U8(), .open = r.U8() != 0, .toFinish = r.U16(), .next = static_cast<NextPick>(r.U8())};
+      PartyRoom room{.most = r.U8(), .open = r.U8() != 0, .toFinish = r.U16()};
+      room.nextCourse = static_cast<NextPick>(r.U8()), room.nextPlay = static_cast<NextPick>(r.U8()), room.chat = r.U8() != 0;
+      const bool passes = r.U8() != 0;
       room.name = r.Text();
       const net::PlayerId winner = r.U8();
       const u32 turn = r.U32();
@@ -284,6 +287,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       }
       event_ = std::move(event);
       room_ = Allowed(std::move(room));
+      chatPasses_ = passes;
       winner_ = winner;
       begins_ = begins ? std::optional(Seconds(begins)) : std::nullopt;
       if (wished_ == heeded) wished_.reset();
@@ -506,7 +510,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
       }
       if (which & 2) {
         PartyRoom& room = wish.room.emplace();
-        room.most = r.U8(), room.open = r.U8() != 0, room.toFinish = r.U16(), room.next = static_cast<NextPick>(r.U8()), room.listed = static_cast<Listed>(r.U8());
+        room.most = r.U8(), room.open = r.U8() != 0, room.toFinish = r.U16(), room.nextCourse = static_cast<NextPick>(r.U8()), room.nextPlay = static_cast<NextPick>(r.U8()), room.chat = r.U8() != 0, room.listed = static_cast<Listed>(r.U8());
         room = Allowed(std::move(room));
       }
       if (!r.Ok() || !IsHost() || !room_.server || !who || from != room_.keeper) return;
@@ -544,7 +548,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
     }
     case kChat: {
       const std::string text = r.Text();
-      if (!who || !r.Ok() || text.size() > kChatMaxBytes || Hidden(Me())) return;  // a room only passes it on
+      if (!who || !r.Ok() || text.size() > kChatMaxBytes || Hidden(Me()) || !room_.chat || !chatPasses_) return;  // a room only passes it on
       if (onlyRead_.contains(who->slot)) return;
       std::vector<double>& lately = said_[from];
       std::erase_if(lately, [&](double at) { return now_ - at > kSaidWhile; });
@@ -570,6 +574,7 @@ void Party::HostChanged() {
   const bool first = !IsHost() || !wasHost_;
   wasHost_ = IsHost();
   room_.server = false;  // a player
+  chatPasses_ = true;
   begins_.reset();
   if (first) {
     for (PartyMember& m : members_) m.ping = -1.0f, m.loss = 0.0f;  // those were to the one before
@@ -668,7 +673,10 @@ void Party::SendEvent(net::PlayerId to) {
   w.U8(room_.most);
   w.U8(room_.open ? 1 : 0);
   w.U16(room_.toFinish);
-  w.U8(static_cast<u8>(room_.next));
+  w.U8(static_cast<u8>(room_.nextCourse));
+  w.U8(static_cast<u8>(room_.nextPlay));
+  w.U8(room_.chat ? 1 : 0);
+  w.U8(chatPasses_ ? 1 : 0);
   w.Text(room_.name);
   w.U8(winner_);
   w.U32(turn_);
@@ -711,7 +719,9 @@ void Party::SendWish() {
     w.U8(wish_.room->most);
     w.U8(wish_.room->open ? 1 : 0);
     w.U16(wish_.room->toFinish);
-    w.U8(static_cast<u8>(wish_.room->next));
+    w.U8(static_cast<u8>(wish_.room->nextCourse));
+    w.U8(static_cast<u8>(wish_.room->nextPlay));
+    w.U8(wish_.room->chat ? 1 : 0);
     w.U8(static_cast<u8>(wish_.room->listed));
   }
   wish_ = {};
@@ -835,6 +845,10 @@ void Party::SetRoom(PartyRoom room) {
   SendEvent(net::kEveryone);
 }
 
+void Party::SetChatPasses(bool on) {
+  if (IsHost() && std::exchange(chatPasses_, on) != on) SendEvent(net::kEveryone);
+}
+
 void Party::SetMine(const std::string& characterId, const std::string& outfit, bool ready, bool canPlay) {
   if (characterId == myCharacter_ && outfit == myOutfit_ && ready == ready_ && canPlay == canPlay_) return;
   myCharacter_ = characterId;
@@ -867,9 +881,9 @@ void Party::SetPick(u32 turn, const PartyPick& pick) {
   if (session_.GetState() == net::Session::State::Open) SendMine(net::kEveryone);
 }
 
-net::PlayerId Party::Picker() const {
-  if (room_.Votes()) return net::kNobody;
-  return room_.next == NextPick::Winner && Find(winner_) ? winner_ : HostId();
+net::PlayerId Party::Picker(NextPick next) const {
+  if (next == NextPick::Vote || next == NextPick::VoteRandom) return net::kNobody;
+  return next == NextPick::Winner && Find(winner_) ? winner_ : HostId();
 }
 
 bool Party::EverybodyHas(std::string_view playId) const {
@@ -895,7 +909,7 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
     }
     const auto leads = [&](const PartyVote::Choice& o) { return o.votes == most; };
     const u32 draw = rng();
-    if (room_.next == NextPick::Vote && std::count_if(c.choices.begin(), c.choices.end(), leads) == 1) {
+    if ((course ? room_.nextCourse : room_.nextPlay) == NextPick::Vote && std::count_if(c.choices.begin(), c.choices.end(), leads) == 1) {
       c.won = static_cast<u8>(std::find_if(c.choices.begin(), c.choices.end(), leads) - c.choices.begin());
     } else if (all > 0) {
       for (int lot = static_cast<int>(draw % static_cast<u32>(all)); lot >= c.choices[c.won].votes; ++c.won) lot -= c.choices[c.won].votes;
@@ -909,8 +923,8 @@ PartyVote Party::CountVotes(const std::function<bool(const PartyPick&)>& has, u3
     return c;
   };
   PartyVote vote;
-  vote.plays = count(&PartyPick::playId);
-  vote.courses = count(&PartyPick::courseId);
+  if (room_.VotesPlay()) vote.plays = count(&PartyPick::playId);
+  if (room_.VotesCourse()) vote.courses = count(&PartyPick::courseId);
   return vote;
 }
 
@@ -982,14 +996,14 @@ void Party::AddLine(net::PlayerId from, const std::string& name, std::string tex
 
 bool Party::CanSay() const {
   const auto mine = said_.find(Me());
-  return session_.GetState() == net::Session::State::Open &&
+  return room_.chat && chatPasses_ && session_.GetState() == net::Session::State::Open &&
          (mine == said_.end() || std::count_if(mine->second.begin(), mine->second.end(), [&](double at) { return now_ - at <= kSaidWhile; }) < static_cast<std::ptrdiff_t>(kMostSaid));
 }
 
 bool Party::Say(std::string_view said) {
   std::string text = FilterChat(said);
   const PartyMember* me = Find(Me());
-  if (text.empty() || !me || !CanSay() || (IsHost() && !chatPasses_)) return false;
+  if (text.empty() || !me || !CanSay()) return false;
   std::vector<double>& lately = said_[Me()];
   std::erase_if(lately, [&](double at) { return now_ - at > kSaidWhile; });
   lately.push_back(now_);

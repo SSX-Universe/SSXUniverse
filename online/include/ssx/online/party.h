@@ -35,7 +35,7 @@ struct PartyEvent {
   bool operator==(const PartyEvent&) const = default;
 };
 
-// Who chooses what is played next: the host, whoever won the last race, or all of them by vote: what most
+// Who chooses what is played next, for the game and the course each: the host, whoever won the last race, or all of them by vote: what most
 // want, or one of all the votes, whichever chance picks.
 enum class NextPick : u8 { Host, Winner, Vote, VoteRandom, Count };
 
@@ -46,14 +46,17 @@ struct PartyRoom {
   u8 most = 6;          // players, 2 to Party::kMostPlayers; whoever is in already stays
   bool open = true;     // others can still come in
   u16 toFinish = 60;    // seconds for the others once somebody has finished, 10 to 600
-  NextPick next = NextPick::Host;
+  NextPick nextPlay = NextPick::Host, nextCourse = NextPick::Host;
+  bool chat = true;     // players can write to each other in the lobby; off, nobody's words are sent, passed on or shown
   std::string name;     // as net::CleanPlayerName has it; empty for none
   bool server = false;  // the host is a room of the server: it only holds the party, and is neither a rider nor among its members
   // Of such a room: who made it, or was given control of it, while they are there (Party::Keeps), and whether others find it in the server's list,
   // which it only knows once that player said so.
   net::PlayerId keeper = net::kNobody;
   Listed listed = Listed::Unknown;
-  bool Votes() const { return next == NextPick::Vote || next == NextPick::VoteRandom; }
+  bool VotesPlay() const { return nextPlay == NextPick::Vote || nextPlay == NextPick::VoteRandom; }
+  bool VotesCourse() const { return nextCourse == NextPick::Vote || nextCourse == NextPick::VoteRandom; }
+  bool Votes() const { return VotesPlay() || VotesCourse(); }
   bool operator==(const PartyRoom&) const = default;
 };
 
@@ -77,7 +80,7 @@ struct PartyPick {
   bool operator==(const PartyPick&) const = default;
 };
 
-// What came of a vote on the next game and course, which are counted apart. What has the most votes won; without one such, and
+// What came of a vote on the next game and course, which are counted apart; nothing of one that isn't voted on. What has the most votes won; without one such, and
 // always with NextPick::VoteRandom, every vote is a lot, and one is drawn.
 struct PartyVote {
   struct Choice {
@@ -107,7 +110,7 @@ struct PartyMember {
   std::string shown;  // the outfit that this machine shows them in: `outfit`, unless Show said otherwise since
   bool ready = false;
   bool canPlay = false;  // has everything the event needs
-  PartyPick pick;         // for the next event, where they have a say in it (PartyRoom::next)
+  PartyPick pick;         // for the next event, where they have a say in it (PartyRoom::nextPlay, nextCourse)
   bool computer = false;  // a computer rider, whom one machine moves (Party::MovesComputers): no name of its own, never in the lobby
   std::vector<std::string> plays;  // the games they have, as PartyEvent::playId; empty: not known yet
   // In the race that is on, or was last.
@@ -207,9 +210,9 @@ public:
   bool CanSay() const;
   // Whose lines aren't shown here, by PartyMember::slot: guests on the official server only read.
   void SetOnlyRead(std::set<int> slots) { onlyRead_ = std::move(slots); }
-  // The host's: off, it passes on nothing that anybody says, whatever their game is, and what was said meanwhile is gone.
-  // Nobody is told.
-  void SetChatPasses(bool on) { chatPasses_ = on; }
+  // The host's, apart from PartyRoom::chat, which who has control of the room can change: off, it passes on nothing that anybody says, whatever their game is, and what was said meanwhile is gone.
+  // Everybody is told.
+  void SetChatPasses(bool on);
   bool ChatPasses() const { return chatPasses_; }
   const std::vector<Line>& Chat() const { return chat_; }
   // What happened that players should hear of: somebody's connection got lost or came back, or there is another host.
@@ -224,13 +227,18 @@ public:
   u32 Turn() const { return turn_; }
   // What this player would play next. Of an earlier turn it is ignored.
   void SetPick(u32 turn, const PartyPick& pick);
-  // Who chooses the next event now: the host, or the winner while they are there. Nobody when it is voted on.
-  net::PlayerId Picker() const;
-  // The host's: what the winner would have it play, if they have a say in it and said so. `has`: whether it can be played here.
+  // Who chooses what goes by `next`, of PartyRoom, now: the host, or the winner while they are there. Nobody when it is voted on.
+  net::PlayerId Picker(NextPick next) const;
+  // The host's: what the winner would have it play, if they have a say in it and said so. Of a game and a course only what
+  // is theirs, with the other one empty. `has`: whether it can be played here.
   template <class Has>
   std::optional<PartyPick> Next(Has&& has) const {
-    const PartyMember* m = room_.next == NextPick::Winner && Picker() != Me() ? Find(Picker()) : nullptr;
-    return m && !m->pick.Empty() && has(m->pick) ? std::optional(m->pick) : std::nullopt;
+    const net::PlayerId winner = Picker(NextPick::Winner);
+    const PartyMember* m = winner != Me() ? Find(winner) : nullptr;
+    PartyPick pick = m ? m->pick : PartyPick{};
+    if (room_.nextPlay != NextPick::Winner) pick.playId.clear();
+    if (room_.nextCourse != NextPick::Winner) pick.courseId.clear(), pick.kind = EventKind::Race;
+    return (!pick.playId.empty() || !pick.courseId.empty()) && has(pick) ? std::optional(pick) : std::nullopt;
   }
   // Whether all who are here have this game, or a course's.
   bool EverybodyHas(std::string_view playId) const;

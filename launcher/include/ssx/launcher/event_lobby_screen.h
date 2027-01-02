@@ -231,15 +231,17 @@ public:
   // What this player would play next, where the winner chooses it or all of them vote, for the party's turn it is of. The rows
   // for the game and the map then set that, and the host takes over what comes of it: TakePick, once for each, or at the
   // start TakeVotes.
-  PartyPick Pick() const { return Proposes() ? pick_ : PartyPick{}; }
+  PartyPick Pick() const;
   u32 Turn() const { return party_.turn; }
   bool Has(const PartyPick& pick) const;  // it can be played here
-  void TakePick(const PartyPick& pick);
+  void TakePick(const PartyPick& pick);  // without a game or a map, that stays
   // What won the votes, each empty if nobody voted on it and kAnyPick for any. What is set stays without votes, if everybody
-  // has it. `chance` picks where that is left to it.
+  // has it, and so does what isn't voted on. `chance` picks where that is left to it.
   void TakeVotes(const PartyPick& won, u32 chance);
   // By vote: each player's word counts, for a game or a map that all of them have.
-  bool Votes() const { return kind_ == LobbyKind::Online && (party_.room.next == NextEvent::Vote || party_.room.next == NextEvent::VoteRandom); }
+  enum class Part { Game, Map };
+  bool Votes(Part part) const { return kind_ == LobbyKind::Online && (NextOf(part) == NextEvent::Vote || NextOf(part) == NextEvent::VoteRandom); }
+  bool Votes() const { return Votes(Part::Game) || Votes(Part::Map); }
   bool HasMap(const PartyPick& pick) const { return FindMap(pick).has_value(); }
   const LobbyMap* MapOf(const PartyPick& pick) const;  // null if it isn't here
   // The games and the maps that a vote can be for: what everybody has.
@@ -250,7 +252,7 @@ public:
   // What this player said to the party since, to be sent, and whether they can: with the West button or M, from anywhere here.
   std::vector<std::string> TakeSaid() { return std::exchange(said_, {}); }
   void Mute(const std::string& name) { muted_.insert(name); }  // hides what they write
-  bool CanChat() const { return kind_ == LobbyKind::Online && chat_ && party_.state == PartyView::State::Open; }
+  bool CanChat() const { return HasChat() && party_.room.chat && party_.chatPasses; }
   bool KeyboardOpen() const { return keyboard_.IsOpen() || chatKeyboard_.IsOpen(); }
   bool SaysWithKeyboard() const { return chatKeyboard_.IsOpen(); }
   // This player said that they are ready, for what the host has chosen now.
@@ -335,6 +337,7 @@ public:
 
   enum class Item { Game, Map, Character, Outfits, EventSettings, RoomSettings, Leaderboard, Count };
   static ui::WidgetId ItemId(Item item);
+  Item FirstItem() const { return Chooses(Part::Game) ? Item::Game : Chooses(Part::Map) ? Item::Map : Item::Character; }  // that this player can change
   static ui::WidgetId StartId();
   bool Watchable() const { return kind_ == LobbyKind::Online && party_.canWatch && CurrentGame(); }
   static ui::WidgetId WatchId();  // beside it, while a race is on that this player isn't in
@@ -371,6 +374,7 @@ private:
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, ui::WidgetId focus, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
+  bool HasChat() const { return kind_ == LobbyKind::Online && chat_ && party_.state == PartyView::State::Open; }  // unless the room has it off
   bool CanMute() const { return CanChat() && party_.players.size() > 1; }
   void DrawMute(Frame& f);
   bool DrawChat(Frame& f);  // whether somebody who only reads it pressed on it
@@ -404,8 +408,8 @@ private:
   void DrawOption(Frame& f, const LobbyOption& o, int row, std::string& about);
   void EndSettings(Frame& f, ui::WidgetId first, int row, const std::string& about);
   const std::string& Chosen(const LobbyOption& o) const;  // of its choices
-  // Modifiers are for rooms whose host picks what is played. Who only follows is shown what the host has.
-  bool MayModify() const { return kind_ != LobbyKind::Online || Follows() || room_.next == NextEvent::Host; }
+  // Modifiers are for rooms whose host picks both the game and the map. Who only follows is shown what the host has.
+  bool MayModify() const { return kind_ != LobbyKind::Online || Follows() || (room_.nextGame == NextEvent::Host && room_.nextMap == NextEvent::Host); }
   std::string ModifierSummary() const;                    // empty for none
   void DrawMapPicker(Frame& f);
   void DrawCharacterPicker(Frame& f);
@@ -423,8 +427,14 @@ private:
   bool Lacks(const PartyPlayer& p) const;  // the game or map that the host chose
   std::string NameOfCharacter(const std::string& contentId) const;
   // Of the next game and map: the player's to set, as in Single Event; only to say, by a vote or as the winner; or neither.
-  bool Direct() const { return kind_ != LobbyKind::Online || ((party_.host || party_.sets) && !Votes() && party_.picker.empty()); }
-  bool Proposes() const { return Votes() || (Follows() && party_.picks); }
+  NextEvent NextOf(Part part) const { return part == Part::Game ? party_.room.nextGame : party_.room.nextMap; }
+  bool ByWinner(Part part) const { return kind_ == LobbyKind::Online && NextOf(part) == NextEvent::Winner; }
+  bool Direct(Part part) const { return kind_ != LobbyKind::Online || ((party_.host || party_.sets) && !Votes(part) && (!ByWinner(part) || party_.picker.empty())); }
+  bool Won(Part part) const { return ByWinner(part) && Follows() && party_.won; }
+  bool Proposes(Part part) const { return Votes(part) || Won(part); }
+  bool Chooses(Part part) const { return Direct(part) || Proposes(part); }
+  bool MapIsHere() const;  // the one that is set
+  std::string NextSummary(const RoomSettings& room) const;
   std::optional<MapChoice> FindMap(const PartyPick& pick) const;
   int VotesFor(const PartyPick& pick) const;
   bool EverybodyHas(int tab) const;

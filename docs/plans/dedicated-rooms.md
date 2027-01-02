@@ -16,7 +16,7 @@ A room keeps to one kind of event on every map, also where that map's game has i
 admin with `event`. What an admin picks with `pick` is of its own kind, for once.
 
 Options, for both: `--game` (`ssx`, `tricky` or `ssx3`: what it begins with), `--most` (riders, 2 to 6 on the server), `--next`
-(`vote`, `random`, which picks among the votes, or `pick`: only who controls it). An own room is on the list, and prints its code;
+(`vote`, `random`, which picks among the votes, or `pick`: only who controls it), which is for the game and the map both; `--next-game` and `--next-map` set them apart. An own room is on the list, and prints its code;
 `--private` keeps it off the list. It ends with Ctrl+C.
 
 An own room is reached straight on its owner's machine where that can be done (`net::RoomDoor`, which stands in for the relay at a UDP port;
@@ -27,8 +27,8 @@ can't be reached from outside, the room goes through the relay like others.
 Create Party makes a room too, on the server, which belongs to the player who made it: they pick maps and settings, and it stays when they leave the race.
 While they are there the room takes the event and its settings, modifiers and the room's own settings from their game (`Party::Wish`,
 from the player whom the line `owner <slot>` names and nobody else), checks each, and tells everybody. What they change during a race
-comes after it. With Next map on "You pick" they choose the game and map in the lobby's usual rows, like a host. Rooms without such a player
-(always-open and admins' ones) are set by nobody there. Modifiers count only while Next map is on "You pick".
+comes after it. With Next game or Next map on "You pick" they choose that in the lobby's usual rows, like a host. Rooms without such a player
+(always-open and admins' ones) are set by nobody there. Modifiers count only while both are on "You pick".
 
 ## What it does
 
@@ -65,7 +65,7 @@ Lines on its input and output. `--version` prints `party <number>`, `online::kPa
 | `event <event>` | What the room keeps to from then on |
 | `owner <slot> <most>` | Who made the room is in it, in that slot of the relay, and moves its computer riders. They can set it to that many players, 6 without the number |
 | `keeper <slot> <most>` | An admin took control of the room or gave it to that player: until they leave they have what its owner has. `keeper 0` takes it back. A room that is nobody's is then again as it was started |
-| `chat 0`, `chat 1` | Off: nothing that players write in the lobby is passed on, whatever their game is, and it isn't sent later either. On is how a room starts. Games aren't told: who writes still sees their own line |
+| `chat 0`, `chat 1` | The server's own switch, apart from Chat in Room settings, which everybody in the room sees. Off: nothing that players write in the lobby is passed on, whatever their game is, and it isn't sent later either. On is how a room starts. Games are told from party 51 on: the lobby says "Chat is off on this server" and nobody can write |
 | `start`, `end` | Begin now with everybody who can; end the race |
 | `stop`, or the end of the input | Say goodbye and end |
 

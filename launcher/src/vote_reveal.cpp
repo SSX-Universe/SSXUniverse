@@ -31,7 +31,7 @@ VoteReveal::Item ItemOf(const PartyPick& pick, bool game, const LobbyContent& co
   return item;
 }
 
-VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick played, std::vector<PartyPick> any, u32 seed, bool drawn, const LobbyContent& content,
+VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick played, std::vector<PartyPick> any, u32 seed, const LobbyContent& content,
                         const std::vector<std::pair<std::string, std::string>>& logos) {
   // Of a pick only its game, or only its map.
   const auto only = [&](const PartyPick& p) { return game ? PartyPick{.gameId = p.gameId} : PartyPick{{}, p.courseId, p.event}; };
@@ -66,7 +66,7 @@ VoteReveal::Reel ReelOf(const VoteResult::Count& count, bool game, PartyPick pla
   } else {
     const VoteResult::Choice& won = count.choices[static_cast<size_t>(std::clamp(count.won, 0, static_cast<int>(count.choices.size()) - 1))];
     const bool clear = std::all_of(count.choices.begin(), count.choices.end(), [&](const VoteResult::Choice& c) { return &c == &won || c.votes < won.votes; });
-    const bool lot = count.choices.size() > 1 && (drawn || !clear);
+    const bool lot = count.choices.size() > 1 && (count.drawn || !clear);
     reel.why = (lot ? std::string("Drawn from all the votes") : std::format("{} vote{}", won.votes, won.votes == 1 ? "" : "s")) + (isAny(won.pick) ? lot ? ": random" : " for random" : "");
   }
   return reel;
@@ -80,9 +80,8 @@ void VoteReveal::Show(const VoteResult& vote, const LobbyContent& content, const
   heard_ = {};
   reels_.clear();
   event_ = vote.event;
-  if (!vote.held) return;
-  reels_.push_back(ReelOf(vote.games, true, vote.played, anyGames, vote.seed, vote.drawn, content, logos));
-  reels_.push_back(ReelOf(vote.maps, false, vote.played, anyMaps, vote.seed + 1, vote.drawn, content, logos));
+  if (vote.games.held) reels_.push_back(ReelOf(vote.games, true, vote.played, anyGames, vote.seed, content, logos));
+  if (vote.maps.held) reels_.push_back(ReelOf(vote.maps, false, vote.played, anyMaps, vote.seed + 1, content, logos));
 }
 
 float VoteReveal::At(size_t reel) const {
@@ -96,14 +95,14 @@ void VoteReveal::Update(float dt) {
     time_ += dt;
     return;
   }
-  const size_t reel = time_ < kEach ? 0 : 1;  // the one that turns
+  const size_t reel = std::min(static_cast<size_t>(time_ / kEach), reels_.size() - 1);  // the one that turns
   const float before = At(reel);
   time_ += std::clamp(dt, 0.0f, 0.05f);
   if (Since(reel) >= kEach) heard_ = {Heard::What::Stops, 1.0f};
   else if (std::floor(At(reel) + 0.5f) != std::floor(before + 0.5f)) heard_ = {Heard::What::Passes, At(reel) / static_cast<float>(kGoPast)};
 }
 
-// Two wheels side by side, on which the pictures go past: the one in front counts, with some of those above and below it.
+// Two wheels side by side, or one in the middle, on which the pictures go past: the one in front counts, with some of those above and below it.
 void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) const {
   if (!Shown()) return;
   render::Canvas& c = f.canvas;
@@ -121,7 +120,7 @@ void VoteReveal::Draw(const detail::ScreenFrame& f, const ui::Theme& theme) cons
 
   for (size_t r = 0; r < reels_.size(); ++r) {
     const Reel& reel = reels_[r];
-    const float x = left + static_cast<float>(r) * (windowWidth + kGap), middle = x + windowWidth * 0.5f;
+    const float x = reels_.size() == 1 ? (f.W - windowWidth) * 0.5f : left + static_cast<float>(r) * (windowWidth + kGap), middle = x + windowWidth * 0.5f;
     const int count = static_cast<int>(reel.items.size());
     if (count == 0) continue;
     const bool stopped = Since(r) >= kEach, waits = Since(r) < 0.0f;
