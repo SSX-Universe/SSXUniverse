@@ -435,6 +435,9 @@ bool cComputer::checkForSpeedZone(float* speed, int* passed)
 // Looks for a rider beside this one to hit: returns whether there is one, and which side it is on.
 bool cComputer::checkForPunching(int* side)
 {
+    if (cRace::Now->NoContact) { // ONLINE
+        return false;
+    }
     if (ExtraAnim == kExtraAnim_PunchLeft || ExtraAnim == kExtraAnim_PunchRight) {
         return false;
     }
@@ -519,6 +522,9 @@ bool cComputer::checkForTargets(int* value)
 // count is compared with the ability times 0.)
 bool cComputer::checkForAttack(int index)
 {
+    if (cRace::Now->NoContact) { // ONLINE
+        return false;
+    }
     if (gRoster.Mode == kGameModePracticeKnockdown) {
         return true;
     }

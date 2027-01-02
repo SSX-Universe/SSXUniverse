@@ -449,7 +449,7 @@ public:
                                    std::format("Every player has {} of {} in speed, tricks and all other abilities, on any peak.", i, kMostAbility)});
     }
     return {std::move(abilities),
-            {.key = kDifficulty, .name = "Opponents ride", .choices = {{"0", "Easy", "As SSX 3 has it on easy."}, {"1", "Medium", "As SSX 3 has it on medium."}, {"2", "Hard", "As SSX 3 has it on hard."}}, .standard = "1", .forOpponents = true},
+            {.key = kDifficulty, .name = "AI opponents ride", .choices = {{"0", "Easy", "As SSX 3 has it on easy."}, {"1", "Medium", "As SSX 3 has it on medium."}, {"2", "Hard", "As SSX 3 has it on hard."}}, .standard = "1", .forOpponents = true},
             // SSX 3's cheats, as its port has them on its Cheats page, and what else its own code can do.
             {.key = kBoost, .name = "Boost", .choices = {{"usual", "Usual", "Earned with tricks and used up by boosting."}, {"endless", "Never runs out", "Everybody's boost is always full."},
                                                          {"leaky", "Drains quickly", "What isn't used is soon gone."}, {"none", "None", "Nobody can boost, whatever they do."}}, .standard = "usual", .modifier = true},
@@ -488,7 +488,7 @@ private:
     m.NoReset = is(kResets, "never");
     m.RiderSize = is(kSize, "tiny") ? 0.5f : is(kSize, "small") ? 0.75f : is(kSize, "big") ? 1.5f : is(kSize, "giant") ? 2.5f : 1.0f;
     m.AirGravity = is(kJumps, "floaty") ? 0.5f : 1.0f;
-    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1), .modifiers = m, .mirrored = rules.mirrored, .seed = rules.seed};
+    return {.kind = rules.kind, .abilities = number(kAbilities, 1, kMostAbility, 0), .difficulty = number(kDifficulty, 0, 2, 1), .modifiers = m, .mirrored = rules.mirrored, .seed = rules.seed, .collides = online::RidersCollide(rules), .sharesCollectables = online::SharesCollectables(rules)};
   }
 
   std::string filesDir_;

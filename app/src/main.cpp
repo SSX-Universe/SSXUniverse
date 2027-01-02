@@ -1273,6 +1273,11 @@ int Run(Options opt) {
         launcher::LobbyOption& option = lists.options.emplace_back(launcher::LobbyOption{o.key, o.name, {}, o.standard, o.forOpponents, o.modifier});
         for (online::EventOption::Choice& c : o.choices) option.choices.push_back({std::move(c.id), std::move(c.name), std::move(c.about)});
       }
+      for (const online::EventOption& o : plays ? online::EveryGamesOptions() : std::vector<online::EventOption>{}) {
+        launcher::LobbyOption& option = lists.options.emplace_back(launcher::LobbyOption{.key = o.key, .name = o.name, .choices = {}, .standard = o.standard});
+        option.everyGame = true, option.notInKnockdown = o.key == online::kCollisions;
+        for (const online::EventOption::Choice& c : o.choices) option.choices.push_back({c.id, c.name, c.about});
+      }
     }
     if (opt.serverPreview) app.SetServer(PreviewServer(eventLists, opt.serverSignedIn));
     app.SetEventLists(std::move(eventLists));

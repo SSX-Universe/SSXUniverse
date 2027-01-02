@@ -439,6 +439,11 @@ void luno::cLunoVM::execute(const cLunoFunc& func, cLunoVar& result)
             }
             break;
         case 33: {
+            if (SSXApp->OnlyGives && op.B != 27 && op.B != 39) { // ONLINE: all but AIEvent and Collect
+                Registers[op.A] = gLunoNil;
+                numArgs -= op.C;
+                break;
+            }
             Registers[op.A] = gLunoCFuncHooks[op.B](op.C, &args[numArgs - op.C]);
             numArgs -= op.C;
             break;

@@ -172,6 +172,7 @@ public:
     // Before this game's own countdown would begin, when the event's game has a longer one: what counts how long something is
     // to be left alone, such as the wall behind a start gate that puts riders back, doesn't count yet.
     bool IsEarly = false;
+    bool OnlyGives = false; // a script does nothing but what it gives its rider: the thing stays there for the others (Life::Collect)
     std::vector<int> CollideEmitters; // gNumCollideEmitters: of each rider
     std::vector<void*> Graves; // the memory of deleted nodes, kept to the end of the step
 

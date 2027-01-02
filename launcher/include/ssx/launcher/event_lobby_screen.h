@@ -65,6 +65,8 @@ struct LobbyOption {
   std::string standard;
   bool forOpponents = false;  // only matters with computer riders
   bool modifier = false;      // on the page of modifiers
+  bool everyGame = false;     // the same one in every game: a choice stays when the game changes, and is only said once it isn't the usual one
+  bool notInKnockdown = false;
 };
 
 // A type of board of a game's riders, for who paints one (the Workshop's Board Studio).

@@ -1176,6 +1176,9 @@ bool cComputer::isFarAhead()
 // Whether the rider is angry at the given AI.
 bool cComputer::checkForAttack(int aiIndex)
 {
+    if (SSXApp->NoContact) { // ONLINE
+        return false;
+    }
     return PissedOff && PissedAIIndex == aiIndex;
 }
 
@@ -1183,6 +1186,9 @@ bool cComputer::checkForAttack(int aiIndex)
 // two seconds.
 bool cComputer::checkForBlock()
 {
+    if (SSXApp->NoContact) { // ONLINE
+        return false;
+    }
     if (mBlockTimer < 0.0f) {
         mBlockTimer = 0.0f;
         return false;
@@ -1211,6 +1217,9 @@ bool cComputer::checkForBlock()
 // Every sixth tick, looks for a rider beside this one that it is angry enough to punch.
 bool cComputer::checkForPunching(bool& right)
 {
+    if (SSXApp->NoContact) { // ONLINE
+        return false;
+    }
     const bool knockdown = SSXApp->Knockdown; // ONLINE: about it, as in SSX (2000)
     if (knockdown && (!tickFrame60() || (AITick() + getAIIndex() * 7) % 24 != 0 || _AIrand() % 100 >= 60)) {
         return false;

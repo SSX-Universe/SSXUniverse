@@ -136,7 +136,7 @@ void Party::Play(const Tape::Heard& heard) {
       break;
     case Kind::Out:
     case Kind::Left:
-      about->here = false;
+      Leaves(*about);
       riders_.erase(heard.who);
       if (heard.kind == Kind::Out) break;
       gone_.push_back(*about);
@@ -149,6 +149,11 @@ void Party::Play(const Tape::Heard& heard) {
 PartyMember* Party::Get(net::PlayerId id) {
   const auto it = std::find_if(members_.begin(), members_.end(), [&](const PartyMember& m) { return m.id == id; });
   return it == members_.end() ? nullptr : &*it;
+}
+
+void Party::Leaves(PartyMember& m) {
+  if (Out(m) && TimeUpCounts(event_.kind)) m.stood = true;
+  m.here = false;
 }
 
 const PartyMember* Party::Find(net::PlayerId id) const { return const_cast<Party*>(this)->Get(id); }
@@ -175,7 +180,7 @@ void Party::Update(double now) {
   std::erase_if(members_, [&](const PartyMember& m) {
     if (m.computer) return false;  // as long as the round
     const bool left = std::none_of(session_.Players().begin(), session_.Players().end(), [&](const net::SessionPlayer& p) { return p.id == m.id; });
-    if (left && m.races) gone_.push_back(m), gone_.back().here = false, Hear({.kind = Tape::Heard::Kind::Left, .who = m.id});
+    if (left && m.races) gone_.push_back(m), Leaves(gone_.back()), Hear({.kind = Tape::Heard::Kind::Left, .who = m.id});
     return left;
   });
   if (computersBy_ != HostId() && !Find(computersBy_)) ComputersOut();
@@ -189,7 +194,7 @@ void Party::Update(double now) {
     judged_ = round_;
     if (IsHost()) {
       const auto order = Standings();
-      const auto first = std::find_if(order.begin(), order.end(), [](const PartyMember* m) { return !m->computer; });
+      const auto first = std::find_if(order.begin(), order.end(), [this](const PartyMember* m) { return !m->computer && Find(m->id); });  // who is gone can't choose
       winner_ = first != order.end() && (*first)->time && !Out(**first) ? (*first)->id : net::kNobody;
       SendEvent(net::kEveryone);
     }
@@ -459,7 +464,7 @@ void Party::HandleMessage(net::PlayerId from, std::span<const u8> data) {
     case kOut: {
       if (const u32 round = r.U32(); !r.Ok() || round != round_) return;
       if (who) {
-        who->here = false;
+        Leaves(*who);
         riders_.erase(from);
         if (who->races) Hear({.kind = Tape::Heard::Kind::Out, .who = from});
       }
@@ -721,7 +726,7 @@ void Party::SetStartsIn(std::optional<double> seconds) {
 void Party::ComputersOut() {
   computersBy_ = net::kNobody;
   for (PartyMember& m : members_) {
-    if (m.computer && !m.time && m.here) m.here = false, riders_.erase(m.id), Hear({.kind = Tape::Heard::Kind::Out, .who = m.id});
+    if (m.computer && !m.time && m.here) Leaves(m), riders_.erase(m.id), Hear({.kind = Tape::Heard::Kind::Out, .who = m.id});
   }
 }
 
@@ -1052,6 +1057,7 @@ void Party::BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& wh
     m.left = 0.0f;
     m.points = 0;
     m.time.reset();
+    m.stood = false;
   }
   // Computer riders are there for this round alone, and loaded with who moves them.
   std::erase_if(members_, [](const PartyMember& m) { return m.computer; });
@@ -1191,7 +1197,7 @@ void Party::LeaveRace() {
     return;
   }
   if (stage_ != Stage::Loading && stage_ != Stage::Racing) return;
-  if (PartyMember* me = Get(Me())) me->here = false;
+  if (PartyMember* me = Get(Me())) Leaves(*me);
   std::vector<u8> out;
   net::Writer w(out);
   w.U8(kOut);
@@ -1230,8 +1236,8 @@ std::vector<const PartyMember*> Party::Standings() const {
   for (const PartyMember& m : gone_) out.push_back(&m);
   const bool points = GoesByPoints(event_.kind);
   std::stable_sort(out.begin(), out.end(), [this, points](const PartyMember* a, const PartyMember* b) {
-    if (points) {  // who has left is out of it, and before them come those who ran out of time, whatever they scored
-      if (a->here != b->here) return a->here;
+    if (points) {  // who left without a result is out of it, and before them come those who ran out of time, whatever they scored
+      if (a->Counts() != b->Counts()) return a->Counts();
       const bool late = Out(*a) && !TimeUpCounts(event_.kind);
       if (late != (Out(*b) && !TimeUpCounts(event_.kind))) return !late;
       const i64 worth = WorthOf(event_.kind, a->points), other = WorthOf(event_.kind, b->points);
@@ -1239,7 +1245,7 @@ std::vector<const PartyMember*> Party::Standings() const {
     }
     if (a->time.has_value() != b->time.has_value()) return a->time.has_value();
     if (a->time) return *a->time < *b->time;
-    if (a->here != b->here) return a->here;
+    if (a->Counts() != b->Counts()) return a->Counts();
     return a->left < b->left;
   });
   return out;

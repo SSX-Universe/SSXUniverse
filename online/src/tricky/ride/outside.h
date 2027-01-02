@@ -263,6 +263,7 @@ struct cRace {
         t4Vector Direction;
     };
     std::vector<tBlow> Blows;
+    bool NoContact = false; // ONLINE: riders go through each other and don't punch, as the event has it
     bool Mirrored = false; // the port's mirror_mode, as the event has it
     // What players can choose about a race (the event's modifiers), for everybody in it.
     struct {

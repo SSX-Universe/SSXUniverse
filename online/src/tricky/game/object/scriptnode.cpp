@@ -68,6 +68,12 @@ static int sizeOf(const tScriptArgCommand& command)
     return kHeader;
 }
 
+bool isGift(int command)
+{
+    return command == kScript_AddPoints || command == kScript_TrickMultiplier || command == kScript_BoostPowerUp || command == kScript_TimeBonus
+        || command == kScript_SpeedBoost || command == kScript_TrickBoost;
+}
+
 static bool needsRider(const tScriptArgCommand& command)
 {
     switch (command.Type) {
@@ -307,6 +313,9 @@ int cScriptNode::runCommand()
         return -1;
     }
     if (!Rider && needsRider(*command)) {
+        return 1;
+    }
+    if (cCoursePlay::Playing->OnlyGives && !isGift(command->Type) && !(command->Type == kScript_MakeEffect && Rider && !Rider->IsComputer)) { // ONLINE
         return 1;
     }
     switch (command->Type) {

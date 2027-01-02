@@ -284,6 +284,44 @@ SSX_TEST(TrickyThingsAnswerWhoRidesIntoThem) {
   }
 }
 
+// Where what there is to take isn't shared (SharesCollectables), each rider gets theirs once, and it goes once the players here had it.
+SSX_TEST(TrickyRidersHaveTheirOwnThingsToTake) {
+  File f = Taking();
+  const size_t second = 0x120 + 0x2C;  // script 1: points, and gone; script 2 begins with the latter
+  size_t at = second;
+  for (const i32 word : {6, 12, 1000, 0, 16, 5, 2}) f.Put(at, word), at += 4;
+  f.Put(0x108, 2), f.Put(0x114, 0x2C + 12);
+  for (const size_t players : {size_t{1}, size_t{2}}) {
+    Lively it(f, true);
+    CHECK(it.good);
+    const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Slopestyle, .riders = 4, .players = players, .sharesCollectables = false});
+    std::vector<LifeRider> riders(4);
+    for (size_t i = 0; i < 4; ++i) riders[i] = {.known = true, .here = i != 3, .computer = i == 2, .board = {.offset = {0, 0, 50}}, .velocity = {5, 0, 0}};
+    const auto takes = [&](size_t rider) {  // what they get for riding into it and out again
+      riders[rider].board.offset = {0, 0, 0};
+      for (int i = 0; i < 40; ++i) life->Step(riders, RidePhase::Riding, 0.0f);
+      riders[rider].board.offset = {0, 0, 50};
+      life->Step(riders, RidePhase::Riding, 0.0f);
+      int points = 0;
+      for (const LifeGift& g : life->TakeGifts()) points += g.kind == LifeGift::Kind::Points && g.rider == rider ? static_cast<int>(g.amount) : 0;
+      return points;
+    };
+    const auto shown = [&] { return life->Things().things[1].shown; };  // what is hit
+    CHECK_EQ(takes(3), 0);  // another machine's, who has theirs there
+    CHECK(shown());
+    if (players == 2) {
+      CHECK_EQ(takes(2), 1000);
+      CHECK_EQ(takes(1), 1000);
+      CHECK(shown());  // the other player has yet to have it
+      CHECK_EQ(takes(1), 0);
+    }
+    CHECK_EQ(takes(0), 1000);
+    CHECK(!shown());
+    CHECK_EQ(takes(0), 0);
+    CHECK_EQ(takes(2), players == 1 ? 1000 : 0);  // who comes after the player still has theirs
+  }
+}
+
 SSX_TEST(TrickySolidThingsAnswerTheStyle) {
   Lively it(Taking(), false);
   const std::unique_ptr<CourseLife> life = it.details->NewLife(it.ground, {.kind = EventKind::Race, .riders = 1});

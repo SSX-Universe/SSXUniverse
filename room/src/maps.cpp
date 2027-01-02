@@ -32,6 +32,6 @@ std::string StandardChoices(std::string_view playId) {
   return online::WriteChoices({{"abilities", playId == "ssx3" ? "11" : "100"}});
 }
 
-bool IsModifier(std::string_view key) { return key != "abilities" && key != "difficulty"; }
+bool IsModifier(std::string_view key) { return key != "abilities" && key != "difficulty" && key != online::kCollisions && key != online::kCollectables; }
 
 }  // namespace ssx::room

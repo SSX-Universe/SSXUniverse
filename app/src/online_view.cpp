@@ -418,6 +418,8 @@ launcher::RaceInfo OnlineView::Info() const {
     const auto chosen = std::find_if(rules_.choices.begin(), rules_.choices.end(), [&](const auto& c) { return c.first == o.key; });
     if (chosen != rules_.choices.end() && chosen->second != o.standard) info.more.push_back(o.name);
   }
+  if (!online::RidersCollide(rules_)) info.more.push_back("No rider collisions");
+  if (!online::SharesCollectables(rules_)) info.more.push_back("Own collectables");
   if (!race_) return info;
   auto all = Standings();
   if (Freeride()) std::sort(all.begin(), all.end(), [](const Placed& a, const Placed& b) { return a.rider < b.rider; });
@@ -706,7 +708,7 @@ void OnlineView::ReadyRace() {
   }
   // Where the riders' game doesn't, the course's own says what its things do.
   if (const online::CourseDetails* details = ground_.Details(); details && !StyleRunsCourse(*style_, details)) {
-    life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .players = guests_ + 1, .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction, .otherRules = std::string_view(details->GameId()) != style_->GameId()});
+    life_ = details->NewLife(ground_, {.kind = rules_.kind, .riders = setups_.size(), .players = guests_ + 1, .courseId = courseId_, .route = &route_, .start = setups_[0].start, .direction = setups_[0].direction, .otherRules = std::string_view(details->GameId()) != style_->GameId(), .sharesCollectables = online::SharesCollectables(rules_)});
     for (size_t p = 0; p <= guests_ && life_; ++p) life_->Look(riders_->State(p).camera, look_.renderDistance, p);
   }
   riders_->SetControlLayout(layout_);
@@ -1118,7 +1120,7 @@ void OnlineView::Ride(float dt) {
         const size_t from = numberOf(blow.from), to = blow.to == party_->Me() ? 0 : numberOf(blow.to);
         if (from > others_.size() || to > others_.size()) continue;
         log::Detail("SSX Online: {} hit by {}", to ? others_[to - 1].name : "you", others_[from - 1].name);
-        riders_->Receive({from, to, std::move(blow.what)});
+        if (online::RidersCollide(rules_)) riders_->Receive({from, to, std::move(blow.what)});
       }
     }
     if (led_ && by) Lead(*by);
@@ -2185,7 +2187,7 @@ std::vector<OnlineView::Placed> OnlineView::Standings() const {
         rider = i + 1;
         if (name.empty()) name = others_[i].name;  // computer riders go by their characters' names
       }
-      all.push_back({std::move(name), m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m) && !online::TimeUpCounts(rules_.kind), rider});
+      all.push_back({std::move(name), m->id == party_->Me(), m->Counts(), m->time, m->left, m->points, party_->Out(*m) && !online::TimeUpCounts(rules_.kind), rider});
       if (replay_ && led_ && check_ && all.back().me && m->time && check_->time > 0.0) all.back().time = check_->time, all.back().points = check_->points;  // the run's own result
     }
     return all;

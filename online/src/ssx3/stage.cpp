@@ -526,6 +526,7 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
   app_->Modifiers = rules.modifiers;
   app_->Mirrored = rules.mirrored;
   app_->Knockdown = rules.kind == online::EventKind::Knockdown;
+  app_->NoContact = !rules.collides, app_->OwnCollectables = !rules.sharesCollectables;
   for (auto& feelings : app_->Aggression) std::fill(std::begin(feelings), std::end(feelings), game::tBERelationDB{game::kAGG_NEUTRAL, game::kAGG_NONE, 0});
   s.ai.RaceRankType = app_->Knockdown ? game::AI_RR_Knocks : game::AI_RR_DistToFinish;
   s.ai.CountdownTicksLeft = 180;
@@ -689,6 +690,7 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   r->setAIIndex(index);
   r->setViewIndex(filmed ? static_cast<int>(views_.size()) : -1);  // who has a view has their tricks kept for the race display, too
   r->Elsewhere = setup.by == MovedBy::Elsewhere;
+  r->IsOurs = !r->Elsewhere;
   r->Local = !r->Elsewhere;
   s.controls.push_back(std::make_unique<Set::Controls>());
   Set::Controls& controls = *s.controls.back();
@@ -1330,8 +1332,8 @@ const online::ThingsNow& Stage::Things() const {
 
 const CourseWorld& Stage::World() const { return *set_->world; }
 
-void Stage::Is(size_t rider, bool computer) {
-  if (rider < riders_.size()) riders_[rider].rider->Human = !computer;
+void Stage::Is(size_t rider, bool computer, bool here) {
+  if (rider < riders_.size()) riders_[rider].rider->Human = !computer, riders_[rider].rider->IsOurs = here;
 }
 
 // The game has balls about ten of its own riders' bones (cRider::load); of others all there are count, as far as the tree goes.

@@ -108,6 +108,16 @@ void Keeper::Heed(const online::RoomWish& wish) {
       event.playId = wish.event->playId;
       choices_[event.playId] = online::WriteChoices(online::ReadChoices(wish.event->choices));
       event.choices = ChoicesOf(event.playId);
+      // What every game has stays as it is when another one comes up.
+      for (const std::string& game : AllGames()) {
+        online::EventChoices theirs = online::ReadChoices(choices_.contains(game) ? choices_[game] : StandardChoices(game));
+        const online::EventChoices wished = online::ReadChoices(wish.event->choices);
+        for (const char* key : {online::kCollisions, online::kCollectables}) {
+          if (const auto is = wished.find(key); is != wished.end()) theirs[key] = is->second;
+          else theirs.erase(key);
+        }
+        choices_[game] = online::WriteChoices(theirs);
+      }
     }
     if (Fits(wish.event->courseId, wish.event->kind)) {
       event.courseId = wish.event->courseId, event.kind = wish.event->kind;

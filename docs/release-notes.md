@@ -11,11 +11,17 @@ What each version brings to players, newest first. The text of a version is also
 - Mods are read straight from their zip, so a game with a mod of thousands of pictures starts in seconds the first time, and takes less space.
 - New texture packs for PCSX2 go to the top of the Mod List, so that your other mods show over them.
 - Mods: pictures can be painted at normal brightness now, with `"format": 2` in `mod.json`. `--export-textures` writes them that way too. Older mods look as before.
+- SSX Online: two new event settings, both on at first. With **Rider collisions** off, riders go through each other and can't punch (a Knockdown always has them). With **Shared collectables** off, everybody has their own multipliers, boosts and snowflakes, and nobody can take them away from you.
 - Mods: textures can have bump and gloss maps (`0000_b.png`, `0000_g.png`). In SSX Tricky so far: both on riders and boards, bump maps on the snow too.
 
 **Changed**
 
 - As SSX Tricky and SSX (2000), how far ahead or behind you are at a checkpoint no longer comes up in a race. It is shown in a Time Challenge, against the ghost there.
+- SSX Online: Opponents in the event settings are called AI opponents.
+
+**Fixed**
+
+- SSX Online: who finishes and then leaves the party keeps their time or points and their place in the results, instead of showing as DNF or Left.
 
 ## 0.0.9 (hotfix)
 

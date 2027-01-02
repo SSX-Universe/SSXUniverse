@@ -5,6 +5,7 @@
 #include "ssx/ui/widgets.h"
 
 #include <algorithm>
+#include <cctype>
 #include <format>
 #include <string>
 #include <utility>
@@ -442,6 +443,14 @@ void EventLobbyScreen::SetParty(const PartyView& party) {
     gameChosen_ = true;
     hasEvent_ = PickMap(party.courseId) && !content_.games[static_cast<size_t>(i)].listedOnly;
     choices_[party.gameId] = party.choices;
+    for (const LobbyOption& o : content_.games[static_cast<size_t>(i)].options) {  // or they would be as usual again with another game
+      if (!o.everyGame) continue;
+      const auto chosen = party.choices.find(o.key);
+      for (const LobbyGame& game : content_.games) {
+        if (chosen == party.choices.end()) choices_[game.id].erase(o.key);
+        else choices_[game.id][o.key] = chosen->second;
+      }
+    }
   }
   if (!CanPlay()) ready_ = false;
 }
@@ -450,7 +459,7 @@ std::vector<const LobbyOption*> EventLobbyScreen::Options() const {
   std::vector<const LobbyOption*> options;
   const LobbyGame* game = CurrentGame();
   for (size_t i = 0; game && i < game->options.size(); ++i) {
-    options.push_back(&game->options[i]);
+    if (!game->options[i].notInKnockdown || settings_.type != EventType::Knockdown) options.push_back(&game->options[i]);
   }
   return options;
 }
@@ -461,6 +470,7 @@ std::map<std::string, std::string> EventLobbyScreen::Choices() const {
   std::map<std::string, std::string> all = found != choices_.end() ? found->second : std::map<std::string, std::string>{};
   // Said even where nobody changed it: what a run was ridden with has to stay the same when the usual choice becomes another.
   for (const LobbyOption* o : Options()) {
+    if (o->everyGame) continue;
     if (!o->modifier) all.try_emplace(o->key, o->standard);
     else if (!MayModify()) all.erase(o->key);
   }
@@ -471,19 +481,19 @@ std::string EventLobbyScreen::EventSummary() const {
   if (kind_ == LobbyKind::SingleEvent) {
     const std::string on = ModifierSummary();
     return (settings_.type == EventType::TimeChallenge ? std::string(EventTypeName(settings_.type))
-            : Opponents() == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
-                                     : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, Opponents(), Opponents() == 1 ? "" : "s")) +
+            : Opponents() == 0 ? std::format("{}{}No AI opponents", EventTypeName(settings_.type), kDot)
+                                     : std::format("{}{}{} AI opponent{}", EventTypeName(settings_.type), kDot, Opponents(), Opponents() == 1 ? "" : "s")) +
            (on.empty() ? on : kDot + on);
   }
   // For those who can't look it up in the event settings: what isn't as usual.
   std::string summary = EventTypeName(settings_.type);
-  if (Opponents() > 0) summary += std::format("{}{} computer rider{}", kDot, Opponents(), Opponents() == 1 ? "" : "s");
+  if (Opponents() > 0) summary += std::format("{}{} AI opponent{}", kDot, Opponents(), Opponents() == 1 ? "" : "s");
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
     if (o->modifier) continue;
     const auto mine = chosen.find(o->key);
     for (const LobbyOption::Choice& c : o->choices) {
-      if (mine != chosen.end() && mine->second == c.id && c.id != o->standard) summary += std::string(kDot) + c.name;
+      if (mine != chosen.end() && mine->second == c.id && c.id != o->standard) summary += std::string(kDot) + (o->everyGame ? o->name + " " + static_cast<char>(std::tolower(static_cast<unsigned char>(c.name[0]))) + c.name.substr(1) : c.name);
     }
   }
   if (const std::string on = ModifierSummary(); !on.empty()) summary += kDot + on;
@@ -1076,13 +1086,13 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
         return v;
       }();
       int at = static_cast<int>(std::upper_bound(kCounts.begin(), kCounts.end(), settings_.opponents) - kCounts.begin()) - 1;
-      if (ui::OptionRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", at, kNames)) settings_.opponents = kCounts[static_cast<size_t>(at)];
+      if (ui::OptionRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "AI opponents", at, kNames)) settings_.opponents = kCounts[static_cast<size_t>(at)];
     }
   } else {  // only between players
     const ui::WidgetId opponents = ui::HashId("lobby_opponents");
     if (settings_.type == EventType::Freeride) {
-    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(Opponents()));
-    else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
+    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "AI opponents", std::to_string(Opponents()));
+    else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "AI opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
   if (kind_ == LobbyKind::SingleEvent && ui.FocusedId() == ui::HashId("lobby_opponents")) about = "Computer riders. With more than 6, the run isn't kept: no ghost, replay or best run.";
@@ -1558,10 +1568,13 @@ void EventLobbyScreen::DrawOption(Frame& f, const LobbyOption& o, int row, std::
   if (static_cast<size_t>(index) >= o.choices.size()) return;
   if (f.ui.FocusedId() == OptionId(o.key)) about = o.choices[static_cast<size_t>(index)].about;
   if (!changed) return;
-  auto& chosen = choices_[CurrentGame()->id];
   const std::string& id = o.choices[static_cast<size_t>(index)].id;
-  if (id == o.standard) chosen.erase(o.key);
-  else chosen[o.key] = id;
+  const auto choose = [&](const std::string& gameId) {
+    if (id == o.standard) choices_[gameId].erase(o.key);
+    else choices_[gameId][o.key] = id;
+  };
+  if (!o.everyGame) return choose(CurrentGame()->id);
+  for (const LobbyGame& game : content_.games) choose(game.id);
 }
 
 // The end of a page of settings: Done, what is said about the row with focus, and the ways to and from the rest.

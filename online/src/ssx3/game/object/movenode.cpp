@@ -142,6 +142,13 @@ void cMoveNode::postUpdateModifierBlock()
 // per half second.
 void cMoveNode::onCollide(const tCollideInfo* collide, const tIntersectInfo* intersect, cBeing* being)
 {
+    // ONLINE: a magnet would take the thing away for who else has yet to have it (howTaken). Computer riders never get those.
+    if (const cWScriptMan::tTaken taken = cWScriptMan::TheWScriptMan->howTaken(Instance, being); taken != cWScriptMan::kTaken_Whole) {
+        if (taken == cWScriptMan::kTaken_OnlyGives && (being->isHuman() || !getTransformModifier())) {
+            runCollideScript(collide, intersect, being);
+        }
+        return;
+    }
     if (ModifierBlock && ModifierBlock->getTransformModifier()) {
         ModifierBlock->getTransformModifier()->collide(collide, intersect);
         cTransformModifier* modifier = ModifierBlock->getTransformModifier();

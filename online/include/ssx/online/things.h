@@ -28,6 +28,7 @@ struct LifeRace {
   const CourseRoute* route = nullptr;  // its way down; null where nobody knows
   Vec3 start, direction;               // of the first rider, whom this machine moves
   bool otherRules = false;             // they ride by another game's rules, and may be out of the gate quicker than its own
+  bool sharesCollectables = true;      // what a rider takes is gone for the others; else each has their own (SharesCollectables)
 };
 
 // Things on a course that riders set going: signs that break, barrels to knock over, power-ups to take. What each of them

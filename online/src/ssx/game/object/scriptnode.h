@@ -13,6 +13,9 @@ namespace ssx::online::ssx1::game {
 int getWScriptHeaderId(cCourseData* course, tInstanceRecord* inst, int index);
 tScriptData* getWScriptScript(cCourseData* course, int script);
 
+// ONLINE: whether it is something for the rider: points, a multiplier, a boost or time.
+bool isGift(int command);
+
 // Descriptive name: starts an instance's collision script, or tells the node that drives it of the hit.
 void onInstanceCollide(tInstanceRecord* inst, cBoarder* rider, const tCollideInfo* start, const tIntersectInfo* end);
 // What a script node writes to the replay. Size 0xB0.

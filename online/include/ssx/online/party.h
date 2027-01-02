@@ -21,7 +21,7 @@ namespace ssx::online {
 
 // Of what a party sends (party.cpp, rider_wire.cpp): raise it when that changes, as only the same play together. What is new at the
 // end of a message, or a message of its own, is left alone by those who don't know it, and only needs that where they have to.
-inline constexpr int kPartyVersion = 49;
+inline constexpr int kPartyVersion = 50;
 std::string PartyCompatibility();  // what a session is told of it
 
 // What a party is going to play, as its host chose it: content ids, which only name what everybody has to have themselves.
@@ -117,6 +117,8 @@ struct PartyMember {
   float left = 0.0f;     // m to the finish, once anything came of them
   u32 points = 0;        // so far, or at the finish
   std::optional<double> time;  // seconds, once they finished
+  bool stood = false;    // left once the time was up, where what everybody has by then counts (TimeUpCounts)
+  bool Counts() const { return here || time || stood; }  // leaving takes no result away from who has one
   // Their connection to the host, as the host said last: there and back in seconds (below 0: not known yet), how much gets
   // lost (0 to 1), and what that makes. The host's own is the one to the server, where there is one.
   float ping = -1.0f, loss = 0.0f;
@@ -302,7 +304,7 @@ public:
   std::optional<double> EndsAt() const;
   const std::optional<double>& TimeLimit() const { return limit_; }  // SetTimeLimit's; a room's is the longest that a player has told it
   bool Out(const PartyMember& m) const;  // didn't finish in time, or within the time limit
-  // Who is in front: those who finished by their times, then the others by how far they have to go. Who left comes last.
+  // Who is in front: those who finished by their times, then the others by how far they have to go. Who left before they had a result comes last.
   std::vector<const PartyMember*> Standings() const;
 
 private:
@@ -318,6 +320,7 @@ private:
   void HostChanged();
   void TellConnections();
   void NoteConnection(PartyMember& m, float ping, float loss, bool lost);
+  void Leaves(PartyMember& m);  // the race, by their own doing or their machine's
   void ListPlayers();  // those the session has who aren't among the members yet
   void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, net::PlayerId by, const std::vector<std::string>& computers);
   void ComputersOut();

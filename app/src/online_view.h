@@ -330,7 +330,7 @@ private:
   const online::RiderState* Seen(const Other& other) const { return other.Here() || other.known ? &other.shown : nullptr; }
   struct Placed {
     std::string name;
-    bool me = false, here = true;
+    bool me = false, here = true;  // not here: left without a result (PartyMember::Counts)
     std::optional<double> time;  // at the finish
     float left = 0.0f;           // metres to it
     u32 points = 0;

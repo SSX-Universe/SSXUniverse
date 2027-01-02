@@ -90,6 +90,14 @@ struct EventRules {
   u32 seed = 1;
 };
 
+// What every game lets players choose about its events, on at first and only among the choices once it is off: so old runs mean what
+// they always did. Off, riders go through each other and can't punch, and what there is to take on a course, such as multipliers and
+// snowflakes, is there for each rider.
+inline constexpr const char *kCollisions = "collisions", *kCollectables = "collectables";
+std::vector<EventOption> EveryGamesOptions();
+bool RidersCollide(const EventRules& rules);  // always in a knockdown, which is about nothing else
+bool SharesCollectables(const EventRules& rules);
+
 // As a text to send, and from one that may be anything: what makes no sense is left out.
 inline constexpr size_t kLongestChoices = 400;
 std::string WriteChoices(const EventChoices& choices);
