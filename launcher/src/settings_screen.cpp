@@ -242,6 +242,7 @@ void SettingsScreen::ListTabs() {
     games_.push_back(std::move(launcher));
   }
   for (const GameEntry& e : entries_) {
+    if (page_ == SettingsPage::Mods && e.kind == EntryKind::Game && e.state == InstallState::NotInstalled) continue;
     if (controls && e.kind == EntryKind::Game) {
       const GameOptionList* options = OptionsOf(e.id);
       if (options && std::any_of(options->options.begin(), options->options.end(), [](const GameOption& o) { return o.controls; })) games_.push_back(e);
@@ -262,6 +263,7 @@ const GameOptionList* SettingsScreen::OptionsOf(std::string_view gameId) const {
 
 void SettingsScreen::SelectGame(std::string_view gameId) {
   controlsTab_ = gameId;  // the launcher's tab when it has none there
+  modsTab_ = gameId;
   for (const GameEntry& g : entries_) {
     if (g.id == gameId) gameId_ = g.id;
   }
@@ -284,10 +286,7 @@ ui::WidgetId SettingsScreen::FirstRowId(SettingsPage page) const {
     case SettingsPage::Graphics: return ui::HashId("gfx_scale");
     case SettingsPage::Audio: return ui::HashId("aud_master");
     case SettingsPage::Controls: return GameTabId(controlsTab_);
-    case SettingsPage::Mods: {
-      const std::vector<const GameEntry*> games = ModdedGames();
-      return games.empty() ? WorkshopId() : CategoryId(page, {}, games.front()->name);
-    }
+    case SettingsPage::Mods: return games_.empty() ? WorkshopId() : GameTabId(modsTab_);
     case SettingsPage::Launcher: return CategoryId(page, {}, kLookCategory);
     case SettingsPage::Count: break;
   }
@@ -529,45 +528,36 @@ void SettingsScreen::DrawAudio(Frame& f, AudioSettings& a) {
   DrawLines(f, page);
 }
 
-std::vector<const GameEntry*> SettingsScreen::ModdedGames() const {
-  std::vector<const GameEntry*> games;
-  for (const GameEntry& e : entries_) {
-    const bool there = e.kind == EntryKind::Online || (e.kind == EntryKind::Game && e.state != InstallState::NotInstalled);
-    if (there && mods_ && std::any_of(mods_->begin(), mods_->end(), [&](const WorkshopMod& m) { return m.gameId == e.id; })) games.push_back(&e);
-  }
-  return games;
-}
-
 // Every game's mods, to switch on and off. What else there is to do with them is in the Workshop.
 void SettingsScreen::DrawMods(Frame& f) {
   PageRows page{*this, f, std::string("They count from the next start of their game, or the next race in SSX Online.") +
                               (offersWorkshop_ ? " Add mods and change their order in the Workshop." : " Adding mods and their order are in the Workshop, on the main screen.")};
-  const std::vector<const GameEntry*> games = ModdedGames();
-  for (const GameEntry* game : games) {
-    page.Heading(game->name);
-    for (const WorkshopMod& m : *mods_) {
-      if (m.gameId != game->id) continue;
+  if (games_.empty()) {
+    DrawAbout(f, "Mods for a game show up here once it is installed.");
+  } else {
+    const std::string game = DrawGameTabs(f).id;
+    for (const WorkshopMod& m : mods_ ? *mods_ : std::vector<WorkshopMod>{}) {
+      if (m.gameId != game) continue;
       const ui::WidgetId id = ModId(m.gameId, m.id);
       if (!m.fault.empty()) {
         page.Button(id, m.name, "Can't be used", m.fault, [] {});
         continue;
       }
       const std::string by = (m.author.empty() ? std::string() : "By " + m.author + ". ") + m.about;
-      page.Add(id, by.empty() ? page.about : by, false, {}, [this, &f, id, &m](const Rect& row) {
-        bool on = m.enabled;
-        if (ui::ToggleRow(f.ui, f.canvas, theme_, id, row, m.name, on)) modSwitch_ = ModSwitch{m.gameId, m.id, on};
+      page.Add(id, by.empty() ? page.about : by, false, {}, [this, &f, id, game, mod = m.id, name = m.name, on = m.enabled](const Rect& row) {
+        bool now = on;
+        if (ui::ToggleRow(f.ui, f.canvas, theme_, id, row, name, now)) modSwitch_ = ModSwitch{game, mod, now};
       });
     }
+    if (page.lines.empty()) page.Info("No mods yet", "");
+    DrawLines(f, page);
   }
-  if (games.empty()) page.Info("No mods yet", "");
-  DrawLines(f, page);
   if (!offersWorkshop_) return;
   constexpr float kWidth = 170.0f, kHeight = 52.0f;  // beside the page's title
   if (ui::Button(f.ui, f.canvas, theme_, WorkshopId(), f.R(f.contentLeft + f.contentWidth - kWidth, kPageTitleY - kHeight * 0.5f, kWidth, kHeight), "Workshop", false)) workshopRequest_ = true;
   f.ui.LinkNav(WorkshopId(), ui::NavDirection::Left, TabId(page_));
-  if (games.empty()) return f.ui.LinkNav(WorkshopId(), ui::NavDirection::Down, WorkshopId());
-  f.ui.LinkNav(WorkshopId(), ui::NavDirection::Down, page.lines.front().id);
-  f.ui.LinkNav(page.lines.front().id, ui::NavDirection::Up, WorkshopId());
+  f.ui.LinkNav(WorkshopId(), ui::NavDirection::Down, games_.empty() ? WorkshopId() : GameTabId(modsTab_));
+  for (const GameEntry& g : games_) f.ui.LinkNav(GameTabId(g.id), ui::NavDirection::Up, WorkshopId());
 }
 
 // The launcher's own looks and sounds.

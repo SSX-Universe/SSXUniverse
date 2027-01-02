@@ -167,7 +167,7 @@ public:
   // Whether the player asked to see the folder with the pictures since the last call.
   bool TakeLogsRequest() { return std::exchange(logsRequest_, false); }
   bool TakePicturesRequest() { return std::exchange(picturesRequest_, false); }
-  // Focus id of a game's tab on the Games and Controls pages; kLauncherTab is the launcher's own on Controls.
+  // Focus id of a game's tab on the Games, Controls and Mods pages; kLauncherTab is the launcher's own on Controls.
   static ui::WidgetId GameTabId(std::string_view gameId) { return ui::HashId(std::string("game_tab:") + std::string(gameId)); }
   static constexpr std::string_view kLauncherTab = "launcher";
   // SSX Online's rows on the Games page, and Vibration on Controls.
@@ -197,7 +197,6 @@ private:
   void DrawGames(Frame& f, Settings& settings);
   void DrawLauncher(Frame& f, Settings& settings);
   void DrawMods(Frame& f);
-  std::vector<const GameEntry*> ModdedGames() const;  // those with something on the Mods page
   // What is on a page: rows and headings, which scroll when they are longer than the screen, and under them what the row
   // with the focus is about.
   struct Line {
@@ -231,7 +230,7 @@ private:
   void BindMenuKey(Frame& f, const Rect& row, ControlSettings& controls, int action);
   // Whether a button that resets something was pressed for the second time; the first only asks.
   bool Sure(ui::Context& ui, ui::WidgetId id, bool pressed);
-  bool HasTabStrip() const { return page_ == SettingsPage::Controls || page_ == SettingsPage::Games; }
+  bool HasTabStrip() const { return page_ == SettingsPage::Controls || page_ == SettingsPage::Games || page_ == SettingsPage::Mods; }
   const GameOptionList* OptionsOf(std::string_view gameId) const;
   // The tab strip at the top of the Games and Controls pages; returns the shown game.
   const GameEntry& DrawGameTabs(Frame& f);
@@ -265,7 +264,8 @@ private:
   std::string gameId_;  // game shown on the Games page
   std::string controlsTab_{kLauncherTab};  // and on the Controls page
   std::vector<GameOptionList> gameOptions_, onlineLooks_, onlineControls_;
-  std::string& ShownTab() { return page_ == SettingsPage::Controls ? controlsTab_ : gameId_; }
+  std::string modsTab_;                    // and on the Mods page
+  std::string& ShownTab() { return page_ == SettingsPage::Controls ? controlsTab_ : page_ == SettingsPage::Mods ? modsTab_ : gameId_; }
   std::string scrolledTab_;                // the page and tab the list was last drawn for
   int gamesScroll_ = 0;                    // how far that list is scrolled, in virtual units
   ui::WidgetId gamesFocus_ = ui::kNoWidget;  // the focus the list last scrolled to
