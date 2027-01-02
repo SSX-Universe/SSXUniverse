@@ -41,6 +41,9 @@ enum tScriptCommandType {
     kScript_RunScriptAlone = 26, // without them
 };
 
+// ONLINE: whether it is something for the rider: points, a multiplier, a boost or time.
+bool isGift(int command);
+
 // Descriptive names: what kScript_Check asks; the script ends if it isn't so.
 enum tScriptCheck {
     kScriptCheck_Speed = 0,

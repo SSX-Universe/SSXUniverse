@@ -957,13 +957,14 @@ SSX_TEST(WhoMadeARoomSetsIt) {
   // Modifiers are only for where somebody picks for all.
   a.Wish({.event = PartyEvent{.playId = "ssx3", .courseId = "ssx3/course/ARA1", .choices = "abilities=3;boost=endless"}});
   t.Run(1.0, keep);
-  a.Wish({.event = PartyEvent{.playId = "tricky", .courseId = "tricky/course/gari", .choices = "abilities=0"}});
+  a.Wish({.event = PartyEvent{.playId = "tricky", .courseId = "tricky/course/gari", .choices = "abilities=0;collisions=off"}});
   t.Run(1.0, keep);
   for (Party* p : {&a, &b}) p->SetPick(p->Turn(), {"ssx3", "ssx3/course/ARA1"});
   t.Run(1.0, keep);
   keeper.Start();
   t.Run(1.0, keep);
   CHECK(b.RaceOn() && b.Event().playId == "ssx3" && b.Event().courseId == "ssx3/course/ARA1" && ReadChoices(b.Event().choices).at("abilities") == "3" && !ReadChoices(b.Event().choices).contains("boost"));
+  CHECK(!RidersCollide({.choices = ReadChoices(b.Event().choices)}));  // what every game has stays with another one
   // Whoever won picks the next one, and once its maker is gone the room is as they left it, but nobody is locked out.
   a.Wish({.room = PartyRoom{.open = false, .next = NextPick::Winner}});
   for (Party* p : {&a, &b}) p->Loaded(0.0);

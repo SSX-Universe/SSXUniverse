@@ -25,7 +25,7 @@ struct RowState {
 
 // Background, focus ring and label shared by every row type.
 RowState RowBegin(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id, const Rect& row,
-                  std::string_view label, InteractFlags flags, bool enabled) {
+                  std::string_view label, InteractFlags flags, bool enabled, float taken = 0.0f) {  // `taken`: of the row, by what stands at its right
   RowState st;
   if (enabled) st.ia = ctx.Interact(id, row, flags);
   st.hot = ctx.Animate(id ^ 0x5BD1E995u, st.ia.focused ? 1.0f : 0.0f);
@@ -37,7 +37,7 @@ RowState RowBegin(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId 
 
   const Color text = theme.OnRow(Color::Lerp(theme.textDim, theme.textPrimary, 0.55f + 0.45f * st.hot).MulAlpha(dim), st.hot);
   float px = kLabelPx * s;
-  const float room = row.w * kLabelRoom;
+  const float room = std::min(row.w * kLabelRoom, taken > 0.0f ? row.w - taken - kPad * s : row.w);
   if (const float w = c.MeasureText(theme.fontSemiBold, px, label); w > room) px *= room / w;
   c.DrawTextBaseline(theme.fontSemiBold, px, Vec2(row.x + kPad * s, CapBaseline(c, theme.fontSemiBold, px, row.Center().y)),
                      text, label);
@@ -154,14 +154,15 @@ bool SliderRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id,
 
 bool OptionRow(Context& ctx, render::Canvas& c, const Theme& theme, WidgetId id, const Rect& row, std::string_view label,
                int& index, const std::vector<std::string>& options, bool enabled) {
-  const RowState st = RowBegin(ctx, c, theme, id, row, label, InteractFlags::CaptureHorizontal, enabled);
+  constexpr float kChoice = 360;  // how wide the choice and its arrows are
+  const RowState st = RowBegin(ctx, c, theme, id, row, label, InteractFlags::CaptureHorizontal, enabled, (kPad + kChoice + 12) * ctx.Scale());
   const int n = static_cast<int>(options.size());
   if (n == 0) return false;
   index = std::clamp(index, 0, n - 1);
 
   const float s = ctx.Scale();
   const float areaRight = row.Right() - kPad * s;
-  const float areaW = 360 * s;
+  const float areaW = kChoice * s;
   const float areaLeft = areaRight - areaW;
   const float centerX = areaLeft + areaW * 0.5f;
 

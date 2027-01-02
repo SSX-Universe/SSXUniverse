@@ -477,6 +477,7 @@ struct RaceStage::Set {
     roster.Course = static_cast<ride::tVenue>(own ? own->venue : ride::kVenueGaribaldi);
     roster.Mode = rules.kind == EventKind::Slopestyle ? ride::kGameModePracticeShowoff : rules.kind == EventKind::Freeride ? ride::kGameModePracticeFreeride
                   : rules.kind == EventKind::Knockdown ? ride::kGameModePracticeKnockdown : ride::kGameModePracticeRace;
+    race.NoContact = !rules.collides;
     roster.RandomSeed = roster.AIRandomSeed = static_cast<int>(rules.seed);
     roster.HeatAndCourse = ride::kHeat_None;
     roster.Difficulty = std::clamp(rules.difficulty, 0, 2);

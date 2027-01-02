@@ -40,11 +40,11 @@ t4Vector Way4(Vec3 v, float times = 1.0f) { return {v.x * times, v.y * times, v.
 class Life final : public CourseLife, private game::cCourseGround {
 public:
   // `things`, `effects` and `whenNear` have to outlive it.
-  Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const std::vector<i32>& effects, const std::vector<int>& whenNear, Ground& ground, EventKind kind, size_t riders, bool otherRules)
-      : files_(std::move(files)), effects_(effects), ground_(ground), points_(kind == EventKind::Slopestyle), free_(kind == EventKind::Freeride), otherRules_(otherRules), play_(&files_->course.Play(), files_->course.Scripts().size(), this),
+  Life(std::shared_ptr<CourseFiles> files, const std::vector<LifeThing>& things, const std::vector<i32>& effects, const std::vector<int>& whenNear, Ground& ground, const LifeRace& race)
+      : files_(std::move(files)), effects_(effects), ground_(ground), points_(race.kind == EventKind::Slopestyle), free_(race.kind == EventKind::Freeride), otherRules_(race.otherRules), shares_(race.sharesCollectables), players_(race.players), play_(&files_->course.Play(), files_->course.Scripts().size(), this),
         solids_(static_cast<size_t>(play_.NumInstances)) {
-    play_.Riders.resize(riders);
-    for (size_t i = 0; i < riders; ++i) play_.Riders[i].AIIndex = static_cast<int>(i);
+    play_.Riders.resize(race.riders);
+    for (size_t i = 0; i < race.riders; ++i) play_.Riders[i].AIIndex = static_cast<int>(i);
     for (size_t i = 0; i < ground_.SolidCount(); ++i) {
       const i32 known = ground_.Solid(static_cast<i32>(i)).known;
       if (known >= 0 && static_cast<size_t>(known) < solids_.size()) solids_[static_cast<size_t>(known)].push_back(static_cast<u32>(i));
@@ -99,7 +99,7 @@ public:
     }
     play_.IsEarly = phase == RidePhase::Waiting && waits > kCountdown;
     Wake();
-    for (size_t i = 0; i < play_.Riders.size(); ++i) Touch(play_.Riders[i]);
+    for (size_t i = 0; i < play_.Riders.size(); ++i) Touch(i);
     play_.update();
     for (size_t i = 0; i < play_.Riders.size(); ++i) {
       const cBoarder& r = play_.Riders[i];
@@ -117,13 +117,14 @@ public:
     tInstanceRecord* inst = play_.getInstance(ground_.Solid(hit.solid).known);
     if (!inst) return answer;
     const cCoursePlay::tEnter enter(play_);
-    if (!Live(inst)) return {.there = false};
+    const i32 number = ground_.Solid(hit.solid).known;
+    if (!Live(inst) && !StillFor(number, hit.rider)) return {.there = false};
     answer.mass = std::isfinite(inst->Scripts->Mass) ? std::max(inst->Scripts->Mass, 0.0f) : answer.mass;
     cBoarder& rider = play_.Riders[hit.rider];
     if (rider.IsKnown && rider.IsHere) {
       rider.Velocity = Way4(hit.velocity, 100.0f);
       play_.Commands = 0;
-      Collide(inst, rider, hit.place, hit.normal, std::max(-Dot(hit.normal, hit.velocity), 0.0f));
+      if (!Collect(inst, number, hit.rider)) Collide(inst, rider, hit.place, hit.normal, std::max(-Dot(hit.normal, hit.velocity), 0.0f));
       const Vec3 push = ToVec3(rider.Velocity) * kMetres - hit.velocity;
       if (Finite(push) && Length(push) > 1e-3f) gifts_.push_back({.kind = LifeGift::Kind::Push, .rider = hit.rider, .by = push});
     }
@@ -266,6 +267,48 @@ private:
     }
   }
 
+  // What gives whoever touches it something and is gone then: multipliers, boosts.
+  bool IsCollectable(tInstanceRecord* inst) {
+    const int id = game::getWScriptHeaderId(play_.Course, inst, game::kInstanceScript_OnCollide);
+    const game::tScriptData* script = id == -1 ? nullptr : game::getWScriptScript(play_.Course, id);
+    bool gives = false, goes = false;
+    for (int i = 0, at = 0; script && i < script->NumCommands; ++i) {
+      const game::tScriptArgCommand* c = play_.getCommand(script, at);
+      if (!c || c->Size <= 0) break;
+      gives |= game::isGift(c->Type);
+      if (c->Type == game::kScript_MakeNode && c->Size >= static_cast<int>(sizeof(game::tScriptCommand) + sizeof(int))) goes |= c->Args[0].Integer == game::ATYPE_DEAD || c->Args[0].Integer == game::ATYPE_DEBOUNCE;
+      at += c->Size;
+    }
+    return gives && goes;
+  }
+
+  // Whether this machine's rider can still have one that a player here took away.
+  bool StillFor(i32 number, size_t rider) const {
+    const auto taken = taken_.find(number);
+    return taken != taken_.end() && taken->second.gone && play_.Riders[rider].IsHere && std::find(taken->second.by.begin(), taken->second.by.end(), rider) == taken->second.by.end();
+  }
+
+  // Where everybody has their own things to take: gives a rider theirs, and true if that is all that happens. Only once all players
+  // at this window have had it does it go as the game has it (false). Riders of other machines have theirs there.
+  bool Collect(tInstanceRecord* inst, i32 number, size_t index) {
+    if (shares_ || !IsCollectable(inst)) return false;
+    cBoarder& rider = play_.Riders[index];
+    if (!rider.IsHere) return true;
+    if (const auto before = taken_.find(number); before != taken_.end() && before->second.gone && Live(inst)) taken_.erase(before);  // it came back
+    Taken& taken = taken_[number];
+    if (std::find(taken.by.begin(), taken.by.end(), index) != taken.by.end()) return true;
+    taken.by.push_back(index);
+    const size_t players = std::min(players_, play_.Riders.size());
+    const bool last = index < players && static_cast<size_t>(std::count_if(taken.by.begin(), taken.by.end(), [&](size_t i) { return i < players; })) == players;
+    if (last && Live(inst)) return taken.gone = true, false;
+    play_.Commands = 0;
+    play_.OnlyGives = true;
+    game::cScriptNode::run(game::kBucket_Objects, game::getWScriptHeaderId(play_.Course, inst, game::kInstanceScript_OnCollide), inst, &rider, nullptr, nullptr);
+    play_.OnlyGives = false;
+    if (inst->Audio) collisionSound(&rider, inst);
+    return true;
+  }
+
   void Collide(tInstanceRecord* inst, cBoarder& rider, Vec3 place, Vec3 normal, float speed) {
     tCollideInfo hit;
     hit.Pos = Place4(place);
@@ -282,7 +325,8 @@ private:
   }
 
   // What a rider is in: what nobody bumps into, and for one of another machine what they bump into there.
-  void Touch(cBoarder& rider) {
+  void Touch(size_t index) {
+    cBoarder& rider = play_.Riders[index];
     if (!rider.IsKnown) return;
     const BodyOf body(std::span(rider.Balls).first(kBodyBalls), true);  // or whoever stands in what sets something off never leaves it
     touches_.clear();
@@ -294,8 +338,9 @@ private:
     for (const online::Touch& t : touches_) {
       const i32 known = ground_.Solid(t.solid).known;
       tInstanceRecord* inst = play_.getInstance(known);
-      if (!inst || std::find(met_.begin(), met_.end(), known) != met_.end() || !Live(inst)) continue;
+      if (!inst || std::find(met_.begin(), met_.end(), known) != met_.end() || (!Live(inst) && !StillFor(known, index))) continue;
       met_.push_back(known);
+      if (Collect(inst, known, index)) continue;
       Collide(inst, rider, t.place, t.normal, -Dot(t.normal, ToVec3(rider.Velocity) * kMetres));
     }
     // cBoarder::checkObjectCollisions: what rolls about.
@@ -512,7 +557,13 @@ private:
   const std::vector<i32>& effects_;
   std::map<int, const LifeThing*> quads_;  // the instances that can bend
   Ground& ground_;
-  bool points_, free_, otherRules_;
+  bool points_, free_, otherRules_, shares_;
+  size_t players_;  // the first riders, who play at this window
+  struct Taken {
+    std::vector<size_t> by;
+    bool gone = false;
+  };
+  std::map<i32, Taken> taken_;  // without shares_: who has had what, by the thing's number
   cCoursePlay play_;
   std::vector<std::vector<u32>> solids_;  // each instance's, in the ground
   std::vector<Changing> changing_;
@@ -541,7 +592,7 @@ public:
       : files_(std::move(files)), things_(std::move(things)), effects_(std::move(effects)), whenNear_(std::move(whenNear)) {}
   const char* GameId() const override { return "tricky"; }
   std::unique_ptr<CourseLife> NewLife(Ground& ground, const LifeRace& race) const override {
-    return std::make_unique<Life>(files_, things_, effects_, whenNear_, ground, race.kind, race.riders, race.otherRules);
+    return std::make_unique<Life>(files_, things_, effects_, whenNear_, ground, race);
   }
   std::optional<double> TimeLimit(std::string_view courseId, EventKind kind) const override { return EventSeconds(courseId, kind); }
   std::unique_ptr<CourseSounds> LoadSounds(std::string* error) const override { return LoadCourseSounds(files_, error); }

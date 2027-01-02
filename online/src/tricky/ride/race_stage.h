@@ -37,6 +37,7 @@ struct StageRules {
   int difficulty = 1;      // how well computer riders do: 0 to 2
   u32 seed = 1;
   bool mirrored = false;  // EventRules::mirrored
+  bool collides = true;   // RidersCollide
   bool levelBoards = true;  // a player's board is as good as the best that rider has of its kind; else as the game has it
   std::optional<double> seconds;  // how long the event lasts on another game's course, if it has a limit; the game's own have theirs
   bool plain = false;  // players have a computer rider's abilities, as in the game's demo races

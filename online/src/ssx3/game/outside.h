@@ -855,6 +855,9 @@ public:
     tModifiers Modifiers; // ONLINE: the port's Cheats page, as what an event changes (cheats.h)
     std::function<void(const class cRider&, const t4Vector&)> OnStartOver; // ONLINE: somebody is about to be put back there (cRider::StartsOver)
     bool Knockdown = false; // ONLINE: the event is a knockdown, which this game never had: the rules are SSX (2000)'s
+    bool NoContact = false; // ONLINE: riders go through each other and don't punch, as the event has it
+    bool OwnCollectables = false; // ONLINE: each rider has their own things to take (cWScriptMan::howTaken)
+    bool OnlyGives = false; // ONLINE: a script does nothing but what it gives its rider
     bool Mirrored = false; // ONLINE: the port's mirror_mode, as the event has it (the picture is turned round by the engine)
     float RenderDistance = 1.0f; // ONLINE: the port's port_render_distance(), from SSX Online's own settings
     int Current; // whose turn it is in the step

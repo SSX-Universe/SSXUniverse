@@ -40,6 +40,9 @@ void cBoarder::checkOpponentCollisions()
     float mass;
     float otherMass;
     float impulse;
+    if (cRace::Now->NoContact) { // ONLINE
+        return;
+    }
     // ONLINE: from everybody, not from the broad phase's list of those whose boxes touch
     for (int i = 0; i < gApplication.getGame()->AI->NumberOfRidersAllocated; i++) {
         other = gApplication.getGame()->getRider(i);

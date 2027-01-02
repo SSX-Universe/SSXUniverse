@@ -31,7 +31,7 @@ using game::tInstanceRecord;
 class Life final : public online::CourseLife {
 public:
   Life(online::Ground& ground, const online::LifeRace& race)
-      : ground_(ground), stage_(ground, race.route ? *race.route : online::CourseRoute{}, race.courseId, Everybody(race), "", true, {.kind = race.kind, .courseOnly = true, .players = race.players}) {
+      : ground_(ground), stage_(ground, race.route ? *race.route : online::CourseRoute{}, race.courseId, Everybody(race), "", true, {.kind = race.kind, .sharesCollectables = race.sharesCollectables, .courseOnly = true, .players = race.players}) {
     for (size_t i = 0; i < ground_.SolidCount(); ++i) {
       const online::CourseSolid& s = ground_.Solid(static_cast<i32>(i));
       if (s.known >= 0 && s.loose) solids_.push_back(static_cast<u32>(i));
@@ -59,7 +59,7 @@ public:
       online::RiderState state;
       state.board = from->board, state.velocity = from->velocity, state.inAir = from->inAir, state.fallen = from->fallen, state.onRail = from->onRail;
       state.doing = Doing{.motion = from->fallen ? game::MS_Wipeout : from->onRail ? game::MS_Railslide : from->inAir ? game::MS_Air : game::MS_Ground}.Pack();
-      stage_.Is(i, from->computer);
+      stage_.Is(i, from->computer, from->here);
       stage_.Place(i, &state);
       stage_.Body(i, from->bones);
     }

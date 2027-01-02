@@ -43,6 +43,18 @@ bool Modified(const std::vector<EventOption>& options, const EventChoices& choic
   });
 }
 
+std::vector<EventOption> EveryGamesOptions() {
+  return {{.key = kCollisions, .name = "Rider collisions", .choices = {{"off", "Off", "Riders go through each other, and can't punch or shove."}, {"on", "On", "Riders bump into each other, and can punch."}}, .standard = "on"},
+          {.key = kCollectables, .name = "Shared collectables", .choices = {{"off", "Off", "Everybody has their own multipliers, boosts and snowflakes to take."}, {"on", "On", "What one rider takes on the course is gone for the others."}}, .standard = "on"}};
+}
+
+static bool IsOff(const EventRules& rules, const char* key) {
+  const auto chosen = rules.choices.find(key);
+  return chosen != rules.choices.end() && chosen->second == "off";
+}
+bool RidersCollide(const EventRules& rules) { return rules.kind == EventKind::Knockdown || !IsOff(rules, kCollisions); }
+bool SharesCollectables(const EventRules& rules) { return !IsOff(rules, kCollectables); }
+
 std::string WriteChoices(const EventChoices& choices) {
   std::string text;
   for (const auto& [key, choice] : choices) {

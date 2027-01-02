@@ -633,6 +633,7 @@ public:
     };
     std::vector<tGiven>* Given = nullptr;
     bool Leads = false;
+    bool IsOurs = true; // ONLINE: this machine says where they are, here or by another game's rules
     // ONLINE: at the next reset they are put here, where they set off, in place of the nearest path (cResetControl::update).
     bool StartsOver = false;
     t4Vector StartsAt, StartsAlong;

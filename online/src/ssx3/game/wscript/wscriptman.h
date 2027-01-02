@@ -6,6 +6,8 @@
 
 #include "common.h"
 #include "ai/trickname.h"
+#include <set>
+#include <utility>
 #include <vector>
 
 namespace ssx::online::ssx3::game {
@@ -152,6 +154,11 @@ public:
     void eventCollide(tResourceID instId);
     void eventJump();
     void doOnCollideScript(const tCollideInfo* collide, const tIntersectInfo* intersect, cBeing* being);
+
+    // ONLINE: what comes of a rider touching an instance, where each has their own things to take. kTaken_Whole: as the game has it.
+    enum tTaken { kTaken_Whole, kTaken_Nothing, kTaken_OnlyGives };
+    tTaken howTaken(const tInstanceRecord* instance, cBeing* being) const;
+    std::set<std::pair<unsigned int, int>> Taken; // instances, and the riders who had theirs while they stay for others
 
     static cWScriptMan* TheWScriptMan;
 

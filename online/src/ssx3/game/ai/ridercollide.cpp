@@ -648,6 +648,9 @@ bool cRider::checkHandplantCollisions(bool unknown)
 
 void cRider::checkOpponentCollisions()
 {
+    if (SSXApp->NoContact) { // ONLINE
+        return;
+    }
     bool busy = false;
     float mass = getMass();
     if (RiderAnim->getCurrentAnimCategory(kSEQR_Graft) != kANCAT_Punch

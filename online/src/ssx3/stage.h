@@ -75,6 +75,7 @@ struct StageRules {
   game::tModifiers modifiers;
   bool mirrored = false;  // EventRules::mirrored
   u32 seed = 1;           // EventRules::seed
+  bool collides = true, sharesCollectables = true;  // online::RidersCollide, SharesCollectables
   // Only the course is the game's: everybody is MovedBy::Elsewhere, ridden by another game's rules, and what the course does
   // to them is handed out (Stage::TakeGiven). The first is this machine's player. The race goes by the first input, and it is
   // looked at from where Stage::Look says.
@@ -116,7 +117,7 @@ public:
   void Take(const online::LifeGift& gift) { gifts_.push_back(gift); }
   // With StageRules::courseOnly:
   void Look(const online::CameraView& from, float renderDistance, size_t view = 0);
-  void Is(size_t rider, bool computer);
+  void Is(size_t rider, bool computer, bool here);
   void Body(size_t rider, std::span<const online::Placement> bones);  // after Place: where their body is, whoever's it is
   // `mesh` of the thing `id` was run into (metres, and metres a second).
   StageHit Hit(size_t rider, u32 id, int mesh, Vec3 place, Vec3 normal, Vec3 velocity);

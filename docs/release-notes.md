@@ -12,6 +12,7 @@ What each version brings to players, newest first. The text of a version is also
 - New texture packs for PCSX2 go to the top of the Mod List, so that your other mods show over them.
 - Mods: pictures can be painted at normal brightness now, with `"format": 2` in `mod.json`. `--export-textures` writes them that way too. Older mods look as before.
 - Mods: textures can have bump and gloss maps (`0000_b.png`, `0000_g.png`). They show on riders and boards in SSX Tricky so far.
+- SSX Online: two new event settings, both on at first. With **Rider collisions** off, riders go through each other and can't punch (a Knockdown always has them). With **Shared collectables** off, everybody has their own multipliers, boosts and snowflakes, and nobody can take them away from you.
 
 **Changed**
 

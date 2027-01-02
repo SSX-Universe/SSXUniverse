@@ -354,6 +354,9 @@ bool cComputer::checkForSpeedZone(float* speed, int* reached)
 // Whether another rider is close enough beside this one, and on which side.
 bool cComputer::checkForPunching(int* isLeft)
 {
+    if (cRace::Now->NoContact) { // ONLINE
+        return false;
+    }
     if (RiderAnim.getCurrentAnimCategory(kSEQR_Graft) == kANCAT_Punch) {
         return false;
     }
@@ -437,6 +440,9 @@ bool cComputer::checkForTargets(int* attack)
 
 bool cComputer::checkForAttack(int index)
 {
+    if (cRace::Now->NoContact) { // ONLINE
+        return false;
+    }
     if (gGameData.Roster.Mode == kGameModePracticeKnockdown) {
         return true;
     }

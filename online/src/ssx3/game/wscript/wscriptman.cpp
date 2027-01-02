@@ -530,16 +530,17 @@ void cWScriptMan::runGlobalScripts()
     Inst = 0;
 }
 
-// ONLINE: whether a script brings in another part of the mountain (SectionFunc). Its code is looked through for the call.
-static bool bringsInSections(const char* script)
+// ONLINE: whether a script calls one of these of the game's functions, by their places in gLunoCFuncHooks. Its code is looked through.
+static bool calls(const char* script, unsigned int one, unsigned int other)
 {
-    constexpr unsigned int kCall = 33, kSection = 68; // cLunoVM::execute's, and its place in gLunoCFuncHooks
+    constexpr unsigned int kCall = 33; // cLunoVM::execute's
     const luno::tChunkHeader* chunk = reinterpret_cast<const luno::tChunkHeader*>(script);
     const unsigned int* code = reinterpret_cast<const unsigned int*>(chunk + 1);
     const int count = (chunk->FunctionOffset - static_cast<int>(sizeof(luno::tChunkHeader))) / 4;
     for (int pc = 0; pc < count; pc++) {
         const unsigned int op = code[pc] & 0xFF;
-        if (op == kCall && ((code[pc] >> 16) & 0xFF) == kSection) {
+        const unsigned int called = (code[pc] >> 16) & 0xFF;
+        if (op == kCall && (called == one || called == other)) {
             return true;
         }
         // Those that a value follows.
@@ -548,6 +549,43 @@ static bool bringsInSections(const char* script)
         }
     }
     return false;
+}
+
+// Whether it brings in another part of the mountain.
+static bool bringsInSections(const char* script)
+{
+    constexpr unsigned int kSection = 68;
+    return calls(script, kSection, kSection);
+}
+
+// Things to take, such as multipliers, boosts and snowflakes: their script gives the rider something and takes them away. Another
+// machine's riders have theirs there, and here one goes only once all of this machine's players had it.
+cWScriptMan::tTaken cWScriptMan::howTaken(const tInstanceRecord* instance, cBeing* being) const
+{
+    constexpr unsigned int kMakeDebounce = 1, kMakeDead = 2, kAIEvent = 27, kCollect = 39;
+    if (!SSXApp->OwnCollectables || SSXApp->OnlyGives) {
+        return kTaken_Whole;
+    }
+    const tResourceID id = World->getWScriptHeaderId(instance, 2);
+    const char* script = id != tResourceID::Invalid() ? World->getWScriptScript(id) : 0;
+    if (!script || !calls(script, kAIEvent, kCollect) || !calls(script, kMakeDebounce, kMakeDead)) {
+        return kTaken_Whole;
+    }
+    const int index = being->getAIIndex();
+    if (!static_cast<cRider*>(being)->IsOurs || Taken.contains({instance->m_RID.m_ID, index})) {
+        return kTaken_Nothing;
+    }
+    if (!being->isHuman()) {
+        return kTaken_OnlyGives;
+    }
+    cAI* ai = SSXApp->getGame()->getAI();
+    for (int i = 0; i < ai->getNumRiders(); i++) {
+        cRider* other = ai->getRider(i);
+        if (i != index && other->IsOurs && other->isHuman() && !Taken.contains({instance->m_RID.m_ID, i})) {
+            return kTaken_OnlyGives;
+        }
+    }
+    return kTaken_Whole;
 }
 
 // Runs the collision script of the instance a being hit, unless it is a rider who didn't finish.
@@ -561,6 +599,15 @@ void cWScriptMan::doOnCollideScript(const tCollideInfo* collide, const tIntersec
         if (id != tResourceID::Invalid() && bringsInSections(World->getWScriptScript(id))) {
             return;
         }
+    }
+    // ONLINE: each has their own things to take
+    const tTaken taken = howTaken(intersect->Inst, being);
+    const unsigned int takenId = intersect->Inst->m_RID.m_ID;
+    if (taken == kTaken_Nothing) {
+        return;
+    }
+    if (SSXApp->OwnCollectables && taken == kTaken_Whole) {
+        std::erase_if(Taken, [&](const std::pair<unsigned int, int>& t) { return t.first == takenId; });
     }
     int previous = Being;
     Being = being->getAIIndex();
@@ -579,6 +626,10 @@ void cWScriptMan::doOnCollideScript(const tCollideInfo* collide, const tIntersec
     }
     {
         tResourceID scriptId = World->getWScriptHeaderId(Inst, 2);
+        if (taken == kTaken_OnlyGives) { // ONLINE
+            Taken.insert({takenId, Being});
+            SSXApp->OnlyGives = true;
+        }
         if (scriptId != tResourceID::Invalid()) {
             if (!CurrentProcess && !CurrentTask) {
                 runScript(scriptId);
@@ -597,7 +648,8 @@ void cWScriptMan::doOnCollideScript(const tCollideInfo* collide, const tIntersec
                 }
             }
         }
-        if (Inst->m_pActiveNode) {
+        SSXApp->OnlyGives = false; // ONLINE
+        if (Inst->m_pActiveNode && taken == kTaken_Whole) {
             Inst->m_pActiveNode->setDebounce(0.5f);
         }
     }
