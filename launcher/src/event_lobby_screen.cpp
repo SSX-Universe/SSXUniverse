@@ -1224,7 +1224,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     return party_.roomHosts && !party_.sets ? std::format("The {} stays the same, unless whoever runs the room picks another.", what) : std::format("{} the next {} in the lobby. Until then it stays the same.", party_.sets ? "You pick" : "The host picks", what);
   };
   EndSettings(f, first, row, on == MuteId() ? "What they write here is no longer shown to you. They aren't told." : on == ReportId() ? "Tell whoever runs the server what somebody here wrote or painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when it was made." : "What the others see over the lobby.")
-                             : on == chat ? (room.chat ? "Everybody here can write to each other in the lobby." : "Nobody can write in this lobby, or see what was written.")
+                             : on == chat ? (!party_.chatPasses ? "Chat is off on this server for now, whatever the room has." : room.chat ? "Everybody here can write to each other in the lobby." : "Nobody can write in this lobby, or see what was written.")
                              : on == nextGame ? aboutNext(room.nextGame, "game") : on == nextMap ? aboutNext(room.nextMap, "map")
                              : on == most ? !party_.server && room.most > 16 ? "Your internet connection sends to everybody, so this many need a fast upload." : "Whoever is in already stays. With more than 6 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
 }
@@ -1414,7 +1414,7 @@ bool EventLobbyScreen::DrawChat(Frame& f) {
     bool me = false;
   };
   std::vector<Line> lines;
-  for (const PartyView::Line& said : party_.room.chat ? party_.chat : std::vector<PartyView::Line>{}) {
+  for (const PartyView::Line& said : CanChat() ? party_.chat : std::vector<PartyView::Line>{}) {
     if (!said.me && muted_.contains(said.name)) continue;
     lines.push_back({detail::FitText(c, theme_.fontBold, px, said.name, room * 0.45f) + ":", {}, said.me});
     float left = room - c.MeasureText(theme_.fontBold, px, lines.back().name + " ");
@@ -1454,9 +1454,9 @@ bool EventLobbyScreen::DrawChat(Frame& f) {
   const Rect box = f.R(x, kTop + high, width, kBox);
   f.ui.LinkNav(ChatId(), ui::NavDirection::Down, StartId());
   f.ui.LinkNav(ChatId(), ui::NavDirection::Left, panel_ == Panel::None ? ItemId(Item::Character) : SettingsDoneId());
-  if (!party_.room.chat) {  // the host's choice: said, so that nobody looks for it
+  if (!CanChat()) {  // the host's choice, or the server's: said, so that nobody looks for it
     if (!HasScene()) c.FillRect(box, theme_.Ink(0.05f), theme_.Round(8 * s));
-    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((x + kPad) * s, f.CapBaseline(theme_.fontSemiBold, px, box.y + box.h * 0.5f)), theme_.textDim, "Chat is off in this room");
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((x + kPad) * s, f.CapBaseline(theme_.fontSemiBold, px, box.y + box.h * 0.5f)), theme_.textDim, party_.chatPasses ? "Chat is off in this room" : "Chat is off on this server");
     return false;
   }
   if (party_.onlyReads) {

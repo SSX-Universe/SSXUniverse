@@ -210,9 +210,9 @@ public:
   bool CanSay() const;
   // Whose lines aren't shown here, by PartyMember::slot: guests on the official server only read.
   void SetOnlyRead(std::set<int> slots) { onlyRead_ = std::move(slots); }
-  // The host's, apart from PartyRoom::chat, which everybody is told of: off, it passes on nothing that anybody says, whatever their game is, and what was said meanwhile is gone.
-  // Nobody is told.
-  void SetChatPasses(bool on) { chatPasses_ = on; }
+  // The host's, apart from PartyRoom::chat, which who has control of the room can change: off, it passes on nothing that anybody says, whatever their game is, and what was said meanwhile is gone.
+  // Everybody is told.
+  void SetChatPasses(bool on);
   bool ChatPasses() const { return chatPasses_; }
   const std::vector<Line>& Chat() const { return chat_; }
   // What happened that players should hear of: somebody's connection got lost or came back, or there is another host.

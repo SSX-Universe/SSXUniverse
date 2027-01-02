@@ -149,6 +149,7 @@ struct PartyView {
     std::vector<std::string> before;
   };
   std::vector<Reportable> reportable;
+  bool chatPasses = true;  // off: whoever runs the server has turned chat off, whatever the room has
   bool canSay = false;  // this player can say something: not too much at once
   bool onlyReads = false;  // of the chat: they aren't signed in to the server that the party is on
   StaffPowers powers;  // this player's here

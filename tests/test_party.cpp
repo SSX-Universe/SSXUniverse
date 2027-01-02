@@ -1232,11 +1232,12 @@ SSX_TEST(PartiesChat) {
   CHECK(off.all[2]->Chat().size() >= 1 && off.all[1]->Chat().empty());
   const size_t before = off.all[2]->Chat().size();
   off.all[0]->SetChatPasses(false);
-  CHECK(off.all[1]->Say("two") && !off.all[0]->Say("three"));
+  CHECK(off.all[1]->Say("two") && !off.all[0]->Say("three"));  // they haven't heard of it yet
   whisper("four");
   off.all[1]->SendNote(off.all[2]->Me(), std::array<u8, 2>{1, 2});
   off.Run(2.0, withIt);
   CHECK(off.all[2]->Chat().size() == before && off.all[0]->Chat().empty() && off.all[2]->TakeNotes().size() == 1);
+  CHECK(!off.all[1]->ChatPasses() && off.all[1]->Room().chat && !off.all[1]->CanSay() && !off.all[1]->Say("four and a half"));
   off.all[0]->SetChatPasses(true);
   off.Run(2.0, withIt);
   CHECK(off.all[2]->Chat().size() == before && off.all[1]->Say("five"));

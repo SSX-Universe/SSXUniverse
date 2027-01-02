@@ -252,7 +252,7 @@ public:
   // What this player said to the party since, to be sent, and whether they can: with the West button or M, from anywhere here.
   std::vector<std::string> TakeSaid() { return std::exchange(said_, {}); }
   void Mute(const std::string& name) { muted_.insert(name); }  // hides what they write
-  bool CanChat() const { return HasChat() && party_.room.chat; }
+  bool CanChat() const { return HasChat() && party_.room.chat && party_.chatPasses; }
   bool KeyboardOpen() const { return keyboard_.IsOpen() || chatKeyboard_.IsOpen(); }
   bool SaysWithKeyboard() const { return chatKeyboard_.IsOpen(); }
   // This player said that they are ready, for what the host has chosen now.

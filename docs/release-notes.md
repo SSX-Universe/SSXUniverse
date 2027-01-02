@@ -8,6 +8,7 @@ What each version brings to players, newest first. The text of a version is also
 
 - SSX Online: Room settings has **Next game** and **Next map** apart, each picked by the host or the winner, or voted on. So a room can stay with one game while everybody votes on the map, or the other way round.
 - SSX Online: **Chat** in Room settings turns the lobby's chat off for everybody in the room.
+- SSX Online: the lobby says so when the server has turned chat off.
 
 **Changed**
 
