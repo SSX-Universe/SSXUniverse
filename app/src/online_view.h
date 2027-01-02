@@ -311,7 +311,7 @@ private:
     // After the step before the last, after the last, and between the two as they are shown. `known` is false until there is
     // word of one whom another machine moves, who has `now` here too; a computer rider's is the riders' own.
     online::RiderState before, now, shown;
-    bool known = false;
+    bool known = false, heardOf = false;  // heardOf: there was word of them in this race
     online::RemoteRider ahead;  // in a replay: told what is still to come, for how they really stood
     std::optional<online::RiderState> stood;  // that, for this step, to be drawn alone
     online::ShownLeft left;  // on the race display
@@ -327,6 +327,8 @@ private:
     std::unique_ptr<Guest> guest;
     bool Here() const { return id == net::kNobody || hosted; }  // moved on this machine
   };
+  bool TakesOver(const Other& other) const;
+  void TakeOver(size_t which, const online::RiderState* at);
   const online::RiderState* Seen(const Other& other) const { return other.Here() || other.known ? &other.shown : nullptr; }
   struct Placed {
     std::string name;

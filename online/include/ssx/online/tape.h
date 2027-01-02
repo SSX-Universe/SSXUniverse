@@ -25,8 +25,9 @@ struct Tape {
   struct Heard {
     // Word: where a rider is, as it was sent. Links: BoneLinks. Done: somebody finished. Blow: somebody was hit. Out: they left the race.
     // Left: the party as well. Watch and Camera are this player's: whom they looked at after their finish, by the place in `riders` and one more,
-    // 0 for themself; and the next of the game's cameras.
-    enum class Kind : u8 { Word, Links, Done, Blow, Out, Left, Watch, Camera, Count };
+    // 0 for themself; and the next of the game's cameras. Took: from this step on this machine moved the computer riders still on their
+    // way, as who did it before was gone.
+    enum class Kind : u8 { Word, Links, Done, Blow, Out, Left, Watch, Camera, Took, Count };
     Kind kind = Kind::Word;
     u32 step = 0;
     u8 who = 0, to = 0;      // `to` is of a blow

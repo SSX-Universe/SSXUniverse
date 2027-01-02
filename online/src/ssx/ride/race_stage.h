@@ -110,6 +110,7 @@ public:
   void Take(const LifeGift& gift);
   void SetOff(size_t rider, Vec3 place, Vec3 direction);  // Riders::SetOff
   void Correct(size_t rider, const Correction& to);       // Riders::Correct
+  void TakeOver(size_t rider, const TakenOver& from);     // Riders::TakeOver
   // For one whom another machine moves: where they are, and what else it says of them.
   void Place(size_t rider, const RiderState* state, const RiderWord* word);
   RiderWord Word(size_t rider) const;  // what to say of one who is moved here, after a step

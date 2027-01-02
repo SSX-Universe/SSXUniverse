@@ -653,10 +653,17 @@ Stage::Stage(const online::Ground& ground, const online::CourseRoute& route, std
 
 // cAI::InitPlayers, cAI::initComputerRiders and cRider::loadRider.
 void Stage::Add(const StageRider& setup, bool filmed) {
+  riders_.emplace_back();
+  set_->controls.push_back(std::make_unique<Set::Controls>());
+  set_->ai.NumberOfRidersAllocated = static_cast<int>(riders_.size());
+  Make(riders_.size() - 1, setup, filmed ? static_cast<int>(views_.size()) : -1);
+}
+
+void Stage::Make(size_t number, const StageRider& setup, int view) {
   using online::MovedBy;
   Set& s = *set_;
-  const int index = static_cast<int>(riders_.size());
-  Riding& me = riders_.emplace_back();
+  const int index = static_cast<int>(number);
+  Riding& me = riders_[number];
   me.setup = setup;
   if (!me.setup.moves) me.setup.moves = PlainMoves();
   const RiderMoves& moves = *me.setup.moves;
@@ -686,14 +693,12 @@ void Stage::Add(const StageRider& setup, bool filmed) {
   }
   game::cPlayer* r = me.rider.get();
   s.ai.Riders[index] = r;
-  s.ai.NumberOfRidersAllocated = index + 1;
   r->setAIIndex(index);
-  r->setViewIndex(filmed ? static_cast<int>(views_.size()) : -1);  // who has a view has their tricks kept for the race display, too
+  r->setViewIndex(view);  // who has a view has their tricks kept for the race display, too
   r->Elsewhere = setup.by == MovedBy::Elsewhere;
   r->IsOurs = !r->Elsewhere;
   r->Local = !r->Elsewhere;
-  s.controls.push_back(std::make_unique<Set::Controls>());
-  Set::Controls& controls = *s.controls.back();
+  Set::Controls& controls = *s.controls[number];
   controls.input.setPad(&controls.pad), controls.input.setMap(s.map.get());
   const std::array<float, 24> still{};
   for (int i = 0; i < kDebounce; ++i) controls.pad.update(static_cast<int>(still.size()), still.data());
@@ -749,6 +754,7 @@ Stage::~Stage() {
   set_->game.ViewMan = nullptr;
   views_.clear();
   riders_.clear();
+  before_.clear();
   set_->world.reset();  // the things on it take themselves off the buckets
   set_->ai.FocusMan = nullptr, set_->ai.DangerMan = nullptr;
   if (game::SSXApp == app_) game::SSXApp = nullptr;
@@ -852,6 +858,56 @@ void Stage::Correct(size_t rider, const online::Correction& to) {
     if (r.getMotionState() == game::MS_Air && (off > kOff || faster > kFaster)) r.AirPredictor->startLaunchIntoAir(r.getPosition(), r.getVelocity(), std::max(static_cast<float>(r.TerminalVelocity), static_cast<float>(~r.Velocity)));
   }
   app_->Current = -1;
+}
+
+// Who was only shown until now is made anew as a computer rider, as those are of another kind in the game (cComputer), and put
+// where they were.
+void Stage::TakeOver(size_t rider, const online::TakenOver& from) {
+  using online::MovedBy;
+  if (rider >= riders_.size() || riders_[rider].setup.by != MovedBy::Elsewhere || rules_.courseOnly) return;
+  Enter();
+  Set& s = *set_;
+  StageRider setup = riders_[rider].setup;
+  setup.by = MovedBy::Computer;
+  app_->Current = static_cast<int>(rider);
+  {
+    game::cPlayer& was = *riders_[rider].rider;
+    s.ai.FocusMan->removebox(was.FocusBox);
+    delete std::exchange(was.FocusBox, nullptr);
+  }
+  before_.push_back(std::exchange(riders_[rider], Riding{}));
+  Make(rider, setup, -1);
+  Riding& me = riders_[rider];
+  game::cPlayer& r = *me.rider;
+  for (size_t i = 0; i < riders_.size(); ++i) {
+    if (i == rider) continue;
+    const bool there = riders_[i].setup.by != MovedBy::Elsewhere || riders_[i].there;
+    for (auto [of, other] : {std::pair{rider, i}, {i, rider}}) {
+      riders_[of].rider->Opponents[other] = {};
+      riders_[of].rider->Opponents[other].IsValid = there, riders_[of].rider->Opponents[other].IsHuman = riders_[other].rider->isHuman();
+      riders_[of].rider->Opponents[other].XYDist = 1.0e10f;
+    }
+  }
+  if (from.at && s.ai.State != game::AIS_Countdown) {
+    const Vec3 way = online::Length(from.at->velocity) > 1.0f ? online::Normalised(from.at->velocity) : from.at->board.y;
+    me.began = true;
+    StartOnTheCourse(r, Four(from.at->board.offset * 100.0f, 1.0f), Four(way));
+    r.Velocity = Four(from.at->velocity * 100.0f);
+    r.updateTrackPath();
+    if (app_->Knockdown) {
+      const online::Knocks knocks = online::Knocks::Of(from.points);
+      r.RiderMetrix->Totals.NumFrags = knocks.hits, r.RiderMetrix->Totals.NumDeaths = knocks.falls;
+    } else {
+      r.RiderMetrix->Totals.TotalPoints = static_cast<int>(std::min<u32>(from.points, 0x7FFFFFFF));
+    }
+    r.updateAnimation(1.0f);
+    r.updateSkeleton();
+    r.AnimModel->buildSkelMatrices();
+  }
+  app_->Current = -1;
+  for (size_t v = 0; v < views_.size(); ++v) {
+    if (views_[v].watched == rider) Watch(rider, v);
+  }
 }
 
 void Stage::Meet(online::CourseLife* life) { set_->plain.Meet(life); }

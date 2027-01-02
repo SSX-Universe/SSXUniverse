@@ -30,6 +30,14 @@ void Race::Start(Vec3 at, Vec3 direction, double countdown) {
   whole_ = least_ = std::max(WholeLeft(), 0.0f);
 }
 
+void Race::GoOn(Vec3 at, Vec3 direction, double clock, float left) {
+  way_.Start(at, direction);
+  time_ = clock;
+  least_ = left > 0.0f ? std::min(left, whole_) : whole_;  // nothing came of them yet
+  lapsLeft_ = std::min(LapsAfter(laps_, least_), lapsLeft_);
+  nearest_ = way_.Left();
+}
+
 void Race::Step(Vec3 at, Vec3 velocity) {
   time_ += step_;
   ++steps_;

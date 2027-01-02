@@ -146,6 +146,12 @@ public:
     state_.details = std::move(show);
   }
 
+  // It is this machine's from now on, which goes on saying what there is to hear of them.
+  void TakeOver() {
+    heard_.GoOn(heardFrom_.Next());
+    Show();
+  }
+
   // What they throw up, with the pictures as LoadPictures has them, and how they glow (cRider::renderBody and
   // SetRiderLights).
   void ShowSpray() {
@@ -275,6 +281,12 @@ public:
   void Meet(online::CourseLife* life) override { stage_.Meet(life); }
   void Take(const online::LifeGift& gift) override { stage_.Take(gift); }
   void SetOff(size_t rider, Vec3 place, Vec3 direction) override { stage_.SetOff(rider, place, direction); }
+  void TakeOver(size_t rider, const online::TakenOver& from) override {
+    if (rider >= shown_.size() || setups_[rider].by != online::MovedBy::Elsewhere) return;
+    setups_[rider].by = online::MovedBy::Computer;
+    stage_.TakeOver(rider, from);
+    shown_[rider].TakeOver();
+  }
   void Correct(size_t rider, const online::Correction& to) override { stage_.Correct(rider, to); }
   void Watch(size_t rider, size_t player) override { stage_.Watch(rider, player); }
   void NextCamera(size_t player) override { stage_.NextCamera(player); }

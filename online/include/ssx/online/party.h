@@ -21,7 +21,7 @@ namespace ssx::online {
 
 // Of what a party sends (party.cpp, rider_wire.cpp): raise it when that changes, as only the same play together. What is new at the
 // end of a message, or a message of its own, is left alone by those who don't know it, and only needs that where they have to.
-inline constexpr int kPartyVersion = 50;
+inline constexpr int kPartyVersion = 51;
 std::string PartyCompatibility();  // what a session is told of it
 
 // What a party is going to play, as its host chose it: content ids, which only name what everybody has to have themselves.
@@ -134,8 +134,8 @@ struct PartyMember {
 //
 // The host decides what is played, when it starts and when it is over. Everybody else's word is only taken about
 // themselves. Whoever loses the connection for a while (net::Session::kSilenceTimeout) keeps their place in the race. When the
-// host is gone, those who want to (SetGoesOn) go on with another of them as the host, in the same race by the same clock,
-// but without its computer riders.
+// host is gone, those who want to (SetGoesOn) go on with another of them as the host, in the same race by the same clock.
+// The computer riders go on as well when the machine that moves them is gone: the host says whose takes them over.
 class Party {
 public:
   enum class Stage { Connecting, Lobby, Loading, Racing, Closed };
@@ -259,8 +259,8 @@ public:
   using Offers = std::map<std::string, std::vector<std::string>>;
   void OfferComputers(Offers offers);
   std::vector<std::string> Offered(net::PlayerId by, const std::string& playId) const;  // the host's
-  // Whether this machine moves the computer riders of this race: the host's, or in a room that of who made it. They are out of
-  // the race when that one leaves it.
+  // Whether this machine moves the computer riders of this race: the host's, or in a room that of who made it. When that
+  // one leaves the race, the host has another take them over, whose OnlineView puts them on from where they were.
   bool MovesComputers() const { return computersBy_ != net::kNobody && computersBy_ == Me(); }
   static constexpr double kRoomShows = 20.0;  // seconds that a room leaves everybody at the results, once all are through
   static constexpr net::PlayerId kFirstComputer = net::kLastPlayerId + 1;  // their ids, one after the other
@@ -324,6 +324,8 @@ private:
   void ListPlayers();  // those the session has who aren't among the members yet
   void BeginRound(u32 round, u32 seed, const std::vector<net::PlayerId>& who, net::PlayerId by, const std::vector<std::string>& computers);
   void ComputersOut();
+  void PassComputersOn();  // the host's
+  void SendMover();
   bool IsComputer(net::PlayerId id) const;
   bool Goes(net::PlayerId to, std::span<const u8> data);
   void AddLine(net::PlayerId from, const std::string& name, std::string text);

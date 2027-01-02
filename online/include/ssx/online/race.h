@@ -16,6 +16,8 @@ public:
   // `route` must outlive it.
   Race(const CourseRoute& route, double stepSeconds) : way_(route.ways), laps_(route.laps), step_(stepSeconds) {}
   void Start(Vec3 at, Vec3 direction, double countdown);
+  // After Start: they are already on their way, `at` there with `left` metres to go (Left), at that time of the race.
+  void GoOn(Vec3 at, Vec3 direction, double clock, float left);
   void Step(Vec3 at, Vec3 velocity);
   void Stop();  // out of time before the finish: done, without a time
 

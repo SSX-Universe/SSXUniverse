@@ -550,11 +550,15 @@ SSX_TEST(PartiesOutliveLostConnections) {
   std::erase_if(t.net.flying, [](const FakeNetwork::Packet& p) { return p.from.port == 100; });
   t.Run(20.0, ride);
   CHECK(a.IsHost() && !b.IsHost() && b.HostId() == a.Me() && a.Members().size() == 3 && b.Members().size() == 3);  // with the computer rider
-  CHECK(a.Racing() && b.Racing() && a.RaceOn() && b.RaceOn() && b.RiderOf(a.Me()) && !b.Find(Party::kFirstComputer)->here);
+  CHECK(a.Racing() && b.Racing() && a.RaceOn() && b.RaceOn() && b.RiderOf(a.Me()));
+  CHECK(a.MovesComputers() && !b.MovesComputers() && a.Find(Party::kFirstComputer)->here && b.Find(Party::kFirstComputer)->here);
   CHECK(std::abs(*a.Clock() - clock - (t.net.now - at)) < 0.1 && std::abs(*b.Clock() - *a.Clock() - apart) < 0.1);
   a.Finish(70.0, 20);
   t.Run(1.0);
-  CHECK(b.Find(a.Me())->time && b.AllDone() && a.AllDone() && b.Event() == a.Event());
+  CHECK(b.Find(a.Me())->time && !b.AllDone());
+  a.Finish(71.0, 0, Party::kFirstComputer);
+  t.Run(1.0);
+  CHECK(b.Find(Party::kFirstComputer)->time && b.AllDone() && a.AllDone() && b.Event() == a.Event());
   // And it can start the next.
   CHECK(a.CanStart());
   a.Start();
@@ -899,9 +903,18 @@ SSX_TEST(RoomsRunThemselves) {
   t.Run(1.0, rides);
   const auto blows = b.TakeBlows();
   CHECK(blows.size() == 1 && blows[0].to == computer && c.TakeBlows().empty() && !c.Find(computer)->time && c.Find(computer + 1)->time);
+  // Who has them leaves: another rider takes those on their way over, and without anybody they are out. c only looks on.
   b.LeaveRace();
-  t.Run(1.0, rides);
-  CHECK(!a.Find(computer)->here && a.Find(computer + 1)->here && a.RaceOn() && a.Racing());
+  t.Run(1.0);
+  CHECK(a.Find(computer)->here && c.Find(computer)->here && a.RaceOn() && a.MovesComputers() && !c.MovesComputers() && !host.MovesComputers());
+  t.Run(1.0, [&](size_t i, Party& p) {
+    if (i == 1 && p.Clock()) p.SendRider(SomeRider(700.0f, 0.0f), *p.Clock(), 123.0f, computer);
+    keep(i, p);
+  });
+  CHECK(c.RiderOf(computer) && c.RiderOf(computer)->board.offset.x > 690.0f && std::abs(c.Find(computer)->left - 123.0f) < 0.01f);
+  a.LeaveRace();
+  t.Run(1.0, keep);
+  CHECK(!c.Find(computer)->here && c.Find(computer + 1)->here && !c.MovesComputers());
   keeper.End();
   t.Run(1.0, keep);
   // Nobody presses Ready: it begins all the same.

@@ -55,6 +55,13 @@ struct Blow {
   std::vector<u8> what;
 };
 
+// A computer rider whom another machine moved until now.
+struct TakenOver {
+  const RiderState* at = nullptr;  // as they were last, or null if nothing came of them yet
+  u32 points = 0;
+  i32 laps = 0;                    // LapsAfter
+};
+
 // From where a rider is to where an earlier run of theirs was at that moment: how far, turned about which way and by how much,
 // and how fast they went then.
 struct Correction {
@@ -83,6 +90,8 @@ public:
   virtual const RiderState& State(size_t rider) const = 0;
   // Where somebody is whom another machine moves, before each step; null while nothing is known of them or they are gone.
   virtual void Place(size_t rider, const RiderState* state) { (void)rider, (void)state; }
+  // Before a step: one of those is this machine's computer rider from now on, and rides on from there (MovedBy::Computer).
+  virtual void TakeOver(size_t rider, const TakenOver& from) { (void)rider, (void)from; }
   // Before a step: a rider of this machine goes on from where an earlier run of theirs was. For a run from before the riding
   // changed, which its input alone doesn't give again: what they do stays the input's, and where they are is the run's.
   virtual void Correct(size_t rider, const Correction& to) { (void)rider, (void)to; }

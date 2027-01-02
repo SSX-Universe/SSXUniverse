@@ -131,6 +131,8 @@ Steps:
   `--online-validate=<file>.race` rides it again unseen, among the others as they were heard. Tried with two players and computer riders, over
   a pretended internet (60 ms, 1% lost): both players' runs come out the same, also that of the one whose machine moved the computer riders, and one
   with two seconds taken off its time is found out.
+- A machine that takes the computer riders over during the race notes the step (`Tape::Heard::Kind::Took`), and the replay does the same there.
+  SSX Universe up to 0.0.10 can't read such a file.
 - About 0.4 MB a minute for each other rider, so some 6 MB for three minutes against five. Above 12 MB (`kLongestRace`) there is none, and the
   ghost goes alone, which can't be proven. None is written with Send best runs off, or without a server.
 - What was heard of the others could be made up. The proof is that this input gives this run among them, not that they were there.
