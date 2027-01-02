@@ -78,6 +78,7 @@ bool ReadListed(const JsonValue& v, const ModCatalog& catalog, bool thisMachine,
   const bool open = imported && !size;
   if (!open && (!size || size->type != JsonValue::Type::Number || !(size->number >= 1.0) || size->number > kLargestMod || size->number != std::floor(size->number))) return false;
   m.size = open ? 0 : static_cast<u64>(size->number);
+  if (m.picture = text(v.Text("picture")); !Fetchable(m.picture, thisMachine)) m.picture.clear();  // the mod is as good without
   m.url = text(file->Text("url")), m.sha256 = text(file->Text("sha256"));
   return IsModId(m.gameId) && !m.name.empty() && Fetchable(m.url, thisMachine) && (m.sha256.size() == 64 || (imported && m.sha256.empty())) && AllOf(m.sha256, "0123456789abcdef");
 }
@@ -152,7 +153,7 @@ bool ReadModCatalog(std::string_view json, bool thisMachine, ModCatalog& out, st
   return true;
 }
 
-ModDownloads::ModDownloads(Setup setup) : setup_(std::move(setup)) {
+ModDownloads::ModDownloads(Setup setup) : setup_(std::move(setup)), pictures_(setup_.thisMachine) {
   thread_ = std::thread([this] { Work(); });
 }
 

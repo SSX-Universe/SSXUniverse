@@ -1294,7 +1294,9 @@ void LauncherApp::OnModDownloadAsked(ui::Context& ui, const ModDownloadScreen::A
   using What = ModDownloadScreen::Asked::What;
   switch (asked.what) {
     case What::None: return;
-    case What::Refresh: return modDownloads_->AskForList();
+    case What::Refresh:
+      modDownloads_->Pictures().Clear();  // one that couldn't be reached may be now
+      return modDownloads_->AskForList();
     case What::Download: return modDownloads_->Get(asked.mod);
     case What::Cancel: return modDownloads_->Cancel(asked.mod);
     case What::Show:
@@ -1655,6 +1657,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   if (installer_) installer_->Update(main_.MutableEntries());
   RefreshStyle(canvas, ui.Time(), true);
   if (std::exchange(forgetModPictures_, false)) canvas.ForgetImageFiles(WorkshopScreen::kPictures);  // now that none is in the frame
+  if (modDownloads_) ModDownloadScreen::ForgetPictures(canvas, modDownloads_->Pictures());
   UpdateModDownloads(ui);
   UpdateMods(ui);
   if (installer_) {
@@ -1828,6 +1831,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         screen_ = Screen::Workshop;
         ui.SetFocus(WorkshopScreen::DownloadId());
       }
+      if (screen_ != Screen::Downloads) modDownloads_->Pictures().Clear();
     } else if (screen_ == Screen::Clothes) {
       if (!outfit_.Update(ui, canvas, *outfits_) || outfits_->Chosen()) {
         const bool chosen = outfits_->Chosen();

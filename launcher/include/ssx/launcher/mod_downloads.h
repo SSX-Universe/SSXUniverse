@@ -2,6 +2,7 @@
 
 #include "ssx/core/types.h"
 #include "ssx/launcher/mod_library.h"
+#include "ssx/launcher/mod_pictures.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -32,6 +33,7 @@ struct ListedMod {
   std::vector<std::string> madeFor;  // the programs, where that isn't this one
   std::string updated;  // the day, as 2027-01-31
   ModKind kind = ModKind::Other;
+  std::string picture;  // the address of one that shows it, from where the mod is; may be empty
   std::string url;
   u64 size = 0;        // 0: not known, which only sources with an importer may leave open
   std::string sha256;  // small letters; empty: the same
@@ -82,6 +84,7 @@ public:
   State Now() const { return state_; }
   const std::string& Error() const { return error_; }
   const ModCatalog& Catalog() const { return catalog_; }
+  ModPictures& Pictures() { return pictures_; }
 
   enum class Step { None, Waiting, Loading, Checking };
   struct Progress {
@@ -106,6 +109,7 @@ private:
   Done Load(const ListedMod& mod);
 
   const Setup setup_;
+  ModPictures pictures_;
   // The caller's:
   State state_ = State::None;
   std::string error_;

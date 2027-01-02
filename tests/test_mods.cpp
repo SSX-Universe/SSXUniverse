@@ -1052,11 +1052,11 @@ SSX_TEST(ListsOfModsToDownloadAreRead) {
   CHECK(list.mods[0].source == "two" && list.mods[1].source == "one" && list.mods[1].size == 5 && list.mods[1].kind == ModKind::Board);  // the same id of two sources, the newest first
   CHECK(ReadModCatalog(json, true, list, error) && list.mods.size() == 3);
   // One for another program, whose importer is there: what it can't take isn't listed, and the size may be missing.
-  const std::string other = R"({"format":2,"sources":[{"id":"hub","name":"Hub","works":false,"import":"k"}],"mods":[{"source":"hub","id":"a","game":"ssx3","type":"board","name":"A","for":["P"],"file":{"url":"https://example.com/a"}},{"source":"hub","id":"b","game":"ssx3","type":"music","name":"B","file":{"url":"https://example.com/b"}}]})";
+  const std::string other = R"({"format":2,"sources":[{"id":"hub","name":"Hub","works":false,"import":"k"}],"mods":[{"source":"hub","id":"a","game":"ssx3","type":"board","name":"A","for":["P"],"picture":"https://example.com/a.png","file":{"url":"https://example.com/a"}},{"source":"hub","id":"b","game":"ssx3","type":"music","name":"B","picture":"file:///c:/a.png","file":{"url":"https://example.com/b"}}]})";
   const std::vector<ModImporter> importers = {{"k", [](const ListedMod& m) { return m.kind == ModKind::Board; }, {}}};
   CHECK(ReadModCatalog(other, false, list, error) && list.sources.empty() && list.mods.empty());
   CHECK(ReadModCatalog(other, false, list, error, importers) && list.mods.size() == 1 && list.leftOut == 0);
-  CHECK(list.mods[0].id == "hub.a" && list.mods[0].importer == "k" && list.mods[0].size == 0 && list.mods[0].madeFor == std::vector<std::string>{"P"});
+  CHECK(list.mods[0].id == "hub.a" && list.mods[0].importer == "k" && list.mods[0].size == 0 && list.mods[0].picture == "https://example.com/a.png" && list.mods[0].madeFor == std::vector<std::string>{"P"});
   for (const char* bad : {"", "[]", "{}", R"({"format":1,"sources":[],"mods":[]})", R"({"format":2,"mods":[]})", R"({"format":2,"sources":[],"mods":{}})"}) CHECK(!ReadModCatalog(bad, false, list, error) && !error.empty());
 }
 

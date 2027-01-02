@@ -6,7 +6,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **New**
 
-- **Download mods** has its first mods: the outfits and boards for SSX Tricky from Tricky Hub, made for OpenTricky. They are converted as they are downloaded, bump and gloss maps included. Zips of them you already have can be dropped on the window.
+- **Download mods** has its first mods: the outfits and boards for SSX Tricky from Tricky Hub, made for OpenTricky. They are converted as they are downloaded, bump and gloss maps included. Each shows a picture of what it looks like. Zips of them you already have can be dropped on the window.
 
 **Changed**
 

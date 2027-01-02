@@ -7,6 +7,7 @@
 #include <cmath>
 #include <format>
 #include <sstream>
+#include <utility>
 
 namespace ssx::launcher {
 namespace {
@@ -21,7 +22,7 @@ constexpr float kFilterHeight = 52.0f;
 constexpr float kPageTop = 290.0f;
 constexpr float kColumnGap = 36.0f;
 constexpr float kGap = 10.0f;
-constexpr float kRowHeight = 92.0f;
+constexpr float kRowHeight = 112.0f;  // for pictures that can be made out
 constexpr float kButtonHeight = 68.0f;
 constexpr float kBackWidth = 260.0f;
 constexpr float kBackHeight = 76.0f;
@@ -36,6 +37,9 @@ std::string SizeText(u64 bytes) {
   const double mb = static_cast<double>(bytes) / (1024.0 * 1024.0);
   return mb >= 1024.0 ? std::format("{:.1f} GB", mb / 1024.0) : mb >= 10.0 ? std::format("{:.0f} MB", mb) : mb >= 0.1 ? std::format("{:.1f} MB", mb) : std::format("{} KB", std::max<u64>(1, bytes / 1024));
 }
+
+// What the canvas keeps of a picture, by its number.
+std::string PictureFolder(u32 number) { return std::format("listed mods/{}", number); }
 
 ui::WidgetId SourceEntryId(int i) { return ui::HashId("download_source_entry", i); }
 
@@ -108,11 +112,12 @@ void ModDownloadScreen::ShowGame(int game) {
   Reset();
 }
 
-bool ModDownloadScreen::Update(ui::Context& ui, render::Canvas& canvas, const ModDownloads& downloads, const std::vector<WorkshopMod>& mods) {
+bool ModDownloadScreen::Update(ui::Context& ui, render::Canvas& canvas, ModDownloads& downloads, const std::vector<WorkshopMod>& mods) {
+  downloads.Pictures().Update();
   DownloadFrame f{detail::MakeFrame(ui, canvas)};
   const float s = f.s;
   detail::DrawBackground(f, theme_, true);
-  f.detailWidth = std::min(560.0f, (f.W - 2 * kMargin) * 0.36f);
+  f.detailWidth = std::min(700.0f, (f.W - 2 * kMargin) * 0.42f);
   f.detailX = f.W - kMargin - f.detailWidth;
   f.listWidth = f.detailX - kColumnGap - kMargin;
   f.pageBottom = f.H - kBottom - kBackHeight - 28.0f;
@@ -257,7 +262,28 @@ void ModDownloadScreen::DrawFilters(const DownloadFrame& f, const ModCatalog& ca
   ui.LinkNav(SourceId(), ui::NavDirection::Down, items > 0 ? ActionId() : RefreshId());
 }
 
-void ModDownloadScreen::DrawList(const DownloadFrame& f, const std::vector<const ListedMod*>& items, const ModDownloads& downloads, const std::vector<WorkshopMod>& mods) {
+// Whole, as large as it fits. While there is none, or none yet, the first letter of its name.
+void ModDownloadScreen::DrawPicture(const DownloadFrame& f, const Rect& at, const ListedMod& mod, ModPictures& pictures) {
+  if (!mod.picture.empty()) {
+    ModPictures::Picture& p = pictures.Of(mod.picture);
+    const render::CanvasImage* const image = p.state != ModPictures::State::Here ? nullptr : f.canvas.ImageFrom(PictureFolder(p.number) + "/picture", [&] { return std::exchange(p.image, {}); });
+    if (image && image->width > 0 && image->height > 0) {
+      const float k = std::min(at.w / static_cast<float>(image->width), at.h / static_cast<float>(image->height));
+      const Vec2 size(static_cast<float>(image->width) * k, static_cast<float>(image->height) * k);
+      return f.canvas.DrawImage(*image, Rect(at.Center().x - size.x * 0.5f, at.Center().y - size.y * 0.5f, size.x, size.y));
+    }
+  }
+  f.canvas.FillRect(at, theme_.Ink(0.07f), theme_.Round(8 * f.s));
+  size_t first = 1;
+  while (first < mod.name.size() && (static_cast<u8>(mod.name[first]) & 0xC0) == 0x80) ++first;  // a whole letter, whatever the alphabet
+  f.Say(theme_.fontBold, at.h / f.s * 0.5f, at.Center().x / f.s, at.Center().y / f.s, at.w / f.s, theme_.Ink(0.35f), mod.name.substr(0, first), DownloadFrame::Side::Centre);
+}
+
+void ModDownloadScreen::ForgetPictures(render::Canvas& canvas, ModPictures& pictures) {
+  for (const u32 number : pictures.TakeGone()) canvas.ForgetImageFiles(PictureFolder(number));
+}
+
+void ModDownloadScreen::DrawList(const DownloadFrame& f, const std::vector<const ListedMod*>& items, ModDownloads& downloads, const std::vector<WorkshopMod>& mods) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   const float s = f.s, height = f.pageBottom - kPageTop;
@@ -291,7 +317,9 @@ void ModDownloadScreen::DrawList(const DownloadFrame& f, const std::vector<const
     for (const std::string& part : {m.author, m.version, game_ == 0 ? GameName(m.gameId) : std::string(), manySources && source_.empty() ? downloads.Catalog().Source(m.source)->name : std::string()}) {
       if (!part.empty()) by += (by.empty() ? "" : kDot) + part;
     }
-    const float textX = kMargin + 28, right = kMargin + width - 24, room = right - 210 - textX;
+    const float picture = rowH - 16;
+    DrawPicture(f, f.R(kMargin + 14, y + 8, picture, picture), m, downloads.Pictures());
+    const float textX = kMargin + 14 + picture + 22, right = kMargin + width - 24, room = right - 210 - textX;
     f.Say(theme_.fontSemiBold, 31, textX, middle - 15, room, theme_.OnRow(theme_.textPrimary, hot), m.name);
     f.Say(theme_.fontRegular, 24, textX, middle + 18, room, theme_.OnRow(theme_.textDim, hot), by);
     const ModDownloads::Progress p = downloads.Of(m);
@@ -305,7 +333,7 @@ void ModDownloadScreen::DrawList(const DownloadFrame& f, const std::vector<const
   ui::ScrollBar(ui, c, theme_, ui::HashId("download_scroll"), f.R(kMargin + f.listWidth - 8, kPageTop, 8, height), scroll_, visible, count);
 }
 
-void ModDownloadScreen::DrawDetails(const DownloadFrame& f, const ListedMod& m, const ModDownloads& downloads, const std::vector<WorkshopMod>& mods) {
+void ModDownloadScreen::DrawDetails(const DownloadFrame& f, const ListedMod& m, ModDownloads& downloads, const std::vector<WorkshopMod>& mods) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   constexpr float kPad = 24.0f;
@@ -313,15 +341,17 @@ void ModDownloadScreen::DrawDetails(const DownloadFrame& f, const ListedMod& m, 
   c.FillRect(f.R(f.detailX, kPageTop, f.detailWidth, f.pageBottom - kPageTop), theme_.Ink(0.05f), theme_.Round(14 * s));
   const float button = f.pageBottom - kPad - kButtonHeight;
 
-  float y = kPageTop + kPad + 24;
-  f.Say(theme_.fontBold, 44, left, y, inner, theme_.textPrimary, m.name);
-  y += 44;
+  const float picture = std::min(300.0f, inner * 0.52f);
+  DrawPicture(f, f.R(left, kPageTop + kPad, picture, picture), m, downloads.Pictures());
+  float y = kPageTop + kPad + picture + 42;
+  f.Say(theme_.fontBold, 40, left, y, inner, theme_.textPrimary, m.name);
+  y += 40;
   std::string by = m.author;
   for (const std::string& part : {m.version, std::string(ModKindName(m.kind))}) by += (by.empty() || part.empty() ? "" : kDot) + part;
   f.Say(theme_.fontSemiBold, 25, left, y, inner, theme_.textDim, by);
-  y += 48;
+  y += 42;
 
-  // --- Facts about it, over the button ---
+  // --- Facts about it, beside the picture ---
   std::string had;
   const Have have = Has(mods, m, &had);
   const bool installed = std::any_of(games_.begin(), games_.end(), [&](const auto& g) { return g.first == m.gameId; });
@@ -335,21 +365,21 @@ void ModDownloadScreen::DrawDetails(const DownloadFrame& f, const ListedMod& m, 
   }
   if (!m.updated.empty()) facts.push_back({"Updated", m.updated});
   if (have != Have::No) facts.push_back({"You have", had.empty() ? std::string("Another version") : had});
-  const float factsTop = button - 30 - 36.0f * static_cast<float>(facts.size());
+  const float factX = left + picture + 24, factH = std::min(58.0f, picture / static_cast<float>(facts.size()));
   for (size_t i = 0; i < facts.size(); ++i) {
-    const float at = factsTop + 18 + 36.0f * static_cast<float>(i);
-    f.Say(theme_.fontSemiBold, 25, left, at, 130, theme_.textDim, facts[i].first);
-    f.Say(theme_.fontSemiBold, 25, left + 145, at, inner - 145, theme_.textPrimary, facts[i].second);
+    const float at = kPageTop + kPad + factH * static_cast<float>(i);
+    f.Say(theme_.fontRegular, 20, factX, at + factH * 0.22f, inner - picture - 24, theme_.textDim, facts[i].first);
+    f.Say(theme_.fontSemiBold, 25, factX, at + factH * 0.62f, inner - picture - 24, theme_.textPrimary, facts[i].second);
   }
 
   std::istringstream words(m.about);
   std::string line, word;
   const auto say = [&](bool last) {  // the last there is room for ends with dots if there is more
-    if (y < factsTop - 20) f.Say(theme_.fontRegular, 26, left, y, inner, theme_.textPrimary, y + 34 < factsTop - 20 || last ? line : line + " \xE2\x80\xA6");
-    y += 34, line.clear();
+    if (y < button - 20) f.Say(theme_.fontRegular, 24, left, y, inner, theme_.textPrimary, y + 31 < button - 20 || last ? line : line + " \xE2\x80\xA6");
+    y += 31, line.clear();
   };
   while (words >> word) {
-    if (const std::string longer = line.empty() ? word : line + " " + word; c.MeasureText(theme_.fontRegular, 26 * s, longer) <= inner * s) line = longer;
+    if (const std::string longer = line.empty() ? word : line + " " + word; c.MeasureText(theme_.fontRegular, 24 * s, longer) <= inner * s) line = longer;
     else say(false), line = word;
   }
   if (!line.empty()) say(true);
