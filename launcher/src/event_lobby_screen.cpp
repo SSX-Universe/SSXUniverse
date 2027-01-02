@@ -481,13 +481,13 @@ std::string EventLobbyScreen::EventSummary() const {
   if (kind_ == LobbyKind::SingleEvent) {
     const std::string on = ModifierSummary();
     return (settings_.type == EventType::TimeChallenge ? std::string(EventTypeName(settings_.type))
-            : Opponents() == 0 ? std::format("{}{}No opponents", EventTypeName(settings_.type), kDot)
-                                     : std::format("{}{}{} opponent{}", EventTypeName(settings_.type), kDot, Opponents(), Opponents() == 1 ? "" : "s")) +
+            : Opponents() == 0 ? std::format("{}{}No AI opponents", EventTypeName(settings_.type), kDot)
+                                     : std::format("{}{}{} AI opponent{}", EventTypeName(settings_.type), kDot, Opponents(), Opponents() == 1 ? "" : "s")) +
            (on.empty() ? on : kDot + on);
   }
   // For those who can't look it up in the event settings: what isn't as usual.
   std::string summary = EventTypeName(settings_.type);
-  if (Opponents() > 0) summary += std::format("{}{} computer rider{}", kDot, Opponents(), Opponents() == 1 ? "" : "s");
+  if (Opponents() > 0) summary += std::format("{}{} AI opponent{}", kDot, Opponents(), Opponents() == 1 ? "" : "s");
   const auto chosen = Choices();
   for (const LobbyOption* o : Options()) {
     if (o->modifier) continue;
@@ -1086,13 +1086,13 @@ void EventLobbyScreen::DrawEventSettings(Frame& f) {
         return v;
       }();
       int at = static_cast<int>(std::upper_bound(kCounts.begin(), kCounts.end(), settings_.opponents) - kCounts.begin()) - 1;
-      if (ui::OptionRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "Opponents", at, kNames)) settings_.opponents = kCounts[static_cast<size_t>(at)];
+      if (ui::OptionRow(ui, c, theme_, ui::HashId("lobby_opponents"), f.Row(row++), "AI opponents", at, kNames)) settings_.opponents = kCounts[static_cast<size_t>(at)];
     }
   } else {  // only between players
     const ui::WidgetId opponents = ui::HashId("lobby_opponents");
     if (settings_.type == EventType::Freeride) {
-    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "Opponents", std::to_string(Opponents()));
-    else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "Opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
+    } else if (Guest() && !party_.ridesComputers) DrawChosen(f, opponents, row++, "AI opponents", std::to_string(Opponents()));
+    else ui::SliderRow(ui, c, theme_, opponents, f.Row(row++), "AI opponents", settings_.opponents, 0, kMaxOpponents, 1, "");
   }
   std::string about = ui.FocusedId() == first ? AboutEvent(settings_.type) : "";
   if (kind_ == LobbyKind::SingleEvent && ui.FocusedId() == ui::HashId("lobby_opponents")) about = "Computer riders. With more than 6, the run isn't kept: no ghost, replay or best run.";

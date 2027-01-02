@@ -449,7 +449,7 @@ public:
                                    std::format("Every player has {} of {} in speed, tricks and all other abilities, on any peak.", i, kMostAbility)});
     }
     return {std::move(abilities),
-            {.key = kDifficulty, .name = "Opponents ride", .choices = {{"0", "Easy", "As SSX 3 has it on easy."}, {"1", "Medium", "As SSX 3 has it on medium."}, {"2", "Hard", "As SSX 3 has it on hard."}}, .standard = "1", .forOpponents = true},
+            {.key = kDifficulty, .name = "AI opponents ride", .choices = {{"0", "Easy", "As SSX 3 has it on easy."}, {"1", "Medium", "As SSX 3 has it on medium."}, {"2", "Hard", "As SSX 3 has it on hard."}}, .standard = "1", .forOpponents = true},
             // SSX 3's cheats, as its port has them on its Cheats page, and what else its own code can do.
             {.key = kBoost, .name = "Boost", .choices = {{"usual", "Usual", "Earned with tricks and used up by boosting."}, {"endless", "Never runs out", "Everybody's boost is always full."},
                                                          {"leaky", "Drains quickly", "What isn't used is soon gone."}, {"none", "None", "Nobody can boost, whatever they do."}}, .standard = "usual", .modifier = true},
