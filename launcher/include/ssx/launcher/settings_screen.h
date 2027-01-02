@@ -158,6 +158,9 @@ public:
     bool on = false;
   };
   std::optional<ModSwitch> TakeModSwitch() { return std::exchange(modSwitch_, std::nullopt); }
+  // What runs was started with other mods than are on now: its page offers to start it again, and says `what` that brings. Empty: not.
+  void SetModRestart(std::string gameId, std::string what) { modRestart_ = {std::move(gameId), std::move(what)}; }
+  bool TakeModRestart() { return std::exchange(modRestartAsked_, false); }
   bool TakeWorkshopRequest() { return std::exchange(workshopRequest_, false); }
   static ui::WidgetId WorkshopId() { return ui::HashId("settings_workshop"); }
   static ui::WidgetId ModId(std::string_view gameId, std::string_view id) { return ui::HashId("settings_mod:" + std::string(gameId) + "/" + std::string(id)); }
@@ -277,6 +280,8 @@ private:
   bool offersWorkshop_ = false;
   std::optional<ModSwitch> modSwitch_;
   bool workshopRequest_ = false;
+  std::pair<std::string, std::string> modRestart_;
+  bool modRestartAsked_ = false;
   std::string uninstallRequest_;
   std::string clearImageRequest_;
   bool logsRequest_ = false;

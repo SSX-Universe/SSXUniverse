@@ -1167,7 +1167,7 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, true, false, false, false);
   CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::OnlineRowId(SettingsScreen::OnlineRow::RenderDistance));
   h.Press(false, false, false, true, false);  // Original -> Far
-  CHECK_EQ(h.app->GetSettings().online.renderDistance, 2);
+  CHECK_EQ(h.app->GetSettings().online.renderDistance, 4);
   h.Press(false, true, false, false, false);
   h.Press(false, false, true, false, false);  // High -> Original
   CHECK(!h.app->GetSettings().online.fullRiderDetail);

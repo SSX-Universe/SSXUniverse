@@ -175,6 +175,10 @@ public:
                                                                                        : platform::WindowMode::Windowed;
   }
   // A game has started: the style can follow it (kLastGameStyle), also at the next start.
+  // What starts now (a game's id, or kOnlineMods) does so with the mods that are on. Once they are others, the in-game menu offers to
+  // start it again, which comes back as GameMenuAction::Restart.
+  void NoteModsUsed(const std::string& gameId) { modsUsed_ = {gameId, ModsOn(gameId)}; }
+  bool ModsChanged() const;
   void NoteGameLaunched(const std::string& gameId) {
     settings_.lastGame = gameId;
     SelectGame(gameId);  // the one the menus are on when it ends, also if it was started by the command line
@@ -208,6 +212,8 @@ public:
   // The settings page can switch mods; the Workshop can't be opened over a game.
   void GiveSettingsMods(bool inGame);
   void TakeSettingsMods();
+  std::vector<std::string> ModsOn(const std::string& gameId) const;  // in their order
+  bool RestartsForMods() const { return ModsChanged() && (gameMenuRestart_ || modsUsed_.first != kOnlineMods); }  // not a party's race
   void LookAtMods();  // has the library read them, and get texture packs ready
   WorkshopScreen& WorkshopUi() { return workshop_; }
   // The game whose types of boards are on the screen, for WorkshopScreen::SetBoardPictures; empty while none are.
@@ -554,6 +560,7 @@ private:
   std::string gameMenuName_;
   std::string gameMenuNote_;
   GameMenuExtras gameMenuExtras_;
+  std::pair<std::string, std::vector<std::string>> modsUsed_;  // by what runs, or ran last
   bool modsLookedAt_ = false;          // the library was asked for them once
   bool workshopFromSettings_ = false;  // where leaving it goes
   bool quitAsked_ = false;  // Quit was pressed once (GameMenuExtras::quitAsks)

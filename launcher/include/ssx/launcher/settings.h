@@ -145,7 +145,7 @@ struct OnlineSettings {
   } last;
   // What each character wears, by their content id, as their game writes it. Those in their usual clothes aren't here.
   std::map<std::string, std::string> outfits;
-  int renderDistance = 1;          // how many times as far as the course's own game sees: one of kRenderDistances
+  int renderDistance = 2;          // how many times as far as the course's own game sees: one of kRenderDistances
   int fieldOfView = 100;           // how much of the course is seen, in percent of what the played game shows
   bool fullRiderDetail = true;     // riders keep their finest model at any distance; else they get simpler as their game has it
   bool namesShowThrough = true;    // riders' names can be seen through what is in front of them

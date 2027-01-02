@@ -475,6 +475,10 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
     TakeSettingsMods();
     if (modal) {
       DrawDialog(ui, canvas);
+    } else if (settingsScreen_.TakeModRestart()) {
+      gameMenuSettings_ = false;
+      SaveIfChanged();
+      return GameMenuAction::Restart;
     } else if (leave) {
       gameMenuSettings_ = false;
       ui.SetFocus(ui::HashId("game_menu", 1));  // back on Settings (Row kSettings)
@@ -515,7 +519,8 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
   // Resume, Restart (where there is something to start over), Settings, the game's own, Cheats (when it has any), Quit.
   enum Row { kResume, kSettings, kCheats, kQuit, kRestart, kLast, kExtra };
   std::vector<std::pair<int, const char*>> rows = {{kResume, "Resume"}};
-  if (gameMenuRestart_) rows.push_back({kRestart, "Restart"});
+  if (RestartsForMods()) rows.push_back({kRestart, "Restart with mods"});
+  else if (gameMenuRestart_) rows.push_back({kRestart, "Restart"});
   rows.push_back({kSettings, "Settings"});
   for (size_t i = 0; i < gameMenuExtras_.rows.size(); ++i) {
     rows.push_back({kExtra + static_cast<int>(i), gameMenuExtras_.rows[i].second.c_str()});
@@ -1138,7 +1143,21 @@ void LauncherApp::GiveSettingsMods(bool inGame) {
   if (modLibrary_ && !modsLookedAt_) LookAtMods();
   const bool way = !inGame && (settingsFrom_ == Screen::Main || settingsFrom_ == Screen::Workshop);  // not from amid something else, such as a lobby
   settingsScreen_.SetMods(modLibrary_ ? &workshop_.Mods() : nullptr, way);
+  const bool online = modsUsed_.first == kOnlineMods;
+  if (!inGame || !RestartsForMods()) settingsScreen_.SetModRestart({}, {});
+  else settingsScreen_.SetModRestart(modsUsed_.first, online ? "The race has to load again to show what you changed here. It starts over." : "The game has to start again to use what you changed here. What you haven't saved in it is lost.");
 }
+
+std::vector<std::string> LauncherApp::ModsOn(const std::string& gameId) const {
+  std::vector<std::string> on;
+  const auto choices = settings_.mods.find(gameId);
+  for (const ModChoice& c : choices == settings_.mods.end() ? std::vector<ModChoice>{} : choices->second) {
+    if (c.enabled) on.push_back(c.id);
+  }
+  return on;
+}
+
+bool LauncherApp::ModsChanged() const { return !modsUsed_.first.empty() && ModsOn(modsUsed_.first) != modsUsed_.second; }
 
 void LauncherApp::TakeSettingsMods() {
   if (const auto asked = settingsScreen_.TakeModSwitch()) SwitchMod(asked->gameId, asked->id, asked->on);

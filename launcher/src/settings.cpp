@@ -282,7 +282,7 @@ std::string SerializeSettings(const Settings& s) {
   if (const OnlineSettings::LastEvent& last = s.online.last; !last.game.empty()) {
     out += std::format("online.last_game = {}\nonline.last_course = {}\nonline.last_event = {}\nonline.last_opponents = {}\n", last.game, last.course, last.event, last.opponents);
   }
-  out += std::format("online.render_distance = {}\n", s.online.renderDistance);
+  out += std::format("online.draw_distance = {}\n", s.online.renderDistance);
   out += std::format("online.field_of_view = {}\n", s.online.fieldOfView);
   out += std::format("online.full_rider_detail = {}\n", s.online.fullRiderDetail);
   out += std::format("online.names_show_through = {}\n", s.online.namesShowThrough);
@@ -412,7 +412,12 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.last_course") s.online.last.course = std::string(value);
     else if (key == "online.last_event") s.online.last.event = std::string(value);
     else if (key == "online.last_opponents") ok = ParseInt(value, s.online.last.opponents);
-    else if (key == "online.render_distance") ok = ParseInt(value, s.online.renderDistance);
+    else if (key == "online.draw_distance") ok = ParseInt(value, s.online.renderDistance);
+    else if (key == "online.render_distance") {  // up to 0.0.10, where it was written whether chosen or not, and 1 at first
+      int had = 1;
+      ok = ParseInt(value, had);
+      if (ok && had > 1) s.online.renderDistance = had;
+    }
     else if (key == "online.field_of_view") ok = ParseInt(value, s.online.fieldOfView);
     else if (key == "online.full_rider_detail") ok = ParseBool(value, s.online.fullRiderDetail);
     else if (key == "online.names_show_through") ok = ParseBool(value, s.online.namesShowThrough);

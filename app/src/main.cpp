@@ -1659,6 +1659,7 @@ int Run(Options opt) {
     }
     runningGameId = gameId;
     app.NoteGameLaunched(gameId);
+    app.NoteModsUsed(gameId);
     window->SetTextInput(false);
     gameEntry = entryIndex;
     return true;
@@ -1913,6 +1914,7 @@ int Run(Options opt) {
   std::string startProblem;  // why the last event couldn't, if it isn't that a game is missing
   // An SSX Online event (ROADMAP Phase 9): drawn here by its own engine, with no game module involved.
   // `playId` is the game whose riding, controls, scoring and HUD the event has. The course may be another's.
+  std::function<bool()> raceAgain;  // the event of this machine alone that was started last
   const auto startOnline = [&](const std::string& courseId, const std::string& characterId, const std::string& playId, int opponents, online::EventRules rules, online::Party* party = nullptr, const std::string& ghostFile = {}, bool raceBest = false, const online::Ghost* run = nullptr, bool watch = false, std::vector<app::OnlineView::GuestSetup> guests = {}, std::shared_ptr<const online::Replay> replay = nullptr) -> bool {
     startProblem.clear();
     // With a `run` there is no race: that is shown again (`watch`), or ridden unseen to find out whether it is what it says.
@@ -2030,6 +2032,7 @@ int Run(Options opt) {
     }
     onlineView->SetRiding(riding);
     onlineView->SetButtons(&raceButtons);
+    app.NoteModsUsed(run || party ? std::string() : launcher::kOnlineMods);  // those can't be started again
     if (!opt.onlineRide.empty() && !onlineView->SetScript(opt.onlineRide)) log::Warn("--online-ride can't be read: {}", opt.onlineRide);
     for (size_t i = 0; i < opt.onlineGuestRides.size(); ++i) {
       if (!opt.onlineGuestRides[i].empty() && !onlineView->SetScript(opt.onlineGuestRides[i], i + 1)) log::Warn("--online-ride{} can't be read, or nobody is there", i + 2);
@@ -2106,7 +2109,8 @@ int Run(Options opt) {
     for (const std::string& rider : opt.onlineGuestRiders) {
       if (!rider.empty()) guests.push_back({0, rider, outfitOf(rider)});
     }
-    if (!startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, rules, nullptr, best, raceBest, nullptr, false, std::move(guests))) {
+    raceAgain = [&, rules, best, raceBest, guests] { return startOnline(opt.onlineCourse, opt.onlineRider, GameToPlay(opt), opt.onlineOpponents, rules, nullptr, best, raceBest, nullptr, false, guests); };
+    if (!raceAgain()) {
       if (!startProblem.empty()) log::Warn("SSX Online: {}", startProblem);
       return 1;
     }
@@ -2884,7 +2888,17 @@ int Run(Options opt) {
       }
       applySettings();
       if (menuAction == launcher::GameMenuAction::Resume) setMenu(false);
-      else if (menuAction == launcher::GameMenuAction::Quit) {
+      else if (menuAction == launcher::GameMenuAction::Restart) {  // with the mods that are on now
+        const std::string again = runningGameId;
+        const int entry = gameEntry;
+        log::Info("Starting {} again for its mods", again);
+        leaveGame();
+        if (game) continue;
+        modsAhead = prepareMods(again);
+        modsEntry = entry;
+        if (!modsAhead && !startGame(again, entry, {})) log::Warn("{} could not be started", again);
+        continue;
+      } else if (menuAction == launcher::GameMenuAction::Quit) {
         leaveGame();
         if (platform::StartedByRecompLauncher() && !opt.play.empty()) running = false;  // back to where it was picked
         continue;
@@ -3251,6 +3265,14 @@ int Run(Options opt) {
         }
       } else if (menuAction == launcher::GameMenuAction::Restart) {
         setMenu(false);
+        if (app.ModsChanged() && raceAgain) {  // everything is read again, with the mods that are on now
+          log::Info("SSX Online: loading the race again for its mods");
+          onlineView.reset();
+          shake({});
+          if (!raceAgain()) app.OnEventEnded();
+          frame = 0;
+          continue;
+        }
         onlineView->Restart();
       } else if (menuAction == launcher::GameMenuAction::Quit || lobbyChosen || quitChosen || joins || endsHere) {
         app.SaveIfChanged();
@@ -3629,7 +3651,10 @@ int Run(Options opt) {
         log::Info("SSX Online: {}", result.courseId);
         std::vector<app::OnlineView::GuestSetup> guests;
         for (const launcher::LocalGuest& g : result.guests) guests.push_back({g.source - app::InputMapper::PadSource(0), g.characterId, g.outfit.value_or(outfitOf(g.characterId))});
-        if (startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices), nullptr, guests.empty() ? result.ghost : std::string(), result.raceBest && guests.empty(), nullptr, false, std::move(guests))) frame = 0;
+        raceAgain = [&, result, guests] {
+          return startOnline(result.courseId, result.characterId, result.gameId, result.opponents, app::RulesOf(result.eventType, result.choices), nullptr, guests.empty() ? result.ghost : std::string(), result.raceBest && guests.empty(), nullptr, false, guests);
+        };
+        if (raceAgain()) frame = 0;
         else app.OnEventFailed(startProblem.empty() ? "Its game isn't installed, or is being installed right now." : startProblem);
         break;
       }

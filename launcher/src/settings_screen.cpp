@@ -532,6 +532,8 @@ void SettingsScreen::DrawAudio(Frame& f, AudioSettings& a) {
 void SettingsScreen::DrawMods(Frame& f) {
   PageRows page{*this, f, std::string("They count from the next start of their game, or the next race in SSX Online.") +
                               (offersWorkshop_ ? " Add mods and change their order in the Workshop." : " Adding mods and their order are in the Workshop, on the main screen.")};
+  const bool restarts = !modRestart_.first.empty() && modsTab_ == modRestart_.first;  // what runs has others than are on now
+  if (restarts) page.about = modRestart_.second;
   if (games_.empty()) {
     DrawAbout(f, "Mods for a game show up here once it is installed.");
   } else {
@@ -552,9 +554,12 @@ void SettingsScreen::DrawMods(Frame& f) {
     if (page.lines.empty()) page.Info("No mods yet", "");
     DrawLines(f, page);
   }
-  if (!offersWorkshop_) return;
-  constexpr float kWidth = 170.0f, kHeight = 52.0f;  // beside the page's title
-  if (ui::Button(f.ui, f.canvas, theme_, WorkshopId(), f.R(f.contentLeft + f.contentWidth - kWidth, kPageTitleY - kHeight * 0.5f, kWidth, kHeight), "Workshop", false)) workshopRequest_ = true;
+  if (!offersWorkshop_ && !restarts) return;
+  const float kWidth = restarts ? 250.0f : 170.0f, kHeight = 52.0f;  // beside the page's title
+  const char* const says = !restarts ? "Workshop" : asked_ == WorkshopId() ? "Press again" : "Restart to apply";
+  const bool pressed = ui::Button(f.ui, f.canvas, theme_, WorkshopId(), f.R(f.contentLeft + f.contentWidth - kWidth, kPageTitleY - kHeight * 0.5f, kWidth, kHeight), says, restarts);
+  if (!restarts) workshopRequest_ = workshopRequest_ || pressed;
+  else if (Sure(f.ui, WorkshopId(), pressed)) modRestartAsked_ = true;
   f.ui.LinkNav(WorkshopId(), ui::NavDirection::Left, TabId(page_));
   f.ui.LinkNav(WorkshopId(), ui::NavDirection::Down, games_.empty() ? WorkshopId() : GameTabId(modsTab_));
   for (const GameEntry& g : games_) f.ui.LinkNav(GameTabId(g.id), ui::NavDirection::Up, WorkshopId());
@@ -1055,7 +1060,7 @@ void SettingsScreen::DrawGames(Frame& f, Settings& settings) {
     const OnlineSettings first;
     PageRows page{*this, f, "These change only SSX Online's races, and take effect at once."};
     page.Heading("Graphics");
-    page.Choice(OnlineRowId(OnlineRow::RenderDistance), "Render distance", {"Original", "Far", "Very far", "Maximum"}, IndexOf(kRenderDistances, online.renderDistance), 0,
+    page.Choice(OnlineRowId(OnlineRow::RenderDistance), "Render distance", {"Original", "Far", "Very far", "Maximum"}, IndexOf(kRenderDistances, online.renderDistance), IndexOf(kRenderDistances, OnlineSettings{}.renderDistance),
                 "How far away the course is drawn. Original is as far as its own game does; the others are 2, 4 and 8 times as far. Three or four players on one screen always have Original.",
                 [&online](int i) { online.renderDistance = kRenderDistances[static_cast<size_t>(i)]; });
     page.Choice(OnlineRowId(OnlineRow::RiderDetail), "Rider detail", {"Original", "High"}, online.fullRiderDetail ? 1 : 0, first.fullRiderDetail ? 1 : 0,
