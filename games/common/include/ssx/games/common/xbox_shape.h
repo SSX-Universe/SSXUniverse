@@ -17,6 +17,7 @@ namespace ssx::games::common {
 struct XboxShape {
   std::string name;  // four letters, or fewer
   Image image;       // empty if it can't be read; alpha up to 255
+  bool blocks = false;  // kept as blocks of 4x4 pixels with four colours each (DXT), which smears edges
 };
 
 // Every picture, by its number. False only if the container itself can't be read.

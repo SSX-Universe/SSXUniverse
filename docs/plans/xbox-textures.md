@@ -69,6 +69,8 @@ the light maps wait.
   `TextureWhite` knows. What stays the PS2's: the sheets with a controller's buttons (`hudgame` 2, `hudtrick` 2, `hud` 2, `fe_1` 2, `loading` 2) and the "Basic controls" picture
   (`splash`), as the Xbox's buttons are others in other places; and 175 of the trick book's 360 photos, as the trick lists differ (`trickdef.dat`) and those show other tricks. The
   particles are left out: the same shapes, stored more coarsely.
+- **Coarser ones are left out**: a picture that is no larger than the PS2's and stored in blocks there (DXT1, DXT3) smears edges, where the PS2 has 256 colours of its own for
+  each. That is so for nearly all colours of the courses, the title picture and some other screens. Their bump maps are made all the same.
 - What can be seen through is the PS2's, as some things are cut out differently on the Xbox.
 - The names come from the player's own disc and install, compared as it is converted. What has no place on the PS2 is left out with a line in the log, and
   so are pictures that are the same as the PS2's.

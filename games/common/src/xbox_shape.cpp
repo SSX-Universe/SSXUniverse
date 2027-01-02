@@ -107,6 +107,7 @@ bool ReadXboxShapeFile(std::span<const u8> d, std::vector<XboxShape>& out) {
     const u8 type = d[begin];
     if (type != kDxt1 && type != kDxt3 && type != kBgra4444 && type != kBgr565 && type != kIndexed && type != kBgra) continue;
     if (!Decode(type, ReadU16(d, begin + 4), ReadU16(d, begin + 6), d.subspan(begin + kHead, end - begin - kHead), palette, shape.image)) shape.image = {};
+    shape.blocks = type == kDxt1 || type == kDxt3;
   }
   return true;
 }

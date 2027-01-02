@@ -113,7 +113,7 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
     archives.push_back(&f);
     whole += f.size;
   }
-  size_t made = 0, other = 0, without = 0;
+  size_t made = 0, other = 0, without = 0, coarser = 0;
   for (const install::XboxImage::File* file : archives) {
     // The PS2 version's, by the same name but for that of the riders'.
     std::string place = Lower(file->path);
@@ -186,6 +186,11 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
         } else {
           log::Detail("Xbox textures: {} {} {:.1f}", name, i, apart);
         }
+        // No larger and in blocks, it is a coarser copy: the PS2 has 256 colours of its own for each.
+        if (pictures[i].blocks && picture.width <= mine.width && picture.height <= mine.height) {
+          ++coarser;
+          continue;
+        }
         // What can be seen through stays as the PS2 has it: the two cut some things out a little differently, and its models go by its own.
         if (mine.width == picture.width && mine.height == picture.height) {
           for (size_t p = 3; p < mine.rgba.size(); p += 4) picture.rgba[p] = mine.rgba[p];
@@ -207,7 +212,7 @@ bool MakeXboxTextures(install::ExtraContext& ctx) {
     }
     done += file->size;
   }
-  log::Info("Xbox textures: {} pictures, {} left out as they are others there, {} without a place", made, other, without);
+  log::Info("Xbox textures: {} pictures, {} left out as they are others there, {} as they are coarser, {} without a place", made, other, coarser, without);
   return made > 0 || (ctx.error = "None of the game's textures are on it.", false);
 }
 
