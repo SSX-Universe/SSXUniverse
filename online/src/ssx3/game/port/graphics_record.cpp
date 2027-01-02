@@ -313,8 +313,9 @@ Texture* ensure_texture(cPS2TexMan* texMan, int id)
             ssx::Image own{(uint32_t)width, (uint32_t)height, {}};
             own.rgba.resize((size_t)width * height * 4);
             for (int y = 0; y < height; y++) memcpy(&own.rgba[(size_t)y * width * 4], c.pixels + (size_t)y * hostWidth * 4, (size_t)width * 4);
-            if (std::string place = games::common::ShownPlace(own, true); !place.empty()) {
-                c.picture = s.pictures.insert(std::move(place)).first->c_str();
+            if (games::common::ShownPicture shown = games::common::ShownPlace(own, true); !shown.place.empty()) {
+                c.picture = s.pictures.insert(std::move(shown.place)).first->c_str();
+                c.picture_brightness = (float)shown.white / 255.0f;
                 c.picture_across = (float)width / hostWidth;
                 c.picture_down = (float)height / hostHeight;
                 c.picture_alpha = 128.0f / 255.0f;

@@ -21,9 +21,9 @@ std::shared_future<std::shared_ptr<const ShownPictures>> Latest() {
   return gPictures;
 }
 
-std::shared_ptr<const DetailedPicture> Read(const std::string& place) {
+std::shared_ptr<const DetailedPicture> Read(const ShownPicture& picture) {
   platform::PartReader file;
-  if (!file.Open(place) || file.Size() < kPackedHeader || file.Size() > (u64{256} << 20)) return nullptr;
+  if (!file.Open(picture.place) || file.Size() < kPackedHeader || file.Size() > (u64{256} << 20)) return nullptr;
   const auto out = std::make_shared<DetailedPicture>();
   std::vector<u8> bytes(kPackedHeader);
   if (!file.ReadAt(0, bytes.data(), bytes.size())) return nullptr;
@@ -38,17 +38,21 @@ std::shared_ptr<const DetailedPicture> Read(const std::string& place) {
   if (!file.ReadAt(0, bytes.data(), bytes.size()) || !platform::DecodePng(bytes, 4096, image) || image.Empty()) return nullptr;
   out->info = {image.width, image.height, 0};
   out->bytes = std::move(image.rgba);
+  for (size_t i = 0; picture.white != 255 && i < out->bytes.size(); ++i) {
+    if (i % 4 != 3) out->bytes[i] = static_cast<u8>((out->bytes[i] * picture.white + 127) / 255);
+  }
   return out;
 }
 
-std::shared_ptr<const DetailedPicture> ReadOnce(const std::string& place) {
+std::shared_ptr<const DetailedPicture> ReadOnce(const ShownPicture& picture) {
+  const std::string place = picture.place + "\n" + std::to_string(picture.white);
   {
     const std::lock_guard lock(gMutex);
     if (const auto it = gRead.find(place); it != gRead.end()) {
       if (auto had = it->second.lock()) return had;
     }
   }
-  std::shared_ptr<const DetailedPicture> out = Read(place);
+  std::shared_ptr<const DetailedPicture> out = Read(picture);
   const std::lock_guard lock(gMutex);
   gRead[place] = out;
   return out;
@@ -78,13 +82,13 @@ bool HasShownPictures() {
   return pictures && !pictures->empty();
 }
 
-std::string ShownPlace(const Image& image, bool storedAlpha) {
+ShownPicture ShownPlace(const Image& image, bool storedAlpha) {
   const auto latest = Latest();
   if (!latest.valid() || latest.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return {};
   const std::shared_ptr<const ShownPictures> pictures = latest.get();
   if (!pictures || pictures->empty() || image.Empty()) return {};
   const auto found = pictures->find(PictureKey(image, storedAlpha));
-  return found == pictures->end() ? std::string() : found->second;
+  return found == pictures->end() ? ShownPicture{} : found->second;
 }
 
 void ShowDetail(Image& image, bool storedAlpha) {
@@ -96,8 +100,8 @@ void ShowDetail(Image& image, bool storedAlpha) {
     }});
     return;
   }
-  const std::string place = ShownPlace(image, storedAlpha);
-  if (place.empty()) return;
+  const ShownPicture place = ShownPlace(image, storedAlpha);
+  if (place.place.empty()) return;
   if (tLater) image.detail = std::make_shared<DetailedPicture>(DetailedPicture{{}, {}, [place] { return ReadOnce(place); }});
   else image.detail = ReadOnce(place);
 }

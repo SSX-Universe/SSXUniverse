@@ -122,7 +122,9 @@ By the paths of the install, whatever case they are in. A file there replaces th
 
 ### How it gets into the game
 
-When a game starts, `app::ModsAhead` unpacks each zip that is on once into `Mod Cache/<game id>/` of the local data folder, and
+When a game starts, `app::ModsAhead` looks into each zip that is on, once, and keeps what it found in `Mod Cache/<game id>/` of the local data
+folder. What is stored in the zip as it is (not compressed) in `files/` is read from the zip itself; what is compressed there is unpacked into one file (`files.bin`,
+with the list `files.txt`), as thousands of small files take a slow disk minutes. Outfits, boards and levels, a few files each, are unpacked as they were. Then
 `games::common::BuildModOverlay` works out what they change together: a list of files made of pieces, of the install, the mods and
 one file of its own (`changed.bin`: archive tables, and texture files that had to be packed again). The install itself never changes. It is kept until a mod,
 their order or the install changes. The game's module gets that list through the host API (`mod_list`) and reads the pieces as if they

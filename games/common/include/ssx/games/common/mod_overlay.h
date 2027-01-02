@@ -115,6 +115,13 @@ struct ModFiles {
   ModFiles(const char* folder) : files(folder) {}
   std::string files;  // may not be there
   std::vector<ModPicture> pictures = {};
+  // Files of `files` that lie elsewhere, such as in the mod's zip: thousands of files of their own take a slow disk minutes.
+  struct Placed {
+    std::string name;  // their path in there
+    std::string path;  // the file that they are a part of
+    u64 offset = 0, size = 0;
+  };
+  std::vector<Placed> placed = {};
   struct Course {
     std::string archive = {};  // of the game's that it is made from ("data/models/gari.big")
     std::string id = {}, name = {}, about = {};  // for the player

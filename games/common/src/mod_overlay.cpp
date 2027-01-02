@@ -392,6 +392,7 @@ struct Builder {
   void Add(const ModFiles& mod) {
     std::vector<std::pair<std::string, Part>> all;
     List(mod.files, "", all, nullptr);
+    for (const ModFiles::Placed& p : mod.placed) all.push_back({p.name, {p.path, p.offset, p.size}});
     std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     std::vector<std::pair<std::string, Part>> inside;
     // Whole files first, archives before all others: what folders have goes into them.
@@ -400,7 +401,7 @@ struct Builder {
     for (const auto& [name, part] : all) {
       const std::string key = Lower(name);
       if (PictureNumber(key.substr(key.rfind('/') + 1)) && key.find('/') != std::string::npos) {
-        pngs.push_back({name, part});
+        pngs.push_back({name, part.offset == 0 && platform::PartReader::SizeOf(part.path) == part.size ? part : Part{platform::NameOfPart(part.path, part.offset, part.size), 0, part.size}});
       } else if (const std::string changed = Changed(key); !changed.empty()) {
         changes[changed].push_back({part, name});
       } else if (const auto [archives, member] = Archives(name); !archives.empty()) {

@@ -870,7 +870,7 @@ SSX_TEST(APcsx2PackShowsItsPictures) {
 
   // What reads the texture gets the game's pixels as ever, and the other picture beside them.
   std::promise<std::shared_ptr<const ShownPictures>> shown;
-  shown.set_value(std::make_shared<ShownPictures>(ShownPictures{{t.key, place}}));
+  shown.set_value(std::make_shared<ShownPictures>(ShownPictures{{t.key, {place}}}));
   SetShownPictures(shown.get_future().share());
   std::vector<ShapeImage> with, without;
   CHECK(ReadShapeFile(AsBytes(shapes), with));
