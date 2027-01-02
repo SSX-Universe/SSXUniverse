@@ -36,6 +36,7 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 
 | Item | Notes |
 | --- | --- |
+| Votes that stay | Asked for by the owner (2 January 2027): keep everybody's votes for the next game and map after an event, instead of starting over without any. |
 | Time challenges on the server | Live since 0.0.7. SSX 3 also has one against a single rival, which isn't here. |
 | A room's name for guests | In a room that the server runs, a guest sees "Server room" in the lobby instead of the name the room was given, as the server tells them only the code. |
 | Delete run: say that it can't be sent again | The question (`LauncherApp::OpenDeleteRun`) says that it can't be undone, but not that the server refuses that run from then on. |
