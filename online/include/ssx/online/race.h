@@ -18,7 +18,9 @@ public:
   void Start(Vec3 at, Vec3 direction, double countdown);
   // After Start: they are already on their way, `at` there with `left` metres to go (Left), at that time of the race.
   void GoOn(Vec3 at, Vec3 direction, double clock, float left);
-  void Step(Vec3 at, Vec3 velocity);
+  // `through`: the rider's own game has them over the line (RiderState::through). It may take a slightly other place of them, and
+  // whoever is slow is stopped there just before the end of the way, so that holds if they don't get to it in the next second.
+  void Step(Vec3 at, Vec3 velocity, bool through = false);
   void Stop();  // out of time before the finish: done, without a time
 
   RidePhase Phase() const { return finished_ ? RidePhase::Finished : time_ < 0.0 ? RidePhase::Waiting : RidePhase::Riding; }
@@ -38,6 +40,7 @@ private:
   float nearest_ = 0.0f;  // to the end of the way, on this lap
   double step_;
   double time_ = 0.0, finishedAt_ = 0.0;
+  double throughAt_ = -1.0;  // since when `through` is so; -1: it isn't
   float whole_ = 0.0f, least_ = 0.0f;
   u32 steps_ = 0;
   bool finished_ = false, out_ = false;

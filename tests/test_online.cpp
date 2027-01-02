@@ -2682,6 +2682,17 @@ SSX_TEST(LapsAreRiddenRound) {
   CHECK(std::abs(wanders.Left() - 1091) < 3.0f);  // and the lap counts when they do cross it
   route.laps.length = std::nanf("");
   CHECK(!ValidRoute(route));
+  // Whoever their own game stops just before the end is through, from when it said so, and who rolls on is by the line.
+  CourseRoute down;
+  RouteLine& way = down.ways.emplace_back();
+  way.points = {{0, 0, 0}, {100, 0, 0}}, way.left = 100;
+  MeasureLine(way);
+  for (const bool rolls : {false, true}) {
+    Race slow(down, 0.1);
+    slow.Start({99, 0, 0}, {1, 0, 0}, 0.0);
+    for (int i = 1; i <= 30; ++i) slow.Step({99.0f + std::min(static_cast<float>(i) * 0.1f, rolls ? 2.0f : 0.9f), 0, 0}, {1, 0, 0}, i >= 9);
+    CHECK(slow.Phase() == RidePhase::Finished && !slow.Out() && slow.Left() == 0.0f && std::abs(slow.Time() - (rolls ? 1.0 : 0.9)) < 0.11);
+  }
 }
 
 SSX_TEST(FiguresFollowTheirBones) {

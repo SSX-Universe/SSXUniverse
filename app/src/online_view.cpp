@@ -1217,7 +1217,7 @@ void OnlineView::Ride(float dt) {
       if (!others_[i].race) continue;
       const online::RiderState& at = riders_->State(i + 1);
       const bool rode = others_[i].race->Phase() == online::RidePhase::Riding;
-      others_[i].race->Step(at.board.offset, at.velocity);
+      others_[i].race->Step(at.board.offset, at.velocity, at.through);
       if (Other::Guest* const guest = others_[i].guest.get()) {
         if (steps_ % 240 == 0) guest->followedFrom = at.board.offset;
         if (!guest->script.empty()) guest->line->Step(at.board.offset, at.velocity, steps_ % 60 == 0);
@@ -1241,7 +1241,7 @@ void OnlineView::Ride(float dt) {
     const online::RiderState& now = Me();
     if (race_) {
       if (race_->Phase() != online::RidePhase::Finished) toBeat_ = NowToBeat();
-      race_->Step(now.board.offset, now.velocity);
+      race_->Step(now.board.offset, now.velocity, now.through);
       // A run of 0.0.7 or earlier has the points without those that came at the finish.
       const online::Ghost* const again = rehearsing_ ? &rival_->run : check_.get();
       const u32 points = now.points + (again && again->points == now.points ? 0 : now.pointsToCome);

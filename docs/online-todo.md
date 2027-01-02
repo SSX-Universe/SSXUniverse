@@ -29,6 +29,7 @@ Reviewed on 31 December 2026, against the code of 0.0.5.
 | Outfit screens and swapped buttons | With "Swap confirm and back buttons" on and Button prompts on Original, the games' own outfit screens still show cross for select and circle for back, as those pictures are the games'. With any other choice of prompts they are right. |
 | Into the snow at a gate | On Elysium Alps an SSX 3 rider stands partly in the snow at the gate until the race begins (seen again on 31 December). |
 | Halos are too strong | Reported by the owner (2 January 2027): lights' halos on SSX Tricky's courses are much stronger here than in the game itself, and probably on SSX (2000)'s as well. Compare with the ports; see also "Effects the shared renderer draws" under SSX (2000). |
+| Laps for standing about | On Tokyo Megaplex as SSX Tricky, a rider who set off right at the finish and hardly moved there was given a lap a second and finished after 13 s. Found with `--online-start=8.26,-41.99,-468.39,68.9` and `--online-ride=down@0-60000`; it isn't known whether it can happen in a race from the gate. |
 | SSX 3 riding falls off other games' rails | Reported by the owner (2 January 2027): ridden as SSX 3, riders easily fall off SSX Tricky's and SSX (2000)'s rails while boosting, for no reason that can be seen. |
 | SSX Tricky and SSX (2000) riding on SSX 3's rails | Asked for by the owner (2 January 2027): it has to take the thickness of SSX 3's rails into account. |
 

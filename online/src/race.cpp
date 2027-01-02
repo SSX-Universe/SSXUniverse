@@ -23,6 +23,7 @@ void Race::Start(Vec3 at, Vec3 direction, double countdown) {
   way_.Start(at, direction);
   time_ = -countdown;
   finishedAt_ = 0.0;
+  throughAt_ = -1.0;
   finished_ = out_ = false;
   steps_ = 0;
   lapsLeft_ = laps_.rounds > 0 && laps_.length > 0.0f ? laps_.rounds + 1 : 0;  // the start lies before the line
@@ -38,10 +39,19 @@ void Race::GoOn(Vec3 at, Vec3 direction, double clock, float left) {
   nearest_ = way_.Left();
 }
 
-void Race::Step(Vec3 at, Vec3 velocity) {
+void Race::Step(Vec3 at, Vec3 velocity, bool through) {
+  constexpr double kGetsThere = 1.0;  // s
   time_ += step_;
   ++steps_;
   if (finished_ || !way_.Line() || time_ <= 0.0) return;
+  if (!through) throughAt_ = -1.0;
+  else if (throughAt_ < 0.0) throughAt_ = time_;
+  else if (time_ - throughAt_ >= kGetsThere) {
+    finished_ = true;
+    finishedAt_ = throughAt_;
+    least_ = 0.0f;
+    return;
+  }
   way_.Step(at, velocity, steps_ % 60 == 0);
   float left = way_.Left();
   if (laps_.rounds > 0) {

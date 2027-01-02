@@ -15,6 +15,10 @@ What each version brings to players, newest first. The text of a version is also
 - SSX Online: End Event asks first, as it ends the event for everybody.
 - SSX Online: AI opponents ride on when the player whose PC ran them leaves the race. Another player's PC takes them over from where they are, instead of them showing as DNF.
 
+**Fixed**
+
+- SSX Online: as SSX Tricky or SSX (2000), whoever came to the finish very slowly could be stopped right on the line without having finished.
+
 ## 0.0.10
 
 **New**
