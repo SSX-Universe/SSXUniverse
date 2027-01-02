@@ -4,6 +4,10 @@ What each version brings to players, newest first. The text of a version is also
 
 ## Next
 
+**New**
+
+- **Download mods** has its first mods: the outfits and boards for SSX Tricky from Tricky Hub, made for OpenTricky. They are converted as they are downloaded, bump and gloss maps included. Zips of them you already have can be dropped on the window.
+
 **Changed**
 
 - SSX Online: AI opponents ride on when the player whose PC ran them leaves the race. Another player's PC takes them over from where they are, instead of them showing as DNF.

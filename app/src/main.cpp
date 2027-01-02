@@ -1344,7 +1344,7 @@ int Run(Options opt) {
         [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetCachePath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); }));
     const ServerPlace listed = OfficialServer(opt);  // which gathers the lists of all sources of mods (ADR 0004)
     app.SetModDownloads(std::make_unique<launcher::ModDownloads>(launcher::ModDownloads::Setup{.list = listed.address.empty() ? std::string() : listed.address + "/v1/site/mods", .thisMachine = listed.here,
-        .folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), ".downloads")}));
+        .folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), ".downloads"), .importers = app::ModImporters()}));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);

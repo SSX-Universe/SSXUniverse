@@ -297,7 +297,7 @@ void ModDownloadScreen::DrawList(const DownloadFrame& f, const std::vector<const
     const ModDownloads::Progress p = downloads.Of(m);
     const Have have = Has(mods, m);
     using Step = ModDownloads::Step;
-    const std::string state = p.step == Step::Waiting ? "Waiting" : p.step == Step::Checking ? "Checking" : p.step == Step::Loading ? std::format("{:.0f}%", std::floor(p.part * 100.0f)) : have == Have::Same ? "You have it" : have == Have::Other ? "Other version" : "";
+    const std::string state = p.step == Step::Waiting ? "Waiting" : p.step == Step::Checking ? "Checking" : p.step == Step::Loading ? p.part < 0.0f ? SizeText(p.got) : std::format("{:.0f}%", std::floor(p.part * 100.0f)) : have == Have::Same ? "You have it" : have == Have::Other ? "Other version" : "";
     f.Say(theme_.fontSemiBold, 24, right, state.empty() ? middle : middle - 15, 190, theme_.OnRow(theme_.textDim, hot), ModKindName(m.kind), DownloadFrame::Side::Right);
     if (!state.empty()) f.Say(theme_.fontSemiBold, 23, right, middle + 18, 190, theme_.OnRow(theme_.accent, hot), state, DownloadFrame::Side::Right);
     if (p.step == Step::Loading) c.FillRect(f.R(kMargin + 10, y + rowH - 5, (width - 20) * std::clamp(p.part, 0.0f, 1.0f), 4), theme_.OnRow(theme_.accent, hot), 2 * s);
@@ -326,7 +326,13 @@ void ModDownloadScreen::DrawDetails(const DownloadFrame& f, const ListedMod& m, 
   const Have have = Has(mods, m, &had);
   const bool installed = std::any_of(games_.begin(), games_.end(), [&](const auto& g) { return g.first == m.gameId; });
   const ModSource& from = *downloads.Catalog().Source(m.source);
-  std::vector<std::pair<std::string, std::string>> facts = {{"Game", GameName(m.gameId) + (installed ? "" : " (not installed)")}, {"Listed by", from.name}, {"Size", SizeText(m.size)}};
+  std::vector<std::pair<std::string, std::string>> facts = {{"Game", GameName(m.gameId) + (installed ? "" : " (not installed)")}, {"Listed by", from.name}};
+  if (m.size) facts.push_back({"Size", SizeText(m.size)});
+  if (!m.madeFor.empty()) {  // it is converted as it is added
+    std::string programs;
+    for (const std::string& p : m.madeFor) programs += (programs.empty() ? "" : ", ") + p;
+    facts.push_back({"Made for", programs});
+  }
   if (!m.updated.empty()) facts.push_back({"Updated", m.updated});
   if (have != Have::No) facts.push_back({"You have", had.empty() ? std::string("Another version") : had});
   const float factsTop = button - 30 - 36.0f * static_cast<float>(facts.size());

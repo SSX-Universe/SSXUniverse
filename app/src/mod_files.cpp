@@ -20,6 +20,7 @@
 #include "ssx/games/ssx3/events.h"
 #include "ssx/games/ssx3/textures.h"
 #include "ssx/games/tricky/events.h"
+#include "ssx/games/tricky/hub_mod.h"
 #include "ssx/games/tricky/levels.h"
 #include "ssx/games/tricky/textures.h"
 #include "ssx/install/console_disc.h"
@@ -506,13 +507,31 @@ launcher::Conversion ConvertExtraDisc(const std::vector<const install::GameImpor
   return error = "There is nothing to install from this disc yet.", Conversion::Refused;
 }
 
+launcher::Conversion ConvertHubMod(const std::string& path, const games::tricky::HubListing& listing, const std::string& zip, std::string& error) {
+  using games::tricky::HubMod;
+  const HubMod made = games::tricky::ConvertHubMod(path, listing, [](const Image& picture) { return PngOf({picture.width, picture.height, picture.rgba}); }, zip, error);
+  return made == HubMod::NotOne ? launcher::Conversion::NotOne : made == HubMod::Refused ? launcher::Conversion::Refused : launcher::Conversion::Converted;
+}
+
+std::vector<launcher::ModImporter> ModImporters() {
+  // Outfits and boards for OpenTricky are pictures, which fit SSX Tricky here as well.
+  const auto takes = [](const launcher::ListedMod& m) {
+    return m.gameId == "tricky" && (m.kind == launcher::ModKind::Outfit || m.kind == launcher::ModKind::Board) && std::find(m.madeFor.begin(), m.madeFor.end(), "OpenTricky") != m.madeFor.end();
+  };
+  const auto convert = [](const launcher::ListedMod& m, const std::string& path, const std::string& zip, std::string& error) {
+    return ConvertHubMod(path, {m.id, m.name, m.author, m.version, m.about}, zip, error) == launcher::Conversion::Converted;
+  };
+  return {{"trickyhub-1", takes, convert}};
+}
+
 launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say, const std::map<std::string, std::string>&) {
   using games::common::TexturePack;
   if (const TexturePack pack = games::common::ConvertTexturePack(path, zip, error, say); pack != TexturePack::NotOne)
     return pack == TexturePack::Refused ? launcher::Conversion::Refused : launcher::Conversion::Converted;
   using games::common::ManagerMod;
   const ManagerMod made = games::common::ConvertManagerMod(path, zip, error, {{"tricky", LevelRulesOf("tricky")}});
-  return made == ManagerMod::NotOne ? launcher::Conversion::NotOne : made == ManagerMod::Refused ? launcher::Conversion::Refused : launcher::Conversion::Converted;
+  if (made == ManagerMod::NotOne) return ConvertHubMod(path, {}, zip, error);
+  return made == ManagerMod::Refused ? launcher::Conversion::Refused : launcher::Conversion::Converted;
 }
 
 std::vector<std::string> PlacesOf(const std::string& cache, const std::string& gameId, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) {
