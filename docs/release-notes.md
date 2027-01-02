@@ -7,9 +7,11 @@ What each version brings to players, newest first. The text of a version is also
 **New**
 
 - SSX Online: Room settings has **Next game** and **Next map** apart, each picked by the host or the winner, or voted on. So a room can stay with one game while everybody votes on the map, or the other way round.
+- SSX Online: **Chat** in Room settings turns the lobby's chat off for everybody in the room.
 
 **Changed**
 
+- SSX Online: End Event asks first, as it ends the event for everybody.
 - SSX Online: AI opponents ride on when the player whose PC ran them leaves the race. Another player's PC takes them over from where they are, instead of them showing as DNF.
 
 ## 0.0.10

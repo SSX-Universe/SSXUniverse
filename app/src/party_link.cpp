@@ -179,7 +179,7 @@ LobbyWish WishOf(const launcher::EventLobbyScreen& lobby) {
   const online::EventRules rules = RulesOf(lobby.Settings().type, {});
   const launcher::RoomSettings& r = lobby.Room();
   return {{.playId = lobby.CurrentGame()->id, .courseId = lobby.MapContentId(), .choices = online::WriteChoices(lobby.Choices()), .kind = rules.kind, .mirrored = rules.mirrored},
-          {.most = static_cast<u8>(r.most), .open = r.open, .toFinish = static_cast<u16>(r.toFinish), .nextPlay = static_cast<online::NextPick>(r.nextGame), .nextCourse = static_cast<online::NextPick>(r.nextMap), .listed = r.listed ? online::Listed::Yes : online::Listed::No}};
+          {.most = static_cast<u8>(r.most), .open = r.open, .toFinish = static_cast<u16>(r.toFinish), .nextPlay = static_cast<online::NextPick>(r.nextGame), .nextCourse = static_cast<online::NextPick>(r.nextMap), .chat = r.chat, .listed = r.listed ? online::Listed::Yes : online::Listed::No}};
 }
 
 launcher::VoteResult VoteOf(const online::Party& party) {
@@ -227,7 +227,7 @@ launcher::PartyView PartyLink::View() const {
   view.most = party_->Room().most;
   view.roomHosts = party_->Room().server;
   if (const std::optional<double> in = party_->StartsIn()) view.startsIn = static_cast<int>(std::ceil(*in));
-  view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish, .nextGame = static_cast<launcher::NextEvent>(party_->Room().nextPlay), .nextMap = static_cast<launcher::NextEvent>(party_->Room().nextCourse), .name = party_->Room().name};
+  view.room = {.most = party_->Room().most, .open = party_->Room().open, .toFinish = party_->Room().toFinish, .nextGame = static_cast<launcher::NextEvent>(party_->Room().nextPlay), .nextMap = static_cast<launcher::NextEvent>(party_->Room().nextCourse), .chat = party_->Room().chat, .name = party_->Room().name};
   view.room.listed = party_->Room().listed == online::Listed::Yes;
   view.sets = party_->Keeps();
   if (const online::PartyMember* m = party_->Find(party_->Room().keeper); m && !view.sets) view.keeper = m->name;

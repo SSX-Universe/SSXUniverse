@@ -164,6 +164,7 @@ struct OnlineSettings {
   int roomPlayers = kUsualRoomPlayers;
   int roomFinish = 60;
   NextEvent roomNextGame = NextEvent::Host, roomNextMap = NextEvent::Host;
+  bool roomChat = true;            // those in them can write to each other
   std::string roomName;            // empty: none; see SanitizeRoomName
   bool roomPublic = false;         // others find them in the list of rooms
   bool operator==(const OnlineSettings&) const = default;

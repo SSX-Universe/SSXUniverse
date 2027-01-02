@@ -47,6 +47,7 @@ struct PartyRoom {
   bool open = true;     // others can still come in
   u16 toFinish = 60;    // seconds for the others once somebody has finished, 10 to 600
   NextPick nextPlay = NextPick::Host, nextCourse = NextPick::Host;
+  bool chat = true;     // players can write to each other in the lobby; off, nobody's words are sent, passed on or shown
   std::string name;     // as net::CleanPlayerName has it; empty for none
   bool server = false;  // the host is a room of the server: it only holds the party, and is neither a rider nor among its members
   // Of such a room: who made it, or was given control of it, while they are there (Party::Keeps), and whether others find it in the server's list,
@@ -209,7 +210,7 @@ public:
   bool CanSay() const;
   // Whose lines aren't shown here, by PartyMember::slot: guests on the official server only read.
   void SetOnlyRead(std::set<int> slots) { onlyRead_ = std::move(slots); }
-  // The host's: off, it passes on nothing that anybody says, whatever their game is, and what was said meanwhile is gone.
+  // The host's, apart from PartyRoom::chat, which everybody is told of: off, it passes on nothing that anybody says, whatever their game is, and what was said meanwhile is gone.
   // Nobody is told.
   void SetChatPasses(bool on) { chatPasses_ = on; }
   bool ChatPasses() const { return chatPasses_; }

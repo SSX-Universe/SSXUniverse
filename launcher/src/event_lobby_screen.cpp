@@ -813,7 +813,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   const Panel panel = panel_;
   const bool page = panel == Panel::Give || panel == Panel::EventSettings || panel == Panel::Modifiers || panel == Panel::Room || panel == Panel::Remove || panel == Panel::Report || panel == Panel::Mute || panel == Panel::Staff || panel == Panel::Hide;
   chat_ = online.chat;
-  if (kind_ == LobbyKind::Online && (!page || panel == Panel::Room || panel == Panel::Mute || panel == Panel::Report)) f.rowHeight = panel == Panel::Room ? 51.0f : 56.0f, f.rowGap = 6.0f;  // one row more, and two in the room's settings
+  if (kind_ == LobbyKind::Online && (!page || panel == Panel::Room || panel == Panel::Mute || panel == Panel::Report)) f.rowHeight = panel == Panel::Room ? 48.0f : 56.0f, f.rowGap = panel == Panel::Room ? 5.0f : 6.0f;  // one row more, and three in the room's settings
   // Accept from a controller, which no key came with, gets letters to choose from; keys and the mouse type into the box.
   const bool reachable = ui.InteractionEnabled();
   if ((!CanChat() || party_.onlyReads) && (chatEditing_ != ui::kNoWidget || chatKeyboard_.IsOpen())) StopTyping(ui), chatKeyboard_ = {};
@@ -909,7 +909,7 @@ LobbyResult EventLobbyScreen::Update(ui::Context& ui, render::Canvas& canvas, co
   if (kind_ == LobbyKind::Online) DrawParty(f);
   else DrawLobby(f, online);
   chatEnd_ = 0.0f;
-  if (CanChat() && DrawChat(f)) result.action = LobbyAction::SignInToChat;
+  if (HasChat() && DrawChat(f)) result.action = LobbyAction::SignInToChat;
   const Rect start = f.R(f.W - kMargin - kStartWidth, f.H - kBottomMargin - kStartHeight, kStartWidth, kStartHeight);
   if (Guest()) {
     if (ui::Button(ui, canvas, theme_, StartId(), start, ready_ ? "Not ready" : "Ready", !ready_)) ready_ = !ready_ && CanPlay() && notYet.empty();
@@ -1163,7 +1163,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
   ui::Context& ui = f.ui;
   render::Canvas& c = f.canvas;
   const ui::WidgetId most = ui::HashId("lobby_room_most"), open = ui::HashId("lobby_room_open"), finish = ui::HashId("lobby_room_finish"),
-                     nextGame = ui::HashId("lobby_room_next_game"), nextMap = ui::HashId("lobby_room_next_map"), listed = ui::HashId("lobby_room_listed"), first = RoomNameId();
+                     nextGame = ui::HashId("lobby_room_next_game"), nextMap = ui::HashId("lobby_room_next_map"), listed = ui::HashId("lobby_room_listed"), chat = ui::HashId("lobby_room_chat"), first = RoomNameId();
   if (focusPanel_) {
     ui.SetFocus(!fromPage_ ? first : fromMute_ && CanMute() ? MuteId() : fromReport_ && CanReport() ? ReportId() : !fromReport_ && party_.powers.Any() ? StaffId() : !fromReport_ && CanRemove() ? RemoveId() : first);
     focusPanel_ = fromPage_ = false;
@@ -1184,6 +1184,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     DrawChosen(f, RoomNameId(), row++, "Room name", room.name.empty() ? kEmDash : room.name);
     DrawChosen(f, most, row++, "Most players", std::to_string(room.most));
     DrawChosen(f, open, row++, "Let new players in", room.open ? "On" : "Off");
+    DrawChosen(f, chat, row++, "Chat", room.chat ? "On" : "Off");
     for (const auto& [id, name, next] : {std::tuple(nextGame, "Next game", room.nextGame), std::tuple(nextMap, "Next map", room.nextMap)}) {
       DrawChosen(f, id, row++, name, party_.roomHosts && next == NextEvent::Host ? "Picked by who runs the room" : kPicks[std::min<size_t>(static_cast<size_t>(next), kPicks.size() - 1)]);
     }
@@ -1202,6 +1203,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     ui::SliderRow(ui, c, theme_, most, f.Row(row++), "Most players", room.most, kFewestRoomPlayers, std::max(MostPlayers(), party_.server ? party_.room.most : 0), 1, "");
     ui::ToggleRow(ui, c, theme_, open, f.Row(row++), "Let new players in", room.open);
     ui::ToggleRow(ui, c, theme_, listed, f.Row(row++), "Public", room.listed);
+    ui::ToggleRow(ui, c, theme_, chat, f.Row(row++), "Chat", room.chat);
     for (const auto& [id, name, next] : {std::tuple(nextGame, "Next game", &room.nextGame), std::tuple(nextMap, "Next map", &room.nextMap)}) {
       int who = static_cast<int>(*next);
       if (ui::OptionRow(ui, c, theme_, id, f.Row(row++), name, who, {kPicks.begin(), kPicks.end()})) *next = static_cast<NextEvent>(who);
@@ -1222,6 +1224,7 @@ void EventLobbyScreen::DrawRoom(Frame& f) {
     return party_.roomHosts && !party_.sets ? std::format("The {} stays the same, unless whoever runs the room picks another.", what) : std::format("{} the next {} in the lobby. Until then it stays the same.", party_.sets ? "You pick" : "The host picks", what);
   };
   EndSettings(f, first, row, on == MuteId() ? "What they write here is no longer shown to you. They aren't told." : on == ReportId() ? "Tell whoever runs the server what somebody here wrote or painted." : on == StaffId() ? "What the server lets you do here, for everybody." : on == RemoveId() ? "Put somebody out of the party for good." : on == RoomNameId() ? (party_.sets ? "What it was called when it was made." : "What the others see over the lobby.")
+                             : on == chat ? (room.chat ? "Everybody here can write to each other in the lobby." : "Nobody can write in this lobby, or see what was written.")
                              : on == nextGame ? aboutNext(room.nextGame, "game") : on == nextMap ? aboutNext(room.nextMap, "map")
                              : on == most ? !party_.server && room.most > 16 ? "Your internet connection sends to everybody, so this many need a fast upload." : "Whoever is in already stays. With more than 6 riders, runs don't go on the leaderboard." : on == listed && party_.server ? "On puts the party in Online Play's list. Off, only those can join who have its code." : on == listed ? "On puts the room in the list where others find it. Off, only those can join whom you tell how." : on == open ? "Off closes the room to anybody who isn't in it yet." : on == finish ? "How long the others have once the first one has finished." : "");
 }
@@ -1411,7 +1414,7 @@ bool EventLobbyScreen::DrawChat(Frame& f) {
     bool me = false;
   };
   std::vector<Line> lines;
-  for (const PartyView::Line& said : party_.chat) {
+  for (const PartyView::Line& said : party_.room.chat ? party_.chat : std::vector<PartyView::Line>{}) {
     if (!said.me && muted_.contains(said.name)) continue;
     lines.push_back({detail::FitText(c, theme_.fontBold, px, said.name, room * 0.45f) + ":", {}, said.me});
     float left = room - c.MeasureText(theme_.fontBold, px, lines.back().name + " ");
@@ -1451,6 +1454,11 @@ bool EventLobbyScreen::DrawChat(Frame& f) {
   const Rect box = f.R(x, kTop + high, width, kBox);
   f.ui.LinkNav(ChatId(), ui::NavDirection::Down, StartId());
   f.ui.LinkNav(ChatId(), ui::NavDirection::Left, panel_ == Panel::None ? ItemId(Item::Character) : SettingsDoneId());
+  if (!party_.room.chat) {  // the host's choice: said, so that nobody looks for it
+    if (!HasScene()) c.FillRect(box, theme_.Ink(0.05f), theme_.Round(8 * s));
+    c.DrawTextBaseline(theme_.fontSemiBold, px, Vec2((x + kPad) * s, f.CapBaseline(theme_.fontSemiBold, px, box.y + box.h * 0.5f)), theme_.textDim, "Chat is off in this room");
+    return false;
+  }
   if (party_.onlyReads) {
     const ui::Interaction ia = f.ui.Interact(ChatId(), box);
     const float hot = f.ui.Animate(ChatId() ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);

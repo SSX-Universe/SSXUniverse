@@ -91,6 +91,7 @@ struct RoomSettings {
   bool listed = false;          // others find it in the list of rooms; only its host knows
   int toFinish = 60;            // seconds for the others once somebody has finished
   NextEvent nextGame = NextEvent::Host, nextMap = NextEvent::Host;
+  bool chat = true;             // players can write to each other in the lobby
   std::string name;             // empty for none; see SanitizeRoomName
   bool operator==(const RoomSettings&) const = default;
 };

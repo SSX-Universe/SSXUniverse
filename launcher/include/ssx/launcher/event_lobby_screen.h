@@ -252,7 +252,7 @@ public:
   // What this player said to the party since, to be sent, and whether they can: with the West button or M, from anywhere here.
   std::vector<std::string> TakeSaid() { return std::exchange(said_, {}); }
   void Mute(const std::string& name) { muted_.insert(name); }  // hides what they write
-  bool CanChat() const { return kind_ == LobbyKind::Online && chat_ && party_.state == PartyView::State::Open; }
+  bool CanChat() const { return HasChat() && party_.room.chat; }
   bool KeyboardOpen() const { return keyboard_.IsOpen() || chatKeyboard_.IsOpen(); }
   bool SaysWithKeyboard() const { return chatKeyboard_.IsOpen(); }
   // This player said that they are ready, for what the host has chosen now.
@@ -374,6 +374,7 @@ private:
   struct Frame;
   void HandleSeats(const ui::InputFrame& in, bool enabled, ui::WidgetId focus, LobbyResult& result);
   void DrawMenu(Frame& f, LobbyResult& result);
+  bool HasChat() const { return kind_ == LobbyKind::Online && chat_ && party_.state == PartyView::State::Open; }  // unless the room has it off
   bool CanMute() const { return CanChat() && party_.players.size() > 1; }
   void DrawMute(Frame& f);
   bool DrawChat(Frame& f);  // whether somebody who only reads it pressed on it

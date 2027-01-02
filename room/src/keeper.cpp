@@ -96,7 +96,7 @@ void Keeper::Heed(const online::RoomWish& wish) {
   if (wish.room) {
     online::PartyRoom room = party_.Room();
     room.most = static_cast<u8>(std::clamp<int>(wish.room->most, 2, std::max<int>(control_ ? controlMost_ : most_, room.most)));
-    room.open = wish.room->open, room.toFinish = wish.room->toFinish, room.nextPlay = wish.room->nextPlay, room.nextCourse = wish.room->nextCourse;
+    room.open = wish.room->open, room.toFinish = wish.room->toFinish, room.nextPlay = wish.room->nextPlay, room.nextCourse = wish.room->nextCourse, room.chat = wish.room->chat;
     if (wish.room->listed != online::Listed::Unknown) room.listed = wish.room->listed;
     if (room.Votes() && !party_.Room().Votes()) picked_ = false;
     party_.SetRoom(std::move(room));

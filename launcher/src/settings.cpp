@@ -289,7 +289,7 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("online.join_direct = {}\n", s.online.joinDirect);
   out += std::format("online.go_on_without_host = {}\n", s.online.goOnWithoutHost);
   out += std::format("online.room_players = {}\nonline.room_finish = {}\n", s.online.roomPlayers, s.online.roomFinish);
-  out += std::format("online.room_next_game = {}\nonline.room_next_map = {}\nonline.room_name = {}\n", static_cast<int>(s.online.roomNextGame), static_cast<int>(s.online.roomNextMap), s.online.roomName);
+  out += std::format("online.room_next_game = {}\nonline.room_next_map = {}\nonline.room_chat = {}\nonline.room_name = {}\n", static_cast<int>(s.online.roomNextGame), static_cast<int>(s.online.roomNextMap), s.online.roomChat, s.online.roomName);
   out += std::format("online.room_public = {}\n", s.online.roomPublic);
   out += std::format("online.ghost = {}\n", s.online.ghost);
   out += std::format("online.vibration = {}\n", s.online.vibration);
@@ -412,6 +412,7 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
     else if (key == "online.room_name") s.online.roomName = value;
     else if (key == "online.room_finish") ok = ParseInt(value, s.online.roomFinish);
     else if (key == "online.join_direct") ok = ParseBool(value, s.online.joinDirect);
+    else if (key == "online.room_chat") ok = ParseBool(value, s.online.roomChat);
     else if (key == "online.chat") ok = ParseBool(value, s.online.chat);
     else if (key == "online.go_on_without_host") ok = ParseBool(value, s.online.goOnWithoutHost);
     else if (key == "online.ghost") ok = ParseBool(value, s.online.ghost);

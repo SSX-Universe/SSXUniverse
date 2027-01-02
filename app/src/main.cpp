@@ -2214,7 +2214,7 @@ int Run(Options opt) {
       for (const online::CourseMap::Page& page : onlineView->MapPages(menuPlayer)) extras.rows.emplace_back(page.key, onlineView->HasGuests() ? std::format("{} (player {})", page.label, menuPlayer + 1) : page.label);
       discordRows(extras);
       if (shared && !onlineView->Watching()) {
-        if (endsEvents) extras.last = {kEndRow, "End Event"}, extras.quitAsks = quitEndsIt;
+        if (endsEvents) extras.last = {kEndRow, "End Event"}, extras.lastTitle = "End the event?", extras.lastAsks = "It ends for everybody, and you all go back to the lobby.", extras.quitAsks = quitEndsIt;
         else extras.quit = "Leave Event";  // for the party's lobby
         if (onlineView->Spectates()) extras.quit = "Stop Watching", extras.quitAsks.clear();
       }
@@ -3818,7 +3818,7 @@ int Run(Options opt) {
                                      rules.kind, static_cast<u8>(std::clamp(opponents, 0, static_cast<int>(online::Party::kMostComputers))), rules.mirrored};
       if (!startAsked) party->SetEvent(event);
       const online::PartyMember* const host = party->Find(party->Me());  // a room without a name is called after them
-      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish), .nextPlay = static_cast<online::NextPick>(lobby.Room().nextGame), .nextCourse = static_cast<online::NextPick>(lobby.Room().nextMap), .name = lobby.Room().name.empty() && host ? app::OwnRoomName(host->name) : lobby.Room().name});
+      party->SetRoom({.most = static_cast<u8>(lobby.Room().most), .open = lobby.Room().open, .toFinish = static_cast<u16>(lobby.Room().toFinish), .nextPlay = static_cast<online::NextPick>(lobby.Room().nextGame), .nextCourse = static_cast<online::NextPick>(lobby.Room().nextMap), .chat = lobby.Room().chat, .name = lobby.Room().name.empty() && host ? app::OwnRoomName(host->name) : lobby.Room().name});
       // The host's computer riders: characters of the game that is played, in an order of chance for each course.
       const std::string chosen = lobby.CurrentGame()->id + " " + lobby.MapContentId();
       if (static std::string shuffledFor; party->IsHost() && shuffledFor != chosen) {

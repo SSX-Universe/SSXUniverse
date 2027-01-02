@@ -126,6 +126,7 @@ void LauncherApp::OpenGameMenu(std::string gameName, std::vector<GameCheat> chea
   gameMenuName_ = std::move(gameName);
   gameMenuNote_ = std::move(note);
   gameMenuExtras_ = std::move(extras);
+  if (dialog_.kind == DialogKind::EndEvent) CloseDialog();
   quitAsked_ = false;
   cheats_ = std::move(cheats);
   cheatChanges_.clear();
@@ -484,6 +485,8 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
     return GameMenuAction::None;
   }
 
+  const bool asks = dialog_.kind == DialogKind::EndEvent;
+  ui.SetInteractionEnabled(!asks);
   const detail::ScreenFrame f = detail::MakeFrame(ui, canvas);
   const float s = f.s;
   gameMenuTime_ += ui.DeltaTime();
@@ -613,6 +616,14 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
     canvas.PopClip();
   }
 
+  ui.SetInteractionEnabled(true);
+  if (asks) {
+    DrawDialog(ui, canvas);
+    if (!std::exchange(endsEvent_, false)) return GameMenuAction::None;
+    cheatChanges_.emplace_back(gameMenuExtras_.last.first, 1);
+    return GameMenuAction::Resume;
+  }
+
   if (ui.Input().navCancel && pressed < 0) {
     if (onCheatPage) {
       ui.SetFocus(ui::HashId("game_menu", static_cast<int>(kCheats)));  // Back leaves the page first
@@ -623,6 +634,11 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
 
   if (quitAsked_ && ui.FocusedId() != ui::HashId("game_menu", static_cast<int>(kQuit))) quitAsked_ = false;
   if (pressed == kQuit && !gameMenuExtras_.quitAsks.empty() && !std::exchange(quitAsked_, true)) return GameMenuAction::None;
+  if (pressed == kLast && !gameMenuExtras_.lastAsks.empty()) {
+    OpenMessage(gameMenuExtras_.lastTitle, {gameMenuExtras_.lastAsks}, ui::HashId("game_menu", static_cast<int>(kLast)));
+    dialog_.kind = DialogKind::EndEvent;
+    return GameMenuAction::None;
+  }
   if (pressed == kLast) {
     cheatChanges_.emplace_back(gameMenuExtras_.last.first, 1);
     return GameMenuAction::Resume;
@@ -732,7 +748,7 @@ static std::string NameList(const std::vector<std::string>& names) {
 void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetLastEvent(settings_.online.last);
-  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .listed = settings_.online.roomPublic, .toFinish = settings_.online.roomFinish, .nextGame = settings_.online.roomNextGame, .nextMap = settings_.online.roomNextMap, .name = settings_.online.roomName});
+  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .listed = settings_.online.roomPublic, .toFinish = settings_.online.roomFinish, .nextGame = settings_.online.roomNextGame, .nextMap = settings_.online.roomNextMap, .chat = settings_.online.roomChat, .name = settings_.online.roomName});
   lobby_.SetContent(Content());
 }
 
@@ -1350,7 +1366,7 @@ void LauncherApp::NoteEvent() {
   settings_.online.last = lobby_.ThisEvent();
   if (const RoomSettings& room = lobby_.Room(); lobby_.Kind() == LobbyKind::Online) {
     if (!lobbyOnServer_) settings_.online.roomPlayers = room.most, settings_.online.roomPublic = room.listed;  // those are chosen anew there
-    settings_.online.roomFinish = room.toFinish, settings_.online.roomNextGame = room.nextGame, settings_.online.roomNextMap = room.nextMap, settings_.online.roomName = room.name;
+    settings_.online.roomFinish = room.toFinish, settings_.online.roomNextGame = room.nextGame, settings_.online.roomNextMap = room.nextMap, settings_.online.roomChat = room.chat, settings_.online.roomName = room.name;
   }
   if (const std::string id = lobby_.CharacterContentId(0); !id.empty()) settings_.online.character = id, lobby_.SetLastCharacter(id);
   SaveIfChanged();
@@ -1637,6 +1653,7 @@ void LauncherApp::OnFileDropped(const std::string& path) {
 // Frame
 // ---------------------------------------------------------------------------
 AppResult LauncherApp::Update(ui::Context& ui, render::Canvas& canvas) {
+  if (dialog_.kind == DialogKind::EndEvent) CloseDialog();  // the event ended while it was asked
   const Screen screen = screen_;
   const DialogKind dialog = dialog_.kind;
   if (const ui::InputSource by = ui.Input().navSource; by != ui::kNoInputSource && Under() != Screen::Lobby && Under() != Screen::Outfit) {
@@ -2296,6 +2313,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     case DialogKind::DeleteRun:
       buttons = {{"Cancel", true, 0}, {"Delete", false, 29}};
       break;
+    case DialogKind::EndEvent:
+      buttons = {{"Cancel", true, 0}, {gameMenuExtras_.last.second.c_str(), false, 32}};
+      break;
     case DialogKind::ReplaceMod:
       buttons = {{"Keep mine", true, 0}, {"Replace", false, 7}};
       break;
@@ -2579,8 +2599,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       ui.SetFocus(dialogReturnFocus_ != ui::kNoWidget ? dialogReturnFocus_ : main_.PressedId());
       dialogReturnFocus_ = ui::kNoWidget;
       break;
+    case 32:
     case 29:
-      deletes_ = true;
+      (pressed == 32 ? endsEvent_ : deletes_) = true;
       CloseDialog();
       ui.SetFocus(dialogReturnFocus_);
       dialogReturnFocus_ = ui::kNoWidget;

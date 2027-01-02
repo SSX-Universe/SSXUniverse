@@ -993,10 +993,10 @@ SSX_TEST(WhoMadeARoomSetsIt) {
   t.Run(1.0, keep);
   CHECK(!a.Wishes() && a.Event() == was && host.Event() == was);
   // A lot at once: the last of it counts. A room keeps within what the server lets it have, and is there for everybody to see.
-  for (const u16 seconds : {u16{30}, u16{120}, u16{300}}) a.Wish({.room = PartyRoom{.most = 16, .open = true, .toFinish = seconds, .nextPlay = NextPick::Host, .nextCourse = NextPick::Host, .listed = Listed::No}});
+  for (const u16 seconds : {u16{30}, u16{120}, u16{300}}) a.Wish({.room = PartyRoom{.most = 16, .open = true, .toFinish = seconds, .nextPlay = NextPick::Host, .nextCourse = NextPick::Host, .chat = false, .listed = Listed::No}});
   a.Wish({.event = PartyEvent{.playId = "tricky", .courseId = "tricky/course/gari", .choices = "abilities=50", .kind = EventKind::Slopestyle, .mirrored = true}});
   t.Run(2.0, keep);
-  CHECK(!a.Wishes() && b.Room().most == 6 && b.Room().toFinish == 300 && b.Room().nextPlay == NextPick::Host && b.Room().nextCourse == NextPick::Host && b.Room().server);
+  CHECK(!a.Wishes() && !b.Room().chat && b.Room().most == 6 && b.Room().toFinish == 300 && b.Room().nextPlay == NextPick::Host && b.Room().nextCourse == NextPick::Host && b.Room().server);
   CHECK(b.Event().playId == "tricky" && b.Event().courseId == "tricky/course/gari" && b.Event().mirrored && b.Event().kind == EventKind::Slopestyle && ReadChoices(b.Event().choices).at("abilities") == "50");
   CHECK((keeper.HowListed() == room::Keeper::Listing{6, true, Listed::No}) && b.StartsIn());
   // During a race it waits. In a vote for another game that one's rules are theirs too, or the usual ones.
@@ -1242,6 +1242,17 @@ SSX_TEST(PartiesChat) {
   CHECK(off.all[2]->Chat().size() == before && off.all[1]->Say("five"));
   off.Run(2.0, withIt);
   CHECK(off.all[2]->Chat().size() == before + 1 && off.all[2]->Chat().back().text == "five" && off.all[0]->Chat().size() == 1);
+
+  // The room's own switch, which everybody is told of: nobody can say anything, whatever a changed game sends.
+  off.all[0]->SetRoom({.chat = false});
+  off.Run(2.0, withIt);
+  CHECK(!off.all[1]->Room().chat && !off.all[1]->CanSay() && !off.all[1]->Say("six") && !off.all[0]->Say("seven"));
+  whisper("eight");
+  off.Run(2.0, withIt);
+  CHECK(off.all[2]->Chat().size() == before + 1 && off.all[0]->Chat().size() == 1);
+  off.all[0]->SetRoom({});
+  off.Run(15.0, withIt);
+  CHECK(off.all[1]->Say("nine"));
 
   // Through the server's relay the others hear of each one's slot there, to report what they wrote. Never of an address.
   Together relay(3, 0);

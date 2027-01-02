@@ -1947,6 +1947,30 @@ SSX_TEST(GameMenuStartsOnResumeAndBackResumes) {
   CHECK(h.MenuPress(false, false, false, true) == GameMenuAction::Resume);
 }
 
+// What ends something for everybody asks first, and Cancel has the focus.
+SSX_TEST(GameMenuAsksBeforeItEndsAnEvent) {
+  AppHarness h;
+  h.app->OpenGameMenu("Test Game", {}, false, "", {.last = {"end", "End Event"}, .lastTitle = "End the event?", .lastAsks = "For everybody."});
+  const auto ask = [&] {
+    h.ctx.SetFocus(ui::HashId("game_menu", 5));
+    h.MenuPress(false, false, false);
+    CHECK(h.MenuPress(false, false, true) == GameMenuAction::None && h.app->DialogOpen());
+    h.MenuPress(false, false, false);
+  };
+  h.MenuPress(false, false, false);
+  ask();
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::None);  // Cancel
+  CHECK(!h.app->DialogOpen() && h.app->TakeCheatChanges().empty());
+  ask();
+  CHECK(h.MenuPress(false, false, false, true) == GameMenuAction::None && !h.app->DialogOpen());  // Back
+  ask();
+  h.ctx.SetFocus(ui::HashId("dialog_button", 1));
+  h.MenuPress(false, false, false);
+  CHECK(h.MenuPress(false, false, true) == GameMenuAction::Resume);
+  const auto changes = h.app->TakeCheatChanges();
+  CHECK(changes.size() == 1 && changes[0].first == "end");
+}
+
 SSX_TEST(GameMenuRestartsWhatCanStartOver) {
   AppHarness h;
   h.app->OpenGameMenu("Test Game", {}, true);
