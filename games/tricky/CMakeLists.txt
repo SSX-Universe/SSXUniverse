@@ -2,6 +2,7 @@
 # decomp (docs/plans/tricky-port.md, docs/adr/0007-tricky-decomp-integration.md).
 add_library(ssx_game_tricky STATIC
   src/events.cpp
+  src/hub_mod.cpp
   src/importer.cpp
   src/levels.cpp
   src/style_sounds.cpp

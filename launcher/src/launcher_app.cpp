@@ -306,7 +306,7 @@ RaceInfo LauncherApp::Named(RaceInfo race) const {
 
 void LauncherApp::DrawRace(render::Canvas& canvas, Vec2 size, RaceInfo race, double now) {
   RefreshStyle(canvas, now, false);
-  const float s = size.y / 1080.0f, pad = 40.0f * s;
+  const float s = ui::ScreenScale(size), pad = 40.0f * s;
   const float w = std::min(1100.0f * s, size.x - 80.0f * s);
   const float h = std::min((230.0f + 60.0f * static_cast<float>(race.riders.size()) + (race.more.empty() ? 0.0f : 34.0f)) * s, size.y - 120.0f * s);
   const Rect plate((size.x - w) * 0.5f, (size.y - h) * 0.5f, w, h);
@@ -318,7 +318,7 @@ bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
   std::erase_if(notices_, [&](const Notice& n) { return now - n.shown >= kNoticeSeconds; });
   if (notices_.empty()) return false;
   RefreshStyle(canvas, now, false);
-  const float s = size.y / 1080.0f;
+  const float s = ui::ScreenScale(size);
   const float titlePx = 24.0f * s, namePx = 34.0f * s, pad = 18.0f * s, gap = 10.0f * s;
   const float h = pad * 2.0f + titlePx + namePx + 6.0f * s;
   const float maxW = size.x * 0.6f;
@@ -348,7 +348,7 @@ bool LauncherApp::DrawNotices(render::Canvas& canvas, Vec2 size, double now) {
 
 void LauncherApp::DrawStillThere(render::Canvas& canvas, Vec2 size, int seconds, double now) {
   RefreshStyle(canvas, now, false);
-  const float s = size.y / 1080.0f, w = std::min(760.0f * s, size.x - 80.0f * s), h = 250.0f * s;
+  const float s = ui::ScreenScale(size), w = std::min(760.0f * s, size.x - 80.0f * s), h = 250.0f * s;
   canvas.FillRect(Rect(0.0f, 0.0f, size.x, size.y), Color(0.0f, 0.0f, 0.0f, 0.55f));
   const Rect plate((size.x - w) * 0.5f, (size.y - h) * 0.5f, w, h);
   canvas.FillRect(plate, theme_.panel.WithAlpha(0.97f), theme_.Round(16.0f * s));
@@ -1310,7 +1310,9 @@ void LauncherApp::OnModDownloadAsked(ui::Context& ui, const ModDownloadScreen::A
   using What = ModDownloadScreen::Asked::What;
   switch (asked.what) {
     case What::None: return;
-    case What::Refresh: return modDownloads_->AskForList();
+    case What::Refresh:
+      modDownloads_->Pictures().Clear();  // one that couldn't be reached may be now
+      return modDownloads_->AskForList();
     case What::Download: return modDownloads_->Get(asked.mod);
     case What::Cancel: return modDownloads_->Cancel(asked.mod);
     case What::Show:
@@ -1672,6 +1674,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
   if (installer_) installer_->Update(main_.MutableEntries());
   RefreshStyle(canvas, ui.Time(), true);
   if (std::exchange(forgetModPictures_, false)) canvas.ForgetImageFiles(WorkshopScreen::kPictures);  // now that none is in the frame
+  if (modDownloads_) ModDownloadScreen::ForgetPictures(canvas, modDownloads_->Pictures());
   UpdateModDownloads(ui);
   UpdateMods(ui);
   if (installer_) {
@@ -1844,6 +1847,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
         screen_ = Screen::Workshop;
         ui.SetFocus(WorkshopScreen::DownloadId());
       }
+      if (screen_ != Screen::Downloads) modDownloads_->Pictures().Clear();
     } else if (screen_ == Screen::Clothes) {
       if (!outfit_.Update(ui, canvas, *outfits_) || outfits_->Chosen()) {
         const bool chosen = outfits_->Chosen();

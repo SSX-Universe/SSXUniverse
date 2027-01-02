@@ -2,6 +2,7 @@
 
 #include "ssx/games/common/shown_pictures.h"
 #include "ssx/install/importer.h"
+#include "ssx/launcher/mod_downloads.h"
 #include "ssx/launcher/mod_library.h"
 #include "ssx/online/content.h"
 
@@ -15,7 +16,10 @@
 
 namespace ssx::app {
 
-// For launcher::ModLibrary: turns mods made for SSX Mod Manager, and texture packs made for PCSX2, into ours.
+// For launcher::ModDownloads: what turns the mods of sources that make them for other programs into ours.
+std::vector<launcher::ModImporter> ModImporters();
+
+// For launcher::ModLibrary: turns mods made for SSX Mod Manager or OpenTricky, and texture packs made for PCSX2, into ours.
 launcher::Conversion ConvertOtherMods(const std::string& path, const std::string& zip, std::string& error, const std::function<bool(float)>& say, const std::map<std::string, std::string>& installs);
 
 // The same for a disc of another console that one of the games has a use for (install::GameImporter::Extras).

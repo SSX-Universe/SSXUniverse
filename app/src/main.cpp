@@ -658,7 +658,7 @@ struct FpsCounter {
 // --label: what the picture is of, bottom centre, for telling screenshots apart. Not localised, like the counter.
 void DrawLabel(render::Canvas& canvas, render::FontId font, Vec2 size, const std::string& text) {
   if (font == render::kInvalidFont) return;
-  const float s = size.y / 1080.0f, px = 30.0f * s, pad = 10.0f * s;
+  const float s = ui::ScreenScale(size), px = 30.0f * s, pad = 10.0f * s;
   const float w = canvas.MeasureText(font, px, text), x = (size.x - w) * 0.5f, y = size.y - px - pad * 2.0f;
   canvas.FillRect(Rect(x - pad, y, w + pad * 2.0f, px + pad), Color(0.0f, 0.0f, 0.0f, 0.7f), 4.0f * s);
   canvas.DrawTextBaseline(font, px, Vec2(x, y + px * 0.97f), Color(1.0f, 0.85f, 0.3f, 1.0f), text);
@@ -670,7 +670,7 @@ void DrawVersion(render::Canvas& canvas, render::FontId font, Vec2 size) {
   if (font == render::kInvalidFont) return;
   static const bool kept = platform::StartedByRecompLauncher();
   const std::string text = std::string("SSX Universe ") + kBuildVersion + (kept ? "  \xC2\xB7  RecompLauncher keeps it up to date" : "");
-  const float s = size.y / 1080.0f, px = 22.0f * s, pad = 8.0f * s;
+  const float s = ui::ScreenScale(size), px = 22.0f * s, pad = 8.0f * s;
   const float w = canvas.MeasureText(font, px, text), x = size.x - w - pad * 2.0f, y = size.y - px - pad * 2.0f;
   canvas.FillRect(Rect(x - pad, y, w + pad * 2.0f, px + pad), Color(0.0f, 0.0f, 0.0f, 0.5f), 4.0f * s);
   canvas.DrawTextBaseline(font, px, Vec2(x, y + px * 0.97f), Color(1.0f, 1.0f, 1.0f, 0.75f), text);
@@ -1344,7 +1344,7 @@ int Run(Options opt) {
         [cache = platform::JoinPath(opt.savesPath.empty() ? platform::GetCachePath() : opt.savesPath, "Mod Cache")](const std::string& game, const std::string& files, const std::string& pack, const std::atomic<bool>& stop) { return app::PlacesOf(cache, game, files, pack, stop); }));
     const ServerPlace listed = OfficialServer(opt);  // which gathers the lists of all sources of mods (ADR 0004)
     app.SetModDownloads(std::make_unique<launcher::ModDownloads>(launcher::ModDownloads::Setup{.list = listed.address.empty() ? std::string() : listed.address + "/v1/site/mods", .thisMachine = listed.here,
-        .folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), ".downloads")}));
+        .folder = platform::JoinPath(platform::JoinPath(opt.savesPath.empty() ? platform::GetUserDataPath() : opt.savesPath, "Mods"), ".downloads"), .importers = app::ModImporters()}));
   }
   if (!opt.installPath.empty() && !app::SharedGhosts::IsGhost(opt.installPath)) app.OnFileDropped(opt.installPath);
   app.Main().SetShowUnstarted(opt.allGames);
@@ -2259,7 +2259,7 @@ int Run(Options opt) {
     ui::InputFrame frameInput = input.Frame();
     frameInput.mousePos = frameInput.mousePos - Vec2(picture.x, picture.y);
     const float uiScale = static_cast<float>(app.GetSettings().graphics.uiScale) / 100.0f;
-    uiContext.BeginFrame(frameInput, {picture.w, picture.h}, picture.h / 1080.0f * uiScale, dt);
+    uiContext.BeginFrame(frameInput, {picture.w, picture.h}, ui::ScreenScale({picture.w, picture.h}) * uiScale, dt);
     const launcher::GameMenuAction action = app.UpdateGameMenu(uiContext, canvas);
     cue = uiContext.FrameCue();
     uiContext.EndFrame();
@@ -3192,7 +3192,7 @@ int Run(Options opt) {
         if (menuOpen) app.SetRaceInfo(onlineView->Info());
         else if (onlineView->InfoAsked()) app.DrawRace(canvas, Vec2(view.w, view.h), onlineView->Info(), platform::NowSeconds());
       } else if (app.VoteRunning() || !onlineView->DrawLoading(canvas, Vec2(view.w, view.h), dt)) {
-        waitingUi.BeginFrame({}, {view.w, view.h}, view.h / 1080.0f, dt);
+        waitingUi.BeginFrame({}, {view.w, view.h}, ui::ScreenScale({view.w, view.h}), dt);
         app.DrawLoading(waitingUi, canvas, onlineView->Validating() ? "Validating run" : onlineView->Waiting() ? "Waiting for the others" : "Loading course");
         waitingUi.EndFrame();
       }
@@ -3429,7 +3429,7 @@ int Run(Options opt) {
     const Rect view = FitAspect(static_cast<float>(bw), static_cast<float>(bh),
                                 launcher::AspectRatioValue(app.GetSettings().display.aspectRatio));
     const float uiScale = static_cast<float>(app.GetSettings().graphics.uiScale) / 100.0f;
-    const float scale = view.h / 1080.0f * uiScale;
+    const float scale = ui::ScreenScale({view.w, view.h}) * uiScale;
 
     ui::InputFrame frameInput = input.Frame();
     frameInput.mousePos = frameInput.mousePos - Vec2(view.x, view.y);  // into the picture's coordinates

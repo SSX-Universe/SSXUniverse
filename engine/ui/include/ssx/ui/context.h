@@ -19,6 +19,12 @@ inline constexpr WidgetId kNoWidget = 0;
 WidgetId HashId(std::string_view name);
 WidgetId HashId(std::string_view name, int index);
 
+// Pixels for each of the units that screens are laid out in, before the player's own UI scale: 1080 of them make up the height,
+// unless the picture is too narrow for that. Then at least kLeastWide fit across, and everything gets smaller instead of running
+// into each other (4:3 and 5:4 screens, or one on its side).
+inline constexpr float kLeastWide = 1600.0f;
+inline float ScreenScale(Vec2 size) { return std::min(size.y / 1080.0f, size.x / kLeastWide); }
+
 enum class NavDirection { Left, Right, Up, Down };
 
 enum class InteractFlags : u32 {

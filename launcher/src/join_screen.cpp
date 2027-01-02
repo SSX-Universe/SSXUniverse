@@ -45,7 +45,8 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
                           "DIRECT CONNECT");
   canvas.FillRect(f.R(kMargin, 160, 160, 6), theme_.accent, theme_.Round(3 * s));
 
-  const auto line = [&](render::FontId font, float size, float x, float y, Color colour, const std::string& text) {
+  const auto line = [&](render::FontId font, float size, float x, float y, Color colour, const std::string& text, float room = 0.0f) {  // made smaller if it is wider than that
+    if (const float w = canvas.MeasureText(font, size * s, text); room > 0.0f && w > room * s) size *= room * s / w;
     canvas.DrawTextBaseline(font, size * s, Vec2(x * s, f.CapBaseline(font, size * s, y * s)), colour, text);
   };
 
@@ -73,7 +74,7 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
 
   // --- Host, on the left ---
   line(theme_.fontBold, 48, kMargin, kTop, theme_.textPrimary, "Host a party");
-  line(theme_.fontSemiBold, 28, kMargin, kTop + 56, theme_.textDim, "You choose the event. The lobby shows you your address, for the others.");
+  line(theme_.fontSemiBold, 28, kMargin, kTop + 56, theme_.textDim, "You choose the event. The lobby shows you your address, for the others.", f.W - 2 * kMargin - kColumn - 24.0f);
   if (ui::Button(ui, canvas, theme_, HostId(), f.R(kMargin, kTop + 92, 300, kField), "Host", true)) action = JoinAction::Host;
 
   // --- Rooms on this network, under it ---
@@ -93,7 +94,7 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
     if (ui.FocusedId() == RoomId(i)) ui.SetFocus(count > 0 ? RoomId(count - 1) : HostId());
   }
   lastFocus_ = ui.FocusedId();
-  if (count == 0) line(theme_.fontSemiBold, 28, kMargin, listTop + 24, theme_.textDim, "None right now. Rooms come up here by themselves.");
+  if (count == 0) line(theme_.fontSemiBold, 28, kMargin, listTop + 24, theme_.textDim, "None right now. Rooms come up here by themselves.", listW);
   canvas.PushClip(f.R(kMargin - 4, listTop - 4, listW + 8, listH + 8));
   for (int i = std::max(0, scroll_ - 1); i <= std::min(count - 1, scroll_ + visible); ++i) {
     const Rect rect = f.R(kMargin, listTop + static_cast<float>(i - scroll_) * (kRoom + kRoomGap), listW - (scrolls ? 20.0f : 0.0f), kRoom);
@@ -119,7 +120,7 @@ JoinAction JoinScreen::Update(ui::Context& ui, render::Canvas& canvas, OnlineSet
   ui::TextField(ui, canvas, theme_, UsernameId(), f.R(kMargin, nameY, kNameWidth, kField), online.username, "Enter a username", kUsernameMaxChars, editing_);
   if (wasEditing && editing_ == ui::kNoWidget) online.joinAddress = SanitizeAddress(online.joinAddress), online.username = SanitizeUsername(online.username);
 
-  const float keyW = (kColumn * 0.5f - 2 * kGap) / kKeyColumns, keyH = 64.0f;
+  const float keyW = (kColumn * 0.5f - 2 * kGap) / kKeyColumns, keyH = std::clamp((back.y / s - 24.0f - keysY - 3 * kGap) / 4, 44.0f, 64.0f);  // all above Back, also with larger menus
   for (int i = 0; i < static_cast<int>(kKeys.size()); ++i) {
     const Rect rect = f.R(x + static_cast<float>(i % kKeyColumns) * (keyW + kGap), keysY + static_cast<float>(i / kKeyColumns) * (keyH + kGap), keyW, keyH);
     if (ui::Button(ui, canvas, theme_, KeyId(i), rect, kKeys[static_cast<size_t>(i)], false) && online.joinAddress.size() < kAddressMaxChars) {

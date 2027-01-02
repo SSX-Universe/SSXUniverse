@@ -9,6 +9,7 @@
 #include "ssx/games/common/ea_shape.h"
 #include "ssx/games/common/loc.h"
 #include "ssx/games/common/manager_mod.h"
+#include "ssx/games/tricky/hub_mod.h"
 #include "ssx/games/common/mod_overlay.h"
 #include "ssx/games/common/shown_pictures.h"
 #include "ssx/games/common/song_list.h"
@@ -24,6 +25,7 @@
 #include "ssx/platform/png.h"
 #include "ssx/vfs/seven_zip.h"
 #include "ssx/vfs/zip_reader.h"
+#include "ssx/vfs/zip_writer.h"
 
 #ifdef _MSC_VER
 #pragma warning(push, 0)
@@ -991,6 +993,48 @@ SSX_TEST(ModsBringLevelsInFolders) {
   CHECK(!check(ring).empty());
 }
 
+// Mods for OpenTricky are known by how their pictures are called. Nothing else is taken out of them.
+SSX_TEST(OpenTrickyModsAreConverted) {
+  using games::tricky::HubMod;
+  const std::string folder = Folder("hub"), in = platform::JoinPath(folder, "in.zip"), out = platform::JoinPath(folder, "out.zip");
+  const u8 pixels[16] = {10, 20, 30, 255, 1, 2, 3, 255, 1, 2, 3, 255, 1, 2, 3, 255};
+  std::vector<u8> png;
+  stbi_write_png_to_func([](void* to, void* data, int size) { static_cast<std::vector<u8>*>(to)->insert(static_cast<std::vector<u8>*>(to)->end(), static_cast<u8*>(data), static_cast<u8*>(data) + size); }, &png, 2, 2, 4, pixels, 8);
+  const auto convert = [&](const std::vector<std::pair<std::string, std::string>>& files, const games::tricky::HubListing& listing, std::string& error) {
+    vfs::ZipWriter zip;
+    zip.Open(in);
+    for (const auto& [name, text] : files) zip.Add(name, text.empty() ? std::span<const u8>(png) : std::span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size()));
+    zip.Close();
+    return games::tricky::ConvertHubMod(in, listing, [&](const Image& image) { return std::vector<u8>(image.rgba.begin(), image.rgba.begin() + 4); }, out, error);
+  };
+  const auto read = [&](const std::string& name) {
+    vfs::ZipReader zip;
+    std::string why;
+    std::vector<u8> bytes;
+    zip.Open(out, why);
+    for (const auto& e : zip.Entries()) {
+      if (e.name == name) zip.Read(e, 1000, bytes);
+    }
+    return bytes;
+  };
+  const games::tricky::HubListing listing{"hub.a", "Outfit for Mac", "A", "1", "D"};
+  std::string error;
+  // "mallora" is nobody, so the picture is for whom another one names; ReTricky's half only tells what it is called.
+  CHECK(convert({{"x/OpenTricky/suit/mallora_suit_suit.png", ""}, {"x/OpenTricky/suit/mallora_suit_st_b.png", ""}, {"x/OpenTricky/boots/elise1_boot_boot.png", ""}, {"x/OpenTricky/Thumbs.db", "no"}, {"x/ReTricky/mac1_helm.png", ""}, {"x/ReTricky/texture.json", R"({"title":"Mallora","items":[]})"}}, listing, error) == HubMod::Converted);
+  const auto text = [&](const std::string& name) { const auto b = read(name); return std::string(b.begin(), b.end()); };
+  CHECK(text("Outfits/Mallora/outfit.json").find("Elise") != std::string::npos && text("mod.json").find("\"hub.a\"") != std::string::npos);
+  const auto colour = read("Outfits/Mallora/Suit.png"), bump = read("Outfits/Mallora/Suit_b.png");
+  CHECK(colour.size() == 4 && bump.size() == 4 && bump[0] == 255 - colour[0] && bump[1] == 255 - colour[1] && bump[2] == colour[2]);
+  CHECK(!read("Outfits/Mallora/Boots.png").empty() && read("Outfits/Mallora/Headwear.png").empty());
+  // One picture under any name, and one for two types of boards.
+  CHECK(convert({{"IMG_1.png", ""}}, listing, error) == HubMod::Converted && text("Outfits/Outfit/outfit.json").find("Mac Fraser") != std::string::npos);
+  CHECK(convert({{"OpenTricky/bx and freestyle.png", ""}}, {}, error) == HubMod::Converted && !read("Boards/in BX/Board.png").empty() && !read("Boards/in Freestyle/Board.png").empty());
+  // What isn't one, and what is damaged or has nothing in it.
+  CHECK(convert({{"a.png", ""}}, {}, error) == HubMod::NotOne);
+  CHECK(convert({{"OpenTricky/mac_suit.png", "no picture"}}, listing, error) == HubMod::Refused && !error.empty());
+  CHECK(convert({{"camera.toml", "x"}}, listing, error) == HubMod::Refused);
+}
+
 // The list of mods to download comes from a server, which has it from others: what is wrong in it is left out alone.
 SSX_TEST(ListsOfModsToDownloadAreRead) {
   const std::string sum(64, 'a');
@@ -1007,6 +1051,12 @@ SSX_TEST(ListsOfModsToDownloadAreRead) {
   CHECK(list.sources.size() == 2 && list.Source("two")->name == "Two" && list.mods.size() == 2 && list.leftOut == 10);
   CHECK(list.mods[0].source == "two" && list.mods[1].source == "one" && list.mods[1].size == 5 && list.mods[1].kind == ModKind::Board);  // the same id of two sources, the newest first
   CHECK(ReadModCatalog(json, true, list, error) && list.mods.size() == 3);
+  // One for another program, whose importer is there: what it can't take isn't listed, and the size may be missing.
+  const std::string other = R"({"format":2,"sources":[{"id":"hub","name":"Hub","works":false,"import":"k"}],"mods":[{"source":"hub","id":"a","game":"ssx3","type":"board","name":"A","for":["P"],"picture":"https://example.com/a.png","file":{"url":"https://example.com/a"}},{"source":"hub","id":"b","game":"ssx3","type":"music","name":"B","picture":"file:///c:/a.png","file":{"url":"https://example.com/b"}}]})";
+  const std::vector<ModImporter> importers = {{"k", [](const ListedMod& m) { return m.kind == ModKind::Board; }, {}}};
+  CHECK(ReadModCatalog(other, false, list, error) && list.sources.empty() && list.mods.empty());
+  CHECK(ReadModCatalog(other, false, list, error, importers) && list.mods.size() == 1 && list.leftOut == 0);
+  CHECK(list.mods[0].id == "hub.a" && list.mods[0].importer == "k" && list.mods[0].size == 0 && list.mods[0].picture == "https://example.com/a.png" && list.mods[0].madeFor == std::vector<std::string>{"P"});
   for (const char* bad : {"", "[]", "{}", R"({"format":1,"sources":[],"mods":[]})", R"({"format":2,"mods":[]})", R"({"format":2,"sources":[],"mods":{}})"}) CHECK(!ReadModCatalog(bad, false, list, error) && !error.empty());
 }
 

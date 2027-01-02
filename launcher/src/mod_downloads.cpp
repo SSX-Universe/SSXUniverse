@@ -18,6 +18,8 @@ constexpr u64 kLongestList = 4u << 20;    // of all sources together
 constexpr size_t kMostMods = 20000;       // the same
 constexpr size_t kMostSources = 200;
 constexpr double kLargestMod = 2.0 * 1024 * 1024 * 1024;
+constexpr u64 kLargestUnknown = 512u << 20;  // of one whose list doesn't say how large it is
+constexpr size_t kMostPrograms = 4;
 
 bool AllOf(std::string_view text, std::string_view letters) { return text.find_first_not_of(letters) == std::string_view::npos; }
 
@@ -49,6 +51,11 @@ ModKind KindOf(const std::string* type) {
   return ModKind::Other;
 }
 
+const ModImporter* ImporterOf(const std::vector<ModImporter>& importers, std::string_view kind) {
+  const auto it = std::find_if(importers.begin(), importers.end(), [&](const ModImporter& i) { return i.kind == kind; });
+  return it == importers.end() || kind.empty() ? nullptr : &*it;
+}
+
 bool ReadListed(const JsonValue& v, const ModCatalog& catalog, bool thisMachine, ListedMod& m) {
   const auto text = [](const std::string* t) { return t ? *t : std::string(); };
   m.source = text(v.Text("source")), m.id = text(v.Text("id")), m.gameId = text(v.Text("game"));
@@ -56,10 +63,24 @@ bool ReadListed(const JsonValue& v, const ModCatalog& catalog, bool thisMachine,
   m.kind = KindOf(v.Text("type"));
   const JsonValue* const file = v.Find("file");
   const JsonValue* const size = file ? file->Find("size") : nullptr;
-  if (!size || size->type != JsonValue::Type::Number || !(size->number >= 1.0) || size->number > kLargestMod || size->number != std::floor(size->number)) return false;
-  m.size = static_cast<u64>(size->number);
+  const ModSource* const source = catalog.Source(m.source);
+  if (!source || !file || !IsModId(m.id)) return false;
+  const bool imported = !source->importer.empty();
+  if (imported) {
+    m.importer = source->importer, m.id = m.source + "." + m.id;
+    if (!IsModId(m.id)) return false;  // too long
+    if (const JsonValue* const programs = v.Find("for"); programs && programs->type == JsonValue::Type::Array) {
+      for (const JsonValue& p : programs->items) {
+        if (p.type == JsonValue::Type::String && m.madeFor.size() < kMostPrograms) m.madeFor.push_back(Line(&p.text, 40));
+      }
+    }
+  }
+  const bool open = imported && !size;
+  if (!open && (!size || size->type != JsonValue::Type::Number || !(size->number >= 1.0) || size->number > kLargestMod || size->number != std::floor(size->number))) return false;
+  m.size = open ? 0 : static_cast<u64>(size->number);
+  if (m.picture = text(v.Text("picture")); !Fetchable(m.picture, thisMachine)) m.picture.clear();  // the mod is as good without
   m.url = text(file->Text("url")), m.sha256 = text(file->Text("sha256"));
-  return catalog.Source(m.source) && IsModId(m.id) && IsModId(m.gameId) && !m.name.empty() && Fetchable(m.url, thisMachine) && m.sha256.size() == 64 && AllOf(m.sha256, "0123456789abcdef");
+  return IsModId(m.gameId) && !m.name.empty() && Fetchable(m.url, thisMachine) && (m.sha256.size() == 64 || (imported && m.sha256.empty())) && AllOf(m.sha256, "0123456789abcdef");
 }
 
 // The name a zip gets, which the player sees in the mods folder: as it is called where it is from, if any file can be called that.
@@ -78,20 +99,23 @@ const ModSource* ModCatalog::Source(std::string_view id) const {
   return it == sources.end() ? nullptr : &*it;
 }
 
-bool ReadModCatalog(std::string_view json, bool thisMachine, ModCatalog& out, std::string& error) {
+bool ReadModCatalog(std::string_view json, bool thisMachine, ModCatalog& out, std::string& error, const std::vector<ModImporter>& importers) {
   out = {};
   JsonValue v;
   if (!ParseJson(json, v, error)) return false;
   const JsonValue *const format = v.Find("format"), *const sources = v.Find("sources"), *const mods = v.Find("mods");
   if (!format || format->number != 2.0) return error = "the list is in a form that this version doesn't know", false;
   if (!sources || sources->type != JsonValue::Type::Array || !mods || mods->type != JsonValue::Type::Array) return error = "the list isn't whole", false;
-  std::vector<std::string> others;  // sources whose mods are for another program: the website has those, here they would be no use
+  std::vector<std::string> others;  // sources whose mods are for another program, and that nothing here can import: only the website has those
   for (const JsonValue& s : sources->items) {
     ModSource one{s.Text("id") ? *s.Text("id") : std::string(), Line(s.Text("name"), 64), s.Text("url") ? *s.Text("url") : std::string()};
     if (!IsModId(one.id) || one.name.empty() || out.Source(one.id) || out.sources.size() >= kMostSources) continue;
     if (const JsonValue* works = s.Find("works"); works && works->type == JsonValue::Type::Bool && !works->boolean) {
-      others.push_back(std::move(one.id));
-      continue;
+      if (const std::string* const kind = s.Text("import"); kind && ImporterOf(importers, *kind)) one.importer = *kind;
+      if (one.importer.empty()) {
+        others.push_back(std::move(one.id));
+        continue;
+      }
     }
     if (!one.url.empty() && !Fetchable(one.url, false)) one.url.clear();
     out.sources.push_back(std::move(one));
@@ -104,6 +128,7 @@ bool ReadModCatalog(std::string_view json, bool thisMachine, ModCatalog& out, st
       ++out.leftOut;
       continue;
     }
+    if (const ModImporter* const importer = ImporterOf(importers, out.Source(one.source)->importer); importer && !importer->takes(one)) continue;
     keys.push_back(one.source + "/" + one.gameId + "/" + one.id);
     out.mods.push_back(std::move(one));
   }
@@ -128,7 +153,7 @@ bool ReadModCatalog(std::string_view json, bool thisMachine, ModCatalog& out, st
   return true;
 }
 
-ModDownloads::ModDownloads(Setup setup) : setup_(std::move(setup)) {
+ModDownloads::ModDownloads(Setup setup) : setup_(std::move(setup)), pictures_(setup_.thisMachine) {
   thread_ = std::thread([this] { Work(); });
 }
 
@@ -177,7 +202,7 @@ void ModDownloads::Update() {
 
 ModDownloads::Progress ModDownloads::Of(const ListedMod& mod) const {
   const std::lock_guard lock(mutex_);
-  if (!loading_.id.empty() && Same(loading_, mod)) return {checking_ ? Step::Checking : Step::Loading, static_cast<float>(static_cast<double>(got_.load()) / static_cast<double>(std::max<u64>(loading_.size, 1)))};
+  if (!loading_.id.empty() && Same(loading_, mod)) return {checking_ ? Step::Checking : Step::Loading, loading_.size ? static_cast<float>(static_cast<double>(got_.load()) / static_cast<double>(loading_.size)) : -1.0f, got_.load()};
   return {std::any_of(waiting_.begin(), waiting_.end(), [&](const ListedMod& m) { return Same(m, mod); }) ? Step::Waiting : Step::None};
 }
 
@@ -220,7 +245,7 @@ void ModDownloads::Work() {
       const platform::HttpRules rules{.most = kLongestList, .thisMachine = setup_.thisMachine, .stop = &stop_};
       const bool got = platform::HttpGet(setup_.list, rules, [&](const void* data, size_t size) { return json.append(static_cast<const char*>(data), size), true; }, error);
       if (!got) log::Warn("Mods: no list: {}", error), error = "The list of mods can't be reached. Check your internet connection, then try again.";
-      else if (!ReadModCatalog(json, setup_.thisMachine, catalog, error)) log::Warn("Mods: {}", error), error = "The list of mods can't be read. A newer version of SSX Universe may be needed.";
+      else if (!ReadModCatalog(json, setup_.thisMachine, catalog, error, setup_.importers)) log::Warn("Mods: {}", error), error = "The list of mods can't be read. A newer version of SSX Universe may be needed.";
       else log::Info("Mods: {} listed by {} sources, {} left out", catalog.mods.size(), catalog.sources.size(), catalog.leftOut), error.clear();
       lock.lock();
       answer_ = std::move(catalog), answerError_ = std::move(error), answered_ = true;
@@ -245,7 +270,9 @@ void ModDownloads::Work() {
 
 ModDownloads::Done ModDownloads::Load(const ListedMod& mod) {
   Done done{.mod = mod};
-  const std::string folder = platform::JoinPath(setup_.folder, std::to_string(++number_)), path = platform::JoinPath(folder, FileNameFor(mod));
+  const std::string folder = platform::JoinPath(setup_.folder, std::to_string(++number_)), ours = platform::JoinPath(folder, FileNameFor(mod));
+  const ModImporter* const importer = ImporterOf(setup_.importers, mod.importer);
+  const std::string path = importer ? platform::JoinPath(folder, "download") : ours;
   if (!platform::CreateDirectories(folder)) return done.why = "The mods folder can't be written to.", done;
   if (platform::FreeDiskSpace(folder) < mod.size * 2 + (16u << 20)) return done.why = "There isn't enough room on the disk.", done;  // it is copied from here
   Sha256 sum;
@@ -254,19 +281,24 @@ ModDownloads::Done ModDownloads::Load(const ListedMod& mod) {
     if (!file.Open(path)) return done.why = "The mods folder can't be written to.", done;
     std::string error;
     bool wrote = true;
-    const platform::HttpRules rules{.most = mod.size, .thisMachine = setup_.thisMachine, .stop = &stop_};
+    const platform::HttpRules rules{.most = mod.size ? mod.size : kLargestUnknown, .thisMachine = setup_.thisMachine, .stop = &stop_};
     const bool whole = platform::HttpGet(mod.url, rules, [&](const void* data, size_t size) { return sum.Update(data, size), got_ += size, wrote = file.Write(data, size); }, error);
     if (!file.Close() || !wrote) return done.why = "It couldn't be written. Is the disk full?", done;
     if (!whole && !stop_) log::Warn("Mods: {}: {}", mod.url, error);
     if (!whole) return done.why = "It couldn't be downloaded. Try again later.", done;
   }
   checking_ = true;
-  if (got_ != mod.size || Sha256::ToHex(sum.Finish()) != mod.sha256) return done.why = "The file isn't the one that was listed. It may have been changed since, so it wasn't added.", done;
+  if ((mod.size && got_ != mod.size) || (!mod.sha256.empty() && Sha256::ToHex(sum.Finish()) != mod.sha256)) return done.why = "The file isn't the one that was listed. It may have been changed since, so it wasn't added.", done;
+  if (importer) {
+    const bool made = importer->convert(mod, path, ours, done.why);
+    platform::RemovePath(path);
+    if (!made) return done.why = done.why.empty() ? "It couldn't be converted." : done.why, done;
+  }
   // One that says of itself that it is another mod would take the place of that one.
-  const WorkshopMod is = ReadMod(path);
+  const WorkshopMod is = ReadMod(ours);
   if (is.fault.empty() && (is.id != mod.id || is.gameId != mod.gameId)) return done.why = "The file is another mod than the one that was listed, so it wasn't added.", done;
   done.same = is.fault.empty();
-  done.path = path;
+  done.path = ours;
   return done;
 }
 

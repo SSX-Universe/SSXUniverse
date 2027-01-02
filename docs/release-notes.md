@@ -9,9 +9,11 @@ What each version brings to players, newest first. The text of a version is also
 - SSX Online: Room settings has **Next game** and **Next map** apart, each picked by the host or the winner, or voted on. So a room can stay with one game while everybody votes on the map, or the other way round.
 - SSX Online: **Chat** in Room settings turns the lobby's chat off for everybody in the room.
 - SSX Online: the lobby says so when the server has turned chat off.
+- **Download mods** has its first mods: the outfits and boards for SSX Tricky from Tricky Hub, made for OpenTricky. They are converted as they are downloaded, bump and gloss maps included. Each shows a picture of what it looks like. Zips of them you already have can be dropped on the window.
 
 **Changed**
 
+- The launcher fits screens that are not wide, such as 4:3, 5:4 or upright ones: everything gets smaller there instead of running into each other. With UI scale at 125%, SSX Online's menu, the lobby and Direct Connect have room for everything.
 - SSX Online: End Event asks first, as it ends the event for everybody.
 - SSX Online: AI opponents ride on when the player whose PC ran them leaves the race. Another player's PC takes them over from where they are, instead of them showing as DNF.
 - SSX Online: votes for the next game and map stay after an event. Nobody has to vote again unless they want something else.

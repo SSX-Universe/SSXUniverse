@@ -16,8 +16,8 @@ namespace ssx::launcher {
 // Download mods, opened from the Workshop's list of mods:
 //   top     a bar with all games and each installed one
 //   under   buttons for the kinds of mods, and at the right whose mods are shown, once there is more than one source
-//   left    the mods, the newest first
-//   right   the one that is shown, where it is from, and Download
+//   left    the mods with their pictures, the newest first
+//   right   the one that is shown, its picture larger, where it is from, and Download
 class ModDownloadScreen {
 public:
   explicit ModDownloadScreen(ui::Theme theme) : theme_(theme) {}
@@ -36,7 +36,10 @@ public:
   static Have Has(const std::vector<WorkshopMod>& mods, const ListedMod& mod, std::string* version = nullptr);
 
   // False once the player leaves. `mods`: those they have.
-  bool Update(ui::Context& ui, render::Canvas& canvas, const ModDownloads& downloads, const std::vector<WorkshopMod>& mods);
+  bool Update(ui::Context& ui, render::Canvas& canvas, ModDownloads& downloads, const std::vector<WorkshopMod>& mods);
+
+  // Lets the canvas go of pictures that are. Before anything of them is drawn this frame.
+  static void ForgetPictures(render::Canvas& canvas, ModPictures& pictures);
 
   static ui::WidgetId GameTabId(int game);  // 0: all
   static ui::WidgetId KindId(int which);    // 0: all, 1 + the ModKind
@@ -54,8 +57,9 @@ private:
   ui::WidgetId AboveItems() const { return KindId(kind_ ? 1 + static_cast<int>(*kind_) : 0); }
   void DrawGames(const struct DownloadFrame& f);
   void DrawFilters(const struct DownloadFrame& f, const ModCatalog& catalog, int items);
-  void DrawList(const struct DownloadFrame& f, const std::vector<const ListedMod*>& items, const ModDownloads& downloads, const std::vector<WorkshopMod>& mods);
-  void DrawDetails(const struct DownloadFrame& f, const ListedMod& mod, const ModDownloads& downloads, const std::vector<WorkshopMod>& mods);
+  void DrawList(const struct DownloadFrame& f, const std::vector<const ListedMod*>& items, ModDownloads& downloads, const std::vector<WorkshopMod>& mods);
+  void DrawDetails(const struct DownloadFrame& f, const ListedMod& mod, ModDownloads& downloads, const std::vector<WorkshopMod>& mods);
+  void DrawPicture(const struct DownloadFrame& f, const Rect& at, const ListedMod& mod, ModPictures& pictures);
 
   ui::Theme theme_;
   std::vector<std::pair<std::string, std::string>> games_;    // installed, the id and the name
