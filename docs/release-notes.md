@@ -2,7 +2,7 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
-## Next
+## 0.0.10
 
 **New**
 
@@ -22,6 +22,10 @@ What each version brings to players, newest first. The text of a version is also
 **Fixed**
 
 - SSX Online: who finishes and then leaves the party keeps their time or points and their place in the results, instead of showing as DNF or Left.
+- Linux: started from Steam, it uses X11, as Steam gives a window on Wayland the desktop's buttons instead of the controller's. Thanks to Noah Baxter.
+- Long names of options no longer run into the arrow beside them.
+
+0.0.10 is required for online play.
 
 ## 0.0.9 (hotfix)
 
