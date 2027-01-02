@@ -6,6 +6,7 @@
 #include "ssx/online/course_build.h"
 #include "ssx/platform/file.h"
 #include "ssx/platform/filesystem.h"
+#include "ssx/ui/context.h"
 
 #include <algorithm>
 #include <cmath>
@@ -379,7 +380,7 @@ online::CameraView LobbyRoom::Camera(Vec2 size) const {
   // further to the right, beside them.
   constexpr float kWide = 16.0f / 9.0f, kMostNarrow = 1.8f;
   const float aspect = size.y > 0.0f ? std::max(size.x / size.y, 0.1f) : kWide;
-  if (const float narrow = std::min(kWide / aspect * uiScale_, kMostNarrow); narrow > 1.0f) {
+  if (const float narrow = std::min(1920.0f * ui::ScreenScale(size) * uiScale_ / std::max(size.x, 1.0f), kMostNarrow); narrow > 1.0f) {
     view.fieldOfView = 2.0f * std::atan(std::tan(view.fieldOfView * 0.5f) * std::max(kWide / aspect, 1.0f) * (0.5f + 0.5f * narrow));
     view.position = view.position - view.Right() * (1.7f * (narrow - 1.0f));
   }

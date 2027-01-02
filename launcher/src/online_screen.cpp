@@ -67,24 +67,27 @@ OnlineResult OnlineScreen::Update(ui::Context& ui, render::Canvas& canvas) {
   detail::DrawNote(f, theme_, 80, 200, "Preview: races on your games' courses, against the clock or with others over a network.");
 
   // --- Mode options, centred ---
-  const float listH = kModeCount * kOptionHeight + (kModeCount - 1) * kOptionGap;
+  // With larger menus there is less room between the title and Back: they close up.
+  constexpr float kTop = 232.0f, kUnder = 78.0f;  // the last for what is said about one
+  const float room = f.H - kMargin - 40.0f - kUnder - kTop, k = std::min(1.0f, room / (kModeCount * kOptionHeight + (kModeCount - 1) * kOptionGap));
+  const float optionH = kOptionHeight * k, optionGap = kOptionGap * k, listH = kModeCount * optionH + (kModeCount - 1) * optionGap;
   const float x = (f.W - kOptionWidth) * 0.5f;
-  const float top = (f.H - listH) * 0.5f - 20.0f;
+  const float top = std::max((f.H - listH) * 0.5f - 20.0f, kTop);
   for (int i = 0; i < kModeCount; ++i) {
     const OnlineMode mode = kOnlineMenu[static_cast<size_t>(i)];
     const ui::WidgetId id = ModeId(mode);
-    const float y = top + static_cast<float>(i) * (kOptionHeight + kOptionGap);
-    const Rect rect = f.R(x, y, kOptionWidth, kOptionHeight);
+    const float y = top + static_cast<float>(i) * (optionH + optionGap);
+    const Rect rect = f.R(x, y, kOptionWidth, optionH);
     const ui::Interaction ia = ui.Interact(id, rect);
     if (ia.focused) lastFocused_ = mode;
     if (ia.clicked) result = {OnlineAction::Start, mode};
 
     const float hot = ui.Animate(id ^ 0x51ED270Bu, ia.focused ? 1.0f : 0.0f);
     canvas.FillRect(rect, theme_.RowFill(theme_.Ink(0.05f + 0.09f * hot), hot), theme_.Round(14 * s));
-    canvas.FillRect(f.R(x, y + 22, 6, kOptionHeight - 44), theme_.accent.MulAlpha(hot), theme_.Round(3 * s));
+    canvas.FillRect(f.R(x, y + 22, 6, optionH - 44), theme_.accent.MulAlpha(hot), theme_.Round(3 * s));
     if (ia.focused && ui.UsingNav()) canvas.StrokeRect(rect, theme_.accent, 2 * s, theme_.Round(14 * s));
 
-    const float px = 48 * s;
+    const float px = 48 * k * s;
     const char* name = OnlineModeName(mode);
     const float w = canvas.MeasureText(theme_.fontBold, px, name);
     canvas.DrawTextBaseline(theme_.fontBold, px, Vec2(rect.Center().x - w * 0.5f, f.CapBaseline(theme_.fontBold, px, rect.Center().y)),

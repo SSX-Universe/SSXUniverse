@@ -1963,11 +1963,14 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
   c.DrawTextBaseline(theme_.fontSemiBold, headPx,
                      Vec2((x + width) * s - cw, f.CapBaseline(theme_.fontSemiBold, headPx, (kListTop - 24) * s)), theme_.textDim, count);
 
+  // With larger menus there is less room above Start: the seats close up, and what is in them gets smaller.
+  constexpr float kSeats = kMaxLocalPlayers * (kSeatHeight + kSeatGap);
+  const float k = std::min(1.0f, (f.H - kBottomMargin - kStartHeight - kListTop - 110.0f) / kSeats), seatH = kSeatHeight * k;
   bool asksToJoin = true;  // the first that is free
   for (int i = 0; i < kMaxLocalPlayers; ++i) {
     const LobbySeat& seat = seats_[static_cast<size_t>(i)];
-    const float y = kListTop + static_cast<float>(i) * (kSeatHeight + kSeatGap);
-    const Rect rect = f.R(x, y, width, kSeatHeight);
+    const float y = kListTop + static_cast<float>(i) * (kSeatHeight + kSeatGap) * k;
+    const Rect rect = f.R(x, y, width, seatH);
 
     if (!seat.taken) {
       const bool next = std::exchange(asksToJoin, false);
@@ -1982,25 +1985,25 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
     }
 
     c.FillRect(rect, theme_.Ink(i == 0 ? 0.09f : 0.07f), theme_.Round(12 * s));
-    c.FillRect(f.R(x, y + 18, 6, kSeatHeight - 36), theme_.accent.MulAlpha(i == 0 ? 1.0f : 0.6f), theme_.Round(3 * s));
+    c.FillRect(f.R(x, y + 18, 6, seatH - 36), theme_.accent.MulAlpha(i == 0 ? 1.0f : 0.6f), theme_.Round(3 * s));
 
     // Seat number in a circle.
     const Vec2 badge((x + 58) * s, rect.Center().y);
-    c.FillCircle(badge, 28 * s, i == 0 ? theme_.accent : theme_.Ink(0.16f));
+    c.FillCircle(badge, 28 * k * s, i == 0 ? theme_.accent : theme_.Ink(0.16f));
     const std::string number = std::to_string(i + 1);
-    const float npx = 32 * s;
+    const float npx = 32 * k * s;
     const float nw = c.MeasureText(theme_.fontBold, npx, number);
     c.DrawTextBaseline(theme_.fontBold, npx, Vec2(badge.x - nw * 0.5f, f.CapBaseline(theme_.fontBold, npx, badge.y)),
                        i == 0 ? theme_.accentText : theme_.textPrimary, number);
 
     const std::string name = i == 0 && !online.username.empty() ? online.username : std::format("Player {}", i + 1);
-    const float namePx = 40 * s;
-    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2((x + 106) * s, (y + 50) * s), theme_.textPrimary, name);
+    const float namePx = 40 * k * s;
+    c.DrawTextBaseline(theme_.fontBold, namePx, Vec2((x + 106) * s, (y + 50 * k) * s), theme_.textPrimary, name);
 
     std::string character = CharacterName(i);
     if (character.empty()) character = kEmDash;
-    const float subPx = 26 * s;
-    const float subY = (y + 84) * s;
+    const float subPx = 26 * k * s;
+    const float subY = (y + 84 * k) * s;
     if (i == 0) {
       c.DrawTextBaseline(theme_.fontSemiBold, subPx, Vec2((x + 106) * s, subY), theme_.textDim, character + kDot + "Host");
     } else {
@@ -2019,7 +2022,7 @@ void EventLobbyScreen::DrawLobby(Frame& f, const OnlineSettings& online) {
                        theme_.textDim, device);
   }
 
-  const float noteY = kListTop + kMaxLocalPlayers * (kSeatHeight + kSeatGap) + 14;
+  const float noteY = kListTop + kSeats * k + 14;
   if (PlayerCount() > 1) {
     detail::DrawNote(f, theme_, x, noteY, "The other players, each on their own controller:");
     const detail::ButtonHint hints[] = {{render::PromptButton::West, "Character"}, {render::PromptButton::North, "Outfit"}, {render::PromptButton::East, "Leave"}};

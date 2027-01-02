@@ -341,7 +341,7 @@ void ModDownloadScreen::DrawDetails(const DownloadFrame& f, const ListedMod& m, 
   c.FillRect(f.R(f.detailX, kPageTop, f.detailWidth, f.pageBottom - kPageTop), theme_.Ink(0.05f), theme_.Round(14 * s));
   const float button = f.pageBottom - kPad - kButtonHeight;
 
-  const float picture = std::min(300.0f, inner * 0.52f);
+  const float picture = std::clamp(f.pageBottom - kPageTop - 400.0f, 130.0f, std::min(300.0f, inner * 0.52f));  // smaller where the rest needs the room
   DrawPicture(f, f.R(left, kPageTop + kPad, picture, picture), m, downloads.Pictures());
   float y = kPageTop + kPad + picture + 42;
   f.Say(theme_.fontBold, 40, left, y, inner, theme_.textPrimary, m.name);
@@ -368,6 +368,11 @@ void ModDownloadScreen::DrawDetails(const DownloadFrame& f, const ListedMod& m, 
   const float factX = left + picture + 24, factH = std::min(58.0f, picture / static_cast<float>(facts.size()));
   for (size_t i = 0; i < facts.size(); ++i) {
     const float at = kPageTop + kPad + factH * static_cast<float>(i);
+    if (factH < 42.0f) {  // no room for two lines each
+      f.Say(theme_.fontRegular, 20, factX, at + factH * 0.5f, 90, theme_.textDim, facts[i].first);
+      f.Say(theme_.fontSemiBold, 22, factX + 100, at + factH * 0.5f, inner - picture - 124, theme_.textPrimary, facts[i].second);
+      continue;
+    }
     f.Say(theme_.fontRegular, 20, factX, at + factH * 0.22f, inner - picture - 24, theme_.textDim, facts[i].first);
     f.Say(theme_.fontSemiBold, 25, factX, at + factH * 0.62f, inner - picture - 24, theme_.textPrimary, facts[i].second);
   }
