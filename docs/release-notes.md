@@ -7,11 +7,11 @@ What each version brings to players, newest first. The text of a version is also
 **New**
 
 - **Install Extras**, under the Workshop: installs Bl4ckH4nd's texture packs for SSX (2000), SSX Tricky and SSX 3 from the files you downloaded, and switches them on and off. The **i** beside each says what it adds to the game.
-- **Xbox textures for SSX Tricky**, in Install Extras: made into a mod from an image of your own Xbox disc (USA). Riders and boards are twice as sharp, with bump and gloss maps, and many of the menu pictures have cleaner colours. Where the Xbox's are coarser, as on the courses, the PS2's stay. Other Xbox and GameCube discs are listed, but can't be installed yet.
+- **Xbox textures for SSX Tricky**, in Install Extras: made into a mod from an image of your own Xbox disc (USA). Riders and boards are twice as sharp, with bump and gloss maps, the snow has relief, and many of the menu pictures have cleaner colours. Where the Xbox's are coarser, as on the courses, the PS2's stay. Other Xbox and GameCube discs are listed, but can't be installed yet.
 - Mods are read straight from their zip, so a game with a mod of thousands of pictures starts in seconds the first time, and takes less space.
 - New texture packs for PCSX2 go to the top of the Mod List, so that your other mods show over them.
 - Mods: pictures can be painted at normal brightness now, with `"format": 2` in `mod.json`. `--export-textures` writes them that way too. Older mods look as before.
-- Mods: textures can have bump and gloss maps (`0000_b.png`, `0000_g.png`). They show on riders and boards in SSX Tricky so far.
+- Mods: textures can have bump and gloss maps (`0000_b.png`, `0000_g.png`). In SSX Tricky so far: both on riders and boards, bump maps on the snow too.
 
 **Changed**
 

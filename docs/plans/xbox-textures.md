@@ -4,7 +4,7 @@ For Install Extras (`GameImporter::Extras`). Found out on 2027-01-02 from the ow
 SSX-Library's `OldShapeHandler`, `TrickyXboxMXF` and `BDHandler` as the guide. SSX 3 and SSX On Tour haven't been looked at.
 
 Built: Install Extras makes the mod from the USA disc (EA-004) in about 12 seconds (`games/tricky/src/xbox_textures.cpp`, `GameImporter::MakeExtra`), with the colours, bump
-and gloss maps of riders and boards, the colours and bump maps of the courses, and the menus, loading screens, race display, trick book and crowd (`data/textures`). Not yet: bump maps showing on snow, and the reflection of the screen (`xbox.txt`).
+and gloss maps of riders and boards, the colours and bump maps of the courses, and the menus, loading screens, race display, trick book and crowd (`data/textures`). The bump maps show on snow too. Not yet: the reflection of the screen (`xbox.txt`).
 
 ## What is on the disc
 

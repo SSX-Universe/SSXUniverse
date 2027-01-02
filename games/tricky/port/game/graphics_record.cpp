@@ -755,10 +755,11 @@ bool show_button(const HomogeneousVertex* in, HomogeneousVertex* out)
 } // namespace
 
 void strip(const tPS2DrawState& state, const HomogeneousVertex* vertices, int count, bool textured, bool lightmap,
-           const tPS2DrawState* sortState)
+           const tPS2DrawState* sortState, uint32_t relief)
 {
     if (count < 3) return;
     SsxGfxDraw made = for_target(make_draw(state, textured, lightmap));
+    if (relief != SSX_GFX_NO_ROWS) made.relief = relief, made.has_relief = 1;
     HomogeneousVertex shown[4];
     if (gButtonNext.button >= 0 && textured && count == 4 && show_button(vertices, shown)) {
         ButtonPrompts::set(made, gButtonNext.button);
@@ -900,10 +901,11 @@ void screen_map(const float net[4][4], const t4Vector& scale, const t4Vector& of
 }
 
 void skin_draw(const tPS2DrawState& state, bool textured, const SsxGfxSkin& s, const tPS2DrawState* sortState,
-               bool lightmap, float distance)
+               bool lightmap, float distance, uint32_t relief)
 {
     if (s.mesh < 0) return;
-    const SsxGfxDraw d = for_target(make_draw(state, textured, lightmap));
+    SsxGfxDraw d = for_target(make_draw(state, textured, lightmap));
+    if (relief != SSX_GFX_NO_ROWS) d.relief = relief, d.has_relief = 1;
     uint32_t blendKey;
     const uint32_t key = draw_keys(state, d, sortState, &blendKey, distance);
     // Joined to the draw before when it is the same state and its skins end here.

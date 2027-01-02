@@ -47,6 +47,9 @@ struct VSOutput {
   float3 normal : TEXCOORD3;
   float3 seen : TEXCOORD4;  // from the eye
 #endif
+#ifdef SSX_RELIEF
+  float3 clip : TEXCOORD3;  // the position's x, y and w
+#endif
 };
 
 float4 Row(uint i) { return asfloat(rows.Load4(i * 16)); }
@@ -80,6 +83,9 @@ VSOutput VSMain(VSInput i) {
     position = whole + moved;
   }
   o.position = position;
+#ifdef SSX_RELIEF
+  o.clip = position.xyw;
+#endif
   const float3 n = i.normal.x * Row(b + 4).xyz + i.normal.y * Row(b + 5).xyz + i.normal.z * Row(b + 6).xyz;
 
   o.colour = colour;
@@ -113,6 +119,6 @@ VSOutput VSMain(VSInput i) {
   return o;
 }
 
-#ifndef SSX_MAPS
+#ifndef SSX_MESH
 float4 PSMain(VSOutput i) : SV_Target { return i.colour; }
 #endif

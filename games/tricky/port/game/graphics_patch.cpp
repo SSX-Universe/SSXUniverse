@@ -26,6 +26,9 @@
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "intersect/patchrecord.h"
+#include "main/courseresolve_common.h"
+#include "object/objunknown346488.h"
+#include "render/lightrecord.h"
 #include "render/ps2drawstate.h"
 
 #include "graphics_mesh.h"
@@ -35,6 +38,8 @@ namespace port {
 namespace gfx {
 
 namespace {
+
+constexpr float kShade = 0.5f; // what snow turned away from the sun keeps of its light, with a bump map
 
 // A mixed patch's grid (n x n, its finest level) fitted to its neighbours, as SSX 3's port does it
 // (portStitchPatchEdges): lod[e] is the grid size the patches across edge e draw, the edges being corners 0-1, 2-3, 0-2
@@ -244,6 +249,28 @@ PatchMesh& patch_mesh(const void* record, int n, const unsigned char* lod, int p
     return m;
 }
 
+// Where the course's sun is, for the bump maps of mods: its brightest light from one direction. The light maps were made ahead,
+// so nothing else here knows. False if it has none.
+bool sun_direction(float out[3])
+{
+    cCourseRefMan& course = gCourseData.Resolver.RefMan;
+    if (!course.Header) return false;
+    float best = 0.0f;
+    for (int i = 0; i < course.Header->NumLights; i++) {
+        const tLightRecord* light = course.getLight(i);
+        if (light->m_eLightType != eNEWLight_Directional || (light->m_iFlags & LIGHT_TINTS_OTHERS)) continue;
+        const t3Vector &c = light->Colour, &d = light->m_fvDirection;
+        const float bright = (c.Vector.X + c.Vector.Y + c.Vector.Z) * light->ColourScale;
+        const float length = sqrtf(d.Vector.X * d.Vector.X + d.Vector.Y * d.Vector.Y + d.Vector.Z * d.Vector.Z);
+        if (!(bright > best) || !(length > 1e-6f)) continue;
+        best = bright;
+        out[0] = -d.Vector.X / length; // the record's is the way the light goes
+        out[1] = -d.Vector.Y / length;
+        out[2] = -d.Vector.Z / length;
+    }
+    return best > 0.0f;
+}
+
 void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& screenScale,
                const t4Vector& screenOffset, const tPS2DrawState& state, const t4Matrix* project,
                const tPS2DrawState* sortState, const unsigned char* lod)
@@ -261,6 +288,7 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
     static float clip[4][4];
     static uint32_t bone = 0;
     static unsigned frame = ~0u;
+    static uint32_t sunRows = SSX_GFX_NO_ROWS; // SsxGfxDraw::relief, once a patch of this view has a bump map
     float m[4][4], toClip[4][4];
     load(net, m);
     screen_map(m, screenScale, screenOffset, toClip);
@@ -269,6 +297,16 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
         memcpy(clip, toClip, sizeof(clip));
         const float one[4][4] = {{1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
         bone_rows(clip, one, add_rows(kBoneRows, &bone));
+        sunRows = SSX_GFX_NO_ROWS;
+    }
+    uint32_t relief = SSX_GFX_NO_ROWS;
+    if (!project && texture_has_maps(state.Texture0)) {
+        float rows[16];
+        if (sunRows == SSX_GFX_NO_ROWS && sun_direction(rows + 12) && eye_rows(clip, rows)) {
+            rows[15] = kShade;
+            memcpy(add_rows(4, &sunRows), rows, sizeof(rows));
+        }
+        relief = sunRows;
     }
     const PatchMesh& mesh = patch_mesh(record, n, lod, pageW, pageH);
     const Seen seen = box_seen(mesh.low, mesh.high, clip);
@@ -287,7 +325,7 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
                 for (int k = 0; k < 4; k++) rows[a * 4 + k] = (&project->Rows[k].Vector.X)[a];
             }
         }
-        skin_draw(state, state.Texture0 >= 0, skin, sortState, lightmap);
+        skin_draw(state, state.Texture0 >= 0, skin, sortState, lightmap, 0.0f, relief);
         return;
     }
 
@@ -322,7 +360,7 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
             row[j * 2] = grid[i * n + j];
             row[j * 2 + 1] = grid[(i + 1) * n + j];
         }
-        strip(state, row, n * 2, state.Texture0 >= 0, lightmap, sortState);
+        strip(state, row, n * 2, state.Texture0 >= 0, lightmap, sortState, relief);
     }
 }
 

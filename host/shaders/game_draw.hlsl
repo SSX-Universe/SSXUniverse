@@ -30,7 +30,7 @@ cbuffer DrawUniforms : register(b0, space3) {
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]] Texture2D<float4> frameCopy : register(t2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]] SamplerState sampler2 : register(s2, space2);
 
-#ifndef SSX_MAPS  // game_maps.hlsl has game_skin's
+#ifndef SSX_MESH  // those of meshes have game_skin's
 struct VSInput {
   float4 pos : TEXCOORD0;
   float2 uv : TEXCOORD1;
@@ -43,6 +43,9 @@ struct VSOutput {
   float2 uv : TEXCOORD0;
   float4 colour : TEXCOORD1;
   float2 uv1 : TEXCOORD2;
+#ifdef SSX_RELIEF
+  float3 clip : TEXCOORD3;  // the position's x, y and w
+#endif
 };
 
 VSOutput VSMain(VSInput i) {
@@ -51,7 +54,24 @@ VSOutput VSMain(VSInput i) {
   o.uv = i.uv;
   o.colour = i.colour;
   o.uv1 = i.uv1;
+#ifdef SSX_RELIEF
+  o.clip = i.pos.xyw;
+#endif
   return o;
+}
+#endif
+
+#ifdef SSX_RELIEF
+// How much lighter or darker the sun leaves the surface as the map has it than as it is. Which way it faces comes from how
+// its place changes from pixel to pixel.
+float Relief(float3 clip, float2 uv) {
+  const float3 seen = clip.x * eyeRows[0].xyz + clip.y * eyeRows[1].xyz + clip.z * eyeRows[2].xyz;
+  const float3 across = cross(ddx(seen), ddy(seen));
+  const float length2 = dot(across, across);
+  if (!(length2 > 1e-20)) return 1.0;
+  const float3 n = across * ((dot(across, seen) > 0.0 ? -1.0 : 1.0) / sqrt(length2));
+  // The difference and not the share, or bumps in the shade would stand out more than those in the sun.
+  return 1.0 + (1.0 - sun.w) * (saturate(dot(Bumped(n, seen, uv), sun.xyz)) - saturate(dot(n, sun.xyz)));
 }
 #endif
 
@@ -107,6 +127,9 @@ float4 PSMain(VSOutput i) : SV_Target {
     float4 lm = tex1.Sample(sampler1, i.uv1) * 255.0;
     rgb = max(rgb - lm.rgb, 0.0) * lm.a * k / 255.0;
   }
+#ifdef SSX_RELIEF
+  rgb *= Relief(i.clip, i.uv);
+#endif
 #ifdef SSX_MAPS
   rgb += saturate(shining * k) * shine * 255.0;
 #endif
