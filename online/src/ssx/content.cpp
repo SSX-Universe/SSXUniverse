@@ -642,7 +642,8 @@ void AddHalos(const CourseFiles& files, i32 lens, Course& course) {
     const Vec3 place = ToVec3(l.m_fvWorldPos) * kMetres, colour = online::Normalised(ToVec3(l.Colour));
     if (!Finite(place) || !Finite(colour)) continue;
     online::CourseHalo halo{.texture = lens, .place = place, .radius = radius, .colour = colour, .strength = conf.HaloAlphas[0], .glare = true, .uvFrom = kSmallGlow.from, .uvTo = kSmallGlow.to,
-                            .upright = true, .before = before, .furthest = conf.HaloDistance * kMetres};
+                            .upright = true, .before = before, .furthest = conf.HaloDistance * kMetres,
+                            .most = 10 * 3};  // ten lamps (cPS2GraphicsMan::QueueFlare) with three pictures each
     course.halos.push_back(halo);
     halo.radius = radius * conf.HaloSize, halo.grows = radius * 1.0095813f, halo.strength = conf.HaloAlphas[1], halo.uvFrom = kWideGlow.from, halo.uvTo = kWideGlow.to;
     course.halos.push_back(halo);
@@ -669,7 +670,8 @@ void AddWeather(int venue, i32 lens, i32 flake, Course& course) {
     constexpr float kDegrees = 0.0174532925f;
     const float heading = conf.SunHeading * kDegrees, pitch = conf.SunPitch * kDegrees;
     online::CourseSun sun{.texture = lens, .direction = {ssx::same::Cos(heading) * ssx::same::Cos(pitch), ssx::same::Sin(heading) * ssx::same::Cos(pitch), ssx::same::Sin(pitch)},
-                          .colour = three(conf.SunRed, conf.SunGreen, conf.SunBlue), .strength = conf.SunAlpha, .size = conf.SunSize / conf.SunDistance,
+                          // Up to 255 on a picture, for which 128 is as it is; the rays have none.
+                          .colour = three(conf.SunRed, conf.SunGreen, conf.SunBlue) * (255.0f / 128.0f), .strength = conf.SunAlpha, .size = conf.SunSize / conf.SunDistance,
                           .uvFrom = kWideGlow.from, .uvTo = kWideGlow.to, .zooms = true, .rayTexture = static_cast<i32>(course.textures.size()),
                           .rayColour = three(conf.RayRed, conf.RayGreen, conf.RayBlue), .rayStrength = conf.RayAlpha};
     course.textures.push_back({.width = 1, .height = 1, .rgba = {255, 255, 255, 255}});

@@ -165,6 +165,7 @@ public:
     Found(hit.place, hit.direction, -1, ride::kHITTYPE_TERRAIN, info);
     const int known = own_ && hit.rail < own_->rails.size() ? own_->rails[hit.rail] : -1;
     info.Stype = Good(known) ? known : SurfaceOf(ground_.Rail(hit.rail).kind, false);
+    info.Reach = ground_.Rail(hit.rail).reach * 100.0f;
     return true;
   }
 

@@ -66,8 +66,11 @@ void cRailSlideMotion::resolve()
         float maxSide = scale * 150.0f + (1.0f - scale) * 80.0f;
         float maxFront = scale * 50.0f + (1.0f - scale) * 50.0f;
         float maxUp = scale * 50.0f + (1.0f - scale) * 30.0f;
-        if (info.Reach > 0.0f && RailTime < 0.6f) { // ONLINE: they may have come onto it with either end of the board (reachesRail)
-            maxFront = maxUp = maxSide;
+        if (info.Reach > 0.0f) { // ONLINE: SSX 3's rails are as thick as that
+            maxUp = info.Reach;
+            if (RailTime < 0.6f) { // they may have come onto it with either end of the board (reachesRail)
+                maxFront = maxUp = maxSide;
+            }
         }
         if (EA::Math::fAbs(sideDistance) < maxSide && EA::Math::fAbs(frontDistance) < maxFront &&
             EA::Math::fAbs(upDistance) < maxUp) {
@@ -122,6 +125,24 @@ void cRailSlideMotion::resolve()
                 }
             }
             Position += scaled(Side, slide * time);
+
+            // ONLINE: SSX 3's rails are trunks and pipes of up to a metre across, with long bends: riders go round those with the rail
+            // instead of sliding off outwards, and only what they lean, and the drift, moves them across it.
+            if (info.Reach > 0.0f) {
+                t4Vector there = boardPos + scaled(Up, upOffset) + Velocity * time;
+                tIntersectInfo next;
+                if (splineIntersect(&gCourseData, there, direction, &next)) {
+                    if (next.Inorm * info.Inorm < 0.0f) {
+                        next.Inorm *= -1.0f;
+                    }
+                    t4Vector ahead = next.Ipos - info.Ipos - Velocity * time;
+                    if (next.Inorm * info.Inorm > 0.9f && ~ahead < info.Reach &&
+                        EA::Math::fAbs((next.Ipos - there) * next.Inorm) < 10.0f) { // not round a corner, over to another rail or past its end
+                        Position += scaled(Side, Side * (next.Ipos - there) - sideOffset);
+                        Velocity = scaled(next.Inorm, ~Velocity);
+                    }
+                }
+            }
 
             // Lean with the distance from the rail.
             float lean;

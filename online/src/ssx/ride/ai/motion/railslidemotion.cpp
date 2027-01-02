@@ -55,6 +55,9 @@ void cRailSlideMotion::resolve()
         if (isShort) {
             reach = 40.0f;
         }
+        if (reach < info.Reach) { // ONLINE: SSX 3's rails are as thick as that
+            reach = info.Reach;
+        }
         t4Vector toRail = info.Ipos - Position;
         float side = toRail * Side;
         if (EA::Math::fAbs(side) < reach) {
@@ -102,6 +105,24 @@ void cRailSlideMotion::resolve()
             }
             push -= amount * scale;
             Position += Side * (push * time);
+
+            // ONLINE: SSX 3's rails are trunks and pipes of up to a metre across, with long bends: riders go round those with the rail
+            // instead of sliding off outwards, and only what they lean, and the drift, moves them across it.
+            if (info.Reach > 0.0f) {
+                t4Vector there = info.Ipos - toRail + Up * along + Velocity * time;
+                tIntersectInfo next;
+                if (findRailCrossing(&gCourseData, there, direction, &next)) {
+                    if (next.Inorm * info.Inorm < 0.0f) {
+                        next.Inorm *= -1.0f;
+                    }
+                    t4Vector ahead = next.Ipos - info.Ipos - Velocity * time;
+                    if (next.Inorm * info.Inorm > 0.9f && ~ahead < info.Reach &&
+                        EA::Math::fAbs((next.Ipos - there) * next.Inorm) < 10.0f) { // not round a corner, over to another rail or past its end
+                        Position += Side * (Side * (next.Ipos - there) - side);
+                        Velocity = next.Inorm * ~Velocity;
+                    }
+                }
+            }
 
             float sine;
             float cosine;

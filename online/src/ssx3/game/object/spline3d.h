@@ -43,6 +43,7 @@ public:
 
 // A spline in the world data.
 struct tSplineRecord {
+    static constexpr int kAnotherGames = 1 << 30; // ONLINE: of m_iFlags: a rail of another game's course
     /* 0x00 */ _tResourceID m_RID; // PSP name
     /* 0x04 */ t3Vector mBoxMin; // the spline's bounding box
     /* 0x10 */ t3Vector mBoxMax;

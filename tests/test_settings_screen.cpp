@@ -556,6 +556,27 @@ SSX_TEST(APartysLobbyFollowsItsHost) {
   EventLobbyScreen& lobby = h.app->LobbyUi();
   CHECK_EQ(h.ctx.FocusedId(), EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));  // the first that is theirs to choose
   CHECK(lobby.MapName() == "Two" && lobby.CanPlay());
+  // A vote is still there after an event, what a winner picked isn't.
+  for (const NextEvent next : {NextEvent::Vote, NextEvent::Winner}) {
+    PartyView voting = party;
+    voting.room.nextMap = next, voting.won = true, voting.turn = party.turn + 1;
+    h.app->SetParty(voting);
+    h.Frame();
+    h.ctx.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Map));
+    h.Press(false, false, false, false, true);
+    h.Frame();
+    h.ctx.SetFocus(EventLobbyScreen::MapEntryId(next == NextEvent::Vote ? 3 : 0));  // below no vote and the two random ones
+    h.Press(false, false, false, false, true);
+    CHECK_EQ(lobby.Pick().courseId, "ssx3/course/one");
+    ++voting.turn;
+    h.app->SetParty(voting);
+    h.Frame();
+    CHECK_EQ(lobby.Pick().courseId, next == NextEvent::Vote ? "ssx3/course/one" : "");
+  }
+  h.app->SetParty(party);
+  h.Frame();
+  h.Frame();
+  h.ctx.SetFocus(EventLobbyScreen::ItemId(EventLobbyScreen::Item::Character));
   // What the host has set can be looked at, not changed.
   for (const EventLobbyScreen::Item page : {EventLobbyScreen::Item::EventSettings, EventLobbyScreen::Item::RoomSettings}) {
     h.ctx.SetFocus(EventLobbyScreen::ItemId(page));

@@ -185,6 +185,23 @@ void cRailslideMotion::step()
         }
         Orientation.P += getSide() * (slide * dt);
 
+        // ONLINE: the other games' rails bend far more tightly than this one's, and turning half the way there an update let
+        // riders slide off outwards without doing anything. There they go round the bend with the rail; only what they lean,
+        // and the drift, moves them across it. Not round a corner, nor over to another rail, nor past the rail's end.
+        if (info.Spline && (info.Spline->m_iFlags & tSplineRecord::kAnotherGames)) {
+            t4Vector there = boardPos + getUp() * upOffset + Velocity * dt;
+            tIntersectInfo next;
+            if (OverlapList->splineIntersect(there, &next, 1, 300.0f) && next.Spline && SplineID == tResourceID(next.Spline->m_RID)) {
+                if (next.Inorm * info.Inorm < 0.0f) {
+                    next.Inorm *= -1.0f;
+                }
+                if (next.Inorm * info.Inorm > 0.9f && std::abs((next.Ipos - there) * next.Inorm) < 10.0f) {
+                    Orientation.P += getSide() * (getSide() * (next.Ipos - there) - sideOffset);
+                    Velocity = next.Inorm * ~Velocity;
+                }
+            }
+        }
+
         // Lean into the rail pose.
         float leanTarget;
         float crooked;

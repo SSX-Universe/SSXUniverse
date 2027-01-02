@@ -14,9 +14,13 @@ What each version brings to players, newest first. The text of a version is also
 
 - SSX Online: End Event asks first, as it ends the event for everybody.
 - SSX Online: AI opponents ride on when the player whose PC ran them leaves the race. Another player's PC takes them over from where they are, instead of them showing as DNF.
+- SSX Online: votes for the next game and map stay after an event. Nobody has to vote again unless they want something else.
+- SSX Online: riding SSX 3's logs and pipes as SSX Tricky or SSX (2000) goes by how thick they are, and riders go round their bends instead of sliding off.
 
 **Fixed**
 
+- SSX Online: as SSX 3, riders slid off the rails of SSX Tricky's and SSX (2000)'s courses in bends.
+- SSX Online: the sun's rays on SSX Tricky's courses were twice as strong as in the game, and SSX (2000)'s sun only half as bright. No more than the ten nearest lamps glow at once, as in both games.
 - SSX Online: as SSX Tricky or SSX (2000), whoever came to the finish very slowly could be stopped right on the line without having finished.
 
 ## 0.0.10

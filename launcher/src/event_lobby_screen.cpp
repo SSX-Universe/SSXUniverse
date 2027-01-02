@@ -438,8 +438,13 @@ int EventLobbyScreen::FirstGame() const {
 
 void EventLobbyScreen::SetParty(const PartyView& party) {
   const bool changed = party.gameId != party_.gameId || party.courseId != party_.courseId || (Guest() && party.eventType != (party.sets ? party_.eventType : settings_.type));
-  if (party.turn != party_.turn) pick_ = taken_ = {};
+  const bool next = party.turn != party_.turn;
   party_ = party;
+  if (next) {  // votes stay for the event after it, what a winner picked doesn't
+    taken_ = {};
+    if (!Votes(Part::Game)) pick_.gameId.clear();
+    if (!Votes(Part::Map)) pick_.courseId.clear(), pick_.event = {};
+  }
   if (!Guest()) return;
   if (changed) ready_ = false;  // they were ready for something else
   if (party.sets && party.settling) return;  // what this player changed is on its way to the room
