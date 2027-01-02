@@ -201,6 +201,7 @@ public:
   void OpenMemoryCards();
   // Install Extras: which discs of other consoles have something for the games, from their importers (GameImporter::Extras).
   void OpenExtras();
+  void OpenExtraInfo(int row);  // what one of them brings; closing it goes back to the list
   void OpenWorkshop(WorkshopPage page = WorkshopPage::Mods);
   void LookAtMods();  // has the library read them, and get texture packs ready
   WorkshopScreen& WorkshopUi() { return workshop_; }
@@ -353,7 +354,7 @@ private:
   AppResult UpdateScreens(ui::Context& ui, render::Canvas& canvas);
   GameMenuAction UpdateGameMenuScreens(ui::Context& ui, render::Canvas& canvas);
 
-  enum class DialogKind { None, AddGame, Extras, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteRun, Question };
+  enum class DialogKind { None, AddGame, Extras, ExtraInfo, ConfirmInstall, CancelInstall, ConfirmUninstall, ConfirmClearImage, Message, LeaveParty, StartAnyway, ReplaceMod, LeavePaint, LeaveCreator, ShareOutfits, SendRuns, SignInOrNot, RemovePlayer, ReportPicture, ReportChat, CloseParty, JoinDirect, Update, Wait, SignOutEverywhere, DeleteAccount, DeleteRun, Question };
   std::string copied_;
   std::optional<std::pair<std::string, bool>> answer_;  // Question
   LeaderboardRun deleteRun_;  // the one that the dialog is about
@@ -366,8 +367,10 @@ private:
     struct Extra {
       std::string gameId, game, what, mod;
       bool ready = false;
+      std::vector<std::string> brings;
     };
     std::vector<Extra> extras;  // Extras: a row each, in place of notes
+    int extra = -1, extrasScroll = 0;  // ExtraInfo: which row it is about, and how far the list was, to go back to
     int scroll = 0;     // how far, in units of the layout
     ui::WidgetId lastFocus = ui::kNoWidget;  // Extras: the row in focus is kept in view
     std::string copy;   // Message: what its button copies

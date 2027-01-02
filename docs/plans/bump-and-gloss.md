@@ -55,7 +55,8 @@ The bump needs light for each pixel, so the host's shaders work out what they do
 - **Riders and boards** have all else already: `SsxGfxSkin` has the turned normals and the lights (`lamps` in SSX (2000) and SSX
   Tricky, `light` in SSX 3). New is one matrix a frame, from the screen back to where the lights are, for where the eye is.
 - **The relief and the shine** go by the strongest lamp alone, as the Xbox has one direction; the others light the smooth surface.
-- **The shine** is the Xbox's, `(N.H)^8` times the gloss map times that lamp, which counts as no more than full. SSX 3's `light` has no single direction: the strongest is taken from it.
+- **The shine** is the Xbox's, `(N.H)^8` times the gloss map times that lamp, which counts as no more than full. Without a bump map it is
+  half of `(N.H)^32`: with nothing to break it up, the wide one covers all of a flat board and washes its picture out. SSX 3's `light` has no single direction: the strongest is taken from it.
 - **Snow and course models** have their light worked out ahead (light maps, vertex colours), which a bump can't take apart. There
   the port names one direction, the sun's, and the bump makes that light more or less by how far it turns the surface to or from it.
 - **Reflections** that a game has (SSX Tricky's sphere map) go through the gloss map where there is one, as on the Xbox.

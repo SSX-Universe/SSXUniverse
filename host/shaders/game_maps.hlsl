@@ -53,7 +53,9 @@ void Light(float3 normal, float3 seen, float2 uv, out float3 lit, out float3 shi
     const float3 h = d - normalize(seen);
     const float s = max(dot(n, h) / max(length(h), 1e-4), 0.0), s2 = s * s, s4 = s2 * s2;
     shining = colour;
-    shine = s4 * s4 * glossMap.Sample(sampler4, uv).rgb;
+    // Ours, not the Xbox's: with no relief to break it up, a shine that wide turns the whole of a flat board white.
+    const float s8 = s4 * s4, s16 = s8 * s8;
+    shine = (hasBump != 0 ? s8 : s16 * s16 * 0.5) * glossMap.Sample(sampler4, uv).rgb;
   }
   lit = saturate(lit);
 }

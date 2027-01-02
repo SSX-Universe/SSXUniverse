@@ -315,7 +315,9 @@ public:
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
   // No such disc has been looked at yet.
   // EA-004: the USA disc, from its program's certificate.
-  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.tricky-xbox", true, {"EA-004"}}, {std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("tricky"), true}}; }
+  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.tricky-xbox", true, {"EA-004"},
+      {"Clothes, boots, heads and boards at twice the size", "Bump maps: folds and seams in clothes catch the light", "Gloss maps: boards, boots and helmets shine",
+       "Smoother colours in menus, loading screens and the race display", "The courses' own textures stay the PS2's, as the Xbox's are no better", "Needs the USA disc of the Xbox version"}}, {std::nullopt, "PCSX2 texture pack by Bl4ckH4nd", common::KnownPackMod("tricky"), true, {}, {"About 4,000 of the game's textures at up to four times the size", "Riders, courses and menus look sharper", "Only looks change: the game plays the same", "Made by Bl4ckH4nd; download it from them first"}}}; }
   bool MakeExtra(const install::ExtraDisc&, install::ExtraContext& ctx) const override { return MakeXboxTextures(ctx); }
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):

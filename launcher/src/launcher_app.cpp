@@ -930,11 +930,21 @@ void LauncherApp::OpenExtras() {
   dialog_.lines = {"From an image of your own disc, or a texture pack you downloaded."};
   for (const install::GameImporter* game : installer_ ? installer_->Importers() : std::vector<const install::GameImporter*>{}) {
     for (const install::ExtraDisc& e : game->Extras()) {
-      dialog_.extras.push_back({game->GameId(), game->GameName(), e.console ? std::format("{} version: {}", install::ConsoleName(*e.console), e.adds) : e.adds, e.mod, e.ready});
+      dialog_.extras.push_back({game->GameId(), game->GameName(), e.console ? std::format("{} version: {}", install::ConsoleName(*e.console), e.adds) : e.adds, e.mod, e.ready, e.brings});
     }
   }
   LookAtMods();  // for which of them are installed
   focusDialog_ = true;
+}
+
+void LauncherApp::OpenExtraInfo(int row) {
+  const Dialog::Extra e = dialog_.extras[static_cast<size_t>(row)];
+  const int scroll = dialog_.scroll;
+  OpenMessage(e.game, {e.what}, dialogReturnFocus_);
+  dialog_.kind = DialogKind::ExtraInfo;
+  dialog_.extra = row;
+  dialog_.extrasScroll = scroll;
+  for (const std::string& line : e.brings) dialog_.notes += (dialog_.notes.empty() ? "- " : "\n- ") + line;
 }
 
 void LauncherApp::OnExtrasDisc(const install::ConsoleDisc& disc, const std::string& path) {
@@ -2225,6 +2235,9 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
         lines = {far > 0 ? std::format("Adding the textures... {}%", far) : std::string("Adding the textures...")};
       }
       break;
+    case DialogKind::ExtraInfo:
+      buttons = {{"Back", true, 31}};
+      break;
     case DialogKind::ConfirmInstall:
       buttons = {{"Install", true, 1}, {"Cancel", false, 0}};
       break;
@@ -2358,18 +2371,19 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     y += lineH;
   }
   const int notesMost = static_cast<int>(std::ceil(notesH - notesView));
-  int extraPressed = -1;
+  int extraPressed = -1, infoPressed = -1;
   if (!extras.empty()) {  // a list as others are: the wheel, the bar, or moving the focus, whose row is kept in view
     y += kNotesGap;
     const int count = static_cast<int>(extras.size()), viewH = static_cast<int>(notesView), rowH = static_cast<int>(step);
     const float rowW = panelW - 2 * pad - (notesMost > 0 ? kNotesBar : 0.0f);
     const Rect view = f.R(panelX + pad, y, panelW - 2 * pad, notesView);
     const auto idOf = [](int i) { return ui::HashId("dialog_extra", i); };
+    const auto infoOf = [](int i) { return ui::HashId("dialog_extra_info", i); };
     if (const ui::InputFrame& in = ui.Input(); in.wheel != 0.0f && view.Contains(in.mousePos)) dialog_.scroll -= static_cast<int>(std::lround(in.wheel * step));
     if (const ui::WidgetId focus = ui.FocusedId(); focus != dialog_.lastFocus) {
       dialog_.lastFocus = focus;
       for (int i = 0; ui.UsingNav() && i < count; ++i) {
-        if (idOf(i) == focus) dialog_.scroll = std::clamp(dialog_.scroll, (i + 1) * rowH - viewH, i * rowH);
+        if (idOf(i) == focus || infoOf(i) == focus) dialog_.scroll = std::clamp(dialog_.scroll, (i + 1) * rowH - viewH, i * rowH);
       }
     }
     dialog_.scroll = std::clamp(dialog_.scroll, 0, notesMost);
@@ -2390,7 +2404,18 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       if (ia.clicked) extraPressed = i;
       if (i > 0) ui.LinkNav(id, ui::NavDirection::Up, idOf(i - 1));
       ui.LinkNav(id, ui::NavDirection::Down, i + 1 < count ? idOf(i + 1) : ui::HashId("dialog_button", 0));
-      const float hot = ui.Animate(id ^ 0x5BD1E995u, ia.focused ? 1.0f : 0.0f);
+      const ui::WidgetId infoId = infoOf(i);
+      // A small "i" right after what it is, over its row.
+      const float whatPx = 26 * s, whatW = std::min(canvas.MeasureText(theme_.fontSemiBold, whatPx, e.what), (rowW - 360.0f) * s);
+      const float infoX = panelX + pad + 28 + whatW / s + 10;
+      const Rect info = f.R(infoX, rowY + 65 - 18, 36, 36);
+      const ui::Interaction infoIa = ui.Interact(infoId, inView ? info : f.R(infoX, above ? y - 4 : y + notesView, 36, 2), inView ? ui::InteractFlags::None : ui::InteractFlags::NavOnly);
+      if (infoIa.clicked) infoPressed = i;
+      ui.LinkNav(id, ui::NavDirection::Right, infoId);
+      ui.LinkNav(infoId, ui::NavDirection::Left, id);
+      if (i > 0) ui.LinkNav(infoId, ui::NavDirection::Up, infoOf(i - 1));
+      ui.LinkNav(infoId, ui::NavDirection::Down, i + 1 < count ? infoOf(i + 1) : ui::HashId("dialog_button", 0));
+      const float hot = ui.Animate(id ^ 0x5BD1E995u, ia.focused ? 1.0f : 0.0f), infoHot = ui.Animate(infoId ^ 0x5BD1E995u, infoIa.focused ? 1.0f : 0.0f);
       if (rowY + step < y || rowY > y + notesView) continue;
       canvas.FillRect(row, theme_.RowFill(theme_.Ink(0.06f + 0.05f * hot), hot), theme_.Round(10 * s));
       if (ia.focused && ui.UsingNav() && !theme_.FillsFocus()) canvas.StrokeRect(row, theme_.accent, 2 * s, theme_.Round(10 * s));
@@ -2398,7 +2423,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       const auto mod = std::find_if(mods.begin(), mods.end(), [&](const WorkshopMod& m) { return m.gameId == e.gameId && m.id == e.mod; });
       const bool there = mod != mods.end(), usable = there && mod->fault.empty(), on = usable && mod->enabled;
       const std::string_view state = usable ? (on ? "ON" : "OFF") : there ? "Can't be used" : e.ready ? "Not installed" : "Coming later";
-      const float namePx = 32 * s, whatPx = 26 * s, statePx = 28 * s;
+      const float namePx = 32 * s, statePx = 28 * s;
       float right = (panelX + pad + rowW - 28) * s;
       const float middle = rowY + (step - 12) * 0.5f, left = (panelX + pad + 28) * s;
       if (usable) {
@@ -2412,7 +2437,15 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       canvas.DrawTextBaseline(theme_.fontSemiBold, namePx, Vec2(left, f.CapBaseline(theme_.fontSemiBold, namePx, (rowY + 30) * s)), theme_.OnRow(theme_.textPrimary, hot),
                               detail::FitText(canvas, theme_.fontSemiBold, namePx, e.game, room));
       canvas.DrawTextBaseline(theme_.fontSemiBold, whatPx, Vec2(left, f.CapBaseline(theme_.fontSemiBold, whatPx, (rowY + 65) * s)), theme_.OnRow(theme_.textDim, hot),
-                              detail::FitText(canvas, theme_.fontSemiBold, whatPx, e.what, room));
+                              detail::FitText(canvas, theme_.fontSemiBold, whatPx, e.what, std::min(room, whatW + 1.0f)));
+      {
+        const Vec2 mid = info.Center();
+        const Color bare = theme_.OnRow(theme_.textDim, hot), ink = Color::Lerp(bare, theme_.accentText, infoHot);
+        canvas.FillCircle(mid, 13 * s, theme_.accent.WithAlpha(infoHot));
+        canvas.StrokeRect(Rect(mid.x - 13 * s, mid.y - 13 * s, 26 * s, 26 * s), Color::Lerp(bare, theme_.accent, infoHot), 2 * s, 13 * s);
+        canvas.FillCircle(Vec2(mid.x, mid.y - 5.5f * s), 1.9f * s, ink);
+        canvas.FillRect(Rect(mid.x - 1.5f * s, mid.y - 1.8f * s, 3 * s, 8.5f * s), ink, 1.5f * s);
+      }
       canvas.DrawTextBaseline(theme_.fontSemiBold, statePx, Vec2(right - stateW, f.CapBaseline(theme_.fontSemiBold, statePx, middle * s)), theme_.OnRow(theme_.textDim, hot), state);
     }
     ui.ClearPointerArea();
@@ -2465,10 +2498,11 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     if (!buttons[i].left) bx -= buttonW + gap;
   }
   if (hintButtons_) {
-    std::vector<detail::ButtonHint> hints = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, dialog_.kind != DialogKind::Extras && buttons.size() > 1 ? "Cancel" : "Close"}};
+    std::vector<detail::ButtonHint> hints = {{render::PromptButton::South, "Select"}, {render::PromptButton::East, dialog_.kind == DialogKind::ExtraInfo ? "Back" : dialog_.kind != DialogKind::Extras && buttons.size() > 1 ? "Cancel" : "Close"}};
     if (notesMost > 0 && extras.empty()) hints.push_back({render::PromptButton::Up, "Scroll", render::PromptButton::Down});
     detail::DrawHints(f, theme_, *hintButtons_, panelX + 8.0f, panelY + panelH + 36.0f, panelW, Color(1, 1, 1, 0.9f), hints);
   }
+  if (infoPressed >= 0) return OpenExtraInfo(infoPressed);
   if (extraPressed >= 0) {  // switches the mod, as in the Mod List, or asks for its file
     const Dialog::Extra e = extras[static_cast<size_t>(extraPressed)];
     const auto& mods = workshop_.Mods();
@@ -2476,9 +2510,20 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     if (mod != mods.end() && mod->fault.empty()) SwitchMod(e.gameId, e.mod, !mod->enabled);
     else if (mod == mods.end() && e.ready) pressed = 5;
   }
-  if (ui.Input().navCancel && pressed < 0) pressed = dialog_.kind == DialogKind::JoinDirect ? 24 : 0;  // Back always closes without doing anything
+  if (ui.Input().navCancel && pressed < 0) pressed = dialog_.kind == DialogKind::JoinDirect ? 24 : dialog_.kind == DialogKind::ExtraInfo ? 31 : 0;  // Back always closes without doing anything
 
   switch (pressed) {
+    case 31: {
+      const int row = dialog_.extra, scroll = dialog_.extrasScroll;
+      const ui::WidgetId back = dialogReturnFocus_;
+      OpenExtras();
+      dialogReturnFocus_ = back;
+      dialog_.scroll = scroll;
+      dialog_.lastFocus = ui::HashId("dialog_extra_info", row);
+      focusDialog_ = false;
+      ui.SetFocus(dialog_.lastFocus);
+      break;
+    }
     case 0:
       if (dialog_.kind == DialogKind::Question) answer_ = {dialog_.key, false};
       waitCancelled_ = dialog_.kind == DialogKind::Wait;

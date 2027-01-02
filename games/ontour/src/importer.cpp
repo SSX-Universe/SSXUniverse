@@ -165,7 +165,7 @@ public:
   const char* GameName() const override { return "SSX On Tour"; }
   const std::vector<install::KnownVersion>& Versions() const override { return versions_; }
   // No such disc has been looked at yet.
-  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.ontour-xbox"}, {install::Console::GameCube, "the Mario pack", "ssxuniverse.ontour-mario"}}; }
+  std::vector<install::ExtraDisc> Extras() const override { return {{install::Console::Xbox, "textures", "ssxuniverse.ontour-xbox", false, {}, {"Comes in a later version", "What its textures add isn't known yet: nobody has looked at the disc"}}, {install::Console::GameCube, "the Mario pack", "ssxuniverse.ontour-mario", false, {}, {"Comes in a later version, once SSX On Tour can be played", "Mario, Luigi and Peach, who are only in the GameCube version"}}}; }
 
   // History (bump on any change to Unpack's output; installs rebuild automatically):
   //   1: every file on the disc as it is, the logos and a first launcher style.

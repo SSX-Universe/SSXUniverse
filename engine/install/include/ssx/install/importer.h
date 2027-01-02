@@ -34,6 +34,7 @@ struct ExtraDisc {
   std::string mod;     // the id of the mod that is made of it, by which the launcher knows that it is there
   bool ready = false;  // false: the launcher says that it can't be installed yet
   std::vector<std::string> discs = {};  // the ids (ConsoleDisc::id) of those it can be made from, each read from a real one
+  std::vector<std::string> brings = {};  // what it changes in the game, a line each, behind the "i" on its row
 };
 
 // What GameImporter::MakeExtra gets.
