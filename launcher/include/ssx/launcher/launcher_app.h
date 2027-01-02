@@ -366,7 +366,6 @@ private:
     std::string notes;  // wrapped under the lines, and scrolled when they are long
     struct Extra {
       std::string gameId, game, what, mod;
-      bool ready = false;
       std::vector<std::string> brings;
     };
     std::vector<Extra> extras;  // Extras: a row each, in place of notes

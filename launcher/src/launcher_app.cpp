@@ -930,7 +930,8 @@ void LauncherApp::OpenExtras() {
   dialog_.lines = {"From an image of your own disc, or a texture pack you downloaded."};
   for (const install::GameImporter* game : installer_ ? installer_->Importers() : std::vector<const install::GameImporter*>{}) {
     for (const install::ExtraDisc& e : game->Extras()) {
-      dialog_.extras.push_back({game->GameId(), game->GameName(), e.console ? std::format("{} version: {}", install::ConsoleName(*e.console), e.adds) : e.adds, e.mod, e.ready, e.brings});
+      if (!e.ready) continue;  // listed once it can be installed
+      dialog_.extras.push_back({game->GameId(), game->GameName(), e.console ? std::format("{} version: {}", install::ConsoleName(*e.console), e.adds) : e.adds, e.mod, e.brings});
     }
   }
   LookAtMods();  // for which of them are installed
@@ -2422,7 +2423,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
       const auto& mods = workshop_.Mods();
       const auto mod = std::find_if(mods.begin(), mods.end(), [&](const WorkshopMod& m) { return m.gameId == e.gameId && m.id == e.mod; });
       const bool there = mod != mods.end(), usable = there && mod->fault.empty(), on = usable && mod->enabled;
-      const std::string_view state = usable ? (on ? "ON" : "OFF") : there ? "Can't be used" : e.ready ? "Not installed" : "Coming later";
+      const std::string_view state = usable ? (on ? "ON" : "OFF") : there ? "Can't be used" : "Not installed";
       const float namePx = 32 * s, statePx = 28 * s;
       float right = (panelX + pad + rowW - 28) * s;
       const float middle = rowY + (step - 12) * 0.5f, left = (panelX + pad + 28) * s;
@@ -2508,7 +2509,7 @@ void LauncherApp::DrawDialog(ui::Context& ui, render::Canvas& canvas) {
     const auto& mods = workshop_.Mods();
     const auto mod = std::find_if(mods.begin(), mods.end(), [&](const WorkshopMod& m) { return m.gameId == e.gameId && m.id == e.mod; });
     if (mod != mods.end() && mod->fault.empty()) SwitchMod(e.gameId, e.mod, !mod->enabled);
-    else if (mod == mods.end() && e.ready) pressed = 5;
+    else if (mod == mods.end()) pressed = 5;
   }
   if (ui.Input().navCancel && pressed < 0) pressed = dialog_.kind == DialogKind::JoinDirect ? 24 : dialog_.kind == DialogKind::ExtraInfo ? 31 : 0;  // Back always closes without doing anything
 
