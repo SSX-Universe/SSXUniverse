@@ -329,6 +329,11 @@ SSX_TEST(PartiesChooseStartAndRaceTogether) {
   t.Run(0.5);
   CHECK(b.GetStage() == Party::Stage::Lobby && a.GetStage() == Party::Stage::Racing);
   CHECK(!a.Find(b.Me())->here && a.RiderOf(b.Me()) == nullptr);
+  CHECK(!a.Find(b.Me())->Counts() && a.Standings()[2]->id == b.Me());
+  // Who finished keeps their result when they leave.
+  a.LeaveRace();
+  t.Run(0.5);
+  CHECK(!host.Find(a.Me())->here && host.Find(a.Me())->Counts() && host.Standings()[0]->id == a.Me() && host.Standings()[0]->time);
   host.LeaveRace();
   t.Run(0.5);
   CHECK(a.GetStage() == Party::Stage::Lobby);
@@ -635,6 +640,33 @@ SSX_TEST(PartiesHaveComputerRiders) {
   // It goes by hits less falls, which can be below nothing.
   const auto worth = [](u16 hits, u16 falls) { return WorthOf(EventKind::Knockdown, Knocks{hits, falls}.Points()); };
   CHECK(worth(3, 1) == 2 && worth(0, 4) == -4 && worth(9, 9) == worth(0, 0) && Knocks::Of(Knocks{7, 300}.Points()).falls == 300);
+
+  // Leaving takes no result away: from who finished, or who was in a knockdown until its time was up.
+  a.Finish(50.0, 7000);
+  t.Run(0.5);
+  a.LeaveRace();
+  t.Run(0.5);
+  CHECK(!host.Find(a.Me())->here && host.Find(a.Me())->Counts() && host.Standings()[0]->id == a.Me() && host.Standings()[0]->points == 7000);
+  host.SetEvent({"game", "game/course/one", "", EventKind::Knockdown, 0});
+  host.LeaveRace();
+  t.Run(0.5);
+  a.SetMine("game/rider/y", "", false, true);
+  t.Run(0.5);
+  a.SetMine("game/rider/y", "", true, true);
+  t.Run(1.0);
+  host.Start();
+  t.Run(1.0);
+  CHECK(host.Find(a.Me())->here && !host.Find(a.Me())->time);
+  host.Loaded(1.0), a.Loaded(1.0);
+  t.Run(6.0);
+  a.SetTimeLimit(90.0), host.SetTimeLimit(90.0);
+  rider.points = Knocks{3, 1}.Points();
+  for (int i = 0; i < 10; ++i) a.SendRider(rider, *a.Clock(), 500.0f), t.Run(0.1);
+  host.SetTimeLimit(*host.Clock());
+  const net::PlayerId gone = a.Me();
+  t.all.pop_back();
+  t.Run(1.0);
+  CHECK(!host.Find(gone) && host.Standings()[0]->id == gone && host.Standings()[0]->Counts() && Knocks::Of(host.Standings()[0]->points).hits == 3);
 }
 
 // What a machine heard of the others, given to a replay at the same steps, has them at the same places to the last bit, also

@@ -19,6 +19,10 @@ What each version brings to players, newest first. The text of a version is also
 - As SSX Tricky and SSX (2000), how far ahead or behind you are at a checkpoint no longer comes up in a race. It is shown in a Time Challenge, against the ghost there.
 - SSX Online: Opponents in the event settings are called AI opponents.
 
+**Fixed**
+
+- SSX Online: who finishes and then leaves the party keeps their time or points and their place in the results, instead of showing as DNF or Left.
+
 ## 0.0.9 (hotfix)
 
 **Fixed**

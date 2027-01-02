@@ -2187,7 +2187,7 @@ std::vector<OnlineView::Placed> OnlineView::Standings() const {
         rider = i + 1;
         if (name.empty()) name = others_[i].name;  // computer riders go by their characters' names
       }
-      all.push_back({std::move(name), m->id == party_->Me(), m->here, m->time, m->left, m->points, party_->Out(*m) && !online::TimeUpCounts(rules_.kind), rider});
+      all.push_back({std::move(name), m->id == party_->Me(), m->Counts(), m->time, m->left, m->points, party_->Out(*m) && !online::TimeUpCounts(rules_.kind), rider});
       if (replay_ && led_ && check_ && all.back().me && m->time && check_->time > 0.0) all.back().time = check_->time, all.back().points = check_->points;  // the run's own result
     }
     return all;
