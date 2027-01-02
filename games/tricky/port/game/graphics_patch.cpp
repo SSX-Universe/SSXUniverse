@@ -39,7 +39,9 @@ namespace gfx {
 
 namespace {
 
-constexpr float kShade = 0.5f; // what snow turned away from the sun keeps of its light, with a bump map
+// What snow turned away from the sun keeps of its light, with a bump map: bluer. From the constant in the snow's shader in the
+// Xbox version (EA-004), which mixes the light the same way.
+constexpr float kShade[3] = {0x99 / 255.0f, 0x99 / 255.0f, 0xB2 / 255.0f};
 
 // A mixed patch's grid (n x n, its finest level) fitted to its neighbours, as SSX 3's port does it
 // (portStitchPatchEdges): lod[e] is the grid size the patches across edge e draw, the edges being corners 0-1, 2-3, 0-2
@@ -303,7 +305,8 @@ void draw_grid(const void* record, int n, const t4Matrix& net, const t4Vector& s
     if (!project && texture_has_maps(state.Texture0)) {
         float rows[16];
         if (sunRows == SSX_GFX_NO_ROWS && sun_direction(rows + 12) && eye_rows(clip, rows)) {
-            rows[15] = kShade;
+            for (int i = 0; i < 3; i++) rows[i * 4 + 3] = kShade[i];
+            rows[15] = kShade[0];
             memcpy(add_rows(4, &sunRows), rows, sizeof(rows));
         }
         relief = sunRows;

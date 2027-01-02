@@ -60,7 +60,7 @@ The bump needs light for each pixel, so the host's shaders work out what they do
 - **Snow and course models** have their light worked out ahead (light maps, vertex colours), which a bump can't take apart. There
   the port names one direction, the sun's, and the bump makes that light more or less by how far it turns the surface to or from it
   (`SsxGfxDraw::relief`, `host/shaders/game_relief.hlsl`). SSX Tricky's snow has this: the sun is the course's brightest light from one
-  direction, and its share of the light is half. A flat map changes nothing, so the light maps stay as they are. At 2560x1440 it
+  direction, and the shade is the Xbox's, `(0.6, 0.6, 0.7)`: bluer. What a smooth surface would lose by it is made up for, so the snow stays as bright. At 2560x1440 it
   takes about 0.05 ms of a frame. Its course models don't have it yet: the Xbox has no maps for them, and those next to the camera are lit on the CPU.
 - **Reflections** that a game has (SSX Tricky's sphere map) go through the gloss map where there is one, as on the Xbox.
 - Flat things, such as menus, the race display and effects, show the picture alone: what isn't lit has no maps.

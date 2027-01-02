@@ -64,14 +64,15 @@ VSOutput VSMain(VSInput i) {
 #ifdef SSX_RELIEF
 // How much lighter or darker the sun leaves the surface as the map has it than as it is. Which way it faces comes from how
 // its place changes from pixel to pixel.
-float Relief(float3 clip, float2 uv) {
+float3 Relief(float3 clip, float2 uv) {
   const float3 seen = clip.x * eyeRows[0].xyz + clip.y * eyeRows[1].xyz + clip.z * eyeRows[2].xyz;
   const float3 across = cross(ddx(seen), ddy(seen));
   const float length2 = dot(across, across);
   if (!(length2 > 1e-20)) return 1.0;
   const float3 n = across * ((dot(across, seen) > 0.0 ? -1.0 : 1.0) / sqrt(length2));
-  // The difference and not the share, or bumps in the shade would stand out more than those in the sun.
-  return 1.0 + (1.0 - sun.w) * (saturate(dot(Bumped(n, seen, uv), sun.xyz)) - saturate(dot(n, sun.xyz)));
+  const float3 shade = float3(eyeRows[0].w, eyeRows[1].w, eyeRows[2].w);
+  // Over what the level of the smooth surface would be, so that the snow as a whole stays as bright as it was.
+  return lerp(shade, 1.0, saturate(dot(Bumped(n, seen, uv), sun.xyz))) / lerp(sun.w, 1.0, saturate(dot(n, sun.xyz)));
 }
 #endif
 

@@ -272,8 +272,9 @@ typedef struct SsxGfxDraw {
     float visible_centre[2];
     /* With has_relief, for a surface whose light was worked out ahead: 4 of the frame's rows, for the bump map that a mod may
      * have brought for texture 0 (SsxGfxTextureCommand::bump). From the eye to a place is its clip x * row 0 + clip y * row 1 +
-     * clip w * row 2, in a space of the game's choice; row 3 is the direction towards the sun there, of length 1, and w what is
-     * left of the light where the sun doesn't reach. Where the map is flat nothing changes. */
+     * clip w * row 2 (x, y, z), in a space of the game's choice; the three w are the colour that the light is multiplied by where the
+     * sun doesn't reach. Row 3 is the direction towards the sun there, of length 1, and w how bright that colour counts, which
+     * is made up for, so that the surface as a whole stays as bright. */
     uint32_t relief;
     uint32_t has_relief;
 } SsxGfxDraw;
