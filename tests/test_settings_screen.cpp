@@ -708,6 +708,7 @@ SSX_TEST(RebindingAKeySwapsWithTheActionThatHadIt) {
   h.Frame();
   h.Frame();
   h.Press(false, false, false, true, false);  // side bar -> the launcher's tab
+  h.Press(false, true, false, false, false);  // -> its first category
   h.Press(false, true, false, false, false);  // -> Button prompts
   h.Press(false, false, false, true, false);  // Original -> PlayStation
   CHECK(h.app->GetSettings().controls.buttonPrompts == "playstation");
@@ -1152,12 +1153,25 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, false, false, true, false);  // side bar -> its tab
   CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::GameTabId("online"));
   h.Press(false, true, false, false, false);
+  const ui::WidgetId graphics = SettingsScreen::CategoryId(SettingsPage::Games, "online", "Graphics"), events = SettingsScreen::CategoryId(SettingsPage::Games, "online", "Events");
+  CHECK_EQ(h.ctx.FocusedId(), graphics);
+  h.Press(false, false, false, false, true);  // closed: the next thing is the next category
+  h.Frame();
+  CHECK(ParseSettings(SerializeSettings(h.app->GetSettings())).closedCategories == std::vector<std::string>{"games.online.graphics"});
+  h.Press(false, true, false, false, false);
+  CHECK_EQ(h.ctx.FocusedId(), events);
+  h.Press(true, false, false, false, false);
+  h.Press(false, false, false, false, true);
+  h.Frame();
+  CHECK(h.app->GetSettings().closedCategories.empty());
+  h.Press(false, true, false, false, false);
   CHECK_EQ(h.ctx.FocusedId(), SettingsScreen::OnlineRowId(SettingsScreen::OnlineRow::RenderDistance));
   h.Press(false, false, false, true, false);  // Original -> Far
   CHECK_EQ(h.app->GetSettings().online.renderDistance, 2);
   h.Press(false, true, false, false, false);
   h.Press(false, false, true, false, false);  // High -> Original
   CHECK(!h.app->GetSettings().online.fullRiderDetail);
+  h.Press(false, true, false, false, false);  // the next category
   h.Press(false, true, false, false, false);  // the ghost
   h.Press(false, true, false, false, false);  // sending runs
   h.Press(false, true, false, false, false);  // the chat
@@ -1166,6 +1180,7 @@ SSX_TEST(SsxOnlineHasSettingsOfItsOwn) {
   h.Press(false, true, false, false, false);  // without the host
   h.Press(false, false, false, true, false);
   CHECK(h.app->GetSettings().online.goOnWithoutHost);
+  h.Press(false, true, false, false, false);
   h.Press(false, true, false, false, false);
   h.Press(false, false, false, true, false);  // mph -> km/h
   CHECK(h.app->GetSettings().online.metricSpeed);

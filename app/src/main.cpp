@@ -261,7 +261,7 @@ void PrintUsage() {
       "  --online-ride=LIST      ride there by a script, a step a frame (e.g. right@60-120,jump@200-230)\n"
       "  --online-start=X,Y,Z,YAW      set off from there (metres and degrees)\n"
       "  --online-camera=X,Y,Z,YAW,PITCH  look at it from there (metres and degrees; for screenshots)\n"
-      "  --settings=PAGE         open settings at start: graphics, display, audio, controls or games\n"
+      "  --settings=PAGE         open settings at start: games, display, graphics, audio, controls, mods or launcher\n"
       "  --screenshot=PATH       render a few frames, save a PNG and exit\n"
       "  --frames=N              frame to capture with --screenshot (default 40)\n"
       "  --select=N              preselect launcher entry N (for testing)\n"
@@ -446,6 +446,7 @@ bool ParseOptions(std::vector<std::string> args, Options& opt) {
       opt.watchDiscs = false;
     } else if (StartsWith(arg, "--settings=", v)) {
       if (v == "launcher") opt.settingsPage = launcher::SettingsPage::Launcher;
+      else if (v == "mods") opt.settingsPage = launcher::SettingsPage::Mods;
       else if (v == "graphics") opt.settingsPage = launcher::SettingsPage::Graphics;
       else if (v == "display") opt.settingsPage = launcher::SettingsPage::Display;
       else if (v == "audio") opt.settingsPage = launcher::SettingsPage::Audio;
@@ -2211,6 +2212,7 @@ int Run(Options opt) {
       log::Info("SSX Online: menu {}", open ? "opened" : "closed");
       const bool shared = partyLink.Get() != nullptr;  // a party's race waits for nobody
       launcher::GameMenuExtras extras;
+      extras.gameId = "online", extras.playedAs = onlineView->GameId();
       for (const online::CourseMap::Page& page : onlineView->MapPages(menuPlayer)) extras.rows.emplace_back(page.key, onlineView->HasGuests() ? std::format("{} (player {})", page.label, menuPlayer + 1) : page.label);
       discordRows(extras);
       if (shared && !onlineView->Watching()) {
@@ -2229,7 +2231,7 @@ int Run(Options opt) {
       std::vector<launcher::GameCheat> cheats;
       launcher::GameMenuExtras extras;
       extras.onSettings = forOptions;
-      if (forOptions) extras.gameId = runningGameId;
+      extras.gameId = runningGameId;
       for (const host::GameSession::Cheat& c : game->Cheats()) {
         if (c.menuRow) {
           if (game->GetCheat(c.key) != 0) extras.rows.emplace_back(c.key, c.label);

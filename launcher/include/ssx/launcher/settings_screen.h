@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ssx/launcher/game_catalog.h"
+#include "ssx/launcher/mod_library.h"
 #include "ssx/launcher/settings.h"
 #include "ssx/platform/window.h"
 #include "ssx/render/button_images.h"
@@ -9,6 +10,7 @@
 #include "ssx/ui/theme.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <memory>
@@ -30,8 +32,8 @@ struct SettingsEnvironment {
   bool discord = false;        // it can be told what is played
 };
 
-// In the order of the list. Mods get a page once there is something on it (ROADMAP Phase 13).
-enum class SettingsPage { Games, Display, Graphics, Audio, Controls, Launcher, Count };
+// In the order of the list.
+enum class SettingsPage { Games, Display, Graphics, Audio, Controls, Mods, Launcher, Count };
 
 // An option a game's module offers for that game (its own settings, shown on the Games
 // page): on/off, or one of a list of choices. The launcher only draws and stores them; the
@@ -142,6 +144,23 @@ public:
     return ui::HashId(std::string("game_option:") + std::string(gameId) + "." + std::string(key));
   }
   const std::string& SelectedGame() const { return gameId_; }
+  // For somebody who comes from a race in SSX Online: the focus goes to what they can set for the game it is played as.
+  void ShowPlayed(std::string_view gameId) { played_ = gameId; }
+  // The headings of a page open and close what is under them, which is kept (Settings::closedCategories) by this name.
+  static std::string CategoryKey(SettingsPage page, std::string_view tab, std::string_view title);
+  static ui::WidgetId CategoryId(SettingsPage page, std::string_view tab, std::string_view title) { return ui::HashId("settings_category:" + CategoryKey(page, tab, title)); }
+
+  // The mods that can be switched on the Mods page, and whether it has a way to the Workshop.
+  // They have to stay until the page is drawn.
+  void SetMods(const std::vector<WorkshopMod>* mods, bool workshop) { mods_ = mods, offersWorkshop_ = workshop; }
+  struct ModSwitch {
+    std::string gameId, id;
+    bool on = false;
+  };
+  std::optional<ModSwitch> TakeModSwitch() { return std::exchange(modSwitch_, std::nullopt); }
+  bool TakeWorkshopRequest() { return std::exchange(workshopRequest_, false); }
+  static ui::WidgetId WorkshopId() { return ui::HashId("settings_workshop"); }
+  static ui::WidgetId ModId(std::string_view gameId, std::string_view id) { return ui::HashId("settings_mod:" + std::string(gameId) + "/" + std::string(id)); }
   // Game id whose Uninstall row was activated since the last call, else empty. The app asks
   // for confirmation; the screen deletes nothing itself.
   std::string TakeUninstallRequest() { return std::exchange(uninstallRequest_, std::string()); }
@@ -177,6 +196,8 @@ private:
   void DrawControls(Frame& f, Settings& settings);
   void DrawGames(Frame& f, Settings& settings);
   void DrawLauncher(Frame& f, Settings& settings);
+  void DrawMods(Frame& f);
+  std::vector<const GameEntry*> ModdedGames() const;  // those with something on the Mods page
   // What is on a page: rows and headings, which scroll when they are longer than the screen, and under them what the row
   // with the focus is about.
   struct Line {
@@ -185,8 +206,13 @@ private:
     std::function<void(const Rect& row, float y)> draw;
     bool heading = false;
     std::string about;
-    bool changed = false;  // not as it is at first: gets a mark
+    bool changed = false;  // not as it is at first: gets a mark. Of a heading: something in it, while it is closed
+    // A heading's own.
+    std::string title = {}, key = {};
+    bool open = true;
   };
+  void DrawCategory(Frame& f, const Line& line, float y);
+  bool IsOpen(const std::string& key) const;
   void DrawLines(Frame& f, const PageRows& page);
   void DrawAbout(Frame& f, std::string_view text);
   // A game's options, under the headings it gives: those for its controls, or all the others.
@@ -209,7 +235,7 @@ private:
   const GameOptionList* OptionsOf(std::string_view gameId) const;
   // The tab strip at the top of the Games and Controls pages; returns the shown game.
   const GameEntry& DrawGameTabs(Frame& f);
-  ui::Interaction GameTab(Frame& f, const GameEntry& game, const Rect& rect, bool selected);
+  void GameTab(Frame& f, const GameEntry& game, const Rect& rect, float selected, float hot, bool outlined, float opacity);
 
   void ListTabs();
   void StepTab(ui::Context& ui, int step);
@@ -243,6 +269,14 @@ private:
   std::string scrolledTab_;                // the page and tab the list was last drawn for
   int gamesScroll_ = 0;                    // how far that list is scrolled, in virtual units
   ui::WidgetId gamesFocus_ = ui::kNoWidget;  // the focus the list last scrolled to
+  float tabsScroll_ = 0.0f, tabsTarget_ = 0.0f;  // how far the strip of games is, and is going, in virtual units
+  std::string tabsShown_;                        // the page and tab it last went to
+  std::vector<std::string>* closed_ = nullptr;   // the settings' own, during Update
+  std::string played_;
+  const std::vector<WorkshopMod>* mods_ = nullptr;
+  bool offersWorkshop_ = false;
+  std::optional<ModSwitch> modSwitch_;
+  bool workshopRequest_ = false;
   std::string uninstallRequest_;
   std::string clearImageRequest_;
   bool logsRequest_ = false;

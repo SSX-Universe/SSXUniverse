@@ -464,12 +464,15 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
       focusOnEnter_ = false;
     }
     settingsScreen_.SetGames(main_.Entries());
+    GiveSettingsMods(true);
+    UpdateMods(ui);
     const bool modal = dialog_.kind != DialogKind::None;
     ui.SetInteractionEnabled(!modal);
     const bool leave = settingsScreen_.Update(ui, canvas, settings_);
     ui.SetInteractionEnabled(true);
     const std::string uninstall = settingsScreen_.TakeUninstallRequest();
     const std::string clearImage = settingsScreen_.TakeClearImageRequest();
+    TakeSettingsMods();
     if (modal) {
       DrawDialog(ui, canvas);
     } else if (leave) {
@@ -654,6 +657,7 @@ GameMenuAction LauncherApp::UpdateGameMenuScreens(ui::Context& ui, render::Canva
       if (!gameMenuExtras_.gameId.empty()) {
         settingsScreen_.SetPage(SettingsPage::Games);
         settingsScreen_.SelectGame(gameMenuExtras_.gameId);
+        settingsScreen_.ShowPlayed(std::exchange(gameMenuExtras_.playedAs, {}));
         gameMenuExtras_.gameId.clear();  // once: then the page the player left it on
       }
       gameMenuSettings_ = true;
@@ -1125,11 +1129,23 @@ void LauncherApp::OpenMemoryCards() {
 
 void LauncherApp::OpenWorkshop(WorkshopPage page) {
   LookAtMods();
+  workshopFromSettings_ = false;
   workshop_.Open(settings_.lastGame, page);
   screen_ = Screen::Workshop;
 }
 
+void LauncherApp::GiveSettingsMods(bool inGame) {
+  if (modLibrary_ && !modsLookedAt_) LookAtMods();
+  const bool way = !inGame && (settingsFrom_ == Screen::Main || settingsFrom_ == Screen::Workshop);  // not from amid something else, such as a lobby
+  settingsScreen_.SetMods(modLibrary_ ? &workshop_.Mods() : nullptr, way);
+}
+
+void LauncherApp::TakeSettingsMods() {
+  if (const auto asked = settingsScreen_.TakeModSwitch()) SwitchMod(asked->gameId, asked->id, asked->on);
+}
+
 void LauncherApp::LookAtMods() {
+  modsLookedAt_ = true;
   if (installer_) installer_->Update(main_.MutableEntries());  // at the start it comes before any Update
   workshop_.SetContent(Content());
   if (modLibrary_) {
@@ -1737,16 +1753,24 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       focusOnEnter_ = false;
     }
     settingsScreen_.SetGames(main_.Entries());  // install states can change while settings are open
+    GiveSettingsMods(false);
     const bool modal = dialog_.kind != DialogKind::None;
     ui.SetInteractionEnabled(!modal);
     const bool leave = settingsScreen_.Update(ui, canvas, settings_);
     ui.SetInteractionEnabled(true);
     const std::string uninstall = settingsScreen_.TakeUninstallRequest();
     const std::string clearImage = settingsScreen_.TakeClearImageRequest();
+    TakeSettingsMods();
+    const bool toWorkshop = settingsScreen_.TakeWorkshopRequest();
     if (modal) {
       DrawDialog(ui, canvas);
     } else if (leave) {
       LeaveSettings(ui);
+    } else if (toWorkshop) {
+      SaveIfChanged();
+      const bool from = settingsFrom_ == Screen::Workshop;  // back to where it was there
+      if (from) LeaveSettings(ui);
+      else OpenWorkshop(), workshopFromSettings_ = true;
     } else if (!clearImage.empty()) {
       OpenConfirmClearImage(clearImage);
     } else if (!uninstall.empty()) {
@@ -1835,7 +1859,11 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       if (!dress_.empty()) result.action = AppAction::OpenStudio, result.characterId = std::exchange(dress_, {}), result.name = dressName_;
       if (make_) result.action = AppAction::MakeCharacter, result.characterId = *std::exchange(make_, std::nullopt);
       if (!removeCharacter_.empty()) result.action = AppAction::RemoveCharacter, result.characterId = std::exchange(removeCharacter_, {});
-      if (!stays) {
+      if (!stays && std::exchange(workshopFromSettings_, false)) {
+        screen_ = Screen::Settings;
+        ui.SetFocus(SettingsScreen::WorkshopId());
+        forgetModPictures_ = true;
+      } else if (!stays) {
         screen_ = Screen::Main;
         ui.SetFocus(LauncherScreen::RowId(main_.Selected()));
         forgetModPictures_ = true;

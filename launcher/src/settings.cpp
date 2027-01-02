@@ -247,6 +247,11 @@ std::string SerializeSettings(const Settings& s) {
   out += std::format("launcher.style = {}\n", s.launcherStyle);
   out += std::format("launcher.match_online_game = {}\n", s.matchOnlineGame);
   out += std::format("launcher.show_version = {}\n", s.showVersion);
+  if (!s.closedCategories.empty()) {
+    out += "launcher.closed_categories =";
+    for (const std::string& c : s.closedCategories) out += std::format("{} {}", &c == &s.closedCategories.front() ? "" : ",", c);
+    out += "\n";
+  }
   out += std::format("launcher.debug_log = {}\n", s.debugLog);
   out += std::format("launcher.discord_activity = {}\n", s.discordActivity);
   out += std::format("launcher.discord_join = {}\n", s.discordJoin);
@@ -353,6 +358,18 @@ Settings ParseSettings(std::string_view text, std::vector<std::string>* warnings
       if (ok && scale > 0 && scale != 3) s.graphics.renderScale = scale;
     }
     else if (key == "launcher.show_version") ok = ParseBool(value, s.showVersion);
+    else if (key == "launcher.closed_categories") {
+      s.closedCategories.clear();
+      for (std::string_view left = value; !left.empty();) {
+        const size_t comma = left.find(',');
+        std::string_view word = left.substr(0, comma);
+        left = comma == std::string_view::npos ? std::string_view() : left.substr(comma + 1);
+        while (word.starts_with(' ')) word.remove_prefix(1);
+        while (word.ends_with(' ')) word.remove_suffix(1);
+        const bool known = std::all_of(word.begin(), word.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.'; });
+        if (!word.empty() && known && std::find(s.closedCategories.begin(), s.closedCategories.end(), word) == s.closedCategories.end()) s.closedCategories.emplace_back(word);
+      }
+    }
     else if (key == "launcher.debug_log") ok = ParseBool(value, s.debugLog);
     else if (key == "launcher.discord_activity") ok = ParseBool(value, s.discordActivity);
     else if (key == "launcher.discord_join") ok = ParseInt(value, s.discordJoin);

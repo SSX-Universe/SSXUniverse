@@ -204,6 +204,7 @@ struct Settings {
   static constexpr int kDiscordJoinOff = 0, kDiscordJoinAsk = 1, kDiscordJoinFriends = 2;
   int discordJoin = kDiscordJoinAsk;      // who can join a party there that this player hosts on the official server
   bool discordActivity = true;             // Discord shows on the player's profile what they play
+  std::vector<std::string> closedCategories;  // of the settings pages, closed by the player: SettingsScreen::CategoryKey
   std::string lastGame;                    // id of the game launched last, not SSX Online; empty: none yet
   GraphicsSettings graphics;
   DisplaySettings display;

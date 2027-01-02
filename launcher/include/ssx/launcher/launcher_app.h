@@ -74,6 +74,7 @@ struct UpdateOffer {
 struct GameMenuExtras {
   std::vector<std::pair<std::string, std::string>> rows;  // the game's own (key, label), after Settings; pressing one resumes
   std::string gameId;       // whose options Settings shows first; empty: the page it was last on
+  std::string playedAs;     // in SSX Online: the game it is played as, whose category there gets the focus
   std::string onRow;        // the key of one of `rows` to start on instead
   std::pair<std::string, std::string> last;  // one more such row, above Quit: it ends something
   std::string lastTitle, lastAsks;  // what is asked before it does, if anything; its button says what the row does
@@ -204,6 +205,9 @@ public:
   void OpenExtras();
   void OpenExtraInfo(int row);  // what one of them brings; closing it goes back to the list
   void OpenWorkshop(WorkshopPage page = WorkshopPage::Mods);
+  // The settings page can switch mods; the Workshop can't be opened over a game.
+  void GiveSettingsMods(bool inGame);
+  void TakeSettingsMods();
   void LookAtMods();  // has the library read them, and get texture packs ready
   WorkshopScreen& WorkshopUi() { return workshop_; }
   // The game whose types of boards are on the screen, for WorkshopScreen::SetBoardPictures; empty while none are.
@@ -550,6 +554,8 @@ private:
   std::string gameMenuName_;
   std::string gameMenuNote_;
   GameMenuExtras gameMenuExtras_;
+  bool modsLookedAt_ = false;          // the library was asked for them once
+  bool workshopFromSettings_ = false;  // where leaving it goes
   bool quitAsked_ = false;  // Quit was pressed once (GameMenuExtras::quitAsks)
   std::optional<RaceInfo> raceInfo_;
   VoteReveal vote_;
