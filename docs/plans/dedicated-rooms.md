@@ -16,7 +16,7 @@ A room keeps to one kind of event on every map, also where that map's game has i
 admin with `event`. What an admin picks with `pick` is of its own kind, for once.
 
 Options, for both: `--game` (`ssx`, `tricky` or `ssx3`: what it begins with), `--most` (riders, 2 to 6 on the server), `--next`
-(`vote`, `random`, which picks among the votes, or `pick`: only who controls it). An own room is on the list, and prints its code;
+(`vote`, `random`, which picks among the votes, or `pick`: only who controls it), which is for the game and the map both; `--next-game` and `--next-map` set them apart. An own room is on the list, and prints its code;
 `--private` keeps it off the list. It ends with Ctrl+C.
 
 An own room is reached straight on its owner's machine where that can be done (`net::RoomDoor`, which stands in for the relay at a UDP port;
@@ -27,8 +27,8 @@ can't be reached from outside, the room goes through the relay like others.
 Create Party makes a room too, on the server, which belongs to the player who made it: they pick maps and settings, and it stays when they leave the race.
 While they are there the room takes the event and its settings, modifiers and the room's own settings from their game (`Party::Wish`,
 from the player whom the line `owner <slot>` names and nobody else), checks each, and tells everybody. What they change during a race
-comes after it. With Next map on "You pick" they choose the game and map in the lobby's usual rows, like a host. Rooms without such a player
-(always-open and admins' ones) are set by nobody there. Modifiers count only while Next map is on "You pick".
+comes after it. With Next game or Next map on "You pick" they choose that in the lobby's usual rows, like a host. Rooms without such a player
+(always-open and admins' ones) are set by nobody there. Modifiers count only while both are on "You pick".
 
 ## What it does
 

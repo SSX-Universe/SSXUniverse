@@ -143,7 +143,7 @@ int RunOwnRoom(const OwnRoom& own, std::span<const std::string> args) {
   std::vector<std::string> rest(args.begin(), args.end());
   const bool listed = std::erase(rest, "--private") == 0;
   if (const std::string wrong = room::ReadSetup(rest, setup); !wrong.empty()) {
-    return Fail(wrong + "\n  --room [--game ssx|tricky|ssx3] [--most 2 to 6] [--next vote|random|pick] [--event race|slopestyle|mirror-race|mirror-slopestyle|freeride] [--port 27020] [--private]");
+    return Fail(wrong + "\n  --room [--game ssx|tricky|ssx3] [--most 2 to 6] [--next vote|random|pick, or --next-game and --next-map apart] [--event race|slopestyle|mirror-race|mirror-slopestyle|freeride] [--port 27020] [--private]");
   }
   if (setup.most > 6) return Fail("at most 6 can ride in a party on the server.");
   if (own.server.empty()) return Fail("this version of SSX Universe has no server.");

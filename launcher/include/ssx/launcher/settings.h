@@ -126,7 +126,7 @@ inline constexpr std::array<int, 4> kRenderDistances{1, 2, 4, 8};
 inline constexpr int kFewestRoomPlayers = 2, kMostRoomPlayers = 32, kUsualRoomPlayers = 6;  // Direct Connect: as many as online::Party::kMostPlayers
 inline constexpr int kMostServerPlayers = 6, kMostAdminPlayers = 32;  // on the official server, and in rooms of those whom it lets look after them
 inline constexpr size_t kRoomNameMaxChars = 24;
-// Who chooses what a party plays next: its host, whoever won the last race, or all of them by vote.
+// Who chooses what a party plays next, for the game and the map each: its host, whoever won the last race, or all of them by vote.
 enum class NextEvent { Host, Winner, Vote, VoteRandom, Count };
 inline constexpr std::array<int, 5> kFinishTimes{30, 60, 120, 180, 300};
 
@@ -163,7 +163,7 @@ struct OnlineSettings {
   // kFinishTimes.
   int roomPlayers = kUsualRoomPlayers;
   int roomFinish = 60;
-  NextEvent roomNext = NextEvent::Host;
+  NextEvent roomNextGame = NextEvent::Host, roomNextMap = NextEvent::Host;
   std::string roomName;            // empty: none; see SanitizeRoomName
   bool roomPublic = false;         // others find them in the list of rooms
   bool operator==(const OnlineSettings&) const = default;

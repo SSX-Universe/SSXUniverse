@@ -1840,7 +1840,7 @@ void OnlineView::RaceAgain() {
 // The winner or a vote decides what comes next, rather than the host with another go at the same.
 bool OnlineView::NextInLobby() const {
   if (party_ && party_->Room().server) return true;  // which sends everybody there
-  return party_ && party_->Room().next != online::NextPick::Host && std::count_if(party_->Members().begin(), party_->Members().end(), [](const online::PartyMember& m) { return !m.computer; }) > 1;
+  return party_ && (party_->Room().nextPlay != online::NextPick::Host || party_->Room().nextCourse != online::NextPick::Host) && std::count_if(party_->Members().begin(), party_->Members().end(), [](const online::PartyMember& m) { return !m.computer; }) > 1;
 }
 
 std::string OnlineView::WaitsFor() const {

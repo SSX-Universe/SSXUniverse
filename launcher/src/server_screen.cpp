@@ -544,7 +544,7 @@ void ServerScreen::DrawCreate(const Frame& f, const ServerAccount& account, cons
     roomGame_ = std::clamp(roomGame_, 0, static_cast<int>(games.size()) - 1);
     ui::OptionRow(ui, c, theme_, game, f.R(x, y, room, kButton), "Begins with", roomGame_, games);
     rows.push_back(game), y += kButton + kGap;
-    ui::OptionRow(ui, c, theme_, next, f.R(x, y, room, kButton), "Next map", roomNext_, {"Vote", "Vote random", "You pick"});
+    ui::OptionRow(ui, c, theme_, next, f.R(x, y, room, kButton), "Next game and map", roomNext_, {"Vote", "Vote random", "You pick"});
     rows.push_back(next), y += kButton + kGap;
   }
   rows.push_back(MakeId());

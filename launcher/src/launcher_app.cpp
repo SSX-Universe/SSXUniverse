@@ -732,7 +732,7 @@ static std::string NameList(const std::vector<std::string>& names) {
 void LauncherApp::FillLobby() {
   lobby_.SetLastCharacter(settings_.online.character);
   lobby_.SetLastEvent(settings_.online.last);
-  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .listed = settings_.online.roomPublic, .toFinish = settings_.online.roomFinish, .next = settings_.online.roomNext, .name = settings_.online.roomName});
+  lobby_.SetRoom({.most = settings_.online.roomPlayers, .open = true, .listed = settings_.online.roomPublic, .toFinish = settings_.online.roomFinish, .nextGame = settings_.online.roomNextGame, .nextMap = settings_.online.roomNextMap, .name = settings_.online.roomName});
   lobby_.SetContent(Content());
 }
 
@@ -1350,7 +1350,7 @@ void LauncherApp::NoteEvent() {
   settings_.online.last = lobby_.ThisEvent();
   if (const RoomSettings& room = lobby_.Room(); lobby_.Kind() == LobbyKind::Online) {
     if (!lobbyOnServer_) settings_.online.roomPlayers = room.most, settings_.online.roomPublic = room.listed;  // those are chosen anew there
-    settings_.online.roomFinish = room.toFinish, settings_.online.roomNext = room.next, settings_.online.roomName = room.name;
+    settings_.online.roomFinish = room.toFinish, settings_.online.roomNextGame = room.nextGame, settings_.online.roomNextMap = room.nextMap, settings_.online.roomName = room.name;
   }
   if (const std::string id = lobby_.CharacterContentId(0); !id.empty()) settings_.online.character = id, lobby_.SetLastCharacter(id);
   SaveIfChanged();
@@ -1759,8 +1759,7 @@ AppResult LauncherApp::UpdateScreens(ui::Context& ui, render::Canvas& canvas) {
       r = main_.Update(ui, canvas);
     } else if (screen_ == Screen::Lobby) {
       if (focusOnEnter_) {
-        const bool follows = lobby_.Kind() == LobbyKind::Online && !party_.host && !party_.picks;  // the rows above are the host's
-        ui.SetFocus(EventLobbyScreen::ItemId(follows ? EventLobbyScreen::Item::Character : EventLobbyScreen::Item::Game));
+        ui.SetFocus(EventLobbyScreen::ItemId(lobby_.FirstItem()));
         focusOnEnter_ = false;
       }
       // Games can finish installing or be uninstalled while the lobby is open.

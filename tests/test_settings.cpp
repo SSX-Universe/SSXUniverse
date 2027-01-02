@@ -102,8 +102,8 @@ SSX_TEST(UsernameRoundTripsAndIsSanitised) {
   CHECK(ParseSettings(SerializeSettings(s)).online.goOnWithoutHost && !ParseSettings("").online.goOnWithoutHost);
   CHECK(!ParseSettings(SerializeSettings(s)).online.chat && ParseSettings("").online.chat);
   CHECK(ParseSettings(SerializeSettings(s)).online.sideBySide && !ParseSettings("").online.sideBySide);
-  s.online.roomPlayers = 13, s.online.roomFinish = 180, s.online.roomNext = NextEvent::VoteRandom, s.online.roomName = "Friday night", s.online.roomPublic = true, s.online.sendRuns = OnlineSettings::kShareOn;
-  CHECK(ParseSettings(SerializeSettings(s)).online == s.online && ParseSettings("online.room_players = 99\n").online.roomPlayers == kMostRoomPlayers && ParseSettings("online.room_next = 9\nonline.room_name = a <b>  c\n").online.roomName == "a b c");
+  s.online.roomPlayers = 13, s.online.roomFinish = 180, s.online.roomNextGame = NextEvent::Winner, s.online.roomNextMap = NextEvent::VoteRandom, s.online.roomName = "Friday night", s.online.roomPublic = true, s.online.sendRuns = OnlineSettings::kShareOn;
+  CHECK(ParseSettings(SerializeSettings(s)).online == s.online && ParseSettings("online.room_players = 99\n").online.roomPlayers == kMostRoomPlayers && ParseSettings("online.room_next = 2\n").online.roomNextGame == NextEvent::Vote && ParseSettings("online.room_next = 2\n").online.roomNextMap == NextEvent::Vote && ParseSettings("online.room_next_map = 9\nonline.room_name = a <b>  c\n").online.roomName == "a b c");
   s.online.last = {"ssx", "tricky/course/gari", "slopestyle", 2};
   CHECK(ParseSettings(SerializeSettings(s)).online.last == s.online.last);
   CHECK(ParseSettings("online.last_game = ssx\nonline.last_course = not an id\n").online.last.game.empty());
