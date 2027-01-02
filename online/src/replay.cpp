@@ -174,7 +174,7 @@ bool ReadReplay(std::span<const u8> file, Replay& out, std::string* error) {
       const std::span<const u8> data = r.Bytes(size);
       h.data.assign(data.begin(), data.end());
     }
-    const bool fits = h.kind == Kind::Camera || (h.kind == Kind::Watch ? h.who <= riders : known(h.who) && (h.kind != Kind::Blow || h.to == tape.me || known(h.to)));
+    const bool fits = h.kind == Kind::Camera || h.kind == Kind::Took || (h.kind == Kind::Watch ? h.who <= riders : known(h.who) && (h.kind != Kind::Blow || h.to == tape.me || known(h.to)));
     if (!fits || !SoundClock(h.clock) || !SoundClock(h.now) || (h.kind == Kind::Done && h.clock < 0.0)) return Fail(error, kNonsense);
     tape.heard.push_back(std::move(h));
   }

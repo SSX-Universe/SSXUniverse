@@ -17,6 +17,8 @@ public:
   // One step of a rider here, with the calls in it.
   void Step(const RideNoise& noise);
   std::vector<u8> Pack() const;
+  // Goes on with the numbers of the machine that had them before, by which the others know what is new.
+  void GoOn(u16 next) { next_ = next; }
 
 private:
   static constexpr int kSaidFor = 18;  // steps: word goes out every three, so that several may get lost
@@ -34,6 +36,7 @@ public:
   // What came with them: fills in how they are, and adds the calls that weren't heard yet. False, and nothing changed, if it
   // makes no sense; it comes from another machine.
   bool Read(std::span<const u8> data, RideNoise& noise);
+  u16 Next() const { return next_; }
 
 private:
   bool knows_ = false;

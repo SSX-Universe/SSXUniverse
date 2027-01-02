@@ -2638,13 +2638,22 @@ SSX_TEST(LapsAreRiddenRound) {
   float gone = 50;
   i32 most = 0, changes = 0, last = LapsAfter(route.laps, race.Left());
   CHECK(last == 3);
+  std::vector<Race> taken;  // by another machine on the way, which goes on from there
   while (race.Phase() == RidePhase::Riding && gone < 3000) {
     const Vec3 heading = HeadingAlong(round, std::fmod(gone, 400.0f));
     race.Step(PlaceAlong(round, std::fmod(gone += 2, 400.0f)), heading * 20.0f);
     CHECK(race.Phase() == RidePhase::Finished || std::abs(race.Left() - (1200 - gone)) < 3.0f);
     const i32 laps = LapsAfter(route.laps, race.Left());
     most = std::max(most, laps), changes += laps != last, last = laps;
+    for (Race& r : taken) r.Step(PlaceAlong(round, std::fmod(gone, 400.0f)), heading * 20.0f);
+    if (std::fmod(gone, 130.0f) < 1.0f && race.Phase() == RidePhase::Riding) {
+      Race& r = taken.emplace_back(route, 0.1);
+      r.Start(PlaceAlong(round, 50), HeadingAlong(round, 50), 0.0);
+      r.GoOn(PlaceAlong(round, std::fmod(gone, 400.0f)), HeadingAlong(round, std::fmod(gone, 400.0f)), race.Clock(), race.Left());
+    }
   }
+  CHECK(taken.size() > 6);
+  for (const Race& r : taken) CHECK(r.Phase() == RidePhase::Finished && std::abs(r.Time() - race.Time()) < 0.11);
   CHECK(race.Phase() == RidePhase::Finished && std::abs(gone - 1200) < 5.0f);
   CHECK(most == 3 && changes == 3 && last == 0);
   // Back and forth over the line is no lap.

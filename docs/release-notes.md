@@ -2,6 +2,12 @@
 
 What each version brings to players, newest first. The text of a version is also what the launcher shows when it offers it.
 
+## Next
+
+**Changed**
+
+- SSX Online: AI opponents ride on when the player whose PC ran them leaves the race. Another player's PC takes them over from where they are, instead of them showing as DNF.
+
 ## 0.0.10
 
 **New**

@@ -50,7 +50,7 @@ comes after it. With Next map on "You pick" they choose the game and map in the 
 - What is picked for it holds for the next event only, in a room that votes. Picked during a race, it comes after it.
 - Everything is as in a party that a player hosts, but a room is in no list of riders and records nothing.
 - It has no courses, which are game files, so it can't move computer riders. In a room made with Create Party its creator's machine does
-  (`Party::MovesComputers`), and they leave with them. Other rooms have none (the owner's decision).
+  (`Party::MovesComputers`), and once that leaves the race another rider's, which the room picks (`Party::PassComputersOn`). Other rooms have none (the owner's decision).
 - A game says itself whether it has a map. A room knows only the lists of courses and the usual choices of each game's events
   (`room/src/maps.cpp`), which the test `RoomsRunThemselves` holds against the games' own.
 

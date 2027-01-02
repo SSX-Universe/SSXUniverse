@@ -684,13 +684,16 @@ void OnlineView::ReadyRace() {
   const size_t count = was ? (rehearsing_ ? rival_->run : *check_).opponents.size() + 1 : others_.size() + 1;
   const auto [from, way] = StartOf(party_ ? place(party_->Me()) : was ? was->place : 0, count);
   if (party_) place_ = static_cast<u32>(place(party_->Me()));
+  if (replay_) RewindTape();
+  if (party_) {  // who was taken over on the way is somebody else's again at the start of a replay
+    for (Other& other : others_) other.hosted = other.id >= online::Party::kFirstComputer && party_->MovesComputers();
+  }
   setups_ = {{moves_, from, way, online::MovedBy::Player}};
   for (const Other& other : others_) {
     const auto [at, along] = StartOf(party_ ? place(other.id) : setups_.size(), count);
     setups_.push_back({other.moves, at, along, other.guest ? online::MovedBy::Player : other.Here() ? online::MovedBy::Computer : online::MovedBy::Elsewhere});
   }
   // Another race each time. A scripted ride is the same every time, and an earlier run has its own.
-  if (replay_) RewindTape();
   if (party_) rules_.seed = party_->Seed();
   else if (!check_ && !rehearsing_ && script_.empty()) rules_.seed = std::random_device{}();
   log::Debug("SSX Online: the race's seed is {}", rules_.seed);
@@ -730,7 +733,7 @@ void OnlineView::ReadyRace() {
   doneAt_.reset();
   before_ = shown_ = Me();
   for (size_t i = 0; i < others_.size(); ++i) {
-    others_[i].known = false;
+    others_[i].known = others_[i].heardOf = false;
     if (others_[i].Here()) others_[i].before = others_[i].shown = riders_->State(i + 1);
   }
   thingsBefore_ = Things();
@@ -833,6 +836,33 @@ void OnlineView::StartRace() {
     for (Other& other : others_) other.left.Start(other.race ? other.race->Left() : race_->Left());
   }
   StartTape();
+}
+
+// Whether a computer rider is this machine's from now on, as the player who had them is gone.
+bool OnlineView::TakesOver(const Other& other) const {
+  if (!party_ || spectates_ || !party_->MovesComputers() || other.Here() || other.id < online::Party::kFirstComputer) return false;
+  const online::PartyMember* m = party_->Find(other.id);
+  return m && m->here && !m->time;
+}
+
+// Before a step, which their machine would have made with them.
+void OnlineView::TakeOver(size_t which, const online::RiderState* at) {
+  Other& other = others_[which];
+  const online::RiderSetup& from = setups_[which + 1];
+  const online::PartyMember& m = *party_->Find(other.id);
+  const double clock = RaceClock();
+  const float left = at ? m.left : 0.0f;
+  log::Info("SSX Online: {} rides on here, {:.0f} m before the finish", other.name.empty() ? other.characterId : other.name, left);
+  Tape({.kind = online::Tape::Heard::Kind::Took});
+  if (route_.Known()) {
+    other.race = std::make_unique<online::Race>(route_, style_->StepSeconds());
+    other.race->Start(from.start, from.direction, -clock);
+    if (at) other.race->GoOn(at->board.offset, online::Length(at->velocity) > 1.0f ? online::Normalised(at->velocity) : at->board.y, clock, left);
+  }
+  riders_->TakeOver(which + 1, {.at = at, .points = m.points, .laps = online::LapsAfter(route_.laps, other.race ? other.race->Left() : 0.0f)});
+  other.hosted = true;
+  other.before = other.known && at ? *at : riders_->State(which + 1);
+  other.known = false, other.stood.reset();
 }
 
 // The replay's party as it was when the race began.
@@ -1098,8 +1128,14 @@ void OnlineView::Ride(float dt) {
         continue;
       }
       const online::RiderState* const there = party_->RiderOf(other.id, &ground_, RaceClock() + step, phase == online::RidePhase::Finished);  // after this step, however many a picture takes; whole once this player only watches
+      if (TakesOver(other)) {
+        TakeOver(i, there ? there : other.heardOf ? &other.now : nullptr);
+        in.phase = other.race ? other.race->Phase() : phase;
+        continue;
+      }
       riders_->Place(i + 1, there);
       if (there) {
+        other.heardOf = true;
         other.before = other.known ? other.now : *there;
         other.now = *there;
         // A replay knows how they stood just then, which this player couldn't. Where they are stays as it was, as that is part of the race,

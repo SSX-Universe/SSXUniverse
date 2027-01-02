@@ -16,6 +16,8 @@ class WordSender {
 public:
   // A step of the rider, into what is sent of them.
   void Step(const RiderWord& word, RiderState& state);
+  // Goes on with the numbers of the machine that had them before, by which the others know what is new.
+  void GoOn(u16 next) { next_ = next; }
 
 private:
   static constexpr int kSaidFor = 18;  // steps: word goes out every three, so that several may get lost
@@ -32,6 +34,7 @@ public:
   // What came with `state`, once for each step of `seconds`. What makes no sense changes nothing, and until a new display comes
   // what is on the last one goes on by itself.
   const RiderWord& Step(const RiderState& state, float seconds);
+  u16 Next() const { return next_; }
 
 private:
   bool Heard(std::span<const u8> data);

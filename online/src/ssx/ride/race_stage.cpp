@@ -458,6 +458,7 @@ struct RaceStage::Set {
   ride::cPadConfigParser buttons;
   bool hasButtons = false;
   std::vector<std::unique_ptr<Riding>> riders;
+  std::vector<std::unique_ptr<Riding>> before;  // as whom those who were taken over rode until then: something of the game's may still look at them
   std::vector<LifeGift> gifts;
   StageRules rules;
   int gate;  // CourseRoute::gate, as the game's code takes it
@@ -522,32 +523,7 @@ struct RaceStage::Set {
     for (size_t i = 0; i < count; ++i) {
       Riding& me = *riders.emplace_back(std::make_unique<Riding>());
       me.setup = who[i];
-      const bool computer = who[i].by == MovedBy::Computer;
-      const RiderParts& parts = *who[i].parts;
-      (computer ? race.AI.NumberOfComputersAllocated : race.AI.NumberOfPlayersAllocated) += 1;
-      if (computer || rules.plain) race.GameData.setupRacePlayer(static_cast<int>(i), &ride::gRiderRecords[parts.rider]);
-      else race.GameData.setupRacePlayer(static_cast<int>(i), &ride::gRiderRecords[parts.rider], parts.rides, std::clamp(rules.abilities, 0.0f, 1.0f), rules.levelBoards);
-      ride::tRosterEntry& entry = roster.Players[i];
-      entry.Goofy = parts.goofy ? ride::kStanceGoofy : ride::kStanceRegular;
-      entry.BoardKind = static_cast<ride::tBoardKind>(parts.kind);  // which every rider here has chosen, the computer's too
-      entry.HeadModelId = parts.rider <= ride::kRiderElise ? parts.rider : -1;  // only for whose hair moves by itself
-      entry.Scale = me.size = parts.size * rules.modifiers.size;  // another game's rider is as large as they are, whoever they ride as
-      if (rules.kind == EventKind::TimeChallenge) entry.StartBoost = 1.0f;  // as SSX Tricky has it; nothing is left of this game's own
-      entry.WalksWithoutBoard = rules.running ? ride::kTrue : ride::kFalse;
-      if (computer) {
-        me.rider = std::make_unique<ride::cComputer>();
-      } else {
-        auto player = std::make_unique<Told>();
-        me.player = player.get();
-        me.rider = std::move(player);
-      }
-      race.AI.Boarders[i] = me.rider.get();
-      me.rider->Elsewhere = who[i].by == MovedBy::Elsewhere;
-      me.rider->setEntry(static_cast<int>(i), &entry);
-      if (me.player) {
-        ride::setDefaults(&me.input, &me.pad);
-        me.player->setInput(&me.input, hasButtons ? &buttons : nullptr);
-      }
+      Make(i);
       if (who[i].by == MovedBy::Player && views.size() < kMostPlayers) {
         if (views.empty()) race.Game.FocusRider = static_cast<int>(i);
         me.rider->setViewIndex(static_cast<int>(views.size()));
@@ -569,6 +545,38 @@ struct RaceStage::Set {
       ride::setCameraRider(camera, riders[views[v].rider]->rider.get()), ride::restartView(camera);
     }
     StepCameras();
+  }
+
+  // riders[i], as who moves them has it.
+  void Make(size_t i) {
+    Riding& me = *riders[i];
+    ride::tRaceRoster& roster = race.GameData.Roster;
+    const bool computer = me.setup.by == MovedBy::Computer;
+    const RiderParts& parts = *me.setup.parts;
+    (computer ? race.AI.NumberOfComputersAllocated : race.AI.NumberOfPlayersAllocated) += 1;
+    if (computer || rules.plain) race.GameData.setupRacePlayer(static_cast<int>(i), &ride::gRiderRecords[parts.rider]);
+    else race.GameData.setupRacePlayer(static_cast<int>(i), &ride::gRiderRecords[parts.rider], parts.rides, std::clamp(rules.abilities, 0.0f, 1.0f), rules.levelBoards);
+    ride::tRosterEntry& entry = roster.Players[i];
+    entry.Goofy = parts.goofy ? ride::kStanceGoofy : ride::kStanceRegular;
+    entry.BoardKind = static_cast<ride::tBoardKind>(parts.kind);  // which every rider here has chosen, the computer's too
+    entry.HeadModelId = parts.rider <= ride::kRiderElise ? parts.rider : -1;  // only for whose hair moves by itself
+    entry.Scale = me.size = parts.size * rules.modifiers.size;  // another game's rider is as large as they are, whoever they ride as
+    if (rules.kind == EventKind::TimeChallenge) entry.StartBoost = 1.0f;  // as SSX Tricky has it; nothing is left of this game's own
+    entry.WalksWithoutBoard = rules.running ? ride::kTrue : ride::kFalse;
+    if (computer) {
+      me.rider = std::make_unique<ride::cComputer>();
+    } else {
+      auto player = std::make_unique<Told>();
+      me.player = player.get();
+      me.rider = std::move(player);
+    }
+    race.AI.Boarders[i] = me.rider.get();
+    me.rider->Elsewhere = me.setup.by == MovedBy::Elsewhere;
+    me.rider->setEntry(static_cast<int>(i), &entry);
+    if (me.player) {
+      ride::setDefaults(&me.input, &me.pad);
+      me.player->setInput(&me.input, hasButtons ? &buttons : nullptr);
+    }
   }
 
   void Load(Riding& me) {
@@ -742,6 +750,43 @@ struct RaceStage::Set {
     if (r.ViewIndex >= 0) ride::stopScript(race.Game.getView(r.ViewIndex)->Camera), ride::restartView(race.Game.getView(r.ViewIndex)->Camera);  // the finish has a camera of its own
   }
 
+  // Who was only shown until now is made anew as a computer rider, as those are of another kind in the game (cComputer), and put
+  // where they were.
+  void TakeOver(size_t i, const TakenOver& from) {
+    before.push_back(std::exchange(riders[i], std::make_unique<Riding>()));
+    Riding& me = *riders[i];
+    me.setup = before.back()->setup;
+    me.setup.by = MovedBy::Computer;
+    --race.AI.NumberOfPlayersAllocated;
+    Make(i);
+    Load(me);
+    PutAtStart(me);
+    if (!begun) return;  // they wait at the gate with everybody
+    if (!from.at) return me.rider->launchFromGate();
+    ride::cBoarder& r = *me.rider;
+    const t4Vector at = Place4(from.at->board.offset), way = Way4(from.at->velocity, 100.0f);
+    ride::cAIPath* path = me.from;
+    ride::cAIPath* near[1] = {};
+    if (race.Paths->getNearestAIPaths(at, near, 1) > 0) path = near[0];
+    r.setPaths(race.Paths->getMainPath(), path);
+    r.DistanceLeft = r.MinDistanceLeft = r.TrackPath->BaseDistanceLeft;
+    r.LapsLeft = std::clamp(from.laps, 0, me.laps);
+    const Vec3 faces = Length(from.at->velocity) > 1.0f ? from.at->velocity : from.at->board.y;
+    const float heading = ssx::same::Atan2(faces.y, faces.x);
+    r.putAt(at, way, heading, 0.0f, 0);
+    r.PathParam = r.PrevPathParam = path->intersectPath(r.Position, &r.PathPos, &r.PathDistXY);
+    if (rules.kind == EventKind::Knockdown) {
+      const Knocks knocks = Knocks::Of(from.points);
+      r.RiderMetrix.NumFrags = knocks.hits, r.RiderMetrix.NumDeaths = knocks.falls;
+    } else {
+      r.RiderMetrix.TotalPoints = static_cast<int>(std::min<u32>(from.points, 0x7FFFFFFF));
+    }
+    r.updateAnimation();
+    r.updateSkeleton();
+    r.updateCollideInfo();
+    me.good = r.Position;
+  }
+
   // Another game's course may have a gap that its own riders are always fast enough for. Who is put back before the same
   // one over and over is put past it: a bit further ahead every time, as this game does for those who lag behind. Not for
   // pressing the reset button, which would take them down the course without riding.
@@ -848,6 +893,19 @@ void RaceStage::Correct(size_t rider, const Correction& to) {
   // A flight goes on from where it was foreseen.
   if (constexpr float kOff = 5.0f, kFaster = 50.0f; r.MotionState == ride::MS_Air && (off > kOff || faster > kFaster)) r.AirPredictor.startLaunchIntoAir();
 }
+
+void RaceStage::TakeOver(size_t rider, const TakenOver& from) {
+  Set& s = *set_;
+  s.race.enter();
+  if (rider >= s.riders.size() || s.Mine(*s.riders[rider])) return;
+  s.TakeOver(rider, from);
+  for (Set::Seen& view : s.views) {
+    if (view.watched != rider) continue;
+    view.watched = s.riders.size();  // or there is nothing new for Watch
+    Watch(rider, view.rider);
+  }
+}
+
 void RaceStage::Take(const LifeGift& gift) { set_->gifts.push_back(gift); }
 
 // A step of the game's race: cGame::updateBuckets.

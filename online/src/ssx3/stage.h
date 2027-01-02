@@ -108,6 +108,7 @@ public:
   // Streams the course's world in around `at` (metres), for a check that puts a rider anywhere on it.
   void SetOff(size_t rider, Vec3 place, Vec3 direction);  // Riders::SetOff
   void Correct(size_t rider, const online::Correction& to);  // Riders::Correct
+  void TakeOver(size_t rider, const online::TakenOver& from);  // Riders::TakeOver
   void StreamIn(Vec3 at, float times = 1.0f);  // so many times as far as the game does before a race
   void Step(std::span<const online::RideInput> inputs);
   // A rider whom another machine moves: where they are now, or null for nowhere.
@@ -181,6 +182,8 @@ private:
     float flown = 0.0f, flight = 0.0f;  // and for how long they have been in the air (s), and will be in all, 0 for not known
   };
   void Add(const StageRider& setup, bool filmed);
+  void Make(size_t index, const StageRider& setup, int view);  // riders_[index] anew; view: below 0 for none of their own
+  std::vector<Riding> before_;  // as whom those who were taken over rode until then: something of the game's may still look at them
   struct View {
     std::unique_ptr<game::cCamera> camera;
     size_t rider = 0;               // whose it is

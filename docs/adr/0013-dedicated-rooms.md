@@ -35,5 +35,5 @@ to the server, to the host, back to the server and to the others. The party also
 - For two players nothing gets faster; from three on, what a guest does reaches the others with one trip through the server and not two.
 - It doesn't check anybody's riding.
 - The party number went up to 42, and to 43 with the changes below.
-- A room has no games, so computer riders in it are moved by the machine of the player who made it, and end with them.
+- A room has no games, so computer riders in it are moved by the machine of the player who made it. When that one leaves, the room has another rider's machine take them over (2 January 2027).
 - Headers of the party must not bring in graphics, sound or files again, or `ssx-room` no longer builds.

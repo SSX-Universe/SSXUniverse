@@ -64,6 +64,12 @@ public:
   void Receive(const online::Blow& blow) override {
     if (const std::optional<Punch> punch = ReadPunch(blow.what)) stage_->Punched({blow.from, blow.to, punch->impulse, punch->way});
   }
+  void TakeOver(size_t rider, const online::TakenOver& from) override {
+    if (rider >= states_.size() || stage_->Here(rider)) return;
+    stage_->TakeOver(rider, from);
+    senders_[rider].GoOn(receivers_[rider].Next());
+    Show();
+  }
   void Correct(size_t rider, const online::Correction& to) override { stage_->Correct(rider, to); }
   void Watch(size_t rider, size_t player) override {
     stage_->Watch(rider, player);
