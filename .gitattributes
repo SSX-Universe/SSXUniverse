@@ -1,3 +1,5 @@
 # Patches over the upstream game sources are applied byte for byte (tools/ssx3/prepare.py): never convert their
 # line endings.
 games/*/decomp/*.patch -text
+# Scripts that a Linux shell runs, also from a checkout on Windows.
+*.sh text eol=lf
