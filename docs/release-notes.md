@@ -10,7 +10,7 @@ What each version brings to players, newest first. The text of a version is also
 
 **Changed**
 
-- The launcher fits screens that are not wide, such as 4:3, 5:4 or upright ones: everything gets smaller there instead of running into each other. With UI scale at 125%, nothing in SSX Online's menus lies over anything else any more.
+- The launcher fits screens that are not wide, such as 4:3, 5:4 or upright ones: everything gets smaller there instead of running into each other. With UI scale at 125%, SSX Online's menu, the lobby and Direct Connect have room for everything.
 - SSX Online: AI opponents ride on when the player whose PC ran them leaves the race. Another player's PC takes them over from where they are, instead of them showing as DNF.
 
 ## 0.0.10
