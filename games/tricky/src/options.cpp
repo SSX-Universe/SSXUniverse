@@ -20,7 +20,7 @@ const std::vector<Option>& Options() {
        "How far away the snow keeps its fine shape. High hides the changes that show at Original; Maximum needs a faster computer."},
       // How far the course is drawn: the PS2's distance for each one (180 m to 500 m), or 2, 4 or 8 times it.
       {"render_distance", "Render distance", false,
-       {{"original", "Original"}, {"far", "Far"}, {"very_far", "Very far"}, {"maximum", "Maximum"}}, "original", kGraphics,
+       {{"original", "Original"}, {"far", "Far"}, {"very_far", "Very far"}, {"maximum", "Maximum"}}, "far", kGraphics,
        "How far away the course is drawn. Original is the PS2's distance; the others are 2, 4 and 8 times as far."},
       // Riders keep their full model at any distance.
       {"rider_detail", "Rider detail", false, {{"original", "Original"}, {"high", "High"}}, "high", kGraphics,

@@ -13,9 +13,10 @@ What each version brings to players, newest first. The text of a version is also
 
 **Changed**
 
+- SSX (2000), SSX Tricky and SSX 3 draw the course twice as far by default now (**Render distance** on Far). If you picked another distance yourself, it stays.
 - Settings: categories open and close, and stay as you left them.
 - Settings opened from a game's menu start on that game. In SSX Online they start on what you can set for the game you ride as.
-- Settings has a **Mods** page: every game's mods, to turn on and off, and a button to the Workshop. The Launcher page has categories too.
+- Settings has a **Mods** page: each game's mods, to turn on and off, and a button to the Workshop. The Launcher page has categories too.
 - The bar of games in Settings scrolls once there are more than fit, and fades out on the side where it goes on.
 - The launcher fits screens that are not wide, such as 4:3, 5:4 or upright ones: everything gets smaller there instead of running into each other. With UI scale at 125%, SSX Online's menu, the lobby and Direct Connect have room for everything.
 - SSX Online: End Event asks first, as it ends the event for everybody.

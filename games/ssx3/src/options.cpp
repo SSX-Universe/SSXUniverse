@@ -21,7 +21,7 @@ const std::vector<Option>& Options() {
       // How far away scenery is drawn, and streamed in for: the PS2's distance (up to 300 m), or 2, 4 or 8 times it.
       // The last takes in whole courses. What the riders do is the same at all of them.
       {"render_distance", "Render distance", false,
-       {{"original", "Original"}, {"far", "Far"}, {"very_far", "Very far"}, {"maximum", "Maximum"}}, "original", kGraphics,
+       {{"original", "Original"}, {"far", "Far"}, {"very_far", "Very far"}, {"maximum", "Maximum"}}, "far", kGraphics,
        "How far away the course is drawn. Original is the PS2's distance; the others are 2, 4 and 8 times as far."},
       // Riders keep their full model at any distance. The PS2 drew simpler ones from 6 m and 10 m,
       // and some of the simplest are the wrong colour on the disc itself.
